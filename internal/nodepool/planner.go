@@ -1077,28 +1077,38 @@ func (p *Planner) effectiveEgressKbps(n *Node, now time.Time) int {
 // effectiveJobs is the node's health-reported job count plus reservations the
 // health checker hasn't had a chance to observe yet.
 func (p *Planner) effectiveJobs(n *Node, now time.Time) int {
-	return n.ActiveJobs + p.pendingReservations(n, now, func(res *reservation) bool {
+	return n.ActiveJobs + p.pendingReservations(n, now, func(_ string, res *reservation) bool {
 		return res.transcodeURL == n.URL || res.proxyURL == n.URL
+	})
+}
+
+// PendingJobs counts the reservations on transcode node n that its last health
+// report does not include yet, but for those of the sessions skip names.
+func (p *Planner) PendingJobs(n *Node, skip func(sessionID string) bool) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pendingReservations(n, p.now(), func(sessionID string, res *reservation) bool {
+		return res.transcodeURL == n.URL && !skip(sessionID)
 	})
 }
 
 // pendingTranscodeReservations counts this planner's reservations of kind on
 // transcode node n that its last health report does not include yet.
 func (p *Planner) pendingTranscodeReservations(n *Node, kind JobKind, now time.Time) int {
-	return p.pendingReservations(n, now, func(res *reservation) bool {
+	return p.pendingReservations(n, now, func(_ string, res *reservation) bool {
 		return res.transcodeURL == n.URL && res.kind == kind
 	})
 }
 
 // pendingReservations counts the unexpired reservations on n that match and
 // that n's last health report does not include yet.
-func (p *Planner) pendingReservations(n *Node, now time.Time, match func(*reservation) bool) int {
+func (p *Planner) pendingReservations(n *Node, now time.Time, match func(sessionID string, res *reservation) bool) int {
 	pending := 0
-	for _, res := range p.reserved {
+	for id, res := range p.reserved {
 		if now.Sub(res.createdAt) > maxReservationAge {
 			continue
 		}
-		if !match(res) {
+		if !match(id, res) {
 			continue
 		}
 		if n.LastHealthCheck != nil && n.LastHealthCheck.After(res.createdAt) {

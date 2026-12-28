@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // AdminPlaybackHistoryService is the slice of *handlers.AdminHandler
@@ -87,6 +88,7 @@ type AdminPlaybackHistoryEntry struct {
 	ClientIP             *string                                 `json:"client_ip" nullable:"true" doc:"Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt"`
 	DeviceID             *string                                 `json:"device_id" nullable:"true" doc:"Device the client declared in X-Silo-Device-Id when playback started (the profile device registry's identity); a Jellyfin play records the DeviceId of its MediaBrowser authorization. Null when unknown"`
 	DevicePlatform       *string                                 `json:"device_platform" nullable:"true" doc:"Platform the client declared in X-Silo-Device-Platform when playback started, never derived from the user agent. Null when unknown, and for a Jellyfin play"`
+	Origin               string                                  `json:"origin" enum:"library,tv" doc:"What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every row recorded before the server kept it. A label the client declares, not something the server checked"`
 	ClientName           *string                                 `json:"client_name" nullable:"true" doc:"App name the client reported; null when unknown"`
 	ClientVersion        *string                                 `json:"client_version" nullable:"true" doc:"App version the client reported; null when unknown"`
 	ClientBuild          *string                                 `json:"client_build,omitempty" doc:"Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept"`
@@ -356,6 +358,7 @@ func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlay
 		Measured: row.Measured, StartPositionSeconds: row.StartPositionSeconds, PausedSeconds: row.PausedSeconds,
 		MeasuredSince: instantPtr(row.MeasuredSince), MeasuredUntil: instantPtr(row.MeasuredUntil),
 		ClientIP: row.ClientIP, DeviceID: row.DeviceID, DevicePlatform: row.DevicePlatform,
+		Origin:     string(playback.NormalizePlayOrigin(row.Origin)),
 		ClientName: row.ClientName, ClientVersion: row.ClientVersion, ClientBuild: row.ClientBuild,
 		VideoDecision: row.VideoDecision, AudioDecision: row.AudioDecision, EndReason: row.EndReason,
 		LifecycleSeq: row.LifecycleSeq, Subtitle: playbackSessionSubtitleOf(row.Subtitle),

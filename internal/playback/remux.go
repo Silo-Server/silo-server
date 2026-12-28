@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
@@ -134,28 +135,47 @@ func MacOSFFmpegPaths() []string {
 // advertised at planning time is guaranteed present in the binary that later
 // runs.
 func ResolveFFmpegPath(configured string) string {
-	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary)
+	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary, func(stored, used string) {
+		warnFFmpegFallback(slog.Default(), &ffmpegFallbackWarned, stored, used)
+	})
 }
 
 func resolveFFmpegPath(
 	configured string,
 	lookPath func(string) (string, error),
 	discover func() string,
+	fellBack func(stored, used string),
 ) string {
 	configured = strings.TrimSpace(configured)
 	if configured == "" {
 		return discover()
 	}
-	// Older and container-oriented settings use Silo's or Jellyfin's default
-	// install path. Treat those conventional defaults as discovery only when
-	// absent on this host so upgrades and mixed macOS/Linux clusters switch
-	// cleanly; genuinely custom invalid paths must still fail loudly.
+	// An image upgrade or a different node may lack the stored default.
+	// Keep explicit custom paths so a configuration error stays visible.
 	if configured == siloFFmpegPath || configured == jellyfinFFmpegPath {
-		if _, err := lookPath(configured); err != nil {
-			return discover()
+		// Only a missing file falls back: one that exists but cannot run is
+		// kept, so its failure is reported rather than hidden.
+		if _, err := lookPath(configured); errors.Is(err, fs.ErrNotExist) {
+			used := discover()
+			fellBack(configured, used)
+			return used
 		}
 	}
 	return configured
+}
+
+// ffmpegFallbackWarned latches warnFFmpegFallback per stored and used path.
+var ffmpegFallbackWarned sync.Map
+
+// warnFFmpegFallback says once per process and pair of paths that the stored
+// FFmpeg path is not installed and which binary runs instead: the resolver
+// runs on every playback start.
+func warnFFmpegFallback(logger *slog.Logger, warned *sync.Map, stored, used string) {
+	if _, seen := warned.LoadOrStore(stored+"\x00"+used, struct{}{}); seen {
+		return
+	}
+	logger.Warn("Using the discovered FFmpeg because the configured default is missing",
+		"stored", stored, "using", used)
 }
 
 // supportsDoviRPUFilter reports whether the given FFmpeg binary can run
@@ -280,8 +300,8 @@ func (e *remuxStderr) snapshot() (tail string, demuxError bool) {
 	return strings.TrimSpace(string(e.tail)), e.demuxError
 }
 
-// errRemuxSourceEndedEarly reports an FFmpeg run that exited 0 after its
-// demuxer failed, so its output ends before the source does.
+// errRemuxSourceEndedEarly reports an FFmpeg run whose demuxer failed, so its
+// output ends before the source does, even when FFmpeg exits 0.
 var errRemuxSourceEndedEarly = errors.New("ffmpeg stopped reading the source on a demux error")
 
 // RemuxDVMode makes Profile 7 handling an explicit byte-level recipe choice.

@@ -73,6 +73,7 @@ type historyPosition struct {
 }
 
 func registerHistory(reg *Registry) {
+	registerWrapped(reg)
 	cursors := NewCursors(reg.deps.CursorSecret)
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/history", opListHistory, "history",

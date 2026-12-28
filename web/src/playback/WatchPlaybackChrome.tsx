@@ -261,8 +261,25 @@ function buildWatchLocationState(request: WatchRouteRequest) {
   };
 }
 
-function PlaybackPreparingScreen() {
+/**
+ * `sameCover` is for a play that started from a line: the stages after this one
+ * show the player's black cover with its spinner, so this one does too, and the
+ * viewer sees one loading view, not three. It is drawn here, not with
+ * PlayerLoadingCover, which would load the player's stylesheet on every page.
+ */
+function PlaybackPreparingScreen({ sameCover = false }: { sameCover?: boolean }) {
   const t = useT();
+  if (sameCover) {
+    return (
+      <div
+        role="status"
+        aria-label={t("web.player.watch.preparing")}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+      >
+        <div className="size-9 animate-spin rounded-full border-3 border-white/20 border-t-white" />
+      </div>
+    );
+  }
   return (
     <div
       className="bg-background fixed inset-0 z-50 flex items-center justify-center px-6"
@@ -971,6 +988,22 @@ function WatchPlaybackHostContent() {
     [activeRequest, controller, navigate],
   );
 
+  // A start the player asks for: the file of a cited line, or the way back from one. It stays in
+  // the library and leaves to the same page as the title it starts from.
+  const handleStartFromPlayer = useCallback(
+    (start: WatchPlaybackStartInput) => {
+      if (!activeRequest) return;
+      controller.startPlayback(
+        { libraryId: activeRequest.libraryId, returnHref: activeRequest.returnHref, ...start },
+        "viewer",
+      );
+    },
+    [activeRequest, controller],
+  );
+  // The return target the viewer dismissed. Every start carries its own, so only this one stays
+  // gone, through a player that mounts again.
+  const [droppedReturn, setDroppedReturn] = useState<WatchRouteRequest["returnTarget"]>();
+
   // -- Shuffle: the server picks what plays next --
   const shuffleId = activeRequest?.shuffleId;
 
@@ -1315,7 +1348,7 @@ function WatchPlaybackHostContent() {
       return <PlaybackUnavailableScreen error={error} onBack={() => navigate(-1)} />;
     }
 
-    return <PlaybackPreparingScreen />;
+    return <PlaybackPreparingScreen sameCover={request.lineSeconds != null} />;
   }
 
   // The player has its title's detail from here on, and `error` may still be
@@ -1395,7 +1428,13 @@ function WatchPlaybackHostContent() {
   return (
     <PlaybackConfigProvider onSessionStopped={handleSessionStopped}>
       {(isForeground || isPostRoll) && <WatchPlaybackTitle title={activeItem.title} />}
-      <Suspense fallback={isForeground || isPostRoll ? <PlaybackPreparingScreen /> : null}>
+      <Suspense
+        fallback={
+          isForeground || isPostRoll ? (
+            <PlaybackPreparingScreen sameCover={request.lineSeconds != null} />
+          ) : null
+        }
+      >
         <WatchIssueReport
           kind={watchPageProps.reportKind}
           contentId={watchPageProps.contentId}
@@ -1413,6 +1452,13 @@ function WatchPlaybackHostContent() {
             autoSkipRecap={autoSkipRecap}
             canEditMarkers={canEditMarkers}
             playbackRequestKey={requestKeyValue}
+            returnTarget={
+              watchPageProps.returnTarget === droppedReturn
+                ? undefined
+                : watchPageProps.returnTarget
+            }
+            onDropReturnTarget={() => setDroppedReturn(activeRequest.returnTarget)}
+            onStartPlayback={handleStartFromPlayer}
             onNavigateEpisode={handleNavigateEpisode}
             onEnded={handleEnded}
             onExit={handleExit}

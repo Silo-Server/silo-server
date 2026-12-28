@@ -45,13 +45,13 @@ type Candidate struct {
 
 const (
 	// discoveryDeadline is how long Current waits for the stats of one
-	// call. A stat on a stalled network mount can block until the mount
-	// answers, so the call must not wait for it: a file still unanswered
-	// at the deadline is reported as such, and the files on healthy mounts
-	// are answered.
+	// call; CurrentByLanguage takes its caller's. A stat on a stalled
+	// network mount can block until the mount answers, so the call must not
+	// wait for it: a file still unanswered at the deadline is reported as
+	// such, and the files on healthy mounts are answered.
 	discoveryDeadline = 5 * time.Second
-	// discoveryWorkers is how many files Current lists at once. A file's own
-	// stats stay one after another.
+	// discoveryWorkers is how many files Current and CurrentByLanguage list at
+	// once. A file's own stats stay one after another.
 	discoveryWorkers = 64
 )
 
@@ -128,24 +128,38 @@ func (l *Lister) Candidates(ctx context.Context, files []*models.MediaFile, lang
 	return l.list(ctx, files, language, stored, false)
 }
 
-// Current describes each file's sources as they are now, for comparing with
-// the descriptor its row stores. It stops at the first source not in the
-// row's Skipped, so it stats no sidecar below the one a build would read.
-//
-// The files are listed at once (discoveryWorkers at a time) and the stats of
-// the whole call end at discoveryDeadline. A file whose stat had not answered
-// by then has no entry in the first result and is true in the second: its
-// sources cannot be known now, and a later call asks again. The files that
-// have no sidecar to stat are never among them. Only the end of ctx itself,
-// or a failed read, is an error.
+// Current describes each file's sources in language as they are now, for
+// comparing with the descriptor its row stores. It is CurrentByLanguage with
+// one language for every file and discoveryDeadline, or the Lister's own
+// deadline when a test set one.
 func (l *Lister) Current(ctx context.Context, files []*models.MediaFile, language string, stored map[int]Source) (current map[int]Source, unanswered map[int]bool, err error) {
-	in, err := l.fetch(ctx, files, stored)
-	if err != nil {
-		return nil, nil, err
+	languages := make(map[int]string, len(files))
+	for _, f := range files {
+		languages[f.ID] = language
 	}
 	deadline := l.deadline
 	if deadline == 0 {
 		deadline = discoveryDeadline
+	}
+	return l.CurrentByLanguage(ctx, files, languages, stored, deadline)
+}
+
+// CurrentByLanguage describes each file's sources as they are now, each in its
+// own language (languages is keyed by file ID; a file with no entry has no
+// source), for comparing with the descriptor its row stores. It stops at the
+// first source not in the row's Skipped, so it stats no sidecar below the one a
+// build would read.
+//
+// The files are listed at once (discoveryWorkers at a time) and the stats of
+// the whole call, whatever languages the files are in, end at deadline. A file
+// whose stat had not answered by then has no entry in the first result and is
+// true in the second: its sources cannot be known now, and a later call asks
+// again. The files that have no sidecar to stat are never among them. Only the
+// end of ctx itself, or a failed read, is an error.
+func (l *Lister) CurrentByLanguage(ctx context.Context, files []*models.MediaFile, languages map[int]string, stored map[int]Source, deadline time.Duration) (current map[int]Source, unanswered map[int]bool, err error) {
+	in, err := l.fetch(ctx, files, stored)
+	if err != nil {
+		return nil, nil, err
 	}
 	discovery, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
@@ -155,7 +169,7 @@ func (l *Lister) Current(ctx context.Context, files []*models.MediaFile, languag
 	group.SetLimit(discoveryWorkers)
 	for i, f := range files {
 		group.Go(func() error {
-			lists[i], errs[i] = l.listFile(discovery, in, f, language, stored[f.ID], true)
+			lists[i], errs[i] = l.listFile(discovery, in, f, languages[f.ID], stored[f.ID], true)
 			return nil
 		})
 	}

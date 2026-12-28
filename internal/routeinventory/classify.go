@@ -53,6 +53,7 @@ const (
 	// node_bearer is the other direction: a node's listener admitting API
 	// servers and proxies.
 	authNodeSigned      = "node_signed"
+	authTVPeerSigned    = "tv_peer_signed"
 	authProfileScoped   = "profile_scoped"
 	authPermissionGated = "permission_gated"
 	authActingAdmin     = "acting_admin"
@@ -796,6 +797,7 @@ var authRules = []authRule{
 	{marker: "RequireAuth", class: authAuthenticated, trait: traitAuthenticated, rank: 30},
 	{marker: "requireBearer", class: authNodeBearer, trait: "node_bearer", rank: 30},
 	{marker: "RequireNode", class: authNodeSigned, trait: "node_signed", rank: 30},
+	{marker: "requireTVPeer", class: authTVPeerSigned, trait: authTVPeerSigned, rank: 30},
 	{marker: "OptionalAuth", class: authOptional, trait: "optional_auth", rank: 20},
 }
 
@@ -914,6 +916,9 @@ var infrastructureMiddleware = []string{
 	// token on every listener; it records the access path and never grants
 	// or changes authorization.
 	"netaccess.Middleware",
+	// adoptLiveHop names the client and request of a live TV request that
+	// another API server forwarded and signed; authorization runs after it.
+	"adoptLiveHop",
 	// profileedits.Middleware gives a request the holder that attributes
 	// edits to profiles from a profile set; it admits and refuses nothing.
 	"profileedits.Middleware",

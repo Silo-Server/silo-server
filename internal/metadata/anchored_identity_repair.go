@@ -412,7 +412,7 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 		return false, nil
 	}
 
-	tx, err := s.dbPool.Begin(ctx)
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return false, fmt.Errorf("beginning anchored identity repair: %w", err)
 	}

@@ -58,6 +58,8 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
     openLastSeason: false,
     at: point ?? undefined,
     enabled: recaps && usable && contentId !== undefined && fileId != null,
+    // A viewer can come back to a point: its cached answer may be from before its recap was asked for.
+    revalidate: true,
   });
   const { refetch } = read;
   // Without recaps the read is off, but the cache may still hold this point's answer from before the

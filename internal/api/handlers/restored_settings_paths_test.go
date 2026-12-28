@@ -9,17 +9,20 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // TestRestorableSettingsHaveAWritePath: every setting a selective restore
 // may write goes through its editor's write path: rate limits through the
 // rate-limit configuration's, every other one through the admin settings
 // batch, which must accept it (with its default value) rather than refuse
-// it as managed elsewhere.
+// it as managed elsewhere. The Live TV settings are among the keys checked:
+// the batch refuses every one, so none may be restorable.
 func TestRestorableSettingsHaveAWritePath(t *testing.T) {
 	h := &AdminHandler{}
 	defaults := config.EffectiveAdminSettings(nil)
 	maps.Copy(defaults, ratelimit.DefaultSettings())
+	maps.Copy(defaults, tv.DefaultSettings().Stored())
 	keys := slices.Sorted(maps.Keys(defaults))
 	checked := 0
 	for _, key := range keys {

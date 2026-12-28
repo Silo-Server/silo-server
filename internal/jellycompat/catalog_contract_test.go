@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -21,6 +22,35 @@ func TestItemsQueryCombinedCatalogFilters(t *testing.T) {
 	}
 	if !q.hasIntersectingFilters() {
 		t.Fatal("combined request must use shared catalog predicates")
+	}
+}
+
+// The Jellyfin SDKs send a list by repeating the parameter once per entry;
+// other clients join it into one value. Both forms must ask for the same
+// items: Jellyfin Web's library view repeats its filters.
+func TestItemsQueryRepeatedListsMatchJoined(t *testing.T) {
+	codec := NewResourceIDCodec()
+	drama, comedy := codec.EncodeStringID(EncodedIDGenre, "Drama"), codec.EncodeStringID(EncodedIDGenre, "Comedy")
+	person := codec.EncodeIntID(EncodedIDPerson, 7)
+	parse := func(params string) itemsQuery {
+		return parseItemsQuery(httptest.NewRequest("GET", "/Items?"+params, nil), codec)
+	}
+	for _, tc := range []struct{ name, repeated, joined, browseParam, want string }{
+		{"genre names with a comma", "Genres=Action%2C+Adventure&Genres=Drama%7CHorror", "Genres=Action%2C+Adventure%7CDrama%7CHorror", "genres", "Action, Adventure|Drama|Horror"},
+		{"years", "Years=2020&Years=2021,2022", "Years=2020,2021,2022", "years", "2020,2021,2022"},
+		{"genre ids", "GenreIds=" + drama + "&GenreIds=" + comedy, "GenreIds=" + drama + "," + comedy, "genres", "Drama|Comedy"},
+		{"person ids", "PersonIds=unknown&PersonIds=" + person, "PersonIds=unknown," + person, "person_id", "7"},
+		{"filters", "Filters=IsPlayed&Filters=IsFavorite", "Filters=IsPlayed,IsFavorite", "is_favorite", "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, joined := parse(tc.repeated), parse(tc.joined)
+			if !reflect.DeepEqual(got, joined) {
+				t.Errorf("%s parsed as\n%+v\nwant the same as %s\n%+v", tc.repeated, got, tc.joined, joined)
+			}
+			if value := buildBrowseParams(got).Get(tc.browseParam); value != tc.want || got.matchesNothing() {
+				t.Errorf("%s browses %s=%q (matches nothing: %v), want %q", tc.repeated, tc.browseParam, value, got.matchesNothing(), tc.want)
+			}
+		})
 	}
 }
 
