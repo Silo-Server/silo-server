@@ -77,10 +77,10 @@ filled form rather than a skeleton.
 
 ## First-run setup
 
-Setup (`web/src/pages/setup/`, `/setup`) has four screens (Account, Media,
-Choices, and AI) and a last page at `/setup/ready`. It is not a tour of the
-settings. A setting belongs in setup only when one of these holds, however
-useful it is:
+Setup (`web/src/pages/setup/`, `/setup`) has five screens (Account, Media,
+Playback, Choices, and AI) and a last page at `/setup/ready`. It is not a tour
+of the settings. A setting belongs in setup only when one of these holds,
+however useful it is:
 
 1. Silo cannot be used without it: the admin account and a library.
 2. It sends data out by default, so the admin gets a say first: online marker
@@ -89,14 +89,28 @@ useful it is:
 3. It is costly to change after the first scan: metadata language and artwork
    storage.
 4. Most admins change it or decide on it once for everyone: the server name,
-   the public address, and whether Jellyfin apps may connect.
+   the public address, whether Jellyfin apps may connect, and whether people
+   may download.
 5. Nobody finds it otherwise, and it does nothing until connected: the AI
    features. This is the one step that can be skipped untouched.
+6. The right answer depends on this server's hardware, and a wrong one shows up
+   only when playback stalls: the graphics card and converting 4K video.
 
 Everything else has a working default and a page in the admin area. Common next
-steps (watch history, invitations, notification channels, subtitles, downloads)
-appear as links on the last page. The graphics card link appears only when Silo
-found no GPU, and the public address link only when it was left blank.
+steps (watch history, invitations, notification channels, subtitles) appear as
+links on the last page. The graphics card link appears only when no card works,
+and the public address link only when it was left blank.
+
+Playback reports what the server's own hardware check found instead of asking
+which card to use. The shipped Compose file hands no card to the container, so
+"none found" on its own would often be wrong: the check also lists the machine's
+cards from PCI (`host_gpus`), and setup names one Silo cannot reach along with
+the lines that share it. The page checks again every few seconds while no card
+is within reach, so it picks up the fix after the container is recreated. 4K
+conversion is allowed by default, but setup only fills in that answer once a
+card passes its test; without a working card, the admin has to choose. Turning
+on downloads also turns on converted copies, because without them a device can
+only save files it already plays.
 
 Setup never sends the admin out to a settings page to finish a step. Artwork
 storage is one line on Media until the admin asks for S3; its form opens in
@@ -119,7 +133,8 @@ account's main profile, the only one with admin powers. Adding a library starts
 its scan right away, so metadata language and artwork storage sit on the Media
 screen.
 
-Choices and AI share one form that saves when setup ends. Setup writes over the
+Playback, Choices, and AI share one form that saves when setup ends, so a
+reload on a later screen starts again at Playback. Setup writes over the
 server's latest settings rather than the copy the page loaded, so settings the
 server saved during startup never surface as a conflict. After saving, the
 server reports whether a restart is due. If so, setup restarts the server and

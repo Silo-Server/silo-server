@@ -13282,6 +13282,13 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "description": "Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden",
+            "items": {
+              "$ref": "#/components/schemas/HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -56246,6 +56253,26 @@
         "required": [
           "sections",
           "included_sections"
+        ],
+        "type": "object"
+      },
+      "HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
         ],
         "type": "object"
       },
@@ -350769,6 +350796,12 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/playback_HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -350828,6 +350861,26 @@
           "render_device_details",
           "intel_detected",
           "source"
+        ],
+        "type": "object"
+      },
+      "playback_HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
         ],
         "type": "object"
       },

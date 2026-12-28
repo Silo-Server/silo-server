@@ -23892,6 +23892,8 @@ export interface components {
       boot_id?: string;
       capability_hash?: string;
       detected_backends?: components["schemas"]["DetectedBackend"][];
+      /** @description Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden */
+      host_gpus?: components["schemas"]["HostGPU"][];
       intel_detected: boolean;
       /** @description Configured address of the node that answered, with credentials removed, or [invalid URL] when it does not parse; not validated as a URI */
       node_url?: string;
@@ -41770,6 +41772,11 @@ export interface components {
       included_sections: components["schemas"]["Section"][];
       /** @description Empty, never null */
       sections: components["schemas"]["SectionLayoutEntry"][];
+    };
+    HostGPU: {
+      access: string;
+      pci_address: string;
+      vendor: string;
     };
     ImageCapabilities: {
       /** @description Whether the current principal may use the capability */
