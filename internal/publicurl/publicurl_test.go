@@ -6,7 +6,7 @@ func TestClassify(t *testing.T) {
 	tests := map[Reach][]string{
 		ReachUnset: {"", "  "},
 		ReachUnusable: {
-			"silo.example.com", "ftp://silo.example.com", "http://", "http://:8080",
+			"/", " // ", "silo.example.com", "ftp://silo.example.com", "http://", "http://:8080",
 			"http://0.0.0.0:8080", "http://0.1.2.3", "http://[::]:8080", "http://255.255.255.255", "http://224.0.0.1",
 			"https://user:secret@silo.example.com", "https://user@silo.example.com",
 			"https://silo.example.com?a=b", "https://silo.example.com/?", "https://silo.example.com/#",
