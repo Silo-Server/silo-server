@@ -30596,6 +30596,24 @@
       "value": "Alles bekijken"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Installatie voltooien"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo zoekt pas online naar overslaantijden voor intro’s en aftiteling als de installatie is voltooid."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "De installatie is nog niet voltooid"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -70164,6 +70182,44 @@
       "value": "Gebruikt door Tekstmodel. Ondersteunt alleen chat, geen spraak of embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Gebruikt voor samenvattingen en antwoorden. Standaard wordt het tekstmodel gebruikt."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstmodel ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Model testen"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Model testen…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion-model"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -84466,6 +84522,18 @@
     {
       "type": 0,
       "value": "Iemand anders heeft dit gewijzigd. Controleer de instellingen en probeer het opnieuw."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Bestaande instellingen importeren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopieert de ingeschakelde servers van Silo voor deze plug-in, inclusief hun API-sleutels, en de compatibele routeringsregels die in gebruik zijn, zonder de originelen te wijzigen."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -103287,6 +103355,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer bij start"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tijd tot start"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -179912,6 +179992,66 @@
       "value": "Maak het beheerdersaccount aan"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Installatie voltooien"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Je kunt dit allemaal later wijzigen in Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de instellingen van de server niet laden."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo zoekt op wanneer intro’s, samenvattingen en aftitelingen beginnen en eindigen. Het stuurt ID’s van films en series, geen bestandsnamen, naar onlinediensten zoals TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Intro’s en aftiteling overslaan"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Stuurt meldingen naar de iOS- en Android-apps via de relayservice van Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Mobiele meldingen"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Nieuwste instellingen laden"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan je keuzes niet opslaan."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Een paar keuzes"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -180410,6 +180550,246 @@
       "value": "Voeg je media toe"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotheek toevoegen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotheken toevoegen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze bibliotheek niet toevoegen."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Mappen toevoegen"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Toevoegen…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Opnieuw controleren"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Staan je bestanden direct in deze map, gebruik hem dan zoals hij is. Had je hier mappen verwacht, controleer dan het pad MEDIA_ROOT in je .env-bestand."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Geen mappen in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo kan deze map niet lezen. Controleer of het account waaronder Silo draait (PUID en PGID) toegang heeft."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek kan zoveel mappen hebben als je wilt, op elke schijf."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titels en beschrijvingen in"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Het scannen begint zodra je een bibliotheek toevoegt. Als je dit later wijzigt, moet alles opnieuw worden opgehaald."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Media later toevoegen"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kan je bibliotheken niet laden."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Maak voor elke soort media een bibliotheek. Silo leest je bestanden alleen en wijzigt, verplaatst of verwijdert ze nooit."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de mappen op deze server niet lezen."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Bibliotheken die je nu toevoegt, hebben in het begin mogelijk geen posters of beschrijvingen, omdat de plug-ins die ze opzoeken nog niet zijn geïnstalleerd. Silo downloadt die plug-ins de eerste keer dat het start; daarvoor is een internetverbinding nodig."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Draait Silo in Docker, stel dan MEDIA_ROOT in je .env-bestand in op de map op je server met je media en maak de container daarna opnieuw aan. Is je media ergens anders gekoppeld, kies dan die map."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Geen mediamap gevonden"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Dit overlapt met "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Kies een van beide."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo herstarten"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Posters en afbeeldingen worden op deze server opgeslagen. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "In plaats daarvan S3 gebruiken"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Je kunt na de herstart bibliotheken toevoegen, zodat hun afbeeldingen op de juiste plek terechtkomen."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Herstart Silo om je nieuwe opslag te gebruiken"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Posters en afbeeldingen worden opgeslagen in je S3-opslag."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kan niet controleren waar afbeeldingen worden opgeslagen, dus je kunt nog geen bibliotheken toevoegen."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Media toevoegen"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Kies een soort bibliotheek."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Stel PUID en PGID in je .env-bestand in op een account dat je media kan lezen en maak de container daarna opnieuw aan."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet lezen"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gebruiken"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180588,6 +180968,30 @@
       "value": "Videotranscodering"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Keuzes"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Voortgang van de installatie"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -180646,6 +181050,216 @@
     {
       "type": 0,
       "value": "Ondertitels"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Bibliotheek toevoegen"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adres gekopieerd"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adres kopiëren"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Installeer de Silo-app, voer dit adres in en log in met het account dat je net hebt aangemaakt."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Je zit op de server zelf, dus het adres in deze browser werkt niet op andere apparaten. Gebruik in de app het IP-adres van de server in je netwerk met poort "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Kijk op je telefoon, tablet of tv"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Naar Home"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Je media staat erin. Tijd om iets te kijken."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Het enige wat nog ontbreekt, is iets om te kijken. Voeg een bibliotheek toe zodra je media klaar is."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo heeft nog geen titels gevonden. Controleer hieronder je bibliotheken."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo scant je media. Je kunt gaan kijken zodra er titels verschijnen."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Je bibliotheken"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Downloads toestaan"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Films en series opslaan om offline te kijken"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Je videokaart gebruiken"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo heeft er geen gevonden en zet video dus om op de processor"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Je kijkgeschiedenis meenemen"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Van Plex, Jellyfin of Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Mensen uitnodigen"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Geef iedereen een eigen account"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Ook buitenshuis kijken"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Stel het adres in dat mensen buiten je netwerk gebruiken"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Ontbrekende ondertitels zoeken"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL of SubSource koppelen"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Als je zover bent"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Gescand"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Nog niet gescand"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Nu scannen"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Scannen, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Wacht op scan"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Scannen…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Posters verschijnen hier zodra Silo je titels vindt."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Beginnen met kijken"
     }
   ],
   "web.setup.server.footnote": [

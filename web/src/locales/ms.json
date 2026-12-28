@@ -27768,6 +27768,24 @@
       "value": "Lihat semua"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Selesaikan persediaan"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo tidak akan mencari masa langkau pengenalan dan kredit dalam talian sehingga persediaan selesai."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Persediaan belum selesai"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -63218,6 +63236,44 @@
       "value": "Digunakan oleh Model teks. Menyokong sembang sahaja, bukan pertuturan atau pembenaman."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Digunakan untuk ringkasan dan jawapan. Lalai kepada model teks."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Model teks ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Uji model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Menguji model…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model Watch Companion"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77211,6 +77267,18 @@
     {
       "type": 0,
       "value": "Orang lain telah mengubah ini. Semak tetapan dan cuba lagi."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Import tetapan sedia ada"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Menyalin pelayan Silo yang didayakan untuk pemalam ini, termasuk kunci API pelayan itu, serta peraturan penghalaan serasi yang sedang digunakan, tanpa mengubah yang asal."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -94753,6 +94821,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Penimbal semasa mula"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tempoh untuk bermula"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -165779,6 +165859,66 @@
       "value": "Cipta akaun pentadbir"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Selesaikan persediaan"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Anda boleh menukar mana-mana pilihan ini kemudian dalam Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan pelayan."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo mencari bila pengenalan, imbas kembali dan kredit bermula dan berakhir. Silo menghantar ID filem dan siri, bukan nama fail, kepada perkhidmatan dalam talian seperti TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Langkau pengenalan dan kredit"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Menghantar pemberitahuan kepada apl iOS dan Android melalui geganti Silo."
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "Pemberitahuan mudah alih"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Muatkan tetapan terkini"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan pilihan anda."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Beberapa pilihan"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -166269,6 +166409,235 @@
       "value": "Tambah media anda"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tambah "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pustaka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menambah pustaka ini."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Tambah folder"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Menambah…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Semak lagi"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jika fail anda berada terus dalam folder ini, gunakan folder ini seadanya. Jika anda menjangkakan ada folder di sini, semak laluan MEDIA_ROOT dalam fail .env anda."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Tiada folder dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo tidak boleh membaca folder ini. Pastikan akaun yang menjalankan Silo (PUID dan PGID) mempunyai akses."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Pustaka boleh mempunyai sebanyak mana folder yang anda mahu, pada mana-mana pemacu."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Tajuk dan penerangan dalam"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Pengimbasan bermula sebaik sahaja anda menambah pustaka. Jika pilihan ini ditukar kemudian, semuanya perlu diambil semula."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Tambah media kemudian"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan pustaka anda."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Cipta pustaka untuk setiap jenis media. Silo hanya membaca fail anda dan tidak pernah mengubah, memindahkan atau memadamnya."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membaca folder pada pelayan ini."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Pustaka yang anda tambah sekarang mungkin tiada poster atau penerangan pada mulanya kerana pemalam yang mencarinya belum dipasang. Silo memuat turun pemalam tersebut kali pertama ia dimulakan, dan ini memerlukan sambungan internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jika Silo berjalan dalam Docker, tetapkan MEDIA_ROOT dalam fail .env anda kepada folder pada pelayan anda yang menyimpan media anda, kemudian cipta semula bekas. Jika media anda dilekapkan di tempat lain, pilih folder itu."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Tiada folder media ditemui"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Folder ini bertindih dengan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Pilih salah satu daripadanya."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Mulakan semula Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Poster dan karya seni disimpan pada pelayan ini. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Gunakan S3 sebagai ganti"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Pustaka boleh ditambah selepas Silo dimulakan semula, supaya karya seninya disimpan di tempat yang betul."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Mulakan semula Silo untuk menggunakan storan baharu anda"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Poster dan karya seni disimpan dalam storan S3 anda."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyemak lokasi karya seni akan disimpan, jadi pustaka belum boleh ditambah."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Tambah media anda"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Pilih jenis pustaka."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Tetapkan PUID dan PGID dalam fail .env anda kepada akaun yang boleh membaca media anda, kemudian cipta semula bekas."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo tidak boleh membaca "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Gunakan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166447,6 +166816,30 @@
       "value": "Transkod video"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Akaun"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Pilihan"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Kemajuan persediaan"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -166505,6 +166898,216 @@
     {
       "type": 0,
       "value": "Sari kata"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Tambah pustaka"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Alamat disalin"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Salin alamat"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Pasang apl Silo, masukkan alamat ini dan log masuk dengan akaun yang baru anda cipta."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Anda berada pada pelayan itu sendiri, jadi alamat pelayar ini tidak akan berfungsi pada peranti lain. Dalam apl, gunakan alamat IP pelayan pada rangkaian anda dengan port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Tonton di telefon, tablet atau TV anda"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Pergi ke Laman Utama"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Media anda sudah ditambah. Masa untuk menonton sesuatu."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Yang tinggal hanyalah sesuatu untuk ditonton. Tambah pustaka apabila media anda sudah sedia."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo belum menemui sebarang tajuk. Semak pustaka anda di bawah."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo sedang mengimbas media anda. Anda boleh mula menonton sebaik sahaja tajuk muncul."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Pustaka anda"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Benarkan muat turun"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Simpan filem dan siri untuk ditonton di luar talian"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Gunakan kad grafik anda"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo tidak menemui kad grafik, jadi video ditukar menggunakan pemproses"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Bawa sejarah tontonan anda"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Daripada Plex, Jellyfin atau Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Jemput orang lain"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Berikan setiap orang akaun mereka sendiri"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Tonton di luar rumah"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Tetapkan alamat yang digunakan oleh orang di luar rangkaian anda"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Cari sari kata yang tiada"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Sambungkan OpenSubtitles, SubDL atau SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Apabila anda sudah sedia"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Diimbas"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Belum diimbas"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Imbas sekarang"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Mengimbas, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Menunggu untuk diimbas"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Mengimbas…"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Poster muncul di sini apabila Silo menemui tajuk anda."
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Mula menonton"
     }
   ],
   "web.setup.server.footnote": [
