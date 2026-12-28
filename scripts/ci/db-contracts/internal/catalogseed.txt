@@ -1,2 +1,4 @@
+# An overwrite import must not turn a library back on or undo its rename.
+./internal/catalogseed TestOverwriteImportKeepsExistingLibraryDB
 # Keep unchanged credits on cast replay to avoid churn while preserving tie order when credits change.
 ./internal/catalogseed TestReplayImportCreditsDB

@@ -108,6 +108,70 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 	}
 }
 
+// An overwrite import replaces titles, but a library already here stays as its
+// administrator left it: off stays off, and a new name stays.
+func TestOverwriteImportKeepsExistingLibraryDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	root := t.TempDir()
+	for _, dir := range []string{"movies", "tv"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle := importTestBundle(root, time.Now().UnixNano(), 0, 0)
+	movieID, moviesPath := bundle.Items[0].ContentID, root+"/movies"
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id IN (SELECT media_folder_id FROM media_folder_paths WHERE path LIKE $1)`, root+"/%")
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, movieID)
+	})
+	service := NewService(pool, catalog.NewPersonRepository(pool), nil)
+	importBundle := func() {
+		t.Helper()
+		data, err := encodeBundle(bundle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.Import(ctx, data, ImportOptions{ConflictMode: ConflictModeOverwrite}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	importBundle()
+
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_folders SET name = 'Renamed', type = 'mixed', enabled = false
+		WHERE id = (SELECT media_folder_id FROM media_folder_paths WHERE path = $1)`, moviesPath); err != nil {
+		t.Fatal(err)
+	}
+	bundle.Items[0].Title = "Overwritten Movie"
+	importBundle()
+
+	var name, libraryType, title string
+	var enabled bool
+	if err := pool.QueryRow(ctx, `
+		SELECT mf.name, mf.type, mf.enabled, (SELECT title FROM media_items WHERE content_id = $2)
+		FROM media_folders mf JOIN media_folder_paths p ON p.media_folder_id = mf.id
+		WHERE p.path = $1`, moviesPath, movieID).Scan(&name, &libraryType, &enabled, &title); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Renamed" || libraryType != "mixed" || enabled {
+		t.Errorf("library is now %q, type %q, enabled %t; want it left as %q, type %q, off", name, libraryType, enabled, "Renamed", "mixed")
+	}
+	if title != "Overwritten Movie" {
+		t.Errorf("title = %q, want the imported one", title)
+	}
+}
+
 // importTestBundle is a catalog export of one movie and a few one-season
 // series, each in a library of its own, with a file for every title.
 func importTestBundle(root string, run int64, seriesCount, episodesPerSeries int) Bundle {

@@ -439,6 +439,9 @@ export default function AdminCatalogMaintenance() {
                       </SelectItem>
                     </SelectContent>
                   </Select>
+                  <p className="text-muted-foreground text-xs">
+                    {t("web.admin.catalogMaintenance.import.conflictHelp")}
+                  </p>
                 </div>
                 <div className="space-y-3">
                   <div className="space-y-1">
