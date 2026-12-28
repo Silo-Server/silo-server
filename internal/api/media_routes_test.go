@@ -81,9 +81,9 @@ func TestSessionQuotaExemptsMediaRoutes(t *testing.T) {
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	for _, routes := range [][]streamtelemetry.MediaRoute{nativeMediaRoutes, playbackV2MediaRoutes} {
 		for _, route := range routes {
-			// This public route uses the live grant's budget in admitFetch.
-			// It has no login session to charge.
-			if route.Method == http.MethodGet && route.Pattern == liveSegmentPattern {
+			// These public routes use the live grant's budget in admitFetch.
+			// They have no login session to charge.
+			if route.Method == http.MethodGet && (route.Pattern == liveSegmentPattern || route.Pattern == liveStreamPattern) {
 				continue
 			}
 			path := param.ReplaceAllString(route.Pattern, "x")

@@ -450,6 +450,11 @@ func (h *Hub) IsAttached(sessionID string) bool {
 // EndReason is empty: a session the fake ends is only listed in Ended.
 func (h *Hub) EndReason(string) livetv.EndReason { return "" }
 
+// SessionReader has no stream to read here: every session has a rendition.
+func (h *Hub) SessionReader(context.Context, string, livetv.StartDelay, time.Duration) (livetv.RingReader, error) {
+	return nil, livetv.ErrInvalid
+}
+
 func (h *Hub) SessionRendition(sessionID string) (livetv.Rendition, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -17494,6 +17494,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/tv/live/s/{token}/stream.ts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The channel's MPEG transport stream as its source sends it, for a session with delivery direct. It begins at a picture, some seconds back when the server holds them, and goes on without a length. The body ends where the stream breaks, when the player reads too slowly, and when it opens another: ask again while the session lives, and begin anew with what comes. 503 with Retry-After while there is no picture to begin with; 410 tv_session_ended once the session has ended. A request extends the session, but reading on does not: send heartbeats. */
+    get: operations["getTVLiveStream"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody. */
+    head: operations["headTVLiveStream"];
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/tv/on-now": {
     parameters: {
       query?: never;
@@ -33852,6 +33870,11 @@ export interface components {
       /** @description What the player said it is when the session started (X-Silo-Client) */
       client_name?: string;
       client_version?: string;
+      /**
+       * @description What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came
+       * @enum {string}
+       */
+      delivery?: "hls" | "direct";
       device_platform?: string;
       /**
        * @description Opaque identifier
@@ -33859,6 +33882,8 @@ export interface components {
        */
       ingest_id?: string;
       paused: boolean;
+      /** @description What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one */
+      playback?: components["schemas"]["TVLivePlayback"];
       /**
        * @description Opaque identifier
        * @example 1
@@ -33887,10 +33912,20 @@ export interface components {
        */
       stalled_ms: number;
       /**
+       * Format: int64
+       * @description For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own
+       */
+      start_buffer_ms?: number;
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+      /**
+       * Format: int64
+       * @description How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready
+       */
+      startup_ms?: number;
       /** @enum {string} */
       state: "starting" | "ready" | "reconnecting" | "ended";
       /**
@@ -42251,7 +42286,7 @@ export interface components {
        */
       chapter_thumbnails_supported: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
+       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's watch_companion.enabled setting is on. Servers that predate it omit this, which reads as false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -51083,6 +51118,8 @@ export interface components {
        * @description The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes
        */
       live_buffer_default_seconds?: number;
+      /** @description Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). Absent where it does not, as on an older server, which refuses the member: leave it out then. After a 422 to a start that carried it, read this again. Absent too when live is not in supported_modes */
+      live_direct?: boolean;
       /** @description Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes */
       live_hevc: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
@@ -51194,6 +51231,8 @@ export interface components {
       search_revision?: string;
     };
     TVClientCapabilities: {
+      /** @description What the player takes in the source's own transport stream. A channel that fits is given as it came, with delivery direct. Only for a server whose TV capability says live_direct: an older one refuses this member. Leave it out while the player needs what only the playlists give, such as video over AirPlay */
+      direct?: components["schemas"]["TVDirectCapabilities"];
       /** @description HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then */
       dynamic_ranges?: string[];
       /**
@@ -51246,6 +51285,16 @@ export interface components {
        * @example 120
        */
       uncollected_count: number;
+    };
+    TVDirectCapabilities: {
+      /** @description aac (ADTS, LC or HE, any number of channels), aac_latm, ac3, eac3, mp2. The player plays the first video and the first audio of the program map */
+      audio_codecs?: string[];
+      /** @description HDR the player shows in this form on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone, whatever it shows in playlists */
+      dynamic_ranges?: string[];
+      /** @description Whether it deinterlaces h264 and mpeg2video. Interlaced hevc is never given as it came */
+      interlaced?: boolean;
+      /** @description h264 (8-bit 4:2:0, any profile with those), hevc (Main and Main 10) and mpeg2video. HDR is given only for a range in this object's dynamic_ranges. max_width and max_height apply as well. A player with a max_bitrate is never given a channel as it came */
+      video_codecs?: string[];
     };
     TVGroup: {
       /**
@@ -51567,6 +51616,11 @@ export interface components {
        */
       channel_id: string;
       /**
+       * @description What the session was given, once it is ready. It never changes: a channel that stops fitting it ends the session as source_changed, and the next start is given another. hls: play master_url. direct: play stream_url, and master_url is empty. Absent from a server without live_direct, which means hls
+       * @enum {string}
+       */
+      delivery?: "hls" | "direct";
+      /**
        * @description Present when state is ended. After ingest_ended, upstream_lost or server_stopping a client may ask for a new session; after the others it shows why. stopped_by_admin: an administrator stopped the channel's stream; the viewer may start it again by hand, but a client does not on its own. outranked: the channel's source was full and its connection went to a stream that ranks above every viewer of this one (reserved before conditional, then the higher live stream priority); the viewer may start the channel again by hand, but a client does not on its own. repeating_clip: the channel's stream failed while its source looked to be sending a short clip in a loop, which usually means the account behind it has expired or is at its connection limit (a stream that keeps playing is never ended for this); the channel rests a while, and a client does not start it again on its own. expired: the player sent no heartbeat and fetched no media for 45 seconds, or stayed paused longer than the session's window reaches back (30 minutes with no window). A client shows a reason it does not know as the stream having ended
        * @enum {string}
        */
@@ -51623,6 +51677,11 @@ export interface components {
        * @enum {string}
        */
       state: "starting" | "ready" | "reconnecting" | "ended";
+      /**
+       * Format: uri-reference
+       * @description With delivery direct, the channel's MPEG transport stream as its source sends it. The path carries the session's grant, as master_url's does. See getTVLiveStream
+       */
+      stream_url?: string;
       /**
        * Format: int64
        * @description How far behind live this session may seek: the smallest of the server's window, the profile's, and what was asked for. 0 means the live edge only
@@ -209048,7 +209107,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209116,7 +209175,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209180,7 +209239,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209246,7 +209305,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209305,7 +209364,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209366,7 +209425,127 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "video/mp2t": string;
+        };
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVLiveStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -210003,7 +210182,10 @@ export interface operations {
   };
   stopTVLiveSession: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running */
+        release?: boolean;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
