@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -146,6 +147,20 @@ func dirNames(dir string) []string {
 		names = append(names, e.Name())
 	}
 	return names
+}
+
+// The client that wrote the backup can be missed by the second search, once the
+// target server is known; an older one must not reach the restore.
+func TestRestoreToolsRefusesAnOlderClient(t *testing.T) {
+	previous := findBackupTools
+	t.Cleanup(func() { findBackupTools = previous })
+	findBackupTools = func(context.Context, int) (backup.Tools, error) {
+		return backup.Tools{PgDump: "pg_dump", PgRestore: "pg_restore", Major: 18}, nil
+	}
+	m := &backup.Manifest{PgDumpVersion: "pg_dump (PostgreSQL) 19.0"}
+	if _, err := restoreTools(t.Context(), m, 18); !errors.Is(err, backup.ErrToolTooOld) {
+		t.Fatalf("restoreTools with client 18 and a backup from 19 = %v, want ErrToolTooOld", err)
+	}
 }
 
 // TestBackupCommandsReadS3DB: `silo backup verify`, `restore`, and

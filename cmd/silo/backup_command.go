@@ -638,13 +638,23 @@ type sourceOptions struct {
 // findBackupTools discovers pg_dump and pg_restore; tests replace it.
 var findBackupTools = backup.FindTools
 
+// restoreTools finds the pair that restores m into a server of targetMajor (0
+// when not known), refusing one too old to read the backup.
+func restoreTools(ctx context.Context, m *backup.Manifest, targetMajor int) (backup.Tools, error) {
+	tools, err := findBackupTools(ctx, backup.RestoreToolsMajor(m, targetMajor))
+	if err != nil {
+		return backup.Tools{}, err
+	}
+	return tools, backup.CheckRestoreTools(tools, m)
+}
+
 // restoreLoader loads m with the pg_restore that suits the server conn is on.
 func restoreLoader(ctx context.Context, m *backup.Manifest, conn *pgx.Conn) (backup.PGLoader, error) {
 	major, err := backup.ServerMajor(ctx, conn)
 	if err != nil {
 		return backup.PGLoader{}, err
 	}
-	tools, err := findBackupTools(ctx, backup.RestoreToolsMajor(m, major))
+	tools, err := restoreTools(ctx, m, major)
 	return backup.PGLoader{Tools: tools}, err
 }
 
@@ -693,11 +703,7 @@ func openBackupSource(ctx context.Context, from string, so sourceOptions, out io
 	}
 	// Checked before anything is fetched; restoreLoader picks the pair the
 	// restore runs, once it knows the target server.
-	tools, err := findBackupTools(ctx, backup.RestoreToolsMajor(m, 0))
-	if err != nil {
-		return fail(err)
-	}
-	if err := backup.CheckRestoreTools(tools, m); err != nil {
+	if _, err := restoreTools(ctx, m, 0); err != nil {
 		return fail(err)
 	}
 	carried, err := database.MigrationVersions(migrations.FS, "sql")
