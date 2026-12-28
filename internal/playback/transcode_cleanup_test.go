@@ -9,19 +9,21 @@ import (
 
 func TestCleanupOrphanedTranscodesDeletesOnlySiloFolders(t *testing.T) {
 	const (
-		live      = "11111111-1111-4111-8111-111111111111"
-		orphan    = "22222222-2222-4222-8222-222222222222"
-		downloads = "33333333-3333-4333-8333-333333333333"
+		live   = "11111111-1111-4111-8111-111111111111"
+		orphan = "22222222-2222-4222-8222-222222222222"
 	)
 	root := t.TempDir()
 	keep := []string{
 		live, live + "-0123456789ab-89abcdef",
-		downloads,
-		".livetv", "subtitle-cache", "download-artifacts",
+		// Prepared downloads: a transcode node's default folder, and the API
+		// server's when it is set inside the transcode directory.
+		"download-artifacts", "silo-download-artifacts",
+		".livetv", "subtitle-cache",
 		"photos", "artwork", "session-1", orphan + "0", "backup-" + orphan,
 	}
 	reap := []string{
 		orphan, orphan + "-0123456789ab-89abcdef", orphan + "-abs", orphan + "-replacement-123456789",
+		orphan + ".stale-1234567890", orphan + "-abs.stale-1234567890",
 		// Shares the live session's prefix without the separator.
 		"11111111-1111-4111-8111-111111111112",
 	}
@@ -38,7 +40,7 @@ func TestCleanupOrphanedTranscodesDeletesOnlySiloFolders(t *testing.T) {
 	m := NewTranscodeManager()
 	m.transcodes[live] = nil
 	m.Config = func() TranscodeRuntimeConfig {
-		return TranscodeRuntimeConfig{TranscodeDir: root, ArtifactDir: filepath.Join(root, downloads, "prepared")}
+		return TranscodeRuntimeConfig{TranscodeDir: root}
 	}
 	removed, err := m.CleanupOrphanedTranscodes()
 	if err != nil {

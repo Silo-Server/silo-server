@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The transcode directory is written to and swept, so a save must not aim it
@@ -44,6 +47,47 @@ func TestTranscodeDirSaveRefusesFoldersThatHoldOtherData(t *testing.T) {
 			_, singleErr := handler().UpdateAdminSetting(t.Context(), transcodeDirKey, tc.dir, nil)
 			if (batchErr != nil) != tc.refused || (singleErr != nil) != tc.refused {
 				t.Fatalf("batch = %v, single = %v, want refused = %t", batchErr, singleErr, tc.refused)
+			}
+		})
+	}
+}
+
+func TestTranscodeDirSaveRefusesLibraryFoldersDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	root := t.TempDir()
+	library := filepath.Join(root, "media", "movies")
+	var id int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name) VALUES ('movies', 'Movies') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// t.Context is already canceled here.
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, id)
+	})
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, library); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		dir     string
+		refused bool
+	}{
+		"equal":      {library, true},
+		"containing": {filepath.Join(root, "media"), true},
+		"inside":     {filepath.Join(library, "transcode"), true},
+		"sibling":    {library + "-transcode", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &AdminHandler{pool: pool, SettingsRepo: &fakeServerSettingsStore{}}
+			if _, err := h.UpdateAdminSettings(t.Context(), map[string]string{transcodeDirKey: tc.dir}, nil); (err != nil) != tc.refused {
+				t.Fatalf("err = %v, want refused = %t", err, tc.refused)
 			}
 		})
 	}

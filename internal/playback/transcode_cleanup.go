@@ -41,22 +41,9 @@ func LiveScratchContainer(root, name string) bool {
 
 // transcodeDirName matches the directories Silo creates for a transcode: the
 // playback session's UUID, alone or followed by a suffix that tells its
-// transports apart. Every release has named them this way.
-var transcodeDirName = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(-[A-Za-z0-9_-]+)?$`)
-
-// TranscodeRootContainer returns the top-level directory under root that holds
-// dir, or "" when dir is root itself or lies elsewhere.
-func TranscodeRootContainer(root, dir string) string {
-	if root == "" || dir == "" {
-		return ""
-	}
-	rel, err := filepath.Rel(root, dir)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ""
-	}
-	first, _, _ := strings.Cut(rel, string(filepath.Separator))
-	return first
-}
+// transports apart, and ".stale-<time>" once a transcode node has replaced it.
+// Every release has named them this way.
+var transcodeDirName = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(-[A-Za-z0-9_-]+)?(\.stale-[0-9]+)?$`)
 
 // CleanupOrphanedTranscodeDirs removes per-session transcode directories that
 // are not associated with any currently active session IDs. The root can be a

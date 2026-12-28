@@ -320,11 +320,8 @@ type PlaybackHandler struct {
 	// so admin changes apply to newly started transcodes. Read it through
 	// playbackConfig(), which falls back to defaults when unset.
 	PlaybackConfig func() config.PlaybackConfig
-	// DownloadArtifactDir returns where this server keeps prepared downloads,
-	// which the orphan transcode sweep spares. Nil when it keeps none.
-	DownloadArtifactDir func() string
-	FFmpegLogSink       playback.FFmpegLogSink
-	copySeekAnchor      copySeekAnchorResolver
+	FFmpegLogSink  playback.FFmpegLogSink
+	copySeekAnchor copySeekAnchorResolver
 	// transcodeStart is a test seam; nil uses playback.ResolveTranscodeStart.
 	transcodeStart transcodeStartResolver
 	// autoTranscodePipelineV3 is a test seam for the hw_accel=auto fallback
@@ -438,13 +435,8 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	h.tm.LogSinkFn = func() playback.FFmpegLogSink { return h.FFmpegLogSink }
 	h.tm.Config = func() playback.TranscodeRuntimeConfig {
 		c := h.playbackConfig()
-		artifactDir := ""
-		if h.DownloadArtifactDir != nil {
-			artifactDir = h.DownloadArtifactDir()
-		}
 		return playback.TranscodeRuntimeConfig{
 			TranscodeDir:            c.TranscodeDir,
-			ArtifactDir:             artifactDir,
 			FFmpegPath:              c.FFmpegPath,
 			HWAccel:                 c.HWAccel,
 			HWDevice:                c.HWDevice,

@@ -7,6 +7,9 @@
 # Hidden and removed titles must not take up places in Recently Added.
 ./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
 
+# The transcode directory can be saved on top of a library's folders.
+./internal/api/handlers TestTranscodeDirSaveRefusesLibraryFoldersDB
+
 # A scheduled slot follows the catalog's policy for its file (library, rating,
 # unrated content, advisory age, title allowance, quality ceiling, missing
 # file, an episode by its series, never an extra), the guide and a tune agree

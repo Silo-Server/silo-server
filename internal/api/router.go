@@ -1872,10 +1872,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.PlaybackConfig = func() config.PlaybackConfig {
 				return deps.CurrentConfig().Playback
 			}
-			playbackHandler.DownloadArtifactDir = func() string {
-				cfg := deps.CurrentConfig()
-				return config.EffectiveDownloadArtifactDir(cfg.Download.ArtifactDir, cfg.Playback.TranscodeDir)
-			}
 			// In integrated mode this and the jellycompat sweep both scan the same
 			// TranscodeDir but each snapshots only its own manager's live set, so a
 			// >24h idle dir owned by the other manager can be reaped. Bounded and

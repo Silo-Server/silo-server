@@ -1041,7 +1041,15 @@ func (s *Server) activeSessionIDs() map[string]struct{} {
 // root that holds prepared downloads, for both the default and an explicitly
 // nested artifact directory, or "" when the artifact root lies elsewhere.
 func (s *Server) artifactContainerName() string {
-	return playback.TranscodeRootContainer(s.transcodeDir, s.artifactRoot)
+	if s.transcodeDir == "" || s.artifactRoot == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(s.transcodeDir, s.artifactRoot)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	first, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return first
 }
 
 func (s *Server) SetFFmpegLogSink(sink playback.FFmpegLogSink) {
