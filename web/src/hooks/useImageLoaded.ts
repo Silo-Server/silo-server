@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 
+import { PROGRAM_IMAGE_PATH, SOURCE_LOGO_PATH } from "@/lib/tv/imagePaths";
+
 // A revisioned artwork filename, `<variant>.<revision>.<ext>` (see
 // internal/artworkkey). The revision is a SHA-256 over the encoded variants,
 // so the object at that key never changes.
@@ -8,7 +10,8 @@ const REVISIONED_ARTWORK_FILE = /^(?:original|w\d+)\.[0-9a-f]{64}\.[^./]+$/;
 /**
  * Returns the part of an image URL that identifies its bytes.
  *
- * The query of a revisioned artwork URL only authorizes the read: the local
+ * The query of a revisioned artwork URL, and of a source logo's or a programme
+ * image's, only authorizes the read: the local
  * route's exp/sig, an S3 presigned signature, or a CDN token. The local route
  * signs the key again when its 15-minute window rolls over; S3 and CDN modes
  * sign on every resolve, so API nodes can return different signatures for the
@@ -20,6 +23,7 @@ export function imageIdentity(url: string): string {
   const end = url.search(/[?#]/);
   if (end < 0) return url;
   const path = url.slice(0, end);
+  if (path.includes(SOURCE_LOGO_PATH) || path.includes(PROGRAM_IMAGE_PATH)) return path;
   return REVISIONED_ARTWORK_FILE.test(path.slice(path.lastIndexOf("/") + 1)) ? path : url;
 }
 

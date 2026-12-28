@@ -824,6 +824,36 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   a cache miss. Stored rows depend on every byte of it, so a change to the
   encoding needs a new suffix.
 
+  The upgrade migration schedules one pass in `marker_packing_cursor` up to
+  the highest existing `media_file_id`. After startup,
+  `intromarkers.PackExistingAnalysis` runs on API and integrated servers
+  without reading media or changing markers. Each transaction locks the
+  cursor, pages 64 rows by primary key, and advances or deletes the cursor
+  before yielding. Only `complete` rows with supported intro or credits kinds
+  and formats are converted when the round-trip checked encoder shrinks them,
+  and each update matches the read bytes so a concurrent rewrite wins and
+  existing timestamps stay intact.
+
+  `marker_packing_cursor` persists `rows_scanned`, `rows_packed`, and
+  `payload_bytes_saved` across restarts. Operational logs record those totals
+  after the first committed batch, every minute of work, and on pause, resume,
+  and completion. The worker runs no automatic `VACUUM` and yields 100 ms
+  between batches. If a fingerprint row is busy, the batch rolls back
+  immediately and retries so packing avoids deadlocks with scanner cleanup.
+
+  Before each batch, Silo checks `/config/postgres` on bundled PostgreSQL.
+  `SILO_POSTGRES_STORAGE_PATH` overrides that path or enables proactive checks
+  for external PostgreSQL. When a nested mount sits inside private PGDATA,
+  mount the same filesystem at a separate path Silo can read and point
+  `SILO_POSTGRES_STORAGE_PATH` there. A reading below the smaller of 2 GiB and
+  10% of the volume records a shared pause across primaries with a one-minute
+  deadline on PostgreSQL's clock, and workers reject readings taken before
+  that deadline even after another server resumes. An unreadable path pauses
+  only that worker for a minute, and a PostgreSQL disk-full error rolls back
+  the batch and pauses only that worker for a minute. Once a successful
+  measurement is recorded, the remaining pass requires a monitored API or
+  integrated server.
+
 Status rules, applied by `Artifact.State`:
 
 | Status | Meaning | Next analysis |

@@ -515,3 +515,72 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("withdrawals %+v, want episode 2's anchored intro kept beside a provider-marked chapter file", repo.withdrawals)
 	}
 }
+
+// A scheduled run should not have to load hundreds of busy seasons to get to
+// its first comparison. It can still check quiet seasons in large batches.
+func TestRunEpisodesPagesDenseAndQuietSeasons(t *testing.T) {
+	const seasons = 1101
+	for _, tc := range []struct {
+		name             string
+		busyFrom, busyTo int
+	}{
+		{"dense", 0, seasons},
+		{"quiet", 0, 0},
+		// A wide page after a quiet start must not combine two batches
+		// of 100 busy seasons on either side of the 500-season boundary.
+		{"mixed", 400, 600},
+	} {
+		repo := &pagedSeasons{
+			fakeIntroRepository: &fakeIntroRepository{enabledLibraries: 1},
+			busyFrom:            tc.busyFrom,
+			busyTo:              tc.busyTo,
+		}
+		for i := range seasons {
+			repo.ids = append(repo.ids, fmt.Sprintf("season-%04d", i))
+		}
+		a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), build: "test"}
+		summary, err := a.RunEpisodes(t.Context(), allMarkerKinds, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(repo.visited, repo.ids) || summary.FilesConsidered != 2*seasons {
+			t.Fatalf("%s: checked %d seasons, counted %d files", tc.name, len(repo.visited), summary.FilesConsidered)
+		}
+		if repo.maxLoaded > 200 {
+			t.Errorf("%s: loaded %d files at once from two-file seasons", tc.name, repo.maxLoaded)
+		}
+		if tc.busyFrom == tc.busyTo && repo.pages > 4 {
+			t.Errorf("needed %d reads for %d quiet seasons", repo.pages, seasons)
+		}
+	}
+}
+
+type pagedSeasons struct {
+	*fakeIntroRepository
+	busyFrom, busyTo int
+	ids, visited     []string
+	pages, maxLoaded int
+}
+
+func (r *pagedSeasons) ListEpisodeSeasons(context.Context) ([]string, error) {
+	return slices.Clone(r.ids), nil
+}
+
+func (r *pagedSeasons) ListEligibleCandidatePage(_ context.Context, ids []string, _ seasonCheckRules) (episodeCandidatePage, error) {
+	r.pages++
+	var page episodeCandidatePage
+	for _, id := range ids {
+		i := len(r.visited)
+		r.visited = append(r.visited, id)
+		if i < r.busyFrom || i >= r.busyTo {
+			page.skipped.FilesConsidered += 2
+			continue
+		}
+		// Two versions of one episode need only the chapter pass.
+		for range 2 {
+			page.candidates = append(page.candidates, Candidate{SeasonID: id, EpisodeID: id, FileID: len(page.candidates) + 1})
+		}
+	}
+	r.maxLoaded = max(r.maxLoaded, len(page.candidates))
+	return page, nil
+}

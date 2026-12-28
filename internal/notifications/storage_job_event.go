@@ -20,6 +20,7 @@ type storageTransitionEventResult struct {
 	Phase                 string `json:"phase"`
 	VerifiedObjects       int    `json:"verified_objects"`
 	FailureCategory       string `json:"failure_category,omitempty"`
+	FailureReason         string `json:"failure_reason,omitempty"`
 	ManualRestartRequired bool   `json:"manual_restart_required"`
 }
 
@@ -35,6 +36,7 @@ func SafeStorageTransitionJob(job *models.AdminJob) *models.AdminJob {
 		CopiedObjects         int    `json:"copied_objects"`
 		ClaimGeneration       int64  `json:"claim_generation"`
 		FailureCategory       string `json:"failure_category"`
+		FailureReason         string `json:"failure_reason"`
 		ManualRestartRequired bool   `json:"manual_restart_required"`
 	}
 	_ = json.Unmarshal(job.ResultPayload, &raw)
@@ -55,6 +57,10 @@ func SafeStorageTransitionJob(job *models.AdminJob) *models.AdminJob {
 			result.FailureCategory = raw.FailureCategory
 		default:
 			result.FailureCategory = storageTransitionUnknown
+		}
+		switch raw.FailureReason {
+		case "not_writable", "read_only", "storage_full", "unreachable", "access_denied", "bucket_not_found":
+			result.FailureReason = raw.FailureReason
 		}
 	case "cancelled": //nolint:misspell // Preserve the stored admin job status.
 		result.Phase = "canceled"

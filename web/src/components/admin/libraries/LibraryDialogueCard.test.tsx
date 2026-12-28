@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setProfileToken, setRefreshToken } from "@/api/client";
 import type { Library } from "@/api/types";
 import { useUpdateServerSettings } from "@/hooks/queries/admin/settings";
+import { englishText } from "@/i18n";
 import { WATCH_COMPANION_CAPABILITY_KEY } from "@/player/companion/useWatchCompanion";
 
 import { AdvancedFields } from "./LibraryFormSections";
@@ -40,9 +41,9 @@ type Capability = { state: string; recaps: boolean; text_provider: "none" | "set
 /**
  * What the server answers: the Watch Companion capability, the AI providers
  * and the admin settings. Saving a text provider turns `recaps` on and sets
- * `text_provider`, as the server does.
+ * `text_provider`, as the server does. `providers` replaces the provider list.
  */
-function serve(initial: Capability) {
+function serve(initial: Capability, providers?: () => Promise<unknown>) {
   let capability = initial;
   mocks.v2.mockImplementation(
     async (
@@ -53,7 +54,7 @@ function serve(initial: Capability) {
         case "GET /api/v2/capabilities/watch-companion":
           return { allowed: true, just_said: true, revision: "r1", ...capability };
         case "GET /api/v2/admin/ai/providers":
-          return { providers: [provider], types: [] };
+          return providers ? providers() : { providers: [provider], types: [] };
         case "GET /api/v2/admin/settings/effective":
           options?.onResponse?.(new Response(null, { headers: { ETag: '"settings-v1"' } }));
           return { "ai.text_provider_id": "" };
@@ -145,9 +146,54 @@ describe("Process dialogue card in the library editor", () => {
     });
   });
 
-  // Saving a text provider turns recaps on, so the consent text the admin reads
-  // next must name that provider, not the no-provider text a cached capability
-  // from before the save still holds.
+  // The card is what an admin consents to, so in every provider state it must
+  // carry the text that says what recaps and Ask send.
+  it.each([
+    {
+      provider: "no provider",
+      capability: { state: "available", recaps: false, text_provider: "none" },
+      providers: undefined,
+      expected: englishText(
+        "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription",
+      ),
+    },
+    {
+      provider: "a named provider",
+      capability: { state: "available", recaps: true, text_provider: "set" },
+      providers: undefined,
+      expected: englishText(
+        "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription",
+        {
+          provider: "Example Cloud",
+        },
+      ),
+    },
+    {
+      provider: "a provider without a name",
+      capability: { state: "available", recaps: true, text_provider: "set" },
+      providers: () => new Promise(() => {}),
+      expected: englishText(
+        "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription",
+      ),
+    },
+  ] as const)(
+    "says what recaps and Ask send with $provider",
+    async ({ capability, providers, expected }) => {
+      serve(capability, providers);
+      renderEditor();
+
+      await screen.findByRole("switch", { name: "Process dialogue" });
+      await waitFor(() =>
+        expect(screen.queryByText(expected), "the card's description with Ask").not.toBeNull(),
+      );
+      // The text before Ask.
+      expect(screen.queryByText(/on this server\. Just said/)).not.toBeInTheDocument();
+    },
+  );
+
+  // Saving a text provider turns recaps and Ask on, so the consent text the admin
+  // reads next must name that provider, not the no-provider text a cached
+  // capability from before the save still holds.
   it("names the new provider after a text provider is saved", async () => {
     serve({ state: "available", recaps: false, text_provider: "none" });
     const user = userEvent.setup();
@@ -183,8 +229,9 @@ describe("Process dialogue card in the library editor", () => {
   });
 
   // A selected ChatGPT account that is paused or signed out, and a failed
-  // provider read, leave `recaps` off while recaps send as soon as the provider
-  // works. The card must not say that nothing is sent, nor lock the switch.
+  // provider read, leave `recaps` off while recaps and Ask send as soon as the
+  // provider works. The card must not say that nothing is sent, nor lock the
+  // switch.
   it.each(["set", "unknown"] as const)(
     "keeps the switch usable when recaps are off and the provider state is %s",
     async (textProvider) => {

@@ -24,7 +24,8 @@ func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder
 	if !supportsThemeSongs(folder.Type) {
 		return nil
 	}
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: scanWalkListings(ctx).readAndRemember, probe: ProbeFile}
+	listings := scanWalkListings(ctx)
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: listings.readAndRemember, themeless: listings.listedWithoutTheme, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 
@@ -68,6 +69,11 @@ func (d *themeDiscovery) scan(ctx context.Context, repo *themesongs.Repository, 
 			continue
 		}
 		cached := cachedDirectories[directory]
+		// The walk saw no theme here and none is stored, so there is nothing
+		// to find or remove.
+		if len(cached) == 0 && d.themeless != nil && d.themeless(directory) {
+			continue
+		}
 		files, err := d.discover(ctx, directory, cached)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -117,6 +123,9 @@ type themeDiscovery struct {
 	ffprobe   string
 	ancestors map[themeIgnoreKey]themeIgnoreState
 	readDir   func(string) ([]os.DirEntry, error)
+	// themeless reports whether this scan already listed a directory and
+	// found no theme in it. Nil when nothing was listed.
+	themeless func(string) bool
 	// probe is ProbeFile; a test replaces it to act inside the window between
 	// the listing and the check that follows the probe.
 	probe func(ctx context.Context, ffprobePath, filePath string) (*ProbeData, error)
@@ -149,6 +158,18 @@ func (d *themeDiscovery) ancestorRules(directory, root string) themeIgnoreState 
 	}
 	d.ancestors[themeIgnoreKey{directory, root}] = state
 	return state
+}
+
+func isThemeFileName(name string) bool {
+	return strings.EqualFold(strings.TrimSuffix(name, filepath.Ext(name)), "theme")
+}
+
+func isThemeFolderName(name string) bool { return strings.EqualFold(name, "theme-music") }
+
+// isThemeEntry reports whether discover would look at entry; a directory
+// without one holds no theme.
+func isThemeEntry(entry os.DirEntry) bool {
+	return isThemeFileName(entry.Name()) || isThemeFolderName(entry.Name())
 }
 
 func (d *themeDiscovery) discover(ctx context.Context, directory string, cached map[string]themesongs.File) ([]themesongs.File, error) {
@@ -240,12 +261,12 @@ func (d *themeDiscovery) discover(ctx context.Context, directory string, cached 
 			return nil, err
 		}
 		path := filepath.Join(directory, entry.Name())
-		if strings.EqualFold(strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())), "theme") {
+		if isThemeFileName(entry.Name()) {
 			if err := add(path, entry, rules); err != nil {
 				return nil, err
 			}
 		}
-		if !entry.IsDir() || !strings.EqualFold(entry.Name(), "theme-music") || ignoreRulesMatch(rules, path, true) {
+		if !entry.IsDir() || !isThemeFolderName(entry.Name()) || ignoreRulesMatch(rules, path, true) {
 			continue
 		}
 		children, err := d.readDir(path)

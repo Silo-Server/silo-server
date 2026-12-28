@@ -61,7 +61,19 @@ var errMatchUnsettled = errors.New("matching items did not settle")
 // matchAllWithReasons is MatchAllOn that also says why each unmatched record
 // did not match, as Match does.
 func matchAllWithReasons(ctx context.Context, q lookupQuerier, records []Record) ([]*Match, []string, error) {
-	b := &batchLookup{q: q, media: map[mediaKey][]mediaLookupRow{}, episodes: map[columnValue][]mediaLookupRow{},
+	return matchCatalog(ctx, q, records, catalog.InSomeLibraryWhere)
+}
+
+// MatchAllForRestore maps existing backup identities, including items the
+// destination still holds outside libraries. Only backup restore uses this
+// scope. Provider imports must not create history on a removed title.
+func MatchAllForRestore(ctx context.Context, q lookupQuerier, records []Record) ([]*Match, error) {
+	matches, _, err := matchCatalog(ctx, q, records, func(string) string { return "TRUE" })
+	return matches, err
+}
+
+func matchCatalog(ctx context.Context, q lookupQuerier, records []Record, membership func(string) string) ([]*Match, []string, error) {
+	b := &batchLookup{q: q, membership: membership, media: map[mediaKey][]mediaLookupRow{}, episodes: map[columnValue][]mediaLookupRow{},
 		seriesEpisodes: map[seriesIDEpisode][]mediaLookupRow{}, bySeries: map[seriesEpisode]*Match{}}
 	m := NewMatcher(b)
 	for range maxMatchPasses {
@@ -121,6 +133,7 @@ func mark[K comparable](m *map[K]bool, k K) {
 // has not read finds nothing for now and is recorded in pending.
 type batchLookup struct {
 	q              lookupQuerier
+	membership     func(string) string
 	media          map[mediaKey][]mediaLookupRow
 	episodes       map[columnValue][]mediaLookupRow
 	seriesEpisodes map[seriesIDEpisode][]mediaLookupRow
@@ -201,7 +214,8 @@ func (b *batchLookup) read(ctx context.Context) error {
 		}
 		err := b.batches(ctx, column, values, func(chunk []string) (string, []any) {
 			return `SELECT content_id, title, COALESCE(year, 0), ` + column + ` FROM media_items
-				WHERE type = $1 AND status = 'matched' AND ` + column + ` = ANY($2) ORDER BY content_id ASC`, []any{kind, chunk}
+				WHERE type = $1 AND status = 'matched' AND ` + column + ` = ANY($2)
+				AND ` + b.membership("media_items.content_id") + ` ORDER BY content_id ASC`, []any{kind, chunk}
 		}, func(row mediaLookupRow, key string) {
 			k := mediaKey{kind, column, key}
 			b.media[k] = append(b.media[k], row)
@@ -221,7 +235,8 @@ func (b *batchLookup) read(ctx context.Context) error {
 		err := b.batches(ctx, column, values, func(chunk []string) (string, []any) {
 			return `SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0), e.` + column + ` FROM episodes e
 				LEFT JOIN media_items series ON series.content_id = e.series_id
-				WHERE e.` + column + ` = ANY($1) ORDER BY e.content_id ASC`, []any{chunk}
+				WHERE e.` + column + ` = ANY($1)
+				AND ` + b.membership("e.series_id") + ` ORDER BY e.content_id ASC`, []any{chunk}
 		}, func(row mediaLookupRow, key string) {
 			k := columnValue{column, key}
 			b.episodes[k] = append(b.episodes[k], row)
@@ -287,6 +302,7 @@ func (b *batchLookup) readSeriesEpisodes(ctx context.Context) error {
 				FROM unnest($1::text[], $2::int[], $3::int[]) AS u(value, season, episode)
 				JOIN media_items series ON series.type = 'series' AND series.status = 'matched' AND series.`+column+` <> '' AND series.`+column+` = u.value
 				CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("series.content_id", "u.season", "u.episode")+` e
+				WHERE `+b.membership("series.content_id")+`
 				ORDER BY e.content_id ASC`, values, seasons, numbers)
 			if err != nil {
 				return fmt.Errorf("matching episodes by series %s: %w", column, err)
@@ -327,6 +343,7 @@ func (b *batchLookup) readBySeries(ctx context.Context) error {
 			FROM unnest($1::text[], $2::int[], $3::int[]) AS u(series, season, episode)
 			CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("u.series", "u.season", "u.episode")+` e
 			LEFT JOIN media_items series ON series.content_id = e.series_id
+			WHERE `+b.membership("e.series_id")+`
 			ORDER BY e.content_id ASC`, series, seasons, numbers)
 		if err != nil {
 			return fmt.Errorf("matching episodes: %w", err)

@@ -18,7 +18,7 @@ vi.mock("@/api/v2/catalog", async () => {
   return { ...actual, catalogItemDetailFromV2: (detail: ItemDetail) => detail };
 });
 
-vi.mock("@/components/EditMetadataDialog", () => ({
+vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
   default: ({ item }: { item: ItemDetail }) => {
     mocks.editItem(item);
     return <div>Edit {item.locked_fields?.join(",") || "none"}</div>;

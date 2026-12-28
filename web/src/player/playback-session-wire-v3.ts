@@ -6,6 +6,7 @@ import {
   type ClientPlaybackContextV3,
   type FailureV3,
   type PlanV3,
+  type PlayOriginV3,
   type ProgressPersistenceV3,
   type ReplanOperationV3,
   type ReplanRequestV3,
@@ -118,6 +119,8 @@ export interface StartRequestInput {
   forceStartPosition: boolean;
   /** Omitted means the server owns durable item progress. */
   progressPersistence?: ProgressPersistenceV3;
+  /** `tv` for a tuned channel; the server refuses it without client-owned progress. */
+  origin?: PlayOriginV3;
   explicitAudioTrackIndex?: number | null;
   subtitleTrackIndex?: number | null;
   bandwidthEstimateKbps?: number | null;
@@ -159,6 +162,7 @@ export function buildStartRequestV3(input: StartRequestInput): StartRequestV3 {
       ? { start_position: clampPosition(input.position) }
       : {}),
     ...(input.progressPersistence ? { progress_persistence: input.progressPersistence } : {}),
+    ...(input.origin ? { origin: input.origin } : {}),
     ...(input.explicitAudioTrackIndex != null && input.explicitAudioTrackIndex >= 0
       ? { audio_track_index: input.explicitAudioTrackIndex }
       : {}),
