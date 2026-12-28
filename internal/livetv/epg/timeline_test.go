@@ -13,8 +13,9 @@ func program(title string, start time.Time, minutes int) livetv.GuideProgram {
 }
 
 // TestNormalizeMakesATimeline pins how one channel's programs become rows:
-// out of the window is left out, the first of a start wins, an overlap is
-// cut at the next start, and no 24 hours hold more than the per-day bound.
+// out of the window is left out, cut or not, the first of a start wins, an
+// overlap is cut at the next start, and no 24 hours hold more than the
+// per-day bound.
 func TestNormalizeMakesATimeline(t *testing.T) {
 	at := utc("2026-12-07T20:00:00Z")
 	from, to := at.Add(-livetv.GuidePast), at.Add(livetv.GuideFuture)
@@ -23,6 +24,7 @@ func TestNormalizeMakesATimeline(t *testing.T) {
 		program("overlaps", at, 90),
 		program("same start", at, 30),
 		program("ended long ago", from.Add(-2*time.Hour), 60),
+		program("cut before the window", from.Add(-time.Hour), 90),
 		program("reaches into the window", from.Add(-30*time.Minute), 60),
 		program("beyond", to, 60),
 	}, from, to)

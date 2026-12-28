@@ -79,9 +79,10 @@ var accessSettings = func() map[string]widerFunc {
 		// What leaves the server: downloads, library data sent to outside AI
 		// and embedding providers, markers shared online, and the server's
 		// advertisement on the local network.
-		"download.enabled":           on,
-		"download.transcode_enabled": on,
-		"metadata_ai.enabled":        on,
+		"download.enabled":                     on,
+		"download.transcode_enabled":           on,
+		"metadata_ai.enabled":                  on,
+		config.WatchCompanionEnabledSettingKey: on,
 		// What spends on an outside AI provider: translating metadata when
 		// a viewer opens a title (off, on request, or on its own), the
 		// pricier service tiers, and how many transcription jobs a user may

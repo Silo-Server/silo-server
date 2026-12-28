@@ -19,6 +19,13 @@ const (
 	// indexReadMaxBytes bounds the packets one index read holds: a text
 	// track is kilobytes to a few megabytes (keptTextMaxBytes).
 	indexReadMaxBytes = keptTextMaxBytes
+	// pictureReadMaxBytes is indexReadMaxBytes for a PGS track, whose
+	// pictures run to tens of megabytes for a film.
+	pictureReadMaxBytes = 128 << 20
+	// pictureReads is how many reads a PGS track has in flight. A viewer waits
+	// for it and it has thousands of packets, so it reads faster than a
+	// background read (4) and stays below what playback uses (16).
+	pictureReads = 8
 )
 
 // KeptText returns ref's kept track for the source's current version, the way
@@ -43,8 +50,9 @@ func (s *Store) KeptText(ctx context.Context, path string, ref playback.Embedded
 	return s.streamInput(t), true, nil
 }
 
-// IndexReader reads embedded text tracks whole through the source's index for
-// a caller that only wants their text. It keeps nothing, writes nothing and
+// IndexReader reads embedded text and PGS tracks whole through the source's
+// index for a caller that only wants their text. It keeps nothing, writes
+// nothing and
 // needs no kept-track store, so it works on a server that has none.
 type IndexReader struct {
 	ffmpegPath func() string
@@ -78,6 +86,15 @@ func (r *IndexReader) ffmpeg() string {
 // reads slowly, ErrTooLarge past 16 MiB, a track the index lacks, a track
 // with no packets.
 func (r *IndexReader) ReadText(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef) (*playback.SubtitlePacketInput, error) {
+	return r.read(ctx, path, ref, embeddedsub.ReadOptions{Background: embeddedsub.NewBackgroundPriority(), MaxBytes: indexReadMaxBytes})
+}
+
+// ReadPictures is ReadText for a PGS track: at normal priority, up to 128 MiB.
+func (r *IndexReader) ReadPictures(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef) (*playback.SubtitlePacketInput, error) {
+	return r.read(ctx, path, ref, embeddedsub.ReadOptions{Concurrency: pictureReads, MaxBytes: pictureReadMaxBytes})
+}
+
+func (r *IndexReader) read(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef, opts embeddedsub.ReadOptions) (*playback.SubtitlePacketInput, error) {
 	if !servable(ref.Codec) {
 		return nil, errNotServable
 	}
@@ -108,14 +125,12 @@ func (r *IndexReader) ReadText(ctx context.Context, path string, ref playback.Em
 	if err != nil {
 		return nil, err
 	}
+	opts.SlowRead = slowRead
+	// Dialogue can use the indexed lines after a cut. Keep the shared index
+	// strict for playback, which can demux the whole track.
+	opts.AllowIncomplete = track.FrameCountCopied
 	began := time.Now()
-	res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
-		embeddedsub.ReadOptions{
-			Background: embeddedsub.NewBackgroundPriority(), SlowRead: slowRead, MaxBytes: indexReadMaxBytes,
-			// Dialogue can use the indexed lines after a cut. Keep the shared
-			// index strict for playback, which can demux the whole track.
-			AllowIncomplete: track.FrameCountCopied,
-		})
+	res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo, opts)
 	if err != nil {
 		if errors.Is(err, embeddedsub.ErrSlowReads) {
 			slog.InfoContext(ctx, "embedded subtitle index read gave way on slow storage", "component", "keptsub",

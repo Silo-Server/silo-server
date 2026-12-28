@@ -27988,6 +27988,24 @@
       "value": "查看全部"
     }
   ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "完成设置"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "设置完成前，Silo不会在线查找片头和片尾的跳过时间。"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "设置尚未完成"
+    }
+  ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
     {
       "type": 0,
@@ -63738,6 +63756,44 @@
       "value": "正被文本模型使用。仅支持聊天，不支持语音或嵌入。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "用于回顾和回答。默认使用文本模型。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "文本模型（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "测试模型"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "正在测试模型……"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion模型"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77875,6 +77931,18 @@
     {
       "type": 0,
       "value": "其他人更改了此设置。请检查设置，然后重试。"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "导入现有设置"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "复制Silo中为此插件启用的服务器（包括其API密钥）以及正在使用的兼容路由规则，不会更改原有设置。"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -95517,6 +95585,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "起始缓冲"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "启动用时"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -167149,6 +167229,66 @@
       "value": "创建管理员账户"
     }
   ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "完成设置"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "你之后可以在管理中更改其中任何一项。"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的设置。"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo会查找片头、前情提要和片尾的开始与结束时间。它会将电影和剧集的ID（而非文件名）发送给TheIntroDB等在线服务。"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "跳过片头和片尾"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "通过Silo的中继服务向iOS和Android应用发送通知。"
+    }
+  ],
+  "web.setup.choices.pushLabel": [
+    {
+      "type": 0,
+      "value": "移动设备通知"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "加载最新设置"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "无法保存你的选择。"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "几项选择"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -167639,6 +167779,235 @@
       "value": "添加你的媒体"
     }
   ],
+  "web.setup.media.add": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "添加"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个媒体库"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "无法添加此媒体库。"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "添加文件夹"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "正在添加……"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "如果你的文件就直接在此文件夹中，请按原样使用它。如果这里本应有文件夹，请检查.env文件中的MEDIA_ROOT路径。"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中没有文件夹"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo无法读取此文件夹。请检查它运行时使用的账户（PUID和PGID）是否有访问权限。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "一个媒体库可以包含任意数量的文件夹，可位于任何驱动器上。"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "标题和简介语言"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "添加媒体库后会立即开始扫描。之后更改此项需要重新获取所有内容。"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "稍后添加媒体"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "无法加载你的媒体库。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "为每种媒体创建一个媒体库。Silo只会读取你的文件，绝不会更改、移动或删除它们。"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取此服务器上的文件夹。"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "现在添加的媒体库起初可能没有海报或简介，因为用于查找它们的插件尚未安装。Silo会在首次启动时下载这些插件，这需要连接互联网。"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "如果Silo在Docker中运行，请将.env文件中的MEDIA_ROOT设为服务器上存放媒体的文件夹，然后重新创建容器。如果你的媒体挂载在其他位置，请选择该文件夹。"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "未找到媒体文件夹"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "此文件夹与"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "重叠。请选择其中一个。"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "重启Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "海报和图片保存在此服务器上。"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "改用S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "重启后即可添加媒体库，这样它们的图片会保存到正确的位置。"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "重启Silo以使用新的存储"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "海报和图片保存在你的S3存储中。"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "无法确认图片的保存位置，因此暂时无法添加媒体库。"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "添加你的媒体"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "请选择媒体库类型。"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "请将.env文件中的PUID和PGID设为可以读取你媒体的账户，然后重新创建容器。"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo无法读取"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "使用"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -167817,6 +168186,30 @@
       "value": "视频转码"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "账户"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "选项"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "设置进度"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "媒体"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -167875,6 +168268,216 @@
     {
       "type": 0,
       "value": "字幕"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "添加媒体库"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "已复制地址"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "复制地址"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "安装Silo应用，输入此地址，然后使用你刚创建的账户登录。"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "你正在服务器本机上访问，因此此浏览器中的地址在其他设备上无法使用。请在应用中使用服务器在你网络中的IP地址和端口"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "在手机、平板电脑或电视上观看"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "前往首页"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "你的媒体已就绪。来看点什么吧。"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "现在只差可以观看的内容了。媒体准备好后，请添加媒体库。"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo尚未找到任何作品。请检查下方的媒体库。"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo正在扫描你的媒体。作品一出现即可开始观看。"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "你的媒体库"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "允许下载"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "保存电影和剧集以便离线观看"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "使用你的显卡"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo未找到显卡，因此使用处理器转换视频"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "导入你的观看记录"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "来自Plex、Jellyfin或Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "邀请他人"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "为每个人提供各自的账户"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "在外观看"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "设置他人在你的网络之外使用的地址"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "查找缺失的字幕"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "连接OpenSubtitles、SubDL或SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "准备好后"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "已扫描"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "尚未扫描"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "立即扫描"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "正在扫描，"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "等待扫描"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "正在扫描……"
+    }
+  ],
+  "web.setup.ready.waitingForPosters": [
+    {
+      "type": 0,
+      "value": "Silo找到你的作品后，海报会显示在这里。"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "开始观看"
     }
   ],
   "web.setup.server.footnote": [

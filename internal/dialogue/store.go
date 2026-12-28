@@ -16,8 +16,9 @@ import (
 
 const (
 	// buildTimeout bounds one build: keptsub's whole-read timeout (3 minutes)
-	// plus FFmpeg's conversion.
-	buildTimeout = 4 * time.Minute
+	// plus FFmpeg's conversion, or reading a film's picture subtitles, about
+	// a minute of CPU time on a modern core.
+	buildTimeout = 6 * time.Minute
 	// claimLease outlasts buildTimeout, so a live build never loses its lease.
 	claimLease = buildTimeout + time.Minute
 	// payloadBatch is how many files' payloads Payloads holds at once.
@@ -52,12 +53,12 @@ type Identity struct {
 }
 
 // SourceRef is one subtitle source and the fields that change when its text
-// does. Kind is "embedded", "sidecar" or "downloaded"; each kind fills only
+// does. Kind is one of the Kind constants; each kind fills only
 // its own fields. Times are Unix nanoseconds so the stored form does not
 // depend on a location.
 type SourceRef struct {
 	Kind string `json:"kind"`
-	// Embedded: the track and the media file's modification time.
+	// Embedded and picture: the track and the media file's modification time.
 	StreamIndex      int    `json:"stream_index,omitempty"`
 	ContainerTrackID string `json:"container_track_id,omitempty"`
 	Codec            string `json:"codec,omitempty"`
@@ -91,6 +92,9 @@ type Row struct {
 
 	// Version is the PayloadVersion of the server that claimed the row.
 	Version int
+	// UpdatedAt is when the row was last written. Every write moves it, so it
+	// tells Claim which row the caller saw.
+	UpdatedAt time.Time
 }
 
 // Store reads and writes dialogue_transcripts. Every comparison against a
@@ -114,7 +118,7 @@ func (s *Store) Status(ctx context.Context, fileIDs []int, language string) (map
 	// so now() always comes back.
 	rows, err := s.pool.Query(ctx, `
 		SELECT now(), t.media_file_id, t.status, t.payload_version, t.file_hash, t.file_size, t.duration_seconds,
-		       t.source, t.retry_after, t.claim_expires_at
+		       t.source, t.retry_after, t.claim_expires_at, t.updated_at
 		FROM (SELECT 1) AS one
 		LEFT JOIN dialogue_transcripts t
 		       ON t.media_file_id = ANY($1::bigint[]) AND t.language = $2`, fileIDs, language)
@@ -135,8 +139,9 @@ func (s *Store) Status(ctx context.Context, fileIDs []int, language string) (map
 			source     []byte
 			retryAfter *time.Time
 			claimUntil *time.Time
+			updatedAt  *time.Time
 		)
-		if err := rows.Scan(&now, &id, &state, &version, &hash, &size, &duration, &source, &retryAfter, &claimUntil); err != nil {
+		if err := rows.Scan(&now, &id, &state, &version, &hash, &size, &duration, &source, &retryAfter, &claimUntil, &updatedAt); err != nil {
 			return nil, time.Time{}, fmt.Errorf("scan dialogue transcript status: %w", err)
 		}
 		if id == nil {
@@ -153,6 +158,7 @@ func (s *Store) Status(ctx context.Context, fileIDs []int, language string) (map
 			Source:         src,
 			RetryAfter:     retryAfter,
 			ClaimExpiresAt: claimUntil,
+			UpdatedAt:      *updatedAt,
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -232,7 +238,12 @@ func (s *Store) Payloads(ctx context.Context, fileIDs []int, language string,
 // any row of a newer version refuse it. The lease runs claimLease from the
 // database's now(), and the row takes the store's version. The row's failure
 // count stays.
-func (s *Store) Claim(ctx context.Context, key Key, node string, ident Identity, src Source) (bool, error) {
+//
+// seen is the UpdatedAt of the row the caller chose src by, zero when it saw no
+// row. A row whose identity or source differ is taken only when it is still
+// that one: another build may have replaced it since with a transcript this
+// server cannot read again.
+func (s *Store) Claim(ctx context.Context, key Key, node string, ident Identity, src Source, seen time.Time) (bool, error) {
 	source := marshalSource(src)
 	var won int
 	err := s.pool.QueryRow(ctx, `
@@ -254,16 +265,17 @@ func (s *Store) Claim(ctx context.Context, key Key, node string, ident Identity,
 		       claim_expires_at = EXCLUDED.claim_expires_at,
 		       updated_at = now()
 		WHERE t.payload_version <= EXCLUDED.payload_version
-		  AND (t.file_hash IS DISTINCT FROM EXCLUDED.file_hash
-		    OR t.file_size IS DISTINCT FROM EXCLUDED.file_size
-		    OR t.duration_seconds IS DISTINCT FROM EXCLUDED.duration_seconds
-		    OR t.source IS DISTINCT FROM EXCLUDED.source
+		  AND ((t.updated_at = $10
+		        AND (t.file_hash IS DISTINCT FROM EXCLUDED.file_hash
+		          OR t.file_size IS DISTINCT FROM EXCLUDED.file_size
+		          OR t.duration_seconds IS DISTINCT FROM EXCLUDED.duration_seconds
+		          OR t.source IS DISTINCT FROM EXCLUDED.source))
 		    OR (t.status = 'failed' AND (t.retry_after <= now() OR t.payload_version < EXCLUDED.payload_version))
 		    OR (t.status = 'building' AND t.claim_expires_at <= now())
 		    OR (t.status = 'complete' AND t.payload_version < EXCLUDED.payload_version))
 		RETURNING 1`,
 		key.MediaFileID, key.Language, s.version, ident.FileHash, ident.FileSize, ident.DurationSeconds, source,
-		node, claimLease.Seconds()).Scan(&won)
+		node, claimLease.Seconds(), seen).Scan(&won)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

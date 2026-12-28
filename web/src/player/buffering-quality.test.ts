@@ -19,8 +19,9 @@ describe("buffering-quality wire vectors", () => {
         (plan, summary) => summaries.set(plan.adoption_id ?? plan.plan_id, summary),
         undefined,
         // The vectors leave out the player's measurement. A stall before the
-        // attempt first plays lowers only on evidence that the plan's media
-        // arrived more slowly than it plays, so every vector has it.
+        // attempt first plays lowers, and any lowering names its source, only
+        // on evidence that the plan's media arrived more slowly than it plays,
+        // so every vector has it.
         () => 100,
       );
       // The clock moves one millisecond at a time, so every timer fires at
@@ -151,3 +152,40 @@ it.each<{
     );
   },
 );
+
+// The media may have waited at the server, so the lowering must not teach the
+// server a limit. A plan the media element loads itself can never show a slow
+// link, and without a limit every later title would start too high and stall.
+// toStrictEqual: an absent source, not one sent as undefined.
+it.each([
+  { name: "without a source when nothing shows a slow link", unmeasurable: false, source: {} },
+  {
+    name: "with a source when the media element loads the plan itself",
+    unmeasurable: true,
+    source: { bandwidth_estimate_source: "observed_rebuffer" },
+  },
+])("a stall after the first play lowers $name", ({ unmeasurable, source }) => {
+  const replans: unknown[] = [];
+  const c = new BufferingQualityController(
+    "always",
+    (output) => output.type === "replan" && replans.push(output.body),
+    0,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => unmeasurable,
+  );
+  c.event({ type: "plan_adopted", plan }, 0);
+  c.event({ type: "playing" }, 0);
+  c.event({ type: "waiting" }, 20000);
+  c.tick(26000);
+  expect(replans).toStrictEqual([
+    {
+      operation: "quality_change",
+      quality_preference: "auto",
+      bandwidth_estimate_kbps: 44100,
+      ...source,
+    },
+  ]);
+});

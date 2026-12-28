@@ -15,11 +15,12 @@ type watchlistVisibilityItemLookup interface {
 }
 
 // watchlistVisibilityEpisodeLookup lists the available episode IDs of the
-// given series. Satisfied by *EpisodeRepository (whose ListIDsBySeriesIDs
-// already excludes unaired/unavailable episodes, which is exactly the "is
-// there anything left to watch" semantics needed here).
+// given series, all of them or only the last. Satisfied by *EpisodeRepository
+// (which already excludes unaired/unavailable episodes, which is exactly the
+// "is there anything left to watch" semantics needed here).
 type watchlistVisibilityEpisodeLookup interface {
 	ListIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error)
+	LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error)
 }
 
 // watchlistVisibilityStore is the slice of the user store the filter needs.
@@ -78,11 +79,26 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 	if err != nil {
 		return nil, err
 	}
-	if len(seriesIDs) == 0 {
-		return hidden, nil
+	// One unfinished episode keeps a series, so check each one's last episode
+	// before reading every episode of the few that pass.
+	seriesIDs, err = completedSeries(ctx, store, profileID, seriesIDs, v.episodes.LastIDsBySeriesIDs)
+	if err != nil {
+		return nil, err
 	}
+	seriesIDs, err = completedSeries(ctx, store, profileID, seriesIDs, v.episodes.ListIDsBySeriesIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, seriesID := range seriesIDs {
+		hidden[seriesID] = struct{}{}
+	}
+	return hidden, nil
+}
 
-	episodesBySeries, err := v.episodes.ListIDsBySeriesIDs(ctx, seriesIDs)
+// completedSeries returns the series whose listed episodes the profile has all
+// completed.
+func completedSeries(ctx context.Context, store watchlistVisibilityStore, profileID string, seriesIDs []string, listEpisodes func(context.Context, []string) (map[string][]string, error)) ([]string, error) {
+	episodesBySeries, err := listEpisodes(ctx, seriesIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +107,14 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 		episodeIDs = append(episodeIDs, eps...)
 	}
 	if len(episodeIDs) == 0 {
-		return hidden, nil
+		return nil, nil
 	}
 	progress, err := store.ListProgressByMediaItems(ctx, profileID, episodeIDs)
 	if err != nil {
 		return nil, err
 	}
 
+	var completed []string
 	for _, seriesID := range seriesIDs {
 		eps := episodesBySeries[seriesID]
 		if len(eps) == 0 {
@@ -113,8 +130,8 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 			}
 		}
 		if fully {
-			hidden[seriesID] = struct{}{}
+			completed = append(completed, seriesID)
 		}
 	}
-	return hidden, nil
+	return completed, nil
 }

@@ -109,7 +109,12 @@ func (p *candidatePlannerV3) qualityAdaptationReasonV3(quality QualityResultV3) 
 	case qualityReasonDeviceLimitV3:
 		return AdaptationResolutionLimit
 	case qualityReasonBandwidthLimitV3:
-		if p.input.Request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 {
+		// A buffering_quality_v1 client marks a measured estimate `probe`. One it
+		// sends without a source was stepped down after a stall that showed no
+		// slow link, or repeats an earlier step-down.
+		request := p.input.Request
+		if request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 ||
+			(request.BandwidthEstimateSource == "" && HasFeatureV3(request.ClientFeatures, FeatureBufferingQualityV1)) {
 			return AdaptationBuffering
 		}
 		return AdaptationBandwidthLimit
@@ -234,7 +239,7 @@ func (p *candidatePlannerV3) audioOnlyAdaptationReasonsV3(result PlannerResultV3
 	// The original delivery's own channel ceiling can rule it out while the
 	// remux copies the audio.
 	reasons.add(AdaptationAudioChannelsUnsupported, deliveryExceedsMaxChannelsV3(request, DeliveryClassOriginalHTTPV3, source.AudioCodec, source.AudioChannels))
-	reasons.add(AdaptationAudioTrackSelection, !audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) && !clientSelectsOriginalAudioTrackV3(request))
+	reasons.add(AdaptationAudioTrackSelection, !originalPlaysAudioV3(p.file, p.source, p.input.AudioTrackIndex, request))
 	reasons.add(AdaptationContainerUnsupported, !containsFoldV3(request.Capabilities.Containers, source.Container) ||
 		!deliveryAvailableV3(request, DeliveryClassOriginalHTTPV3))
 	p.attemptedOriginalV3(reasons)
