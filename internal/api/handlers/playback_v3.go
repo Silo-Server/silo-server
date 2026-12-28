@@ -4839,8 +4839,14 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 		)
 		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
 	}
-	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
-	if _, err := ts.WaitForGenerationManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
+	timeout := h.localManifestTimeoutV3
+	if timeout <= 0 {
+		timeout = playback.ManifestStartupTimeout
+	}
+	manifestDeadline := spawnFinishedAt.Add(timeout)
+	startup := playback.TranscodeStartup{Start: h.startLocalPlaybackTransport}
+	ts, err = startup.WaitForFreshManifest(ctx, ts, opts, manifestDeadline)
+	if err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),
@@ -4852,6 +4858,12 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"total_ms", time.Since(startedAt).Milliseconds(),
 			"outcome", "readiness_failed",
 		)
+		if ts == nil {
+			if stage, ok := errors.AsType[*playback.TranscodeStartupError](err); ok {
+				return nil, &localTransportStartupFailureV3{cause: stage, wasRunning: stage.WasRunning, failedDevice: stage.FailedDevice}
+			}
+			return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
+		}
 		failure := &localTransportStartupFailureV3{
 			decodeRetry:  ts.DecodeRetryPipeline(opts, err),
 			deadline:     manifestDeadline,

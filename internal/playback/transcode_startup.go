@@ -203,22 +203,11 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 	attempt.vulkanQueue = !reconstruct && !pipeline.Enabled() && attempt.VulkanQueueCandidate()
 	legacyRetryUsed := false
 	for {
-		launchCtx := attemptCtx
-		cancelLaunch := func() {}
-		if attempt.skipShortAudio && !stageDeadline.IsZero() {
-			launchCtx, cancelLaunch = context.WithDeadline(attemptCtx, stageDeadline)
-		}
-		session, err := startup.start(launchCtx, attempt)
-		launchErr := launchCtx.Err()
-		cancelLaunch()
+		session, err := startup.start(attemptCtx, attempt)
 		if err != nil {
 			// Validation, directory, and exec failures are not hardware
 			// failures; another path cannot fix them.
 			return nil, err
-		}
-		if attempt.skipShortAudio && launchErr != nil {
-			_ = session.Close()
-			return nil, &TranscodeStartupError{Err: launchErr, FailedDevice: session.Opts().HWDevice}
 		}
 
 		if attempt.vulkanQueue && session.Opts().vulkanQueue {
@@ -227,22 +216,17 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		if stageDeadline.IsZero() {
 			stageDeadline = time.Now().Add(startup.timeout())
 		}
-		retry, err := session.waitForStartup(attemptCtx, stageDeadline, attempt.high10ProbeKey, !reconstruct)
-		if errors.Is(err, errStartupAudioPending) && !attempt.skipShortAudio && !reconstruct {
-			// Only a fresh start owns the whole session. Reap the encoder and
-			// cancel any probe before launching another in the same stage.
-			if closeErr := session.Close(); closeErr != nil {
-				return nil, closeErr
+		var retry bool
+		switch {
+		case attempt.high10ProbeKey != "" && !session.Opts().SoftwareVideoDecode:
+			retry, err = session.waitForHigh10Startup(attemptCtx, stageDeadline, attempt.high10ProbeKey)
+		case reconstruct:
+			_, err = session.WaitForGenerationManifestContext(attemptCtx, max(0, time.Until(stageDeadline)))
+		default:
+			session, err = startup.WaitForFreshManifest(attemptCtx, session, attempt, stageDeadline)
+			if session == nil {
+				return nil, err
 			}
-			if cause := ctx.Err(); cause != nil {
-				return nil, &TranscodeStartupError{Err: cause}
-			}
-			if !time.Now().Before(stageDeadline) {
-				return nil, &TranscodeStartupError{Err: err, WasRunning: true}
-			}
-			attempt.HWDevice = session.Opts().HWDevice
-			attempt.skipShortAudio = true
-			continue
 		}
 		if retry {
 			if closeErr := session.Close(); closeErr != nil {
@@ -334,14 +318,43 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 	}
 }
 
+// WaitForFreshManifest waits for a privately owned first generation. If audio
+// verification holds up startup, replace it once within the same deadline.
+// The caller owns the returned session even on a readiness error, so it can
+// inspect decoder diagnostics before closing it. A failed launch returns nil.
+func (startup TranscodeStartup) WaitForFreshManifest(ctx context.Context, session *TranscodeSession, opts TranscodeOpts, deadline time.Time) (*TranscodeSession, error) {
+	_, err := session.waitForStartupManifest(ctx, deadline)
+	if !errors.Is(err, errStartupAudioPending) {
+		return session, err
+	}
+	opts.HWDevice = session.Opts().HWDevice
+	opts.skipShortAudio = true
+	if closeErr := session.Close(); closeErr != nil {
+		return nil, &TranscodeStartupError{Err: closeErr, FailedDevice: opts.HWDevice, RetryUnsafe: true}
+	}
+	stage, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	if err := stage.Err(); err != nil {
+		return nil, &TranscodeStartupError{Err: err, FailedDevice: opts.HWDevice, WasRunning: true, RetryUnsafe: true}
+	}
+	session, err = startup.start(stage, opts)
+	if cause := stage.Err(); cause != nil {
+		if session != nil {
+			_ = session.Close()
+		}
+		return nil, &TranscodeStartupError{Err: cause, FailedDevice: opts.HWDevice, RetryUnsafe: true}
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, err = session.WaitForGenerationManifestContext(ctx, max(0, time.Until(deadline)))
+	return session, err
+}
+
 // The first playlist and the rotation fixture can finish in either
 // order. Verify the source revision and device only once both are ready.
 // An expired attempt still takes the normal timeout cleanup path.
-func (s *TranscodeSession) waitForStartup(ctx context.Context, deadline time.Time, key string, fresh bool) (retryHigh10 bool, err error) {
-	if key == "" || s.Opts().SoftwareVideoDecode {
-		_, err = s.waitForStartupManifest(ctx, deadline, fresh)
-		return false, err
-	}
+func (s *TranscodeSession) waitForHigh10Startup(ctx context.Context, deadline time.Time, key string) (retryHigh10 bool, err error) {
 	checkCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	if s.high10Ready != nil {
@@ -363,15 +376,11 @@ func (s *TranscodeSession) waitForStartup(ctx context.Context, deadline time.Tim
 	return !verified, err
 }
 
-func (s *TranscodeSession) waitForStartupManifest(ctx context.Context, deadline time.Time, fresh bool) ([]byte, error) {
+func (s *TranscodeSession) waitForStartupManifest(ctx context.Context, deadline time.Time) ([]byte, error) {
 	remaining := max(0, time.Until(deadline))
-	var retryAt time.Time
-	if fresh {
-		// Keep the last third for an unpadded start only if the files
-		// are ready and their audio is still unverified.
-		retryAt = deadline.Add(-remaining / 3)
-	}
-	return s.waitForManifest(ctx, remaining, true, retryAt)
+	// Keep the last third for an unpadded start only if the files
+	// are ready and their audio is still unverified.
+	return s.waitForManifest(ctx, remaining, true, deadline.Add(-remaining/3))
 }
 
 // hardwareDecodeUnsupportedMarkers are FFmpeg startup errors that mean the

@@ -111,6 +111,57 @@ func TestCanceledSegmentDoesNotWaitForDroppedRunRestart(t *testing.T) {
 	})
 }
 
+// A request arriving after the drop takes the ordinary missing-segment path.
+// Cancellation must release the request even while a later seek owns the lock.
+func TestCanceledSegmentAfterDropLeavesLifecycleLockWait(t *testing.T) {
+	s, fail := droppedRunSession(t, 0)
+	fail()
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("encoder did not exit")
+	}
+	if s.lastDroppedAudioRead() == nil {
+		t.Fatal("failed run was not dropped")
+	}
+	m := NewTranscodeManager()
+	id := s.Opts().SessionID
+	m.RegisterTranscodeSession(id, s)
+	release := m.LockSessionLifecycle(id)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	entered, returned := make(chan struct{}), make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		_, err := fetchSegment(ctx, s, 1, func(ctx context.Context, n int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+			close(entered)
+			defer close(returned)
+			return m.RestartSegmentLocked(ctx, id, s, n, seen)
+		})
+		result <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		release()
+		t.Fatal("request never tried to restart")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("request returned %v, want cancellation", err)
+		}
+	case <-time.After(time.Second):
+		t.Error("canceled request waited for the lifecycle lock")
+	}
+	release()
+	<-returned
+	if s.IsRunning() {
+		t.Fatal("queued request restarted the encoder after cancellation")
+	}
+}
+
 // droppedRunSession is encodedFakeFFmpegSession for a file with short audio,
 // with a run from the given segment. The runs that fill the audio write nothing
 // and fail once the returned func is called. Those without the silence go on.

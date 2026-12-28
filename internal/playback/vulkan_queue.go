@@ -127,7 +127,7 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 // The generation wait checks the final exit. Confirm this new fMP4
 // playlist also starts with the segment the player will request.
 func (s *TranscodeSession) waitVulkanMedia(ctx context.Context, deadline time.Time) error {
-	manifest, err := s.waitForStartupManifest(ctx, deadline, true)
+	manifest, err := s.waitForStartupManifest(ctx, deadline)
 	if err != nil {
 		return err
 	}

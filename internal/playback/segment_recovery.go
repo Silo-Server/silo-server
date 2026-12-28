@@ -146,7 +146,10 @@ func OpenSegmentWithRecovery(
 		if err := ctx.Err(); err != nil {
 			return SegmentRecoveryTarget{}, false, err
 		}
-		if droppedRunOf(ctx) == nil || ctx.Done() == nil {
+		// A request arriving after the drop can seek anywhere. Keep its
+		// normal restart target and generation, but let it leave the same
+		// lifecycle lock wait as a request that observed the drop.
+		if ctx.Done() == nil || droppedRunOf(ctx) == nil && !decision.Progress.soundRead.wasDropped() {
 			return runRestart(ctx)
 		}
 		// The lifecycle lock may be busy, and a restart that has acquired it

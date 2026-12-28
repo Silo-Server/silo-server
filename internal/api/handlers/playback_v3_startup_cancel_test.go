@@ -3,11 +3,71 @@ package handlers
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
+
+// The local software path starts FFmpeg directly. Give its two real process
+// launches a short startup budget, well below the audio stall detector.
+func TestPrepareLocalTransportV3RetriesPendingAudioWithoutAuto(t *testing.T) {
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler.localManifestTimeoutV3 = 1500 * time.Millisecond
+	bin := t.TempDir()
+	// The probe sees video past the end of the audio. Both encoders write
+	// the startup window, but the padded one never reports audio coverage.
+	probe := `#!/bin/sh
+case "$*" in *compact*) exec sleep 30 ;; esac
+echo '{"format":{"start_time":"0"},"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"audio"}],"packets":[{},{},{},{},{},{},{},{},{"stream_index":0,"pts_time":"3600"}]}'
+`
+	encoder := `#!/bin/sh
+case " $* " in
+  *" -f hls "*) ;;
+  *) exit 0 ;;
+esac
+case "$*" in
+  *"[aout]"*) touch "$0.padded" ;;
+  *) touch "$0.plain" ;;
+esac
+cp "$0.playlist" stream.m3u8
+cp "$0.playlist" seg_00000.ts
+cp "$0.playlist" seg_00001.ts
+exec sleep 30
+`
+	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXTINF:2,\nseg_00001.ts\n"
+	for name, data := range map[string]string{"ffmpeg": encoder, "ffprobe": probe, "ffmpeg.playlist": playlist} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(data), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler.PlaybackConfig = playbackTestConfig(filepath.Join(bin, "ffmpeg"), t.TempDir())
+	handler.autoTranscodePipelineV3 = func(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
+		opts.HWAccel = playback.HWAccelNone
+		return playback.NewAutoTranscodePipeline(ctx, opts)
+	}
+	result := playback.PlannerResultV3{
+		Plan:       &playback.PlanV3{PlanID: "plan:pending-audio", Delivery: playback.DeliveryTranscodeHLSV3},
+		PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetResolution: "720p",
+		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+	session := &playback.Session{ID: "pending-audio", UserID: 7, ProfileID: "profile-1"}
+	transport, failure := handler.prepareLocalTransportV3(req, session, v3HandlerFixtureFile(t), result, preparedTimelineV3{}, mediaAuthModeV3{})
+	if failure != nil {
+		t.Fatalf("local startup failed: %v", failure.cause)
+	}
+	defer transport.rollback()
+	for _, name := range []string{"ffmpeg.padded", "ffmpeg.plain"} {
+		if _, err := os.Stat(filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 // A departed request must not hold the session lifecycle lock for the rest of
 // ManifestStartupTimeout while FFmpeg works toward a manifest nobody will read.
