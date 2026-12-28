@@ -80,5 +80,6 @@
 
 # Live TV source refresh, guide, access and playback.
 ./internal/livetv/sourcestore TestFollowingAGroupOfAbsentChannelsTellsNoOneDB
+./internal/livetv/sourcestore TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB
 ./internal/livetv/sourcestore TestPlaylistRefreshKeepsTheStationOfALegacyKeyDB
 ./internal/livetv/sourcestore TestViewerGroupsFollowEachRefreshDB

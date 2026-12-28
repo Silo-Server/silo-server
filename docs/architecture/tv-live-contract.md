@@ -250,13 +250,18 @@ credential names in `credentialParams`.
 `session` and `sid` are excluded.
 
 A credential in the distinguishing folder of a generic filename can still
-change that key. An explicit `channel-id` takes priority. When adopting the
-corrected key, `sourcestore.resolveLegacyKeys` checks the previous encrypted
-locator against both identities. Only a confirmed match can move the
-existing row, including its favorites and overrides. A missing or unreadable
-locator gives no evidence for a move. An occupied destination keeps its
-row. Conflicting reuse of the old key fails the refresh. Reconciliation
-runs before the hold decision.
+change that key. An explicit `channel-id` takes priority. When valid
+locator-keyed entries on more than one host share the same unqualified
+locator key, `ChannelKeys` disambiguates those colliding entries with their
+normalized hostname (excluding scheme, credentials and port) while leaving
+non-colliding entries host-independent. When adopting a corrected or
+host-disambiguated key, `sourcestore.resolveLegacyKeys` checks the previous
+encrypted locator against those identities, and keeps a channel on its
+existing host-qualified key if a colliding peer is later removed. Only a
+confirmed match can move the existing row, including its favorites and
+overrides. A missing or unreadable locator gives no evidence for a move. An
+occupied destination keeps its row. Conflicting reuse of the old key fails
+the refresh. Reconciliation runs before the hold decision.
 
 `BoundKey` caps both lineup keys and XMLTV IDs at 512 bytes by substituting
 a digest and keeping a short method prefix. Matching applies it to both

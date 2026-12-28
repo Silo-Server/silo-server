@@ -417,3 +417,51 @@ func TestParserFallsBackToASmallLogo(t *testing.T) {
 		}
 	}
 }
+
+// Matching stream paths on different hosts import as separate channels while
+// unsupported streams, credentialed addresses, and genuine duplicates stay
+// rejected with their existing counts.
+func TestPlaylistAcceptsMatchingPathsAcrossHosts(t *testing.T) {
+	dir := t.TempDir()
+	doc := strings.Join([]string{
+		"#EXTM3U",
+		`#EXTINF:-1 tvg-id="one.example",Station One`,
+		"http://one.invalid:8080/hls/livestream/index.m3u8",
+		`#EXTINF:-1 tvg-id="two.example",Station Two`,
+		"http://two.invalid:8080/hls/livestream/index.m3u8",
+		`#EXTINF:-1 tvg-id="one.example",Station One Duplicate`,
+		"http://one.invalid:8080/hls/livestream/index.m3u8",
+		`#EXTINF:-1 tvg-id="three.example",Station Three`,
+		"http://three.invalid/hls/other/index.m3u8",
+		`#EXTINF:-1 tvg-id="dash.example",Dash Stream`,
+		"http://dash.invalid/hls/livestream/manifest.mpd",
+		`#EXTINF:-1 tvg-id="rtmp.example",RTMP Stream`,
+		"rtmp://rtmp.invalid/hls/livestream/index.m3u8",
+		`#EXTINF:-1 tvg-id="creds.example",Credentialed Stream`,
+		"http://user:pass@creds.invalid/hls/livestream/index.m3u8",
+	}, "\n") + "\n"
+	writeFile(t, dir, "hosts.m3u", doc)
+	cfg := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "hosts.m3u"}}}
+	adapter := NewPlaylist(dir)
+
+	lineup, err := adapter.Lineup(t.Context(), livetv.SourceRef{}, cfg)
+	if err != nil {
+		t.Fatalf("lineup failed: %v", err)
+	}
+	wantRejected := map[livetv.RejectReason]int{
+		livetv.RejectDuplicate: 1,
+		livetv.RejectNotStream: 1,
+		livetv.RejectScheme:    2,
+	}
+	if len(lineup.Channels) != 3 || !maps.Equal(lineup.Rejected, wantRejected) {
+		t.Fatalf("got %d channels, rejected %v; want 3 channels and %v", len(lineup.Channels), lineup.Rejected, wantRejected)
+	}
+	if lineup.Channels[0].Key == lineup.Channels[1].Key {
+		t.Fatalf("different-host channels got identical key %q", lineup.Channels[0].Key)
+	}
+
+	result, err := adapter.Test(t.Context(), livetv.SourceRef{}, cfg)
+	if err != nil || !result.OK || result.Failure != "" || result.Channels != 3 || !maps.Equal(result.Rejected, wantRejected) {
+		t.Fatalf("test result %+v, err %v; want OK with 3 channels and rejected %v", result, err, wantRejected)
+	}
+}

@@ -118,7 +118,7 @@ func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, gener
 		}
 		// The shrink gate and the writes must agree on which channels
 		// returned. No keys are written until the gate accepts the list.
-		if err := s.resolveLegacyKeys(existing, lineup); err != nil {
+		if err := s.resolveLegacyKeys(existing, &lineup); err != nil {
 			return nil, err
 		}
 		now := s.now()
@@ -356,29 +356,60 @@ func loadImported(ctx context.Context, tx pgx.Tx, where string, arg any, lock ..
 	return out, nil
 }
 
-// resolveLegacyKeys moves an old query-only row to the key of the stream
-// it actually played, regardless of document order or account changes.
-// Never guess from a name, a guide ID or the first station listed. A
-// missing address (restore) proves nothing and an existing key wins.
-// Keep c.key as read until lockWritten has reread the row under its lock.
-func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup livetv.Lineup) error {
-	checked := map[string]string{}
-	for _, ch := range lineup.Channels {
-		if ch.LegacyKey == "" {
+// resolveLegacyKeys reconciles stored locator keys before the shrink gate and
+// writes run:
+//
+//  1. A channel that was previously stored under its host-qualified key stays
+//     on that key even if a later refresh no longer lists a colliding host, so
+//     removing and later returning a peer never reassigns saved channels.
+//  2. A row stored under an older query-only key or an unqualified base key
+//     that is now host-disambiguated moves to the key its stored encrypted
+//     address actually names, regardless of document order or account changes.
+//
+// Never guess from a name, a guide ID or the first station listed. A missing
+// address (restore) proves nothing and an existing key wins. Keep c.key as
+// read until lockWritten has reread the row under its lock.
+func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *livetv.Lineup) error {
+	cloned := false
+	for i := range lineup.Channels {
+		ch := lineup.Channels[i]
+		if ch.KeyMethod != livetv.KeyLocator || ch.HostKey == "" || ch.Key == ch.HostKey {
 			continue
 		}
-		old, ok := existing[ch.LegacyKey]
+		if old, ok := existing[ch.HostKey]; ok && old.keyMethod == string(livetv.KeyLocator) {
+			if !cloned {
+				lineup.Channels = slices.Clone(lineup.Channels)
+				cloned = true
+			}
+			lineup.Channels[i].BaseKey = ch.Key
+			lineup.Channels[i].Key = ch.HostKey
+		}
+	}
+
+	disambiguated := map[string]bool{}
+	for _, ch := range lineup.Channels {
+		if ch.BaseKey != "" {
+			disambiguated[ch.BaseKey] = true
+		}
+	}
+
+	checked := map[string]string{}
+	reconcile := func(ch livetv.LineupChannel, oldKey string) error {
+		if oldKey == "" {
+			return nil
+		}
+		old, ok := existing[oldKey]
 		if !ok || old.locator == "" || old.keyMethod != string(livetv.KeyLocator) {
-			continue
+			return nil
 		}
 		key, seen := checked[old.key]
 		if !seen {
-			// Many stations may share a single legacy key. Decrypt once.
-			key = s.correctedKey(old)
+			// Many stations may share a single legacy or base key. Decrypt once.
+			key = s.correctedKey(old, disambiguated)
 			checked[old.key] = key
 		}
 		if key == "" || key == old.key {
-			continue
+			return nil
 		}
 		if _, occupied := existing[key]; occupied {
 			// An older server may have inserted the legacy key again
@@ -387,24 +418,43 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup li
 			if ch.Key == old.key {
 				return livetv.ErrUnsupportedSource
 			}
-			continue
+			return nil
 		}
 		delete(existing, old.key)
 		existing[key] = old
+		return nil
+	}
+	for _, ch := range lineup.Channels {
+		if err := reconcile(ch, ch.BaseKey); err != nil {
+			return err
+		}
+		if err := reconcile(ch, ch.LegacyKey); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (s *Store) correctedKey(old importedChannel) string {
+func (s *Store) correctedKey(old importedChannel, disambiguated map[string]bool) string {
 	address, err := s.cipher.Decrypt(old.locator, locatorAAD(old.id))
 	if err != nil {
 		return ""
 	}
-	key, legacy := livetv.LocatorKeys(livetv.NewSecret(address))
-	if legacy != old.key {
+	base, legacy, host := livetv.LocatorIdentities(livetv.NewSecret(address))
+	switch old.key {
+	case base:
+		if disambiguated[base] && host != "" {
+			return host
+		}
+		return ""
+	case legacy:
+		if disambiguated[base] && host != "" {
+			return host
+		}
+		return base
+	default:
 		return ""
 	}
-	return key
 }
 
 // lockWritten locks, in id order, the rows of existing that applying lineup
