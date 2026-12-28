@@ -65,6 +65,7 @@ var envSettingVars = []EnvSettingVar{
 	{"SILO_LOG_LEVEL", "server.log_level", EnvScopeStored},
 	{"SILO_LOG_FORMAT", serverLogFormatSettingKey, EnvScopeStored},
 	{"SILO_TRUSTED_PROXIES", "clientip.trusted_proxies", EnvScopeStored},
+	{"SILO_LOCAL_NETWORKS", "clientip.local_networks", EnvScopeStored},
 	{"SILO_SIGNUP_ENABLED", "signup.enabled", EnvScopeStored},
 
 	{"SILO_JELLYFIN_ENABLED", "jellyfin_compat.enabled", EnvScopeStored},

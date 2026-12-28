@@ -223,6 +223,7 @@ A proxy's document has the shared sections a transcode node's has plus a
   "logging": {"level": "", "format": "", "quiet": "", "capture_level": ""},
   "proxy": {
     "trusted_proxies": "",
+    "local_networks": "2001:db8:1::/48",
     "download": {"server_bandwidth_bps": 0, "user_bandwidth_bps": 0},
     "stream_token_keys": {"keys": [{"kty": "OKP", "crv": "Ed25519", "kid": "st1-…", "x": "…"}]}
   }
@@ -231,6 +232,8 @@ A proxy's document has the shared sections a transcode node's has plus a
 
 It carries every configuration value a proxy reads: its row id and name, the
 FFmpeg path and transcode directory, the trusted reverse proxies, the
+[local networks](../admin-api.md) (`local_networks`, absent when none are set
+or the core predates the setting; an older proxy ignores it), the
 download bandwidth caps, the log settings, and the public half of the
 [signing keys](#signing-keys). It never carries `auth.jwt_secret`. The proxy
 polls it every 30 seconds, so a key rotation reaches it without a restart. An

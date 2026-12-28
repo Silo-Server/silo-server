@@ -50,7 +50,7 @@ func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 			RetrySafety: retry, Description: description, RequestBody: body, Responses: responses}
 	}
 	config := op(http.MethodGet, PathConfig, "HandleConfig", "",
-		"The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
+		"The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies, local networks and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
 		nil, map[string]*huma.Response{
 			"200": {Description: "Configuration document.", Content: map[string]*huma.MediaType{jsonMedia: {Schema: schemas.Schema(reflect.TypeFor[NodeConfig](), true, "")}}},
 			"304": {Description: "Revision unchanged."},
