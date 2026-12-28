@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   captureProfileRequestContext,
+  getOrCreateDeviceId,
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
@@ -108,8 +109,19 @@ interface StoredSubtitles {
   place: unknown;
 }
 
+/**
+ * The place still owed to a device from before the server's capabilities were
+ * known, by profile and device. A newer place sent for that device takes it
+ * off, so one that goes out late never undoes a later move.
+ */
+const owedPlaces = new Map<string, SubtitlePlace>();
+const deviceRow = (profileId: string, deviceId?: string) =>
+  `${profileId} ${deviceId || getOrCreateDeviceId()}`;
+
 /** One device's stored subtitles: how to write, read and cache them. */
 export interface SubtitleStore extends SettingChangeSender {
+  /** Called when a place is about to be sent. */
+  replacePlace?: () => void;
   /** What is stored now, put into the cached reads as well. */
   read: () => Promise<StoredSubtitles>;
   /** Puts changes the server took into the cached reads. */
@@ -132,6 +144,7 @@ export async function saveSubtitleChange(
   store: SubtitleStore,
 ) {
   if (changes.length === 0) return;
+  if (place) store.replacePlace?.();
   try {
     await sendSettingChanges(queryClient, changes, store);
     await store.remember(changes);
@@ -166,6 +179,7 @@ export function profileSubtitleStore(
   const device = { profileId: target.profileId ?? context.profileId, deviceId: target.deviceId };
   return {
     ...profileSettingSender(context, () => requireActiveProfile(context)),
+    replacePlace: () => void owedPlaces.delete(deviceRow(device.profileId, device.deviceId)),
     read: async () => {
       const known = knownSettingsCapabilities(queryClient);
       const keys = settingsCapabilitiesSupportKey(known, PLACE_KEY) ? [KEY, PLACE_KEY] : KEYS;
@@ -192,48 +206,52 @@ export function profileSubtitleStore(
  * Saves the given fields over the appearance in effect when the save goes out,
  * so an edit made meanwhile to another field survives. A `place` goes out in
  * the same batch. A server known to have no places is never sent one, and one
- * not known yet gets the style now and the place once it has answered.
+ * not known yet gets the style now and is owed the place until it has answered.
  */
-function saveOwnSubtitles(
+async function saveOwnSubtitles(
   queryClient: QueryClient,
   change: SubtitleChange,
-  authority: ProfileRequestContextSnapshot | null,
-): Promise<void> {
-  return queueProfileSettingChange(queryClient, KEY, authority, async (context) => {
-    const { place, ...patch } = change;
-    const known = knownSettingsCapabilities(queryClient);
-    const placeSupported = settingsCapabilitiesSupportKey(known, PLACE_KEY);
-    const changes: SettingChange[] = [];
-    if (Object.keys(patch).length > 0) {
-      const read = (await readEffectiveSettings(KEYS, context))[KEY];
-      // Built on the stored object as it is, which may hold a font only an
-      // Apple device can name.
-      const value = { ...storedSubtitleAppearance(read.value), ...patch };
-      changes.push({ key: KEY, identity: PROFILE_SCOPE, value });
-      if (read.source === "profile_device") {
-        changes.push({ key: KEY, identity: DEVICE_SCOPE, delete: true });
-      }
+  context: ProfileRequestContextSnapshot,
+) {
+  const { place, ...patch } = change;
+  const known = knownSettingsCapabilities(queryClient);
+  const placeSupported = settingsCapabilitiesSupportKey(known, PLACE_KEY);
+  // Its own copy, so that the same place owed again later is told apart.
+  const owed = place && !known ? { ...place } : undefined;
+  if (owed) owedPlaces.set(deviceRow(context.profileId), owed);
+  const changes: SettingChange[] = [];
+  if (Object.keys(patch).length > 0) {
+    const read = (await readEffectiveSettings(KEYS, context))[KEY];
+    // Built on the stored object as it is, which may hold a font only an
+    // Apple device can name.
+    const value = { ...storedSubtitleAppearance(read.value), ...patch };
+    changes.push({ key: KEY, identity: PROFILE_SCOPE, value });
+    if (read.source === "profile_device") {
+      changes.push({ key: KEY, identity: DEVICE_SCOPE, delete: true });
     }
-    if (place && placeSupported) changes.push(subtitlePlaceChange(place, DEVICE_SCOPE));
-    await saveSubtitleChange(
-      queryClient,
-      placeSupported ? change : patch,
-      changes,
-      profileSubtitleStore(queryClient, context),
-    );
-    if (place && !known) void savePlaceOnceKnown(queryClient, place, context);
-  });
+  }
+  if (place && placeSupported) changes.push(subtitlePlaceChange(place, DEVICE_SCOPE));
+  await saveSubtitleChange(
+    queryClient,
+    placeSupported ? change : patch,
+    changes,
+    profileSubtitleStore(queryClient, context),
+  );
+  if (owed) void saveOwedPlace(queryClient, owed, context);
 }
 
 /** Its save has settled by then, so this reports its own failure. */
-async function savePlaceOnceKnown(
+async function saveOwedPlace(
   queryClient: QueryClient,
   place: SubtitlePlace,
   authority: ProfileRequestContextSnapshot,
 ) {
   try {
     await queryClient.fetchQuery(settingsCapabilitiesQuery);
-    await saveOwnSubtitles(queryClient, { place }, authority);
+    await queueProfileSettingChange(queryClient, KEY, authority, async (context) => {
+      if (owedPlaces.get(deviceRow(context.profileId)) !== place) return;
+      await saveOwnSubtitles(queryClient, { place }, context);
+    });
   } catch (error) {
     if (error instanceof StaleApiRequestContextError) return;
     toast.error(t("web.subtitles.move.clearFailed"), { id: "subtitles-still-moved" });
@@ -259,7 +277,9 @@ export function useSubtitleAppearanceSetting() {
 
   const save = useCallback(
     (change: SubtitleChange, authority = captureProfileRequestContext()) =>
-      saveOwnSubtitles(queryClient, change, authority),
+      queueProfileSettingChange(queryClient, KEY, authority, (context) =>
+        saveOwnSubtitles(queryClient, change, context),
+      ),
     [queryClient],
   );
   const { reset: resetKey } = useProfileDefaultWriter(undefined);

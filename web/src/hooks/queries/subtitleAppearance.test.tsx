@@ -1,12 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { setAccessToken, setProfileId } from "@/api/client";
+import {
+  captureProfileRequestContext,
+  getOrCreateDeviceId,
+  setAccessToken,
+  setProfileId,
+} from "@/api/client";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { UNMOVED } from "@/lib/subtitlePosition";
 import { DEFAULT_SUBTITLE_APPEARANCE } from "@/lib/subtitleAppearance";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
-import { SubtitleStillMovedError, useSubtitleAppearanceSetting } from "./subtitleAppearance";
+import {
+  profileSubtitleStore,
+  saveSubtitleChange,
+  subtitleDeviceChanges,
+  SubtitleStillMovedError,
+  useSubtitleAppearanceSetting,
+} from "./subtitleAppearance";
 import {
   createHarness,
   fakeSettingsServer as fakeServer,
@@ -266,10 +277,11 @@ describe("useSubtitleAppearanceSetting", () => {
       v2Mock.mockImplementation((operation: string, options: unknown) =>
         operation === CAPABILITIES ? answer() : serve(operation, options),
       );
-      const { wrapper } = createHarness();
+      const { queryClient, wrapper } = createHarness();
       const { result } = renderHook(() => useSubtitleAppearanceSetting(), { wrapper });
       await waitFor(() => expect(result.current.isReady).toBe(true));
-      return { stored, result, capabilities: () => serve(CAPABILITIES) as Promise<unknown> };
+      const capabilities = () => serve(CAPABILITIES) as Promise<unknown>;
+      return { stored, result, queryClient, capabilities };
     }
     const preset = { position: "top", place: UNMOVED } as const;
     const placeSends = () =>
@@ -300,6 +312,50 @@ describe("useSubtitleAppearanceSetting", () => {
         expect(toastError).not.toHaveBeenCalled();
       },
     );
+
+    it.each([
+      ["the player", false],
+      ["the device page", true],
+    ])("keeps a move made in %s while the preset was being saved", async (_where, onPage) => {
+      let answer!: (value: unknown) => void;
+      const answered = new Promise((resolve) => (answer = resolve));
+      const { stored, result, queryClient, capabilities } = await openUnknown(() => answered);
+      let land!: () => void;
+      const landing = new Promise<void>((resolve) => (land = resolve));
+      const store = answerOnce("PUT /api/v2/settings/values/{key}", async () => {
+        const options = v2Mock.mock.lastCall![1];
+        await landing;
+        return store(options);
+      });
+      const picked = result.current.save(preset);
+      await waitFor(() =>
+        expect(v2Mock).toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything()),
+      );
+      await act(async () => answer(await capabilities()));
+      await waitFor(() => expect(result.current.canMove).toBe(true));
+
+      const newer = { place: { positionY: 60 } };
+      const identity = { scope: "profile_device", deviceId: getOrCreateDeviceId() } as const;
+      const moved = onPage
+        ? saveSubtitleChange(
+            queryClient,
+            newer,
+            subtitleDeviceChanges(newer, identity),
+            profileSubtitleStore(queryClient, captureProfileRequestContext()!, identity),
+          )
+        : result.current.save(newer);
+      if (onPage) await act(() => moved);
+      await act(async () => {
+        land();
+        await picked;
+        await moved;
+      });
+      // Saves go out in order, so this one follows whatever the preset left.
+      await act(() => result.current.save({ textOpacity: 50 }));
+      const style = { fontSize: "small", position: "top", textOpacity: 50 };
+      expect(stored).toEqual([placeRow({ positionY: 60 }), row("profile", style)]);
+      expect(result.current.place).toEqual({ positionY: 60 });
+    });
 
     it("saves the preset and says the text may still be moved when they can't be read", async () => {
       const { stored, result } = await openUnknown(() =>
