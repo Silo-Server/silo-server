@@ -1397,12 +1397,13 @@ export function VideoPlayer({
   // The viewer's newest seek while a replan of this session was in flight, and
   // the plan revision it was made on. The replanned stream starts there
   // instead of where the replan was asked for. A later seek replaces it; a
-  // replan that settles without a new stream drops it, unless the stream
-  // playing never took it (`carriedFrom`), which then asks for a stream there.
+  // replan that settles without a new stream drops it. Only a local seek
+  // needs a fallback here, since the session retries its own server seeks.
   const replanSeekRef = useRef<{
     sessionId: string;
     revision: number;
     seconds: number;
+    origin: "local" | "server";
     // Where the stream that never took the seek started.
     carriedFrom?: number;
   } | null>(null);
@@ -1414,6 +1415,7 @@ export function VideoPlayer({
     const replanSeek = replanSeekRef.current;
     if (replanSeekChangeInFlight || replanSeek?.revision !== planRevision) return;
     replanSeekRef.current = null;
+    if (replanSeek.origin === "server") return;
     const from = replanSeek.carriedFrom;
     const video = videoRef.current;
     if (from === undefined || !video || replanSeek.sessionId !== sessionIdRef.current) return;
@@ -1924,10 +1926,10 @@ export function VideoPlayer({
   // replan is in flight, where the stream that replan brings starts. The
   // newest seek replaces an older one either way.
   const noteViewerSeek = useCallback(
-    (seconds: number) => {
+    (seconds: number, origin: "local" | "server") => {
       rememberPendingSeek(seconds);
       replanSeekRef.current = replanningRef.current
-        ? { sessionId: sessionIdRef.current, revision: planRevisionRef.current, seconds }
+        ? { sessionId: sessionIdRef.current, revision: planRevisionRef.current, seconds, origin }
         : null;
       setCurrentTime(seconds);
     },
@@ -1948,7 +1950,7 @@ export function VideoPlayer({
         endStateRef.current = seekFromEnd;
         setHasEnded(false);
       }
-      noteViewerSeek(seconds);
+      noteViewerSeek(seconds, "server");
       const finish = (ok: boolean) => {
         if (!ok) {
           releasePendingSeek(seconds);
@@ -1991,7 +1993,7 @@ export function VideoPlayer({
       // behind it, resume there too.
       const takeSeek = () => {
         if (seconds < durationRef.current) resumeAfterEnd();
-        noteViewerSeek(seconds);
+        noteViewerSeek(seconds, "local");
         onSeek?.(seconds);
       };
 
@@ -3380,7 +3382,7 @@ export function VideoPlayer({
         replanTarget = unheldPendingSeek() ?? replanSeek.seconds;
       }
     }
-    if (replanTarget !== null) {
+    if (replanTarget !== null && replanSeek) {
       const planStart = toMediaTime(effectiveInitialPosition, planTimelineOffsetRef.current);
       const needsStream =
         !canSeekAnywhereRef.current &&
@@ -3390,7 +3392,7 @@ export function VideoPlayer({
         // Keep following the seek through every intermediate stream. A
         // stream that can take it may play on before the next one arrives.
         replanSeekRef.current = {
-          sessionId: sessionIdRef.current,
+          ...replanSeek,
           revision: planRevision,
           seconds: replanTarget,
           carriedFrom: needsStream ? planStart : undefined,
@@ -3967,7 +3969,10 @@ export function VideoPlayer({
         );
         // Playback can advance past a local seek before the viewer queues
         // another change. Keep the replacement's start in sync either way.
-        if (currentSeek && confirmedPosition !== undefined) currentSeek.seconds = confirmedPosition;
+        if (currentSeek && confirmedPosition !== undefined) {
+          currentSeek.seconds = confirmedPosition;
+          currentSeek.origin = "local";
+        }
       }
     };
     // Until an original file's clock origin is known the element has no media;

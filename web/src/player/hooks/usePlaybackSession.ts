@@ -817,7 +817,6 @@ export function usePlaybackSession(
   const replanPositionRef = useRef<{
     source: "seek" | "playback";
     excludedRevision?: number;
-    retryOnQualityRefusal?: boolean;
   } | null>(null);
   const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
@@ -1891,15 +1890,6 @@ export function usePlaybackSession(
           (isPendingOutputChange && !hasQueuedFailureRecovery && !hasQueuedUserIntent) ||
           (options.operation === "seek_reanchor" && !hasQueuedFailureRecovery);
         if (shouldQueue) {
-          // The seek can arrive first. Replacing its queued request with a
-          // quality change must preserve the same retry as folding it in.
-          if (
-            queuedOperation === "seek_reanchor" &&
-            options.operation === "quality_change" &&
-            replanPositionRef.current?.excludedRevision !== undefined
-          ) {
-            replanPositionRef.current.retryOnQualityRefusal = true;
-          }
           // The in-flight replan can belong to the previous session. Count
           // this request on its own load sequence while it waits, so a tier
           // change cannot displace a pick when the replacement start lands.
@@ -1992,9 +1982,8 @@ export function usePlaybackSession(
       clearOwedRef.current = false;
       // Resolve this at dispatch: a failure or a newer choice can displace
       // the request that originally carried the seek.
-      const positionSeconds = replanPositionRef.current
-        ? playbackPositionRef.current
-        : options.positionSeconds;
+      const positionOwner = replanPositionRef.current;
+      const positionSeconds = positionOwner ? playbackPositionRef.current : options.positionSeconds;
       const body = buildReplanRequestV3({
         ...options,
         positionSeconds,
@@ -2234,27 +2223,29 @@ export function usePlaybackSession(
           pendingReplan?.onFailure?.();
           pendingReplan?.resolve(false);
         }
-        // A seek folded into a quality pick has no standalone request.
-        // Retry only if the pick still owns it. Another seek or confirmed
-        // progress replaces the record, and a queued change gets first use.
-        const seek = replanPositionRef.current;
-        if (seek?.retryOnQualityRefusal && stillCurrent() && (adoptedPlan || !pendingReplan)) {
-          seek.retryOnQualityRefusal = false;
-          const target = playbackPositionRef.current;
-          const start = plan.timeline.source_start_seconds;
-          const startedAtTarget =
-            seek.excludedRevision !== planRevisionRef.current &&
-            resolvePendingSeekTime(start, target).pendingSeekTime === null;
-          if (!adoptedPlan && options.operation === "quality_change" && !sessionEndedRef.current) {
-            if (plan.timeline.can_seek_anywhere) {
-              // Return control to the element. An immediate tier change
-              // still needs the seek if no direct frame has arrived.
-              replanPositionRef.current = null;
-              playbackPositionRef.current = lastFramePositionRef.current ?? target;
-            } else if (!startedAtTarget) {
-              seek.excludedRevision = planRevisionRef.current;
-              void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds: target });
-            }
+        // Only the last change can retry the server seek it actually sent.
+        // A newer seek or confirmed progress replaces the position record.
+        if (
+          !adoptedPlan &&
+          !pendingReplan &&
+          (options.operation === "quality_change" || options.operation === "track_change") &&
+          positionOwner?.excludedRevision !== undefined &&
+          positionOwner === replanPositionRef.current &&
+          stillCurrent() &&
+          !sessionEndedRef.current
+        ) {
+          if (plan.timeline.can_seek_anywhere) {
+            // Return control to the element. An immediate tier change
+            // still needs the seek if no direct frame has arrived.
+            replanPositionRef.current = null;
+            playbackPositionRef.current = lastFramePositionRef.current ?? positionSeconds;
+          } else if (
+            positionOwner.excludedRevision === planRevisionRef.current ||
+            resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
+              .pendingSeekTime !== null
+          ) {
+            positionOwner.excludedRevision = planRevisionRef.current;
+            void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds });
           }
         }
         // Last: a queued replan dispatched just above has already counted
@@ -2575,11 +2566,7 @@ export function usePlaybackSession(
       // The replan tells onAdopt as it adopts, before the new plan renders; a
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
-      const send = () => {
-        // The outgoing session's seek can outlive the version switch. A
-        // pick on the replacement inherits it on either side of adoption.
-        const seek = replanPositionRef.current;
-        if (seek?.excludedRevision !== undefined) seek.retryOnQualityRefusal = true;
+      const send = () =>
         void issueReplanRef.current(
           {
             operation: "quality_change",
@@ -2609,7 +2596,6 @@ export function usePlaybackSession(
           handleFailure,
           { selection, manual: !buffering, seq: qualitySelectionSeq },
         );
-      };
       // Replanning the outgoing session would lose the pick when the start
       // lands. Keep only the latest pick and apply it to the replacement.
       const starting = startingRef.current;
@@ -2926,12 +2912,9 @@ export function usePlaybackSession(
     // A seek outside this stream's window needs another transport, even
     // when this stream has yet to show its first frame.
     if (reanchor) {
-      // Any queued quality change takes the seek, even when both requests
-      // belong to the same transport.
       replanPositionRef.current = {
         source: "seek",
         excludedRevision: planRevisionRef.current,
-        retryOnQualityRefusal: pendingReplanRef.current?.options.operation === "quality_change",
       };
     } else if (
       startingRef.current ||
