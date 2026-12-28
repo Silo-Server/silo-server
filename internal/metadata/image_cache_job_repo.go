@@ -83,7 +83,7 @@ type EnqueueImageCacheJobInput struct {
 	// copy, for example after an item was rebuilt under the same content ID.
 	RequeueSucceeded bool
 	// Reread is an explicit request to read the source again, as an admin's
-	// refresh makes for a local file. It implies RequeueSucceeded, and a job
+	// refresh makes for local artwork. It implies RequeueSucceeded, and a job
 	// already running for the same source reads again after it finishes: the
 	// running copy may have read the file before the request.
 	Reread bool
@@ -92,8 +92,8 @@ type EnqueueImageCacheJobInput struct {
 type explicitRereadKey struct{}
 
 // WithExplicitReread marks ctx as serving an admin's explicit request to read a
-// title's local artwork files again (item Refresh, Reset or Complete Refresh).
-// The artwork jobs the refresh enqueues for local files then carry Reread. A
+// title's local artwork again (item Refresh, Reset or Complete Refresh). The
+// artwork jobs the refresh enqueues for local sources then carry Reread. A
 // scan, the scheduled refresh and the library refresh job never set it.
 func WithExplicitReread(ctx context.Context) context.Context {
 	return context.WithValue(ctx, explicitRereadKey{}, true)
@@ -105,12 +105,13 @@ func ExplicitRereadRequested(ctx context.Context) bool {
 	return requested
 }
 
-// withReread returns inputs with Reread set on every local file source. It
-// copies the slice, so the caller's inputs stay as built.
+// withReread returns inputs with Reread set on every local source. An image an
+// NFO names by URL can change without its source changing, so only a reread
+// notices. It copies the slice, so the caller's inputs stay as built.
 func withReread(inputs []EnqueueImageCacheJobInput) []EnqueueImageCacheJobInput {
 	out := slices.Clone(inputs)
 	for i := range out {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(out[i].SourcePath)), "file://") {
+		if isLocalImageSourcePath(out[i].SourcePath) {
 			out[i].Reread = true
 		}
 	}
@@ -1113,7 +1114,7 @@ func itemOnlyArtworkRepairBranches() string {
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.%[2]s LIKE '%%://%%'
-			  AND lower(mi.%[2]s) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.%[2]s) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.%[3]s LIKE '%%://%%' OR mi.%[3]s = '')) OR (mi.%[3]s = ANY($2) AND mi.%[3]s <> ''))`,
 			slot.imageType, slot.sourceColumn, slot.pathColumn)
 	}
@@ -1135,7 +1136,7 @@ const imageCacheRetentionCursorSQL = `
 
 const imageCacheRetentionPageSQL = `
 	SELECT id, completed_at, target_type, target_content_id COLLATE "C" AS target_content_id,
-	       image_type, target_language, source_path, provider_id
+	       image_type, target_language, source_path
 	FROM metadata_image_cache_jobs
 	WHERE status = 'succeeded' AND completed_at < $1
 	  AND (completed_at, id) > (
@@ -1166,9 +1167,7 @@ func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBef
 // instead of letting PostgreSQL hash the catalog for a small batch.
 func imageCacheJobStillStoredSQL() string {
 	var b strings.Builder
-	// Book enrichment can replace a cached cover with its original URL
-	// without requeuing a succeeded job. Preserve its existing expiry.
-	b.WriteString("CASE WHEN d.provider_id IN ('ebook-metadata', 'audiobook-metadata') THEN false")
+	b.WriteString("CASE")
 	for _, slot := range artworkSweepSurfaces() {
 		var target string
 		image := strings.TrimSuffix(slot.pathCol, "_path")
@@ -1540,12 +1539,12 @@ func imageCacheDiscoverySourceQuery(cursor imageCacheDiscoveryCursor, limit int)
 	}
 }
 
-// ladderRecachableSchemesSQL lists the source schemes the ladder backfill
-// cannot re-download, for use as a NOT LIKE ALL guard. It deliberately differs
-// from nonProviderImageSchemesSQL by omitting file://: a local sidecar IS
-// re-cacheable (the processor's fetchLocalSource reads it back, confined to the
-// owning library's roots), so excluding sidecars would leave that artwork stuck
-// on the old ladder forever.
+// ladderRecachableSchemesSQL lists the source schemes that the ladder backfill
+// and the repair of missing images cannot re-download, for use as a NOT LIKE
+// ALL guard. It deliberately differs from nonProviderImageSchemesSQL by
+// omitting file:// and nfo+: local artwork IS re-cacheable (the processor's
+// fetchLocalSource reads a sidecar back, confined to the owning library's
+// roots), so excluding it would leave it on the old ladder forever, or missing.
 const ladderRecachableSchemesSQL = `ARRAY['s3://%', 'local://%', 'upload://%', 'generated://%']`
 
 // ladderRungLiteral renders the SQL LIKE pattern matching an object key at the
@@ -2021,11 +2020,10 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 	if r == nil || r.pool == nil || limit <= 0 {
 		return 0, nil
 	}
-	// Each branch is restricted to provider-origin sources (LIKE '%://%' minus
-	// cached/system schemes). Local file:// sidecar sources are deliberately
-	// excluded from this sweep: their recovery is refresh-driven (a metadata
-	// refresh re-discovers the sidecar and enqueues a fresh job), so a stable
-	// local failure cannot be resurrected here every cycle.
+	// Each branch is restricted to sources a job can copy again. That includes
+	// local artwork: an ordinary refresh skips it while its finished job is
+	// kept, whether or not the stored copy still exists. A failed job is not
+	// queued again before its next attempt is due (candidates below).
 	// Each branch is also restricted to targets whose stored *_path is not already a
 	// cached relative path. The destination check makes the cached row itself the
 	// durable dedup marker, so pruning succeeded job rows does not cause the whole
@@ -2047,7 +2045,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.poster_source_path LIKE '%://%'
-			  AND lower(mi.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.poster_path LIKE '%://%' OR coalesce(mi.poster_path, '') = '')) OR mi.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2065,7 +2063,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.backdrop_source_path LIKE '%://%'
-			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.backdrop_path LIKE '%://%' OR coalesce(mi.backdrop_path, '') = '')) OR mi.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2083,7 +2081,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.logo_source_path LIKE '%://%'
-			  AND lower(mi.logo_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.logo_path LIKE '%://%' OR coalesce(mi.logo_path, '') = '')) OR mi.logo_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2102,7 +2100,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.poster_source_path LIKE '%://%'
-			  AND lower(loc.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.poster_path LIKE '%://%' OR coalesce(loc.poster_path, '') = '')) OR loc.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2121,7 +2119,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.backdrop_source_path LIKE '%://%'
-			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.backdrop_path LIKE '%://%' OR coalesce(loc.backdrop_path, '') = '')) OR loc.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2140,7 +2138,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.logo_source_path LIKE '%://%'
-			  AND lower(loc.logo_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.logo_path LIKE '%://%' OR coalesce(loc.logo_path, '') = '')) OR loc.logo_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2159,7 +2157,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM seasons s
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE s.poster_source_path LIKE '%://%'
-			  AND lower(s.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(s.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (s.poster_path LIKE '%://%' OR coalesce(s.poster_path, '') = '')) OR s.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2178,7 +2176,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM seasons s
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE s.backdrop_source_path LIKE '%://%'
-			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (s.backdrop_path LIKE '%://%' OR coalesce(s.backdrop_path, '') = '')) OR s.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2198,7 +2196,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			JOIN seasons s ON s.content_id = loc.season_content_id
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE loc.poster_source_path LIKE '%://%'
-			  AND lower(loc.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.poster_path LIKE '%://%' OR coalesce(loc.poster_path, '') = '')) OR loc.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2217,7 +2215,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM episodes e
 			JOIN media_items mi ON mi.content_id = e.series_id
 			WHERE e.still_source_path LIKE '%://%'
-			  AND lower(e.still_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(e.still_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (e.still_path LIKE '%://%' OR coalesce(e.still_path, '') = '')) OR e.still_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -2235,11 +2233,29 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				p.imdb_id
 			FROM people p
 			WHERE p.photo_source_path LIKE '%://%'
-			  AND lower(p.photo_source_path) NOT LIKE ALL (@nonProviderSchemes)
-			  AND ((cardinality($2::text[]) = 0 AND (p.photo_path LIKE '%://%' OR coalesce(p.photo_path, '') = '')) OR p.photo_path = ANY($2))@itemOnlyArtworkBranches
+			  AND lower(p.photo_source_path) NOT LIKE ALL (@recachableSchemes)
+			  AND ((cardinality($2::text[]) = 0 AND (p.photo_path LIKE '%://%' OR coalesce(p.photo_path, '') = '')) OR p.photo_path = ANY($2))
+			UNION ALL
+			SELECT
+				'backdrop'::text,
+				'item_backdrop'::text,
+				b.id::text,
+				''::text,
+				b.content_id,
+				b.source_path,
+				mi.type,
+				NULL::integer,
+				NULL::integer,
+				mi.tmdb_id,
+				mi.tvdb_id,
+				mi.imdb_id
+			FROM media_item_backdrops b
+			JOIN media_items mi ON mi.content_id = b.content_id
+			WHERE lower(b.source_path) NOT LIKE ALL (@recachableSchemes)
+			  AND b.path = ANY($2) AND b.path <> ''@itemOnlyArtworkBranches
 		),
 		candidates AS (
-			SELECT ac.*
+			SELECT ac.*, COALESCE(j.series_id, '') AS job_series_id
 			FROM all_candidates ac
 			LEFT JOIN metadata_image_cache_jobs j
 			  ON j.target_type = ac.target_type
@@ -2256,14 +2272,15 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			ORDER BY ac.target_type, ac.target_content_id, ac.target_language, ac.image_type
 			LIMIT $1
 		)
-		SELECT image_type, target_type, target_content_id, target_language, series_id, source_path,
+		SELECT image_type, target_type, target_content_id, target_language,
+		       COALESCE(NULLIF(series_id, ''), job_series_id) AS series_id, source_path,
 		       content_type, season_number, episode_number,
 		       COALESCE(tmdb_id, '') AS tmdb_id,
 		       COALESCE(tvdb_id, '') AS tvdb_id,
 		       COALESCE(imdb_id, '') AS imdb_id
 		FROM candidates
 	`, "@itemOnlyArtworkBranches", itemOnlyArtworkRepairBranches())
-	query = strings.ReplaceAll(query, "@nonProviderSchemes", nonProviderImageSchemesSQL)
+	query = strings.ReplaceAll(query, "@recachableSchemes", ladderRecachableSchemesSQL)
 	rows, err := r.pool.Query(ctx, query, limit, repairPaths)
 	if err != nil {
 		return 0, fmt.Errorf("enqueueing existing provider artwork: %w", err)
@@ -2293,6 +2310,19 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 		fallbackProvider := imageCachePrimaryProvider(tmdbID, tvdbID, imdbID)
 		in.ProviderID = imageCacheProviderIDFromSource(in.SourcePath, fallbackProvider)
 		in.ProviderContentID = imageCacheProviderContentID(in.ProviderID, tmdbID, tvdbID, imdbID, firstNonEmpty(in.SeriesID, in.TargetContentID))
+		if isLocalImageSourcePath(in.SourcePath) {
+			// Keep the copy in the folder a refresh stores it in.
+			in.ProviderContentID = in.SeriesID
+			if in.TargetType == ImageCacheTargetPerson {
+				in.ProviderContentID = in.TargetContentID
+				// The crediting title's library roots confine the read, and only
+				// the photo's job names that title. Without it the copy would
+				// fail; the title's next refresh queues the photo again.
+				if in.SeriesID == "" && isLocalSidecarSource(in.SourcePath) {
+					continue
+				}
+			}
+		}
 		in.ContentType = imageCacheContentType(in.ContentType)
 		inputs = append(inputs, in)
 	}
