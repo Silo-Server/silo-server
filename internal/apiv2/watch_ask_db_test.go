@@ -154,7 +154,7 @@ func newAskWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess) *ask
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),
 		Status: base.reads, Sources: lister, Transcripts: transcripts,
 		Payloads: base.reads, Freshness: lister, Chat: ai,
-		Consent: companion.Consent{Enabled: func() bool { return true }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
+		Consent: companion.Consent{Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
 		Slots:   base.slots,
 		Poll:    20 * time.Millisecond, SettleTimeout: time.Minute,
 	})

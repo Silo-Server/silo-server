@@ -60,8 +60,9 @@ type FileLookup interface {
 
 // Consent reads, live, what must still hold at every send.
 type Consent struct {
-	// Enabled reads the server's Watch Companion setting. Required.
-	Enabled   func() bool
+	// Enabled reads the server's Watch Companion setting as it is stored, so a
+	// send after a save sees it. Required.
+	Enabled   func(ctx context.Context) (bool, error)
 	Libraries Libraries
 	Files     FileLookup
 }
@@ -81,7 +82,11 @@ func (c Consent) Check(ctx context.Context, plan RecapPlan) error {
 
 // checkFiles is Check for a run that reads the files of ids from library.
 func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
-	if !c.Enabled() {
+	on, err := c.Enabled(ctx)
+	if err != nil {
+		return fmt.Errorf("read the Watch Companion setting: %w", err)
+	}
+	if !on {
 		return ErrLibraryOff
 	}
 	lib, err := c.Libraries.GetByID(ctx, library)
@@ -110,7 +115,11 @@ func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
 // LibraryOpen reports whether the server's setting is on and the library is
 // enabled and opted in.
 func (c Consent) LibraryOpen(ctx context.Context, library int) (bool, error) {
-	if !c.Enabled() {
+	on, err := c.Enabled(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read the Watch Companion setting: %w", err)
+	}
+	if !on {
 		return false, nil
 	}
 	lib, err := c.Libraries.GetByID(ctx, library)
