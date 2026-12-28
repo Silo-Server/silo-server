@@ -3,8 +3,8 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useT } from "@/i18n";
 
 import { BulletList, type BulletWording } from "./BulletList";
-import { Notice } from "./Notice";
-import { RecapNotice } from "./RecapNotice";
+import { RecapArrival } from "./RecapArrival";
+import { recapNotice, recapWaiting } from "./recapStatus";
 import { TranslationRow } from "./TranslationRow";
 import { useTranslationStart } from "./useTranslationStart";
 import { requestRecap, useWatchCompanionRead, type RecapSection } from "./useWatchCompanion";
@@ -95,27 +95,25 @@ export function LastSeasonGroup({
   // The original read answers a moment after the tap; the translation stays until then.
   const answer = original ? (originalRead.data?.last_season ?? translated) : translated;
 
+  let notice: string | null = null;
+  if (opened.isError) notice = t("web.player.companion.state.failed");
+  else if (answer) notice = recapNotice(t, answer, "lastSeason", refused);
   let body: React.ReactNode = null;
-  if (open) {
-    if (opened.isError) body = <Notice>{t("web.player.companion.state.failed")}</Notice>;
-    else if (!answer) {
-      body = <Notice busy>{t("web.player.companion.state.preparingLastSeason")}</Notice>;
-    } else if (answer.state === "ready") {
-      body = (
-        <>
-          <BulletList bullets={answer.bullets ?? []} showSeason wording={wording} />
-          <div className="px-4 pt-1">
-            <TranslationRow
-              section={translated}
-              asked={original}
-              onAsk={setOriginal}
-              arrived={originalRead.data?.last_season !== undefined}
-              read={originalRead}
-            />
-          </div>
-        </>
-      );
-    } else body = <RecapNotice section={answer} kind="lastSeason" refused={refused} />;
+  if (!opened.isError && answer?.state === "ready") {
+    body = (
+      <>
+        <BulletList bullets={answer.bullets ?? []} showSeason wording={wording} />
+        <div className="px-4 pt-1">
+          <TranslationRow
+            section={translated}
+            asked={original}
+            onAsk={setOriginal}
+            arrived={originalRead.data?.last_season !== undefined}
+            read={originalRead}
+          />
+        </div>
+      </>
+    );
   }
 
   return (
@@ -144,7 +142,15 @@ export function LastSeasonGroup({
         ) : null}
       </button>
       <div id={bodyId} hidden={!open}>
-        {body}
+        {open ? (
+          <RecapArrival
+            busy={!opened.isError && (!answer || recapWaiting(answer, refused))}
+            label={t("web.player.companion.state.preparingLastSeason")}
+            notice={notice}
+          >
+            {body}
+          </RecapArrival>
+        ) : null}
       </div>
     </section>
   );
