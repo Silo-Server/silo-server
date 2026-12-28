@@ -123,6 +123,29 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 		return nil, fmt.Errorf("reattribute: invalid history mode %q", opts.Mode)
 	}
 
+	// Lock the series and episode sessions together when the move will
+	// update them in separate batches. A split that moves personal history
+	// also needs these locks before classification, while the evidence still
+	// points to the source. A removal locks sessions before personal history.
+	if len(opts.EpisodePairs) > 0 || (!opts.WholeItem && opts.Mode != HistoryModeKeep) {
+		wholeIDs := make([]string, 0, len(opts.EpisodePairs)+1)
+		for _, pair := range opts.EpisodePairs {
+			wholeIDs = append(wholeIDs, pair.From)
+		}
+		// Move-all can also mark removed sessions on files left behind.
+		if opts.WholeItem || opts.Mode == HistoryModeMoveAll {
+			wholeIDs = append(wholeIDs, opts.FromContentID)
+		}
+		if _, err := tx.Exec(ctx, `
+			SELECT 1 FROM admin_playback_history
+			WHERE media_item_id = ANY($1::text[])
+			   OR (media_item_id = $2 AND media_file_id = ANY($3::bigint[]))
+			ORDER BY session_id FOR NO KEY UPDATE
+		`, wholeIDs, opts.FromContentID, opts.MovedFileIDs); err != nil {
+			return nil, fmt.Errorf("reattribute: locking playback history: %w", err)
+		}
+	}
+
 	report := &Report{}
 
 	if opts.WholeItem {
@@ -154,6 +177,34 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
 const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS to_id) p`
+
+// MovePlaybackHistory retains a removal on its individual sessions, without
+// hiding unrelated plays at the destination. Read the source cutoff in the
+// same statement that changes the item ID: a late stop may have committed
+// after the split classified the profile's history. Lock sessions in the same
+// order as a History removal. A nil file list moves all.
+func MovePlaybackHistory(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) (int, error) {
+	tag, err := tx.Exec(ctx, `
+		WITH moving AS (
+			SELECT h.session_id, p.to_id
+			FROM admin_playback_history h JOIN `+pairsCTE+` ON h.media_item_id = p.from_id
+			WHERE $3::bigint[] IS NULL OR h.media_file_id = ANY($3)
+			ORDER BY h.session_id FOR NO KEY UPDATE OF h
+		)
+		UPDATE admin_playback_history h
+		SET media_item_id = m.to_id, history_removed = h.history_removed OR EXISTS (
+		    SELECT 1 FROM user_history_hidden_items c
+		    WHERE c.user_id = h.user_id AND c.profile_id = h.profile_id
+		      AND c.media_item_id = h.media_item_id
+		      AND h.started_at <= COALESCE(c.removed_before, c.hidden_before)
+		)
+		FROM moving m WHERE h.session_id = m.session_id
+	`, fromIDs, toIDs, fileIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reattribute: moving playback history: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
 
 // intentTables are the item-level rows with no per-file dimension. Each entry
 // names the content-id column being remapped and the non-id PK columns used to
@@ -248,15 +299,11 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 		toIDs = append(toIDs, pair.To)
 	}
 
-	// Exact tables: no cross-user PK on media_item_id, plain remap.
-	tag, err := tx.Exec(ctx, `
-		UPDATE admin_playback_history t SET media_item_id = p.to_id
-		FROM `+pairsCTE+` WHERE t.media_item_id = p.from_id
-	`, fromIDs, toIDs)
+	sessions, err := MovePlaybackHistory(ctx, tx, fromIDs, toIDs, nil)
 	if err != nil {
-		return fmt.Errorf("reattribute: admin_playback_history pairs: %w", err)
+		return err
 	}
-	report.PlaybackSessionLog += int(tag.RowsAffected())
+	report.PlaybackSessionLog += sessions
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE playback_start_refusals r SET media_item_id = p.to_id
@@ -265,7 +312,7 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 		return fmt.Errorf("reattribute: playback_start_refusals pairs: %w", err)
 	}
 
-	tag, err = tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		UPDATE user_downloads t SET media_item_id = p.to_id
 		FROM `+pairsCTE+` WHERE t.media_item_id = p.from_id
 	`, fromIDs, toIDs)
@@ -493,11 +540,16 @@ func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileI
 // collision the destination row wins and the source duplicate is dropped.
 func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, keyCols []string, fromIDs, toIDs []string) (int, error) {
 	merged := 0
+	set := idColumn + " = p.to_id"
 	if table == historyCutoffTable {
 		var err error
 		if merged, err = MergeHistoryCutoffPairs(ctx, tx, fromIDs, toIDs); err != nil {
 			return 0, err
 		}
+		// With no destination cutoff, carry only the watched-state cutoff.
+		// Removed sessions already have their own flag. The source's listing
+		// cutoff would also hide unrelated plays at the destination.
+		set += ", removed_before = '-infinity'"
 	}
 	join := ""
 	for _, col := range keyCols {
@@ -512,7 +564,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 		return 0, fmt.Errorf("reattribute: %s dedupe: %w", table, err)
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE `+table+` t SET `+idColumn+` = p.to_id
+		UPDATE `+table+` t SET `+set+`
 		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
 	`, fromIDs, toIDs)
 	if err != nil {
@@ -556,25 +608,17 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 		return fmt.Errorf("reattribute: file-subset move requires moved file ids")
 	}
 
-	// History classification MUST run before the session log is re-pointed:
-	// its evidence query reads admin_playback_history rows still keyed to the
-	// source item. Moving the log first would erase exactly the evidence that
-	// proves a profile's plays were all on moved files, leaving that profile's
-	// history behind as "ambiguous".
+	// Classify while the session log still points at the source item.
 	if err := moveHistorySubset(ctx, tx, opts, report); err != nil {
 		return err
 	}
 
-	// Per-session log: exact.
-	tag, err := tx.Exec(ctx, `
-		UPDATE admin_playback_history
-		SET media_item_id = $3
-		WHERE media_item_id = $1 AND media_file_id = ANY($2::bigint[])
-	`, opts.FromContentID, opts.MovedFileIDs, opts.ToContentID)
+	fromIDs := []string{opts.FromContentID}
+	sessions, err := MovePlaybackHistory(ctx, tx, fromIDs, []string{opts.ToContentID}, opts.MovedFileIDs)
 	if err != nil {
-		return fmt.Errorf("reattribute: admin_playback_history subset: %w", err)
+		return err
 	}
-	report.PlaybackSessionLog = int(tag.RowsAffected())
+	report.PlaybackSessionLog = sessions
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE playback_start_refusals SET media_item_id = $3
@@ -584,7 +628,7 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 	}
 
 	// Downloads: exact (history rows and managed offline downloads).
-	tag, err = tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		UPDATE user_downloads
 		SET media_item_id = $3
 		WHERE media_item_id = $1 AND media_file_id = ANY($2::bigint[])
@@ -617,6 +661,18 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 	// Intent rows only move when the operator asserts the whole identity was
 	// wrong; evidence about individual files cannot attribute intent.
 	if opts.Mode == HistoryModeMoveAll {
+		// The cutoff follows the user's intent, including on a partial
+		// split. Retain it on removed sessions left at the original ID.
+		if _, err := tx.Exec(ctx, `
+			UPDATE admin_playback_history h SET history_removed = true
+			FROM user_history_hidden_items c
+			WHERE h.media_item_id = $1 AND NOT h.history_removed
+			  AND c.user_id = h.user_id AND c.profile_id = h.profile_id
+			  AND c.media_item_id = h.media_item_id
+			  AND h.started_at <= COALESCE(c.removed_before, c.hidden_before)
+		`, opts.FromContentID); err != nil {
+			return fmt.Errorf("preserving removals on remaining files: %w", err)
+		}
 		for _, intent := range intentTables {
 			movedRows, err := moveIntentPairs(ctx, tx, intent.table, intent.idColumn, intent.keyCols,
 				[]string{opts.FromContentID}, []string{opts.ToContentID})

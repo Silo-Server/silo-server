@@ -256,6 +256,7 @@
 ./internal/tv TestLiveAccessFollowsGrantsDB
 ./internal/tv TestLiveAccessRatingRuleDB
 ./internal/tv TestLiveChannelsFollowTheSwitchDB
+./internal/tv TestLosingTheLastChannelOfAnUnlistedCollectionIsToldDB
 ./internal/tv TestNoCollectionOutgrowsItsEditorDB
 ./internal/tv TestProgramsComingUpKeepToTheirRoomDB
 ./internal/tv TestRatingsThatCannotBeReadDB
@@ -264,3 +265,9 @@
 ./internal/tv TestTVAccessUpgradeCopiesPendingGrantDB
 ./internal/tv TestUnratedLiveChannelsAreCountedDB
 ./internal/tv TestWhoReachesASourceOrACollectionDB
+
+# Which versions a scheduled channel plays: judged per movie and episode, and a
+# channel that changes them keeps its place.
+./internal/tv TestVersionChoiceDB
+./internal/tv TestVersionChoiceKeepsThePlaceDB
+./internal/tv TestVersionChoiceLeavesTheNewGuideAloneDB

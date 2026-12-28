@@ -64,6 +64,54 @@ func privateLogPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// A prepared lookup for an ID with no matches must still use the partial
+// index after cleanup retires the full one. A predicate that requires a
+// nonempty ID would be ineligible under a generic plan.
+func TestListUsesPartialIndexesWithGenericPlansDB(t *testing.T) {
+	ctx := t.Context()
+	tx, err := testPool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The copy includes both generations of indexes on a freshly migrated
+	// database. Keep only the partial indexes and test their eligibility
+	// regardless of the cost of scanning an empty table.
+	if _, err := tx.Exec(ctx, `
+		CREATE TEMP TABLE operational_logs (LIKE public.operational_logs INCLUDING INDEXES);
+		DO $$
+		DECLARE idx regclass;
+		BEGIN
+			FOR idx IN SELECT indexrelid FROM pg_index
+				WHERE indrelid = 'pg_temp.operational_logs'::regclass AND indpred IS NULL AND NOT indisprimary
+			LOOP
+				EXECUTE 'DROP INDEX ' || idx;
+			END LOOP;
+		END $$;
+		SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	for column, opts := range map[string]ListOptions{
+		"request_id":          {RequestID: "request"},
+		"session_id":          {SessionID: "session"},
+		"playback_session_id": {PlaybackSessionID: "playback"},
+		"user_id":             {UserID: new(1)},
+	} {
+		query, _, _, err := buildListQuery(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Send the unbound placeholders to PostgreSQL as-is.
+		rows, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+query).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan := rows[0].Rows[0][0]; !bytes.Contains(plan, []byte(`"Index Cond": "(`+column+` = $1)"`)) {
+			t.Errorf("generic plan does not bound %s:\n%s", column, plan)
+		}
+	}
+}
+
 // A log over its row cap loses its API request lines first, then other routine
 // lines, and warnings, errors and auth lines last. Deleting by age alone lets a
 // busy server's request lines push warnings and sign-in audit records out of the

@@ -29,10 +29,11 @@ import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { clampTaskProgress, formatTaskProgress } from "@/lib/taskProgress";
 import { useServerText, useT, type MessageKey, type Translate } from "@/i18n";
+import { taskErrorText } from "@/components/admin/taskErrorText";
 import { TASK_CATEGORY_LABELS, taskText } from "@/lib/taskText";
 import { TriggerFormRow } from "./AdminTaskTriggerForm";
 import { seasonDisplayName } from "@/lib/seasonLabels";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { episodeOwnTitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
 
 const EM_DASH = "—";
 
@@ -88,13 +89,14 @@ function refreshSampleTitle(t: Translate, entry: RefreshDebtSample): string {
   if (season == null) return entry.title || entry.content_id;
   const series = entry.series_title;
   const episode = entry.episode_number;
-  if (episode != null && entry.title) {
+  const episodeTitle = episode == null ? undefined : episodeOwnTitle(episode, entry.title);
+  if (episode != null && episodeTitle) {
     // One message rather than one nested in another: a right-to-left interface
     // isolates each placeholder, and a nested message's isolate reads left to right.
     const code = formatEpisodeCode(season, episode);
     return series
-      ? t("web.admin.tasks.detail.sampleSeriesEpisode", { series, code, title: entry.title })
-      : t("web.admin.tasks.detail.sampleEpisode", { code, title: entry.title });
+      ? t("web.admin.tasks.detail.sampleSeriesEpisode", { series, code, title: episodeTitle })
+      : t("web.admin.tasks.detail.sampleEpisode", { code, title: episodeTitle });
   }
   const name = episode == null ? seasonDisplayName(season) : formatEpisodeCode(season, episode);
   return series ? t("web.admin.tasks.detail.sampleTitle", { series, name }) : name;
@@ -488,9 +490,7 @@ function HistoryRow({
   const errorText =
     failedSteps.length > 0
       ? t("web.admin.tasks.detail.history.failedSteps", { steps: joinList(failedSteps) })
-      : result.status === "failed"
-        ? t("web.admin.common.taskStatus.failedDetails")
-        : result.error_message || EM_DASH;
+      : (taskErrorText(t, result) ?? EM_DASH);
 
   return (
     <>
