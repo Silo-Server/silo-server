@@ -630,7 +630,8 @@ for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
 missing titles. Admin backup restores still match retained titles.
 
-`POST /profile/import` takes that document (at most 64 MiB) and merges it
+`POST /profile/import` takes that document (at most 64 MiB, received within
+5 minutes, or `408 request_timeout`) and merges it
 into the acting profile in one transaction: newer progress wins, plays,
 ratings, favorites, and dismissals are added where missing, collections gain
 missing items, and preferences are overwritten. Nothing is deleted;
@@ -643,3 +644,8 @@ validation_failed` for a document carrying account or access fields, from a
 newer version, or otherwise not a valid export; `403
 profile_verification_required` for a PIN-protected profile reached without
 its PIN, including through an API key.
+
+An export or import answers `409 conflict` while another one for the same
+account runs, or when the server stays busy with others: an import before its
+body is read when the server already holds eight, or after waiting up to a
+minute to be processed; an export after waiting up to 10 seconds. Try again later.
