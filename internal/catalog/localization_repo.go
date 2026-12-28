@@ -56,7 +56,8 @@ type ItemIdentity struct{ Tmdb, Tvdb, Imdb string }
 
 // UpsertForIdentity is Upsert for a write that fetched the localization under
 // identity. It lands only while the item still holds that identity, and
-// reports whether it did. A correction that committed in between replaced the
+// reports whether the item did, even when the row was already up to date and
+// nothing was written. A correction that committed in between replaced the
 // identity and cleared the rows; the old title's text and artwork stay out.
 // The item row is share-locked first, as the correction's transaction locks
 // it before its localization rows, so the check and the write see one
