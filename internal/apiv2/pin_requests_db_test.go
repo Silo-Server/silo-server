@@ -301,8 +301,9 @@ func TestPINRequestSharesHouseholdLockDB(t *testing.T) {
 // when they arrive together and nothing else limits the profile, and the
 // fifth wrong one fails it.
 func TestPINRequestChecksAreBoundedDB(t *testing.T) {
+	// Not parallel to the others: their checks would take places in the
+	// hashing queue, and a check refused there never finishes.
 	t.Run("parallel", func(t *testing.T) {
-		t.Parallel()
 		d := newPINRequestDB(t, false)
 		d.pins.PINAttempts = nil
 		started := d.start(t, d.tv)

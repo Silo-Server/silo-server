@@ -18,7 +18,8 @@ been typed on it. The operations are in
 
 Unknown, replaced and ended codes give the same 404, also when the request
 ends while a PIN is being checked. That answer doesn't say whether the PIN
-matched.
+matched. A server too busy to check a PIN answers 503 without looking at the
+request again.
 
 A photo of a live code is enough to lock the profile for five minutes with
 wrong guesses. This is accepted: the page must work on a phone that isn't
