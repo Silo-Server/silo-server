@@ -111,7 +111,9 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
       languages.map((option) => option.code),
     );
 
-  const added = libraries.data ?? [];
+  // Deleting turns a library off at once and removes it a little later. One on
+  // its way out isn't added, and its folder can be chosen again.
+  const added = (libraries.data ?? []).filter((library) => library.enabled);
   const found = root.data?.state === "found" ? root.data.folders : [];
   const taken = [...added.flatMap((library) => library.paths), ...created];
   const folders = withoutAddedFolders([...new Set([...picked, ...sortFolders(found)])], taken);
@@ -187,15 +189,18 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     } catch (err) {
       const message = v2ErrorText(err, t("web.setup.media.addFailed"));
       if (!(err instanceof V2ProblemError && err.status === 409)) return message;
-      // A library has this folder: ours, when an earlier answer was lost, or
-      // one another admin set up differently.
+      // A library has this folder: ours, when an earlier answer was lost, one
+      // another admin set up differently, or one still being deleted.
       const existing = (await fetchAdminLibraries().catch(() => [])).find((library) =>
         library.paths.includes(path),
       );
       const ours =
-        existing?.name === body.name &&
+        existing?.enabled === true &&
+        existing.name === body.name &&
+        existing.paths.length === 1 &&
         existing.type === body.type &&
-        existing.metadata_language === body.metadata_language;
+        existing.metadata_language === body.metadata_language &&
+        existing.realtime_monitoring === body.realtime_monitoring;
       return ours ? null : message;
     }
     return null;
@@ -238,7 +243,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     // could say so.
     const listed = queryClient.getQueryData<Library[]>(adminKeys.libraries()) ?? [];
     const elsewhere = Object.keys(failed).find((path) =>
-      listed.some((library) => library.paths.includes(path)),
+      listed.some((library) => library.enabled && library.paths.includes(path)),
     );
     if (elsewhere) setPickProblem(failed[elsewhere]);
     if (!held && Object.keys(failed).length === 0) onDone();
