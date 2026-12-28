@@ -127,6 +127,9 @@ func validSelectorText(value string) bool {
 // rest labels the slot.
 type Candidate struct {
 	FileID int
+	// Aired are other versions of the same movie or episode that slots already
+	// aired: a timeline goes on from one as from FileID.
+	Aired []int
 	// Duration is the file's play time. A candidate shorter than a second is
 	// never scheduled.
 	Duration time.Duration
@@ -211,11 +214,12 @@ func WindowAt(now time.Time) Window {
 // slot on air keeps its start when the rule or the library changes. Every
 // later slot is generated: the candidates are put in the rule's order, and
 // the timeline continues, without a gap, from the end of the last kept slot
-// with the candidate that follows that slot's file in the order. When the
-// last kept slot's file is no longer a candidate the earlier kept slots are
-// tried, newest first, and failing those the order starts over. A hole that
-// kept slots end before (a file left the library and took its slots with it)
-// is therefore closed from the hole's start.
+// with the candidate that follows that slot's file in the order, or follows
+// another version of the same program (Candidate.Aired). When the last kept
+// slot has no candidate the earlier kept slots are tried, newest first, and
+// failing those the order starts over. A hole that kept slots end before (a
+// file left the library and took its slots with it) is therefore closed from
+// the hole's start.
 //
 // A channel with no kept slot starts at the rule's anchor: the order begins
 // there and repeats, and the slots that fall in the window are returned. An
@@ -265,7 +269,7 @@ func resumePoint(rule Rule, order []Candidate, kept []Slot, window Window) (time
 		// through what could be two days of very short programs.
 		last := kept[len(kept)-1].FileID
 		for i := range order {
-			if order[i].FileID == last {
+			if order[i].FileID == last || slices.Contains(order[i].Aired, last) {
 				return at, (i + 1) % len(order)
 			}
 		}
@@ -275,6 +279,9 @@ func resumePoint(rule Rule, order []Candidate, kept []Slot, window Window) (time
 		byFile := make(map[int]int, len(order))
 		for i := range order {
 			byFile[order[i].FileID] = i
+			for _, id := range order[i].Aired {
+				byFile[id] = i
+			}
 		}
 		for i := len(kept) - 2; i >= 0; i-- {
 			if idx, ok := byFile[kept[i].FileID]; ok {

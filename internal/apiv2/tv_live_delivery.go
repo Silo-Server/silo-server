@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
 // registerTVLiveDelivery registers the three paths a player fetches a live
@@ -85,8 +86,9 @@ func (reg *Registry) serveTVLiveDelivery(w http.ResponseWriter, r *http.Request)
 		writeProblem(deliveryCached{w}, r, CapabilityProblem(StateUnsupported, liveDomain))
 		return
 	}
+	var viewerSessionID string
 	if reg.deps.TVLiveFetch != nil {
-		wait, err := reg.deps.TVLiveFetch(r)
+		sessionID, wait, err := reg.deps.TVLiveFetch(r)
 		switch {
 		case err != nil:
 			writeProblem(deliveryCached{w}, r, tvLiveDeliveryProblem(livetv.RefusalNotFound))
@@ -96,18 +98,31 @@ func (reg *Registry) serveTVLiveDelivery(w http.ResponseWriter, r *http.Request)
 			writeProblem(deliveryCached{w}, r, tvLiveDeliveryProblem(livetv.RefusalBusy).WithRetryAfter(ratelimit.RetryAfterSeconds(wait)))
 			return
 		}
+		// The sound playlist shares the segment route. Check the decoded
+		// path, as the delivery handler does, so escaped names agree too.
+		if r.Method == http.MethodGet && !strings.HasSuffix(r.URL.Path, ".m3u8") {
+			viewerSessionID = sessionID
+		}
 	}
-	if !reg.forwardLive(deliveryCached{w}, r) {
-		delivery.ServeHTTP(&tvLiveDeliveryWriter{ResponseWriter: w, request: r}, r)
+	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		out := &tvLiveDeliveryWriter{ResponseWriter: w, request: r, viewerSessionID: viewerSessionID}
+		if !reg.forwardLive(deliveryCached{out}, r) {
+			delivery.ServeHTTP(out, r)
+		}
+	})
+	if viewerSessionID != "" && reg.deps.ObserveTVLiveSegment != nil {
+		handler = reg.deps.ObserveTVLiveSegment(handler)
 	}
+	handler.ServeHTTP(w, r)
 }
 
-// tvLiveDeliveryWriter writes the problem document of a refusal the delivery
-// handler named and wrote no body for.
+// tvLiveDeliveryWriter attaches successful segment responses to the viewer's
+// session and writes a problem document for a named delivery refusal.
 type tvLiveDeliveryWriter struct {
 	http.ResponseWriter
-	request *http.Request
-	wrote   bool
+	request         *http.Request
+	viewerSessionID string
+	wrote           bool
 }
 
 func (w *tvLiveDeliveryWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -117,6 +132,11 @@ func (w *tvLiveDeliveryWriter) WriteHeader(status int) {
 		return
 	}
 	w.wrote = true
+	// The grant names the session, but only the owner's successful response
+	// confirms access. Never attribute a refusal or range error to playback.
+	if w.viewerSessionID != "" && (status == http.StatusOK || status == http.StatusPartialContent) {
+		streamtelemetry.Attach(w.request.Context(), streamtelemetry.Attachment{SessionID: w.viewerSessionID})
+	}
 	refusal := w.Header().Get(livetv.DeliveryRefusalHeader)
 	w.Header().Del(livetv.DeliveryRefusalHeader)
 	problem := tvLiveDeliveryProblem(refusal)

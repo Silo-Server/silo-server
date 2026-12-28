@@ -598,7 +598,9 @@ recover coverage after restart.
 `GuidePublisher.Publish` publishes only enabled, present live channels.
 It keeps the first program at each start and cuts overlaps at the next
 start. Rows cover the previous 48 hours and next 14 days. Matching a row
-by channel and start preserves its ID. Future shows missing from the
+by channel and start preserves its ID. A row that ended before that
+window but has not been pruned is not matched: a program that now takes its
+time replaces it under a new ID. Future shows missing from the
 document are removed. Shows
 that already started stay as aired except for overlaps or reassignment
 of an invalid shared ID.
@@ -1596,12 +1598,12 @@ listed. A session is judged by the slot on air.
 
 In both modes a direct profile collection allowance also makes the
 collection available even if `default_visible` is false. An allowance of
-the group or account reaches channels only. A child, or a profile limited
-by restricted access, needs at least one visible channel for
-`ProfileCapability.allowed`. A profile without access receives empty
-lists and `404` for inaccessible IDs. It cannot write favorites, hidden
-collections or Home rows. Losing access ends live viewing on recheck.
-An already playing scheduled file continues under library playback policy.
+the group or account reaches channels only. Every profile needs at least
+one visible channel for `ProfileCapability.allowed`. A profile without
+access receives empty lists and `404` for inaccessible IDs. It cannot write
+favorites, hidden collections or Home rows. Losing access ends live viewing
+on recheck. An already playing scheduled file continues under library
+playback policy.
 
 #### Allowances and grants
 

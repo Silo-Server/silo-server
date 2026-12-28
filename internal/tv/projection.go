@@ -252,12 +252,8 @@ func (t Tune) PlayableFile() (fileID int, ok bool) {
 // ProfileCapability is the part of the TV capability that depends on the
 // profile.
 type ProfileCapability struct {
-	// Allowed says the profile may use TV channels at all. A child profile,
-	// and in AccessRestricted a profile that is not an administrator's, may
-	// only while it sees at least one channel: one with no grant or no
-	// allowance, or whose channels are all disabled, removed or above its
-	// rating ceiling, may not. Neither may a profile the account does not
-	// have.
+	// Allowed says the account has this profile and the profile sees at least
+	// one channel.
 	Allowed bool
 	// TimeshiftWindowSeconds is how far behind live this profile may seek on
 	// a live channel: the server's window, or 0 for a child profile and a
@@ -268,43 +264,17 @@ type ProfileCapability struct {
 // ProfileCapability reports what capability means for the scope's profile.
 func (p *Projector) ProfileCapability(ctx context.Context, scope access.Scope, capability Capability) (ProfileCapability, error) {
 	var out ProfileCapability
-	viewed := false
-	read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
-	err := p.repo.snapshot(ctx, func(tx *Repository) error {
-		v, ok, err := tx.loadViewer(ctx, scope)
-		if err != nil || !ok {
-			return err
-		}
-		switch {
-		case v.isChild:
-			l, err := tx.lineupFor(ctx, v, liveChannelsOffered(ctx), read)
-			if err != nil || l.seenLen() == 0 {
-				return err
-			}
-		case v.limitedByAccess():
-			// Asked of the profile's lineup once this snapshot ends: it is
-			// a view of the shared base, read as its lists read it.
-			viewed = true
+	err := p.withVerifiedLineup(ctx, scope, func(_ *Repository, l lineup) error {
+		if !l.allowed() {
+			return nil
 		}
 		out.Allowed = true
-		if v.timeshiftAllowed() {
+		if l.viewer.timeshiftAllowed() {
 			out.TimeshiftWindowSeconds = capability.TimeshiftWindowSeconds
 		}
 		return nil
 	})
-	if err != nil {
-		return ProfileCapability{}, err
-	}
-	if viewed {
-		l, err := p.cachedLineup(ctx, scope)
-		if err != nil {
-			return ProfileCapability{}, err
-		}
-		if l.seenLen() == 0 {
-			return ProfileCapability{}, nil
-		}
-	}
-	return out, nil
+	return out, err
 }
 
 // VisibleChannels returns the channels the profile lists, in lineup order or
@@ -694,7 +664,7 @@ type lineup struct {
 	// sources are the sources with at least one channel the profile sees.
 	sources map[string]struct{}
 	// setBytes is what the profile's sets (favorites, hidden, granted) and
-	// the view's own (granted channels, hideable) hold, counted once.
+	// the view's own (granted channels, hideable, told) hold, counted once.
 	setBytes int
 	// seen are the base channels the profile may see, as places in lineup
 	// order; nil when it sees every one. seenBits is the same as a bitset.
@@ -725,6 +695,9 @@ type lineup struct {
 	// hideable are the ids of offered: the collections the profile may hide,
 	// those it is shown and those it would be shown had it not hidden them.
 	hideable map[string]struct{}
+	// told are the collections whose edits the profile is told of: hideable,
+	// and those allowed to it (rule 3) with at least one channel it sees.
+	told map[string]struct{}
 	// groups are the profile's groups, worked out on first use and shared
 	// by every copy of the lineup.
 	groups *lineupGroups

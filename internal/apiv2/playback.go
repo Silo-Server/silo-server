@@ -71,7 +71,7 @@ type PlaybackStartBody struct {
 	SubtitleFidelityPreference playback.SubtitleFidelityV3        `json:"subtitle_fidelity_preference"`
 	StartPosition              *float64                           `json:"start_position,omitempty" nullable:"false"`
 	ProgressPersistence        playback.ProgressPersistenceV3     `json:"progress_persistence,omitempty" enum:"server,client"`
-	Origin                     playback.PlayOriginV3              `json:"origin,omitempty" enum:"library,tv" doc:"What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point."`
+	Origin                     playback.PlayOriginV3              `json:"origin,omitempty" enum:"library,tv" doc:"What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play. With tv, a fallback to another version prefers one as long as the requested file, and moves start_position so that both would end together, or to 0 when that is before its beginning, and it then ends early. tv requires progress_persistence client, so the play writes no resume point."`
 	AudioTrackID               string                             `json:"audio_track_id,omitempty" doc:"Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback."`
 	AudioTrackIndex            *int                               `json:"audio_track_index,omitempty" nullable:"false" doc:"Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion."`
 	SubtitleTrackID            string                             `json:"subtitle_track_id,omitempty" doc:"Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries."`
@@ -426,7 +426,7 @@ func registerPlayback(reg *Registry) {
 			return nil, p
 		}
 		view, err := reg.deps.Playback.ApplyProgressV2(ctx, caller, string(in.SessionID), handlers.PlaybackProgressCommand{Sequence: in.Body.Sequence, Position: in.Body.Position, IsPaused: in.Body.IsPaused})
-		return playbackMutation(view, err)
+		return playbackMutation(ctx, in.SessionID, view, err)
 	})
 	registerPlaybackReplan(reg, op)
 	registerPlaybackRouteEvents(reg, op)
@@ -442,7 +442,7 @@ func registerPlayback(reg *Registry) {
 			return nil, validationProblem("body", "invalid", "A final sample requires sequence and position together.")
 		}
 		view, err := reg.deps.Playback.StopPlaybackV2(ctx, caller, string(in.SessionID), handlers.PlaybackStopCommand{StopID: string(in.Body.StopID), Sequence: in.Body.Sequence, Position: in.Body.Position, IsPaused: in.Body.IsPaused})
-		return playbackMutation(view, err)
+		return playbackMutation(ctx, in.SessionID, view, err)
 	})
 }
 func registerPlaybackReplan(reg *Registry, op func(method, path, id string) Operation) {
@@ -468,6 +468,7 @@ func registerPlaybackReplan(reg *Registry, op func(method, path, id string) Oper
 		if err != nil {
 			return nil, playbackProblem(err)
 		}
+		notePlaybackSession(ctx, in.SessionID)
 		return &PlaybackReplanOutput{Body: playbackDecision(response)}, nil
 	})
 }
@@ -545,10 +546,11 @@ func playbackProblemType(status int, code string) ProblemType {
 	}
 	return kind
 }
-func playbackMutation(view handlers.PlaybackMutationView, err error) (*PlaybackMutationOutput, error) {
+func playbackMutation(ctx context.Context, sessionID ID, view handlers.PlaybackMutationView, err error) (*PlaybackMutationOutput, error) {
 	if err != nil {
 		return nil, playbackProblem(err)
 	}
+	notePlaybackSession(ctx, sessionID)
 	body := PlaybackMutation{Outcome: view.Outcome, StopID: ID(view.StopID), HistoryID: ID(view.HistoryID)}
 	if view.Accepted != nil {
 		body.Accepted = &PlaybackAccepted{Sequence: view.Accepted.Sequence, Position: view.Accepted.Position, IsPaused: view.Accepted.IsPaused}

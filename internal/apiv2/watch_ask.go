@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
@@ -102,7 +103,7 @@ func (reg *Registry) askWatchCompanion(ctx context.Context, in *WatchAskInput) (
 	if p != nil {
 		return nil, p
 	}
-	question := strings.TrimSpace(in.Body.Question)
+	question := strings.TrimSpace(strings.Map(controlToSpace, in.Body.Question))
 	if n := utf8.RuneCountInString(question); !utf8.Valid(in.RawBody) || n < watchQuestionMinRunes || n > watchQuestionMaxRunes {
 		return nil, validationProblem(locationBody+".question", codeInvalid, "expected 3 to 300 characters of valid UTF-8, not counting spaces at either end")
 	}
@@ -117,6 +118,15 @@ func (reg *Registry) askWatchCompanion(ctx context.Context, in *WatchAskInput) (
 		return nil, watchAskProblem(err)
 	}
 	return &WatchAskOutput{Body: watchAskOf(view)}, nil
+}
+
+// controlToSpace turns a control character, line breaks included, into a space,
+// so that a question of nothing else is as empty as one of spaces.
+func controlToSpace(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
 }
 
 // watchAskProblem is watchRecapProblem with Ask's own wording for a provider

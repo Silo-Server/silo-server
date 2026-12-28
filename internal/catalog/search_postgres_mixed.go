@@ -34,14 +34,8 @@ func buildSearchItemsByIDsWithAccessSQL(
 	}, &mediaConditions, &args, &argIdx)
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
-	appendEpisodeLibrarySearchAccess(
-		"mi.content_id",
-		episodeParentSeriesIDExpr("mi.content_id"),
-		filter,
-		&episodeConditions,
-		&args,
-		&argIdx,
-	)
+	ApplyEpisodeLibraryAccessFilter("mi.content_id", filter, &episodeConditions, &args, &argIdx)
+	appendEpisodeParentLibraryAccessByEpisodeID("mi.content_id", filter, &episodeConditions, &args, &argIdx)
 	applyEpisodeRelationAccessFilter("mi", AccessFilter{
 		MaturityLimits:     filter.MaturityLimits,
 		ExcludedMediaTypes: filter.ExcludedMediaTypes,
@@ -847,31 +841,4 @@ func appendEpisodeCatalogSearchAccess(
 	// The parent series can be library-restricted independently of its episode
 	// files, so retain that policy check even though availability is denormalized.
 	appendEpisodeParentLibraryAccess(alias+".series_id", filter, policy, args, argIdx)
-}
-
-func appendEpisodeLibrarySearchAccess(
-	episodeIDExpr string,
-	seriesIDExpr string,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) {
-	if filter.AllowedLibraryIDs != nil {
-		*conditions = append(*conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM episode_libraries allowed_el WHERE allowed_el.episode_id = %s AND allowed_el.media_folder_id = ANY($%d))",
-			episodeIDExpr, *argIdx))
-		*args = append(*args, filter.AllowedLibraryIDs)
-		*argIdx++
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		*conditions = append(*conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM episode_libraries disabled_el WHERE disabled_el.episode_id = %s AND disabled_el.media_folder_id = ANY($%d))",
-			episodeIDExpr, *argIdx))
-		*args = append(*args, filter.DisabledLibraryIDs)
-		*argIdx++
-	}
-	// File membership is not enough: a series linked to a disabled library is
-	// hidden at detail/play, so search must hide those episodes too.
-	appendEpisodeParentLibraryAccess(seriesIDExpr, filter, conditions, args, argIdx)
 }

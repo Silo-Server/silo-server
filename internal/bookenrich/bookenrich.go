@@ -68,7 +68,8 @@ func (k Kind) StoredProviderIDs(rows []*models.MediaItemProviderID) map[string]s
 	return stored
 }
 
-// EnqueueArtwork queues the remote images in result for caching.
+// EnqueueArtwork queues the remote images in result, which the caller has just
+// stored on the item, for caching.
 func (k Kind) EnqueueArtwork(ctx context.Context, jobs metadata.ImageCacheJobEnqueuer, contentID string, result *metadata.MetadataResult) {
 	if jobs == nil || result == nil || contentID == "" {
 		return
@@ -94,6 +95,9 @@ func (k Kind) EnqueueArtwork(ctx context.Context, jobs metadata.ImageCacheJobEnq
 			ProviderContentID: contentID,
 			ContentType:       k.ArtworkContentType,
 			ImageType:         metadata.ImageTypeToString(image.imageType),
+			// Enrichment has just replaced the slot's stored copy with this
+			// URL, so a finished job for it no longer vouches for a copy.
+			RequeueSucceeded: true,
 		})
 	}
 	if len(inputs) == 0 {
