@@ -241,6 +241,10 @@ counts. A client shows the catalog's translation when its language has the key
 and every argument, and `message` otherwise. Both fields are absent when
 `message` has no catalog entry.
 
+`s3_public` writes, reads and deletes a small test object. When artwork links are
+signed for a separate address (`s3.public_signed_endpoint`), it also downloads the
+object through such a link from this server, and fails if that does not work.
+
 ## AI providers
 
 An administrator connects each AI provider once, and each AI job selects a

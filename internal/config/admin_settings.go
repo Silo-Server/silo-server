@@ -1179,7 +1179,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return value, nil
 
 	case "server.public_url", "jellyfin_compat.public_url",
-		"s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
+		"s3.public_endpoint", "s3.public_read_endpoint", S3PublicSignedEndpointSettingKey, "s3.private_endpoint",
 		"s3.user_db_endpoint", "catalog.search.meilisearch.url":
 		return normalizeAdminURL(key, value)
 	case ServerLocalURLSettingKey:

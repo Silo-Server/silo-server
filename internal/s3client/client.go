@@ -65,6 +65,7 @@ type BucketConfig struct {
 	Role           string
 	Endpoint       string
 	PublicEndpoint string // optional: public CDN domain for reads (e.g. R2 custom domain)
+	SignedEndpoint string // optional: S3 API address presigned URLs are signed for, when clients can't reach Endpoint
 	Region         string
 	Bucket         string
 	KeyPrefix      string
@@ -86,6 +87,7 @@ type Client struct {
 	keyPrefix      string
 	endpoint       string
 	publicEndpoint string
+	signedEndpoint string
 	pathStyle      bool
 	urlAuth        string
 	tokenSecret    string
@@ -125,8 +127,13 @@ func NewClient(cfg BucketConfig) *Client {
 		Retryer:      newRetryer(),
 	})
 
-	// URL signing is local work, so it must not appear as a storage call.
+	// URL signing is local work, so it must not appear as a storage call. A
+	// signature covers the host, so a link for another address has to be signed
+	// for that address.
 	presignClient := s3.NewPresignClient(s3Client, s3.WithPresignClientFromClientOptions(func(o *s3.Options) {
+		if cfg.SignedEndpoint != "" {
+			o.BaseEndpoint = aws.String(cfg.SignedEndpoint)
+		}
 		o.APIOptions = append(o.APIOptions, func(stack *middleware.Stack) error {
 			_, _ = stack.Initialize.Remove("SiloObserve")
 			return nil
@@ -151,6 +158,7 @@ func NewClient(cfg BucketConfig) *Client {
 		keyPrefix:      keyPrefix,
 		endpoint:       cfg.Endpoint,
 		publicEndpoint: cfg.PublicEndpoint,
+		signedEndpoint: cfg.SignedEndpoint,
 		pathStyle:      cfg.PathStyle,
 		urlAuth:        cfg.URLAuth,
 		tokenSecret:    cfg.TokenSecret,
@@ -485,7 +493,8 @@ const maxPresignLifetime = 7 * 24 * time.Hour
 // on the configured URLAuth:
 //   - "cloudflare_token": HMAC-signed URL via the public endpoint
 //   - "public": unsigned URL via the public endpoint
-//   - "presigned" (default): standard S3 presigned URL
+//   - "presigned" (default): standard S3 presigned URL, on SignedEndpoint when
+//     one is configured
 func (c *Client) PresignGetURL(ctx context.Context, bucket, key string, expiry time.Duration) (string, error) {
 	u, _, err := c.PresignGetURLAt(ctx, bucket, key, time.Now(), expiry, 0)
 	return u, err
@@ -735,7 +744,25 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 	if !c.UsesExternalDelivery() {
 		return c.ObjectExists(ctx, bucket, key)
 	}
+	return c.probeReadURL(ctx, bucket, key)
+}
 
+// CheckSignedEndpoint downloads an existing object through its presigned URL
+// when those are signed for a separate address, and does nothing otherwise.
+func (c *Client) CheckSignedEndpoint(ctx context.Context, bucket, key string) error {
+	if c.signedEndpoint == "" || c.UsesExternalDelivery() {
+		return nil
+	}
+	ok, err := c.probeReadURL(ctx, bucket, key)
+	if err == nil && !ok {
+		err = fmt.Errorf("s3 signed endpoint has no object %s/%s", bucket, key)
+	}
+	return err
+}
+
+// probeReadURL reports whether a GET of the object's client-facing read URL
+// returns its first byte.
+func (c *Client) probeReadURL(ctx context.Context, bucket, key string) (bool, error) {
 	readURL, err := c.PresignGetURL(ctx, bucket, key, publicDeliveryProbeTimeout)
 	if err != nil {
 		return false, err
@@ -744,7 +771,7 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 	defer cancel()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, readURL, nil)
 	if err != nil {
-		return false, fmt.Errorf("s3 create public delivery probe for %s/%s", bucket, key)
+		return false, fmt.Errorf("s3 create delivery probe for %s/%s", bucket, key)
 	}
 	req.Header.Set("Range", "bytes=0-0")
 
@@ -754,21 +781,21 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 	if err != nil {
 		// The underlying url.Error includes the signed URL, so do not wrap it:
 		// token-auth query values must never reach logs.
-		return false, fmt.Errorf("s3 public delivery probe for %s/%s failed", bucket, key)
+		return false, fmt.Errorf("s3 delivery probe for %s/%s failed", bucket, key)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		var firstByte [1]byte
 		if _, err := io.ReadFull(resp.Body, firstByte[:]); err != nil {
-			return false, fmt.Errorf("s3 public delivery probe for %s/%s returned no readable body", bucket, key)
+			return false, fmt.Errorf("s3 delivery probe for %s/%s returned no readable body", bucket, key)
 		}
 		return true, nil
 	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
 		return false, nil
 	}
-	return false, fmt.Errorf("s3 public delivery probe for %s/%s returned status %d", bucket, key, resp.StatusCode)
+	return false, fmt.Errorf("s3 delivery probe for %s/%s returned status %d", bucket, key, resp.StatusCode)
 }
 
 // ObjectMatches checks that an immutable object exists with the expected

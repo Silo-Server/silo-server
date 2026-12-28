@@ -84,7 +84,7 @@ const (
 
 var publicStorageKeys = []string{
 	settingArtworkBackend, settingArtworkLocalPath,
-	settingPublicEndpoint, settingPublicReadURL, "s3.public_region", "s3.public_path_style",
+	settingPublicEndpoint, settingPublicReadURL, config.S3PublicSignedEndpointSettingKey, "s3.public_region", "s3.public_path_style",
 	settingPublicBucket, settingPublicKeyPrefix, settingPublicAccessKey, settingPublicSecretKey,
 	"s3.public_url_auth", "s3.public_token_secret", "s3.public_token_param", "s3.public_token_ttl",
 }
@@ -600,6 +600,9 @@ func (s *Service) Start(ctx context.Context, userID int, req StartRequest) (*mod
 		return nil, Preflight{}, NewValidationError(err)
 	}
 	effectiveTarget := config.EffectiveAdminSettings(target)
+	if err := config.CheckStorageLinkLifetimes(effectiveCurrent, effectiveTarget); err != nil {
+		return nil, Preflight{}, NewValidationError(err)
+	}
 	targetAssets, targetPrivate, err := s.targetIdentities(selectStorageValues(effectiveTarget))
 	if err != nil {
 		return nil, Preflight{}, NewValidationError(err)
@@ -664,7 +667,7 @@ func (s *Service) Start(ctx context.Context, userID int, req StartRequest) (*mod
 				}
 				return nil, NewValidationError(errors.New("a committed storage transition is awaiting restart"))
 			}
-			sameTransition := existing.Policy == req.Policy && existing.SourceIdentity == s.source.Identity() && equalValues(existing.Values, selectedTarget)
+			sameTransition := existing.Policy == req.Policy && existing.SourceIdentity == s.source.Identity() && equalValues(selectStorageValues(existing.Values), selectedTarget)
 			if !sameTransition && existing.Phase != transitionPhaseFailed {
 				return nil, NewValidationError(errors.New("another storage transition is staged; retry it with the same target and policy or restart after a committed transition"))
 			}
@@ -1948,7 +1951,7 @@ func openTarget(values map[string]string) (blobstore.Store, error) {
 		return blobstore.NewFilesystem(values[settingArtworkLocalPath])
 	}
 	pathStyle, _ := strconv.ParseBool(values["s3.public_path_style"])
-	client := s3client.NewClient(s3client.BucketConfig{Role: storageRolePublic, Endpoint: values[settingPublicEndpoint], PublicEndpoint: values[settingPublicReadURL], Region: values["s3.public_region"], PathStyle: pathStyle, Bucket: values[settingPublicBucket], KeyPrefix: values[settingPublicKeyPrefix], AccessKey: values[settingPublicAccessKey], SecretKey: values[settingPublicSecretKey], URLAuth: values["s3.public_url_auth"], TokenSecret: values["s3.public_token_secret"], TokenParam: values["s3.public_token_param"]})
+	client := s3client.NewClient(s3client.BucketConfig{Role: storageRolePublic, Endpoint: values[settingPublicEndpoint], PublicEndpoint: values[settingPublicReadURL], SignedEndpoint: values[config.S3PublicSignedEndpointSettingKey], Region: values["s3.public_region"], PathStyle: pathStyle, Bucket: values[settingPublicBucket], KeyPrefix: values[settingPublicKeyPrefix], AccessKey: values[settingPublicAccessKey], SecretKey: values[settingPublicSecretKey], URLAuth: values["s3.public_url_auth"], TokenSecret: values["s3.public_token_secret"], TokenParam: values["s3.public_token_param"]})
 	return blobstore.NewS3(client), nil
 }
 

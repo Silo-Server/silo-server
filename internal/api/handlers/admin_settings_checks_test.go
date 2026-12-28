@@ -122,3 +122,23 @@ func TestAdminSettingsSensitiveValuesStayOutOfResponses(t *testing.T) {
 		t.Fatalf("batch response = %#v, want the secret left out", batch.Values)
 	}
 }
+
+// Both settings writes refuse a new link lifetime that is too short, and still
+// save around one stored before the minimum existed.
+func TestSettingsWritesRefuseAShortLinkLifetime(t *testing.T) {
+	const key = "s3.public_token_ttl"
+	store := &fakeServerSettingsStore{values: map[string]string{key: "60"}}
+	h := &AdminHandler{SettingsRepo: store}
+	if _, err := h.UpdateAdminSettings(t.Context(), map[string]string{key: "60", "s3.public_region": "eu-west-1"}, nil); err != nil {
+		t.Fatalf("save around a stored short lifetime: %v", err)
+	}
+	if _, err := h.UpdateAdminSettings(t.Context(), map[string]string{key: "30"}, nil); err == nil {
+		t.Error("batch write accepted 30 seconds")
+	}
+	if _, err := h.UpdateAdminSetting(t.Context(), key, "30", nil); err == nil {
+		t.Error("single write accepted 30 seconds")
+	}
+	if got := store.values[key]; got != "60" {
+		t.Errorf("stored lifetime = %q", got)
+	}
+}

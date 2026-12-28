@@ -53,6 +53,7 @@ const PUBLIC_S3_KEYS = [
   "s3.public_key_prefix",
   "s3.public_access_key",
   "s3.public_secret_key",
+  "s3.public_signed_endpoint",
   "s3.public_read_endpoint",
   "s3.public_url_auth",
   "s3.public_token_secret",
@@ -461,6 +462,20 @@ function S3Group({
             restartRequired={restartKeys.has("s3.public_url_auth")}
             managedByEnv={form.envVar("s3.public_url_auth")}
           />
+          {(urlAuth === "presigned" || form.isDirty("s3.public_signed_endpoint")) && (
+            <SettingField
+              label={t("web.admin.settings.storage.s3.readEndpoint")}
+              description={t("web.admin.settings.storage.s3.signedEndpointDescription")}
+              dirty={urlAuth !== "presigned"}
+              // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
+              hint="https://s3.example.com"
+              dir="ltr"
+              value={form.getValue("s3.public_signed_endpoint")}
+              onChange={(v) => form.setValue("s3.public_signed_endpoint", v)}
+              restartRequired={restartKeys.has("s3.public_signed_endpoint")}
+              managedByEnv={form.envVar("s3.public_signed_endpoint")}
+            />
+          )}
           {advancedCount > 0 && (
             <AdvancedSection
               id="storage.s3.public"

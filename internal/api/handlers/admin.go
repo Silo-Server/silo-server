@@ -1889,6 +1889,10 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 			activeProspective := h.activeAdminSettings(prospective)
 			before := h.effectiveAdminSettings(stored)
 			after = h.effectiveAdminSettings(prospective)
+			if err := config.CheckStorageLinkLifetimes(before, after); err != nil {
+				validationErr, validationCode = err, adminInvalidSettingsCode
+				return nil, err
+			}
 			if err := h.checkLocalLoginSetting(ctx, tx, before, after); err != nil {
 				preconditionErr = err
 				return nil, err
@@ -2292,6 +2296,10 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 
 			before := h.effectiveAdminSettings(stored)
 			after = h.effectiveAdminSettings(prospective)
+			if err := config.CheckStorageLinkLifetimes(before, after); err != nil {
+				validationErr, validationCode = err, adminInvalidSettingsCode
+				return nil, err
+			}
 			if err := h.checkLocalLoginSetting(ctx, tx, before, after); err != nil {
 				preconditionErr = err
 				return nil, err

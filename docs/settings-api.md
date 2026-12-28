@@ -1089,6 +1089,21 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
+
+With `s3.public_url_auth` `presigned`, artwork links are signed for
+`s3.public_signed_endpoint` when it is set and for `s3.public_endpoint`
+otherwise. It is another address of the same S3 API, for clients that cannot
+reach the one the server uses. `s3.public_read_endpoint` is used only by the
+`public` and `cloudflare_token` modes, where it maps to the bucket itself.
+
+A write that changes `s3.public_token_ttl` to less than 900 seconds, or
+`s3.metadata_presign_expiry` to less than 15 minutes, is refused. A shorter value
+stored earlier keeps working and does not block other changes.
+
+At startup an API server moves values left in the legacy `s3.operational_*` keys
+into the empty `s3.public_*` and `s3.private_*` keys they fill, then empties the
+legacy keys, so a storage field cleared later stays cleared.
+
 If the artwork location is still unlocked, selecting `s3` without a configured
 `s3.public_bucket` or clearing the bucket while `s3` is selected returns
 `422 validation_failed`. A change to a locked location returns `409 conflict` first.
