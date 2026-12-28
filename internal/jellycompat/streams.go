@@ -1340,6 +1340,12 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	_, transcodeSession, status, reconstructErr := h.tm.LoadOrReconstructTranscodeWithError(
 		r.Context(), h.sessionMgr.GetSession, playSession.UpstreamSessionID,
 		session.StreamAppUserID, requestedSegment, &card,
+		func() error {
+			if !compatRecipeMatchesSource(&card, *source) {
+				return errCompatRecipeSourceMismatch
+			}
+			return h.checkCompatLaunchSelection(playSession.ID, *source)
+		},
 	)
 	switch status {
 	case playback.SessionMissing:
@@ -2992,6 +2998,11 @@ func (h *PlaybackHandler) ensureUpstream(
 		return nil, fmt.Errorf("session manager not available")
 	}
 	if upstreamReusable(playSession, source, method) {
+		// A master may have waited for route lookup since it captured the
+		// source. Do not write an obsolete selection back to the upstream.
+		if !mayReplace && method == "transcode" && !compatSelectionMatches(playSession, source) {
+			return nil, errCompatRecipeSourceMismatch
+		}
 		if done, err := h.reuseUpstream(ctx, compatSession, playSession, source, method); err != nil {
 			return nil, err
 		} else if done {
@@ -3409,6 +3420,24 @@ func (h *PlaybackHandler) ensureTranscodeSession(ctx context.Context, playSessio
 	return h.ensureTranscodeSessionWithToneMapMode(ctx, playSessionID, upstreamSessionID, source, "")
 }
 
+func compatSelectionMatches(ps *PlaybackSession, source PlaybackMediaSource) bool {
+	selected, err := compatPlaybackSource(ps, source.ID)
+	return err == nil && selected.FileID == source.FileID &&
+		compatAudioTrackIndexOrDefault(*selected) == compatAudioTrackIndexOrDefault(source) &&
+		compatRequiresAudioTrack(*selected) == compatRequiresAudioTrack(source)
+}
+
+// The manager calls this under the same lifecycle lock that protects fresh
+// launches and registration. A switch can finish while an earlier request is
+// preparing a recipe. Read the store without taking the selection lock here.
+func (h *PlaybackHandler) checkCompatLaunchSelection(playSessionID string, source PlaybackMediaSource) error {
+	current, _ := h.playbackStore.Get(playSessionID)
+	if !compatSelectionMatches(current, source) {
+		return errCompatRecipeSourceMismatch
+	}
+	return nil
+}
+
 func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	ctx context.Context,
 	playSessionID, upstreamSessionID string,
@@ -3430,6 +3459,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// the transcode from it — at the recipe's position — rather than starting
 	// fresh at the original seek. On a first play there is no recipe yet, so this
 	// is a no-op and we fall through to the normal start below.
+	checkSelection := func() error { return h.checkCompatLaunchSelection(playSessionID, source) }
 	var failedRebuild error
 	if h.playbackStore != nil {
 		if ps, ok := h.playbackStore.Get(playSessionID); ok && compatRecipeMatchesSource(ps.Recipe, source) {
@@ -3443,8 +3473,9 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			localRecipe.TranscodeNodeURL = ""
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
-			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
-				(playback.UnsafeStartupRetry(reconstructErr) || ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
+			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe, checkSelection); reconstructErr != nil &&
+				(errors.Is(reconstructErr, errCompatRecipeSourceMismatch) || playback.UnsafeStartupRetry(reconstructErr) ||
+					ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
 				// A fresh start could play a replacement movie, bypass tone-map
 				// validation or change the player's planned segment boundaries.
 				return nil, reconstructErr
@@ -3593,12 +3624,9 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// File lookup and probing can outlast a completed track switch. Until
 	// registration there is no encoder for that switch to restart. Recheck
 	// under the same lock it uses to find us, before replacing any writer.
-	current, _ := h.playbackStore.Get(playSessionID)
-	selected, selectionErr := compatPlaybackSource(current, source.ID)
-	if selectionErr != nil || selected.FileID != source.FileID ||
-		compatAudioTrackIndexOrDefault(*selected) != audioTrackIndex || compatRequiresAudioTrack(*selected) != opts.RequireAudioTrack {
+	if err := checkSelection(); err != nil {
 		unlock()
-		return nil, errCompatRecipeSourceMismatch
+		return nil, err
 	}
 	if existing := h.tm.GetTranscodeSession(upstreamSessionID); existing != nil {
 		if compatTranscodeSessionUsesToneMapMode(existing, requiredToneMapMode) &&

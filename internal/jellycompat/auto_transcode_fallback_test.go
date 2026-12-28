@@ -3,13 +3,18 @@ package jellycompat
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -410,6 +415,118 @@ func TestCompatAudioSwitchBeforeLocalLaunch(t *testing.T) {
 	}
 	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:0") {
 		t.Fatalf("expected only the main encoder, got %v", calls)
+	}
+}
+
+func TestCompatAudioSelectionOnReconstruction(t *testing.T) {
+	for _, phase := range []string{"master lookup", "master rebuild", "segment rebuild", "unchanged"} {
+		t.Run(phase, func(t *testing.T) {
+			checkCompatRebuildSelection(t, phase)
+		})
+	}
+}
+
+func checkCompatRebuildSelection(t *testing.T, phase string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	h, source := newAutoCompatLocalHandler(t, path)
+	file, err := h.fileResolver.GetByID(ctx, source.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := playback.NewSessionManager(0, 0)
+	sessions.RegisterReconstructed(&playback.Session{
+		ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: source.FileID, AudioTrackIndex: 1,
+		PlayMethod: playback.PlayTranscode, BasePlayMethod: playback.PlayTranscode, IsJellyfinCompat: true,
+	})
+	h.sessionMgr, h.tm.Sessions = sessions, sessions
+	card := playback.NewRecipeCard(7, "profile-1", source.FileID, "", playback.TranscodeOpts{
+		SessionID: "upstream-1", InputPath: file.FilePath, TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+		AudioTrackIndex: 1, RequireAudioTrack: true, SegmentDuration: 2, TotalDuration: 3600,
+	})
+	h.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token", RouteItemID: "item", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
+		MediaSources: []PlaybackMediaSource{source}, Recipe: &card, RoutingAssignment: compatLocalVideoAPIRoutingAssignment(),
+	})
+	ps, _ := h.playbackStore.Get("play-1")
+	t.Cleanup(func() { h.tm.CloseTranscodeSession(ps.UpstreamSessionID, "") })
+	entered, release := make(chan struct{}), make(chan struct{})
+	if phase == "master lookup" {
+		h.fileResolver = &compatPausedFileLookup{h.fileResolver, entered, release}
+	}
+	h.tm.Config = func() playback.TranscodeRuntimeConfig {
+		// At this point the manager already has a copy of the old card
+		// but has not yet acquired the lock protecting the encoder.
+		if phase == "master rebuild" || phase == "segment rebuild" {
+			select {
+			case <-entered:
+			default:
+				close(entered)
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+			}
+		}
+		return playback.TranscodeRuntimeConfig{FFmpegPath: path, TranscodeDir: h.TranscodeDir, HWAccel: playback.HWAccelNone}
+	}
+	request := func(segment bool) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		reqCtx := context.WithValue(ctx, compatSessionKey, &Session{Token: "token", StreamAppUserID: 7, ProfileID: "profile-1"})
+		if segment {
+			route := chi.NewRouteContext()
+			route.URLParams.Add("playlistId", ps.ID)
+			route.URLParams.Add("segmentId", "seg_0")
+			route.URLParams.Add("segmentContainer", "m4s")
+			reqCtx = context.WithValue(reqCtx, chi.RouteCtxKey, route)
+			h.HandleHLSSegment(rec, httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/Videos/item/hls/play-1/seg_0.m4s?MediaSourceId="+source.ID, nil))
+		} else {
+			h.HandleMasterManifest(rec, httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil))
+		}
+		return rec
+	}
+	want := 1
+	if phase != "unchanged" {
+		want = 0
+		first := make(chan *httptest.ResponseRecorder, 1)
+		go func() { first <- request(phase == "segment rebuild") }()
+		select {
+		case <-entered:
+		case rec := <-first:
+			t.Fatalf("request ended before switch: %d %s", rec.Code, rec.Body.String())
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+		close(release)
+		select {
+		case rec := <-first:
+			if !accepted || rec.Code != http.StatusServiceUnavailable || h.tm.GetTranscodeSession(ps.UpstreamSessionID) != nil {
+				t.Errorf("accepted=%v, stale response=%d, encoder registered=%v", accepted, rec.Code, h.tm.GetTranscodeSession(ps.UpstreamSessionID) != nil)
+			}
+			if upstream, err := sessions.GetSession(ps.UpstreamSessionID); err != nil || upstream.AudioTrackIndex != want {
+				t.Error("stale request lost the upstream selection")
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	if rec := request(false); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "#EXTM3U") {
+		t.Fatalf("master manifest for track %d: %d %s", want, rec.Code, rec.Body.String())
+	}
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	saved, ok := h.playbackStore.Get(ps.ID)
+	if live == nil || !ok || saved.Recipe == nil || live.Opts().AudioTrackIndex != want || saved.Recipe.AudioTrackIndex != want ||
+		live.Opts().Reconstructed != (phase == "unchanged") {
+		t.Fatalf("expected live encoder and recipe for track %d, rebuilding only the unchanged selection", want)
+	}
+	if _, err := live.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:"+strconv.Itoa(want)) {
+		t.Fatalf("expected only track %d, got %v", want, calls)
 	}
 }
 

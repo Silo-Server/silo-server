@@ -674,6 +674,7 @@ func (m *TranscodeManager) LoadOrReconstructTranscodeWithError(
 	requestUserID int,
 	requestedSegment int,
 	card *RecipeCard,
+	beforeStart ...func() error,
 ) (*Session, *TranscodeSession, SessionLoadStatus, error) {
 	if m == nil {
 		return nil, nil, SessionMissing, nil
@@ -694,7 +695,7 @@ func (m *TranscodeManager) LoadOrReconstructTranscodeWithError(
 	// waiter must re-check the playback Session after the prior attempt finishes.
 	unlock := m.LockSessionLifecycle("tone-map-reconstruct\x00" + sessionID)
 	defer unlock()
-	result := m.doLoadOrReconstructTranscode(ctx, getSession, sessionID, requestUserID, requestedSegment, card)
+	result := m.doLoadOrReconstructTranscode(ctx, getSession, sessionID, requestUserID, requestedSegment, card, beforeStart)
 	if result.session != nil && requestUserID != 0 && result.session.UserID != requestUserID {
 		return nil, nil, SessionForbidden, nil
 	}
@@ -708,6 +709,7 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	requestUserID int,
 	requestedSegment int,
 	card *RecipeCard,
+	beforeStart []func() error,
 ) transcodeLoadResult {
 	atomicSessions, ok := m.Sessions.(atomicSessionReconstructor)
 	if !ok {
@@ -765,7 +767,7 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		return transcodeLoadResult{session: session, status: SessionMissing}
 	}
 
-	runtime, reconstructErr := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, reconstructErr := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card, beforeStart...)
 	if runtime == nil {
 		if inserted != nil {
 			atomicSessions.RollbackReconstructedToneMap(inserted)
@@ -1061,7 +1063,9 @@ func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID s
 
 // ReconstructTranscodeWithError preserves execution-time recipe failures for
 // callers that must distinguish stale source facts from transient validation.
-func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+// Only the caller starting a new runtime runs its checks, under the lifecycle
+// lock. Checks must not reacquire it. Callers still validate an adopted runtime.
+func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard, beforeStart ...func() error) (*TranscodeSession, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -1086,7 +1090,7 @@ func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, se
 	}
 
 	v, err, _ := m.reconstructGroup.Do(sessionID, func() (interface{}, error) {
-		return m.doReconstructTranscode(ctx, sessionID, requestedSegment, card)
+		return m.doReconstructTranscode(ctx, sessionID, requestedSegment, card, beforeStart)
 	})
 	if err != nil || v == nil {
 		return nil, err
@@ -1122,7 +1126,7 @@ func fastResumeSeek(card RecipeCard, requestedSegment int) (segment int, seekSec
 // doReconstructTranscode performs the actual rebuild for a single reconstruct
 // leader. It is only ever invoked inside reconstructGroup.Do, so it is the sole
 // writer racing to register sessionID for this session.
-func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard, beforeStart []func() error) (*TranscodeSession, error) {
 	// Only transcode cards drive ffmpeg reconstruction. Direct/remux sessions
 	// reconstruct without a runtime and must never reach here; guard so a
 	// direct/remux card ID cannot accidentally spawn an encode. An empty
@@ -1162,6 +1166,11 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	defer unlock()
 	if existing := m.GetTranscodeSession(sessionID); existing != nil {
 		return existing, nil
+	}
+	for _, check := range beforeStart {
+		if err := check(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Bound executor probing and any child validation commands under the same
