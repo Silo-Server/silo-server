@@ -104,10 +104,13 @@ it("doesn't reach the last screen past unanswered or refused questions", async (
   auth.user = { id: 1, role: "admin" };
   auth.profile = { id: "main", is_primary: true };
   listProfiles.mockResolvedValue({ profiles: [{ ...kid, id: "main", is_primary: true }] });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   open("/setup?step=ai");
   const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
   await screen.findByRole("button", { name: "Playback" });
   await press("Playback");
+  // Continue is at the bottom of a long screen; the next one opens at its top.
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
   await press("Choices");
   expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Choices" })).toBeNull();

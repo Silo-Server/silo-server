@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Navigate, useLocation, useSearchParams } from "react-router";
+import { useLayoutEffect, useState, type ReactNode } from "react";
+import { Navigate, useLocation, useNavigationType, useSearchParams } from "react-router";
 
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { useAuth } from "@/hooks/useAuth";
@@ -67,6 +67,14 @@ function SetupSteps() {
   const [reached, setReached] = useState(-1);
   const [finishing, setFinishing] = useState(false);
 
+  // The app keeps the scroll position while only the query changes, and its
+  // buttons are at the bottom. The browser's Back and Forward restore their own.
+  const step = params.get("step");
+  const moved = useNavigationType() !== "POP";
+  useLayoutEffect(() => {
+    if (moved) window.scrollTo(0, 0);
+  }, [step, moved]);
+
   // A failed read must not reopen a finished setup, or hide an open one.
   if (settings.isError && !settings.data) {
     return (
@@ -80,7 +88,7 @@ function SetupSteps() {
   if (!settings.data) return <SetupLoading />;
   if (settings.data["setup.completed"] === "true") return <Navigate to="/setup/ready" replace />;
 
-  const asked = QUESTIONS.findIndex((step) => step === params.get("step"));
+  const asked = QUESTIONS.findIndex((question) => question === step);
   // The browser's Back takes effect once the answers on their way are settled:
   // a screen that could still be changed would show what isn't being saved.
   // A reload on a later screen loses the answers before it; ask them again.
@@ -89,9 +97,9 @@ function SetupSteps() {
 
   function goTo(index: number) {
     setReached((furthest) => Math.max(furthest, index));
-    const step = QUESTIONS[index];
+    const question = QUESTIONS[index];
     // Before the first question is Media, which has no name in the address.
-    setParams(step ? { step } : {});
+    setParams(question ? { step: question } : {});
   }
 
   return (
