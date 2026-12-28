@@ -56045,7 +56045,7 @@
         "additionalProperties": false,
         "properties": {
           "content_id": {
-            "description": "A movie, ebook, audiobook, series, podcast, season or episode",
+            "description": "A movie, ebook, audiobook, manga, series, podcast, season or episode",
             "examples": [
               "episode:heat-s01e01"
             ],

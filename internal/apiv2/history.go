@@ -48,7 +48,7 @@ type HistoryCollectionOutput struct {
 
 // HistoryRemovalTarget is one thing to remove from history.
 type HistoryRemovalTarget struct {
-	ContentID string `json:"content_id" minLength:"1" doc:"A movie, ebook, audiobook, series, podcast, season or episode" example:"episode:heat-s01e01"`
+	ContentID string `json:"content_id" minLength:"1" doc:"A movie, ebook, audiobook, manga, series, podcast, season or episode" example:"episode:heat-s01e01"`
 	Scope     string `json:"scope,omitempty" enum:"item,show" doc:"item (default) removes the target itself, a series, podcast or season expanding to its episodes; show widens a season or episode to its whole series" example:"item"`
 }
 

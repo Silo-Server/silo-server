@@ -41659,7 +41659,7 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, audiobook, series, podcast, season or episode
+       * @description A movie, ebook, audiobook, manga, series, podcast, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;
