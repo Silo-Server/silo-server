@@ -473,10 +473,12 @@ type TranscodeSession struct {
 	// unverifiedAudio is immutable after launch. A reconstructed session
 	// cannot vouch for these inherited files, even after a restart.
 	unverifiedAudio map[string]os.FileInfo
-	// audioSourceRevision identifies the input at launch. A replacement at
-	// the same path must not inherit this session's verified silence.
+	// Capture the revision before the first probe. A replacement at the
+	// same path must not inherit this session's verified silence.
 	audioSourceRevision string
 	audioSourceLost     atomic.Bool
+	// Once any track needs padding, keep checkpointing even on unpadded retries.
+	audioCheckpointActive atomic.Bool
 	// droppedAudioRead is that of the last run that dropCutShortAudio ended.
 	droppedAudioRead *shortAudioRead
 	restartHook      func(context.Context)
@@ -757,13 +759,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, err
 	}
 	unpaddedRetry := opts.skipShortAudio
-	if unpaddedRetry {
-		opts.shortAudio = &shortAudio{track: max(opts.AudioTrackIndex, 0)}
-		opts.skipShortAudio = false
-	} else {
-		opts.shortAudio = nil
-		opts = resolveShortAudio(ctx, opts)
-	}
+	opts, sourceRevision := initialShortAudio(ctx, opts)
 	if fillsShortAudio(opts) {
 		// shortAudioRead needs the stdout that a High 10 check reports on. As
 		// after a seek, such a source is decoded on the CPU.
@@ -850,6 +846,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		requestFrontier:        opts.StartSegmentNumber - 1,
 		segmentIncarnation:     uuid.NewString(),
 		segmentAudioRecipe:     audioRecipeKey(opts),
+		audioSourceRevision:    sourceRevision,
 		hwWorkloadDevice:       hwWorkloadDevice,
 		copyPlan:               copyPlan,
 		copyGroups:             copyGroups,
@@ -889,7 +886,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.high10Ready = make(chan struct{})
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
-	if err := s.loadAudioCheckpoint(launchCtx, unpaddedRetry); err != nil {
+	if err := s.loadAudioCheckpoint(unpaddedRetry); err != nil {
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("check inherited audio segments: %w", err)
@@ -6610,7 +6607,7 @@ func (s *TranscodeSession) restart(
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
 	} else if s.audioSourceRevision != "" {
-		flight.err = s.checkAudioSource(validationCtx, opts.InputPath)
+		flight.err = checkAudioSource(validationCtx, opts.InputPath, s.audioSourceRevision)
 	}
 	cancelValidation()
 	if flight.err != nil {
@@ -6620,7 +6617,7 @@ func (s *TranscodeSession) restart(
 		close(flight.done)
 		return flight.err
 	}
-	opts = resolveShortAudio(context.WithoutCancel(ctx), opts)
+	opts = resolveShortAudio(context.WithoutCancel(ctx), opts, s.audioSourceRevision)
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.

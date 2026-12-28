@@ -100,6 +100,9 @@ type audioCheckpoint struct {
 func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *exec.Cmd, path string) (io.WriteCloser, error) {
 	read, _ := cmd.Stdout.(*shortAudioRead)
 	if read != nil || s.unverifiedAudio != nil {
+		s.audioCheckpointActive.Store(true)
+	}
+	if s.audioCheckpointActive.Load() {
 		root, err := os.OpenRoot(cmd.Dir)
 		if err != nil {
 			return nil, err
@@ -112,7 +115,7 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 			return nil, fmt.Errorf("mark pending audio: %w", err)
 		}
 	}
-	source, err := s.openAudioSource(ctx, path)
+	source, err := bindAudioSource(ctx, cmd, path, s.audioSourceRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -122,9 +125,6 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 				_ = source.Close()
 			}
 		}()
-		if err := useAudioSource(cmd, path, source); err != nil {
-			return nil, err
-		}
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -141,17 +141,13 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 
 // loadAudioCheckpoint runs before FFmpeg can replace any files. Keep the
 // excluded revisions across seeks, even if the next run uses one input.
-func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context, unpaddedRetry bool) error {
+func (s *TranscodeSession) loadAudioCheckpoint(unpaddedRetry bool) error {
 	data, err := s.readOutputFile(shortAudioRecord)
 	if errors.Is(err, os.ErrNotExist) && !unpaddedRetry && !fillsShortAudio(s.opts) {
 		return nil
 	}
-	// Capture the input before launch. Looking it up when the encoder exits
-	// could credit this run's segments to a newer file. Without a stable
-	// local revision (including relays), regenerate inherited segments.
-	if !fspath.IsRelayed(s.opts.InputPath) {
-		s.audioSourceRevision, _ = audioSourceRevision(ctx, s.opts.InputPath)
-	}
+	// Without a stable local revision (including relays), regenerate
+	// inherited segments.
 	var saved audioCheckpoint
 	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Recipe != audioRecipeKey(s.opts) ||
 		s.audioSourceRevision == "" || saved.SourceRevision != s.audioSourceRevision {
@@ -181,25 +177,6 @@ func (s *TranscodeSession) loadAudioCheckpoint(ctx context.Context, unpaddedRetr
 	return nil
 }
 
-func audioSourceRevision(ctx context.Context, path string) (string, error) {
-	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
-	defer cancel()
-	return fspath.CurrentFileRevision(check, path)
-}
-
-// Every restart writes to the same checkpoint, including retries without
-// padding. Never stamp another movie's output with the first run's revision.
-func (s *TranscodeSession) checkAudioSource(ctx context.Context, path string) error {
-	revision, err := audioSourceRevision(ctx, path)
-	if err != nil {
-		return fmt.Errorf("check audio source before restart: %w", err)
-	}
-	if revision != s.audioSourceRevision {
-		return errors.New("audio source changed before restart")
-	}
-	return nil
-}
-
 func (s *TranscodeSession) audioCovered(read *shortAudioRead, number int, info os.FileInfo) bool {
 	if old := s.unverifiedAudio[info.Name()]; old != nil && sameManifestFile(info, old) {
 		return false
@@ -210,7 +187,7 @@ func (s *TranscodeSession) audioCovered(read *shortAudioRead, number int, info o
 // saveAudioCheckpoint records only segments the session could serve. Called
 // after the monitor has settled the read and before another generation starts.
 func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAudioRead) {
-	if read == nil && s.unverifiedAudio == nil {
+	if !s.audioCheckpointActive.Load() {
 		return
 	}
 	saved := audioCheckpoint{SourceRevision: s.audioSourceRevision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}

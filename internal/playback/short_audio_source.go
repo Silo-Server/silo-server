@@ -27,33 +27,65 @@ var audioSourceFD = sync.OnceValue(func() bool {
 // number of outstanding calls, including those whose callers have left.
 var audioSourceOpens = make(chan struct{}, 64)
 
+var errAudioSourceChanged = errors.New("audio source changed")
+
+func audioSourceRevision(ctx context.Context, path string) (string, error) {
+	check, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
+	defer cancel()
+	return fspath.CurrentFileRevision(check, path)
+}
+
+// Every restart writes to the same checkpoint, including retries without
+// padding. Never stamp another movie's output with the first run's revision.
+func checkAudioSource(ctx context.Context, path, expected string) error {
+	revision, err := audioSourceRevision(ctx, path)
+	if err != nil {
+		return fmt.Errorf("check audio source: %w", err)
+	}
+	if revision != expected {
+		return errAudioSourceChanged
+	}
+	return nil
+}
+
 // On systems without procfs, check the path again before serving output
 // and at the end of the run. Restoring the original path cannot vouch for
 // segments written while it pointed elsewhere.
 func (s *TranscodeSession) audioSourceTrusted() bool {
-	if s.audioSourceRevision == "" || audioSourceFD() {
+	if !s.audioCheckpointActive.Load() || s.audioSourceRevision == "" || audioSourceFD() {
 		return true
 	}
 	if s.audioSourceLost.Load() {
 		return false
 	}
-	if s.checkAudioSource(context.Background(), s.Opts().InputPath) != nil {
+	if checkAudioSource(context.Background(), s.Opts().InputPath, s.audioSourceRevision) != nil {
 		s.audioSourceLost.Store(true)
 		return false
 	}
 	return true
 }
 
-// The restart's preliminary check protects the working generation. Check
-// the actual open file as well: the path can change while stopping FFmpeg,
-// or between starting the replacement process and its first read.
-func (s *TranscodeSession) openAudioSource(ctx context.Context, path string) (*os.File, error) {
-	if s.audioSourceRevision == "" {
+// Check the open file for each probe and encoder. The path can change
+// between the probe and launch, or before either child first reads it.
+func bindAudioSource(ctx context.Context, cmd *exec.Cmd, path, revision string) (*os.File, error) {
+	if revision == "" {
 		return nil, nil
 	}
 	if !audioSourceFD() {
-		return nil, s.checkAudioSource(ctx, path)
+		return nil, checkAudioSource(ctx, path, revision)
 	}
+	source, err := openAudioSource(ctx, path, revision)
+	if err != nil {
+		return nil, err
+	}
+	if err := useAudioSource(cmd, path, source); err != nil {
+		_ = source.Close()
+		return nil, err
+	}
+	return source, nil
+}
+
+func openAudioSource(ctx context.Context, path, revision string) (*os.File, error) {
 	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
@@ -71,7 +103,7 @@ func (s *TranscodeSession) openAudioSource(ctx context.Context, path string) (*o
 	opened := make(chan result)
 	go func() {
 		defer func() { <-audioSourceOpens }()
-		file, err := openAudioRevision(path, s.audioSourceRevision)
+		file, err := openAudioRevision(path, revision)
 		select {
 		case opened <- result{file, err}:
 		case <-ctx.Done():
@@ -98,7 +130,7 @@ func openAudioRevision(path, expected string) (*os.File, error) {
 		if revision, _, ok := fspath.FileRevision(file, info); ok && info.Mode().IsRegular() && revision == expected {
 			return file, nil
 		}
-		err = errors.New("audio source changed before encoder launch")
+		err = errAudioSourceChanged
 	}
 	_ = file.Close()
 	return nil, err

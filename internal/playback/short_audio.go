@@ -52,16 +52,47 @@ type shortAudio struct {
 	audioEnd float64
 }
 
+// Remember the source even for a full-length first track. A later track
+// switch can be the first run that needs padding. Share the tail probe's
+// time budget with the revision check and the open.
+func initialShortAudio(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, string) {
+	retry := opts.skipShortAudio
+	opts.shortAudio, opts.skipShortAudio = nil, false
+	if !canProbeShortAudio(opts) {
+		return opts, ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
+	defer cancel()
+	var revision string
+	if !fspath.IsRelayed(opts.InputPath) {
+		revision, _ = audioSourceRevision(ctx, opts.InputPath)
+	}
+	if retry {
+		opts.shortAudio = &shortAudio{track: max(opts.AudioTrackIndex, 0)}
+		return opts, revision
+	}
+	return resolveShortAudio(ctx, opts, revision), revision
+}
+
+func canProbeShortAudio(opts TranscodeOpts) bool {
+	return !audiobookHLS(opts) && !strings.EqualFold(opts.TargetCodecVideo, "copy") && TranscodesAudio(opts.TargetCodecAudio)
+}
+
 // resolveShortAudio finds out whether the selected audio track of an encoded
 // transcode ends before the video. A session asks once per track: seek restarts
 // reuse the answer. A source that cannot be read in time plays as it is.
-func resolveShortAudio(ctx context.Context, opts TranscodeOpts) TranscodeOpts {
+func resolveShortAudio(ctx context.Context, opts TranscodeOpts, revision string) TranscodeOpts {
 	track := max(opts.AudioTrackIndex, 0)
-	if audiobookHLS(opts) || strings.EqualFold(opts.TargetCodecVideo, "copy") || !TranscodesAudio(opts.TargetCodecAudio) ||
-		opts.shortAudio != nil && opts.shortAudio.track == track {
+	if !canProbeShortAudio(opts) || opts.shortAudio != nil && opts.shortAudio.track == track {
 		return opts
 	}
-	short, err := findShortAudio(ctx, opts, track)
+	// A local probe without a revision could supply another file's stream
+	// indexes and trim time. Relayed inputs use the node's source grant.
+	if revision == "" && !fspath.IsRelayed(opts.InputPath) {
+		opts.shortAudio = &shortAudio{track: track}
+		return opts
+	}
+	short, err := findShortAudio(ctx, opts, track, revision)
 	if err != nil {
 		slog.WarnContext(ctx, "end of the audio unknown; audio that ends before the video is not filled with silence",
 			"component", "playback", "playback_session_id", opts.LogSessionID(), "error", err)
@@ -121,9 +152,9 @@ func (r shortAudioReport) end(stream int) float64 {
 // findShortAudio reports the audio track as short when the end of the file holds
 // video but none of its sound. Only the packets tell: the lengths that a header
 // states can be stale, and equal lengths can start at different times.
-func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAudio, error) {
+func findShortAudio(ctx context.Context, opts TranscodeOpts, track int, revision string) (shortAudio, error) {
 	none := shortAudio{track: track}
-	tail, err := probeAudioTail(ctx, opts)
+	tail, err := probeAudioTail(ctx, opts, revision)
 	if err != nil {
 		return none, err
 	}
@@ -151,12 +182,20 @@ func findShortAudio(ctx context.Context, opts TranscodeOpts, track int) (shortAu
 
 // probeAudioTail reads the packets at the end of the file. The position is
 // relative to the first packets, because a broadcast's clock can start anywhere.
-func probeAudioTail(ctx context.Context, opts TranscodeOpts) (shortAudioReport, error) {
+func probeAudioTail(ctx context.Context, opts TranscodeOpts, revision string) (shortAudioReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, shortAudioProbeTimeout)
 	defer cancel()
-	output, err := shortAudioProbe(ctx, opts, "json",
+	cmd := shortAudioProbe(ctx, opts, "json",
 		fmt.Sprintf("%%+#%d,+%.3f%%", shortAudioHeadPackets, max(opts.TotalDuration-shortAudioTailSeconds, 0)),
-		"format=start_time:stream=index,codec_type,start_time:stream_disposition=attached_pic:"+shortAudioPacketFields).Output()
+		"format=start_time:stream=index,codec_type,start_time:stream_disposition=attached_pic:"+shortAudioPacketFields)
+	source, err := bindAudioSource(ctx, cmd, opts.InputPath, revision)
+	if err != nil {
+		return shortAudioReport{}, err
+	}
+	if source != nil {
+		defer func() { _ = source.Close() }()
+	}
+	output, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()

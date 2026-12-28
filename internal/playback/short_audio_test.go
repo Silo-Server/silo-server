@@ -183,7 +183,7 @@ func TestSoundIsOver(t *testing.T) {
 	for _, file := range []string{"source.mkv", "source.mp4", "source.ts"} {
 		source := filepath.Join(t.TempDir(), file)
 		makeSoundSource(ctx, t, ffmpeg, source, []soundSpan{{0, 4}, {12, 15}})
-		opts := resolveShortAudio(ctx, TranscodeOpts{
+		opts, _ := initialShortAudio(ctx, TranscodeOpts{
 			InputPath: source, FFmpegPath: ffmpeg, TargetCodecVideo: "h264", TargetCodecAudio: audioCodecAACV3, AudioTrackIndex: 1, TotalDuration: 30,
 		})
 		if !fillsShortAudio(opts) {

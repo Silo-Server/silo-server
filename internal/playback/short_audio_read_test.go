@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -417,19 +418,146 @@ func TestShortAudioReconstructWaitsForNewPlaylist(t *testing.T) {
 	}
 }
 
-type swapAtRestart struct {
+type swapAtLaunch struct {
 	FFmpegLogSink
-	swap func()
+	event string
+	swap  func()
 }
 
-func (s swapAtRestart) WriteEvent(_ context.Context, _ string, _ FFmpegLogAttrs, message string) {
-	if message == "ffmpeg process restart" {
+func (s swapAtLaunch) WriteEvent(_ context.Context, _ string, _ FFmpegLogAttrs, message string) {
+	if message == s.event {
 		s.swap()
 	}
 }
 
+func TestShortAudioProbeUsesEncoderSource(t *testing.T) {
+	for _, when := range []string{"during probe", "after probe"} {
+		t.Run(when, func(t *testing.T) {
+			if when == "during probe" && !audioSourceFD() {
+				t.Skip("requires inherited descriptors through procfs")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			opts := shortAudioMovie(ctx, t)
+			dir := filepath.Dir(opts.InputPath)
+			if err := os.Mkdir(dir+".replacement", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			makeSoundSource(ctx, t, opts.FFmpegPath, filepath.Join(dir+".replacement", "movie.mkv"), []soundSpan{{0, 30}})
+			if when == "after probe" {
+				opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", func() {
+					if err := os.Rename(dir, dir+".original"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Rename(dir+".replacement", dir); err != nil {
+						t.Fatal(err)
+					}
+				}}
+			} else {
+				// Restore the path before the probe returns. Checking it only
+				// before and after the probe would miss the full-length track.
+				bin := t.TempDir()
+				_, probe := realFFmpeg(t)
+				t.Setenv("MEDIA_DIR", dir)
+				t.Setenv("REAL_PROBE", probe)
+				script := `#!/bin/sh
+set -e
+case "$*" in
+*format=start_time*)
+	mv "$MEDIA_DIR" "$MEDIA_DIR.original"
+	mv "$MEDIA_DIR.replacement" "$MEDIA_DIR"
+	"$REAL_PROBE" "$@"
+	mv "$MEDIA_DIR" "$MEDIA_DIR.replacement"
+	mv "$MEDIA_DIR.original" "$MEDIA_DIR"
+	touch "$MEDIA_DIR.probed" ;;
+*) exec "$REAL_PROBE" "$@" ;;
+esac
+`
+				if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte(script), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(opts.FFmpegPath, filepath.Join(bin, "ffmpeg")); err != nil {
+					t.Fatal(err)
+				}
+				opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+			}
+			s, err := StartTranscode(ctx, opts)
+			if err != nil {
+				if when == "after probe" && errors.Is(err, errAudioSourceChanged) {
+					return
+				}
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close() }()
+			if when == "after probe" {
+				t.Fatal("encoder accepted a different movie after probing the original")
+			}
+			waitForRun(ctx, t, s)
+			if _, err := os.Stat(dir + ".probed"); err != nil {
+				t.Fatalf("probe never swapped the movie: %v", err)
+			}
+			if !fillsShortAudio(s.Opts()) {
+				t.Fatal("probe used the replacement movie's full-length track")
+			}
+			data, err := fetchSegment(ctx, s, 3, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkTone(ctx, t, opts.FFmpegPath, data, 0)
+		})
+	}
+}
+
+func TestShortAudioCheckpointFollowsTrackSwitches(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	opts.AudioTrackIndex = 0
+	revision, err := audioSourceRevision(ctx, opts.InputPath)
+	if err != nil || revision == "" {
+		t.Fatalf("missing fixture revision: %v", err)
+	}
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	waitForRun(ctx, t, s)
+	if _, err := s.readOutputFile(shortAudioRecord); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected checkpoint on full-length track: %v", err)
+	}
+	for _, track := range []int{1, 0, 1} {
+		s.SetAudioTrackIndex(track)
+		if err := s.Restart(ctx, 6, 3); err != nil {
+			t.Fatal(err)
+		}
+		waitForRun(ctx, t, s)
+		if err := s.WaitError(); err != nil || fillsShortAudio(s.Opts()) != (track == 1) {
+			t.Fatalf("unexpected encoding of track %d: %v", track, err)
+		}
+		if track == 1 && audioSourceFD() {
+			if s.shortAudioRead == nil {
+				t.Fatal("switched run skipped audio verification")
+			}
+			source := s.shortAudioRead.source
+			if source == nil {
+				t.Fatal("switched run reopened the pathname")
+			}
+			if _, err := source.Stat(); !errors.Is(err, os.ErrClosed) {
+				t.Fatalf("settled run retained the source: %v", err)
+			}
+		}
+		data, err := s.readOutputFile(shortAudioRecord)
+		var saved audioCheckpoint
+		if err != nil || json.Unmarshal(data, &saved) != nil || saved.SourceRevision != revision ||
+			saved.Recipe != audioRecipeKey(s.Opts()) || saved.Files["seg_00003.ts"] == "" {
+			t.Fatalf("checkpoint did not follow track %d: %s, %v", track, data, err)
+		}
+	}
+}
+
 func TestShortAudioRestartRejectsSwappedDirectory(t *testing.T) {
-	for _, when := range []string{"before validation", "restart event", "after spawn", "without procfs"} {
+	for _, when := range []string{"before validation", "restart event", "after spawn", "track switch", "without procfs"} {
 		t.Run(when, func(t *testing.T) { testSwapAtRestart(t, when) })
 	}
 }
@@ -458,8 +586,11 @@ func testSwapAtRestart(t *testing.T, when string) {
 	}
 	switch when {
 	case "restart event":
-		opts.FFmpegLogSink = swapAtRestart{NewSlogFFmpegLogSink(nil, ""), swap}
-	case "after spawn", "without procfs":
+		opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process restart", swap}
+	case "after spawn", "track switch", "without procfs":
+		if when == "track switch" {
+			opts.AudioTrackIndex = 0
+		}
 		if when == "without procfs" {
 			original := audioSourceFD
 			audioSourceFD = func() bool { return false }
@@ -485,18 +616,23 @@ func testSwapAtRestart(t *testing.T, when string) {
 	defer func() { _ = original.CloseProcess() }()
 	waitForRun(ctx, t, original)
 	before, err := fetchSegment(ctx, original, 3, nil)
-	if err != nil || !fillsShortAudio(original.Opts()) {
-		t.Fatalf("missing padded segment: %v", err)
+	if err != nil || fillsShortAudio(original.Opts()) != (opts.AudioTrackIndex == 1) {
+		t.Fatalf("unexpected initial audio or missing segment: %v", err)
 	}
-	checkTone(ctx, t, ffmpeg, before, 0)
-	switch when {
-	case "before validation":
+	if when == "track switch" {
+		opts.AudioTrackIndex = 1
+		original.SetAudioTrackIndex(1)
+	} else {
+		checkTone(ctx, t, ffmpeg, before, 0)
+	}
+	hold := when == "after spawn" || when == "track switch" || when == "without procfs"
+	if when == "before validation" {
 		swap()
-	case "after spawn", "without procfs":
+	} else if hold {
 		writeRecoverySegmentFile(t, opts.OutputDir, "hold", "")
 	}
 	if err := original.Restart(ctx, 6, 3); err == nil {
-		if when == "after spawn" || when == "without procfs" {
+		if hold {
 			swap()
 			if err := os.Remove(filepath.Join(opts.OutputDir, "hold")); err != nil {
 				t.Fatal(err)
@@ -515,7 +651,7 @@ func testSwapAtRestart(t *testing.T, when string) {
 		} else {
 			checkTone(ctx, t, ffmpeg, current, 0)
 		}
-	} else if when == "after spawn" || when == "without procfs" {
+	} else if hold {
 		t.Fatal(err)
 	}
 	move(dir, dir+".replacement")
@@ -537,7 +673,7 @@ func testSwapAtRestart(t *testing.T, when string) {
 		t.Fatal(err)
 	}
 	checkTone(ctx, t, ffmpeg, after, 0)
-	if when != "after spawn" && !bytes.Equal(before, after) {
+	if !hold && !bytes.Equal(before, after) {
 		t.Error("rebuilt session served the replacement movie's segment 3")
 	}
 }
