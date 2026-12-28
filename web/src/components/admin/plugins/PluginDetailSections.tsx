@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ExternalLink, ShieldAlert } from "lucide-react";
 
 import type {
@@ -8,6 +8,8 @@ import type {
   PluginPresentation,
   PluginSignature,
 } from "@/api/types";
+import { TurnOffSignInDialog } from "@/components/admin/plugins/TurnOffSignInDialog";
+import { useGroupRulesOffer } from "@/components/admin/plugins/useSignInProviderChange";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -82,6 +84,8 @@ export function PluginSettingsPanels({
   const testConfig = useTestPluginConfig();
   const saveAuthBinding = useSavePluginAuthBinding();
   const saveTaskBinding = useSavePluginTaskBinding();
+  const rulesOffer = useGroupRulesOffer(installation);
+  const [turningOff, setTurningOff] = useState<string | null>(null);
   const capabilities = installation.capabilities ?? [];
   const globalConfigs = installation.global_configs ?? [];
   const globalConfigSchema = installation.global_config_schema ?? [];
@@ -89,6 +93,24 @@ export function PluginSettingsPanels({
   const taskBindings = installation.task_bindings ?? [];
   const authCapabilities = capabilities.filter((c) => c.type === "auth_provider.v1");
   const taskCapabilities = capabilities.filter((c) => c.type === "scheduled_task.v1");
+
+  function saveSignIn(capabilityId: string, enabled: boolean) {
+    const index = authCapabilities.findIndex((capability) => capability.id === capabilityId);
+    const binding = authBindings.find((entry) => entry.capability_id === capabilityId);
+    saveAuthBinding.mutate(
+      {
+        id: installation.id,
+        body: {
+          capability_id: capabilityId,
+          enabled,
+          display_order: binding?.display_order ?? index + 1,
+          auto_provision: binding?.auto_provision ?? true,
+          default_login: binding?.default_login ?? false,
+        },
+      },
+      { onSuccess: () => (enabled ? void rulesOffer.check() : undefined) },
+    );
+  }
 
   if (
     globalConfigSchema.length === 0 &&
@@ -189,22 +211,21 @@ export function PluginSettingsPanels({
                     checked={binding?.enabled ?? false}
                     disabled={saveAuthBinding.isPending || locked}
                     onCheckedChange={(checked) =>
-                      saveAuthBinding.mutate({
-                        id: installation.id,
-                        body: {
-                          capability_id: capability.id,
-                          enabled: checked,
-                          display_order: binding?.display_order ?? index + 1,
-                          auto_provision: binding?.auto_provision ?? true,
-                          default_login: binding?.default_login ?? false,
-                        },
-                      })
+                      checked ? saveSignIn(capability.id, true) : setTurningOff(capability.id)
                     }
                   />
                 </li>
               );
             })}
           </ul>
+          <TurnOffSignInDialog
+            installation={installation}
+            open={turningOff !== null}
+            onOpenChange={(open) => (!open ? setTurningOff(null) : undefined)}
+            isPending={saveAuthBinding.isPending}
+            onConfirm={() => (turningOff !== null ? saveSignIn(turningOff, false) : undefined)}
+          />
+          {rulesOffer.dialog}
         </DetailPanel>
       ) : null}
 

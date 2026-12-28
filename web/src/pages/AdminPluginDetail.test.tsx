@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -82,11 +83,13 @@ const INSTALLATION: PluginInstallation = {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/admin/plugins/silo.mdblist"]}>
-      <Routes>
-        <Route path="/admin/plugins/:pluginId" element={<AdminPluginDetail />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/admin/plugins/silo.mdblist"]}>
+        <Routes>
+          <Route path="/admin/plugins/:pluginId" element={<AdminPluginDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

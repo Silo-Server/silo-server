@@ -13008,6 +13008,11 @@
               "null"
             ]
           },
+          "linked_accounts": {
+            "description": "Every account linked to the provider, admins included. Uninstalling the plugin deletes these links",
+            "format": "int64",
+            "type": "integer"
+          },
           "managed_accounts": {
             "description": "Linked user accounts the rules place now",
             "format": "int64",
@@ -13021,6 +13026,11 @@
           "provider_active": {
             "description": "Whether the plugin is enabled and its sign-in binding is the enabled sign-in provider. The mapping can be turned on only then",
             "type": "boolean"
+          },
+          "release_accounts": {
+            "description": "Accounts that move to the fallback group when the mapping, the provider or the plugin is turned off; 0 while the mapping is off",
+            "format": "int64",
+            "type": "integer"
           },
           "rules": {
             "description": "In order: the first rule whose provider group the person is in picks the access group",

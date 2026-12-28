@@ -8,7 +8,8 @@ import { Direction } from "radix-ui";
 import type { PluginInstallation } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { fieldIsVisible, textDirection } from "@/components/admin/plugins/schemaFormUtils";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { TurnOffSignInDialog } from "@/components/admin/plugins/TurnOffSignInDialog";
+import { useGroupRulesOffer } from "@/components/admin/plugins/useSignInProviderChange";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -336,6 +337,7 @@ function useBindingSwitch({
   const t = useT();
   const updateBinding = useUpdateSignInBinding();
   const bindingWrites = useIsMutating({ mutationKey: signInBindingMutationKey });
+  const rulesOffer = useGroupRulesOffer(installation);
   const [confirmOff, setConfirmOff] = useState(false);
 
   const managed = authBindingFieldIsManaged(installation, "enabled");
@@ -348,7 +350,10 @@ function useBindingSwitch({
         body: signInBindingWrite(installation, { enabled }),
       },
       {
-        onSuccess: () => report({ tone: "ok", text: success }),
+        onSuccess: () => {
+          report({ tone: "ok", text: success });
+          if (enabled) void rulesOffer.check();
+        },
         onError: (error) =>
           report({
             tone: "error",
@@ -362,25 +367,19 @@ function useBindingSwitch({
   }
 
   const dialog = (
-    <ConfirmDialog
-      open={confirmOff}
-      onOpenChange={setConfirmOff}
-      title={t("web.admin.settings.signIn.provider.binding.turnOffTitle", { name: label })}
-      // With password sign-in off this is the last provider people can use,
-      // and the server refuses turning it off (sign_in_provider_required).
-      description={
-        localLoginOn
-          ? t("web.admin.settings.signIn.provider.binding.turnOffDescription", { name: label })
-          : t("web.admin.settings.signIn.provider.binding.turnOffBlocked", { name: label })
-      }
-      confirmLabel={t("web.admin.settings.signIn.provider.binding.turnOffConfirm")}
-      variant="destructive"
-      confirmDisabled={!localLoginOn}
-      onConfirm={() =>
-        write(false, t("web.admin.settings.signIn.provider.binding.turnedOff", { name: label }))
-      }
-      isPending={updateBinding.isPending}
-    />
+    <>
+      <TurnOffSignInDialog
+        installation={installation}
+        open={confirmOff}
+        onOpenChange={setConfirmOff}
+        blocked={!localLoginOn}
+        onConfirm={() =>
+          write(false, t("web.admin.settings.signIn.provider.binding.turnedOff", { name: label }))
+        }
+        isPending={updateBinding.isPending}
+      />
+      {rulesOffer.dialog}
+    </>
   );
 
   return {

@@ -1,0 +1,3 @@
+# The confirmation before turning a sign-in provider off names the wrong number
+# of accounts, or its saved group rules can't be turned back on.
+./internal/auth TestGroupMappingReleaseCountsAndResumeDB

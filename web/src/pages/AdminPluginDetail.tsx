@@ -23,6 +23,11 @@ import {
 } from "@/components/admin/plugins/PluginDetailSections";
 import { PluginProvisioningStatus } from "@/components/admin/plugins/PluginProvisioningStatus";
 import type { PluginPageLinkState } from "@/components/admin/plugins/PluginTile";
+import { TurnOffSignInDialog } from "@/components/admin/plugins/TurnOffSignInDialog";
+import {
+  useGroupRulesOffer,
+  useSignInProviderImpact,
+} from "@/components/admin/plugins/useSignInProviderChange";
 import { PluginMonogram, PluginStatusLabel } from "@/components/admin/plugins/PluginVisuals";
 import {
   AlertDialog,
@@ -64,6 +69,7 @@ import {
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import { formatDateTime } from "@/lib/datetime";
+import { authBindingOf, authCapabilityOf, authProviderLabel } from "@/lib/externalSignInAdmin";
 import { capabilityListLabel } from "@/lib/pluginCapabilities";
 import { missingRequiredConfig } from "@/lib/pluginConfigReady";
 import {
@@ -330,6 +336,19 @@ function InstalledPluginPage({
   const restartInstallation = useRestartPluginInstallation();
   const deleteInstallation = useDeletePluginInstallation();
   const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const signsIn = authCapabilityOf(installation) !== undefined;
+  // Turning the plugin off stops people signing in only while its sign-in is on.
+  const signInOn = authBindingOf(installation)?.enabled === true;
+  const uninstallImpact = useSignInProviderImpact(installation.id, signsIn && confirmUninstall);
+  const rulesOffer = useGroupRulesOffer(installation);
+
+  function setEnabled(enabled: boolean) {
+    updateInstallation.mutate(
+      { id: installation.id, body: { enabled } },
+      { onSuccess: () => (enabled && signInOn ? void rulesOffer.check() : undefined) },
+    );
+  }
 
   const presentation = installation.presentation ?? catalogEntry?.presentation;
   const name = pluginDisplayName(installation.plugin_id, presentation);
@@ -444,7 +463,7 @@ function InstalledPluginPage({
                 aria-label={t("web.admin.plugins.detail.enabledLabel")}
                 disabled={updateInstallation.isPending}
                 onCheckedChange={(checked) =>
-                  updateInstallation.mutate({ id: installation.id, body: { enabled: checked } })
+                  !checked && signInOn ? setConfirmOff(true) : setEnabled(checked)
                 }
               />
               {installation.enabled
@@ -662,6 +681,14 @@ function InstalledPluginPage({
         />
       </div>
 
+      <TurnOffSignInDialog
+        installation={installation}
+        open={confirmOff}
+        onOpenChange={setConfirmOff}
+        isPending={updateInstallation.isPending}
+        onConfirm={() => setEnabled(false)}
+      />
+      {rulesOffer.dialog}
       <AlertDialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -670,6 +697,31 @@ function InstalledPluginPage({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t("web.admin.plugins.detail.uninstallDescription")}
+              {signsIn && !uninstallImpact.checking ? (
+                <>
+                  {uninstallImpact.failedText ? (
+                    <span className="mt-2 block">{uninstallImpact.failedText}</span>
+                  ) : null}
+                  {uninstallImpact.movedText ? (
+                    <span className="mt-2 block">{uninstallImpact.movedText}</span>
+                  ) : null}
+                  {uninstallImpact.linkedAccounts > 0 ? (
+                    <span className="mt-2 block">
+                      {t("web.admin.plugins.detail.uninstallLinkedAccounts", {
+                        count: uninstallImpact.linkedAccounts,
+                        name: authProviderLabel(installation),
+                      })}
+                    </span>
+                  ) : null}
+                  {uninstallImpact.linkedAccounts > 0 || uninstallImpact.failedText ? (
+                    <span className="mt-2 block">
+                      {t("web.admin.plugins.detail.uninstallKeepLinks", {
+                        name: authProviderLabel(installation),
+                      })}
+                    </span>
+                  ) : null}
+                </>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -680,7 +732,9 @@ function InstalledPluginPage({
                   onSuccess: () => navigate("/admin/plugins", { replace: true }),
                 })
               }
-              disabled={deleteInstallation.isPending || ownership !== undefined}
+              disabled={
+                deleteInstallation.isPending || ownership !== undefined || uninstallImpact.checking
+              }
               variant="destructive"
             >
               {deleteInstallation.isPending
