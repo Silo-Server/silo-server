@@ -38,6 +38,8 @@
 ./internal/apiv2 TestATitlePageSoFarRequestBeforeTwoMinutesIsRefusedDB
 # A translation whose recap was written again during its call is refused and its claim released.
 ./internal/apiv2 TestATranslationIsReleasedWhenItsRecapWasRewrittenDB
+# An invite code's access group is kept, cleared or set only as asked, an unknown group is refused, and the group delete it blocks never shows the code.
+./internal/apiv2 TestAdminInviteCodeAccessGroupDB
 # A recap request with a playback attempt must name its file.
 ./internal/apiv2 TestAnAttemptRequestMustNameItsFileDB
 # An unsupported or missing app language gets the recap as written with no request.

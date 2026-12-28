@@ -1,0 +1,3 @@
+# Deleting an access group that an invite code assigns must be refused, or the
+# code's next signups land in the default group, which can allow more.
+./internal/access TestDeleteGroupUsedBySignupCodesDB

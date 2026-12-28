@@ -15,7 +15,7 @@ func (r *InviteCodeRepository) CreateNamed(ctx context.Context, input models.Cre
 	if input.Code == "" || input.MaxUses <= 0 || input.CreatedBy <= 0 {
 		return nil, ErrInviteCodeInvalid
 	}
-	row, err := scanInviteCode(r.pool.QueryRow(ctx, `INSERT INTO invite_codes (code,label,max_uses,created_by) VALUES ($1,$2,$3,$4) ON CONFLICT (code) DO NOTHING RETURNING `+inviteCodeColumns, input.Code, input.Label, input.MaxUses, input.CreatedBy))
+	row, err := scanInviteCode(r.pool.QueryRow(ctx, `INSERT INTO invite_codes (code,label,max_uses,created_by,access_group_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (code) DO NOTHING RETURNING `+inviteCodeColumns, input.Code, input.Label, input.MaxUses, input.CreatedBy, input.AccessGroupID))
 	if !errors.Is(err, ErrInviteCodeNotFound) {
 		return row, err
 	}
@@ -23,10 +23,14 @@ func (r *InviteCodeRepository) CreateNamed(ctx context.Context, input models.Cre
 	if err != nil {
 		return nil, err
 	}
-	if row.CreatedBy != input.CreatedBy || row.Label != input.Label || row.MaxUses != input.MaxUses {
+	if row.CreatedBy != input.CreatedBy || row.Label != input.Label || row.MaxUses != input.MaxUses || !sameGroup(row.AccessGroupID, input.AccessGroupID) {
 		return nil, ErrInviteCodeConflict
 	}
 	return row, nil
+}
+
+func sameGroup(a, b *int64) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // ListPage uses a descending immutable ID continuation; no unbounded read is

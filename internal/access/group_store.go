@@ -483,7 +483,8 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 }
 
 // Delete removes an access group. User memberships are cleared by the FK.
-// A group that live invitations use is refused (GroupUsedByInvitationsError).
+// A group that live invitations or signup codes use is refused
+// (GroupUsedByInvitationsError, GroupUsedBySignupCodesError).
 // The default group cannot be deleted — promote another group to default
 // first — so new-user creation always finds a governing group.
 func (s *GroupStore) Delete(ctx context.Context, id int64) error {
@@ -511,12 +512,15 @@ func (s *GroupStore) DeleteConditional(ctx context.Context, id int64, guard Grou
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	if err = refuseSignupCodeGroup(ctx, tx, id); err != nil {
+		return err
+	}
 	revoked, err := releaseGroupInvitations(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
-		return err
+		return signupCodeGroupError(err)
 	}
 	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
@@ -558,6 +562,9 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	if err = refuseSignupCodeGroup(ctx, tx, id); err != nil {
+		return err
+	}
 	revoked, err := releaseGroupInvitations(ctx, tx, id)
 	if err != nil {
 		return err
@@ -567,7 +574,7 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
-		return err
+		return signupCodeGroupError(err)
 	}
 	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {

@@ -7,6 +7,24 @@ invitation is bound to one email address; a link invitation, which the admin
 shares themselves, has no address until the invitee enters one at accept. Invitations live in `internal/invitations`; the
 first-run tour lives in `internal/onboarding`.
 
+## Signup codes and access groups
+
+`invite_codes.access_group_id` names the group an account created with the code
+joins; NULL is the default group. `UserRepository.CreateInvited` reads it from the
+update that spends the use and creates the account in the same transaction. The
+code's row stays locked until commit, so a concurrent change of group applies to
+the next signup.
+
+The foreign key is `ON DELETE RESTRICT`. Clearing the column instead would send the
+code's next signups to the default group, which may allow more. Disabled and used-up
+codes hold the group too, because they can be enabled or topped up again. The check
+before a group delete reads the codes without locking them, and the foreign key
+catches a code saved meanwhile; both give the same refusal.
+
+Related rules: [group deletes](../admin-users-api.md#access-groups),
+[rolling upgrades](../invitations-api.md#signup-invite-codes) and
+[full restores](backups.md).
+
 ## Invitation model
 
 One row per invitation in the `invitations` table. For an emailed invitation
