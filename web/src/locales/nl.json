@@ -179996,18 +179996,6 @@
       "value": "Kan je keuzes niet opslaan."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Overslaantijden delen met Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Dit geldt zodra je een plug-in installeert die overslaantijden deelt, zoals de eigen markeringsplug-in van Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -180568,18 +180556,6 @@
       "value": "Opnieuw controleren"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Map kiezen"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Doorgaan zonder toevoegen"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -180608,26 +180584,6 @@
       "value": "Een bibliotheek kan zoveel mappen hebben als je wilt, op elke schijf."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Mappen in "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " toevoegen"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -180644,12 +180600,6 @@
     {
       "type": 0,
       "value": "Media later toevoegen"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Kies de mappen die Silo moet scannen. Silo leest je bestanden alleen en wijzigt, verplaatst of verwijdert ze nooit."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -180670,12 +180620,6 @@
       "value": "Kan de mappen op deze server niet lezen."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Mediamappen zoeken…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -180692,36 +180636,6 @@
     {
       "type": 0,
       "value": "Geen mediamap gevonden"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Alleen de eerste "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " mappen worden getoond. Kies een map om andere toe te voegen."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Bibliotheeknaam voor "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Voer een naam in."
     }
   ],
   "web.setup.media.overlaps": [
@@ -180788,28 +180702,6 @@
     {
       "type": 0,
       "value": "Media toevoegen"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Soort media in "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Kies wat er in deze map staat."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Wat staat erin?"
     }
   ],
   "web.setup.media.typeRequired": [

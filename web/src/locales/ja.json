@@ -165413,18 +165413,6 @@
       "value": "選択内容を保存できませんでした。"
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "スキップ時間をSiloと共有"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "これは、Silo独自のマーカープラグインなど、スキップ時間を共有するプラグインをインストールすると適用されます。"
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -165966,18 +165954,6 @@
       "value": "再確認"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "フォルダを選択"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "追加せずに続行"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -166006,26 +165982,6 @@
       "value": "1つのライブラリには、どのドライブのフォルダでもいくつでも追加できます。"
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 1,
-      "value": "path"
-    },
-    {
-      "type": 0,
-      "value": "内のフォルダ"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "を追加"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -166042,12 +165998,6 @@
     {
       "type": 0,
       "value": "メディアをあとで追加"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Siloがスキャンするフォルダを選択してください。Siloはファイルを読み取るだけで、変更、移動、削除することはありません。"
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -166068,12 +166018,6 @@
       "value": "このサーバーのフォルダを読み取れませんでした。"
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "メディアフォルダを検索中…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -166090,36 +166034,6 @@
     {
       "type": 0,
       "value": "メディアフォルダが見つかりません"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "最初の"
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "個のフォルダのみ表示しています。ほかのフォルダを追加するには、フォルダを選択してください。"
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "のライブラリ名"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "名前を入力してください。"
     }
   ],
   "web.setup.media.overlaps": [
@@ -166182,28 +166096,6 @@
     {
       "type": 0,
       "value": "メディアを追加"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "のメディアの種類"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "このフォルダの内容を選択してください。"
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "内容は？"
     }
   ],
   "web.setup.media.typeRequired": [

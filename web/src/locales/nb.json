@@ -181002,18 +181002,6 @@
       "value": "Kunne ikke lagre valgene dine."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Del overhoppingstider med Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Dette gjelder når du installerer et programtillegg som deler overhoppingstider, for eksempel Silos eget markørprogramtillegg."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -181586,18 +181574,6 @@
       "value": "Sjekk igjen"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Velg en mappe"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Fortsett uten å legge til"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -181626,26 +181602,6 @@
       "value": "Et bibliotek kan ha så mange mapper du vil, på hvilken som helst disk."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Mapper i "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Legg til "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -181662,12 +181618,6 @@
     {
       "type": 0,
       "value": "Legg til medier senere"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Velg mappene Silo skal skanne. Silo leser bare filene dine og endrer, flytter eller sletter dem aldri."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -181688,12 +181638,6 @@
       "value": "Kunne ikke lese mappene på denne serveren."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Ser etter mediemapper …"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -181710,36 +181654,6 @@
     {
       "type": 0,
       "value": "Fant ingen mediemappe"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Bare de første "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " mappene vises. Velg en mappe for å legge til andre."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Biblioteknavn for "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Skriv inn et navn."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181806,28 +181720,6 @@
     {
       "type": 0,
       "value": "Legg til mediene dine"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Medietype i "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Velg hva denne mappen inneholder."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Hva inneholder den?"
     }
   ],
   "web.setup.media.typeRequired": [

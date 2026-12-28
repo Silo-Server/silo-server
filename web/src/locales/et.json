@@ -182316,18 +182316,6 @@
       "value": "Valikute salvestamine ebaõnnestus."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Vahelejätmise aegade jagamine Siloga"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "See kehtib, kui olete installinud pistikprogrammi, mis jagab vahelejätmise aegu, näiteks Silo enda markerite pistikprogrammi."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -182900,18 +182888,6 @@
       "value": "Kontrolli uuesti"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Vali kaust"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Jätka lisamata"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -182944,26 +182920,6 @@
       "value": "Meediakogul võib olla nii palju kaustu, kui soovite, ükskõik millisel kettal."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Kaustad asukohas "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Lisa kaust "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -182980,12 +182936,6 @@
     {
       "type": 0,
       "value": "Lisa meedia hiljem"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Valige kaustad, mida Silo peaks skannima. Silo ainult loeb teie faile ega muuda, teisalda ega kustuta neid kunagi."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -183006,12 +182956,6 @@
       "value": "Selle serveri kaustade lugemine ebaõnnestus."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Meediakaustade otsimine…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -183028,40 +182972,6 @@
     {
       "type": 0,
       "value": "Meediakausta ei leitud"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Loetletud on ainult esimesed "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " kausta. Teiste lisamiseks valige kaust."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Kausta "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " meediakogu nimi"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Sisestage nimi."
     }
   ],
   "web.setup.media.overlaps": [
@@ -183128,32 +183038,6 @@
     {
       "type": 0,
       "value": "Lisage oma meedia"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Kausta "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " meedia tüüp"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Valige, mida see kaust sisaldab."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Mis seal on?"
     }
   ],
   "web.setup.media.typeRequired": [

@@ -212670,18 +212670,6 @@
       "value": "Nepodarilo sa uložiť vaše voľby."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Zdieľanie časov preskočenia s projektom Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Platí to, keď nainštalujete doplnok, ktorý zdieľa časy preskočenia, napríklad vlastný doplnok značiek aplikácie Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -213308,18 +213296,6 @@
       "value": "Skontrolovať znova"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Vybrať priečinok"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Pokračovať bez pridania"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -213352,26 +213328,6 @@
       "value": "Knižnica môže mať ľubovoľný počet priečinkov na akomkoľvek disku."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Priečinky v umiestnení "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Pridať priečinok "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -213388,12 +213344,6 @@
     {
       "type": 0,
       "value": "Pridať médiá neskôr"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Vyberte priečinky, ktoré má Silo skenovať. Vaše súbory iba číta a nikdy ich nemení, nepresúva ani neodstraňuje."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -213414,12 +213364,6 @@
       "value": "Nepodarilo sa načítať priečinky na tomto serveri."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Hľadajú sa priečinky s médiami…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -213436,36 +213380,6 @@
     {
       "type": 0,
       "value": "Nenašiel sa žiadny priečinok s médiami"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Zobrazené sú iba prvé priečinky (počet: "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "). Ak chcete pridať ďalšie, vyberte priečinok."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Názov knižnice pre priečinok "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Zadajte názov."
     }
   ],
   "web.setup.media.overlaps": [
@@ -213532,28 +213446,6 @@
     {
       "type": 0,
       "value": "Pridajte svoje médiá"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Typ médií v priečinku "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Vyberte, čo tento priečinok obsahuje."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Čo obsahuje?"
     }
   ],
   "web.setup.media.typeRequired": [

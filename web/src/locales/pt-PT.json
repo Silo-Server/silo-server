@@ -196511,18 +196511,6 @@
       "value": "Não foi possível guardar as suas escolhas."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Partilhar tempos de salto com o Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Isto aplica-se quando instalar um plugin que partilhe tempos de salto, como o plugin de marcadores do próprio Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -197122,18 +197110,6 @@
       "value": "Verificar novamente"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Escolher uma pasta"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Continuar sem adicionar"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -197162,26 +197138,6 @@
       "value": "Uma biblioteca pode ter quantas pastas quiser, em qualquer disco."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Pastas em "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Adicionar "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -197198,12 +197154,6 @@
     {
       "type": 0,
       "value": "Adicionar conteúdos mais tarde"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Escolha as pastas que o Silo deve analisar. O Silo só lê os seus ficheiros e nunca os altera, move nem elimina."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -197224,12 +197174,6 @@
       "value": "Não foi possível ler as pastas deste servidor."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "A procurar pastas de multimédia…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -197246,36 +197190,6 @@
     {
       "type": 0,
       "value": "Não foi encontrada nenhuma pasta de multimédia"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Só são listadas as primeiras "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " pastas. Escolha uma pasta para adicionar outras."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Nome da biblioteca para a pasta "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Introduza um nome."
     }
   ],
   "web.setup.media.overlaps": [
@@ -197342,28 +197256,6 @@
     {
       "type": 0,
       "value": "Adicione os seus conteúdos"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Tipo de conteúdo da pasta "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Escolha o que esta pasta contém."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "O que contém?"
     }
   ],
   "web.setup.media.typeRequired": [

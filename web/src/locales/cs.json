@@ -212302,18 +212302,6 @@
       "value": "Vaše volby se nepodařilo uložit."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Sdílet časy přeskočení se Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Platí to, jakmile nainstalujete plugin, který sdílí časy přeskočení, například vlastní plugin Silo pro značky."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -212940,18 +212928,6 @@
       "value": "Zkontrolovat znovu"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Vybrat složku"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Pokračovat bez přidání"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -212984,26 +212960,6 @@
       "value": "Knihovna může mít libovolný počet složek na libovolném disku."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Složky v umístění "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Přidat složku "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -213020,12 +212976,6 @@
     {
       "type": 0,
       "value": "Přidat média později"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Vyberte složky, které má Silo prohledat. Vaše soubory pouze čte a nikdy je nemění, nepřesouvá ani nemaže."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -213046,12 +212996,6 @@
       "value": "Složky na tomto serveru se nepodařilo přečíst."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Hledání složek s médii…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -213068,36 +213012,6 @@
     {
       "type": 0,
       "value": "Nenalezena žádná složka s médii"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Seznam je zkrácený (počet zobrazených složek: "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "). Další přidáte výběrem složky."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Název knihovny pro složku "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Zadejte název."
     }
   ],
   "web.setup.media.overlaps": [
@@ -213164,28 +213078,6 @@
     {
       "type": 0,
       "value": "Přidejte svá média"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Typ médií ve složce "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Vyberte, co tato složka obsahuje."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Co obsahuje?"
     }
   ],
   "web.setup.media.typeRequired": [

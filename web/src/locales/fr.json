@@ -195511,18 +195511,6 @@
       "value": "Impossible d’enregistrer vos choix."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Partager les repères de saut avec Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Cela s’applique dès que vous installez une extension qui partage les repères de saut, comme l’extension de repères de Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -196122,18 +196110,6 @@
       "value": "Vérifier de nouveau"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Choisir un dossier"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Continuer sans ajouter"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -196162,26 +196138,6 @@
       "value": "Une bibliothèque peut contenir autant de dossiers que vous le souhaitez, sur n’importe quel disque."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Dossiers dans "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Ajouter "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -196198,12 +196154,6 @@
     {
       "type": 0,
       "value": "Ajouter des médias plus tard"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Choisissez les dossiers que Silo doit analyser. Silo se contente de lire vos fichiers et ne les modifie, ne les déplace ni ne les supprime jamais."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -196224,12 +196174,6 @@
       "value": "Impossible de lire les dossiers de ce serveur."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Recherche des dossiers de médias…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -196246,36 +196190,6 @@
     {
       "type": 0,
       "value": "Aucun dossier de médias trouvé"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Seuls les "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " premiers dossiers sont listés. Choisissez un dossier pour en ajouter d’autres."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Nom de la bibliothèque pour "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Saisissez un nom."
     }
   ],
   "web.setup.media.overlaps": [
@@ -196342,28 +196256,6 @@
     {
       "type": 0,
       "value": "Ajoutez vos médias"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Type de média dans "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Choisissez le contenu de ce dossier."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Contenu ?"
     }
   ],
   "web.setup.media.typeRequired": [

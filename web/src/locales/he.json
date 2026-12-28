@@ -194724,18 +194724,6 @@
       "value": "לא ניתן היה לשמור את הבחירות שלך."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "שיתוף זמני הדילוג עם Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "האפשרות חלה אחרי התקנת תוסף שמשתף זמני דילוג, כמו תוסף הסימונים של Silo עצמו."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -195324,18 +195312,6 @@
       "value": "בדיקה חוזרת"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "בחירת תיקייה"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "המשך בלי הוספה"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -195364,26 +195340,6 @@
       "value": "ספרייה יכולה לכלול מספר בלתי מוגבל של תיקיות, בכל כונן."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "תיקיות בנתיב "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "הוספת התיקייה "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -195400,12 +195356,6 @@
     {
       "type": 0,
       "value": "הוספת מדיה מאוחר יותר"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "יש לבחור את התיקיות ש-Silo יסרוק. Silo רק קורא את הקבצים שלך, ולעולם לא משנה, מעביר או מוחק אותם."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -195426,12 +195376,6 @@
       "value": "לא ניתן היה לקרוא את התיקיות בשרת הזה."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "מתבצע חיפוש של תיקיות מדיה…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -195448,36 +195392,6 @@
     {
       "type": 0,
       "value": "לא נמצאה תיקיית מדיה"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "מוצגות רק "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " התיקיות הראשונות. כדי להוסיף תיקיות אחרות, יש לבחור תיקייה."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "שם הספרייה לתיקייה "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "יש להזין שם."
     }
   ],
   "web.setup.media.overlaps": [
@@ -195544,28 +195458,6 @@
     {
       "type": 0,
       "value": "הוספת המדיה שלך"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "סוג המדיה בתיקייה "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "יש לבחור מה יש בתיקייה הזו."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "מה יש בה?"
     }
   ],
   "web.setup.media.typeRequired": [

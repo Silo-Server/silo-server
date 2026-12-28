@@ -180892,18 +180892,6 @@
       "value": "Det gick inte att spara dina val."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Dela överhoppningstider med Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Detta gäller när du har installerat ett plugin som delar överhoppningstider, till exempel Silos eget plugin för markeringar."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -181476,18 +181464,6 @@
       "value": "Kontrollera igen"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Välj en mapp"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Fortsätt utan att lägga till"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -181516,26 +181492,6 @@
       "value": "Ett bibliotek kan ha hur många mappar som helst, på vilken disk som helst."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Mappar i "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Lägg till "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -181552,12 +181508,6 @@
     {
       "type": 0,
       "value": "Lägg till media senare"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Välj de mappar som Silo ska genomsöka. Silo läser bara dina filer och ändrar, flyttar eller raderar dem aldrig."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -181578,12 +181528,6 @@
       "value": "Det gick inte att läsa mapparna på den här servern."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Letar efter mediemappar…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -181600,36 +181544,6 @@
     {
       "type": 0,
       "value": "Ingen mediemapp hittades"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Bara de första "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " mapparna visas. Välj en mapp för att lägga till andra."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Biblioteksnamn för "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Ange ett namn."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181696,28 +181610,6 @@
     {
       "type": 0,
       "value": "Lägg till dina media"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Typ av media i "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Välj vad mappen innehåller."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Vad finns i den?"
     }
   ],
   "web.setup.media.typeRequired": [

@@ -211810,18 +211810,6 @@
       "value": "Не вдалося зберегти ваш вибір."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Ділитися часом пропуску із Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Це діятиме, щойно ви встановите плагін, який ділиться часом пропуску, наприклад власний плагін міток Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -212448,18 +212436,6 @@
       "value": "Перевірити ще раз"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Вибрати папку"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Продовжити без додавання"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -212492,26 +212468,6 @@
       "value": "У бібліотеці може бути скільки завгодно папок на будь-яких дисках."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Папки в "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Додати "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -212528,12 +212484,6 @@
     {
       "type": 0,
       "value": "Додати медіа пізніше"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Виберіть папки, які має сканувати Silo. Він лише читає ваші файли й ніколи не змінює, не переміщує і не видаляє їх."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -212554,12 +212504,6 @@
       "value": "Не вдалося прочитати папки на цьому сервері."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Пошук папок із медіа…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -212576,36 +212520,6 @@
     {
       "type": 0,
       "value": "Папку з медіа не знайдено"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Показано лише перші "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " папок. Щоб додати інші, виберіть папку."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Назва бібліотеки для "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Введіть назву."
     }
   ],
   "web.setup.media.overlaps": [
@@ -212672,28 +212586,6 @@
     {
       "type": 0,
       "value": "Додайте свої медіа"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Тип медіа в "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Виберіть, що містить ця папка."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Що тут?"
     }
   ],
   "web.setup.media.typeRequired": [

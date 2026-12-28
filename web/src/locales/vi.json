@@ -181572,18 +181572,6 @@
       "value": "Không thể lưu lựa chọn của bạn."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Chia sẻ mốc bỏ qua với Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Tùy chọn này có hiệu lực khi bạn cài đặt một plugin chia sẻ mốc bỏ qua, chẳng hạn plugin đánh dấu của chính Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -182156,18 +182144,6 @@
       "value": "Kiểm tra lại"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Chọn thư mục"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Tiếp tục mà không thêm"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -182196,26 +182172,6 @@
       "value": "Mỗi thư viện có thể chứa bao nhiêu thư mục tùy ý, trên bất kỳ ổ đĩa nào."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Thư mục trong "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Thêm "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -182232,12 +182188,6 @@
     {
       "type": 0,
       "value": "Thêm nội dung sau"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Chọn các thư mục Silo sẽ quét. Silo chỉ đọc tệp của bạn và không bao giờ thay đổi, di chuyển hay xóa tệp."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -182258,12 +182208,6 @@
       "value": "Không thể đọc các thư mục trên máy chủ này."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Đang tìm thư mục nội dung…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -182280,36 +182224,6 @@
     {
       "type": 0,
       "value": "Không tìm thấy thư mục nội dung"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Chỉ liệt kê "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " thư mục đầu tiên. Chọn thư mục để thêm các thư mục khác."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Tên thư viện cho "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Nhập tên."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182376,28 +182290,6 @@
     {
       "type": 0,
       "value": "Thêm nội dung của bạn"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Loại nội dung trong "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Chọn loại nội dung của thư mục này."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Chứa gì?"
     }
   ],
   "web.setup.media.typeRequired": [

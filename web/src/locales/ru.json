@@ -213441,18 +213441,6 @@
       "value": "Не удалось сохранить ваш выбор."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Делиться временем пропуска с Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Это начнёт действовать, когда вы установите плагин, который делится временем пропуска, например собственный плагин меток Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -214087,18 +214075,6 @@
       "value": "Проверить снова"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Выбрать папку"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Продолжить без добавления"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -214127,26 +214103,6 @@
       "value": "В медиатеке может быть сколько угодно папок на любых дисках."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Папки в "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Добавить папку "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -214163,12 +214119,6 @@
     {
       "type": 0,
       "value": "Добавить медиафайлы позже"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Выберите папки, которые Silo будет сканировать. Silo только читает ваши файлы и никогда не изменяет, не перемещает и не удаляет их."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -214189,12 +214139,6 @@
       "value": "Не удалось прочитать папки на этом сервере."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Поиск папок с медиафайлами…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -214211,36 +214155,6 @@
     {
       "type": 0,
       "value": "Папка с медиафайлами не найдена"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Показаны только первые папки: "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": ". Чтобы добавить другие, выберите папку."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Название медиатеки для папки "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Введите название."
     }
   ],
   "web.setup.media.overlaps": [
@@ -214307,28 +214221,6 @@
     {
       "type": 0,
       "value": "Добавьте медиафайлы"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Тип медиафайлов в папке "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Выберите, что содержит эта папка."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Что внутри?"
     }
   ],
   "web.setup.media.typeRequired": [

@@ -189822,18 +189822,6 @@
       "value": "\u200F\u202ECouldn’t save your choices.\u202C"
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EShare skip times with Silo\u202C"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis applies once you install a plugin that shares skip times, such as Silo’s own marker plugin.\u202C"
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -190418,18 +190406,6 @@
       "value": "\u200F\u202ECheck again\u202C"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose a folder\u202C"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EContinue without adding\u202C"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -190458,26 +190434,6 @@
       "value": "\u200F\u202EA library can have as many folders as you like, on any drive.\u202C"
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EFolders in \u202C"
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd \u202C"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -190494,12 +190450,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd media later\u202C"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose the folders Silo should scan. It only reads your files and never changes, moves or deletes them.\u202C"
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -190520,12 +190470,6 @@
       "value": "\u200F\u202ECouldn’t read the folders on this server.\u202C"
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELooking for media folders…\u202C"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -190542,36 +190486,6 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo media folder found\u202C"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EOnly the first \u202C"
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "\u202E folders are listed. Choose a folder to add others.\u202C"
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELibrary name for \u202C"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EEnter a name.\u202C"
     }
   ],
   "web.setup.media.overlaps": [
@@ -190638,28 +190552,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd your media\u202C"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EType of media in \u202C"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose what this folder holds.\u202C"
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhat’s in it?\u202C"
     }
   ],
   "web.setup.media.typeRequired": [

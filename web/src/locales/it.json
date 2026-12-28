@@ -195953,18 +195953,6 @@
       "value": "Impossibile salvare le tue scelte."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Condividi i tempi di salto con Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Questa opzione si applica dopo che hai installato un plugin che condivide i tempi di salto, come il plugin dei marcatori di Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -196564,18 +196552,6 @@
       "value": "Controlla di nuovo"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Scegli una cartella"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Continua senza aggiungere"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -196604,26 +196580,6 @@
       "value": "Una libreria può avere tutte le cartelle che vuoi, su qualsiasi unità."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Cartelle in "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Aggiungi "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -196640,12 +196596,6 @@
     {
       "type": 0,
       "value": "Aggiungi contenuti più tardi"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Scegli le cartelle che Silo deve analizzare. Silo legge soltanto i tuoi file e non li modifica, sposta o elimina mai."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -196666,12 +196616,6 @@
       "value": "Impossibile leggere le cartelle su questo server."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Ricerca delle cartelle multimediali…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -196688,36 +196632,6 @@
     {
       "type": 0,
       "value": "Nessuna cartella multimediale trovata"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Sono elencate solo le prime "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " cartelle. Scegli una cartella per aggiungerne altre."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Nome della libreria per "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Inserisci un nome."
     }
   ],
   "web.setup.media.overlaps": [
@@ -196784,28 +196698,6 @@
     {
       "type": 0,
       "value": "Aggiungi i tuoi contenuti"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Tipo di contenuti in "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Scegli cosa contiene questa cartella."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Cosa contiene?"
     }
   ],
   "web.setup.media.typeRequired": [

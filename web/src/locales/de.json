@@ -180363,18 +180363,6 @@
       "value": "Deine Auswahl konnte nicht gespeichert werden."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Zeiten zum Überspringen mit Silo teilen"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Das gilt, sobald du ein Plugin installierst, das Zeiten zum Überspringen teilt, etwa das Marker-Plugin von Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -180935,18 +180923,6 @@
       "value": "Erneut prüfen"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Ordner wählen"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Ohne Hinzufügen fortfahren"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -180975,26 +180951,6 @@
       "value": "Eine Mediathek kann beliebig viele Ordner auf beliebigen Laufwerken haben."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Ordner in "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " hinzufügen"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -181011,12 +180967,6 @@
     {
       "type": 0,
       "value": "Medien später hinzufügen"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Wähle die Ordner, die Silo scannen soll. Silo liest deine Dateien nur und ändert, verschiebt oder löscht sie nie."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -181037,12 +180987,6 @@
       "value": "Die Ordner auf diesem Server konnten nicht gelesen werden."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Medienordner werden gesucht…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -181059,36 +181003,6 @@
     {
       "type": 0,
       "value": "Kein Medienordner gefunden"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Nur die ersten "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " Ordner werden aufgeführt. Wähle einen Ordner, um weitere hinzuzufügen."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Name der Mediathek für "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Gib einen Namen ein."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181155,28 +181069,6 @@
     {
       "type": 0,
       "value": "Deine Medien hinzufügen"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Art der Medien in "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Wähle, was dieser Ordner enthält."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Was ist darin?"
     }
   ],
   "web.setup.media.typeRequired": [

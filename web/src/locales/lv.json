@@ -199155,18 +199155,6 @@
       "value": "Neizdevās saglabāt izvēlētās opcijas."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Kopīgot izlaišanas laikus ar Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Tas stāsies spēkā, kad instalēsiet spraudni, kas kopīgo izlaišanas laikus, piemēram, paša Silo marķieru spraudni."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -199774,18 +199762,6 @@
       "value": "Pārbaudīt vēlreiz"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Izvēlēties mapi"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Turpināt bez pievienošanas"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -199818,30 +199794,6 @@
       "value": "Bibliotēkā var būt tik daudz mapju, cik vēlaties, jebkurā diskā."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Mapes direktorijā "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Pievienot mapi „"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "”"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -199858,12 +199810,6 @@
     {
       "type": 0,
       "value": "Pievienot multividi vēlāk"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Izvēlieties mapes, kuras Silo jāskenē. Tas tikai nolasa jūsu failus un nekad tos nemaina, nepārvieto un nedzēš."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -199884,12 +199830,6 @@
       "value": "Neizdevās nolasīt mapes šajā serverī."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Notiek multivides mapju meklēšana…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -199906,40 +199846,6 @@
     {
       "type": 0,
       "value": "Multivides mape nav atrasta"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Tiek rādītas tikai pirmās mapes, ne vairāk kā "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": ". Lai pievienotu citas, izvēlieties mapi."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Bibliotēkas nosaukums mapei „"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "”"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Ievadiet nosaukumu."
     }
   ],
   "web.setup.media.overlaps": [
@@ -200006,32 +199912,6 @@
     {
       "type": 0,
       "value": "Pievienojiet multividi"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Multivides veids mapē „"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "”"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Izvēlieties, kas ir šajā mapē."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Kas tajā ir?"
     }
   ],
   "web.setup.media.typeRequired": [

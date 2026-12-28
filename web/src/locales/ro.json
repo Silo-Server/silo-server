@@ -196753,18 +196753,6 @@
       "value": "Nu s-au putut salva opțiunile."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Partajarea momentelor de omitere cu Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Se aplică după ce instalați un plugin care partajează momentele de omitere, cum ar fi pluginul de marcaje al Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -197364,18 +197352,6 @@
       "value": "Verificați din nou"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Alegeți un dosar"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Continuați fără a adăuga"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -197404,26 +197380,6 @@
       "value": "O bibliotecă poate avea oricâte dosare doriți, pe orice unitate de stocare."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Dosare din "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Adăugați dosarul "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -197440,12 +197396,6 @@
     {
       "type": 0,
       "value": "Adăugați conținut media mai târziu"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Alegeți dosarele pe care Silo trebuie să le scaneze. Silo doar citește fișierele și nu le modifică, nu le mută și nu le șterge niciodată."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -197466,12 +197416,6 @@
       "value": "Nu s-au putut citi dosarele de pe acest server."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Se caută dosarele media…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -197488,36 +197432,6 @@
     {
       "type": 0,
       "value": "Nu s-a găsit niciun dosar media"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Se afișează doar o parte din dosare (primele "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "). Alegeți un dosar pentru a adăuga altele."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Numele bibliotecii pentru dosarul "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Introduceți un nume."
     }
   ],
   "web.setup.media.overlaps": [
@@ -197584,28 +197498,6 @@
     {
       "type": 0,
       "value": "Adăugați conținutul media"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Tipul de conținut media din dosarul "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Alegeți ce conține acest dosar."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Ce conține?"
     }
   ],
   "web.setup.media.typeRequired": [

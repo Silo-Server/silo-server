@@ -181800,18 +181800,6 @@
       "value": "Не можа да се запази изборът ви."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Споделяне на времената за пропускане със Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Това важи, след като инсталирате плъгин, който споделя времената за пропускане, например собствения плъгин на Silo за маркери."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -182384,18 +182372,6 @@
       "value": "Нова проверка"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Избор на папка"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Продължаване без добавяне"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -182424,26 +182400,6 @@
       "value": "Библиотеката може да съдържа колкото искате папки, на който и да е диск."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Папки в "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Добавяне на папката "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -182460,12 +182416,6 @@
     {
       "type": 0,
       "value": "Добавяне на мултимедия по-късно"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Изберете папките, които Silo да сканира. Silo само чете файловете ви и никога не ги променя, премества или изтрива."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -182486,12 +182436,6 @@
       "value": "Не можаха да се прочетат папките на този сървър."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Търсят се папки с мултимедия…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -182508,36 +182452,6 @@
     {
       "type": 0,
       "value": "Не е намерена папка с мултимедия"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Показани са само първите "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " папки. Изберете папка, за да добавите други."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Име на библиотеката за папката "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Въведете име."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182604,28 +182518,6 @@
     {
       "type": 0,
       "value": "Добавете вашата мултимедия"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Тип на съдържанието в папката "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Изберете какво съдържа тази папка."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Какво съдържа?"
     }
   ],
   "web.setup.media.typeRequired": [

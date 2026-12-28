@@ -167947,18 +167947,6 @@
       "value": "บันทึกตัวเลือกไม่ได้"
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "การแชร์เวลาข้ามช่วงกับ Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "ตัวเลือกนี้จะมีผลเมื่อคุณติดตั้งปลั๊กอินที่แชร์เวลาข้ามช่วง เช่น ปลั๊กอินมาร์กเกอร์ของ Silo เอง"
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -168504,18 +168492,6 @@
       "value": "ตรวจสอบอีกครั้ง"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "เลือกโฟลเดอร์"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "ดำเนินการต่อโดยไม่เพิ่ม"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -168544,26 +168520,6 @@
       "value": "คลังหนึ่งมีโฟลเดอร์กี่โฟลเดอร์ก็ได้ และอยู่บนไดรฟ์ใดก็ได้"
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "โฟลเดอร์ใน "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "เพิ่มโฟลเดอร์ "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -168580,12 +168536,6 @@
     {
       "type": 0,
       "value": "เพิ่มสื่อภายหลัง"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "เลือกโฟลเดอร์ที่ Silo ควรสแกน Silo อ่านไฟล์เท่านั้น และจะไม่แก้ไข ย้าย หรือลบไฟล์"
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -168606,12 +168556,6 @@
       "value": "อ่านโฟลเดอร์ในเซิร์ฟเวอร์นี้ไม่ได้"
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "กำลังค้นหาโฟลเดอร์สื่อ…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -168628,36 +168572,6 @@
     {
       "type": 0,
       "value": "ไม่พบโฟลเดอร์สื่อ"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "แสดงเฉพาะ "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " โฟลเดอร์แรก เลือกโฟลเดอร์เพื่อเพิ่มโฟลเดอร์อื่น"
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "ชื่อคลังสำหรับโฟลเดอร์ "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "ป้อนชื่อ"
     }
   ],
   "web.setup.media.overlaps": [
@@ -168724,28 +168638,6 @@
     {
       "type": 0,
       "value": "เพิ่มสื่อ"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "ประเภทสื่อในโฟลเดอร์ "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "เลือกว่าโฟลเดอร์นี้มีสื่อประเภทใด"
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "มีสื่ออะไร"
     }
   ],
   "web.setup.media.typeRequired": [

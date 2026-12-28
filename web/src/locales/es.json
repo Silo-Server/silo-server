@@ -196148,18 +196148,6 @@
       "value": "No se pudieron guardar tus opciones."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Compartir tiempos para omitir con Silo"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Esto se aplica cuando instalas un complemento que comparte tiempos para omitir, como el complemento de marcadores de Silo."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -196759,18 +196747,6 @@
       "value": "Volver a comprobar"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Elegir una carpeta"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Continuar sin añadir"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -196799,26 +196775,6 @@
       "value": "Una biblioteca puede tener tantas carpetas como quieras, en cualquier unidad."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Carpetas en "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Añadir "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -196835,12 +196791,6 @@
     {
       "type": 0,
       "value": "Añadir contenido más tarde"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Elige las carpetas que Silo debe escanear. Solo lee tus archivos y nunca los cambia, mueve ni elimina."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -196861,12 +196811,6 @@
       "value": "No se pudieron leer las carpetas de este servidor."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Buscando carpetas de contenido…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -196883,36 +196827,6 @@
     {
       "type": 0,
       "value": "No se encontró ninguna carpeta de contenido"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Solo se muestran las primeras "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " carpetas. Elige una carpeta para añadir otras."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Nombre de la biblioteca para "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Introduce un nombre."
     }
   ],
   "web.setup.media.overlaps": [
@@ -196979,28 +196893,6 @@
     {
       "type": 0,
       "value": "Añade tu contenido"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Tipo de contenido en "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Elige qué contiene esta carpeta."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "¿Qué contiene?"
     }
   ],
   "web.setup.media.typeRequired": [

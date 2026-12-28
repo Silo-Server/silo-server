@@ -214295,18 +214295,6 @@
       "value": "Nepavyko išsaugoti jūsų pasirinkimų."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Bendrinti praleidimo laikus su „Silo“"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Tai taikoma, kai įdiegiate papildinį, bendrinantį praleidimo laikus, pvz., paties „Silo“ žymų papildinį."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -214941,18 +214929,6 @@
       "value": "Tikrinti dar kartą"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Pasirinkti aplanką"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Tęsti nepridedant"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -214985,30 +214961,6 @@
       "value": "Bibliotekoje gali būti tiek aplankų, kiek norite, bet kuriame diske."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Aplanko "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    },
-    {
-      "type": 0,
-      "value": " poaplankiai"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Pridėti aplanką "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -215025,12 +214977,6 @@
     {
       "type": 0,
       "value": "Pridėti mediją vėliau"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Pasirinkite aplankus, kuriuos „Silo“ turėtų nuskaityti. Jis tik skaito jūsų failus ir niekada jų nekeičia, neperkelia ir neištrina."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -215051,12 +214997,6 @@
       "value": "Nepavyko nuskaityti šio serverio aplankų."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Ieškoma medijos aplankų…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -215073,40 +215013,6 @@
     {
       "type": 0,
       "value": "Medijos aplankas nerastas"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Rodomi tik pirmieji aplankai (aplankų: "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": "). Norėdami pridėti kitų, pasirinkite aplanką."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Aplanko "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " bibliotekos pavadinimas"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Įveskite pavadinimą."
     }
   ],
   "web.setup.media.overlaps": [
@@ -215173,28 +215079,6 @@
     {
       "type": 0,
       "value": "Pridėkite savo mediją"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Medijos tipas aplanke "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Pasirinkite, kas yra šiame aplanke."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Kas jame?"
     }
   ],
   "web.setup.media.typeRequired": [

@@ -196704,18 +196704,6 @@
       "value": "Nije moguće spremiti vaše odabire."
     }
   ],
-  "web.setup.choices.shareLabel": [
-    {
-      "type": 0,
-      "value": "Dijeli vremena preskakanja sa Silom"
-    }
-  ],
-  "web.setup.choices.shareWhen": [
-    {
-      "type": 0,
-      "value": "Ovo vrijedi nakon što instalirate dodatak koji dijeli vremena preskakanja, kao što je Silov dodatak za oznake."
-    }
-  ],
   "web.setup.choices.title": [
     {
       "type": 0,
@@ -197315,18 +197303,6 @@
       "value": "Provjeri ponovno"
     }
   ],
-  "web.setup.media.chooseFolder": [
-    {
-      "type": 0,
-      "value": "Odaberi mapu"
-    }
-  ],
-  "web.setup.media.continueWithout": [
-    {
-      "type": 0,
-      "value": "Nastavi bez dodavanja"
-    }
-  ],
   "web.setup.media.emptyBody": [
     {
       "type": 0,
@@ -197359,26 +197335,6 @@
       "value": "Medijateka može imati onoliko mapa koliko želite, na bilo kojem disku."
     }
   ],
-  "web.setup.media.foundIn": [
-    {
-      "type": 0,
-      "value": "Mape u "
-    },
-    {
-      "type": 1,
-      "value": "path"
-    }
-  ],
-  "web.setup.media.includeFolder": [
-    {
-      "type": 0,
-      "value": "Dodaj "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
   "web.setup.media.language": [
     {
       "type": 0,
@@ -197395,12 +197351,6 @@
     {
       "type": 0,
       "value": "Dodaj medije kasnije"
-    }
-  ],
-  "web.setup.media.lede": [
-    {
-      "type": 0,
-      "value": "Odaberite mape koje Silo treba skenirati. Silo samo čita vaše datoteke i nikad ih ne mijenja, ne premješta niti briše."
     }
   ],
   "web.setup.media.librariesFailed": [
@@ -197421,12 +197371,6 @@
       "value": "Nije moguće pročitati mape na ovom poslužitelju."
     }
   ],
-  "web.setup.media.looking": [
-    {
-      "type": 0,
-      "value": "Traženje mapa s medijima…"
-    }
-  ],
   "web.setup.media.metadataMissing": [
     {
       "type": 0,
@@ -197443,36 +197387,6 @@
     {
       "type": 0,
       "value": "Mapa s medijima nije pronađena"
-    }
-  ],
-  "web.setup.media.moreFolders": [
-    {
-      "type": 0,
-      "value": "Broj prikazanih mapa ograničen je na "
-    },
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": ". Odaberite mapu da biste dodali ostale."
-    }
-  ],
-  "web.setup.media.nameLabel": [
-    {
-      "type": 0,
-      "value": "Naziv medijateke za "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.nameMissing": [
-    {
-      "type": 0,
-      "value": "Unesite naziv."
     }
   ],
   "web.setup.media.overlaps": [
@@ -197539,28 +197453,6 @@
     {
       "type": 0,
       "value": "Dodajte svoje medije"
-    }
-  ],
-  "web.setup.media.typeLabel": [
-    {
-      "type": 0,
-      "value": "Vrsta medija u mapi "
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    }
-  ],
-  "web.setup.media.typeMissing": [
-    {
-      "type": 0,
-      "value": "Odaberite što se nalazi u ovoj mapi."
-    }
-  ],
-  "web.setup.media.typePlaceholder": [
-    {
-      "type": 0,
-      "value": "Što sadrži?"
     }
   ],
   "web.setup.media.typeRequired": [
