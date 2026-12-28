@@ -88,10 +88,14 @@ it("saves a move on this device and leaves the profile's style alone", async () 
 });
 
 it("replaces a stored font this page can't name with the one shown in its place", async () => {
-  const stored = openPage(styleRow({ fontFamily: "Avenir Next", fontSize: "small" }));
-  await waitFor(() =>
-    expect(screen.getByLabelText("Font family")).toHaveTextContent("Avenir Next"),
+  const stored = fakeSettingsServer(
+    v2Mock,
+    KEY,
+    [styleRow({ fontFamily: "Avenir Next", fontSize: "small" })],
+    39,
   );
+  render(<SubtitleAppearanceSettings />, { wrapper: createHarness().wrapper });
+  await waitFor(() => expect(screen.getByLabelText("Font size")).toHaveTextContent("Small"));
   await pick("Font family", "Sans-serif");
   await saveChanges();
   expect(stored).toEqual([styleRow({ fontFamily: "sans-serif", fontSize: "small" })]);
