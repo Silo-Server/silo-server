@@ -114,6 +114,25 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 	if read != nil || input.unverified != nil {
 		s.audioCheckpointActive.Store(true)
 	}
+	source, err := s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)
+	if err != nil {
+		return nil, err
+	}
+	if source != nil {
+		input.unboundLocal = false
+		defer func() {
+			if source != nil {
+				_ = source.Close()
+			}
+		}()
+	} else if input.revision != "" && audioSourceFD() {
+		// A successful path check cannot tell which movie FFmpeg opens.
+		// Keep the revision for retries, but never certify this run's files.
+		input.unboundLocal = true
+	}
+	if input.unboundLocal {
+		s.audioCheckpointActive.Store(true)
+	}
 	if s.audioCheckpointActive.Load() {
 		root, err := os.OpenRoot(cmd.Dir)
 		if err != nil {
@@ -126,17 +145,6 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		} else if !errors.Is(err, os.ErrExist) {
 			return nil, fmt.Errorf("mark pending audio: %w", err)
 		}
-	}
-	source, err := s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)
-	if err != nil {
-		return nil, err
-	}
-	if source != nil {
-		defer func() {
-			if source != nil {
-				_ = source.Close()
-			}
-		}()
 	}
 	if read != nil {
 		if err := read.stageSegments(cmd); err != nil {
@@ -247,10 +255,12 @@ func (s *TranscodeSession) audioCovered(read *shortAudioRead, number int, info o
 // saveAudioCheckpoint records only segments the session could serve. Called
 // after the monitor has settled the read and before another generation starts.
 func (s *TranscodeSession) saveAudioCheckpoint(run TranscodeOpts, read *shortAudioRead) {
-	if !s.audioCheckpointActive.Load() {
+	input := s.audioSource()
+	if !s.audioCheckpointActive.Load() || input.unboundLocal {
+		// Leave the empty marker in place even after a clean path-only run.
 		return
 	}
-	saved := audioCheckpoint{SourceRevision: s.audioSource().revision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
+	saved := audioCheckpoint{SourceRevision: input.revision, Recipe: audioRecipeKey(run), Files: make(map[string]string)}
 	// Without inherited descriptors a path can still change while FFmpeg
 	// runs. Leave the marker untrusted if the input no longer matches.
 	if !s.audioSourceTrusted() {

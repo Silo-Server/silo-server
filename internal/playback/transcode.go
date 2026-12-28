@@ -6719,7 +6719,6 @@ func (s *TranscodeSession) restart(
 		// The fresh run could start unpadded without a revision. A seek
 		// needs one before stopping that run and again at descriptor open.
 		input.revision, flight.err = audioSourceRevision(validationCtx, opts.InputPath)
-		input.unboundLocal = false
 	}
 	cancelValidation()
 	if flight.err != nil {

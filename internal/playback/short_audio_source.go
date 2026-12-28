@@ -37,7 +37,7 @@ var currentAudioRevision = fspath.CurrentFileRevision
 // An immutable snapshot for readers that can outlive a restart.
 type sessionAudioSource struct {
 	revision     string
-	unboundLocal bool // the initial local lookup failed and FFmpeg used the path
+	unboundLocal bool // FFmpeg opened the local path without a verified descriptor
 	unverified   map[string]os.FileInfo
 }
 

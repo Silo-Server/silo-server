@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,16 +25,18 @@ func TestShortAudioOptionalOpen(t *testing.T) {
 	}
 }
 
-func occupyAudioOpens(t *testing.T) {
+func occupyAudioOpens(t *testing.T) func() {
 	t.Helper()
 	for range cap(audioSourceOpens) {
 		audioSourceOpens <- struct{}{}
 	}
-	t.Cleanup(func() {
+	release := sync.OnceFunc(func() {
 		for range cap(audioSourceOpens) {
 			<-audioSourceOpens
 		}
 	})
+	t.Cleanup(release)
+	return release
 }
 
 func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
@@ -389,6 +392,148 @@ func checkSeekAfterStatTimeout(t *testing.T, mode string) {
 		if _, err := s.GetSegment("seg_00000.ts"); err != nil {
 			t.Fatalf("could not regenerate the excluded segment: %v", err)
 		}
+	}
+}
+
+func TestShortAudioUnboundOutput(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	for _, mode := range []string{"stat timeout rebuild", "busy rebuild", "busy seek"} {
+		t.Run(mode, func(t *testing.T) { checkUnboundOutput(t, mode) })
+	}
+}
+
+func checkUnboundOutput(t *testing.T, mode string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	opts := shortAudioMovie(ctx, t)
+	ffmpeg, probe := realFFmpeg(t)
+	dir := filepath.Dir(opts.InputPath)
+	if err := os.Mkdir(dir+".other", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeSoundSource(ctx, t, ffmpeg, filepath.Join(dir+".other", "movie.mkv"), []soundSpan{{0, 30}}, "-filter:a:0", "volume=0")
+	bin := t.TempDir()
+	t.Setenv("MOVIE_DIR", dir)
+	t.Setenv("REAL_FFMPEG", ffmpeg)
+	t.Setenv("MARKED", filepath.Join(bin, "marked"))
+	swap := mode != "stat timeout rebuild"
+	t.Setenv("SWAP_MOVIE", "")
+	if swap {
+		opts.AudioTrackIndex = 0
+		t.Setenv("SWAP_MOVIE", "yes")
+	}
+	// Observe the marker before FFmpeg can write anything. For the busy
+	// pool, swap the parent after the final stat but before FFmpeg opens it.
+	script := `#!/bin/sh
+set -e
+if test -f .short-audio.json; then touch "$MARKED"; fi
+if test "$SWAP_MOVIE" = yes && test -d "$MOVIE_DIR.other"; then
+  mv "$MOVIE_DIR" "$MOVIE_DIR.original"
+  mv "$MOVIE_DIR.other" "$MOVIE_DIR"
+fi
+exec "$REAL_FFMPEG" "$@"
+`
+	opts.FFmpegPath = filepath.Join(bin, "ffmpeg")
+	if err := os.Symlink(probe, filepath.Join(bin, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(opts.FFmpegPath, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var restore func()
+	if swap {
+		restore = occupyAudioOpens(t)
+	} else {
+		stat := currentAudioRevision
+		restore = func() { currentAudioRevision = stat }
+		currentAudioRevision = func(context.Context, string) (string, error) { return "", context.DeadlineExceeded }
+	}
+	first, err := StartTranscode(ctx, opts)
+	restore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.CloseProcess() }()
+	waitForRun(ctx, t, first)
+	segment, err := fetchSegment(ctx, first, 0, nil)
+	if err != nil || len(first.cmd.ExtraFiles) != 0 || fillsShortAudio(first.Opts()) {
+		t.Fatalf("expected segment 0 from an unpadded path launch: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "marked")); err != nil {
+		t.Error("no checkpoint marker at encoder launch")
+	}
+	if marker, err := first.readOutputFile(shortAudioRecord); err != nil || len(marker) != 0 {
+		t.Errorf("expected an empty marker after the path-only run: %v", err)
+	}
+	if swap {
+		checkTone(ctx, t, ffmpeg, segment, 0)
+		if err := os.Rename(dir, dir+".used"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(dir+".original", dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkUnboundRetry(ctx, t, opts, first, mode)
+}
+
+func checkUnboundRetry(ctx context.Context, t *testing.T, opts TranscodeOpts, first *TranscodeSession, mode string) {
+	t.Helper()
+	if mode != "busy seek" {
+		if err := first.CloseProcess(); err != nil {
+			t.Fatal(err)
+		}
+		if mode == "stat timeout rebuild" {
+			if err := os.Rename(filepath.Dir(opts.InputPath)+".other/movie.mkv", opts.InputPath); err != nil {
+				t.Fatal(err)
+			}
+		}
+		opts.Reconstructed, opts.StartSegmentNumber, opts.SeekSeconds = true, 6, 12
+	}
+	retry := func() (*TranscodeSession, error) {
+		if opts.Reconstructed {
+			return StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+		}
+		err := first.Restart(ctx, 12, 6)
+		return first, err
+	}
+	release := occupyAudioOpens(t)
+	refused, err := retry()
+	release()
+	if !errors.Is(err, fspath.ErrOpensBusy) {
+		if refused != nil && refused != first {
+			_ = refused.CloseProcess()
+		}
+		t.Fatalf("expected mandatory open to fail, got %v", err)
+	}
+	for _, name := range []string{"seg_00000.ts", shortAudioRecord} {
+		if _, err := os.Stat(filepath.Join(opts.OutputDir, name)); err != nil {
+			t.Errorf("refusal lost %s: %v", name, err)
+		}
+	}
+	s, err := retry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.CloseProcess() }()
+	waitForRun(ctx, t, s)
+	segment, err := fetchSegment(ctx, s, 6, nil)
+	if err != nil || len(s.cmd.ExtraFiles) != 1 || fillsShortAudio(s.Opts()) {
+		t.Fatalf("expected a bound full-length encode from segment 6: %v", err)
+	}
+	ffmpeg, _ := realFFmpeg(t)
+	checkTone(ctx, t, ffmpeg, segment, 2)
+	if _, err := s.GetSegment("seg_00000.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		t.Error("reused segment 0 from the path-only launch")
+	}
+	data, err := s.readOutputFile(shortAudioRecord)
+	var saved audioCheckpoint
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.SourceRevision == "" ||
+		saved.Files["seg_00000.ts"] != "" || saved.Files["seg_00006.ts"] == "" {
+		t.Errorf("expected only verified output in the checkpoint: %v", err)
 	}
 }
 
