@@ -636,7 +636,7 @@ its row as it is, and offers the declaration again every 30 seconds until the
 main server takes it. If an older main server has the route but does not know a
 variable or value the node declares, it refuses the declaration and the node
 exits instead of starting. Add a newly supported variable or value only after
-the main server is updated.
+every API server is updated.
 
 ### `last_stats`
 
