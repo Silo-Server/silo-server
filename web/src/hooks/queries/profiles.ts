@@ -394,7 +394,8 @@ export function useDeleteProfileAvatar() {
     // The DELETE is the mutation result: once it succeeds the avatar is gone,
     // so a failed follow-up read must not report the mutation as failed. The
     // caller passes the profile it is clearing; the list is re-read when
-    // possible and the cached copy is patched locally otherwise.
+    // possible and the cached copy is patched locally otherwise. Attempt the
+    // read even when offline so the editor does not wait for reconnect.
     mutationFn: async (profile: Profile): Promise<Profile> => {
       const session = captureSessionIdentity();
       await v2("DELETE /api/v2/profiles/{id}/avatar", { path: { id: profile.id } });
@@ -410,6 +411,7 @@ export function useDeleteProfileAvatar() {
         const list = await queryClient.fetchQuery({
           queryKey: profileKeys.list(),
           queryFn: ({ signal }) => readHouseholdProfiles(queryClient, signal),
+          networkMode: PROFILE_EDIT_NETWORK_MODE,
           staleTime: 0,
           retry: false,
         });
