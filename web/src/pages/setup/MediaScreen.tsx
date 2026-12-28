@@ -51,7 +51,14 @@ import {
   parentFolder,
   sameFolders,
 } from "./mediaFolders";
-import { SetupForm, SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
+import {
+  SetupForm,
+  SetupHeading,
+  SetupLoading,
+  SetupNews,
+  SetupPage,
+  SetupProblem,
+} from "./SetupFrame";
 import { S3Dialog } from "./S3Dialog";
 import { S3_SETUP_KEYS } from "./s3Setup";
 import { useMediaRoot } from "./useMediaRoot";
@@ -860,16 +867,18 @@ function StorageNotice({
       );
     case "restarting":
       return (
-        <div className="setup-notice" role="status">
-          <h2>{t("web.setup.storage.applyingTitle")}</h2>
-          <p>{t("web.setup.storage.applyingBody")}</p>
-        </div>
+        <SetupNews
+          title={t("web.setup.storage.applyingTitle")}
+          body={t("web.setup.storage.applyingBody")}
+        />
       );
     case "slow":
       return (
-        <div className="setup-notice" data-tone="warn" role="alert">
-          <h2>{t("web.setup.storage.restartSlowTitle")}</h2>
-          <p>{t("web.setup.storage.restartSlowBody")}</p>
+        <SetupNews
+          tone="warn"
+          title={t("web.setup.storage.restartSlowTitle")}
+          body={t("web.setup.storage.restartSlowBody")}
+        >
           <Button
             type="button"
             size="sm"
@@ -879,7 +888,7 @@ function StorageNotice({
           >
             {t("web.setup.media.checkAgain")}
           </Button>
-        </div>
+        </SetupNews>
       );
     case "ready":
       // Once files are stored, moving them is the storage page's job.

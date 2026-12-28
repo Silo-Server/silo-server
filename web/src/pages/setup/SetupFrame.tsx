@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 
 import { SiloBrand } from "@/components/SiloBrand";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
@@ -97,6 +97,36 @@ export function SetupProblem({
         </Button>
       </div>
     </SetupPage>
+  );
+}
+
+/** News that comes by itself, such as a restart, so it brings itself into view. */
+export function SetupNews({
+  tone,
+  title,
+  body,
+  children,
+}: {
+  tone?: "warn";
+  title?: string;
+  body: string;
+  children?: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [title, body]);
+  return (
+    <div
+      ref={box}
+      className="setup-notice"
+      data-tone={tone}
+      role={tone === "warn" ? "alert" : "status"}
+    >
+      {title ? <h2>{title}</h2> : null}
+      <p>{body}</p>
+      {children}
+    </div>
   );
 }
 

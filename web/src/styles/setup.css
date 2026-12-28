@@ -712,6 +712,7 @@
 }
 
 .setup-notice {
+  scroll-margin-block: 1.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;

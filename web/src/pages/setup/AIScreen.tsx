@@ -31,7 +31,7 @@ import {
 } from "./aiJobs";
 import { Choice } from "./ChoicesScreen";
 import { AUTH_MODE_KEY, NAME_KEY } from "./questionKeys";
-import { SetupForm, SetupHeading, SetupPage } from "./SetupFrame";
+import { SetupForm, SetupHeading, SetupNews, SetupPage } from "./SetupFrame";
 import { useFinishSetup } from "./useFinishSetup";
 
 /** Stands for the ChatGPT plan; no provider's id can hold an underscore. */
@@ -445,10 +445,10 @@ function FinishNotice({
   const t = useT();
   if (setup.restarting === "restarting") {
     return (
-      <div className="setup-notice" role="status">
-        <h2>{t("web.setup.ai.restartingTitle")}</h2>
-        <p>{t("web.setup.ai.restartingBody")}</p>
-      </div>
+      <SetupNews
+        title={t("web.setup.ai.restartingTitle")}
+        body={t("web.setup.ai.restartingBody")}
+      />
     );
   }
   if (setup.restarting !== "idle") {
@@ -456,9 +456,11 @@ function FinishNotice({
     // saves it once more.
     const held = setup.restarting === "held";
     return (
-      <div className="setup-notice" data-tone="warn" role="alert">
-        <h2>{t("web.setup.storage.restartSlowTitle")}</h2>
-        <p>{t("web.setup.storage.restartSlowBody")}</p>
+      <SetupNews
+        tone="warn"
+        title={t("web.setup.storage.restartSlowTitle")}
+        body={t("web.setup.storage.restartSlowBody")}
+      >
         <div className="flex flex-wrap gap-2">
           {held ? (
             <Button type="button" size="sm" disabled={checking} onClick={() => void finish()}>
@@ -476,13 +478,12 @@ function FinishNotice({
             {t("web.setup.ai.finishAnyway")}
           </Button>
         </div>
-      </div>
+      </SetupNews>
     );
   }
   if (!setup.error) return null;
   return (
-    <div className="setup-notice" data-tone="warn" role="alert">
-      <p>{setup.error.message}</p>
+    <SetupNews tone="warn" body={setup.error.message}>
       {setup.error.reload ? (
         <Button
           type="button"
@@ -494,6 +495,6 @@ function FinishNotice({
           {t("web.setup.choices.reload")}
         </Button>
       ) : null}
-    </div>
+    </SetupNews>
   );
 }
