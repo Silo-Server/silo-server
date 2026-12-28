@@ -345,6 +345,74 @@ func checkCompatSwitchDuringRetry(t *testing.T, h *PlaybackHandler, source Playb
 	}
 }
 
+type compatPausedFileLookup struct {
+	FilePathResolver
+	entered, release chan struct{}
+}
+
+func (r *compatPausedFileLookup) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
+	select {
+	case <-r.entered:
+	default:
+		close(r.entered)
+		select {
+		case <-r.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return r.FilePathResolver.GetByID(ctx, id)
+}
+
+func TestCompatAudioSwitchBeforeLocalLaunch(t *testing.T) {
+	path, logPath := writeCompatFFmpegFailingOn(t, "never")
+	h, source := newAutoCompatLocalHandler(t, path)
+	h.playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	ps, _ := h.playbackStore.Get("play-1")
+	t.Cleanup(func() { h.tm.CloseTranscodeSession(ps.UpstreamSessionID, "") })
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	lookup := &compatPausedFileLookup{h.fileResolver, make(chan struct{}), make(chan struct{})}
+	h.fileResolver = lookup
+	first := make(chan error, 1)
+	go func() {
+		_, err := h.ensureTranscodeManifest(ctx, &Session{}, ps.ID, source)
+		first <- err
+	}()
+	select {
+	case <-lookup.entered:
+	case err := <-first:
+		t.Fatalf("startup ended before file lookup: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	// Both encoder lookups in the progress report see no runtime.
+	// Resume the old request only after the switch was acknowledged.
+	current, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
+	close(lookup.release)
+	var firstErr error
+	select {
+	case firstErr = <-first:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if !accepted || compatAudioTrackIndexOrDefault(current.MediaSources[0]) != 0 {
+		t.Fatal("main track was not accepted")
+	}
+	if _, err := h.ensureTranscodeManifest(ctx, &Session{}, ps.ID, current.MediaSources[0]); err != nil {
+		t.Fatalf("manifest retry on track 0 failed: %v (original request: %v)", err, firstErr)
+	}
+	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)
+	saved, ok := h.playbackStore.Get(ps.ID)
+	if !errors.Is(firstErr, errCompatRecipeSourceMismatch) || live == nil || !ok || saved.Recipe == nil ||
+		live.Opts().AudioTrackIndex != 0 || saved.Recipe.AudioTrackIndex != 0 {
+		t.Fatalf("expected the stale request to yield and track 0 to own playback, first error: %v", firstErr)
+	}
+	if calls := readCompatFFmpegInvocations(t, logPath); len(calls) != 1 || !strings.Contains(calls[0], "-map 0:a:0") {
+		t.Fatalf("expected only the main encoder, got %v", calls)
+	}
+}
+
 func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
 	path, logPath := writeCompatFFmpegFailingOn(t, "never")
 	h, source := newAutoCompatLocalHandler(t, path)
@@ -352,14 +420,30 @@ func TestCompatAudioSwitchDuringLocalRegistration(t *testing.T) {
 	ps, _ := h.playbackStore.Get("play-1")
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	// Startup already has the commentary source. Let it register after
-	// the progress report has updated the upstream, before the switch returns.
+	// Prepare a real commentary encoder before the switch. A fresh launch
+	// after the selection changes must now reject that stale source.
+	file, err := h.fileResolver.GetByID(ctx, source.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := playback.StartTranscode(ctx, playback.TranscodeOpts{
+		SessionID: ps.UpstreamSessionID, InputPath: file.FilePath, OutputDir: t.TempDir(), FFmpegPath: path,
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", AudioTrackIndex: 1, RequireAudioTrack: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = prepared.Close() })
+	if _, err := prepared.WaitForGenerationManifestContext(ctx, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// Publish during the upstream update, before the switch returns.
 	h.sessionMgr = &compatAudioUpdate{h.sessionMgr.(*testCompatSessionManager), func() {
-		live, err := h.ensureTranscodeSession(ctx, ps.ID, ps.UpstreamSessionID, source)
-		if err != nil {
-			t.Fatal(err)
+		unlock := h.tm.LockSessionLifecycle(ps.UpstreamSessionID)
+		defer unlock()
+		if !h.tm.RegisterTranscodeSession(ps.UpstreamSessionID, prepared) {
+			t.Fatal("register commentary encoder")
 		}
-		t.Cleanup(func() { h.tm.CloseTranscodeSessionIf(ps.UpstreamSessionID, live, "") })
 	}}
 	_, accepted := h.applyReportedAudioSelection(ctx, ps, source.ID, len(source.Version.VideoTracks), 0)
 	live := h.tm.GetTranscodeSession(ps.UpstreamSessionID)

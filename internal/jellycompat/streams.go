@@ -3590,6 +3590,16 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// against this session's output dir. Readiness waits happen after registration
 	// and outside this lock so concurrent manifest requests can use the same session.
 	unlock := h.tm.LockSessionLifecycle(upstreamSessionID)
+	// File lookup and probing can outlast a completed track switch. Until
+	// registration there is no encoder for that switch to restart. Recheck
+	// under the same lock it uses to find us, before replacing any writer.
+	current, _ := h.playbackStore.Get(playSessionID)
+	selected, selectionErr := compatPlaybackSource(current, source.ID)
+	if selectionErr != nil || selected.FileID != source.FileID ||
+		compatAudioTrackIndexOrDefault(*selected) != audioTrackIndex || compatRequiresAudioTrack(*selected) != opts.RequireAudioTrack {
+		unlock()
+		return nil, errCompatRecipeSourceMismatch
+	}
 	if existing := h.tm.GetTranscodeSession(upstreamSessionID); existing != nil {
 		if compatTranscodeSessionUsesToneMapMode(existing, requiredToneMapMode) &&
 			compatLiveTranscodeMatchesAudioSource(existing, source) {
@@ -4143,6 +4153,7 @@ func (h *PlaybackHandler) rollbackCompatAudioSelection(
 				if !compatOptionalIntEqual(current.MediaSources[index].SelectedAudioStreamIndex, attemptedSource.SelectedAudioStreamIndex) {
 					return nil
 				}
+				current.MediaSources = slices.Clone(current.MediaSources)
 				if originalSource.SelectedAudioStreamIndex == nil {
 					current.MediaSources[index].SelectedAudioStreamIndex = nil
 				} else {
@@ -4193,6 +4204,9 @@ func (h *PlaybackHandler) setSelectedAudioStream(playSessionID, mediaSourceID st
 		if !isValidCompatAudioStreamIndex(current.MediaSources[sourceIndex].Version, audioStreamIndex) {
 			return fmt.Errorf("invalid compat audio stream index")
 		}
+		// Store readers can still hold the previous slice while validating a
+		// launch. Publish a new snapshot for both a switch and its rollback.
+		current.MediaSources = slices.Clone(current.MediaSources)
 		current.MediaSources[sourceIndex].SelectedAudioStreamIndex = intPtr(audioStreamIndex)
 		updatedSource = current.MediaSources[sourceIndex]
 		return nil
