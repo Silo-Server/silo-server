@@ -664,10 +664,14 @@ func TestGuestInviteDuringSwitchOffDB(t *testing.T) {
 // Changing the group's makes an administrator's older copy of the group stale.
 func TestGuestPermissionResolvesOneWayDB(t *testing.T) {
 	f := newPartyGuestFixture(t, databasetest.New(t))
-	var advanced bool
-	if err := f.pool.QueryRow(t.Context(), `UPDATE access_groups g SET watch_party_guests_allowed = NOT g.watch_party_guests_allowed
-		FROM access_groups old WHERE g.id = $1 AND old.id = g.id RETURNING g.configuration_revision > old.configuration_revision`, f.groupID).Scan(&advanced); err != nil || !advanced {
-		t.Errorf("the group's revision advanced = %v, %v", advanced, err)
+	// The migration replaces the function that also counts the Live TV allowance.
+	for _, column := range []string{"watch_party_guests_allowed", "conditional_live_streams"} {
+		change := map[string]string{"watch_party_guests_allowed": "NOT g.watch_party_guests_allowed", "conditional_live_streams": "g.conditional_live_streams + 1"}[column]
+		var advanced bool
+		if err := f.pool.QueryRow(t.Context(), `UPDATE access_groups g SET `+column+` = `+change+`
+			FROM access_groups old WHERE g.id = $1 AND old.id = g.id RETURNING g.configuration_revision > old.configuration_revision`, f.groupID).Scan(&advanced); err != nil || !advanced {
+			t.Errorf("%s: the group's revision advanced = %v, %v", column, advanced, err)
+		}
 	}
 	for _, test := range []struct {
 		role  string
