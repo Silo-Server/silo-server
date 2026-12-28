@@ -702,7 +702,8 @@ func (h *PersonalDataHandler) hideEditionsPlayed(ctx context.Context, access cat
 
 // RemoveHistory hides every watch of the targets from the profile's history
 // and notifies the profile's sessions. Removing an already hidden item is a
-// no-op, so a replay converges.
+// no-op, so a replay converges. A target the viewer can't reach, such as a
+// title since deleted, is skipped; it is not found only when no target is left.
 func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, targets []HistoryRemovalTarget) error {
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
@@ -721,16 +722,21 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 		}
 	}
 	var filelessIDs []string
+	found := false
 	for _, target := range targets {
 		resolvedIDs, fileless, resolveErr := h.resolveHistoryRemovalMediaItemIDs(ctx, target, filter)
+		if isNotFound(resolveErr) {
+			continue
+		}
 		if resolveErr != nil {
-			if isNotFound(resolveErr) {
-				return apiError(http.StatusNotFound, "not_found", "History target not found")
-			}
 			return fieldError("targets", resolveErr.Error())
 		}
+		found = true
 		addMediaItems(resolvedIDs)
 		filelessIDs = append(filelessIDs, fileless...)
+	}
+	if !found {
+		return apiError(http.StatusNotFound, "not_found", "History target not found")
 	}
 	watchedFileless, err := watchstate.WatchedItemIDs(ctx, store, profileID, filelessIDs)
 	if err != nil {
@@ -878,10 +884,14 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					parentByID[mi.ContentID] = mi
 				}
 				parentLogoPaths := localizedLogoPaths(ctx, h.detailSvc, parentItems, filter)
+				accessibleSeries, err := h.itemRepo.EnsureAccessibleIDs(ctx, seriesIDs, filter)
+				if err != nil {
+					return nil, err
+				}
 
 				for _, ep := range episodes {
 					// Verify the parent series is accessible.
-					if err := h.itemRepo.EnsureAccessible(ctx, ep.SeriesID, filter); err != nil {
+					if !accessibleSeries[ep.SeriesID] {
 						continue
 					}
 					parent := parentByID[ep.SeriesID]
@@ -974,13 +984,13 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 				return nil, nil, err
 			}
 			switch item.Type {
-			case itemTypeMovie, itemTypeEbook, itemTypeAudiobook:
+			case itemTypeMovie, itemTypeEbook, itemTypeAudiobook, "manga":
 				// Hiding an ebook gates ebook_reader_progress reads via
 				// user_history_hidden_items (updated_at <= hidden_before)
 				// without deleting the progress row, so the reader position
 				// survives: hidden is not the same as unread.
 				return []string{item.ContentID}, nil, nil
-			case "series":
+			case "series", "podcast":
 				return h.seriesHistoryIDs(ctx, item.ContentID)
 			}
 		case err != nil && !errors.Is(err, catalog.ErrItemNotFound):

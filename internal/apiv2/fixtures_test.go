@@ -1835,6 +1835,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, bookLibraryFixtureCases()...)
 	cases = append(cases, catalogBooksFixtureCases()...)
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
+	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
 	cases = append(cases,
 		fixtureCase{name: "get_wrapped_ok", operationID: "getWrapped",
 			scenario: "A profile's year of streaming and its lifetime milestones.",

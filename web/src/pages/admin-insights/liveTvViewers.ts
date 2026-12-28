@@ -38,7 +38,9 @@ export function useLiveTvEntries() {
     const names = new Map(users.data?.map((user) => [String(user.id), user.username]));
     const ingests = new Map(streams.data.ingests.map((ingest) => [ingest.id, ingest]));
     return watching(streams.data.viewers).map((viewer): LiveEntry => {
-      const playback = viewer.ingest_id ? ingests.get(viewer.ingest_id)?.playback : undefined;
+      // The viewer's own: two viewers of a channel can be given it in different forms.
+      const playback =
+        viewer.playback ?? (viewer.ingest_id ? ingests.get(viewer.ingest_id)?.playback : undefined);
       return {
         viewer,
         playback,

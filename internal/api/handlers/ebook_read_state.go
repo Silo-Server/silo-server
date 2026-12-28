@@ -47,7 +47,9 @@ type EbookReaderProgressReadWriter interface {
 // defaultFileID, since ebook_reader_progress.file_id is NOT NULL) with an
 // empty location meaning "start at the beginning". A fresh updated_at also
 // resurfaces a previously hidden book, mirroring how re-watching resurfaces
-// hidden video history.
+// hidden video history. It never goes back: a device clock can have dated the
+// stored position, and with it a history removal's cutoff, slightly ahead of
+// now, so the mark is then dated just after that position.
 func finishedEbookProgress(
 	ctx context.Context,
 	store EbookReadStateStore,
@@ -70,6 +72,9 @@ func finishedEbookProgress(
 	if existing != nil {
 		progress.FileID = existing.FileID
 		progress.Location = existing.Location
+		if !now.After(existing.UpdatedAt) {
+			progress.UpdatedAt = existing.UpdatedAt.Add(time.Millisecond)
+		}
 	} else {
 		if progress.FileID, err = defaultFileID(ctx); err != nil {
 			return EbookReaderProgress{}, err

@@ -524,6 +524,8 @@ type Dependencies struct {
 	// ObserveTVLiveSegment measures segment bytes sent to the viewer, whether
 	// this server holds the channel or forwards the request to its owner.
 	ObserveTVLiveSegment func(http.Handler) http.Handler
+	// ObserveTVLiveStream is that for the stream of a direct session.
+	ObserveTVLiveStream func(http.Handler) http.Handler
 	// TVChannelLogos gives the service of the logos live sources name, or
 	// nil while the live core's logo part is not in the build. It is asked
 	// on each request.
@@ -1175,6 +1177,7 @@ type LibraryAdminService interface {
 	DeleteRootOverride(ctx context.Context, req handlers.RootOverrideDeleteRequest) error
 	ListSkippedRoots(ctx context.Context, search string, limit, offset int) ([]handlers.SkippedRootView, int, error)
 	ListStaleIDs(ctx context.Context, search string, limit, offset int) ([]handlers.StaleMediaIDView, int, error)
+	ListUnlinkedEpisodeFiles(ctx context.Context, search string, limit, offset int) ([]handlers.UnlinkedEpisodeFileView, int, error)
 	RematchStaleID(ctx context.Context, contentID string) error
 	ListUnmatchedItems(ctx context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error)
 	SetUnmatchedItemIgnored(ctx context.Context, contentID string, ignored bool) error

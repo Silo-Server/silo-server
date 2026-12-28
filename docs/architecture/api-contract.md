@@ -627,9 +627,10 @@ value it admits or emits has one shape; members that also accept language names,
 values older than canonicalization, carry none.
 
 Enums are lowercase strings, never numbers. Request enums are closed and reject unknown values
-with `422`; response enums are additive and clients retain an unknown/raw fallback. One request
-list is open on purpose: `client_capabilities.dynamic_ranges` of `startTVLiveSession` names what a
-player can show, so a value the server does not know is ignored and the player gets SDR. Existing
+with `422`; response enums are additive and clients retain an unknown/raw fallback. Four request
+lists are open on purpose, all in `client_capabilities` of `startTVLiveSession`: `dynamic_ranges`,
+`direct.dynamic_ranges`, `direct.video_codecs` and `direct.audio_codecs` name what a player can show or decode, so a value
+the server does not know is ignored before the server chooses the form it gives. Existing
 values are never renamed or repurposed. A nullable enum lists `null` among its values, because
 JSON Schema applies `type` and `enum` separately: the generator adds it, and the spec lint fails a
 nullable enum anywhere in a component schema without it. Polymorphic objects use a required string
@@ -1893,7 +1894,9 @@ card shows the completed play and appears on the page that holds its witness row
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
-closed `scope` enum and answers `204`; `syncProgress` takes `position_ms`/`duration_ms` as
+closed `scope` enum and answers `204`, skipping missing or inaccessible targets as no-ops the
+reply doesn't report and removing the rest in one transaction (`404` only when no target can be
+found or accessed); `syncProgress` takes `position_ms`/`duration_ms` as
 integer milliseconds, string item ids and an `updated_at` instant (a malformed one is `422`, not a
 per-item error) and answers `ProgressSyncBatchResult` (per-item `items` plus a bulk `summary`);
 `getWatchState` keeps the profile header optional as v1 did (narrowed by the household rule under
