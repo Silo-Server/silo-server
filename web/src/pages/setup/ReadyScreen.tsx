@@ -35,7 +35,7 @@ import { hardwareVerified } from "@/pages/admin-settings/playbackSettings.utils"
 
 import { SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
 
-const POSTERS = 12;
+const POSTERS = 14;
 const REFRESH_MS = 4_000;
 // The live channel takes a moment to report the scans adding a library queued.
 const SCAN_REPORT_MS = 10_000;
@@ -125,10 +125,10 @@ function Ready({ settings }: { settings: Record<string, string> }) {
   else if (titles.isSuccess) lede = "web.setup.ready.ledeNothingFound";
 
   return (
-    <SetupPage wide>
+    <SetupPage>
       <div className="setup-ready-top">
         <SetupHeading title={t("web.setup.done.title")} lede={lede ? t(lede) : undefined} />
-        <Button asChild size="lg">
+        <Button asChild size="lg" className="setup-start">
           {noLibraries ? (
             <Link to="/admin/libraries">{t("web.setup.ready.addLibrary")}</Link>
           ) : (

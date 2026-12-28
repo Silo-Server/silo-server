@@ -1,60 +1,272 @@
 /* ================================================================
    First-run setup
    ================================================================
-   One centred column on the theme's own background. Nothing competes
-   with the question on screen; colour arrives with the posters on the
-   last one.
+   One dark room for every screen: Silo's logo as four near-black
+   slabs with a light behind them, one colour a step, and the form
+   beside it. The colour is all light; the controls stay plain.
    ================================================================ */
 
-.setup-page {
-  min-height: 100dvh;
-  display: flex;
-  justify-content: center;
+/* On the root, so menus and dialogs, which open outside the page, match it. */
+:root:has(.setup) {
+  --background: #05070d;
+  --foreground: #f4f5f8;
+  --card: #10141f;
+  --popover: #10141f;
+  --popover-foreground: #f4f5f8;
+  --primary: #0034fb;
+  --primary-foreground: #fff;
+  --primary-hover: #1a4bff;
+  --muted: #10141f;
+  --muted-foreground-base: #a3a7b4;
+  --accent-base: #1a1f2d;
+  --border-base: #1c202b;
+  /* The one edge a field has: 3:1 on the page and on the field itself. */
+  --input-base: #5d6476;
+  --surface-raised-base: #0b0e17;
+  --ring: #6f93ff;
+}
+
+.setup {
   position: relative;
+  min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
-  padding: 1.25rem 1rem 4rem;
+  --setup-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --setup-gutter: clamp(1.25rem, 4vw, 3rem);
 }
 
-.setup-column {
+/* ── The stage ────────────────────────────────────────────────── */
+
+.setup-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: fade-in 1.2s var(--setup-ease) both;
+}
+
+.setup-stage > * {
+  position: absolute;
+  inset: 0;
+}
+
+.setup-wall > * {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.95s var(--setup-ease);
+}
+
+.setup-wall > [data-wall="account"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 24% 48%,
+      rgb(0 52 251 / 0.36) 0%,
+      rgb(0 42 208 / 0.2) 32%,
+      rgb(0 26 130 / 0.08) 60%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 42% at 34% 62%, rgb(44 98 255 / 0.16) 0%, transparent 82%);
+}
+
+.setup-wall > [data-wall="media"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 77% 52%,
+      rgb(245 11 79 / 0.32) 0%,
+      rgb(188 9 60 / 0.17) 34%,
+      rgb(105 6 35 / 0.06) 62%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 40% at 68% 48%, rgb(255 42 100 / 0.13) 0%, transparent 82%);
+}
+
+.setup-wall > [data-wall="choices"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 21% 54%,
+      rgb(250 118 4 / 0.32) 0%,
+      rgb(208 86 3 / 0.17) 34%,
+      rgb(116 44 2 / 0.06) 62%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 40% at 31% 48%, rgb(255 136 28 / 0.13) 0%, transparent 82%);
+}
+
+.setup-wall > [data-wall="ready"] {
+  background:
+    radial-gradient(
+      ellipse 70% 54% at 50% 36%,
+      rgb(0 52 251 / 0.3) 0%,
+      rgb(0 42 206 / 0.16) 36%,
+      rgb(0 24 120 / 0.06) 66%,
+      transparent 88%
+    ),
+    radial-gradient(ellipse 26% 50% at 4% 40%, rgb(0 52 251 / 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 26% 42% at 96% 30%, rgb(245 11 79 / 0.11) 0%, transparent 72%),
+    radial-gradient(ellipse 24% 38% at 96% 74%, rgb(250 118 4 / 0.09) 0%, transparent 72%);
+}
+
+.setup-stage[data-step="account"] [data-wall="account"],
+.setup-stage[data-step="media"] [data-wall="media"],
+.setup-stage[data-step="choices"] [data-wall="choices"] {
+  opacity: calc(0.78 + var(--setup-progress) * 0.22);
+}
+
+.setup-stage[data-step="ready"] [data-wall="ready"] {
+  opacity: 1;
+}
+
+/* Breaks up the bands a wide dark gradient shows on an 8-bit screen. */
+.setup-grain {
+  background-size: 128px 128px;
+}
+
+.setup-mark {
   width: 100%;
-  max-width: 36rem;
+  height: 100%;
 }
 
-.setup-column[data-wide] {
-  max-width: 68rem;
+[dir="rtl"] :is(.setup-wall, .setup-mark) {
+  transform: scaleX(-1);
 }
 
-.setup-top {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  min-height: 2.25rem;
+[dir="rtl"] .setup-words-upright {
+  transform: scaleX(-1);
 }
 
-/* The first screen has the language picker in the corner. Until the margins
-   beside the column are wider than it, the progress starts under it. */
-@media (max-width: 63.99rem) {
-  .setup-page[data-step="account"] {
-    padding-top: 4rem;
+.setup-camera,
+.setup-slab {
+  transform-origin: 0 0;
+  transition: transform 1.05s var(--setup-ease);
+}
+
+.setup-light,
+.setup-rim,
+.setup-slot-light {
+  opacity: 0;
+  transition: opacity 0.85s var(--setup-ease);
+}
+
+.setup-stage[data-step="account"] [data-lit="account"],
+.setup-stage[data-step="media"] [data-lit="media"],
+.setup-stage[data-step="choices"] [data-lit="choices"] {
+  .setup-light {
+    opacity: calc(0.82 + var(--setup-progress) * 0.18);
+  }
+  .setup-rim {
+    opacity: calc(0.55 + var(--setup-progress) * 0.25);
+  }
+  .setup-slot-light {
+    opacity: calc(0.6 + var(--setup-progress) * 0.4);
   }
 }
 
+.setup-stage[data-step="ready"] {
+  .setup-light {
+    opacity: 0.5;
+  }
+  .setup-rim,
+  .setup-slot-light {
+    opacity: 0.36;
+  }
+}
+
+.setup-words {
+  fill: rgb(244 245 248 / 0.94);
+  font-family: var(--font-family-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  transition: opacity 0.4s var(--setup-ease);
+}
+
+.setup-stage[data-step="ready"] .setup-words {
+  opacity: 0;
+}
+
+/* One view of the same logo a step. On the last screen its slabs part. */
+.setup-stage[data-step="account"] .setup-camera {
+  transform: translate(-155px, -210px) scale(2.74);
+}
+.setup-stage[data-step="media"] .setup-camera {
+  transform: translate(875px, -1185px) scale(3.04);
+}
+.setup-stage[data-step="choices"] .setup-camera {
+  transform: translate(-195px, -1895px) scale(3.06);
+}
+.setup-stage[data-step="ready"] {
+  [data-slab="top"] {
+    transform: translate(-435px, -135px) scale(2.22);
+  }
+  [data-slab="account"] {
+    transform: translate(-410px, -70px) scale(2.22);
+  }
+  [data-slab="media"] {
+    transform: translate(1235px, -1055px) scale(2.35);
+  }
+  [data-slab="choices"] {
+    transform: translate(1270px, -995px) scale(2.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-camera,
+  .setup-slab {
+    transition: none;
+  }
+}
+
+/* ── The page ─────────────────────────────────────────────────── */
+
+.setup-page {
+  position: relative;
+}
+
+.setup-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1.5rem;
+  width: min(100% - 2 * var(--setup-gutter), 75rem);
+  min-height: 4.5rem;
+  margin-inline: auto;
+}
+
+.setup-brand {
+  width: 3.35rem;
+  height: 1.75rem;
+}
+
 .setup-progress {
+  grid-column: 2;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+  gap: 1.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
+  font-weight: var(--font-weight-medium, 500);
   color: var(--muted-foreground);
 }
 
-.setup-progress li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
+.setup-progress li::before {
+  content: "";
+  display: block;
+  width: 2.25rem;
+  height: 2px;
+  margin-bottom: 0.4375rem;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.setup-progress li[data-step="account"] {
+  --setup-line: #5b82ff;
+}
+.setup-progress li[data-step="media"] {
+  --setup-line: #ff4d7d;
+}
+.setup-progress li[data-step="choices"] {
+  --setup-line: #ff9a3d;
 }
 
 .setup-progress li[data-state="current"] {
@@ -62,48 +274,226 @@
   font-weight: var(--font-weight-semibold, 600);
 }
 
-.setup-main {
-  padding-top: 2.5rem;
-  animation: fade-in var(--duration-normal) var(--ease-out) both;
+.setup-progress li[data-state="current"]::before {
+  background: var(--setup-line);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--setup-line) 60%, transparent);
 }
 
-@media (min-width: 48rem) {
-  .setup-page {
-    padding: 2.5rem 2rem 5rem;
-  }
+.setup-progress li[data-state="done"]::before {
+  background: color-mix(in srgb, var(--setup-line) 55%, transparent);
+}
+
+.setup-picker {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.setup-main {
+  margin-inline: var(--setup-gutter);
+  padding-block: 1rem 3.5rem;
+  animation: fade-in 0.55s var(--setup-ease) both;
+}
+
+.setup-page[data-step="ready"] :is(.setup-top, .setup-main) {
+  max-width: 67.5rem;
+}
+
+.setup-page[data-step="ready"] .setup-main {
+  margin-inline: auto;
+  width: calc(100% - 2 * var(--setup-gutter));
+}
+
+/* Only what takes a while says so. */
+.setup-loading {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  animation: fade-in 0.3s 0.6s both;
+}
+
+/* Beside the logo: the form takes the half its slab leaves dark. */
+@media (min-width: 56.25rem) {
   .setup-main {
-    padding-top: 4.5rem;
+    padding-block: clamp(0.75rem, 6dvh, 5rem) 4rem;
+    max-width: 32.5rem;
+  }
+  .setup-page:is([data-step="account"], [data-step="choices"]) .setup-main {
+    margin-inline-start: max(48%, calc(50% - 1.5rem));
+  }
+  .setup-page[data-step="media"] .setup-main {
+    margin-inline-start: max(var(--setup-gutter), calc((100% - 75rem) / 2));
+    max-width: min(32.5rem, 54% - var(--setup-gutter));
+  }
+  .setup-page[data-step="ready"] .setup-main {
+    padding-top: 0.5rem;
   }
 }
+
+/* Above the form: the logo is a view across the top that fades into the page. */
+@media (max-width: 56.24rem) {
+  .setup-stage {
+    position: absolute;
+    bottom: auto;
+    height: 13.75rem;
+    mask-image: linear-gradient(#000 55%, transparent);
+  }
+  .setup-stage[data-step="ready"] {
+    height: 10.5rem;
+  }
+  .setup-top {
+    grid-template-columns: auto 1fr;
+    row-gap: 5.5rem;
+    padding-top: 1rem;
+  }
+  .setup-progress {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .setup-picker {
+    grid-column: 2;
+  }
+  .setup-wall > :is([data-wall="account"], [data-wall="media"], [data-wall="choices"]) {
+    background: radial-gradient(
+      ellipse 85% 95% at 50% 42%,
+      rgb(var(--setup-lamp) / 0.34) 0%,
+      rgb(var(--setup-lamp) / 0.13) 48%,
+      transparent 82%
+    );
+  }
+  .setup-wall > [data-wall="account"] {
+    --setup-lamp: 0 52 251;
+  }
+  .setup-wall > [data-wall="media"] {
+    --setup-lamp: 245 11 79;
+  }
+  .setup-wall > [data-wall="choices"] {
+    --setup-lamp: 250 118 4;
+  }
+  .setup-words {
+    display: none;
+  }
+  .setup-stage[data-step="account"] .setup-camera {
+    transform: translate(185px, -310px) scale(3.55);
+  }
+  .setup-stage[data-step="media"] .setup-camera {
+    transform: translate(145px, -1720px) scale(4.25);
+  }
+  .setup-stage[data-step="choices"] .setup-camera {
+    transform: translate(145px, -2530px) scale(4.25);
+  }
+  .setup-stage[data-step="ready"] {
+    [data-slab="top"] {
+      transform: translate(-180px, 40px) scale(2.6);
+    }
+    [data-slab="account"] {
+      transform: translate(-900px, -290px) scale(2.6);
+    }
+    [data-slab="media"] {
+      transform: translate(860px, -960px) scale(2.6);
+    }
+    [data-slab="choices"] {
+      transform: translate(1180px, -1480px) scale(2.6);
+    }
+  }
+}
+
+/* ── Controls ─────────────────────────────────────────────────── */
+
+.setup [data-slot="button"][data-size="lg"] {
+  height: 3rem;
+  padding-inline: 1.5rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup [data-slot="button"][data-size="lg"][data-variant="ghost"] {
+  padding-inline: 1rem;
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+}
+
+.setup [data-slot="button"][data-variant="default"] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.setup [data-slot="button"][data-variant="outline"] {
+  background: rgb(255 255 255 / 0.045);
+}
+
+.setup [data-slot="button"][data-variant="outline"]:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.setup :is([data-slot="input"], [data-slot="select-trigger"]) {
+  border-radius: 0.5625rem;
+  background: rgb(11 14 23 / 0.88);
+}
+
+/* What is on is white. Blue is kept for the one button that goes on. */
+.setup [data-slot="checkbox"][data-state="checked"] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.setup [data-slot="checkbox"] {
+  border-radius: 0.375rem;
+}
+
+.setup [data-slot="switch"] {
+  width: 2.75rem;
+  height: 1.5rem;
+  padding-inline: 2px;
+}
+
+.setup [data-slot="switch-thumb"] {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.setup [data-slot="switch"][data-state="checked"] {
+  background: var(--foreground);
+}
+
+.setup [data-slot="switch-thumb"][data-state="checked"] {
+  background: var(--background);
+  translate: calc(1.25rem * var(--dir-sign));
+}
+
+/* ── Text and lists ───────────────────────────────────────────── */
 
 .setup-heading h1 {
   font-family: var(--font-family-display);
-  font-size: clamp(2rem, 1.6rem + 1.8vw, 2.75rem);
-  line-height: 1.08;
-  font-weight: var(--font-weight-bold, 700);
-  letter-spacing: -0.03em;
+  font-size: clamp(1.875rem, 1.3rem + 1.5vw, 2.375rem);
+  line-height: 1.1;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
 .setup-heading p {
   margin-top: 0.75rem;
   max-width: 34rem;
-  font-size: 1.0625rem;
-  line-height: 1.5;
-  color: var(--muted-foreground);
+  font-size: 1rem;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
   text-wrap: pretty;
 }
 
 .setup-form {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
-  margin-top: 2.25rem;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
 }
 
 .setup-fields {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.0625rem;
 }
 
 .setup-field {
@@ -112,7 +502,9 @@
 }
 
 .setup-field input {
-  height: 2.75rem;
+  height: 2.875rem;
+  padding-inline: 0.9375rem;
+  font-size: 0.9375rem;
 }
 
 .setup-actions {
@@ -127,7 +519,7 @@
 }
 
 .setup-subheading {
-  font-size: 1rem;
+  font-size: 0.875rem;
   font-weight: var(--font-weight-semibold, 600);
   margin-bottom: 0.75rem;
 }
@@ -160,7 +552,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem 0.875rem;
-  padding-block: 0.875rem;
+  padding-block: 0.625rem;
 }
 
 /* The box grows to a comfortable tap target without growing the row. */
@@ -300,24 +692,34 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.625rem;
-  margin-block: 2.5rem 3rem;
+  margin-block: 1.25rem 2rem;
 }
 
 @media (min-width: 48rem) {
   .setup-posters {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.8125rem;
+  }
+}
+
+/* Whole rows only: four to a row on a phone. */
+@media (max-width: 47.99rem) {
+  .setup-poster:nth-of-type(n + 13) {
+    display: none;
   }
 }
 
 .setup-poster {
   aspect-ratio: 2 / 3;
   border-radius: 0.625rem;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 22px 44px -12px rgb(0 0 0 / 0.78);
   animation: fade-in var(--duration-slow) var(--ease-out) both;
 }
 
 .setup-poster[data-empty] {
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  background: rgb(11 14 23 / 0.6);
   animation: none;
 }
 
@@ -333,7 +735,7 @@
 
 .setup-ready-columns {
   display: grid;
-  gap: 2.5rem 4rem;
+  gap: 2.25rem 3.25rem;
 }
 
 @media (min-width: 56rem) {

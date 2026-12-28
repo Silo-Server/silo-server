@@ -22,6 +22,7 @@ import { SETTINGS_BUTTON } from "@/pages/admin-settings/SettingField";
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 
 const NAME_KEY = "branding.server_name";
+const DEFAULT_NAME = "Silo";
 const SHARE_KEY = "markers.share_by_default";
 const PUSH_KEYS = [
   "notifications.apple_push_delivery_enabled",
@@ -105,8 +106,11 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
     );
   }
 
+  const on = [sources.online, share, push].filter(Boolean).length;
+  const name = form.getValue(NAME_KEY).trim() || DEFAULT_NAME;
+
   return (
-    <SetupPage step="choices">
+    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 3}>
       <SetupHeading title={t("web.setup.choices.title")} lede={t("web.setup.choices.lede")} />
       {form.isPending ? (
         <div role="status" aria-label={t("common.loading")} className="space-y-4">
@@ -135,8 +139,7 @@ export function ChoicesScreen({ onBack }: { onBack: () => void }) {
               id="setup-server-name"
               dir="auto"
               value={form.getValue(NAME_KEY)}
-              // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- the default name, not text
-              placeholder="Silo"
+              placeholder={DEFAULT_NAME}
               disabled={nameEnv !== undefined}
               aria-describedby="setup-server-name-hint"
               onChange={(event) => form.setValue(NAME_KEY, event.target.value)}

@@ -97,8 +97,10 @@ export function AccountScreen() {
     }
   }
 
+  const filled = [username, email, password, confirm].filter((value) => value.trim() !== "");
+
   return (
-    <SetupPage step="account">
+    <SetupPage step="account" words={[username]} progress={filled.length / 4}>
       <SetupHeading title={t("web.setup.account.title")} lede={t("web.setup.account.lede")} />
       <SetupForm
         busy={busy}
@@ -208,7 +210,7 @@ export function CreateProfileScreen({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <SetupPage step="account">
+    <SetupPage step="account" words={[name]}>
       <SetupHeading
         title={t("web.setup.account.profileTitle")}
         lede={t("web.setup.account.profileLede")}

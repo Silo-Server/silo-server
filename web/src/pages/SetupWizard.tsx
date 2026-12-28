@@ -12,6 +12,7 @@ import { ChoicesScreen } from "./setup/ChoicesScreen";
 import { MediaScreen } from "./setup/MediaScreen";
 import { ReadyScreen } from "./setup/ReadyScreen";
 import { SetupLoading, SetupProblem } from "./setup/SetupFrame";
+import { OffStage, SetupStage } from "./setup/SetupStage";
 import { useSetupProfile } from "./setup/useSetupProfile";
 
 /**
@@ -76,15 +77,15 @@ function SetupSteps() {
       {/* Stays mounted behind Media, so going back to check a folder doesn't
           turn a switch the admin turned off on again. */}
       {onChoices || choicesOpened ? (
-        <div hidden={!onChoices}>
+        <OffStage hidden={!onChoices}>
           <ChoicesScreen onBack={() => setParams({})} />
-        </div>
+        </OffStage>
       ) : null}
     </>
   );
 }
 
-export default function SetupWizard({ ready = false }: { ready?: boolean }) {
+function SetupScreen({ ready }: { ready: boolean }) {
   const { user, loading, setupLoading, setupRequired } = useAuth();
   const location = useLocation();
   const t = useT();
@@ -101,4 +102,12 @@ export default function SetupWizard({ ready = false }: { ready?: boolean }) {
   // account must not be moved there by opening this address.
   if (user.role !== "admin") return <Navigate to="/profiles" replace />;
   return <SetupAdmin>{ready ? <ReadyScreen /> : <SetupSteps />}</SetupAdmin>;
+}
+
+export default function SetupWizard({ ready = false }: { ready?: boolean }) {
+  return (
+    <SetupStage>
+      <SetupScreen ready={ready} />
+    </SetupStage>
+  );
 }

@@ -262,6 +262,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     );
   }
 
+  // The logo's bar has room for three lines.
+  const names = [
+    ...added.map((library) => library.name),
+    ...chosen.map((path) => draftOf(path).name.trim()),
+  ].filter(Boolean);
+  const words =
+    names.length > 3 ? [...names.slice(0, 2), `+${numberText(names.length - 2)}`] : names;
+
   let actions;
   if (chosen.length > 0) {
     actions = (
@@ -290,7 +298,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <SetupPage step="media">
+    <SetupPage step="media" words={words} progress={Math.min(1, names.length / 2)}>
       <SetupHeading title={t("web.setup.media.title")} lede={t("web.setup.media.lede")} />
       <SetupForm busy={busy} onSubmit={() => void addChosen()} actions={actions}>
         {added.length > 0 ? (

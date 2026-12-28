@@ -14,6 +14,8 @@ describe("suggested folders", () => {
   it("names a type only for a folder whose name has one meaning", () => {
     expect(typeForFolder("/mnt/media/Movies")).toBe("movies");
     expect(typeForFolder("/mnt/media/TV_Shows")).toBe("series");
+    expect(typeForFolder("/mnt/media/movies4k")).toBe("movies");
+    expect(typeForFolder("/mnt/media/4K TV")).toBe("series");
     // Each of these can hold films, shows or both; a guess here would scan
     // them as the wrong thing.
     for (const name of ["Anime", "Kids", "Documentaries", "4K", "Movies 2", "constructor"]) {
@@ -38,12 +40,9 @@ describe("suggested folders", () => {
   });
 
   it("turns folder names into library names", () => {
-    expect(["tv", "tv_shows", "Kids Movies", "IMAX"].map(libraryNameForFolder)).toEqual([
-      "TV",
-      "TV Shows",
-      "Kids Movies",
-      "IMAX",
-    ]);
+    expect(["tv", "tv_shows", "movies4k", "Kids Movies", "IMAX"].map(libraryNameForFolder)).toEqual(
+      ["TV", "TV Shows", "Movies 4K", "Kids Movies", "IMAX"],
+    );
   });
 });
 

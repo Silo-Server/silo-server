@@ -24,6 +24,7 @@ const TYPE_BY_FOLDER_NAME = new Map([
   ["tv shows", "series"],
   ["tvshows", "series"],
   ["tv series", "series"],
+  ["television", "series"],
   ["shows", "series"],
   ["series", "series"],
   ["audiobook", "audiobooks"],
@@ -66,9 +67,14 @@ export function isMediaCandidate(path: string): boolean {
   return !/^[.@#$]/.test(name) && !NOT_MEDIA.has(name.toLowerCase());
 }
 
-/** The library type a folder's name states, or "" when the admin has to say. */
+/**
+ * The library type a folder's name states, or "" when the admin has to say.
+ * "Movies 4K" and "movies4k" are still films.
+ */
 export function typeForFolder(path: string): string {
-  return TYPE_BY_FOLDER_NAME.get(plainName(path)) ?? "";
+  const name = plainName(path);
+  const kind = name.replace(/^(?:4k|uhd) | ?(?:4k|uhd)$/g, "");
+  return TYPE_BY_FOLDER_NAME.get(kind) ?? "";
 }
 
 /** Folders whose type is known first, then by name, so the likely ones lead. */
@@ -79,12 +85,16 @@ export function sortFolders(folders: string[]): string[] {
   );
 }
 
-/** A library name from a folder's: "tv" becomes "TV", "tv_shows" "TV Shows". */
+/** A library name from a folder's: "tv_shows" becomes "TV Shows", "movies4k" "Movies 4K". */
 export function libraryNameForFolder(path: string): string {
-  const words = folderName(path).replace(/[_.]+/g, " ").trim().split(/\s+/);
-  return words
+  const spaced = folderName(path)
+    .replace(/[_.]+/g, " ")
+    .replace(/([a-z])(4k|uhd)$/i, "$1 $2");
+  return spaced
+    .trim()
+    .split(/\s+/)
     .map((word) => {
-      if (word.toLowerCase() === "tv") return "TV";
+      if (/^(?:tv|4k|uhd)$/i.test(word)) return word.toUpperCase();
       // A name someone capitalised already stays as they wrote it.
       return word === word.toLowerCase() ? word.charAt(0).toUpperCase() + word.slice(1) : word;
     })

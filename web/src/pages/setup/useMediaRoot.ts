@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { V2ProblemError, v2 } from "@/api/v2/request";
 import { adminKeys } from "@/hooks/queries/keys";
 
-import { isMediaCandidate, MEDIA_ROOTS } from "./mediaFolders";
+import { isMediaCandidate, MEDIA_ROOTS, typeForFolder } from "./mediaFolders";
 
 const FOLDER_LIMIT = 50;
 const MAX_PAGES = 4;
@@ -15,23 +15,48 @@ export type MediaRoot =
   | { state: "unreadable"; path: string }
   | { state: "missing" };
 
+/** A folder's own folders that can hold media, and whether there are more. */
+async function readFolders(path: string, signal: AbortSignal) {
+  let folders: string[] = [];
+  let cursor: string | undefined;
+  // A page can hold nothing but system folders, with media on the next.
+  for (let page = 0; page < MAX_PAGES && folders.length === 0; page++) {
+    const result = await v2("GET /api/v2/admin/filesystem/browse", {
+      query: { path, limit: FOLDER_LIMIT, cursor },
+      signal,
+    });
+    folders = result.items.map((entry) => entry.path).filter(isMediaCandidate);
+    cursor = result.page?.has_more ? result.page.next_cursor : undefined;
+    if (!cursor) break;
+  }
+  return { folders, more: cursor !== undefined };
+}
+
+/**
+ * Steps into a folder that stands alone, as /mnt/media/media does when a whole
+ * drive is mounted. Only when a folder in it says what it holds: the lone one
+ * can be a library itself, with a folder for each title.
+ */
+async function insideLoneFolder(path: string, signal: AbortSignal): Promise<MediaRoot | null> {
+  if (typeForFolder(path) !== "") return null;
+  try {
+    const inner = await readFolders(path, signal);
+    if (!inner.folders.some((folder) => typeForFolder(folder) !== "")) return null;
+    return { state: "found", path, ...inner };
+  } catch (err) {
+    // The folder itself is still worth offering when it won't open.
+    if (err instanceof V2ProblemError) return null;
+    throw err;
+  }
+}
+
 /** Reads the first usual media folder that has folders in it. */
 async function findMediaRoot(signal: AbortSignal): Promise<MediaRoot> {
   let empty: MediaRoot | undefined;
   for (const path of MEDIA_ROOTS) {
-    let folders: string[] = [];
-    let cursor: string | undefined;
+    let read: Awaited<ReturnType<typeof readFolders>>;
     try {
-      // A page can hold nothing but system folders, with media on the next.
-      for (let page = 0; page < MAX_PAGES && folders.length === 0; page++) {
-        const result = await v2("GET /api/v2/admin/filesystem/browse", {
-          query: { path, limit: FOLDER_LIMIT, cursor },
-          signal,
-        });
-        folders = result.items.map((entry) => entry.path).filter(isMediaCandidate);
-        cursor = result.page?.has_more ? result.page.next_cursor : undefined;
-        if (!cursor) break;
-      }
+      read = await readFolders(path, signal);
     } catch (err) {
       if (err instanceof V2ProblemError && err.status === 404) continue;
       // The server answers 400 for a folder that exists and won't open. Stop
@@ -39,11 +64,14 @@ async function findMediaRoot(signal: AbortSignal): Promise<MediaRoot> {
       if (err instanceof V2ProblemError && err.status === 400) return { state: "unreadable", path };
       throw err;
     }
+    const [lone, second] = read.folders;
+    if (lone !== undefined && second === undefined && !read.more) {
+      const inside = await insideLoneFolder(lone, signal);
+      if (inside) return inside;
+    }
     // Still more to read is not "no folders": the list stays out, and the folder
     // browser opens here.
-    if (folders.length > 0 || cursor) {
-      return { state: "found", path, folders, more: cursor !== undefined };
-    }
+    if (lone !== undefined || read.more) return { state: "found", path, ...read };
     empty ??= { state: "empty", path };
   }
   return empty ?? { state: "missing" };

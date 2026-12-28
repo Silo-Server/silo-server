@@ -1,13 +1,11 @@
 import type { FormEvent, ReactNode } from "react";
-import { Check } from "lucide-react";
 
 import { SiloBrand } from "@/components/SiloBrand";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
-import "@/styles/setup.css";
 
-export type SetupStep = "account" | "media" | "choices";
+import { useSetupScene, type SetupScene, type SetupStep } from "./setupScene";
 
 const STEPS: { id: SetupStep; label: MessageKey }[] = [
   { id: "account", label: "web.setup.progress.account" },
@@ -18,41 +16,41 @@ const STEPS: { id: SetupStep; label: MessageKey }[] = [
 /** The page every setup screen sits on: brand, progress, one column. */
 export function SetupPage({
   step,
-  wide = false,
+  words,
+  progress,
   children,
-}: {
+}: Omit<SetupScene, "step"> & {
   /** The current step; left out on the last screen, which is past them all. */
   step?: SetupStep;
-  wide?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
+  const scene = step ?? "ready";
+  useSetupScene({ step: scene, words, progress });
   const current = STEPS.findIndex((entry) => entry.id === step);
   return (
-    <div className="setup-page" data-step={step}>
-      <AuthLanguagePicker />
-      <div className="setup-column" data-wide={wide || undefined}>
-        <header className="setup-top">
-          <SiloBrand variant="mark" className="size-8" />
-          {step ? (
-            <ol className="setup-progress" aria-label={t("web.setup.progress.label")}>
-              {STEPS.map((entry, index) => (
-                <li
-                  key={entry.id}
-                  data-state={index < current ? "done" : index === current ? "current" : "next"}
-                  aria-current={index === current ? "step" : undefined}
-                >
-                  {index < current ? <Check className="size-3.5" aria-hidden="true" /> : null}
-                  {t(entry.label)}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </header>
-        <main key={step ?? "ready"} className="setup-main">
-          {children}
-        </main>
-      </div>
+    <div className="setup-page" data-step={scene}>
+      <header className="setup-top">
+        <SiloBrand className="setup-brand" />
+        {step ? (
+          <ol className="setup-progress" aria-label={t("web.setup.progress.label")}>
+            {STEPS.map((entry, index) => (
+              <li
+                key={entry.id}
+                data-step={entry.id}
+                data-state={index < current ? "done" : index === current ? "current" : "next"}
+                aria-current={index === current ? "step" : undefined}
+              >
+                {t(entry.label)}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        <AuthLanguagePicker className="setup-picker" />
+      </header>
+      <main key={scene} className="setup-main">
+        {children}
+      </main>
     </div>
   );
 }
@@ -69,7 +67,7 @@ export function SetupHeading({ title, lede }: { title: string; lede?: ReactNode 
 export function SetupLoading() {
   const t = useT();
   return (
-    <div role="status" className="text-muted-foreground p-8 text-sm">
+    <div role="status" className="setup-loading">
       {t("web.ui.loading")}
     </div>
   );
