@@ -267,6 +267,7 @@ var restoredFlagColumns = map[string]string{
 	"media_items.episode_metadata_incomplete":                 whyFacts,
 	"media_request_targets.completed_by_presence":             whyHistory,
 	"media_request_targets.is_anime":                          whyFacts,
+	"media_request_targets.seasons_verified":                  whyHistory,
 	"media_requests.is_anime":                                 whyFacts,
 	"media_requests.was_available":                            whyHistory,
 	"movie_match_queue.lease_forced_rerun":                    whyQueue,

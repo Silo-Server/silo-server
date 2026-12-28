@@ -75,6 +75,8 @@ type Target struct {
 	Download *DownloadProgress `json:"-"`
 	// Only Silo's stalled-target check sets this. Routers control ExternalStatus.
 	completedByPresence bool
+	// A router completion passed Silo's check for the requested seasons.
+	seasonsVerified bool
 }
 
 // DownloadPhase is where a target's downloads are, as its router plugin

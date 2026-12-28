@@ -28,14 +28,18 @@ A router can complete a movie or whole series before a scan finds it.
 If a library check already closed one quality, Silo remembers that match
 when the last quality finishes downloading. Silo records that closure in
 `media_request_targets.completed_by_presence`. A router can send the same
-`presence_confirmed` text in its external status.
+`presence_confirmed` text in its external status. For router completions
+that passed the named-season check, Silo records `seasons_verified` on
+the target. Dropping a failed quality on retry preserves that evidence.
 
 On upgrade, Silo recovers past matches from library events, fulfillment
 deliveries and notification stamps later than completion. It also counts
 a completed target for specific seasons if the server had already installed
 the migration following the season check in #3676. Older builds accepted
-the router's word alone. Silo ignores ambiguous target status text and
-stamps copied from the completion time to suppress old notifications.
+the router's word alone. Goose stored local time without the zone, so Silo
+uses the recorded time as UTC plus 16 hours to avoid counting an earlier
+completion after a time zone change. Silo ignores ambiguous target status
+text and stamps copied from the completion time to suppress old notifications.
 
 The web app shows a completed request with `state: processing` and
 `was_available: true` as Unavailable. Restoring the title makes it Available

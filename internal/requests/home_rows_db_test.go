@@ -200,6 +200,64 @@ func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
 	}
 }
 
+// A retry after 4K is disabled can finish a season request without a
+// new router call or library check. Only the surviving target can vouch
+// for a match, and older servers accepted the router's word alone.
+func TestSeasonRetryAfterDroppingFailedQualityDatabase(t *testing.T) {
+	pool, prefix, account, _, _ := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	for _, verified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("verified=%t", verified), func(t *testing.T) {
+			id := prefix + strconv.FormatBool(verified)
+			tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_requests
+				(id, media_type, tmdb_id, title, status, seasons, requested_by_user_id, requested_by_profile_id)
+				VALUES ($1, 'series', $2, $1, 'approved', '{1}', $3, 'p1')`, id, tmdbID, account); err != nil {
+				t.Fatal(err)
+			}
+			claim := func() *Request {
+				t.Helper()
+				req, ok, err := repo.ClaimSubmission(ctx, id, time.Minute)
+				if err != nil || !ok {
+					t.Fatalf("claim = %t, %v", ok, err)
+				}
+				return req
+			}
+			presence := &fakePresence{}
+			svc := NewService(requestsOnStore{repo}, nil, presence)
+			req := claim()
+			var failed *Request
+			var err error
+			if verified {
+				presence.available = map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: true}}
+				presence.seasons = map[string]map[int]SeasonCounts{fakePresenceContentID(MediaTypeSeries, tmdbID): {1: {Aired: 2, Have: 2}}}
+				failed, err = svc.recordTargets(ctx, *req, Viewer{}, submissionPlan{}, []RouterTarget{
+					{Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: "imported"},
+					{Quality: Quality2160p, Status: StatusFailed},
+				}, nil, nil, nil)
+				presence.available, presence.seasons = nil, nil
+			} else {
+				// Seed the pre-#3676 result without running today's completion check.
+				failed, err = repo.RecordSubmission(ctx, id, claimLease(*req), []Target{
+					{Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: "imported"},
+					{Quality: Quality2160p, Status: StatusFailed},
+				}, Viewer{})
+			}
+			if err != nil || failed.Outcome != OutcomeFailed {
+				t.Fatalf("submission = %v, %v, want failed", failed, err)
+			}
+			if _, err := repo.ReopenFailed(ctx, id, Viewer{}); err != nil {
+				t.Fatal(err)
+			}
+			_, done, err := svc.planSubmission(ctx, *claim(), Viewer{}, []Quality{Quality1080p}, true)
+			if err != nil || done == nil || done.Status != StatusCompleted || done.WasAvailable != verified {
+				t.Fatalf("retry = %+v, %v, want completed with was_available=%t", done, err, verified)
+			}
+		})
+	}
+}
+
 // The request rows list the titles a profile requested that are in the
 // library: not a sibling profile's on the same account, not another
 // account's, not a request still waiting for the library or one that was

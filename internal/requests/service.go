@@ -2844,6 +2844,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 			Quality: rt.Quality, IsAnime: req.IsAnime, Status: status,
 			ExternalID: rt.ExternalID, ExternalStatus: rt.ExternalStatus, LastError: message,
 			RouteID: decision.RouteID, RouteName: decision.RouteName,
+			seasonsVerified: completion.verifiedSeasons(status),
 		})
 	}
 	if completion.err != nil {
@@ -3277,7 +3278,10 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 		}
 		status := target.Status
 		if newStatus := check.reported(ctx, s, target.Status, st.Status); newStatus != "" && newStatus != target.Status {
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, TargetStatusUpdate{
+				Status: newStatus, ExternalStatus: st.ExternalStatus, LastError: st.Message,
+				seasonsVerified: check.verifiedSeasons(newStatus),
+			}, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
 				continue
@@ -3570,7 +3574,9 @@ func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets
 		default:
 			continue
 		}
-		next, err := s.store.CompleteTargetByPresence(ctx, t.ID)
+		next, err := s.store.UpdateTargetStatus(ctx, t.ID, TargetStatusUpdate{
+			Status: StatusCompleted, ExternalStatus: ExternalStatusPresenceConfirmed, completedByPresence: true,
+		}, Viewer{})
 		if errors.Is(err, ErrInvalidState) {
 			// Another pass finished the target since it was read.
 			continue

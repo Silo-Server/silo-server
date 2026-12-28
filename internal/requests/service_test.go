@@ -1132,15 +1132,7 @@ func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, i
 
 // UpdateTargetStatus mirrors the repository: it writes only a queued or
 // downloading target and answers ErrInvalidState for a finished one.
-func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, _ Viewer) (*Request, error) {
-	return f.updateTargetStatus(targetID, status, externalID, externalStatus, lastErr, false)
-}
-
-func (f *fakeStore) CompleteTargetByPresence(_ context.Context, targetID int64) (*Request, error) {
-	return f.updateTargetStatus(targetID, StatusCompleted, "", ExternalStatusPresenceConfirmed, "", true)
-}
-
-func (f *fakeStore) updateTargetStatus(targetID int64, status Status, externalID, externalStatus, lastErr string, byPresence bool) (*Request, error) {
+func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, update TargetStatusUpdate, _ Viewer) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, ts := range f.targets {
@@ -1151,10 +1143,11 @@ func (f *fakeStore) updateTargetStatus(targetID int64, status Status, externalID
 			if t.Status != StatusQueued && t.Status != StatusDownloading {
 				return nil, ErrInvalidState
 			}
-			ts[i].completedByPresence = byPresence
+			ts[i].completedByPresence = update.completedByPresence
+			ts[i].seasonsVerified = update.seasonsVerified
 		}
 	}
-	return f.updateTargetLocked(targetID, status, externalID, externalStatus, lastErr)
+	return f.updateTargetLocked(targetID, update.Status, update.ExternalID, update.ExternalStatus, update.LastError)
 }
 
 // RecordSubmission mirrors the repository's lease fence and its replacement of

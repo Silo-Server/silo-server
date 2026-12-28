@@ -3,3 +3,6 @@
 
 # Refresh keeps confirmed seasons and earlier presence-confirmed qualities.
 ./internal/requests TestDownloadRefreshRemembersLibraryMatchesDatabase
+
+# Removing a failed quality must preserve only verified season history.
+./internal/requests TestSeasonRetryAfterDroppingFailedQualityDatabase
