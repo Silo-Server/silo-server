@@ -84,11 +84,14 @@ same file returning, within the grace restores the title as it was:
   same fraction of the book, or the beginning for a finished or unstarted book
   (`catalog.KeepReadingPlacesCTE`). If every other file is locked at that moment
   by another deletion, a rename, or an admin's edit, the place is lost with the
-  deleted file. A rename that changes a filename-derived title or folder-derived
-  author changes the title-and-author identity. A case-only rename on
-  case-insensitive storage leaves the old spelling readable. In either case the
-  scanner makes a new file row and the reader state attached to the old file does
-  not move.
+  deleted file. Changing an ebook library to a video library also deletes its
+  old file rows without moving places, even if the title has a file in another
+  library. That happens on the next scan after its paths are replaced, or when
+  the old paths are empty and cleanup is confirmed. A rename that changes a
+  filename-derived title or folder-derived author changes the title-and-author
+  identity. A case-only rename on case-insensitive storage leaves the old
+  spelling readable. In either case the scanner makes a new file row and the
+  reader state attached to the old file does not move.
 - **Added date.** Deleting a membership holds its `first_seen_at` (and an
   episode's `first_seen_scan_run_id`) on the title's missing file rows in that
   library (`media_files.held_*`). Inserting the membership again, or moving
