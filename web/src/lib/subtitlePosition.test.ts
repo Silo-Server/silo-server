@@ -62,6 +62,16 @@ describe("subtitle place", () => {
     expect(subtitleBlockStyle(shifted, { bottom: "50px" }).maxWidth).toBe("54cqw");
   });
 
+  it("animates only up and down, so text never slides in from the side", () => {
+    // The player animates `transform`; the text's width and anchor change at once.
+    for (const place of [BOTTOM, { ...BOTTOM, positionX: 9 }, { ...BOTTOM, positionY: 40 }]) {
+      for (const hug of [true, false]) {
+        const { transform } = subtitleBlockStyle(place, { bottom: "50px" }, { insetPx: 80, hug });
+        expect(transform).toMatch(/^translateY\(/);
+      }
+    }
+  });
+
   it("reads both fields, and drops the ones out of range", () => {
     expect(parseSubtitleAppearance({ positionX: -12, positionY: 0 })).toEqual({
       ...DEFAULT_SUBTITLE_APPEARANCE,

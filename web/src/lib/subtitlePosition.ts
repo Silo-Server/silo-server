@@ -140,8 +140,13 @@ export const SUBTITLE_PLAYER_PANE_STYLE = {
   "--subtitle-safe-left": "env(safe-area-inset-left, 0px)",
 } as CSSProperties;
 
+/**
+ * Centred on its anchor with `translate`, apart from the `transform` that lifts
+ * it: the player animates that one, and only up and down.
+ */
 function shiftedLineStyle(x: number, maxWidth: number): CSSProperties {
   return {
+    translate: "-50% 0",
     left: `calc(${safeInset("left")} + ${50 + x}cqw)`,
     right: "auto",
     width: "max-content",
@@ -165,7 +170,7 @@ function movedStyle(x: number, y: number, insetPx: number): CSSProperties {
     bottom: "auto",
     maxHeight: "100cqh",
     overflow: "hidden",
-    transform: `translate(-50%, calc(-${rest}%${lift}))`,
+    transform: `translateY(calc(-${rest}%${lift}))`,
   };
 }
 
@@ -187,7 +192,7 @@ function legacyStyle(
     return {
       ...shiftedLineStyle(0, 100),
       ...positionStyle,
-      transform: `translate(-50%, -${liftPx}px)`,
+      transform: `translateY(-${liftPx}px)`,
     };
   }
   // Shifted lines wrap more, so a block too tall for its place is pushed back
@@ -202,7 +207,7 @@ function legacyStyle(
     ...positionStyle,
     maxHeight: "100cqh",
     overflow: "hidden",
-    transform: `translate(-50%, ${down})`,
+    transform: `translateY(${down})`,
   };
 }
 
