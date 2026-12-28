@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 )
 
@@ -20,6 +21,7 @@ func startCompatServer(ctx context.Context, srv *http.Server, label string, opts
 		errCh <- fmt.Errorf("%s compat server error: %w", label, err)
 		return nil
 	}
+	netguard.ReserveLocalAddress(ctx, listener.Addr().String())
 	go func() {
 		switch label {
 		case tcpcongestion.ListenerJellyfin:

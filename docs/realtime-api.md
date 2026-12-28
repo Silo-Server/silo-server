@@ -373,21 +373,23 @@ own live sessions and is described at the end of this section.
 {"type":"event","channel":"tv","event":"tv.guide_changed","event_id":"01KAC5…","timestamp":"2026-12-03T04:10:00.120Z","data":{"lineup_revision":"3f6c1d0a9b8e4c57a1d2e3f405162738"}}
 ```
 
-- `tv.guide_changed`: programs changed on at least one channel the profile
-  sees (a schedule was rebuilt); or an administrator created, edited or deleted
-  a channel and that changed what the profile sees; or the profile became, or
-  stopped being, a child profile. Also sent to every subscribed profile when an
-  administrator turns TV channels on or off, and when the connection finds on
-  its own that the profile's revision is not the one it last sent (see
-  "Delivery" below).
+- `tv.guide_changed`: programs changed on at least one channel the profile sees
+  (a schedule was rebuilt); or an administrator created, edited or deleted a
+  channel and that changed what the profile sees; or the profile became, or
+  stopped being, a child profile; or a change to its collections gave the
+  profile its first channel or took its last. Read `GET /api/v2/tv/capabilities`
+  again: the profile may have gained or lost Live TV. Also sent to every
+  subscribed profile when an administrator turns TV channels on or off or live
+  channels return after an outage, and when the connection finds on its own that
+  the profile's revision is not the one it last sent (see "Delivery" below).
 - `tv.collections_changed`: the profile's collections, favorites or hidden
-  collections changed: its own write on another device, an administrator's
-  edit to a collection it is offered, or a change to the collections granted
-  to it.
+  collections changed: its own write on another device, an administrator's edit
+  to a collection it is offered or allowed that moved its `lineup_revision`, or
+  a change to the collections granted to it.
 
-The body is `null` in one case: TV channels were turned on or off and the
-server could not read the profile's revision. Treat `null` as a revision other
-than yours.
+The body is `null` in one case: TV channels were turned on or off, or live
+channels returned, and the server could not read the profile's revision. Treat
+`null` as a revision other than yours.
 
 On either event, compare `lineup_revision` with the one you hold. If it
 differs, reload the channel list and the collections and drop guide pages and
@@ -425,11 +427,11 @@ Each connection decides it against the receiving profile's own projection, so:
   profile's included. An administrator's own connection follows the same rule
   for its profile.
 - A profile is sent an event for a cue only when the cue names a channel that
-  is in the profile's lineup or a collection the profile is offered, before or
-  after the change, or is addressed to that profile, or is the one for the
-  on/off switch. A profile whose revision moved for some other reason is not
-  told on such a cue: an edit it cannot see never decides when it hears of
-  anything.
+  is in the profile's lineup, or a collection the profile is offered or allowed
+  and sees a channel of, before or after the change, or is addressed to that
+  profile, or is the one for the on/off switch or for live channels returning.
+  A profile whose revision moved for some other reason is not told on such a
+  cue: an edit it cannot see never decides when it hears of anything.
 - A profile's own favorite or hidden-collection write reaches that profile's
   other connections only. A write that changes nothing sends nothing.
 - What is not hidden: a profile that sees a channel is told when that
@@ -852,7 +854,7 @@ The handler closes the underlying socket at the earlier of five minutes, access 
 
 After the upgrade, Connect, Disconnect(false), initial snapshots, attach-session/transport/state-report/ready/buffering messages and ping/pong run through the room service. A client message larger than 64 KiB closes the connection with `1009` (message too big) and runs the disconnect callback. There is no leave message. Membership and readiness are shared through the room coordinator. Cancellation closes the transport so a blocked read releases and executes the existing disconnect callback. These raw frame shapes are not the typed HTTP room snapshot schema. No playback/provider operation is implied by obtaining a ticket.
 
-The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, sends no authentication retry, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current; it does not replay a refused ticket request. Terminal ticket refusals stop reconnecting; transient failures retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
+The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current. When the access token has expired or still carries the account's old role, the hook refreshes it and retries the ticket request once with the same profile and room proof. Terminal ticket refusals, including a `401` that remains after the refresh, stop reconnecting; transient failures, including a refresh the server could not answer, retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
 
 ### Replaced room connections
 

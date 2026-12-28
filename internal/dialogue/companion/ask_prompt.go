@@ -23,6 +23,16 @@ const (
 	askMapChars = 45_000
 )
 
+// speakerRules keep an Ask answer to what the lines show: an explicit speaker
+// label is the only way to name a speaker, nothing says what anyone knew or
+// felt, sound cues and "previously on" lines are not events, and names keep the
+// subtitles' spelling.
+const speakerRules = `A line may start with an explicit speaker label such as "MARLOW:". Name a person as the one who spoke or did something only when a line carries their label. A name inside a line may be the person spoken to, so never take a speaker from it. When unsure, describe the event without a person.
+Never say what anyone knew, realized or felt.
+Text in square brackets or parentheses inside a line that describes a sound, like [door slams] or (pills rattle), is a sound cue and not an event.
+Spell every name exactly as the subtitles spell it.
+Lines that say "previously on" or "next time on" are not events.`
+
 // askRouteSystem is Call 1: answer from the recent lines, or say what to look up.
 const askRouteSystem = `You answer a viewer's question about the story so far of a TV series or film they are watching.
 You may be given short summaries of earlier episodes or parts, oldest first, each under its label. Then come the latest numbered subtitle lines of what is playing, each written as [id] text.

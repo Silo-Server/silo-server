@@ -33,12 +33,14 @@ func (s *fileStore) Payloads(_ context.Context, ids []int, _ string, each func(i
 
 // fileQueue records the files a read queued and refuses them with err.
 type fileQueue struct {
-	files []int
-	err   error
+	files    []int
+	pictures bool // of the last file
+	err      error
 }
 
-func (q *fileQueue) Enqueue(file *models.MediaFile, _ string) error {
+func (q *fileQueue) Enqueue(file *models.MediaFile, _ string, pictures bool) error {
 	q.files = append(q.files, file.ID)
+	q.pictures = pictures
 	return q.err
 }
 

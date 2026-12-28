@@ -20,6 +20,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -92,6 +94,8 @@ type Sender interface {
 	// can skip composing messages that could never send.
 	Enabled(ctx context.Context) bool
 	// Send delivers one message, returning ErrNotConfigured when email is off.
+	// It returns nil once the mail server has accepted the message, so callers
+	// may retry any error without repeating mail known to be accepted.
 	Send(ctx context.Context, msg Message) error
 }
 
@@ -204,7 +208,7 @@ func (s *SMTPSender) Enabled(ctx context.Context) bool {
 }
 
 // Send delivers one message over SMTP.
-func (s *SMTPSender) Send(ctx context.Context, msg Message) (err error) {
+func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	cfg, err := s.loadConfig(ctx)
 	if err != nil {
 		return err
@@ -233,15 +237,42 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) (err error) {
 	if err != nil {
 		return errors.Join(ErrNotSent, fmt.Errorf("smtp dial: %w", err))
 	}
-	defer func() {
-		if closeErr := client.CloseWithSMTPClient(conn); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("smtp close: %w", closeErr))
+	sendErr := client.SendWithSMTPClient(conn, message)
+	closeErr := client.CloseWithSMTPClient(conn)
+	// The client still sends RSET and QUIT after the server accepts the
+	// message. A failure there does not undo the delivery, and reporting it
+	// would make callers send the same message again.
+	if message.IsDelivered() {
+		if sendErr != nil || closeErr != nil {
+			// Log which step failed and its reply code, not the error: the mail
+			// server chooses that text, and it can name the recipient. go-mail
+			// sends NOOP before RSET and its error doesn't say which one failed.
+			slog.WarnContext(ctx, "email: the mail server accepted the message, but the session did not end cleanly",
+				"component", "mail",
+				"noop_or_reset_failed", sendErr != nil, "noop_or_reset_reply_code", smtpReplyCode(sendErr),
+				"quit_failed", closeErr != nil, "quit_reply_code", smtpReplyCode(closeErr))
 		}
-	}()
-	if err := client.SendWithSMTPClient(conn, message); err != nil {
-		return fmt.Errorf("smtp send: %w", err)
+		return nil
 	}
-	return nil
+	if sendErr != nil {
+		sendErr = fmt.Errorf("smtp send: %w", sendErr)
+	}
+	if closeErr != nil {
+		closeErr = fmt.Errorf("smtp close: %w", closeErr)
+	}
+	return errors.Join(sendErr, closeErr)
+}
+
+// smtpReplyCode returns the SMTP reply code err carries, or 0 when it carries
+// none, such as after a dropped connection or a refused NOOP.
+func smtpReplyCode(err error) int {
+	if sendErr, ok := errors.AsType[*gomail.SendError](err); ok {
+		return sendErr.ErrorCode()
+	}
+	if reply, ok := errors.AsType[*textproto.Error](err); ok {
+		return reply.Code
+	}
+	return 0
 }
 
 func buildMessage(cfg *smtpConfig, msg Message) (*gomail.Msg, error) {

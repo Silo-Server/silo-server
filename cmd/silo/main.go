@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -80,7 +81,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/ebooks"
-	"github.com/Silo-Server/silo-server/internal/envutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/extrastills"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -93,6 +93,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -106,6 +107,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/netadmin"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 
 	// Built-in metadata providers self-register into the metadata package's
@@ -799,6 +801,35 @@ func normalizeLoadedConfig(cfg *config.Config) {
 	cfg.Playback.FFmpegPath = playback.ResolveFFmpegPath(cfg.Playback.FFmpegPath)
 }
 
+// Keep Live TV sources away from this node's own services even when
+// their configured ports differ from the defaults.
+func reserveLiveTVPorts(ctx context.Context, cfg *config.Config, db *pgx.ConnConfig, searchURL string) {
+	addresses := []string{cfg.Server.Listen, cfg.JellyfinCompat.Listen, cfg.AudiobookshelfCompat.Listen, metricsListenAddress()}
+	for _, endpoint := range []string{searchURL, cfg.S3.Public.Endpoint, cfg.S3.Public.ReadEndpoint, cfg.S3.Private.Endpoint} {
+		if u, err := url.Parse(endpoint); err == nil && u.Hostname() != "" {
+			addresses = append(addresses, net.JoinHostPort(u.Hostname(), livetv.HTTPPort(u)))
+		}
+	}
+	if opts, failover, err := cfg.Redis.Options(); err == nil {
+		if failover != nil {
+			addresses = append(addresses, failover.SentinelAddrs...)
+			registerSentinelPorts(ctx, failover)
+		} else if opts != nil {
+			addresses = append(addresses, opts.Addr)
+		}
+	} else {
+		// The Redis event bus also accepts a bare host:port.
+		addresses = append(addresses, cfg.Redis.URL)
+	}
+	netguard.ReserveLocalPort(db.Port)
+	for _, fallback := range db.Fallbacks {
+		netguard.ReserveLocalPort(fallback.Port)
+	}
+	for _, address := range addresses {
+		netguard.ReserveLocalAddress(ctx, address)
+	}
+}
+
 // applyBootstrapOverrides replaces the settings the process environment owns
 // in a config built from the database.
 func applyBootstrapOverrides(cfg *config.Config, bc *config.BootstrapConfig) {
@@ -1287,6 +1318,7 @@ func main() {
 
 	appCtx, appCancel := context.WithCancel(ctx)
 	defer appCancel()
+	reserveLiveTVPorts(appCtx, cfg, pool.Config().ConnConfig, catalogSearchStartupSettings.MeilisearchURL)
 	stopDebugOnCancel := context.AfterFunc(appCtx, stopDebugListener)
 	defer stopDebugOnCancel()
 	var streamTelemetryRegistry *streamtelemetry.Registry
@@ -1369,6 +1401,15 @@ func main() {
 	// rows to other nodes' live tails, and the event bus closes last.
 	defer logStreamHub.Close()
 	defer stopOperationalLog()
+	if isPrimaryNode {
+		// Start after the admin log can capture even a single-batch pass.
+		storagePath := os.Getenv("SILO_POSTGRES_STORAGE_PATH")
+		if _, err := os.Stat("/run/silo-omnibus/postgres.enabled"); storagePath == "" && err == nil {
+			// The service account can stat the mount but cannot enter PGDATA.
+			storagePath = "/config/postgres"
+		}
+		go intromarkers.PackExistingAnalysis(appCtx, pool, storagePath)
+	}
 	if queryattr.Enabled() {
 		stopQuerySummary := startLogDrain(func(ctx context.Context) { queryattr.RunSummary(ctx, queryRun, buildinfo.Current().Display) })
 		defer stopQuerySummary()
@@ -3762,7 +3803,10 @@ func main() {
 			))
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
-		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		logCleanup := tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM)
+		stopLogIndexes := logCleanup.StartIndexMaintenance(appCtx)
+		defer stopLogIndexes()
+		taskMgr.Register(logCleanup)
 		// Registered on its own, not as a maintenance step, so its hourly
 		// trigger applies: challenges live two minutes.
 		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
@@ -4396,9 +4440,7 @@ func main() {
 		}
 	}
 
-	// Dialogue transcripts are off unless the operator sets the variable; the
-	// index reader needs no kept-track store, so every API server gets one.
-	deps.DialogueEnabled = envutil.BoolDefault("SILO_DIALOGUE_ENABLED", false)
+	// The index reader needs no kept-track store, so every API server gets one.
 	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
@@ -4795,6 +4837,7 @@ func main() {
 		}
 		errCh <- fmt.Errorf("HTTP server listen: %w", apiListenErr)
 	} else {
+		netguard.ReserveLocalAddress(appCtx, apiListener.Addr().String())
 		go func() {
 			startupDone()
 			slog.Info("HTTP server listening", "addr", cfg.Server.Listen)

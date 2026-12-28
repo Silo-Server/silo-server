@@ -134,16 +134,8 @@ func (e *Engine) addCowatchDetails(ctx context.Context, details map[string]Candi
 	return nil
 }
 
-// candidateEmbeddings maps each candidate in details that has an embedding
-// to it.
-func candidateEmbeddings(details map[string]CandidateDetails) map[string][]float32 {
-	embeddings := make(map[string][]float32, len(details))
-	for id, d := range details {
-		if len(d.Embedding) > 0 {
-			embeddings[id] = d.Embedding
-		}
-	}
-	return embeddings
+func candidateEmbeddings(details map[string]CandidateDetails) embeddingLookup {
+	return func(id string) candidateVector { return details[id].embedding }
 }
 
 // candidateMediaTypes maps each candidate in details to its media type.

@@ -152,14 +152,19 @@ to source ID and configuration generation. `Forget` closes idle connections
 when the source changes or is removed.
 
 - A tuner answers `discover.json` and `lineup.json` and serves HTTP
-  transport streams. `Discoverer.Discover` uses the responding device's
-  address. The guide number identifies the channel (`KeyTuner`). A repeated
-  number keeps its first entry and counts later ones as `duplicate`. A refresh
-  reads the tuner count as `stream_limit`, up to 64. A `503` with device error
-  806, 807 or 811 (tune failed, no video data, content protection) is that
-  channel's own failure. Any other `503` is a device with no tuner free and
-  gives the source limit error. `SameDevice` and `AddressPolicy.DeviceHost`
-  restrict requests and redirects to the device's host across its ports.
+  transport streams. A manual base URL keeps its optional path prefix, such
+  as `/hdhr`, for `discover.json` and the fallback `lineup.json`, and still
+  honors a same-device advertised `LineupURL`. `Discoverer.Discover` uses the
+  responding device's address. The guide number identifies the channel
+  (`KeyTuner`). A repeated number keeps its first entry and counts later ones
+  as `duplicate`. A refresh reads the tuner count as `stream_limit`, up to
+  64. A `503` with device error 806, 807 or 811 (tune failed, no video data,
+  content protection) is that channel's own failure. Any other `503` is a
+  device with no tuner free and gives the source limit error. `SameDevice`
+  and `AddressPolicy.DeviceHost` keep requests and redirects on the device's
+  host. Remote tuner streams may use other ports. A manual tuner on an
+  address of this server may connect only to its configured host and explicit
+  port.
 - A playlist is an administrator supplied document read from an HTTP or
   HTTPS address or a file in `SILO_TV_IMPORT_DIR`. Streams may come from
   other hosts. The default stream limit is one and the administrator can
@@ -181,8 +186,19 @@ the server's own addresses and cloud metadata ranges, including
 `fd00:ec2::/32`, `fd20:ce::254`, `100.100.100.200` and `168.63.129.16`. Private
 and carrier ranges are blocked by default. A tuner admits its device's private
 addresses. A playlist or guide with `allow_private` admits **every** private
-address. That includes services on a container network and other hosts reached
-by redirects or later DNS answers. The other denials still apply.
+address, including container services and hosts reached through redirects or
+later DNS answers. Through `ForSource`, a manual tuner, or a URL playlist or
+guide with `allow_private`, may connect to an address of this server only on
+its configured host and explicit port, excluding reserved local ports for Silo
+listeners, databases and caches. File sources have no such exception. That
+host and port check applies to all subsequent fetches, including redirects,
+HLS, logos and streams. Loopback, link local, cloud metadata and all other
+denials still apply.
+
+When Redis Sentinel is configured, new same-host admissions check all
+configured Sentinel endpoints under a shared two-second deadline, reserve
+every reported master port even before the first Redis dial, and fail closed
+if any Sentinel is unavailable.
 
 IPv4 embedded in IPv6 is checked as IPv4 for mapped, compatible, translated,
 6to4 and well known NAT64 (`64:ff9b::/96`) forms. Teredo and local NAT64
@@ -193,11 +209,13 @@ the permitted headers are `Accept`, `Accept-Encoding`, `Accept-Language`,
 `User-Agent`, `Range`, `If-None-Match` and `If-Modified-Since`. Without
 a configured agent, requests use `buildinfo.UserAgent`.
 
-`CheckAddress` applies the policy without opening a connection. A blocked
-address gives `ErrBlockedAddress`. DNS failure or a lookup past
+`CheckAddress` applies the policy without opening a connection to the
+destination. A same-host check on a Redis Sentinel deployment can query
+Sentinel even for a literal address. A blocked address gives
+`ErrBlockedAddress`. DNS failure, an unavailable Sentinel or a lookup past
 `CheckAddressTimeout` (three seconds) gives `ErrUpstreamUnavailable`.
-Cancellation while resolving yields the context error. A literal address
-can still be judged immediately. Only a successful check admits the
+Cancellation while resolving yields the context error. Non-local literal
+addresses are still judged immediately. Only a successful check admits the
 address, and each actual request checks it again. `RequestFailure` maps
 upstream errors without exposing addresses.
 
@@ -312,6 +330,12 @@ source. Retry a failed status read without submitting another refresh.
   out too, the station keeps its listings. A stale error cannot move the next
   due time. `published_generation` records the generation actually published. A
   store failure gives `store_failed`.
+
+- Guide artwork permissions follow the generation that supplied each image.
+  `channels_config_generation` on `tv_epg_sources` starts at
+  `published_generation` and advances inside `ReplaceGuideChannels` on commit,
+  allowing new guide-channel icons before schedule publication. Program images
+  keep their individual generation.
 
 ### Holds and forced refresh
 
@@ -574,7 +598,9 @@ recover coverage after restart.
 `GuidePublisher.Publish` publishes only enabled, present live channels.
 It keeps the first program at each start and cuts overlaps at the next
 start. Rows cover the previous 48 hours and next 14 days. Matching a row
-by channel and start preserves its ID. Future shows missing from the
+by channel and start preserves its ID. A row that ended before that
+window but has not been pruned is not matched: a program that now takes its
+time replaces it under a new ID. Future shows missing from the
 document are removed. Shows
 that already started stay as aired except for overlaps or reassignment
 of an invalid shared ID.
@@ -998,6 +1024,39 @@ never one of the other.
 A client declares what its player shows on the output it plays to now. The
 server does not follow a change of that output: the client starts the channel
 again.
+
+### Direct viewers
+
+A viewer whose player takes the source's transport stream (`TakesDirect`) is on the
+ingest and on no output. Ranking, limits, the grace period and the source's
+connection count them as any other viewer. There is no packager, no scratch space and
+no conversion charge, and a start needs no output that rests or may not convert.
+
+The ring indexes every start it holds by the program's clock (`hub/ringdirect.go`).
+`Hub.SessionReader` begins eight seconds back, further on a channel known to arrive
+unevenly or where an administrator set it, plus the viewer's extra buffer, and never
+further than half the ring. A viewer who joins a running channel
+has that much in hand at once, or what the ring holds when that is less. No session
+is given anything older than its rewind window, or than 20 seconds where that is more
+or there is none (`furthest`). That holds by the clock and by arrival, even when it
+means less buffer or waiting for the next picture. A reader ends when it falls that far
+behind, and when a check finds that this bound has become smaller.
+
+The reader ends at a redial, a jump of the clock, another program or picture, and when
+the writer has lapped it. Nothing is repaired for these viewers: their players open the
+stream again. Only a stream of one program is given, since every packet is passed on.
+Once a stream has another map or picture than its probe found (`Ring.reformed`), nobody
+is given it as it comes until it is dialed again. Its direct sessions end as
+`source_changed`, and their next start is packaged. A change between interlaced and
+whole pictures alone counts only for players that do not take both (`Ring.fits`).
+
+`delivery/stream.go` holds one response a session. It checks the session, its
+credential and its access every four seconds from the request on, also while it waits
+for a picture (`FetchGuard.Recheck`). That extends nothing, and a check that is not
+passed or cannot be made ends the response. Checks run between writes, so a player that
+takes nothing can put one off for as long as a write may last. The end of the session closes the reader,
+and so does a newer request. Each write has 15 seconds. A server that does not own the
+channel passes the response on for as long as it runs itself.
 
 ### Epochs and recovery
 
@@ -1572,12 +1631,12 @@ listed. A session is judged by the slot on air.
 
 In both modes a direct profile collection allowance also makes the
 collection available even if `default_visible` is false. An allowance of
-the group or account reaches channels only. A child, or a profile limited
-by restricted access, needs at least one visible channel for
-`ProfileCapability.allowed`. A profile without access receives empty
-lists and `404` for inaccessible IDs. It cannot write favorites, hidden
-collections or Home rows. Losing access ends live viewing on recheck.
-An already playing scheduled file continues under library playback policy.
+the group or account reaches channels only. Every profile needs at least
+one visible channel for `ProfileCapability.allowed`. A profile without
+access receives empty lists and `404` for inaccessible IDs. It cannot write
+favorites, hidden collections or Home rows. Losing access ends live viewing
+on recheck. An already playing scheduled file continues under library
+playback policy.
 
 #### Allowances and grants
 
@@ -2080,8 +2139,10 @@ A disabled source or guide can supply an already stored image. The route
 returns `404` if missing and `503` with `Retry-After` for a temporary
 store failure. It never starts an upstream fetch for a disabled source.
 Cold playlist logo requests read the switch and encrypted configuration
-together, verify the locator generation and skip channel totals. Multiple
-requests for the same image share work. The route can serve a stale
+together, verify the locator generation and skip channel totals.
+Queued fetches for the same image share work only within the same digest,
+source, and configuration generation, and a local fetcher runs one writer per
+digest at a time. The route can serve a stale
 image while an enabled source refreshes it after `RefreshAfter` (a week).
 
 ### Object storage

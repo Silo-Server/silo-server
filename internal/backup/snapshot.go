@@ -46,9 +46,10 @@ const sourceLibraryPoster = "library poster"
 func excludedTableData(includeIntroFingerprints bool) []string {
 	var tables []string
 	for _, t := range loggedTables {
-		if t != tableIntroFingerprints || !includeIntroFingerprints {
-			tables = append(tables, t)
+		if includeIntroFingerprints && (t == tableIntroFingerprints || t == tableMarkerPackingCursor) {
+			continue
 		}
+		tables = append(tables, t)
 	}
 	return append(tables, leftOutTables()...)
 }

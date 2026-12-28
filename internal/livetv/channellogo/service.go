@@ -550,8 +550,8 @@ func (s *Service) stored(digest string) bool {
 // its own refresh included, once the channel is known to still name it.
 // Only a request that costs something is counted against its address's
 // budget (Budget): a logo not stored yet, or a URL that does not verify. A
-// request for a logo whose fetch is under way joins it, and one that finds
-// the queue full is refused, before anything else is read.
+// request for a logo whose fetch is under way joins it only under the
+// same source generation. A full queue refuses new URLs before a read.
 func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	cache := s.cache.Load()
 	if cache == nil {
@@ -594,11 +594,7 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 			return s.serveStored(w, r, cache, s.toFetch(r.Context(), channelID, digest, c, true), digest, size, exp)
 		}
 	}
-	if job, joined := s.fetcher.join(digest); joined {
-		if err := s.await(r, job); err != nil {
-			return err
-		}
-	} else if s.fetcher.full() {
+	if s.fetcher.fullFor(digest) {
 		return ErrNotReady
 	}
 	c, err := s.named(r.Context(), channelID, digest, admin)

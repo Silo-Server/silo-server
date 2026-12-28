@@ -82,13 +82,23 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 		if err != nil {
 			return storeError(err)
 		}
+		from := now.Add(-livetv.GuidePast)
 		locked := make([]string, len(channels))
+		var reaching []string
+		var starts []time.Time
 		for i, c := range channels {
 			locked[i] = c.ID
+			// Only the first can start before the window (normalize).
+			if s := guide.channels[c.ID]; s.key == c.Key && len(s.rows) > 0 && s.rows[0].Start.Before(from) {
+				reaching, starts = append(reaching, c.ID), append(starts, s.rows[0].Start)
+			}
+		}
+		if err := clearExpired(ctx, tx, reaching, starts, from); err != nil {
+			return err
 		}
 
 		var programs plan
-		err = readTimelines(ctx, tx, locked, now.Add(-livetv.GuidePast), func(i int, stored []row) error {
+		err = readTimelines(ctx, tx, locked, from, func(i int, stored []row) error {
 			c := channels[i]
 			schedule := guide.channels[c.ID]
 			if schedule.key != c.Key {
@@ -96,8 +106,9 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 			}
 			p.openIcons(stored)
 			edits := planPublication(stored, schedule.rows, now)
-			out = append(out, writtenChannel{id: c.ID, changed: !edits.empty()})
-			if edits.empty() {
+			out = append(out, writtenChannel{id: c.ID, changed: edits.changesSchedule()})
+			programs.renewIcons = append(programs.renewIcons, edits.renewIcons...)
+			if !edits.changesSchedule() {
 				return nil
 			}
 			if err := p.sealIcons(&edits); err != nil {
@@ -109,9 +120,24 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 		if err != nil {
 			return err
 		}
-		return programs.apply(ctx, tx)
+		return programs.apply(ctx, tx, guide.generation)
 	})
 	return out, err
+}
+
+// clearExpired deletes the rows that ended by from, which readTimelines
+// leaves out, where a program starting at starts[i] on channel ids[i] and
+// reaching past from takes their time: one of the same start would refuse
+// it. Prune deletes them anyway, and may be doing so: this waits for it.
+func clearExpired(ctx context.Context, tx pgx.Tx, ids []string, starts []time.Time, from time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		DELETE FROM tv_epg_programs p USING unnest($1::text[], $2::timestamptz[]) AS t (channel_id, start_at)
+		WHERE p.channel_id = t.channel_id AND p.start_at < $3 AND p.end_at <= $3 AND p.end_at > t.start_at
+		  AND p.origin IN ('xmltv', 'placeholder')`, ids, starts, from)
+	return storeError(err)
 }
 
 func (p *plan) appendChannel(channelID string, edits plan) {

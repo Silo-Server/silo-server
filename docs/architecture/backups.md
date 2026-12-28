@@ -210,8 +210,11 @@ path (every Silo that writes manifests signs them):
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
    (their parts are not in the backup), `marker_season_checks` (its rows name
    row versions of this database), and, unless
-   `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
-   is always dumped. Leaving sign-in state out means a restore never brings
+   `backup.include_intro_fingerprints`, `media_intro_fingerprints` and
+   `marker_packing_cursor`. The schema is always dumped.
+   Restoring an opt-in backup keeps `marker_packing_cursor` progress counters
+   while clearing the source volume's disk guard and shared pause state.
+   Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
    every client, Jellyfin-protocol ones included, signs in again. Long-lived
    credentials stay in the dump, and a restore replaces them (see
@@ -379,7 +382,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never
@@ -794,7 +797,10 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7) is refused. The reader rejects a set older than version 9 if a
+library sets `trickplay_generate` to `true` or `false`. If the field is absent
+or `null`, Silo defaults it to `true` when it creates the library.
+A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1460,11 +1466,12 @@ row (`userdata.Preparer`, `internal/backup/users_locks.go`):
 2. each data type's own locks over every profile of the import: the
    profiles' history locks in profile id order (`watch_history`), then every
    watchlist title the import names, in media type and TMDB id order, created
-   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`). A
-   profile's own export (`userdata.Target.Untrusted`) creates no title and
-   writes none of its snapshot to one other accounts read: it only locks and
-   links titles this server already has (`watchlist.LockTitlesInTx`,
-   `LinkExistingTitleInTx`), and reports the rest as left out;
+   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`).
+   Importing a profile's own export (`userdata.Target.Untrusted`) skips these
+   title locks. For watchlist titles outside the library, `importTitles`
+   leaves titles the profile already lists unchanged and reports the rest
+   as left out. It never creates a title, links one to the profile or writes
+   the exported snapshot to a shared title.
 3. the data rows.
 
 Ordinary writers take a subset of these in the same order (checked: profile
@@ -1483,8 +1490,9 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). A content id this catalog holds is the same
 item. Every other one the document lists is matched up front, before any
-data type reads it, by the history import matcher's rules
-(`historyimport.MatchAllOn`): its provider-id lookups are collected for all
+data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
+follows the history import matching rules and still matches retained items
+without library membership. Its provider-id lookups are collected for all
 items and read in batches, one query per lookup and provider column for up
 to 20,000 values, and a lookup that finds nothing is remembered, so a
 document's unknown items cost a few reads, not one each. The reads run in
@@ -1678,6 +1686,15 @@ The export reads the data once to learn which items it names, keeping no
 row, and once to write it, and refuses (413) a document larger than an
 import accepts.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Exports and imports share one admission (`ProfileTransfer.admit`): one per
 account and two per server at a time, refused (409) rather than queued, and
 taken before either opens a transaction. An import's slot is taken before
@@ -1728,6 +1745,11 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
+
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
