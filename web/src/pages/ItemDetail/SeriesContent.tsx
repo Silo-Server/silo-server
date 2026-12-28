@@ -48,6 +48,7 @@ import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 import { HeroBackdropArtwork } from "@/components/HeroBackdropArtwork";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { isEpisodeUnwatched, isEpisodeStill } from "@/lib/episodeSpoilers";
 import { countRegularSeasons } from "@/lib/seasonLabels";
 import CrewList from "@/components/CrewList";
@@ -427,7 +428,7 @@ export default function SeriesContent({
                     setMediaInfo({ ...mediaInfo, open });
                   }}
                   versions={episode.versions ?? []}
-                  title={episode.title ?? ""}
+                  title={episodeName(t, episode.episode_number, episode.title)}
                   initialFileId={mediaInfo.fileId}
                 />
               </DialogPortalsSuspended.Provider>
