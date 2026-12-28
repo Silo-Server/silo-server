@@ -4,7 +4,9 @@ import { Link } from "react-router";
 import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { AdminSessionActions } from "@/components/AdminSessionActions";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { useRealtimeEvents } from "@/components/realtimeEventsContext";
 import { useOperationalLogs } from "@/hooks/queries/admin/logs";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -34,9 +36,7 @@ import {
   activityMethodMeta,
   classifyActivityMethod,
   compareActivityMethods,
-  decisionBadgeClass,
   formatAudioSummary,
-  formatDecisionLabel,
   formatDeliveredAudioSummary,
   formatDeliveredContainerSummary,
   formatDeliveredVideoSummary,
@@ -56,6 +56,7 @@ import {
   getSessionRouteNodes,
   getVideoConversion,
   isEpisodeSession,
+  isSiloDirectSession,
   normalizeContainerDecision,
   normalizeStreamDecision,
   showsSessionRoutes,
@@ -94,7 +95,20 @@ import { formatDateTime, formatTime } from "@/lib/datetime";
 import { formatLocale, joinList } from "@/lib/appLocale";
 import { englishText, numberText, type TextValues, type Translate, useT } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
+import {
+  ActivityMethodBadge,
+  DETAILS_BUTTON_CLASS,
+  FACT_LIST_CLASS,
+  PANEL_HEADING_CLASS,
+  ROW_LINK_CLASS,
+  RowLinkText,
+  SIDE_FACT_LIST_CLASS,
+  StreamDetailRow,
+} from "./activityCardParts";
+import { getElapsed } from "./activityElapsed";
 import { InsightSectionError } from "./insightsShared";
+import { LiveTvActivity } from "./LiveTvActivity";
+import { filterLiveEntries, useLiveTvEntries } from "./liveTvViewers";
 
 type SortField = "username" | "media" | "method" | "bitrate" | "node" | "started";
 type SortDir = "asc" | "desc";
@@ -106,38 +120,6 @@ const MIDDLE_DOT = "·";
 const SORT_ASC_MARK = "▲";
 const SORT_DESC_MARK = "▼";
 
-/**
- * Links inside a row that itself toggles details, underlined on hover like the
- * other admin tables while the row's highlight steps back (ROW_HOVER_CLASS).
- * The default theme's primary matches its foreground, so the color alone
- * shows nothing there.
- */
-const ROW_LINK_CLASS =
-  "rounded-sm decoration-1 underline-offset-3 transition-colors hover:text-primary hover:underline active:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-/**
- * A row link's text, truncated with "…" inside the link. The link itself can't
- * truncate: Firefox and WebKit clip its text to its rounded corners with either
- * `overflow: hidden` or `overflow-x: clip`, which cuts off a first or last
- * letter's descender (the "j" in "jordan"). This box has no corners, and the
- * link keeps its rounded focus ring. It clips only the inline axis: `truncate`'s
- * `overflow: hidden` would cut the top of "Ẩ" and Arabic vowel marks below the
- * line. Padding offset by a negative margin, as in `OVERFLOW_CLIP`, moves the clip
- * past the text's edges, so ink that reaches beyond them (the hook of a leading
- * "j") stays whole. The box takes no pointer events, so its padding can't catch
- * a click meant for a neighbouring link or the row; the link's own box still
- * does. A flex-item link needs `min-w-0` to shrink; a block link needs
- * `flow-root`, or the negative margins pass through it and stretch its focus
- * ring.
- */
-function RowLinkText({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <span
-      className={`pointer-events-none -m-[0.25em] block overflow-x-clip p-[0.25em] text-ellipsis whitespace-nowrap ${className}`}
-    >
-      {children}
-    </span>
-  );
-}
 /**
  * A clickable row's highlight and lit expand chevron, held back while the
  * pointer is on a link or a button that does something else; the expand
@@ -171,7 +153,7 @@ interface TableLayout {
   /**
    * Classes for the rows' container. In the table layout a control focused
    * while under the pinned header (Shift+Tab back up the table) scrolls to
-   * 4rem, clear of the header.
+   * 4rem, clear of the header and of the shell's activity control beside it.
    * `[data-row-scroller]` marks boxes that scroll on their own, which
    * Chromium and Firefox let the keyboard focus. A root scroll-padding would
    * also scroll the page when the header's own buttons take focus.
@@ -249,10 +231,6 @@ function segmentClass(active: boolean): string {
       : "bg-surface text-muted-foreground hover:bg-secondary hover:text-foreground"
   }`;
 }
-
-/** The chevron button that shows a row's or card's details. */
-const DETAILS_BUTTON_CLASS =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-raised flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors";
 
 const NODE_KIND_ORDER: ActivityRouteNode["kind"][] = ["proxy", "transcode", "server", "legacy"];
 
@@ -346,6 +324,8 @@ function routeSortValue(session: AdminSession): string {
  */
 export function LiveActivityTab() {
   const t = useT();
+  const live = useLiveTvEntries();
+  const liveEntries = live.entries;
   const {
     data: loadedSessions,
     isLoading,
@@ -353,6 +333,7 @@ export function LiveActivityTab() {
     refetch: refresh,
   } = useAdminSessions();
   const sessions = loadedSessions ?? NO_SESSIONS;
+  const streamCount = sessions.length + liveEntries.length;
   const { connectionState } = useRealtimeEvents();
   const pageActivity = usePageActivity();
   const wasRealtimePausedRef = useRef(!pageActivity.canApplyRealtimeUpdates);
@@ -375,6 +356,7 @@ export function LiveActivityTab() {
   const [methodFilter, setMethodFilter] = useState<string | null>(null);
   const [nodeFilter, setNodeFilter] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [siloDirectOnly, setSiloDirectOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>("started");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [ipLookupOpen, setIPLookupOpen] = useState(false);
@@ -401,8 +383,9 @@ export function LiveActivityTab() {
       const method = classifyActivityMethod(s);
       counts[method] = (counts[method] || 0) + 1;
     }
+    for (const { method } of liveEntries) counts[method] = (counts[method] || 0) + 1;
     return counts;
-  }, [sessions]);
+  }, [sessions, liveEntries]);
 
   const routeNodes = useMemo(() => {
     const counts = new Map<string, ActivityRouteNode & { count: number }>();
@@ -421,6 +404,7 @@ export function LiveActivityTab() {
   }, [sessions, t]);
 
   const totals = useMemo(() => summarizeActivity(sessions), [sessions]);
+  const siloDirectCount = useMemo(() => sessions.filter(isSiloDirectSession).length, [sessions]);
   const layout = useMemo(
     () => (showsSessionRoutes(sessions) ? TABLE_LAYOUT_WITH_ROUTE : TABLE_LAYOUT),
     [sessions],
@@ -455,6 +439,7 @@ export function LiveActivityTab() {
         getSessionRouteNodes(s).some((node) => node.key === nodeFilter),
       );
     }
+    if (siloDirectOnly) result = result.filter(isSiloDirectSession);
     if (typeFilter) {
       // A file linked to a show with no matching episode row is reported as
       // the show itself, so the episode choice keeps both.
@@ -492,7 +477,17 @@ export function LiveActivityTab() {
     // Search also matches the shown route text, which comes from t() inside
     // getSessionRouteNodes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-filter on a language change
-  }, [sessions, search, methodFilter, nodeFilter, typeFilter, sortField, sortDir, t]);
+  }, [
+    sessions,
+    search,
+    methodFilter,
+    nodeFilter,
+    typeFilter,
+    siloDirectOnly,
+    sortField,
+    sortDir,
+    t,
+  ]);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -503,7 +498,14 @@ export function LiveActivityTab() {
     }
   };
 
-  const activeFilters = [methodFilter, nodeFilter, typeFilter].filter(Boolean).length;
+  // Silo Direct carries library streams only.
+  const filteredLive = siloDirectOnly
+    ? []
+    : filterLiveEntries(liveEntries, search, methodFilter, typeFilter, nodeFilter);
+  const shownCount = filtered.length + filteredLive.length;
+  const activeFilters = [methodFilter, nodeFilter, typeFilter, siloDirectOnly].filter(
+    Boolean,
+  ).length;
 
   const runIPLookup = useCallback((ip: string) => {
     const trimmed = ip.trim();
@@ -529,10 +531,12 @@ export function LiveActivityTab() {
   // The toolbar stays, since IP lookup doesn't need the list.
   const loadFailed = loadedSessions === undefined && sessionsError !== null;
 
+  const complete = loadedSessions !== undefined && !sessionsError && !live.pending && !live.failed;
   const summary =
     sessions.length === 0
-      ? t("web.admin.activity.page.noStreams")
+      ? null
       : [
+          (liveEntries.length > 0 || !complete) && t("web.admin.activity.summary.library"),
           t("web.admin.activity.page.subtitle", {
             count: sessions.length,
             count_text: sessions.length,
@@ -580,7 +584,7 @@ export function LiveActivityTab() {
             </button>
           )}
         </div>
-        {sessions.length > 0 && (
+        {streamCount > 0 && (
           <div
             role="group"
             aria-label={t("web.admin.activity.summary.methodHeading")}
@@ -628,7 +632,35 @@ export function LiveActivityTab() {
                 : t("web.admin.activity.filter.series")}
             </button>
           ))}
+          {liveEntries.length > 0 || typeFilter === "live" ? (
+            <button
+              type="button"
+              aria-pressed={typeFilter === "live"}
+              onClick={() => setTypeFilter(typeFilter === "live" ? null : "live")}
+              className={segmentClass(typeFilter === "live")}
+            >
+              {t("web.admin.tv.live.activity.title")}
+            </button>
+          ) : null}
         </div>
+        {/* Stays while it is on, so the last Silo Direct stream ending doesn't
+            leave a filter with no button. */}
+        {(siloDirectCount > 0 || siloDirectOnly) && (
+          <div className={SEGMENTED_GROUP_CLASS}>
+            <button
+              type="button"
+              title={t("web.player.routeBadge.siloDirectTitle")}
+              aria-pressed={siloDirectOnly}
+              onClick={() => setSiloDirectOnly((only) => !only)}
+              className={segmentClass(siloDirectOnly)}
+            >
+              {t("web.player.routeBadge.siloDirect")}
+              <span className="text-muted-foreground tabular-nums">
+                {numberText(siloDirectCount)}
+              </span>
+            </button>
+          </div>
+        )}
         {routeNodes.length > 1 && (
           <NodeFilterMenu nodes={routeNodes} selected={nodeFilter} onSelect={setNodeFilter} />
         )}
@@ -639,6 +671,7 @@ export function LiveActivityTab() {
               setMethodFilter(null);
               setNodeFilter(null);
               setTypeFilter(null);
+              setSiloDirectOnly(false);
             }}
             className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[0.75rem]"
           >
@@ -648,7 +681,7 @@ export function LiveActivityTab() {
         )}
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <RealtimeStatus state={connectionState} />
-          <ViewToggle view={view} onChange={chooseView} />
+          {sessions.length > 0 ? <ViewToggle view={view} onChange={chooseView} /> : null}
           <Button
             variant="outline"
             size="sm"
@@ -663,20 +696,34 @@ export function LiveActivityTab() {
         </div>
       </div>
 
-      {loadFailed ? null : (
+      {summary || (complete && (search || activeFilters > 0)) ? (
         <div className="text-muted-foreground space-y-1 text-[0.8125rem]">
-          <p>{summary}</p>
-          {(search || activeFilters > 0) && (
+          {summary ? <p>{summary}</p> : null}
+          {complete && (search || activeFilters > 0) && (
             <p className="text-[0.75rem]">
               {t("web.admin.activity.filter.showing", {
-                total: sessions.length,
-                shown: filtered.length,
-                total_text: sessions.length,
+                total: streamCount,
+                shown: shownCount,
+                total_text: streamCount,
               })}
             </p>
           )}
         </div>
-      )}
+      ) : null}
+
+      {live.pending ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t("web.admin.activity.page.loading")}
+        </p>
+      ) : live.failed ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          {t("web.admin.tv.live.streams.loadFailed")}
+          <Button type="button" variant="outline" size="sm" onClick={() => void live.retry()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : null}
+      <LiveTvActivity entries={filteredLive} />
 
       {loadFailed ? (
         <InsightSectionError
@@ -686,7 +733,9 @@ export function LiveActivityTab() {
           }}
         />
       ) : filtered.length === 0 ? (
-        <EmptyState hasData={sessions.length > 0} />
+        complete && shownCount === 0 ? (
+          <EmptyState hasData={streamCount > 0} />
+        ) : null
       ) : view === "cards" ? (
         <div className="space-y-3">
           <SortBar
@@ -896,6 +945,11 @@ function StreamRow({
         <div className="min-w-0 space-y-0.5">
           <MethodLine
             method={activityMethod}
+            badge={
+              showRoute ? null : (
+                <SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />
+              )
+            }
             reasons={reasons}
             expanded={expandedOpen}
             panelId={panelId}
@@ -961,6 +1015,7 @@ function StreamRow({
                 </Link>
                 <ProfilePill session={session} />
                 <JellyfinSessionPill session={session} />
+                <TvOriginPill origin={session.origin} />
                 {getSessionClientLabel(session) ? (
                   <>
                     <span aria-hidden="true" className="shrink-0">
@@ -979,6 +1034,7 @@ function StreamRow({
             <div className="min-w-0 flex-1">
               <MethodLine
                 method={activityMethod}
+                badge={<SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />}
                 reasons={reasons}
                 expanded={expandedOpen}
                 panelId={panelId}
@@ -1200,6 +1256,11 @@ function StreamCard({
       <div className="border-border/60 min-w-0 space-y-1 border-t px-3 py-2.5">
         <MethodLine
           method={classifyActivityMethod(session)}
+          badge={
+            showRoute ? null : (
+              <SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />
+            )
+          }
           reasons={reasons}
           onMore={openDetails}
         />
@@ -1519,6 +1580,7 @@ function ViewerCell({
       </div>
       <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.75rem]">
         <JellyfinSessionPill session={session} />
+        <TvOriginPill origin={session.origin} />
         {clientLabel ? (
           <span title={clientTitle} dir="auto" className="truncate">
             {clientLabel}
@@ -1550,6 +1612,9 @@ function ViewerCell({
   );
 }
 
+/** Sizes a badge to match the method badge it follows in a MethodLine. */
+const METHOD_LINE_BADGE_CLASS = "text-[0.625rem] leading-none";
+
 /**
  * The whole-session method, the first reason it isn't direct play, and a
  * button for the rest, which the details list with explanations. A table row
@@ -1558,12 +1623,15 @@ function ViewerCell({
  */
 function MethodLine({
   method,
+  badge,
   reasons,
   expanded,
   panelId,
   onMore,
 }: {
   method: string;
+  /** Shown after the method, unless a route shown beside the line carries it. */
+  badge?: ReactNode;
   reasons: AdaptationReason[];
   expanded?: boolean;
   panelId?: string;
@@ -1574,6 +1642,7 @@ function MethodLine({
   return (
     <div className="flex min-w-0 items-center gap-2">
       <ActivityMethodBadge method={method} />
+      {badge}
       {first ? (
         <span title={first.description} className="min-w-0 truncate text-[0.75rem]">
           {first.label}
@@ -1689,20 +1758,6 @@ function bitrateReference(t: Translate, limit: string | null, source: string | n
   if (limit) return t("web.admin.activity.bitrate.limit", { rate: limit });
   if (source) return t("web.admin.activity.bitrate.source", { rate: source });
   return "";
-}
-
-function ActivityMethodBadge({ method }: { method: string }) {
-  const t = useT();
-  const meta = activityMethodMeta(method);
-  return (
-    <span
-      aria-label={t("web.admin.activity.row.methodBadge", { method: meta.label })}
-      title={meta.description}
-      className={`inline-flex shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${meta.badgeClass}`}
-    >
-      {meta.label}
-    </span>
-  );
 }
 
 function PlaybackExpandedPanel({
@@ -1932,57 +1987,6 @@ function PlaybackExpandedPanel({
         />
       ) : null}
     </div>
-  );
-}
-
-// The decision list and the stream table share one label column, so they line
-// up; the client and session lists sit in narrower columns beside them.
-const FACT_LIST_CLASS = "grid grid-cols-[6rem_1fr] gap-y-1 sm:grid-cols-[9rem_1fr] [&>dt]:pe-3";
-const SIDE_FACT_LIST_CLASS =
-  "grid grid-cols-[6rem_1fr] gap-y-1 sm:grid-cols-[7rem_1fr] [&>dt]:pe-3";
-const PANEL_HEADING_CLASS = "text-muted-foreground mb-1.5 text-[0.6875rem] font-medium";
-
-function StreamDetailRow({
-  label,
-  decision,
-  source,
-  delivered,
-  tags,
-}: {
-  label: string;
-  /** Absent for a row that compares values rather than a stream the route handles. */
-  decision?: string;
-  source: string;
-  delivered: string;
-  tags: (string | null | undefined)[];
-}) {
-  return (
-    <tr>
-      <th scope="row" className="py-0.5 pe-3 text-start font-normal">
-        <span className="inline-flex items-center gap-1.5">
-          <span>{label}</span>
-          {decision ? (
-            <span
-              className={`inline-flex rounded border px-1 py-0.5 text-[0.625rem] leading-none font-semibold ${decisionBadgeClass(decision)}`}
-            >
-              {formatDecisionLabel(decision)}
-            </span>
-          ) : null}
-        </span>
-      </th>
-      <td className="text-muted-foreground py-0.5 pe-3 break-words">{source}</td>
-      <td className="py-0.5 break-words">
-        {delivered}
-        {tags.filter(Boolean).map((tag) => (
-          <span
-            key={tag}
-            className="border-border text-muted-foreground ms-1.5 inline-block rounded border px-1 text-[0.625rem] leading-4"
-          >
-            {tag}
-          </span>
-        ))}
-      </td>
-    </tr>
   );
 }
 
@@ -2283,16 +2287,6 @@ function getDisplayTitle(
     return session.series_title;
   }
   return session.media_title || t("web.common.activity.title.file", { id: session.media_file_id });
-}
-
-function getElapsed(dateStr: string): string {
-  const diff = Math.max(0, Date.now() - new Date(dateStr).getTime());
-  const totalSec = Math.floor(diff / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) return numberText(`${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`);
-  return numberText(`${m}:${String(s).padStart(2, "0")}`);
 }
 
 function stringAttr(entry: OperationalLogEntry, key: string) {

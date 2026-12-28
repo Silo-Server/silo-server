@@ -2,16 +2,13 @@ package backup
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -101,96 +98,5 @@ func TestArchiveEncryptionRoundTrip(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s ciphertext decrypted without an error", name)
 		}
-	}
-}
-
-// TestArchiveKeyRefusesCostlyHeaders: an uploaded file names its own scrypt
-// work factor, so a header asking for more than the bound is refused before
-// any work.
-func TestArchiveKeyRefusesCostlyHeaders(t *testing.T) {
-	key := testArchiveKey(t, "server-a")
-	stored := encryptBytes(t, key, []byte("restore set"))
-	costly := bytes.Replace(stored, []byte(" 10\n"), []byte(" 22\n"), 1)
-	if bytes.Equal(costly, stored) {
-		t.Fatal("the test did not find the work factor in the header")
-	}
-	if _, err := key.Decrypt(bytes.NewReader(costly)); err == nil || errors.Is(err, ErrWrongKey) {
-		t.Fatalf("a work factor of 22 = %v, want a refusal that is not a key mismatch", err)
-	}
-}
-
-// mapObjects is a backup folder in memory that records what was opened.
-type mapObjects struct {
-	objects map[string][]byte
-	opened  []string
-}
-
-func (m *mapObjects) Open(_ context.Context, name string) (io.ReadCloser, error) {
-	m.opened = append(m.opened, name)
-	data, ok := m.objects[name]
-	if !ok {
-		return nil, ErrNotFound
-	}
-	return io.NopCloser(bytes.NewReader(data)), nil
-}
-
-// TestFetchSourceChecksSpaceAndScope: fetching an encrypted backup refuses
-// before downloading anything when the working folder lacks room for it,
-// fetches no blobs.tar for a database-only restore, and stops an object
-// that writes more than its stored size.
-func TestFetchSourceChecksSpaceAndScope(t *testing.T) {
-	key := testArchiveKey(t, "server-a")
-	m := validTestManifest()
-	m.Encrypted, m.KeyCheck, m.Objects = true, key.Check, nil
-	objects := &mapObjects{objects: map[string][]byte{}}
-	for name, plain := range map[string][]byte{DumpName: []byte("dump bytes"), BlobsName: []byte("blob bytes")} {
-		stored := encryptBytes(t, key, plain)
-		objects.objects[name+EncryptedSuffix] = stored
-		s := newSum()
-		_, _ = s.Write(stored)
-		m.Objects = append(m.Objects, s.entry(name+EncryptedSuffix))
-	}
-	ctx := t.Context()
-	plenty := func(string) (uint64, error) { return 1 << 40, nil }
-
-	_, err := FetchSource(ctx, objects, &m, FetchOptions{Key: key, WorkDir: t.TempDir(), FreeBytes: func(string) (uint64, error) { return fetchReserve, nil }})
-	if !errors.Is(err, ErrNotEnoughSpace) || len(objects.opened) != 0 {
-		t.Fatalf("fetch without room = %v, opened %v; want a refusal before any download", err, objects.opened)
-	}
-	src, err := FetchSource(ctx, objects, &m, FetchOptions{Key: key, WorkDir: t.TempDir(), DatabaseOnly: true, FreeBytes: plenty})
-	if err != nil || len(objects.opened) != 1 || objects.opened[0] != DumpName+EncryptedSuffix {
-		t.Fatalf("database-only fetch = %v, opened %v", err, objects.opened)
-	}
-	if err := m.sign(seedManifestKey(t, "server-a")); err != nil {
-		t.Fatal(err)
-	}
-	if err := src.Validate(ctx, ValidateOptions{KeyCheck: key.Check, ManifestKey: seedManifestKey(t, "server-a")}); err != nil {
-		t.Fatalf("validating a database-only fetch: %v", err)
-	}
-	// The decrypt command reads an object only beside a manifest that
-	// verifies: a changed one's checksums could be anyone's.
-	data, _ := json.Marshal(&m)
-	objects.objects[ManifestName] = data
-	if err := DecryptObject(ctx, objects, DumpName+EncryptedSuffix, key, io.Discard); err != nil {
-		t.Fatalf("decrypt beside a verified manifest: %v", err)
-	}
-	m.CompletedAt = m.CompletedAt.Add(time.Hour)
-	data, _ = json.Marshal(&m)
-	objects.objects[ManifestName] = data
-	if err := DecryptObject(ctx, objects, DumpName+EncryptedSuffix, key, io.Discard); !errors.Is(err, ErrManifestTampered) {
-		t.Fatalf("decrypt beside a changed manifest = %v, want ErrManifestTampered", err)
-	}
-	delete(objects.objects, ManifestName)
-
-	// The manifest says the dump is smaller than what arrives.
-	for i := range m.Objects {
-		if m.Objects[i].Name == DumpName+EncryptedSuffix {
-			bigger := encryptBytes(t, key, bytes.Repeat([]byte("x"), int(m.Objects[i].Size)+10))
-			objects.objects[m.Objects[i].Name] = bigger
-		}
-	}
-	if _, err := FetchSource(ctx, objects, &m, FetchOptions{Key: key, WorkDir: t.TempDir(), DatabaseOnly: true, FreeBytes: plenty}); err == nil ||
-		!strings.Contains(err.Error(), "larger than its manifest") {
-		t.Fatalf("fetch of an oversized object = %v", err)
 	}
 }

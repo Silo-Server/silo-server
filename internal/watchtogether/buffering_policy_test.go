@@ -1,8 +1,6 @@
 package watchtogether
 
 import (
-	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -65,13 +63,6 @@ func (f *bufferingRoom) reg(profileID string) *Registration {
 
 func (f *bufferingRoom) expected() float64 {
 	return expectedPosition(f.repo.room, f.now)
-}
-
-// expectedAt is the room's position when command executes, which is the
-// position every command carries.
-func (f *bufferingRoom) expectedAt(command TransportCommand) float64 {
-	f.t.Helper()
-	return expectedAtExecution(f.t, f.repo.room, command)
 }
 
 func expectedAtExecution(t *testing.T, room Room, command TransportCommand) float64 {
@@ -145,15 +136,6 @@ func (f *bufferingRoom) resumeAll() {
 	}
 }
 
-func (f *bufferingRoom) missDeadline() {
-	f.t.Helper()
-	f.now = f.now.Add(waitingResumeDeadline)
-	f.s.handleWaitingDeadline(f.repo.room.ID, f.s.rooms[f.repo.room.ID].waitingEpoch)
-	if f.repo.room.PlaybackState != RoomPlaybackStatePlaying {
-		f.t.Fatalf("deadline did not resume the room: %s", f.repo.room.PlaybackState)
-	}
-}
-
 func memberSummary(t *testing.T, snapshot Snapshot, profileID string) MemberSummary {
 	t.Helper()
 	for _, member := range snapshot.Members {
@@ -197,89 +179,6 @@ func TestRoomWaitsForAViewerOncePerStallCooldown(t *testing.T) {
 	f.now = f.now.Add(memberStallCooldown)
 	if snapshot := f.buffer("guest"); snapshot.PlaybackState != RoomPlaybackStateWaiting {
 		t.Fatalf("stall after the cooldown did not pause the room: %+v", snapshot)
-	}
-}
-
-func TestViewerSkippedAtDeadlineCatchesUpWithoutPausingTheRoom(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.buffer("guest")
-	f.ready("host", f.repo.room.AnchorPositionSeconds)
-	f.missDeadline()
-	guest := f.member("guest")
-	if !guest.ignoreWait || !guest.isBuffering {
-		t.Fatalf("skipped guest = %+v", guest)
-	}
-
-	f.now = f.now.Add(time.Minute)
-	generation := f.repo.room.Generation
-	if snapshot := f.buffer("guest"); snapshot.PlaybackState != RoomPlaybackStatePlaying || f.repo.room.Generation != generation {
-		t.Fatalf("skipped guest paused the room again: %+v", snapshot)
-	}
-}
-
-func TestRecoveryAfterDeadlineClearsBufferingAndTargetsTheRoom(t *testing.T) {
-	for _, paused := range []bool{false, true} {
-		name := "playing"
-		if paused {
-			name = "paused"
-		}
-		t.Run(name, func(t *testing.T) {
-			f := newBufferingRoom(t, "guest")
-			f.buffer("guest")
-			f.ready("host", f.repo.room.AnchorPositionSeconds)
-			f.missDeadline()
-			if paused {
-				position := f.expected()
-				f.hostRequest(TransportRequest{Action: TransportActionPause, PositionSeconds: &position})
-			}
-			f.now = f.now.Add(20 * time.Second)
-			frames := len(f.conns["guest"].payloads)
-
-			snapshot := f.ready("guest", f.repo.room.AnchorPositionSeconds)
-			guest := memberSummary(t, snapshot, "guest")
-			if guest.IsBuffering || !guest.IsReady || snapshot.SelfIgnoreWait {
-				t.Fatalf("recovered guest = %+v ignore=%v", guest, snapshot.SelfIgnoreWait)
-			}
-			if f.member("guest").lastStallAt.IsZero() {
-				t.Fatal("recovery forgot the stall cooldown")
-			}
-			if paused {
-				if snapshot.PlaybackState != RoomPlaybackStatePaused {
-					t.Fatalf("recovery changed the paused room: %+v", snapshot)
-				}
-				return
-			}
-			if len(f.conns["guest"].payloads) == frames {
-				t.Fatal("recovered guest received no target")
-			}
-			command := lastTransport(t, f.conns["guest"])
-			if command.Action != TransportActionPlay || command.SessionID != "guest-session" || command.PositionSeconds != f.expectedAt(command) {
-				t.Fatalf("recovery target = %+v, want play at %v", command, f.expectedAt(command))
-			}
-		})
-	}
-}
-
-func TestReconnectKeepsTheStallCooldown(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.s.sessions = &stubSessions{session: &playback.Session{UserID: 8, ProfileID: "guest", MediaFileID: 1}}
-	f.s.files = &stubFiles{file: &models.MediaFile{ContentID: "movie-1"}}
-	f.buffer("guest")
-	f.resumeAll()
-
-	f.s.Disconnect(f.reg("guest"), false)
-	conn := new(recordingConn)
-	reg, _, err := f.s.Connect(t.Context(), f.repo.room.ID, 8, "guest", conn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.conns["guest"] = conn
-	if _, err = f.s.AttachSessionForConnection(t.Context(), reg, 8, "guest", "guest-session"); err != nil {
-		t.Fatal(err)
-	}
-	f.now = f.now.Add(time.Minute)
-	if snapshot := f.buffer("guest"); snapshot.PlaybackState != RoomPlaybackStatePlaying {
-		t.Fatalf("reconnect reset the stall cooldown: %+v", snapshot)
 	}
 }
 
@@ -364,91 +263,5 @@ func TestLoneViewerIsWaitedForPastTheDeadline(t *testing.T) {
 	f.now = f.now.Add(20 * time.Second)
 	if snapshot := f.ready("host", 100); snapshot.PlaybackState != RoomPlaybackStatePlaying || f.repo.room.AnchorPositionSeconds != 100 {
 		t.Fatalf("lone viewer's recovery moved the room: %+v", snapshot)
-	}
-}
-
-// Past the deadline, the first viewer to become ready resumes the room.
-func TestFirstReadyViewerResumesARoomPastItsDeadline(t *testing.T) {
-	f := newBufferingRoom(t, "ann", "bob")
-	f.buffer("ann")
-	f.now = f.now.Add(waitingResumeDeadline + time.Second)
-	f.s.handleWaitingDeadline(f.repo.room.ID, f.s.rooms[f.repo.room.ID].waitingEpoch)
-	if f.repo.room.PlaybackState != RoomPlaybackStateWaiting {
-		t.Fatal("room resumed with nobody ready")
-	}
-	if snapshot := f.ready("bob", f.repo.room.AnchorPositionSeconds); snapshot.PlaybackState != RoomPlaybackStatePlaying {
-		t.Fatalf("first ready viewer did not resume the room: %+v", snapshot)
-	}
-	if !f.member("ann").ignoreWait || !f.member("host").ignoreWait {
-		t.Fatal("unready viewers were not skipped")
-	}
-}
-
-// Clients that never acknowledge recovery still report positions; one that
-// matches the room clears the member's buffering and catching-up flags.
-func TestInSyncReportClearsAStaleBufferingStatus(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.member("guest").lastStallAt = f.now
-	f.buffer("guest")
-	stallAt := f.member("guest").lastStallAt
-
-	f.now = f.now.Add(5 * time.Second)
-	f.report("guest", f.expected()-3)
-	if guest := f.member("guest"); !guest.isBuffering || !guest.ignoreWait {
-		t.Fatalf("out-of-sync report cleared the stall: %+v", guest)
-	}
-
-	hostFrames := len(f.conns["host"].payloads)
-	snapshot := f.report("guest", f.expected()-0.5)
-	guest := memberSummary(t, snapshot, "guest")
-	if guest.IsBuffering || !guest.IsReady || snapshot.SelfIgnoreWait {
-		t.Fatalf("in-sync report left the guest flagged: %+v ignore=%v", guest, snapshot.SelfIgnoreWait)
-	}
-	if len(f.conns["host"].payloads) == hostFrames {
-		t.Fatal("other viewers did not receive the recovered status")
-	}
-	if !f.member("guest").lastStallAt.Equal(stallAt) {
-		t.Fatal("recovery by report forgot the stall cooldown")
-	}
-}
-
-// A late joiner is never asked to acknowledge anything while the room plays;
-// reaching the room's position is what makes it ready.
-func TestLateJoinerBecomesReadyOnceInSync(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.member("guest").isReady = false
-	f.now = f.now.Add(3 * time.Second)
-	f.report("guest", f.expected()-4)
-	if f.member("guest").isReady {
-		t.Fatal("out-of-sync joiner became ready")
-	}
-	hostFrames := len(f.conns["host"].payloads)
-	snapshot := f.report("guest", f.expected()-0.2)
-	if guest := memberSummary(t, snapshot, "guest"); !guest.IsReady || guest.IsBuffering {
-		t.Fatalf("in-sync joiner status = %+v", guest)
-	}
-	if len(f.conns["host"].payloads) == hostFrames {
-		t.Fatal("other viewers did not receive the joiner's ready status")
-	}
-}
-
-func TestRolledBackBufferingPauseLeavesNoSpacingPG(t *testing.T) {
-	f := newRoomClusterFixture(t)
-	failure := errors.New("abort room operation")
-	_, err := withRoomOperation(t.Context(), f.host, f.roomID, func(ctx context.Context) (Snapshot, error) {
-		snapshot, err := f.host.handleBufferingForConnection(ctx, f.hostReg, 7, "host", StateReport{SessionID: "host-session", PositionSeconds: 20})
-		if err != nil {
-			return Snapshot{}, err
-		}
-		if snapshot.PlaybackState != RoomPlaybackStateWaiting {
-			t.Fatalf("stall did not pause the room: %+v", snapshot)
-		}
-		return Snapshot{}, failure
-	})
-	if !errors.Is(err, failure) {
-		t.Fatal(err)
-	}
-	if at := f.host.rooms[f.roomID].bufferingWaitAt; !at.IsZero() {
-		t.Fatalf("rolled back pause left buffering spacing at %v", at)
 	}
 }

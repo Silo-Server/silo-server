@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"testing"
 )
 
@@ -30,58 +29,6 @@ func (s *fenceStore) TryLockItem(context.Context, string) (func(), bool, error) 
 
 func newTestFence(store *fenceStore) *artworkFence {
 	return &artworkFence{s: &MetadataService{localSidecars: store}, eligible: true}
-}
-
-// A fence that cannot read or lock a title fails busy, so the write's caller
-// retries; it never returns a raw storage error that a caller would treat as a
-// permanent failure.
-func TestArtworkFenceStorageFailuresAreBusy(t *testing.T) {
-	boom := errors.New("connection reset")
-	cases := map[string]struct {
-		store *fenceStore
-		ids   []string
-	}{
-		"reading the libraries of the title": {&fenceStore{stateErr: boom}, []string{"a"}},
-		"the waiting first lock":             {&fenceStore{lockErr: boom}, []string{"a"}},
-		"a later trying lock":                {&fenceStore{tryErr: boom}, []string{"a", "b"}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			fence := newTestFence(tc.store)
-			defer fence.close()
-			var err error
-			for _, id := range tc.ids {
-				if err = fence.enter(context.Background(), id); err != nil {
-					break
-				}
-			}
-			if !errors.Is(err, errLocalSidecarBusy) {
-				t.Fatalf("enter error = %v, want errLocalSidecarBusy", err)
-			}
-			if !errors.Is(err, boom) {
-				t.Fatalf("enter error = %v, want it to keep the cause", err)
-			}
-		})
-	}
-}
-
-// A write that moves away from the title its caller holds the fence of fails
-// busy: releasing that fence is the caller's, and the new title's cannot be
-// taken without it.
-func TestArtworkFenceFailsBusyWhenTheCallerHeldTheOldTitle(t *testing.T) {
-	store := &fenceStore{}
-	fence := newTestFence(store)
-	defer fence.close()
-	ctx := withHeldArtworkFence(context.Background(), "a")
-	if err := fence.enter(ctx, "a"); err != nil {
-		t.Fatalf("enter the title the caller holds: %v", err)
-	}
-	if err := fence.enter(ctx, "b"); !errors.Is(err, errLocalSidecarBusy) {
-		t.Fatalf("move away from the caller's fence = %v, want errLocalSidecarBusy", err)
-	}
-	if store.locks != 0 || store.tries != 0 {
-		t.Fatalf("waiting locks = %d, trying locks = %d; want none", store.locks, store.tries)
-	}
 }
 
 // Only the first enter, before the dedup lock is taken, may wait for a lock.

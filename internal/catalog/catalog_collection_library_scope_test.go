@@ -10,47 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
-
-func TestResolveLibraryCollectionMembershipDrawsFromItsRules(t *testing.T) {
-	// The libraries a collection shows in never narrow its rules: those only
-	// decide which Collections tabs list it.
-	cases := []struct {
-		name       string
-		saved      []int
-		collection models.LibraryCollection
-		want       []int
-	}{
-		{name: "rules name libraries", saved: []int{1}, want: []int{1}},
-		{name: "rules name none: every library", collection: models.LibraryCollection{LibraryIDs: []int{2, 3}}},
-		{name: "a legacy single library leaves the rules alone", saved: []int{1, 2}, collection: models.LibraryCollection{LibraryID: 2}, want: []int{1, 2}},
-		{name: "rules reach past the collection's libraries", saved: []int{1, 2}, collection: models.LibraryCollection{LibraryIDs: []int{2, 3}}, want: []int{1, 2}},
-		{name: "rules miss the collection's libraries", saved: []int{1}, collection: models.LibraryCollection{LibraryIDs: []int{2}}, want: []int{1}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			definition, err := json.Marshal(QueryDefinition{LibraryIDs: tc.saved})
-			if err != nil {
-				t.Fatal(err)
-			}
-			tc.collection.CollectionType = "smart"
-			tc.collection.QueryDefinition = definition
-			got, err := ResolveLibraryCollectionMembership(&tc.collection, AccessFilter{}, ratingsources.Selection{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !got.Live || got.OutOfScope {
-				t.Fatalf("membership = %+v, want a live query", got)
-			}
-			if !slices.Equal(got.Query.LibraryIDs, tc.want) {
-				t.Fatalf("LibraryIDs = %v, want %v", got.Query.LibraryIDs, tc.want)
-			}
-		})
-	}
-}
 
 // A smart collection lists the titles its rules match, from the rules' own
 // libraries, even outside the libraries that show it, on every read path. A

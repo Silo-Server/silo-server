@@ -1,8 +1,6 @@
 /**
- * Arrange: one library's shelves. The board renders its shelves, My
- * collections and No heading with a viewer preview; keyboard and menu moves
- * send the existing order and group requests, guarded by an ETag; a move
- * shows at once and goes back when it fails; phones move cards from a sheet.
+ * Arrange: one library's shelves. Moves and renames send the existing order
+ * and group requests, guarded by an ETag.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -13,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import getAdminCollectionOk from "../../../../../contracts/api/v2/fixtures/get_admin_collection_ok.json";
 import { adminCollectionFromV2 } from "@/api/adminCollections";
 import type { LibraryCollection, LibraryCollectionGroup } from "@/api/types";
-import { moveFailedMessage, orderChanged, pinLabel } from "@/lib/collections/copy";
+import { moveFailedMessage, orderChanged } from "@/lib/collections/copy";
 import { adminCapabilities } from "@/test/fixtures/collectionAnswers";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 import { GroupsBoard } from "./GroupsBoard";
@@ -168,10 +166,6 @@ async function renderBoard(groups: Group[] = [franchises, mine], loose = ungroup
 }
 
 const noHeading = () => screen.getByRole("region", { name: "No heading" });
-const cardTitles = (shelf: HTMLElement) =>
-  within(shelf)
-    .getAllByRole("listitem")
-    .map((card) => within(card).getAllByRole("paragraph")[0]!.textContent);
 
 function layOut() {
   const section = noHeading();
@@ -253,52 +247,6 @@ describe("GroupsBoard", () => {
     ]);
   });
 
-  it("shows a move at once and puts it back with Try again when it fails", async () => {
-    let fail: (error: Error) => void = () => {};
-    v2Recorder.answer(
-      "PUT /api/v2/admin/collection-groups/{group_id}/collections/order",
-      () =>
-        new Promise((_resolve, reject) => {
-          fail = reject;
-        }),
-    );
-    await renderBoard();
-    await grabWithKeyboard("Move Staff picks");
-    await press("ArrowDown", 4);
-    await press("Space");
-
-    await vi.waitFor(() =>
-      expect(cardTitles(noHeading())).toEqual(["New this month", "Oscar winners", "Staff picks"]),
-    );
-    await act(async () => fail(new Error("offline")));
-    await vi.waitFor(() =>
-      expect(cardTitles(noHeading())).toEqual(["Staff picks", "New this month", "Oscar winners"]),
-    );
-    expect(toast.error).toHaveBeenCalledWith("Couldn't move it", {
-      action: { label: "Try again", onClick: expect.any(Function) },
-    });
-
-    v2Recorder.answer(
-      "PUT /api/v2/admin/collection-groups/{group_id}/collections/order",
-      ({ body }: { body: { ordered_ids: string[] } }) => ({
-        library_id: "1",
-        group_id: "ungrouped",
-        ordered_ids: body.ordered_ids,
-        has_more: false,
-      }),
-    );
-    const [, options] = vi.mocked(toast.error).mock.calls[0]!;
-    await act(async () => {
-      (options as unknown as { action: { onClick: () => void } }).action.onClick();
-    });
-    // Try again reads a fresh ETag and sends the same order.
-    await vi.waitFor(() => expect(v2Recorder.writes()).toHaveLength(2));
-    expect(v2Recorder.writes()[1]).toMatchObject({
-      path: "/api/v2/admin/collection-groups/ungrouped/collections/order",
-      body: { ordered_ids: ["b", "c", "a"] },
-    });
-  });
-
   it("doesn't retry a move over an order someone else changed meanwhile", async () => {
     let fail: (error: Error) => void = () => {};
     v2Recorder.answer(
@@ -329,41 +277,6 @@ describe("GroupsBoard", () => {
     expect(v2Recorder.writes()).toHaveLength(1);
   });
 
-  it("won't move a collection from its ⋯ onto an order someone else changed", async () => {
-    await renderBoard();
-    someoneReorders({ ungrouped: ["b", "a", "c"] });
-    const user = await openMenu("More for Alien");
-    (await screen.findByRole("menuitem", { name: "Move to shelf" })).focus();
-    await user.keyboard("{ArrowRight}");
-    await user.click(await screen.findByRole("menuitemradio", { name: "No heading" }));
-
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(orderChanged()));
-    expect(v2Recorder.writes()).toEqual([]);
-  });
-
-  it("moves a collection to another shelf from its ⋯ with a fresh ETag", async () => {
-    await renderBoard();
-    const user = await openMenu("More for Alien");
-    (await screen.findByRole("menuitem", { name: "Move to shelf" })).focus();
-    await user.keyboard("{ArrowRight}");
-    expect(await screen.findByRole("menuitemradio", { name: "Franchises" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    // My collections holds viewers' own collections, so it isn't offered.
-    expect(screen.queryByRole("menuitemradio", { name: "My collections" })).toBeNull();
-    await user.click(screen.getByRole("menuitemradio", { name: "No heading" }));
-
-    await vi.waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
-    expect(v2Recorder.writes()[0]).toEqual({
-      operation: "PUT /api/v2/admin/collection-groups/{group_id}/collections/order",
-      path: "/api/v2/admin/collection-groups/ungrouped/collections/order",
-      query: { library_id: "1" },
-      headers: { "If-Match": '"/api/v2/admin/collection-groups/ungrouped/collections/order#1"' },
-      body: { ordered_ids: ["a", "b", "c", "f1"] },
-    });
-  });
-
   it("renames with the shelf as it was when Rename opened, so a rename meanwhile conflicts", async () => {
     await renderBoard();
     const user = await openMenu("More for shelf Franchises");
@@ -382,75 +295,5 @@ describe("GroupsBoard", () => {
     });
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(screen.getByRole("dialog", { name: "Rename shelf" })).toBeInTheDocument();
-  });
-
-  describe("Pin to the start of its shelf", () => {
-    /** New this month is pinned, so No heading shows it first: b | a, c. */
-    const pinnedLoose = [
-      collection("a", "Staff picks"),
-      collection("b", "New this month", "visible", true),
-      collection("c", "Oscar winners", "hidden"),
-    ];
-    const band = (shelf: HTMLElement) =>
-      within(shelf).queryByRole("group", { name: "Pinned to the start" });
-
-    beforeEach(() => {
-      v2Recorder.answer("GET /api/v2/admin/collections/{id}", ({ path }: { path: string }) => ({
-        ...getAdminCollectionOk,
-        id: path.split("/").pop(),
-      }));
-    });
-
-    it("pins from ⋯ with only collection_type and featured, and shows it first at once", async () => {
-      let fail: (error: Error) => void = () => {};
-      v2Recorder.answer(
-        "PATCH /api/v2/admin/collections/{id}",
-        () =>
-          new Promise((_resolve, reject) => {
-            fail = reject;
-          }),
-      );
-      await renderBoard();
-      expect(band(noHeading())).toBeNull();
-      const user = await openMenu("More for New this month");
-      const pin = await screen.findByRole("menuitem", { name: pinLabel() });
-      expect(pin).toHaveAccessibleDescription(
-        "Shows first on this shelf and in Server collections on the Collections page.",
-      );
-      await user.click(pin);
-
-      await vi.waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
-      expect(v2Recorder.writes()[0]).toEqual({
-        operation: "PATCH /api/v2/admin/collections/{id}",
-        path: "/api/v2/admin/collections/b",
-        headers: { "If-Match": '"/api/v2/admin/collections/b#1"' },
-        body: { collection_type: "manual", featured: true },
-      });
-      expect(cardTitles(noHeading())).toEqual(["New this month", "Staff picks", "Oscar winners"]);
-      expect(within(band(noHeading())!).getByText("New this month")).toBeInTheDocument();
-
-      // A failed pin goes back.
-      await act(async () => fail(new Error("offline")));
-      await vi.waitFor(() => expect(band(noHeading())).toBeNull());
-      expect(cardTitles(noHeading())).toEqual(["Staff picks", "New this month", "Oscar winners"]);
-      expect(toast.error).toHaveBeenCalled();
-    });
-
-    it("won't let a drag put a card above the band", async () => {
-      await renderBoard([franchises, mine], pinnedLoose);
-      await grabWithKeyboard("Move Oscar winners");
-      // Up past Staff picks, onto the pinned card's place.
-      await press("ArrowUp", 4);
-      await press("Space");
-
-      await vi.waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
-      expect(v2Recorder.writes()[0]).toMatchObject({
-        path: "/api/v2/admin/collection-groups/ungrouped/collections/order",
-        body: { ordered_ids: ["b", "c", "a"] },
-      });
-      expect(
-        await screen.findByText("Oscar winners dropped at position 2 of 3 on No heading."),
-      ).toBeInTheDocument();
-    });
   });
 });

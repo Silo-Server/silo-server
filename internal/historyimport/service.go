@@ -349,10 +349,6 @@ func (s *Service) addFavorite(ctx context.Context, userID int, profileID, mediaI
 	return inserted, nil
 }
 
-func (s *Service) executeRun(run *Run, provider Provider) {
-	s.executeRunWithClaim(run, provider, RunClaim{RunID: run.ID}, false)
-}
-
 func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClaim, capacityHeld bool) {
 	parent := s.bgContext
 	if parent == nil {
@@ -565,12 +561,13 @@ func (a *runApplier) apply(ctx context.Context, batch RecordBatch) error {
 	// The checkpoint keeps the totals from before this batch, because a
 	// resume reads the batch again and would otherwise count it twice.
 	before := a.summary.snapshot()
+	settled := a.settledWatches(ctx, batch.Records, matches)
 	var episodes []importedEpisode
 	for i, record := range batch.Records {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		a.applyRecord(ctx, record, matches[i], reasons[i], &episodes)
+		a.applyRecord(ctx, record, matches[i], reasons[i], settled[i], &episodes)
 		workmetrics.Progress("history_import")
 	}
 	if a.shows != nil {
@@ -643,8 +640,9 @@ func (a *runApplier) recordUnmatched(record Record, reason string) {
 }
 
 // applyRecord writes one matched record. Its failures become warnings, so one
-// bad item does not end the run.
-func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Match, reason string, episodes *[]importedEpisode) {
+// bad item does not end the run. The watch state of a settled record is
+// already stored (settledWatches) and counts as a write that changed nothing.
+func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Match, reason string, settled bool, episodes *[]importedEpisode) {
 	s, run, summary := a.service, a.run, a.summary
 	if !record.RepeatOfWatch {
 		summary.Fetched++
@@ -685,7 +683,11 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 		return
 	}
 
-	outcome, err := s.applyImportedWatch(ctx, run.UserID, run.ProfileID, match.MediaItemID, record)
+	var outcome importedWatchOutcome
+	var err error
+	if !settled {
+		outcome, err = s.applyImportedWatch(ctx, run.UserID, run.ProfileID, match.MediaItemID, record)
+	}
 	// A write that landed counts even when a later step for the record
 	// failed, so a run that then fails still reports the signal change.
 	if outcome.ProgressWritten {
@@ -939,14 +941,6 @@ func (s *Service) logUnmatched(runID string, processed int, record Record, reaso
 		"series_tvdb_id", record.SeriesTVDBID,
 		"reason", reason,
 	)
-}
-
-func IsNotFoundError(err error) bool {
-	return errors.Is(err, ErrRunNotFound) ||
-		errors.Is(err, ErrSourceNotFound) ||
-		errors.Is(err, ErrProfileNotFound) ||
-		errors.Is(err, ErrConnectSessionNotFound) ||
-		errors.Is(err, ErrPlexSessionNotFound)
 }
 
 func toConnectServerResponses(servers []ConnectServer) []ConnectServerResponse {

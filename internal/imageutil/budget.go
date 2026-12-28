@@ -95,11 +95,17 @@ func (b *decodeBudget) accepts(size bimg.ImageSize) error {
 // reserve holds size's pixels in the budget until release is called, waiting
 // up to maxDecodeWait for room.
 func (b *decodeBudget) reserve(size bimg.ImageSize) (release func(), err error) {
+	return b.reserveContext(context.Background(), size)
+}
+
+// reserveContext is reserve for a caller with a deadline of its own: it
+// waits for room until ctx ends or maxDecodeWait passes, whichever is first.
+func (b *decodeBudget) reserveContext(parent context.Context, size bimg.ImageSize) (release func(), err error) {
 	if err := b.accepts(size); err != nil {
 		return nil, err
 	}
 	pixels := int64(size.Width) * int64(size.Height)
-	ctx, cancel := context.WithTimeout(context.Background(), maxDecodeWait)
+	ctx, cancel := context.WithTimeout(parent, maxDecodeWait)
 	defer cancel()
 	if err := b.slots.Acquire(ctx, pixels); err != nil {
 		return nil, ErrBusy

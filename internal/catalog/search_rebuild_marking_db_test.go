@@ -58,22 +58,3 @@ func TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB(t *testing.T) 
 	}
 	fx.requireProcessed(true, low)
 }
-
-// An event that commits after the rebuild reads the highest event ID is still
-// one of the pending events it covers. The published watermark must reach it:
-// PruneProcessed keeps every event above the watermark, so on a server that then
-// goes idle the processed event would never be pruned.
-func TestSearchRebuildWatermarkCoversEveryEventItMarksDB(t *testing.T) {
-	fx := newSearchSyncFixture(t, 10)
-	ctx := t.Context()
-	fx.addMovie("T1", "Title")
-	event := fx.addEvent(fx.pool, SearchIndexEventUpsert, "T1", "")
-
-	covered, highWater, err := fx.indexer.rebuildCoverage(ctx, event-1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(covered, event) || highWater < event {
-		t.Errorf("rebuild covers events %v with watermark %d, want event %d covered and the watermark at or above it", covered, highWater, event)
-	}
-}

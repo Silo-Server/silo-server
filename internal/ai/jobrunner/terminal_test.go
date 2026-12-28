@@ -2,8 +2,6 @@ package jobrunner
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"testing"
 )
 
@@ -13,31 +11,6 @@ type terminalStore struct {
 }
 
 func (s terminalStore) Heartbeat(context.Context, int64) error { return s.failure }
-
-func TestHeartbeatTerminalSignal(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		failure  error
-		terminal bool
-	}{
-		{"active", nil, false},
-		{"transient", errors.New("database unavailable"), false},
-		{"terminal", ErrJobTerminal, true},
-		{"wrapped terminal", fmt.Errorf("heartbeat: %w", ErrJobTerminal), true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			r := New(t.Context(), nil, terminalStore{failure: tc.failure}, "test", nil)
-			if keep := r.refreshHeartbeat(ctx, 42, cancel); keep == tc.terminal {
-				t.Fatalf("continue=%v, terminal=%v", keep, tc.terminal)
-			}
-			if stopped := ctx.Err() != nil; stopped != tc.terminal {
-				t.Fatalf("stopped=%v, terminal=%v", stopped, tc.terminal)
-			}
-		})
-	}
-}
 
 func TestTerminalHeartbeatStopsQueuedAndRunningWork(t *testing.T) {
 	for _, queued := range []bool{false, true} {

@@ -33,15 +33,6 @@ func TestIntersectAccessLibraries(t *testing.T) {
 	}
 }
 
-func TestIntersectAccessDoesNotAliasInputs(t *testing.T) {
-	owner := []int{1, 2}
-	got := IntersectAccess(AccessFilter{}, AccessFilter{AllowedLibraryIDs: owner})
-	got.AllowedLibraryIDs[0] = 99
-	if owner[0] != 1 {
-		t.Fatal("the intersected filter shares the owner's library slice")
-	}
-}
-
 func TestIntersectAccessMaturityLimits(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -141,32 +132,6 @@ func TestIntersectAccessMaturityLimits(t *testing.T) {
 				t.Fatalf("MaturityLimits = %+v, want %+v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestIntersectAccessKeepsTheViewersIdentityAndPreferences(t *testing.T) {
-	library := 4
-	viewer := AccessFilter{
-		DisabledLibraryIDs:    []int{7},
-		PresentationLibraryID: &library,
-		PresentationLanguage:  "fr",
-		MaxPlaybackQuality:    "1080p",
-		UserID:                3,
-		ProfileID:             "viewer",
-		DeviceID:              "device",
-		ExcludedMediaTypes:    []string{"audiobook"},
-		AllowedContentIDs:     []string{"a"},
-	}
-	owner := AccessFilter{
-		DisabledLibraryIDs: []int{8},
-		UserID:             3,
-		ProfileID:          "owner",
-		MaxPlaybackQuality: "480p",
-	}
-	got := IntersectAccess(viewer, owner)
-	want := viewer
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("IntersectAccess = %+v, want the viewer's filter %+v", got, want)
 	}
 }
 

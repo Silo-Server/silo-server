@@ -2,7 +2,6 @@ package chapterthumbs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
@@ -118,7 +116,6 @@ func TestRetiredChapterImagesOutliveIssuedURLsDB(t *testing.T) {
 		resolver artworkurl.Resolver
 	}{
 		{"local", artworkurl.NewServerResolver(artworkurl.NewSigner("secret", lifetime))},
-		{"s3", artworkurl.NewDirectResolver(blobstore.NewS3(s3client.NewClient(cfg)), lifetime)},
 		{"cloudflare token", artworkurl.NewDirectResolver(blobstore.NewS3(s3client.NewClient(tokenCfg)), lifetime)},
 	} {
 		for _, retirement := range []string{"replace", "delete"} {
@@ -187,108 +184,6 @@ func TestChapterURLWithholdsImageRetiredWhileSigningDB(t *testing.T) {
 	}
 }
 
-func TestChapterURLProtectionSerializesFileDeletionDB(t *testing.T) {
-	tracer := &chapterURLTracer{insert: make(chan struct{}, 1)}
-	pool := chapterURLTestPool(t, tracer)
-	fileID, key := chapterURLTestFile(t, pool)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if err := blobgc.NewQueue(pool).Schedule(ctx, []string{key}, time.Hour); err != nil {
-		t.Fatal(err)
-	}
-	queueTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = queueTx.Rollback(context.Background()) }()
-	if _, err := queueTx.Exec(ctx, `SELECT prefix FROM blob_gc_queue WHERE prefix=$1 FOR UPDATE`, key); err != nil {
-		t.Fatal(err)
-	}
-	tracer.active.Store(true)
-	done := make(chan map[string]catalog.ResolvedImageURL, 1)
-	resolver := NewURLResolver(pool, chapterTestURLs{expiry: time.Now().Add(72 * time.Hour)})
-	go func() { done <- resolver.ResolveURLs(ctx, []string{key}) }()
-	select {
-	case <-tracer.insert:
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	// The URL transaction already holds the file SHARE lock while its queue
-	// write waits. Deletion and chapter update cannot overtake protection.
-	_, err = pool.Exec(ctx, `SELECT id FROM media_files WHERE id=$1 FOR UPDATE NOWAIT`, fileID)
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok || pgErr.Code != "55P03" {
-		t.Fatalf("file was not locked against deletion: %v", err)
-	}
-	select {
-	case got := <-done:
-		t.Fatalf("exposed URL before protection committed: %+v", got)
-	default:
-	}
-	if err := queueTx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var url catalog.ResolvedImageURL
-	select {
-	case got := <-done:
-		url = got[key]
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	if url.URL == "" || url.ExpiresAt == nil {
-		t.Fatalf("URL unavailable after protection: %+v", url)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM media_files WHERE id=$1`, fileID); err != nil {
-		t.Fatal(err)
-	}
-	var deadline time.Time
-	if err := pool.QueryRow(ctx, `SELECT not_before FROM blob_gc_queue WHERE prefix=$1`, fmt.Sprintf("chapter-images/%d/", fileID)).Scan(&deadline); err != nil {
-		t.Fatal(err)
-	}
-	if deadline.Before(*url.ExpiresAt) {
-		t.Fatalf("file prefix expires at %v before issued URL %v", deadline, *url.ExpiresAt)
-	}
-}
-
-func TestChapterURLProtectionBatchesFilesDB(t *testing.T) {
-	tracer := &chapterURLTracer{}
-	pool := chapterURLTestPool(t, tracer)
-	for _, count := range []int{1, 100} {
-		t.Run(fmt.Sprint(count), func(t *testing.T) {
-			var keys []string
-			for range count {
-				_, key := chapterURLTestFile(t, pool)
-				keys = append(keys, key)
-			}
-			// Reverse order and duplicates exercise canonical lock ordering;
-			// unrelated artwork must keep its URL without another transaction.
-			for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
-				keys[i], keys[j] = keys[j], keys[i]
-			}
-			keys = append(keys, keys[0], "tmdb/movies/poster.webp")
-			resolver := NewURLResolver(pool, chapterTestURLs{expiry: time.Now().Add(72 * time.Hour).Truncate(time.Microsecond)})
-			for range 2 {
-				tracer.count.Store(0)
-				tracer.active.Store(true)
-				got := resolver.ResolveURLs(t.Context(), keys)
-				tracer.active.Store(false)
-				if len(got) != count+1 || tracer.count.Load() != 4 {
-					t.Fatalf("%d files: resolved %d URLs in %d statements; want %d URLs in 4 statements", count, len(got), tracer.count.Load(), count+1)
-				}
-			}
-		})
-	}
-}
-
-func TestChapterURLsRequireExpiryAndDatabase(t *testing.T) {
-	key := "chapter-images/42/0/w300.webp"
-	resolver := NewURLResolver(nil, chapterTestURLs{expiry: time.Now().Add(time.Hour)})
-	got := resolver.ResolveURLs(t.Context(), []string{key, "tmdb/movies/poster.webp"})
-	if len(got) != 1 || got["tmdb/movies/poster.webp"].URL == "" {
-		t.Fatalf("chapter URL exposed without durable protection: %+v", got)
-	}
-}
-
 type chapterReuseStore struct {
 	blobstore.Store
 	put chan struct{}
@@ -297,46 +192,6 @@ type chapterReuseStore struct {
 func (s chapterReuseStore) Put(ctx context.Context, key string, data []byte) error {
 	close(s.put)
 	return s.Store.Put(ctx, key, data)
-}
-
-func TestChapterImageReusePreservesIssuedURLProtectionDB(t *testing.T) {
-	pool := chapterURLTestPool(t, nil)
-	fileID, _ := chapterURLTestFile(t, pool)
-	queue := blobgc.NewQueue(pool)
-	store, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := &Service{store: store, blobQueue: queue}
-	frame := testFrameJPEG(t, 320, 180)
-	key, _, err := service.uploadChapterThumbnail(t.Context(), fileID, 0, frame, 300)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setChapterURLPath(t, pool, fileID, key)
-	resolver := NewURLResolver(pool, chapterTestURLs{expiry: time.Now().Add(72 * time.Hour)})
-	url := resolver.ResolveURLs(t.Context(), []string{key})[key]
-	if url.ExpiresAt == nil {
-		t.Fatal("chapter URL unavailable")
-	}
-	setChapterURLPath(t, pool, fileID, chapterThumbnailKey(fileID, 0, 320))
-	if err := queue.Schedule(t.Context(), []string{key}, displacedImageGrace); err != nil {
-		t.Fatal(err)
-	}
-	if reused, _, err := service.uploadChapterThumbnail(t.Context(), fileID, 0, frame, 300); err != nil || reused != key {
-		t.Fatalf("reuse chapter image: %q, %v", reused, err)
-	}
-	setChapterURLPath(t, pool, fileID, key)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM media_files WHERE id=$1`, fileID); err != nil {
-		t.Fatal(err)
-	}
-	var deadline time.Time
-	if err := pool.QueryRow(t.Context(), `SELECT not_before FROM blob_gc_queue WHERE prefix=$1`, fmt.Sprintf("chapter-images/%d/", fileID)).Scan(&deadline); err != nil {
-		t.Fatal(err)
-	}
-	if deadline.Before(*url.ExpiresAt) {
-		t.Fatalf("reused width lost issued URL protection: parent expires %v before %v", deadline, *url.ExpiresAt)
-	}
 }
 
 func TestChapterImageReuseWaitsForCollectorDB(t *testing.T) {

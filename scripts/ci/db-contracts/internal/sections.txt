@@ -1,0 +1,4 @@
+# A profile reading another language sees a provider title over the admin's locked one.
+./internal/sections TestCardsKeepLockedTitlePostgres
+# Returning Shows leaves out a season that just arrived, or shows one that didn't.
+./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres

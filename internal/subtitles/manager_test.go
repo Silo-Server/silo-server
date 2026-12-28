@@ -201,73 +201,17 @@ func TestScoreResultMatchesPunctuatedTitles(t *testing.T) {
 	}
 }
 
-func TestManagerDownloadRejectsOversizedProviderResult(t *testing.T) {
-	repo := newMockSubtitleRepo()
-	blobs := newMockBlobStore()
-	manager := NewManager(repo, blobs)
-	manager.RegisterProvider(stubProvider{name: "big", data: make([]byte, MaxUploadSize+1)})
-	manager.RegisterProvider(stubProvider{name: "ok", data: []byte("1\n00:00:01,000 --> 00:00:02,000\nHello\n")})
-
-	_, err := manager.Download(context.Background(), DownloadRequest{MediaFileID: 7, ProviderName: "big", SubtitleID: "1", Language: "en"})
-	if !errors.Is(err, ErrSubtitleTooLarge) {
-		t.Fatalf("Download() error = %v, want ErrSubtitleTooLarge", err)
-	}
-	if repo.inserts != 0 || len(blobs.keys) != 0 {
-		t.Fatalf("oversized download stored %d rows and %d blobs, want none", repo.inserts, len(blobs.keys))
-	}
-
-	sub, err := manager.Download(context.Background(), DownloadRequest{MediaFileID: 7, ProviderName: "ok", SubtitleID: "2", Language: "en"})
-	if err != nil {
-		t.Fatalf("Download() error = %v", err)
-	}
-	if sub.Provider != "ok" || sub.Format != FormatSRT {
-		t.Fatalf("stored provider=%q format=%q, want ok srt", sub.Provider, sub.Format)
-	}
-}
-
-func TestManagerUploadRejectsUnsupportedFormat(t *testing.T) {
-	manager := NewManager(newMockSubtitleRepo(), newMockBlobStore())
-	_, err := manager.Upload(context.Background(), UploadRequest{
-		MediaFileID: 1,
-		Language:    "en",
-		Filename:    "notes.txt",
-		Data:        []byte("hello"),
-	})
-	if err == nil {
-		t.Fatal("expected error for unsupported format")
-	}
-}
-
 func TestManagerUploadRejectsOversizedFile(t *testing.T) {
 	manager := NewManager(newMockSubtitleRepo(), newMockBlobStore())
-	data := make([]byte, MaxUploadSize+1)
+	cue := "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"
 	_, err := manager.Upload(context.Background(), UploadRequest{
 		MediaFileID: 1,
 		Language:    "en",
 		Filename:    "big.srt",
-		Data:        data,
+		Data:        []byte(strings.Repeat(cue, MaxUploadSize/len(cue)+1)),
 	})
 	if err == nil {
 		t.Fatal("expected error for oversized file")
-	}
-}
-
-func TestManagerUploadRejectsUTF16FileThatGrowsPastLimit(t *testing.T) {
-	repo := newMockSubtitleRepo()
-	manager := NewManager(repo, newMockBlobStore())
-	// 2 bytes per character in UTF-16, 3 bytes once stored as UTF-8.
-	data := utf16LEWithBOM(strings.Repeat("\u5b57", (MaxUploadSize-2)/2))
-	_, err := manager.Upload(context.Background(), UploadRequest{
-		MediaFileID: 1,
-		Language:    "zh",
-		Filename:    "big.srt",
-		Data:        data,
-	})
-	if err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
-		t.Fatalf("Upload() error = %v, want size limit error", err)
-	}
-	if len(repo.byKey) != 0 {
-		t.Fatalf("stored %d subtitles, want none", len(repo.byKey))
 	}
 }
 

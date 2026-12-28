@@ -47,9 +47,8 @@ const (
 // plus the tail must stay under the interval less that: then a wake has
 // ended before the account's limit lets the next one start, and two of an
 // account's wakes never overlap (the in-process guard, claimProfileSetWake,
-// holds that on one server even if the clocks disagree).
-// TestProfileSetWakeBudgetIsShorterThanTheInterval holds the constants to
-// that. Each phone's send gets what is left of the budget. One send can make up to seven relay requests
+// holds that on one server even if the clocks disagree). Keep that true when
+// you change one of these constants. Each phone's send gets what is left of the budget. One send can make up to seven relay requests
 // (renewing and replacing the relay credential, a second post without the
 // push target or after idempotency_key_reuse, recovering a rejected
 // credential, and the send again), each under pushRelayRequestTimeout, which
@@ -158,8 +157,7 @@ func (r *PushDeviceRepository) EnqueueProfileSetWake(ctx context.Context, userID
 	// The wake's rows are its own claim, taken once for the whole wake before
 	// they are written: each phone starts within profileSetWakeBudget of the
 	// enqueue, so it still has more than pushSendBudget of the lease left,
-	// and processAttempt sends it and records the result under that claim
-	// (TestProfileSetWakeFitsInsideTheClaimLease).
+	// and processAttempt sends it and records the result under that claim.
 	claimedAt := time.Now()
 	attempts := make([]PushDeliveryAttempt, 0, len(devices))
 	ids := make([]string, 0, len(devices))
@@ -383,15 +381,6 @@ func (s *System) releaseProfileSetWake(userID int) {
 	s.wakesMu.Lock()
 	defer s.wakesMu.Unlock()
 	delete(s.wakesInFlight, userID)
-}
-
-// profileSetWakeInFlight reports whether a wake of userID is in flight on
-// this server.
-func (s *System) profileSetWakeInFlight(userID int) bool {
-	s.wakesMu.Lock()
-	defer s.wakesMu.Unlock()
-	_, busy := s.wakesInFlight[userID]
-	return busy
 }
 
 // failUnfinishedProfileSetWakes records as failed, in one statement, every

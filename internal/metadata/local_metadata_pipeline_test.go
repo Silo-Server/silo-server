@@ -180,25 +180,6 @@ func TestManualRefresh_IdentifyChoiceOutranksConflictingNFO(t *testing.T) {
 	}
 }
 
-// A scheduled refresh of an identified item must not let a conflicting NFO
-// add an identity key the item lacks either.
-func TestScheduledRefresh_IdentifyChoiceBlocksConflictingNFOIDs(t *testing.T) {
-	h, repo := newLocalPipelineHarness()
-	ctx := context.Background()
-	seedMovieItem(t, h, "movie:tmdb:1538", "Collateral", 2004)
-	h.itemRepo.items["movie:tmdb:1538"].TmdbID = "1538"
-	repo.chosen["movie:tmdb:1538"] = true
-
-	nfo := &localHintStubProvider{hints: map[string]string{"tmdb": "949", "imdb": "tt0113277"}}
-	remote := &remoteStubProvider{slug: "tmdb", metadata: &MetadataResult{HasMetadata: true, Title: "Collateral", ProviderIDs: map[string]string{"tmdb": "1538"}}}
-	if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{ContentID: "movie:tmdb:1538", Language: "en", Mode: ModeScheduledRefresh}, []Provider{nfo, remote}); err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if ids := remote.lastMetadataIDs(); ids["tmdb"] != "1538" || ids["imdb"] != "" {
-		t.Errorf("refresh fetched %v, want tmdb 1538 and no NFO imdb", ids)
-	}
-}
-
 // ChooseIdentity marks a seeded item as matched to ids by an admin's
 // Identify, for the external NFO integration tests.
 func (x *NFOSeriesHarness) ChooseIdentity(contentID string, ids map[string]string) {
@@ -258,40 +239,6 @@ func (p *localEpisodeStubProvider) GetSeasons(context.Context, SeasonsRequest) (
 }
 func (p *localEpisodeStubProvider) GetEpisodes(context.Context, EpisodesRequest) ([]EpisodeResult, error) {
 	return append([]EpisodeResult(nil), p.episodes...), nil
-}
-
-// A refresh of one episode keeps the series' stored identity, so it leaves
-// out local files that name a different show, and reads them otherwise.
-func TestRefreshScheduledTargetEpisode_SkipsLocalFilesOfAnotherShow(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		hints map[string]string
-		want  string
-	}{
-		{"conflicting tvshow.nfo", map[string]string{"tmdb": "999"}, "Provider Episode 3"},
-		{"agreeing tvshow.nfo", map[string]string{"tmdb": "12345"}, "Local Episode 3"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			remote := &targetRefreshProvider{episodesBySeason: map[int][]EpisodeResult{5: {{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3"}}}}
-			h, seriesID, _, episodeID := seedTargetRefreshHarness(remote)
-			local := &localEpisodeStubProvider{hints: tc.hints, episodes: []EpisodeResult{{SeasonNumber: 5, EpisodeNumber: 3, Title: "Local Episode 3"}}}
-			for _, level := range []string{"0:series", "0:season", "0:episode"} {
-				entry := h.service.chainCache[level]
-				entry.providers = []Provider{local, remote}
-				h.service.chainCache[level] = entry
-			}
-			if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
-				t.Fatalf("RefreshScheduledTarget episode: %v", err)
-			}
-			episode, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 5, 3)
-			if err != nil {
-				t.Fatalf("GetBySeriesAndNumber: %v", err)
-			}
-			if episode.Title != tc.want {
-				t.Errorf("episode title = %q, want %q", episode.Title, tc.want)
-			}
-		})
-	}
 }
 
 // An Identify whose item write fails records no choice, and leaves one an

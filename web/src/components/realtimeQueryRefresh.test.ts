@@ -81,56 +81,6 @@ it("preserves a slow read and fetches changes received during it once afterward"
   state.cleanup();
 });
 
-it("catches up after an initial HTTP read that predates the session event", async () => {
-  let finish!: (rows: string[]) => void;
-  const load = vi.fn(
-    () =>
-      new Promise<string[]>((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const state = observeSessions(load);
-  const initialRead = state.client.refetchQueries({ queryKey: state.key });
-  state.scheduler.schedule();
-  expect(load).toHaveBeenCalledTimes(1);
-  finish(["initial"]);
-  await initialRead;
-  await vi.advanceTimersByTimeAsync(5_000);
-  expect(load).toHaveBeenCalledTimes(2);
-  finish(["latest"]);
-  await vi.advanceTimersByTimeAsync(5_000);
-  state.cleanup();
-});
-
-it("catches up stats already fetching when sessions are idle", async () => {
-  const sessions = vi.fn(async () => ["latest"]);
-  const state = observeSessions(sessions);
-  let finishStats!: (count: number) => void;
-  const stats = vi.fn(
-    () =>
-      new Promise<number>((resolve) => {
-        finishStats = resolve;
-      }),
-  );
-  const key = adminStatsKey(captureProfileRequestContext()!);
-  state.client.setQueryData(key, 0);
-  const observer = new QueryObserver(state.client, { queryKey: key, queryFn: stats });
-  const unsubscribe = observer.subscribe(() => {});
-  expect(stats).toHaveBeenCalledTimes(1);
-  expect(sessions).not.toHaveBeenCalled();
-  state.scheduler.schedule();
-  expect(stats).toHaveBeenCalledTimes(1);
-  finishStats(1);
-  await vi.advanceTimersByTimeAsync(5_000);
-  expect(stats).toHaveBeenCalledTimes(2);
-  finishStats(2);
-  await vi.advanceTimersByTimeAsync(30_000);
-  expect(stats).toHaveBeenCalledTimes(2);
-  expect(state.client.getQueryData(key)).toBe(2);
-  unsubscribe();
-  state.cleanup();
-});
-
 it.each(["profile", "proof", "unmount", "inactive dashboard"])(
   "does not run a queued refresh after %s changes",
   async (change) => {

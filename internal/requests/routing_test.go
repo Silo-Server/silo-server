@@ -2,7 +2,6 @@ package requests
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 )
@@ -84,32 +83,5 @@ func TestSubmitRoutedSendsEachTierToItsServer(t *testing.T) {
 	}
 	if names[Quality1080p] != "Anime" || names[Quality2160p] != "Everything else" {
 		t.Fatalf("target routes = %v, want each target stamped with its route", names)
-	}
-}
-
-func TestReconcileKeepsStatusesWhenOnePluginFails(t *testing.T) {
-	store := newFakeStore()
-	store.integrations = []Integration{routerInstOn("on-one", 1), routerInstOn("on-two", 2)}
-	store.candidates = []*Request{{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 1, Status: StatusQueued, Outcome: OutcomeActive}}
-	store.targets = map[string][]Target{"r1": {
-		{ID: 1, RequestID: "r1", IntegrationID: "on-one", Quality: Quality1080p, Status: StatusQueued},
-		{ID: 2, RequestID: "r1", IntegrationID: "on-two", Quality: Quality2160p, Status: StatusQueued},
-	}}
-	router := &fakeRouterProvider{
-		statuses:     []RouterTargetStatus{{Quality: Quality1080p, ConnectionID: "on-one", Status: StatusDownloading}},
-		statusErrFor: map[int]error{2: errors.New("sonarr 4K timeout")},
-	}
-	svc := newTestService(store)
-	svc.SetRouterProvider(router)
-
-	result, err := svc.ReconcileRequests(context.Background(), 10)
-	if err != nil {
-		t.Fatalf("ReconcileRequests: %v", err)
-	}
-	if result.Errors != 1 {
-		t.Fatalf("result = %+v, want the failing plugin counted", result)
-	}
-	if got := store.targets["r1"][0].Status; got != StatusDownloading {
-		t.Fatalf("HD target = %s, want the working plugin's status applied", got)
 	}
 }

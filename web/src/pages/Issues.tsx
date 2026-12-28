@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ChevronRight, Flag } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import type { IssueReport, IssueStatus } from "@/api/v2/issues";
+import { PageHeader } from "@/components/page/PageHeader";
 import { IssueStatusBadge } from "@/components/issues/IssueStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,12 +51,12 @@ export default function Issues() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-      <div className="mb-2 flex items-center gap-2.5">
-        <Flag className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
-        <h1 className="text-2xl font-semibold sm:text-3xl">{t("web.issues.page.title")}</h1>
-      </div>
-      <p className="text-muted-foreground mb-6 text-sm">{t("web.issues.page.subtitle")}</p>
+    <div className="max-w-4xl py-4 sm:py-6">
+      <PageHeader
+        className="mb-6"
+        title={t("web.issues.page.title")}
+        subtitle={t("web.issues.page.subtitle")}
+      />
 
       <div
         role="group"

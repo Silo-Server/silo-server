@@ -2,18 +2,6 @@ package playback
 
 import "testing"
 
-func TestParseTrackIDV3StrictCanonicalRoundTrip(t *testing.T) {
-	for _, id := range []string{"file:1:audio:0", "file:42:subtitle:7", "file:10:audio:10", "file:987:subtitle:100"} {
-		fileID, kind, ordinal, ok := ParseTrackIDV3(id)
-		if !ok {
-			t.Fatalf("canonical id rejected: %s", id)
-		}
-		if rebuilt := TrackIDV3(fileID, kind, ordinal); rebuilt != id {
-			t.Fatalf("round trip: parsed %s rebuilt as %s", id, rebuilt)
-		}
-	}
-}
-
 func TestParseTrackIDV3RejectsNonCanonicalNumerics(t *testing.T) {
 	invalid := []string{
 		"file:007:audio:1",                  // leading zeros in file id

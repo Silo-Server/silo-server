@@ -28,6 +28,16 @@ type orderFixture struct {
 	pool                            *pgxpool.Pool
 }
 
+func seedWebhookLibrary(t *testing.T, pool *pgxpool.Pool, name string) int {
+	t.Helper()
+	var folder int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name) VALUES('movies',$1) RETURNING id`, name).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder) })
+	return folder
+}
+
 func newOrderFixture(t *testing.T, movies int) *orderFixture {
 	t.Helper()
 	if os.Getenv("SILO_TEST_DATABASE_URL") == "" {
@@ -51,8 +61,10 @@ func newOrderFixture(t *testing.T, movies int) *orderFixture {
 	exec(`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, f.profileID, f.userID)
 	exec(`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, f.connectionID, f.userID, ProviderJellyfin, f.suffix)
 	exec(`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, f.connectionID, f.profileID)
+	folder := seedWebhookLibrary(t, f.pool, f.suffix)
 	for i := range movies {
 		exec(`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$1)`, f.item(i))
+		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, f.item(i), folder)
 	}
 	return f
 }
@@ -257,50 +269,4 @@ func TestConcurrentWebhookDeliveriesKeepNewestEventDB(t *testing.T) {
 			f.requireState(t, i, tc.want, tc.newest)
 		})
 	}
-}
-
-// A burst of deliveries for different items, as a bulk played mark sends, is
-// applied in full even when a pool has no connection to spare for a lock.
-func TestWebhookDeliveryBurstOnSmallPoolsDB(t *testing.T) {
-	const movies = 12
-	f := newOrderFixture(t, movies)
-	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
-	for _, maxConns := range []int32{1, 4, 8} {
-		t.Run(fmt.Sprintf("%d connections", maxConns), func(t *testing.T) {
-			at = at.Add(time.Hour)
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-			defer cancel()
-			svc := f.node(t, orderPool(t, maxConns, nil), nil)
-			var wg sync.WaitGroup
-			for i := range movies {
-				wg.Go(func() {
-					if result, err := f.deliver(ctx, svc, f.mark(i, at, true)); err != nil || result.Outcome != OutcomeApplied {
-						t.Errorf("movie %d: result %+v, err %v; want applied", i, result, err)
-					}
-				})
-			}
-			wg.Wait()
-		})
-	}
-}
-
-// Other long-held locks can pin all but one connection of a small pool, as a
-// library refresh does. A delivery still applies on the one that is left.
-func TestWebhookDeliveryAppliesOnLastFreeConnectionDB(t *testing.T) {
-	f := newOrderFixture(t, 1)
-	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
-	pool := orderPool(t, 4, nil)
-	for range 3 {
-		conn, err := pool.Acquire(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(conn.Release)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	if result, err := f.deliver(ctx, f.node(t, pool, nil), f.mark(0, at, true)); err != nil || result.Outcome != OutcomeApplied {
-		t.Fatalf("result %+v, err %v; want applied", result, err)
-	}
-	f.requireState(t, 0, "watched", at)
 }

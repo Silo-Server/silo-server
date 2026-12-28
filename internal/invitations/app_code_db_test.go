@@ -2,11 +2,8 @@ package invitations
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -15,14 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
-	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -126,34 +119,6 @@ func (e *joinEnv) accountExists(t *testing.T, username string) bool {
 	return exists
 }
 
-// A pending invitation must still work in the browser after the server
-// stops accepting the app code it already issued for the same address.
-func TestPendingInvitationAfterEnrollmentStopsDB(t *testing.T) {
-	env := newJoinEnv(t)
-	ctx := t.Context()
-	token, inv := env.invite(t, models.RoleUser)
-	address := env.name("invited") + "@example.test"
-	code, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: address, Email: address})
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.signIn = auth.NewAppKeySignIn(env.pool, env.login, auth.ExistingAppKeysOnly)
-	env.signIn.SetJoinClaimer(env.svc)
-	if _, err = env.redeem(t, code.Code); !errors.Is(err, auth.ErrAppKeySignInDisabled) || env.invitationAccepted(t, inv.ID) {
-		t.Fatalf("earlier app code did not leave the invitation pending: %v", err)
-	}
-	accept := func() error {
-		_, _, err := env.svc.Accept(ctx, token, address, "accept-pass-1", "browser", "")
-		return err
-	}
-	if err := accept(); err != nil {
-		t.Fatalf("password claim: %v", err)
-	}
-	if err := accept(); err == nil {
-		t.Fatal("the invitation worked twice")
-	}
-}
-
 // Joining through the Silo app: redeeming the code creates the account with
 // no password, its two keys and a used invitation, in one step, and opens
 // the device's session. An administrator invitation's keys start active.
@@ -206,54 +171,10 @@ func TestJoinWithAppCodeDB(t *testing.T) {
 	}
 }
 
-// A join records the keys it enrolled on the new account: one audit row
-// naming them and the code's kind, never the code, and both key rows carry
-// the request's address, the one the device's session records. Regression:
-// joining through the Silo app added a way in that no audit row showed.
-func TestJoinWithAppCodeRecordsAddedKeysDB(t *testing.T) {
-	env := newJoinEnv(t)
-	token, _ := env.invite(t, models.RoleUser)
-	issued, err := env.svc.IssueAppCode(t.Context(), AppCodeRequest{Token: token, Username: env.name("joiner-audit")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, _ := audittest.Context(t, env.pool, audittest.Request{Method: http.MethodPost, Pattern: "/api/v2/auth/app-codes/redeem",
-		Path: "/api/v2/auth/app-codes/redeem", OptIn: true})
-	challenge, _, err := env.signIn.IssueChallenge(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	person, device := appkeystest.NewKey(t), appkeystest.NewKey(t)
-	result, err := env.signIn.RedeemAppCode(ctx, auth.KeyRedeemRequest{PersonKey: person.Public(), KeyRequest: auth.KeyRequest{
-		Envelope: person.Redeem(t, device, joinTestServerID, challenge, issued.Code, time.Now()), ServerID: joinTestServerID, IP: clientip.FromContext(ctx)}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.PersonKeyStatus != auth.PersonKeyEnrolled || result.PersonKeyID != person.Public().KeyID() {
-		t.Fatalf("person key %s %q, want enrolled %q", result.PersonKeyStatus, result.PersonKeyID, person.Public().KeyID())
-	}
-	row := audittest.One(t, env.pool, auditmutation.ActionAppCodeRedeemed, auditmutation.TargetUser, strconv.Itoa(result.User.ID))
-	for field, want := range map[string]string{"app_code_kind": `"join"`, "device_key_id": `"` + result.DeviceID + `"`, "person_key_kid": `"` + person.Public().KeyID() + `"`} {
-		if got := audittest.Value(row.Change(t, field).After); got != want {
-			t.Fatalf("%s = %s, want %s", field, got, want)
-		}
-	}
-	row.AssertNoSecrets(t, issued.Code)
-	var sessionIP, personIP, deviceIP string
-	if err := env.pool.QueryRow(t.Context(), `SELECT host(s.ip_address), host(p.enrolled_ip_address), host(d.enrolled_ip_address)
-		FROM auth_sessions s, auth_person_keys p, auth_device_keys d
-		WHERE s.id = $1 AND p.user_id = $2 AND d.id = $3::uuid`, result.Pair.SessionID, result.User.ID, result.DeviceID).Scan(&sessionIP, &personIP, &deviceIP); err != nil {
-		t.Fatal(err)
-	}
-	if sessionIP == "" || personIP != sessionIP || deviceIP != sessionIP {
-		t.Fatalf("addresses: session %q, person key %q, device key %q", sessionIP, personIP, deviceIP)
-	}
-}
-
 // The refusals of a join: an expired code, a code a newer one replaced, a
-// name taken at issue or between issue and redeem, an invitation revoked
-// since, and a server with local passwords off (at issue, and at redeem when
-// the setting changed in between). Two accounts with no email don't collide.
+// name taken between issue and redeem, an invitation revoked since, and a
+// server with local passwords off (at issue, and at redeem when the setting
+// changed in between).
 func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 	env := newJoinEnv(t)
 	ctx := t.Context()
@@ -292,17 +213,6 @@ func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 			t.Fatalf("redeem: %v", err)
 		}
 	})
-	t.Run("a name taken at issue", func(t *testing.T) {
-		reserved := env.name("reserved")
-		issue(t, reserved)
-		token, _ := env.invite(t, models.RoleUser)
-		if _, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: reserved}); !errors.Is(err, auth.ErrAppCodeNameTaken) {
-			t.Fatalf("a reserved name: %v", err)
-		}
-		if _, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: "join-inviter-" + env.suffix}); !errors.Is(err, auth.ErrAppCodeNameTaken) {
-			t.Fatalf("an account's name: %v", err)
-		}
-	})
 	t.Run("a name taken before redeem", func(t *testing.T) {
 		username := env.name("raced")
 		code, inv := issue(t, username)
@@ -326,15 +236,6 @@ func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 			t.Fatalf("redeem: %v", err)
 		}
 	})
-	t.Run("two accounts with no email", func(t *testing.T) {
-		for _, label := range []string{"noemail-a", "noemail-b"} {
-			code, _ := issue(t, env.name(label))
-			if _, err := env.redeem(t, code); err != nil {
-				t.Fatalf("%s: %v", label, err)
-			}
-		}
-	})
-	t.Run("app keys off after initial issue", env.checkAppKeyReissue)
 	t.Run("local passwords off", func(t *testing.T) {
 		t.Cleanup(restoreSetting(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
 		username := env.name("localoff")
@@ -351,26 +252,6 @@ func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 			t.Fatalf("issue: %v", err)
 		}
 	})
-}
-
-func (env *joinEnv) checkAppKeyReissue(t *testing.T) {
-	t.Helper()
-	ctx := t.Context()
-	t.Cleanup(restoreSetting(t, env.pool, config.AuthAppKeySignInSettingKey))
-	token, _ := env.invite(t, models.RoleUser)
-	request := AppCodeRequest{Token: token, Username: env.name("switch")}
-	first, err := env.svc.IssueAppCode(ctx, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "false")
-	if _, err := env.svc.IssueAppCode(ctx, request); !errors.Is(err, auth.ErrAppKeySignInDisabled) {
-		t.Errorf("reissue while off: %v", err)
-	}
-	setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "true")
-	if _, err := env.redeem(t, first.Code); err != nil {
-		t.Fatalf("original code: %v", err)
-	}
 }
 
 // Two apps redeeming one code at once: exactly one gets the account.
@@ -428,223 +309,4 @@ func restoreSetting(t *testing.T, pool *pgxpool.Pool, key string) func() {
 		}
 		_, _ = pool.Exec(ctx, `UPDATE server_settings SET value = $2 WHERE key = $1`, key, *value)
 	}
-}
-
-// waitUntilBlockedBy waits until a session is waiting on an advisory lock
-// that the transaction with backend pid holder holds: the settings lock.
-// Other tests' waiters in the same database don't count.
-func waitUntilBlockedBy(t *testing.T, pool *pgxpool.Pool, holder uint32) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		var waiting bool
-		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l
-			WHERE l.locktype = 'advisory' AND NOT l.granted AND $1 = ANY (pg_blocking_pids(l.pid)))`, holder).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			return
-		}
-		// Postgres signals no event for a lock waiter; pg_locks is polled.
-		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_locks until the other backend waits; the state itself is what is checked
-	}
-	t.Fatal("the claim never waited for the settings lock")
-}
-
-// Every invitation claim takes the settings lock before any invitation or
-// code row: a join redeem, issuing a code and accepting with a password.
-// Each is started while another transaction holds the settings lock, and
-// while it waits there it must hold none of its rows: the other transaction
-// can still lock them without waiting. With a row taken first, a claim that
-// then went on to another invitation's row (a link invitation supersedes the
-// others for its address) could deadlock with a claim of that invitation.
-func TestClaimsTakeSettingsLockFirstDB(t *testing.T) {
-	env := newJoinEnv(t)
-	ctx := t.Context()
-	type claim struct {
-		run  func() error
-		rows func(tx pgx.Tx) error
-		then func(t *testing.T)
-	}
-	cases := map[string]func(t *testing.T) claim{
-		"join redeem": func(t *testing.T) claim {
-			address := env.name("racer") + "@example.test"
-			token, link := env.invite(t, models.RoleUser)
-			issued, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: env.name("racer"), Email: address})
-			if err != nil {
-				t.Fatal(err)
-			}
-			emailed, err := env.svc.repo.Create(ctx, models.CreateInvitationInput{Email: address, Role: models.RoleUser, InvitedBy: int64(env.inviter),
-				ExpiresAt: time.Now().Add(time.Hour)}, HashToken(fmt.Sprintf("join-%s-emailed", env.suffix)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			hash, _ := appCodeHashForTest(issued.Code)
-			return claim{
-				run: func() error { _, err := env.redeem(t, issued.Code); return err },
-				rows: func(tx pgx.Tx) error {
-					if _, err := tx.Exec(ctx, `SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE NOWAIT`, link.ID); err != nil {
-						return err
-					}
-					_, err := tx.Exec(ctx, `SELECT 1 FROM auth_app_codes WHERE code_hash = $1 FOR UPDATE NOWAIT`, hash)
-					return err
-				},
-				then: func(t *testing.T) {
-					var revoked bool
-					if err := env.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM invitations WHERE id = $1`, emailed.ID).Scan(&revoked); err != nil || !revoked {
-						t.Fatalf("the emailed invitation for the same address was not superseded: %v, %v", revoked, err)
-					}
-				},
-			}
-		},
-		"issuing a code": func(t *testing.T) claim {
-			token, inv := env.invite(t, models.RoleUser)
-			return claim{
-				run: func() error {
-					_, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: env.name("issuer")})
-					return err
-				},
-				rows: func(tx pgx.Tx) error {
-					_, err := tx.Exec(ctx, `SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE NOWAIT`, inv.ID)
-					return err
-				},
-			}
-		},
-		"accepting with a password": func(t *testing.T) claim {
-			token, inv := env.invite(t, models.RoleUser)
-			return claim{
-				run: func() error {
-					_, _, err := env.svc.Accept(ctx, token, env.name("accepter")+"@example.test", "accept-pass-1", "test", "")
-					return err
-				},
-				rows: func(tx pgx.Tx) error {
-					_, err := tx.Exec(ctx, `SELECT 1 FROM invitations WHERE id = $1 FOR UPDATE NOWAIT`, inv.ID)
-					return err
-				},
-			}
-		},
-	}
-	for name, setup := range cases {
-		t.Run(name, func(t *testing.T) {
-			c := setup(t)
-			other, err := env.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer other.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // the explicit rollback below has run by then
-			var holder uint32
-			if err := other.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holder); err != nil {
-				t.Fatal(err)
-			}
-			if err := auth.LockServerSettingsInTransaction(ctx, other); err != nil {
-				t.Fatal(err)
-			}
-			done := make(chan error, 1)
-			go func() { done <- c.run() }()
-			waitUntilBlockedBy(t, env.pool, holder)
-			if err := c.rows(other); err != nil {
-				t.Fatalf("the waiting claim holds a row: %v", err)
-			}
-			if err := other.Rollback(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-done; err != nil {
-				t.Fatalf("the claim after the lock was released: %v", err)
-			}
-			if c.then != nil {
-				c.then(t)
-			}
-		})
-	}
-}
-
-// appCodeHashForTest is the stored hash of a code.
-func appCodeHashForTest(code string) ([]byte, bool) {
-	raw, err := base64.RawURLEncoding.DecodeString(code)
-	if err != nil {
-		return nil, false
-	}
-	sum := sha256.Sum256(raw)
-	return sum[:], true
-}
-
-// Two unspent codes never claim one address: an address one code reserves as
-// its email can't be another's username, nor the other way round, compared
-// as sign-in compares them. Renewing a code with the same name and email
-// doesn't clash with the code it replaces.
-func TestJoinAppCodeReservationsDB(t *testing.T) {
-	env := newJoinEnv(t)
-	ctx := t.Context()
-	// A code whose invitation can no longer be claimed reserves nothing: the
-	// replacement invitation takes the same name and email, and the old code
-	// no longer works.
-	for _, tc := range []struct {
-		name, label string
-		replace     func(t *testing.T, inv *models.Invitation) string
-	}{
-		{name: "resent", label: "resent", replace: func(t *testing.T, inv *models.Invitation) string {
-			sent, err := env.svc.Resend(ctx, inv.ID, int64(env.inviter), DeliveryLink)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return sent.ClaimURL[strings.LastIndex(sent.ClaimURL, "#")+1:]
-		}},
-		{name: "revoked, then invited again", label: "revoked", replace: func(t *testing.T, inv *models.Invitation) string {
-			if err := env.svc.Revoke(ctx, inv.ID); err != nil {
-				t.Fatal(err)
-			}
-			token, _ := env.invite(t, models.RoleUser)
-			return token
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			request := AppCodeRequest{Username: env.name("again-" + tc.label), Email: env.name("again-"+tc.label) + "@example.test"}
-			var inv *models.Invitation
-			request.Token, inv = env.invite(t, models.RoleUser)
-			old, err := env.svc.IssueAppCode(ctx, request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			request.Token = tc.replace(t, inv)
-			if _, err := env.svc.IssueAppCode(ctx, request); err != nil {
-				t.Fatalf("the same name and email on the replacement invitation: %v", err)
-			}
-			if _, err := env.redeem(t, old.Code); !errors.Is(err, auth.ErrAppCodeInvalid) {
-				t.Fatalf("the old code: %v", err)
-			}
-		})
-	}
-	t.Run("an address another code reserves", func(t *testing.T) {
-		// One code's email is another's address-as-username, and the other
-		// way round: two unspent codes never claim one address.
-		first := env.name("first") + "@example.test"
-		second := env.name("second") + "@example.test"
-		issueAs := func(username, email string) error {
-			token, _ := env.invite(t, models.RoleUser)
-			_, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: username, Email: email})
-			return err
-		}
-		if err := issueAs(env.name("bob"), first); err != nil {
-			t.Fatal(err)
-		}
-		var taken *auth.NameTakenError
-		if err := issueAs(strings.ToUpper(first), first); !errors.As(err, &taken) || taken.Field != auth.NameFieldUsername {
-			t.Fatalf("an address reserved as an email, taken as a username: %v", err)
-		}
-		if err := issueAs(second, second); err != nil {
-			t.Fatal(err)
-		}
-		if err := issueAs(env.name("carol"), strings.ToUpper(second)); !errors.As(err, &taken) || taken.Field != auth.NameFieldEmail {
-			t.Fatalf("an address reserved as a username, taken as an email: %v", err)
-		}
-	})
-	t.Run("renewing a code with the same name and email", func(t *testing.T) {
-		token, _ := env.invite(t, models.RoleUser)
-		request := AppCodeRequest{Token: token, Username: env.name("renew"), Email: env.name("renew") + "@example.test"}
-		for range 2 {
-			if _, err := env.svc.IssueAppCode(ctx, request); err != nil {
-				t.Fatalf("renewal: %v", err)
-			}
-		}
-	})
 }

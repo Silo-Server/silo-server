@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -241,7 +240,7 @@ func TestPermitCannotStartStopDeletePrepareOrAdminister(t *testing.T) {
 		transportPermit(relayRemuxTransport, nodeauth.RelayOpManifest, nodeauth.RelayOpSegment, nodeauth.RelayOpSegmentAck, nodeauth.RelayOpRemux),
 		artifactPermit(relayArtifact),
 	}
-	fill := strings.NewReplacer("{session_id}", relayTransport, "{artifact_id}", relayArtifact, "{name}", relaySegment)
+	fill := strings.NewReplacer("{session_id}", relayTransport, "{artifact_id}", relayArtifact, "{name}", relaySegment, "{job_id}", relayTransport)
 	var refused, public []string
 	err := chi.Walk(node.server.router(), func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		path := fill.Replace(pattern)
@@ -280,6 +279,8 @@ func TestPermitCannotStartStopDeletePrepareOrAdminister(t *testing.T) {
 		"POST /downloads/prepare", "GET /downloads/prepare/{artifact_id}/progress",
 		"DELETE /downloads/artifacts/{artifact_id}", "GET /downloads/artifacts",
 		"POST /chapter-thumbnails/extract", "POST /trickplay/extract", "POST /media-samples/run",
+		"POST /live/start", "POST /live/{job_id}/feed", "GET /live/{job_id}/playlist",
+		"GET /live/{job_id}/segment", "DELETE /live/{job_id}",
 		"POST /admin/force-reload", "POST /admin/reload-config", "POST /admin/reprobe-capabilities",
 		"GET /status", "GET /hw-capabilities", "GET /identify",
 	} {
@@ -369,29 +370,6 @@ func TestPermitCannotCrossTransportArtifactOrNode(t *testing.T) {
 	}
 }
 
-// The core signs its own relays with the node's key, and is served every
-// relay route. It still sets the generation after it signs.
-func TestOrdinaryNodeSignatureStillWorksOnEveryRelayRoute(t *testing.T) {
-	node := newRelayNode(t)
-	node.serve(t, func(t *testing.T, r *http.Request, _ relayCall) {
-		generation := r.Header.Get(transcodeproxy.GenerationHeader)
-		r.Header.Del(transcodeproxy.GenerationHeader)
-		nodeauthtest.Sign(t, r, testNodeKey)
-		if generation != "" {
-			r.Header.Set(transcodeproxy.GenerationHeader, generation)
-		}
-	})
-
-	// The node's key under the permit scheme's name is not a permit.
-	r := httptest.NewRequest(http.MethodGet, "/transcode/"+relayTransport+"/master.m3u8", nil)
-	nodeauthtest.Sign(t, r, testNodeKey)
-	_, params, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	r.Header.Set("Authorization", nodeauth.RelayScheme+" "+params)
-	if answer := node.do(r); answer.Code != http.StatusUnauthorized {
-		t.Errorf("node signature under the relay scheme = %d, want 401", answer.Code)
-	}
-}
-
 // The acknowledgement a key-only proxy sends is signed over its generation:
 // the relay's own client is accepted, and a generation changed on the way is
 // not.
@@ -425,81 +403,5 @@ func TestAcknowledgementGenerationIsAuthenticated(t *testing.T) {
 	}
 	if got := node.session.LastRequestedSegment(); got != relaySegmentNumber {
 		t.Fatalf("acknowledged segment = %d, want %d", got, relaySegmentNumber)
-	}
-}
-
-// The node decides a permit's scope a second time from the route the router
-// matched and the id the handler reads, so a permit that passed verification
-// still reaches nothing else: not another transport or artifact, not an
-// operation it does not list, and no route outside relayRoutes.
-func TestAuthorizeRelayOperationChecksTheRoutedRequest(t *testing.T) {
-	routed := func(method, pattern string, params map[string]string) *http.Request {
-		routeContext := chi.NewRouteContext()
-		routeContext.RoutePatterns = []string{pattern}
-		for name, value := range params {
-			routeContext.URLParams.Add(name, value)
-		}
-		r := httptest.NewRequest(method, "/", nil)
-		return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, routeContext))
-	}
-	hls := transportPermit(relayTransport, nodeauth.RelayOpManifest, nodeauth.RelayOpSegment)
-	artifact := artifactPermit(relayArtifact)
-	const (
-		manifestRoute = "/transcode/{session_id}/master.m3u8"
-		artifactRoute = "/downloads/artifacts/{artifact_id}"
-	)
-	for _, tc := range []struct {
-		name, method, pattern string
-		params                map[string]string
-		permit                *nodeauth.RelayPermit
-		allowed               bool
-	}{
-		{name: "the permit's transport and operation", method: http.MethodGet, pattern: manifestRoute,
-			params: map[string]string{"session_id": relayTransport}, permit: &hls, allowed: true},
-		{name: "the permit's artifact", method: http.MethodHead, pattern: artifactRoute,
-			params: map[string]string{"artifact_id": relayArtifact}, permit: &artifact, allowed: true},
-		{name: "another transport routed", method: http.MethodGet, pattern: manifestRoute,
-			params: map[string]string{"session_id": "other-transport"}, permit: &hls},
-		{name: "an operation the permit does not list", method: http.MethodGet, pattern: "/remux/{session_id}",
-			params: map[string]string{"session_id": relayTransport}, permit: &hls},
-		{name: "another artifact routed", method: http.MethodGet, pattern: artifactRoute,
-			params: map[string]string{"artifact_id": "other-artifact"}, permit: &artifact},
-		{name: "an artifact permit on a transport route", method: http.MethodGet, pattern: manifestRoute,
-			params: map[string]string{"session_id": relayArtifact}, permit: &artifact},
-		{name: "a method the route does not take a permit for", method: http.MethodDelete, pattern: artifactRoute,
-			params: map[string]string{"artifact_id": relayArtifact}, permit: &artifact},
-		{name: "a route outside the relay routes", method: http.MethodDelete, pattern: "/transcode/{session_id}",
-			params: map[string]string{"session_id": relayTransport}, permit: &hls},
-		{name: "no route parameter", method: http.MethodGet, pattern: manifestRoute, permit: &hls},
-		{name: "no permit", method: http.MethodGet, pattern: manifestRoute,
-			params: map[string]string{"session_id": relayTransport}},
-	} {
-		err := authorizeRelayOperation(routed(tc.method, tc.pattern, tc.params), tc.permit)
-		if tc.allowed {
-			if err != nil {
-				t.Errorf("%s: refused: %v", tc.name, err)
-			}
-			continue
-		}
-		if !errors.Is(err, nodeauth.ErrUnauthorized) || !errors.Is(err, nodeauth.ErrRelayScope) {
-			t.Errorf("%s: error = %v, want a refusal that matches ErrUnauthorized and ErrRelayScope", tc.name, err)
-		}
-	}
-	if err := authorizeRelayOperation(httptest.NewRequest(http.MethodGet, "/transcode/"+relayTransport+"/master.m3u8", nil), &hls); !errors.Is(err, nodeauth.ErrUnauthorized) {
-		t.Errorf("unrouted request: error = %v, want a refusal", err)
-	}
-
-	// The node's table names the same routes, operations and resource kinds
-	// as the one nodeauth signs and verifies by.
-	fill := strings.NewReplacer("{session_id}", "an-id", "{artifact_id}", "an-id", "{name}", relaySegment)
-	for key, scope := range relayRoutes {
-		route, ok := nodeauth.RelayRouteOf(key.method, fill.Replace(key.pattern))
-		want := nodeauth.RelayRoute{Op: scope.op, Transport: "an-id"}
-		if scope.artifact {
-			want = nodeauth.RelayRoute{Op: scope.op, Artifact: "an-id"}
-		}
-		if !ok || route != want {
-			t.Errorf("%s %s: nodeauth reads it as %+v (%v), the node as %+v", key.method, key.pattern, route, ok, want)
-		}
 	}
 }

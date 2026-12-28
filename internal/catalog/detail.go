@@ -621,6 +621,8 @@ type FileVersion struct {
 	// replaced. Jellyfin PlaybackInfo leaves such versions out. Neither the v1
 	// nor the v2 view carries the flag.
 	Unreadable bool `json:"-"`
+	// LibraryID is the library the file is in. No view carries it.
+	LibraryID int `json:"-"`
 }
 
 // SetMarkers refreshes the marker projection without rebuilding file metadata.
@@ -767,6 +769,10 @@ type SeasonUserData struct {
 	LastHDR         *bool   `json:"last_hdr,omitempty"`
 	LastCodecVideo  *string `json:"last_codec_video,omitempty"`
 	LastEditionKey  *string `json:"last_edition_key,omitempty"`
+	// FilePositionSeconds is the position inside LastFileID for a multipart
+	// item (see userstore.WatchProgress). The Jellyfin layer places the resume
+	// part by it, and a title page withholds the resume point of a saved part.
+	FilePositionSeconds *float64 `json:"-"`
 }
 
 // WatchDetail is the playback-oriented payload for /watch/{id}.
@@ -1294,7 +1300,7 @@ func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc
 	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
 		return ""
 	}
-	if loc != nil && loc.Overview != "" {
+	if loc != nil && loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
 		return ""
 	}
 	return language
@@ -1551,16 +1557,21 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 
 // LocalizeItemModels applies presentation-language localization to a batch of
 // media items with a single lookup. Items without a localization row are
-// returned unchanged; the result preserves input order and length.
+// returned unchanged; the result preserves input order and length. An episode
+// card showing its series' poster (PosterSeries) gets the series' localized one.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
 	localized := make([]*models.MediaItem, len(items))
+	lookups := slices.Clone(items)
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
+		if item != nil && item.PosterSeries != nil {
+			lookups = append(lookups, item.PosterSeries)
+		}
 	}
-	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
+	targets, locs, err := s.loadItemLocalizations(ctx, lookups, filter)
 	if err != nil || s.itemLocRepo == nil {
 		return localized, err
 	}
@@ -1570,6 +1581,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 		if loc := locs[item.ContentID]; loc != nil {
 			localized[i] = s.localizeItemModelWith(item, targets[item.ContentID], loc)
+		}
+		if series := item.PosterSeries; series != nil {
+			shown := s.localizeItemModelWith(series, targets[series.ContentID], locs[series.ContentID])
+			UseSeriesPoster(localized[i], shown.PosterPath, shown.PosterThumbhash)
 		}
 	}
 	return localized, nil
@@ -1862,6 +1877,9 @@ type ItemVersionsOptions struct {
 	// HideFileIdentity strips file identity for a viewer who may not see it
 	// (see HideFileIdentity).
 	HideFileIdentity bool
+	// RefuseType, when set, answers ErrItemNotFound for an item whose stored
+	// type it accepts.
+	RefuseType func(itemType string) bool
 }
 
 // GetItemVersionsWithOptions is GetItemVersions shaped by opts.
@@ -1869,6 +1887,9 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 	target, err := s.resolveDetailTarget(ctx, contentID, filter)
 	if err != nil {
 		return nil, err
+	}
+	if target.item != nil && opts.RefuseType != nil && opts.RefuseType(target.item.Type) {
+		return nil, ErrItemNotFound
 	}
 	var files []*models.MediaFile
 	audioPreferenceContentID := contentID
@@ -1927,12 +1948,9 @@ type detailTarget struct {
 }
 
 func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID string, filter AccessFilter) (*detailTarget, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
-			return nil, err
-		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
 			return nil, err
 		}
@@ -3595,14 +3613,6 @@ func seriesFolderPathsFromFiles(files []*models.MediaFile) []string {
 	return out
 }
 
-// clearSentinel returns "" for the no-photo sentinel, passing through real values.
-func clearSentinel(s string) string {
-	if s == "-" {
-		return ""
-	}
-	return s
-}
-
 func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Season, filter AccessFilter) (*ItemDetail, error) {
 	series, err := s.itemRepo.GetByID(ctx, season.SeriesID)
 	if err != nil {
@@ -3871,12 +3881,9 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 // playback payload. Movies resolve by media item content ID; episodes resolve
 // by episode content ID via their linked series and episode file records.
 func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, filter AccessFilter) (*WatchDetail, error) {
-	item, err := s.itemRepo.GetByID(ctx, contentID)
+	item, err := s.itemRepo.getAccessibleByID(ctx, contentID, filter)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
-			return nil, err
-		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
 			return nil, err
 		}
@@ -3897,8 +3904,10 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 			aliases = ResolveEditionAliases(files, filter)
 		}
 		files = FilterMediaFilesByAccess(files, filter)
-		files = s.preparePlaybackFiles(ctx, files)
-		s.queueWatchPlaybackFiles(ctx, item.ContentID, item.Type, files)
+		if !filter.OmitWatchPreparation {
+			files = s.preparePlaybackFiles(ctx, files)
+			s.queueWatchPlaybackFiles(ctx, item.ContentID, item.Type, files)
+		}
 		detail := s.newWatchDetail(
 			ctx,
 			item.ContentID,
@@ -3963,8 +3972,10 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 
 	aliases := ResolveEditionAliases(files, filter)
 	files = FilterMediaFilesByAccess(files, filter)
-	files = s.preparePlaybackFiles(ctx, files)
-	s.queueWatchPlaybackFiles(ctx, episode.ContentID, "episode", files)
+	if !filter.OmitWatchPreparation {
+		files = s.preparePlaybackFiles(ctx, files)
+		s.queueWatchPlaybackFiles(ctx, episode.ContentID, "episode", files)
+	}
 	detail := s.newWatchDetail(
 		ctx,
 		episode.ContentID,
@@ -4503,15 +4514,6 @@ func (s *DetailService) effectiveAudioSelectionWith(
 	}
 }
 
-func (s *DetailService) effectiveAudioTrackIndex(
-	ctx context.Context,
-	filter AccessFilter,
-	audioPreferenceContentID string,
-	file *models.MediaFile,
-) int {
-	return s.effectiveAudioSelection(ctx, filter, audioPreferenceContentID, file).Index
-}
-
 func stringPtr(value string) *string {
 	return &value
 }
@@ -4725,6 +4727,7 @@ func (s *DetailService) buildPlaybackInfoWithOptions(
 		}
 		versions = append(versions, FileVersion{
 			FileID:                   f.ID,
+			LibraryID:                f.MediaFolderID,
 			FileName:                 fspath.Display(filepath.Base(f.FilePath)),
 			FilePath:                 f.FilePath,
 			Resolution:               f.Resolution,

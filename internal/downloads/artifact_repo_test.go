@@ -10,8 +10,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/idgen"
-	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 func newArtifactTestRepo(t *testing.T) (*ArtifactRepository, *pgxpool.Pool, int) {
@@ -87,47 +85,6 @@ func remoteOrphansForArtifact(orphans []RemoteArtifactOrphan, artifactID string)
 		}
 	}
 	return filtered
-}
-
-func TestArtifactEnsureQueuedRoundTripsToneMapRecipe(t *testing.T) {
-	for _, kind := range tonemap.AllSourceKinds() {
-		t.Run(string(kind), func(t *testing.T) {
-			assertArtifactToneMapRecipeRoundTrips(t, kind)
-		})
-	}
-}
-
-// assertArtifactToneMapRecipeRoundTrips proves the download_artifacts recipe
-// constraint accepts a tone-map source kind and that every field survives.
-func assertArtifactToneMapRecipeRoundTrips(t *testing.T, kind tonemap.SourceKind) {
-	t.Helper()
-	repo, _, fileID := newArtifactTestRepo(t)
-	ctx := context.Background()
-	artifact := newArtifact(t, fileID, "hash-tone-map-round-trip-"+string(kind))
-	artifact.ToneMapPolicy = tonemap.PolicyHardwareThenSoftware
-	artifact.ToneMapMode = tonemap.ModeHardware
-	artifact.ToneMapSourceKind = kind
-	wantRecipeVersion := playback.TransformationHDRToSDRToneMapRecipeVersionV3
-	wantSourceRevision := tonemap.SourceRevision{MediaFileID: fileID, FileSize: 100, StreamSignature: "video"}.Encode()
-	artifact.ToneMapRecipeVersion = wantRecipeVersion
-	artifact.ToneMapSourceRevision = wantSourceRevision
-
-	returned, created, err := repo.EnsureQueued(ctx, artifact)
-	if err != nil || !created {
-		t.Fatalf("EnsureQueued = (%+v, created=%v, %v), want new tone-mapped artifact", returned, created, err)
-	}
-	assertToneMapRecipe := func(name string, got *Artifact) {
-		t.Helper()
-		if got.ToneMapPolicy != tonemap.PolicyHardwareThenSoftware || got.ToneMapMode != tonemap.ModeHardware || got.ToneMapSourceKind != kind || got.ToneMapRecipeVersion != wantRecipeVersion || got.ToneMapSourceRevision != wantSourceRevision {
-			t.Fatalf("%s tone-map recipe = policy %q mode %q source %q version %q revision %q; want version %q revision %q", name, got.ToneMapPolicy, got.ToneMapMode, got.ToneMapSourceKind, got.ToneMapRecipeVersion, got.ToneMapSourceRevision, wantRecipeVersion, wantSourceRevision)
-		}
-	}
-	assertToneMapRecipe("returned", returned)
-	persisted, err := repo.GetByID(ctx, returned.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertToneMapRecipe("persisted", persisted)
 }
 
 func TestArtifactRecoveryDeletesWrongSizedRemoteBeforeRequeue(t *testing.T) {

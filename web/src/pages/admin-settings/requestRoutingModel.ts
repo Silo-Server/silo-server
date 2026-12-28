@@ -99,7 +99,7 @@ export interface RouteRuleDraft {
   skipUhd: boolean;
 }
 
-export function ruleDraft(route: RequestRoute | null): RouteRuleDraft {
+function ruleDraft(route: RequestRoute | null): RouteRuleDraft {
   return {
     name: route?.name ?? "",
     enabled: route?.enabled ?? true,
@@ -868,7 +868,7 @@ const OVERRIDABLE_CONTROLS = new Set(["SELECT", "MULTI_SELECT", "SWITCH"]);
  * form would not show for this server (Radarr's minimum availability on a
  * Sonarr server).
  */
-export function overrideFields(
+function overrideFields(
   descriptor: PluginAdminForm | undefined,
   serverConfig: Record<string, unknown>,
 ): PluginAdminFormField[] {

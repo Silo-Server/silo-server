@@ -239,6 +239,9 @@ func NewMeilisearchSearchProvider(
 
 func (p *MeilisearchSearchProvider) Search(ctx context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
 	if req.CursorPaging {
+		// A name_prefix narrows the ranked window in filterRankingWindow, so a
+		// letter keeps Meilisearch's own matches. Prefixed offset searches never
+		// reach a provider (useDirectSearchPath).
 		return p.searchCursorPage(ctx, req)
 	}
 	if req.Access.AllowedLibraryIDs != nil && len(req.Access.AllowedLibraryIDs) == 0 {
@@ -1665,11 +1668,11 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 	}
 	if access.AllowedLibraryIDs != nil {
 		parts = append(parts, "library_ids IN ["+joinMeilisearchIntFilterValues(access.AllowedLibraryIDs)+"]")
+	} else {
+		// History-only titles must not consume a hit before SQL hydration.
+		parts = append(parts, "library_ids IS NOT EMPTY")
 	}
 	if len(access.DisabledLibraryIDs) > 0 {
-		if access.AllowedLibraryIDs == nil {
-			parts = append(parts, "library_ids IS NOT EMPTY")
-		}
 		parts = append(parts, "library_ids NOT IN ["+joinMeilisearchIntFilterValues(access.DisabledLibraryIDs)+"]")
 	}
 	return strings.Join(parts, " AND ")

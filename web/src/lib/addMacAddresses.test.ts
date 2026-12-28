@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultServerAddress, isPrivateHost, pinFor } from "@/lib/addMacAddresses";
+import { isPrivateHost, pinFor } from "@/lib/addMacAddresses";
 import type { NodePairingConnections } from "@/hooks/queries/admin/nodePairings";
 
 const connections = {
@@ -37,19 +37,6 @@ describe("Add a Mac addresses", () => {
     expect(pinFor(new URL("http://192.168.1.20:8090"), "custom", connections)).toBe("pin=");
     expect(pinFor(new URL("http://proxy.home.example"), "custom", connections)).toBeUndefined();
     expect(pinFor(new URL("http://192.168.1.20"), "custom", connections)).toBeUndefined();
-  });
-
-  it("starts from the address each connection needs", () => {
-    expect(defaultServerAddress("local", connections, "https://silo.example.com")).toBe(
-      "http://192.168.1.20:8090",
-    );
-    expect(defaultServerAddress("tailscale", connections, "http://192.168.1.20:8090")).toBe(
-      "https://silo.tail1234.ts.net",
-    );
-    expect(defaultServerAddress("local", undefined, "https://silo.example.com")).toBe("");
-    expect(defaultServerAddress("local", undefined, "http://192.168.1.20:8090")).toBe(
-      "http://192.168.1.20:8090",
-    );
   });
 
   it("tells private hosts from public ones", () => {

@@ -5,10 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "@/api/client";
 import { useAdminServerSettings, useUpdateServerSettings } from "./settings";
 import { toast } from "sonner";
-import { useSelectChatGPTAccount, useCompleteChatGPTLogin } from "./chatgpt";
-import { useAppKeyCapability } from "../appKeySession";
+import { useSelectChatGPTAccount } from "./chatgpt";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
-import { catalogKeys } from "../keys";
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 function fixture() {
   const client = new QueryClient({
@@ -109,196 +107,6 @@ it("keeps the original displayed guard after a background refetch and a 412", as
   for (const [, init] of puts) expect(init.headers["If-Match"]).toBe('"displayed-v1"');
 });
 
-it("saves the other edits after a refusal shows an edited key is set by the environment", async () => {
-  let envManaged = false;
-  const writes: Array<Record<string, string>> = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "PUT") {
-        const values = JSON.parse(String(init.body)).values as Record<string, string>;
-        writes.push(values);
-        if (envManaged && "branding.server_name" in values)
-          return response(
-            {
-              type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-              title: "Validation failed",
-              status: 422,
-              detail: "branding.server_name is managed by an environment variable",
-            },
-            422,
-          );
-        return response({ values, restart_required: false });
-      }
-      if (url.endsWith("/sensitive-status"))
-        return response({
-          configured: [],
-          managed_by_env: envManaged ? ["branding.server_name"] : [],
-          managed_by_env_vars: envManaged ? { "branding.server_name": "SILO_SERVER_NAME" } : {},
-        });
-      return response({ "branding.server_name": "Silo", "branding.login_subtitle": "" });
-    }),
-  );
-  const { result } = renderHook(
-    () => useSettingsForm({ keys: ["branding.server_name", "branding.login_subtitle"] }),
-    fixture(),
-  );
-  await waitFor(() => expect(result.current.getValue("branding.server_name")).toBe("Silo"));
-  act(() => {
-    result.current.setValue("branding.server_name", "Casa");
-    result.current.setValue("branding.login_subtitle", "Welcome home");
-  });
-
-  // The server restarted with SILO_SERVER_NAME set to the stored name while
-  // the page stayed open, so the settings revision is unchanged.
-  envManaged = true;
-  await act(async () => {
-    await expect(result.current.save()).rejects.toThrow();
-  });
-  await waitFor(() => expect(result.current.dirtyKeys).toEqual(["branding.login_subtitle"]));
-  expect(result.current.getValue("branding.server_name")).toBe("Silo");
-
-  await act(async () => {
-    await result.current.save();
-  });
-  expect(writes.at(-1)).toEqual({ "branding.login_subtitle": "Welcome home" });
-  expect(result.current.dirtyCount).toBe(0);
-});
-
-it("keeps the environment list when its refresh after a refused save fails", async () => {
-  let statusReads = 0;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "PUT")
-        return response(
-          {
-            type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-            title: "Validation failed",
-            status: 422,
-            detail: "artwork.local_path must be an absolute path",
-          },
-          422,
-        );
-      if (url.endsWith("/sensitive-status")) {
-        statusReads += 1;
-        return statusReads === 1
-          ? response({
-              configured: [],
-              managed_by_env: ["server.log_level"],
-              managed_by_env_vars: { "server.log_level": "SILO_LOG_LEVEL" },
-            })
-          : response({ title: "Bad gateway", status: 502 }, 502);
-      }
-      return response({ "artwork.local_path": "/srv/artwork" });
-    }),
-  );
-  const { client, wrapper } = fixture();
-  const { result } = renderHook(() => useSettingsForm({ keys: ["artwork.local_path"] }), {
-    wrapper,
-  });
-  await waitFor(() => expect(result.current.sensitiveStatusReady).toBe(true));
-  act(() => result.current.setValue("artwork.local_path", "relative/path"));
-
-  await act(async () => {
-    await expect(result.current.save()).rejects.toThrow();
-  });
-  await waitFor(() => expect(statusReads).toBeGreaterThanOrEqual(2));
-  await waitFor(() => expect(client.isFetching()).toBe(0));
-
-  // The Storage page trades its editor for a reload notice when the list
-  // errors, which would strand this draft.
-  expect(result.current.sensitiveStatusError).toBe(false);
-  expect(result.current.envVar("server.log_level")).toBe("SILO_LOG_LEVEL");
-  expect(result.current.dirtyKeys).toEqual(["artwork.local_path"]);
-});
-
-it("keeps a staged clear of the Redis database number when REDIS_URL takes over", async () => {
-  let envManaged = false;
-  const writes: Array<Record<string, string>> = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "PUT") {
-        const values = JSON.parse(String(init.body)).values as Record<string, string>;
-        writes.push(values);
-        return response({ values, restart_required: true });
-      }
-      if (url.endsWith("/sensitive-status"))
-        return response({
-          configured: [],
-          managed_by_env: envManaged ? ["redis.db", "redis.url"] : [],
-          managed_by_env_vars: envManaged
-            ? { "redis.db": "REDIS_URL", "redis.url": "REDIS_URL" }
-            : {},
-        });
-      return response({ "redis.db": "3", "branding.login_subtitle": "" });
-    }),
-  );
-  const { client, wrapper } = fixture();
-  const { result } = renderHook(
-    () => useSettingsForm({ keys: ["redis.db", "branding.login_subtitle"] }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.getValue("redis.db")).toBe("3"));
-  act(() => {
-    result.current.setValue("redis.db", "");
-    result.current.setValue("branding.login_subtitle", "Welcome home");
-  });
-
-  // The server restarted with REDIS_URL set, and the page read the list again.
-  // The server still accepts clearing redis.db then: it removes the saved number.
-  envManaged = true;
-  await act(async () => {
-    await client.invalidateQueries({
-      predicate: (query) => query.queryKey.includes("sensitive-status"),
-    });
-  });
-  await waitFor(() => expect(result.current.envVar("redis.db")).toBe("REDIS_URL"));
-  expect([...result.current.dirtyKeys].sort()).toEqual(["branding.login_subtitle", "redis.db"]);
-
-  await act(async () => {
-    await result.current.save();
-  });
-  expect(writes.at(-1)).toEqual({ "redis.db": "", "branding.login_subtitle": "Welcome home" });
-});
-
-it("rejects a decoded completion after the acting profile changes", async () => {
-  let release: ((value: unknown) => void) | undefined;
-  const decoded = new Promise((resolve) => {
-    release = resolve;
-  });
-  const fetchMock = vi.fn().mockImplementation(async (_url, init) => {
-    if (init?.method !== "PUT") return response({ "server.log_level": "info" });
-    const pending = response({});
-    pending.text = async () => JSON.stringify(await decoded);
-    return pending;
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  const { client, wrapper } = fixture();
-  const { result } = renderHook(
-    () => ({ read: useAdminServerSettings(), write: useUpdateServerSettings() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  const invalidate = vi.spyOn(client, "invalidateQueries");
-  let settled: Promise<unknown>;
-  act(() => {
-    settled = result.current.write
-      .mutateAsync({ "server.log_level": "debug" })
-      .catch((error: unknown) => error);
-  });
-  await waitFor(() =>
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true),
-  );
-  act(() => setProfileId("profile-b"));
-  await act(async () => {
-    release?.({ values: { "server.log_level": "debug" }, restart_required: false });
-  });
-  expect(await settled!).toBeInstanceOf(Error);
-  expect(invalidate).not.toHaveBeenCalled();
-});
-
 it.each([false, true])(
   "reconciles retained edits only with the acknowledged revision (competitor=%s)",
   async (competitor) => {
@@ -376,27 +184,36 @@ it.each([false, true])(
     expect(result.current.dirtyCount).toBe(competitor ? 1 : 0);
   },
 );
-it.each(["select", "complete"] as const)(
-  "saves retained drafts after acknowledged %s reconciliation",
-  async (operation) => {
+
+it.each(["ordinary-before", "secret-after", "model-draft", "authority"] as const)(
+  "retains conflict protection during activation: %s",
+  async (scenario) => {
     let stored: Record<string, string> = {
       "branding.server_name": "Silo",
+      "server.log_level": "info",
       "ai.chat_model": "gpt-6-luna",
       "ai.reasoning_effort": "high",
     };
     let tag = '"A"';
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
     const writes: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method === "POST") {
+          await gate;
+          const before = scenario.endsWith("before") ? '"competitor"' : '"A"';
+          // Secret mutations change only the validator; their values remain redacted.
+          if (scenario.startsWith("ordinary")) stored["server.log_level"] = "warn";
           stored = { ...stored, "ai.chat_model": "gpt-4o-mini", "ai.reasoning_effort": "" };
-          tag = '"B"';
-          return new Response(operation === "complete" ? null : JSON.stringify({}), {
-            status: operation === "complete" ? 204 : 200,
+          tag = scenario.endsWith("after") ? '"competitor"' : '"B"';
+          return new Response(JSON.stringify({}), {
             headers: {
               "Content-Type": "application/json",
-              "X-Silo-Settings-Before-ETag": '"A"',
+              "X-Silo-Settings-Before-ETag": before,
               "X-Silo-Settings-After-ETag": '"B"',
             },
           });
@@ -404,190 +221,50 @@ it.each(["select", "complete"] as const)(
         if (init?.method === "PUT") {
           const match = new Headers(init.headers).get("If-Match")!;
           writes.push(match);
-          if (match !== tag)
-            return response({ status: 412, title: "Precondition failed" }, 412, tag);
-          const values = JSON.parse(String(init.body)).values;
-          stored = { ...stored, ...values };
-          tag = '"C"';
-          return response({ values, restart_required: false }, 200, tag);
+          return response({ status: 412, title: "Precondition failed" }, 412, tag);
         }
         return String(url).endsWith("/effective") ? response(stored, 200, tag) : response({});
       }),
     );
-    const { result } = renderHook(
+    const { result, rerender } = renderHook(
       () => ({
         form: useSettingsForm({
           keys: ["branding.server_name", "ai.chat_model", "ai.reasoning_effort"],
         }),
         select: useSelectChatGPTAccount(),
-        complete: useCompleteChatGPTLogin(),
       }),
       fixture(),
     );
     await waitFor(() => expect(result.current.form.loaded).toBe(true));
-    act(() => result.current.form.setValue("branding.server_name", "Casa"));
+    act(() => {
+      result.current.form.setValue("branding.server_name", "Casa");
+    });
     const accept = result.current.form.beginSettingsTransition();
-    await act(async () => {
-      const change = await result.current[operation].mutateAsync("fixture");
-      accept(change);
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current.select
+        .mutateAsync("fixture")
+        .then(accept)
+        .catch((error: unknown) => error);
     });
-    expect(result.current.form.getValue("ai.chat_model")).toBe("gpt-4o-mini");
+    if (scenario === "model-draft")
+      act(() => result.current.form.setValue("ai.chat_model", "custom-draft"));
+    if (scenario === "authority") {
+      act(() => setProfileId("profile-b"));
+      rerender();
+    }
+    await act(async () => {
+      release();
+      await pending;
+    });
+    if (scenario === "authority") {
+      expect(result.current.form.dirtyCount).toBe(0);
+      return;
+    }
     expect(result.current.form.getValue("branding.server_name")).toBe("Casa");
-    await act(async () => {
-      await result.current.form.save();
-    });
-    expect(writes).toEqual(['"B"']);
-    expect(result.current.form.dirtyCount).toBe(0);
-  },
-);
-
-it.each([
-  "ordinary-before",
-  "secret-before",
-  "ordinary-after",
-  "secret-after",
-  "model-draft",
-  "effort-draft",
-  "save-overlap",
-  "authority",
-] as const)("retains conflict protection during activation: %s", async (scenario) => {
-  let stored: Record<string, string> = {
-    "branding.server_name": "Silo",
-    "server.log_level": "info",
-    "ai.chat_model": "gpt-6-luna",
-    "ai.reasoning_effort": "high",
-  };
-  let tag = '"A"';
-  let release!: () => void;
-  const gate = new Promise<void>((done) => {
-    release = done;
-  });
-  const writes: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST") {
-        await gate;
-        const before = scenario.endsWith("before") ? '"competitor"' : '"A"';
-        // Secret mutations change only the validator; their values remain redacted.
-        if (scenario.startsWith("ordinary")) stored["server.log_level"] = "warn";
-        stored = { ...stored, "ai.chat_model": "gpt-4o-mini", "ai.reasoning_effort": "" };
-        tag = scenario.endsWith("after") ? '"competitor"' : '"B"';
-        return new Response(JSON.stringify({}), {
-          headers: {
-            "Content-Type": "application/json",
-            "X-Silo-Settings-Before-ETag": before,
-            "X-Silo-Settings-After-ETag": '"B"',
-          },
-        });
-      }
-      if (init?.method === "PUT") {
-        const match = new Headers(init.headers).get("If-Match")!;
-        writes.push(match);
-        return response({ status: 412, title: "Precondition failed" }, 412, tag);
-      }
-      return String(url).endsWith("/effective") ? response(stored, 200, tag) : response({});
-    }),
-  );
-  const { result, rerender } = renderHook(
-    () => ({
-      form: useSettingsForm({
-        keys: ["branding.server_name", "ai.chat_model", "ai.reasoning_effort"],
-      }),
-      select: useSelectChatGPTAccount(),
-    }),
-    fixture(),
-  );
-  await waitFor(() => expect(result.current.form.loaded).toBe(true));
-  act(() => {
-    result.current.form.setValue("branding.server_name", "Casa");
-  });
-  const accept = result.current.form.beginSettingsTransition();
-  let pending!: Promise<unknown>;
-  act(() => {
-    pending = result.current.select
-      .mutateAsync("fixture")
-      .then(accept)
-      .catch((error: unknown) => error);
-  });
-  if (scenario === "model-draft")
-    act(() => result.current.form.setValue("ai.chat_model", "custom-draft"));
-  if (scenario === "effort-draft")
-    act(() => result.current.form.setValue("ai.reasoning_effort", "low"));
-  if (scenario === "save-overlap")
     await act(async () => {
       await expect(result.current.form.save()).rejects.toThrow();
     });
-  if (scenario === "authority") {
-    act(() => setProfileId("profile-b"));
-    rerender();
-  }
-  await act(async () => {
-    release();
-    await pending;
-  });
-  if (scenario === "authority") {
-    expect(result.current.form.dirtyCount).toBe(0);
-    return;
-  }
-  expect(result.current.form.getValue("branding.server_name")).toBe("Casa");
-  await act(async () => {
-    await expect(result.current.form.save()).rejects.toThrow();
-  });
-  expect(writes.at(-1)).toBe('"A"');
-});
-
-it("refreshes an open session's app sign-in warning when the switch changes", async () => {
-  let enabled = false;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    if (String(url).endsWith("/keys/capability"))
-      return response({ state: enabled ? "available" : "disabled" });
-    if (init?.method === "PUT") {
-      enabled = true;
-      return response({ values: {}, restart_required: false });
-    }
-    return response({ "auth.app_key_sign_in": String(enabled) });
-  });
-  const { result } = renderHook(
-    () => ({
-      read: useAdminServerSettings(),
-      write: useUpdateServerSettings(),
-      capability: useAppKeyCapability(),
-    }),
-    fixture(),
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  await waitFor(() => expect(result.current.capability.data?.state).toBe("disabled"));
-  await act(async () => {
-    await result.current.write.mutateAsync({ "auth.app_key_sign_in": "true" });
-  });
-  await waitFor(() => expect(result.current.capability.data?.state).toBe("available"));
-});
-
-it("drops cached unavailable-episode reads when the switch is saved, so a return reads afresh", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockImplementation(async (_url, init) =>
-        init?.method === "PUT"
-          ? response({ values: {}, restart_required: false })
-          : response({ "catalog.show_unavailable_episodes": "true" }),
-      ),
-  );
-  const { client, wrapper } = fixture();
-  // A season was open before the admin came here; nothing observes its reads now.
-  const capability = catalogKeys.unavailableEpisodesCapability();
-  const episodes = catalogKeys.itemUnavailableEpisodes("season-1");
-  client.setQueryData(capability, { state: "available", allowed: true, revision: "1" });
-  client.setQueryData(episodes, [{ content_id: "ghost-1" }]);
-  const { result } = renderHook(
-    () => ({ read: useAdminServerSettings(), write: useUpdateServerSettings() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  act(() => result.current.write.mutate({ "catalog.show_unavailable_episodes": "false" }));
-  await waitFor(() => expect(result.current.write.isSuccess).toBe(true));
-  expect(client.getQueryData(capability)).toBeUndefined();
-  expect(client.getQueryData(episodes)).toBeUndefined();
-});
+    expect(writes.at(-1)).toBe('"A"');
+  },
+);

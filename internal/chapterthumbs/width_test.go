@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -53,25 +52,6 @@ func widthTestService(t *testing.T, extract func() ([]byte, string, error)) (*Se
 		},
 	}
 	return service, repo, queue, &uploaded
-}
-
-func TestProcessRequestRemakesOtherWidthsAndRetiresThem(t *testing.T) {
-	service, repo, queue, uploaded := widthTestService(t, func() ([]byte, string, error) { return []byte("frame"), "", nil })
-
-	requeue, err := service.processRequest(t.Context(), ChapterThumbnailRequest{FileID: 42}, false)
-	if err != nil || requeue {
-		t.Fatalf("processRequest() = %v, %v; want no error and nothing left", requeue, err)
-	}
-	if !slices.Equal(*uploaded, []int{0, 2}) {
-		t.Fatalf("uploaded chapters %v, want 0 (made at 300 px) and 2 (none)", *uploaded)
-	}
-	if got := repo.file.Chapters[0].ThumbnailPath; got != "chapter-images/42/0/w320.webp" {
-		t.Fatalf("chapter 0 path %q", got)
-	}
-	// Only the replaced image is retired, and only after the save.
-	if !slices.Equal(queue.scheduled, []string{"chapter-images/42/0/w300.webp"}) || queue.delay != displacedImageGrace {
-		t.Fatalf("scheduled %v after %v", queue.scheduled, queue.delay)
-	}
 }
 
 func TestProcessRequestKeepsTheOldImageWhenItsReplacementFails(t *testing.T) {

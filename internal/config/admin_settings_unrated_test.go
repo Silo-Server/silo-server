@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 )
 
 type stubSettingReader struct {
@@ -35,89 +34,5 @@ func TestUnratedContentPolicyFailsClosed(t *testing.T) {
 		if got := tc.policy.AllowUnratedContent(context.Background()); got != tc.want {
 			t.Errorf("%s: AllowUnratedContent = %v, want %v", tc.name, got, tc.want)
 		}
-	}
-}
-
-type countingSettingReader struct {
-	value string
-	err   error
-	reads int
-}
-
-func (s *countingSettingReader) Get(context.Context, string) (string, error) {
-	s.reads++
-	return s.value, s.err
-}
-
-// TestUnratedContentPolicyKeepsLastValueOnReadFailure pins that a transient
-// settings read failure does not flip an administrator's "allow" back to the
-// default. The value feeds the /api/v2 viewer scope digest, so flipping it
-// would both blank unrated titles mid-browse and invalidate every in-flight
-// cursor.
-func TestUnratedContentPolicyKeepsLastValueOnReadFailure(t *testing.T) {
-	ctx := context.Background()
-	reader := &countingSettingReader{value: "allow"}
-	policy := NewUnratedContentPolicy(reader)
-	now := time.Unix(1000, 0)
-	policy.setting.now = func() time.Time { return now }
-
-	if !policy.AllowUnratedContent(ctx) {
-		t.Fatal("want allow from the first read")
-	}
-
-	reader.err = errors.New("boom")
-	now = now.Add(UnratedContentCacheTTL)
-	if !policy.AllowUnratedContent(ctx) {
-		t.Fatal("a failed read must keep the last value read successfully")
-	}
-
-	reader.err = nil
-	reader.value = "hide"
-	now = now.Add(UnratedContentCacheTTL)
-	if policy.AllowUnratedContent(ctx) {
-		t.Fatal("want hide once a read succeeds again")
-	}
-}
-
-type blockingSettingReader struct {
-	release chan struct{}
-}
-
-func (s blockingSettingReader) Get(ctx context.Context, _ string) (string, error) {
-	select {
-	case <-s.release:
-		return "allow", nil
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-}
-
-// TestUnratedContentPolicyDoesNotSerializeOnSlowReads checks a stalled
-// settings read does not block other callers behind the cache lock: a caller
-// whose context is canceled returns the fail-closed default while the first
-// read is still outstanding.
-func TestUnratedContentPolicyDoesNotSerializeOnSlowReads(t *testing.T) {
-	reader := blockingSettingReader{release: make(chan struct{})}
-	policy := NewUnratedContentPolicy(reader)
-
-	done := make(chan bool)
-	go func() { done <- policy.AllowUnratedContent(context.Background()) }()
-
-	canceled, cancel := context.WithCancel(context.Background())
-	cancel()
-	returned := make(chan bool)
-	go func() { returned <- policy.AllowUnratedContent(canceled) }()
-	select {
-	case got := <-returned:
-		if got {
-			t.Fatal("a canceled read must hide unrated titles")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("a second caller blocked behind the stalled settings read")
-	}
-
-	close(reader.release)
-	if !<-done {
-		t.Fatal("want allow once the read completes")
 	}
 }

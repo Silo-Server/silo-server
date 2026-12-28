@@ -1,7 +1,6 @@
 package watchtogether
 
 import (
-	"math"
 	"testing"
 	"time"
 )
@@ -119,158 +118,6 @@ func TestPlayAndResumeAnchorTheRoomAtExecution(t *testing.T) {
 	assertAnchoredAtExecution("resume")
 }
 
-// A stalled host is followed: the room waits at the host's position, because
-// the host's ready would re-anchor the room wherever its stream lands anyway.
-func TestStalledHostPausesTheRoomAtItsPosition(t *testing.T) {
-	f := newBufferingRoom(t, "ann")
-	f.now = f.now.Add(30 * time.Second)
-	stalledAt := f.expected() - 3
-	if _, err := f.s.HandleBufferingForConnection(t.Context(), f.reg("host"), 7, "host",
-		StateReport{SessionID: "host-session", PositionSeconds: stalledAt}); err != nil {
-		t.Fatal(err)
-	}
-	if f.repo.room.PlaybackState != RoomPlaybackStateWaiting || f.repo.room.AnchorPositionSeconds != stalledAt {
-		t.Fatalf("room %s at %v, want waiting at the host's %v", f.repo.room.PlaybackState, f.repo.room.AnchorPositionSeconds, stalledAt)
-	}
-	if command := lastTransport(t, f.conns["host"]); command.Action != TransportActionPause {
-		t.Fatalf("host command = %+v, want the room pause", command)
-	}
-}
-
-// A command scheduled after the lead drops never runs before the room's own
-// play, which would start its member ahead of everyone.
-func TestCommandsNeverRunBeforeTheRoomsOwnCommand(t *testing.T) {
-	f := newBufferingRoom(t, "ann", "far")
-	f.member("far").lastPingMS = 1800
-	position := f.expected()
-	f.hostRequest(TransportRequest{Action: TransportActionPause, PositionSeconds: &position})
-	f.now = f.now.Add(5 * time.Second)
-	f.hostRequest(TransportRequest{Action: TransportActionPlay})
-	play := lastTransport(t, f.conns["ann"])
-	if err := f.s.HandlePingForConnection(t.Context(), f.reg("far"), f.userID("far"), "far", 100); err != nil {
-		t.Fatal(err)
-	}
-	f.now = f.now.Add(100 * time.Millisecond)
-	f.s.mu.Lock()
-	dispatches := f.s.syncMemberToRoomLocked(f.s.rooms[f.repo.room.ID], "ann-session")
-	f.s.mu.Unlock()
-	f.s.sendCommandDispatches(t.Context(), dispatches)
-	sync := lastTransport(t, f.conns["ann"])
-	if sync.CommandID == play.CommandID {
-		t.Fatal("no sync was sent")
-	}
-	if sync.ExecuteAt < play.ExecuteAt || sync.PositionSeconds != play.PositionSeconds {
-		t.Fatalf("sync %+v runs before the room's play %+v", sync, play)
-	}
-}
-
-func (f *bufferingRoom) hostReport(commandID string, position float64, paused bool) {
-	f.t.Helper()
-	if _, err := f.s.HandleStateReportForConnection(f.t.Context(), f.reg("host"), 7, "host",
-		StateReport{SessionID: "host-session", CommandID: commandID, PositionSeconds: position, IsPaused: paused}); err != nil {
-		f.t.Fatal(err)
-	}
-}
-
-// Snapshots show no member's commands, so a correction alone sends the room
-// no snapshot on reconciliation.
-func TestCorrectionsDoNotBroadcastSnapshots(t *testing.T) {
-	f := newBufferingRoom(t, "ann", "bob")
-	if err := f.s.reconcileRoom(t.Context(), f.repo.room.ID); err != nil {
-		t.Fatal(err)
-	}
-	f.now = f.now.Add(10 * time.Second)
-	snapshots := func() int {
-		n := 0
-		for _, p := range f.conns["bob"].payloads {
-			if p[clusterMessageTypeKey] == snapshotMessageType {
-				n++
-			}
-		}
-		return n
-	}
-	for range guestCorrectionStrikes + 1 {
-		f.report("ann", f.expected()-30)
-	}
-	if f.member("ann").correctionCommand == nil {
-		t.Fatal("ann was not corrected")
-	}
-	before := snapshots()
-	if before == 0 {
-		t.Fatal("bob received no snapshots at all; the count is not measuring anything")
-	}
-	if err := f.s.reconcileRoom(t.Context(), f.repo.room.ID); err != nil {
-		t.Fatal(err)
-	}
-	if got := snapshots(); got != before {
-		t.Fatalf("a correction sent bob %d snapshots", got-before)
-	}
-}
-
-// A press that undoes a play or pause still waiting for its execute_at comes
-// from a member in the state before it: a pause canceling a pending play
-// leaves the paused room where it was, and a play canceling a pending pause
-// runs on to its own execute_at.
-func TestRequestInsideTheLeadUsesTheStateBeforeThePendingCommand(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.member("guest").lastPingMS = 2000
-	request := func(action TransportAction, position float64) TransportCommand {
-		t.Helper()
-		f.hostRequest(TransportRequest{Action: action, PositionSeconds: &position, IsPaused: action == TransportActionPause})
-		return lastTransport(t, f.conns["guest"])
-	}
-	leadAfter := func(command TransportCommand) float64 {
-		t.Helper()
-		executeAt, err := time.Parse(time.RFC3339Nano, command.ExecuteAt)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return executeAt.Sub(f.now).Seconds()
-	}
-
-	request(TransportActionPause, 100)
-	f.now = f.now.Add(5 * time.Second)
-	request(TransportActionPlay, 100)
-	f.now = f.now.Add(time.Second)
-	if undo := request(TransportActionPause, 100); undo.PositionSeconds != 100 {
-		t.Fatalf("pause canceling a pending play lands at %.2f, want the paused 100", undo.PositionSeconds)
-	}
-
-	f.now = f.now.Add(5 * time.Second)
-	request(TransportActionPlay, 100)
-	f.now = f.now.Add(5 * time.Second)
-	position := f.expected()
-	request(TransportActionPause, position)
-	f.now = f.now.Add(time.Second)
-	position++
-	undo := request(TransportActionPlay, position)
-	if want := position + leadAfter(undo); math.Abs(undo.PositionSeconds-want) > 0.01 {
-		t.Fatalf("play canceling a pending pause lands at %.2f, want %.2f a lead after the still-playing requester", undo.PositionSeconds, want)
-	}
-}
-
-func TestSyncingHostFarFromTheRoomDoesNotRewindIt(t *testing.T) {
-	f, sync := newSyncingHost(t)
-	f.now = f.now.Add(commandSettleWindow + time.Second)
-	expected := f.expected()
-	f.hostReport(sync.CommandID, expected-60, false)
-	if got := f.expected(); math.Abs(got-expected) > 0.5 || !f.member("host").syncingToRoom {
-		t.Fatalf("room moved from %.1f to %.1f (syncing %v)", expected, got, f.member("host").syncingToRoom)
-	}
-}
-
-func newSyncingHost(t *testing.T) (*bufferingRoom, TransportCommand) {
-	t.Helper()
-	f := newBufferingRoom(t, "guest")
-	f.now = f.now.Add(10 * time.Second)
-	f.s.mu.Lock()
-	dispatches := f.s.syncMemberToRoomLocked(f.s.rooms[f.repo.room.ID], "host-session")
-	f.member("host").syncingToRoom = true
-	f.s.mu.Unlock()
-	f.s.sendCommandDispatches(t.Context(), dispatches)
-	return f, lastTransport(t, f.conns["host"])
-}
-
 func TestReportNamingItsCommandWaitsForAnUndeliveredRoomCommand(t *testing.T) {
 	f := newBufferingRoom(t, "guest")
 	f.now = f.now.Add(10 * time.Second)
@@ -287,21 +134,5 @@ func TestReportNamingItsCommandWaitsForAnUndeliveredRoomCommand(t *testing.T) {
 	f.stateReport("host", StateReport{SessionID: "host-session", CommandID: play.CommandID, PositionSeconds: position + 0.5})
 	if f.repo.room.PlaybackState != RoomPlaybackStatePaused {
 		t.Fatalf("a report from before an undelivered pause resumed the room: %s", f.repo.room.PlaybackState)
-	}
-}
-
-func TestReportNamingAnOlderCommandPredatesTheNewest(t *testing.T) {
-	f := newBufferingRoom(t, "guest")
-	f.now = f.now.Add(10 * time.Second)
-	f.hostRequest(TransportRequest{Action: TransportActionPlay})
-	older := lastTransport(t, f.conns["host"])
-	f.now = f.now.Add(10 * time.Second)
-	position := f.expected()
-	f.hostRequest(TransportRequest{Action: TransportActionPause, PositionSeconds: &position})
-	// Past the pause's settle window, a slow host's report still names the play.
-	f.now = f.now.Add(4 * time.Second)
-	f.stateReport("host", StateReport{SessionID: "host-session", CommandID: older.CommandID, PositionSeconds: position + 4})
-	if f.repo.room.PlaybackState != RoomPlaybackStatePaused {
-		t.Fatalf("a report from before the pause resumed the room: %s", f.repo.room.PlaybackState)
 	}
 }

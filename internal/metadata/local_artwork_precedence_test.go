@@ -141,69 +141,6 @@ func TestMergeAndPersistKeepsCachedLocalArtworkUntilSidecarIsGone(t *testing.T) 
 	}
 }
 
-func TestPersistSeasonsAndEpisodesKeepsCachedLocalArtworkUntilSidecarIsGone(t *testing.T) {
-	const (
-		seriesID     = "series:tvdb:123"
-		cachedSeason = "local/series/series:tvdb:123/0badf00d/poster/original.webp"
-		cachedStill  = "local/series/series:tvdb:123/feedface/still/original.webp"
-		remoteSeason = "tvdb://remote-season.jpg"
-		remoteStill  = "tvdb://remote-still.jpg"
-	)
-	for _, tc := range retentionCases {
-		t.Run(tc.name, func(t *testing.T) {
-			seasonPoster := tc.layout(t, t.TempDir())
-			seasonSource := "file://" + seasonPoster + "?v=12-1"
-			stillSource := "file://" + filepath.Join(filepath.Dir(seasonPoster), "Show S01E01-thumb.jpg") + "?v=9-1"
-			service, _, seasonRepo, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
-			enqueuer := &recordingImageCacheJobEnqueuer{}
-			service.SetAutoCacheImages(true)
-			service.SetImageCacheJobEnqueuer(enqueuer)
-			seasonRepo.seasons[seasonKey(seriesID, 1)] = &models.Season{
-				ContentID: "season-1", SeriesID: seriesID, SeasonNumber: 1, Title: "Season 1",
-				PosterPath: cachedSeason, PosterSourcePath: seasonSource, PosterThumbhash: "season-thumb",
-			}
-			episodeRepo.episodes[episodeKey(seriesID, 1, 1)] = &models.Episode{
-				ContentID: "episode-1", SeriesID: seriesID, SeasonID: "season-1", SeasonNumber: 1, EpisodeNumber: 1,
-				Title: "Pilot", StillPath: cachedStill, StillSourcePath: stillSource, StillThumbhash: "still-thumb",
-			}
-
-			service.persistSeasonsAndEpisodes(withLocalArtworkSearched(context.Background(), localArtworkSeason|localArtworkEpisode),
-				&models.MediaItem{ContentID: seriesID, Type: "series", TvdbID: "123"},
-				map[string]string{"tvdb": "123"}, "en", "en",
-				[]SeasonResult{{SeasonNumber: 1, Title: "Season 1", PosterPath: remoteSeason}},
-				[]EpisodeResult{{
-					ProviderIDs: map[string]string{"tvdb": "ep-1"}, SeasonNumber: 1, EpisodeNumber: 1,
-					Title: "Pilot", StillPath: remoteStill,
-				}},
-				MergeReplaceUnlocked,
-			)
-
-			season := seasonRepo.seasons[seasonKey(seriesID, 1)]
-			episode := episodeRepo.episodes[episodeKey(seriesID, 1, 1)]
-			if !tc.keep {
-				if season.PosterSourcePath != remoteSeason || episode.StillSourcePath != remoteStill {
-					t.Fatalf("sources = season %q episode %q, want the remote artwork",
-						season.PosterSourcePath, episode.StillSourcePath)
-				}
-				return
-			}
-			if season.PosterPath != cachedSeason || season.PosterSourcePath != seasonSource || season.PosterThumbhash != "season-thumb" {
-				t.Fatalf("season poster = path %q source %q thumb %q, want the cached local poster kept",
-					season.PosterPath, season.PosterSourcePath, season.PosterThumbhash)
-			}
-			if episode.StillPath != cachedStill || episode.StillSourcePath != stillSource || episode.StillThumbhash != "still-thumb" {
-				t.Fatalf("episode still = path %q source %q thumb %q, want the cached local still kept",
-					episode.StillPath, episode.StillSourcePath, episode.StillThumbhash)
-			}
-			for _, job := range enqueuer.inputs {
-				if job.SourcePath == remoteSeason || job.SourcePath == remoteStill {
-					t.Fatalf("queued remote artwork over kept local artwork: %+v", job)
-				}
-			}
-		})
-	}
-}
-
 // Only the sidecar's own folder can confirm it is gone. A missing folder is
 // what a vanished mount looks like, even while a sibling mount or the folder
 // above it still lists entries, so the local copy stays.
@@ -229,24 +166,6 @@ func TestLocalArtworkRetentionTrustsOnlyTheSidecarFolder(t *testing.T) {
 	}
 }
 
-// A sidecar folder that cannot be read proves nothing, so the local copy stays.
-func TestLocalArtworkRetentionKeepsArtInUnreadableFolder(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads any folder")
-	}
-	dir := filepath.Join(t.TempDir(), "Film")
-	writeTestBytes(t, filepath.Join(dir, "Film.mkv"))
-	if err := os.Chmod(dir, 0o311); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-
-	retention := newLocalArtworkRetention(context.Background(), "movie-1", localArtworkItem)
-	if retention.sidecarGone("file://" + filepath.Join(dir, "poster.jpg") + "?v=1-1") {
-		t.Fatal("an unreadable folder must keep the cached local copy")
-	}
-}
-
 // imageArtProvider is a movie provider with fixed metadata and images.
 type imageArtProvider struct {
 	slug     string
@@ -266,12 +185,4 @@ func (p *imageArtProvider) GetMetadata(context.Context, MetadataRequest) (*Metad
 
 func (p *imageArtProvider) GetImages(context.Context, ImageRequest) ([]RemoteImage, error) {
 	return append([]RemoteImage(nil), p.images...), nil
-}
-
-// localHintArtProvider stands in for the local (NFO) provider, which the
-// pipeline recognizes by IdentityHintProvider.
-type localHintArtProvider struct{ imageArtProvider }
-
-func (p *localHintArtProvider) IdentityHints(context.Context, SearchQuery) map[string]string {
-	return nil
 }

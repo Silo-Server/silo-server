@@ -129,60 +129,6 @@ func (s *PushDeviceService) Available() bool {
 	return s != nil && s.store != nil && s.cipher != nil
 }
 
-func (s *PushDeviceService) RegisterApple(ctx context.Context, userID int, profileID string, input ApplePushRegistrationInput) (*PushDevice, error) {
-	if !s.Available() {
-		return nil, ErrPushDeviceUnavailable
-	}
-	if userID <= 0 {
-		return nil, fmt.Errorf("%w: user_id is required", ErrPushDeviceInvalid)
-	}
-	profileID = strings.TrimSpace(profileID)
-	if profileID == "" {
-		return nil, fmt.Errorf("%w: profile_id is required", ErrPushDeviceInvalid)
-	}
-	registration, err := normalizeApplePushRegistration(input)
-	if err != nil {
-		return nil, err
-	}
-	registration.UserID = userID
-	registration.ProfileID = profileID
-	return s.store.UpsertApple(ctx, registration, s.cipher)
-}
-
-func (s *PushDeviceService) RegisterFCM(ctx context.Context, userID int, profileID string, input FCMPushRegistrationInput) (*PushDevice, error) {
-	if !s.Available() {
-		return nil, ErrPushDeviceUnavailable
-	}
-	if userID <= 0 {
-		return nil, fmt.Errorf("%w: user_id is required", ErrPushDeviceInvalid)
-	}
-	profileID = strings.TrimSpace(profileID)
-	if profileID == "" {
-		return nil, fmt.Errorf("%w: profile_id is required", ErrPushDeviceInvalid)
-	}
-	registration, err := normalizeFCMPushRegistration(input)
-	if err != nil {
-		return nil, err
-	}
-	registration.UserID = userID
-	registration.ProfileID = profileID
-	return s.store.UpsertFCM(ctx, registration, s.cipher)
-}
-
-// Unregister removes every registration this device install holds for the
-// account profile, regardless of platform.
-func (s *PushDeviceService) Unregister(ctx context.Context, userID int, profileID, deviceID string) error {
-	if !s.Available() {
-		return ErrPushDeviceUnavailable
-	}
-	profileID = strings.TrimSpace(profileID)
-	deviceID = strings.TrimSpace(deviceID)
-	if profileID == "" || deviceID == "" {
-		return fmt.Errorf("%w: profile_id and device_id are required", ErrPushDeviceInvalid)
-	}
-	return s.store.DeleteByProfileDevice(ctx, userID, profileID, deviceID)
-}
-
 func normalizeApplePushRegistration(input ApplePushRegistrationInput) (ApplePushDeviceRegistration, error) {
 	deviceID := strings.TrimSpace(input.DeviceID)
 	if deviceID == "" {

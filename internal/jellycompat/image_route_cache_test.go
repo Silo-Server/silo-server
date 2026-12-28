@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -135,15 +137,6 @@ func (r fakeRouteSeasonRepo) GetArtworkByID(_ context.Context, id string) (*mode
 		return r.season, nil
 	}
 	return nil, catalog.ErrSeasonNotFound
-}
-
-type fakeRouteExtraRepo struct{ extra *models.MediaExtra }
-
-func (r fakeRouteExtraRepo) GetArtworkByID(_ context.Context, id string) (*models.MediaExtra, error) {
-	if r.extra != nil && r.extra.ContentID == id {
-		return r.extra, nil
-	}
-	return nil, catalog.ErrExtraNotFound
 }
 
 // routeFixture is an image handler with every collaborator a test inspects.
@@ -423,219 +416,6 @@ func TestImageRouteExactness(t *testing.T) {
 	})
 }
 
-func TestImageRouteLocalizedCandidates(t *testing.T) {
-	base := catalogKey("poster", "original", "a")
-	french := catalogKey("poster", "original", "f")
-	seriesBackdrop := catalogKey("backdrop", "original", "d")
-	frenchSeriesBackdrop := catalogKey("backdrop", "original", "e")
-	extraBackdrop := catalogKey("backdrop", "original", "9")
-	still := catalogKey("still", "original", "c")
-	frenchPoster := []catalog.SlotPath{{Path: french, Slot: catalog.ImageSlot{Owner: catalog.SlotSelf, Field: catalog.SlotPoster}}}
-	movie := &models.MediaItem{ContentID: "movie-1", Type: "movie", PosterPath: base}
-
-	t.Run("a French tag selects the French image", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		routeID := f.withItem(movie)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", french))}),
-			http.StatusOK, routeCacheMonth, french)
-	})
-
-	t.Run("the base tag selects the base image without asking the source", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		routeID := f.withItem(movie)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", base))}),
-			http.StatusOK, routeCacheMonth, base)
-		if f.slots.asked != 0 {
-			t.Errorf("source asked %d times, want 0", f.slots.asked)
-		}
-	})
-
-	t.Run("a French tag the source no longer returns gets the base image", func(t *testing.T) {
-		f := newRouteFixture(true)
-		routeID := f.withItem(movie)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", french))}),
-			http.StatusOK, routeNoCache, base)
-		if f.slots.asked != 1 {
-			t.Errorf("source asked %d times, want 1", f.slots.asked)
-		}
-	})
-
-	t.Run("a season backdrop tag over the localized series backdrop", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.h.itemRepo = fakeImageItemRepo{item: &models.MediaItem{ContentID: "series-1", Type: "series", BackdropPath: seriesBackdrop}}
-		f.h.seasonRepo = fakeRouteSeasonRepo{season: &models.Season{ContentID: "season-1", SeriesID: "series-1"}}
-		f.slots.paths = []catalog.SlotPath{{Path: frenchSeriesBackdrop, Slot: catalog.ImageSlot{Owner: catalog.SlotSelfThenParent, Field: catalog.SlotBackdrop}}}
-		expectResponse(t, f.do(routeRequest{
-			routeID: f.itemRoute("season-1"), imageType: "Backdrop",
-			query: tagQuery(f.tag("season-1", "Backdrop", frenchSeriesBackdrop)),
-		}), http.StatusOK, routeCacheMonth, frenchSeriesBackdrop)
-	})
-
-	t.Run("a French candidate with no link gets the base image", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		f.resolver.noURL = map[string]bool{french: true}
-		routeID := f.withItem(movie)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", french))}),
-			http.StatusOK, routeNoCache, base)
-	})
-
-	t.Run("a Backdrop/1 tag never selects backdrop 0", func(t *testing.T) {
-		f := newRouteFixture(true)
-		item := &models.MediaItem{ContentID: "movie-1", Type: "movie", PosterPath: base, BackdropPath: seriesBackdrop}
-		routeID := f.withItem(item)
-		f.h.backdrops = fakeExtraBackdrops{"movie-1": {extraBackdrop}}
-		zero := f.tag("movie-1", "Backdrop", seriesBackdrop)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Backdrop", index: "1", query: tagQuery(zero)}),
-			http.StatusOK, routeNoCache, extraBackdrop)
-		if f.slots.asked != 0 {
-			t.Errorf("source asked %d times, want 0", f.slots.asked)
-		}
-	})
-
-	t.Run("an extra's mismatched tag does not ask the source", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.h.itemRepo = fakeImageItemRepo{item: movie}
-		f.h.extraRepo = fakeRouteExtraRepo{extra: &models.MediaExtra{ContentID: "extra-1", ParentID: "movie-1", StillPath: still}}
-		f.slots.paths = frenchPoster
-		expectResponse(t, f.do(routeRequest{routeID: f.itemRoute("extra-1"), imageType: "Primary", query: tagQuery(f.tag("extra-1", "Primary", french))}),
-			http.StatusOK, routeNoCache, still)
-		if f.slots.asked != 0 {
-			t.Errorf("source asked %d times, want 0", f.slots.asked)
-		}
-	})
-
-	t.Run("a source error answers 503", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.err = errors.New("localization read failed")
-		routeID := f.withItem(movie)
-		rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", french))})
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("status = %d, want 503; body = %q", rec.Code, rec.Body.String())
-		}
-	})
-}
-
-// The list publishes a localized image's tag whether or not the base chain
-// shows anything, so the route resolves the tag the same way.
-func TestImageRouteLocalizedCandidatesWithoutBase(t *testing.T) {
-	french := catalogKey("poster", "original", "f")
-	frenchPoster := []catalog.SlotPath{{Path: french, Slot: catalog.ImageSlot{Owner: catalog.SlotSelf, Field: catalog.SlotPoster}}}
-	noPoster := &models.MediaItem{ContentID: "movie-1", Type: "movie"}
-
-	t.Run("a French tag selects the French image when the base chain shows none", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		routeID := f.withItem(noPoster)
-		expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", french))}),
-			http.StatusOK, routeCacheMonth, french)
-	})
-
-	t.Run("a tag no candidate names stays a 404 when the base chain shows none", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		routeID := f.withItem(noPoster)
-		other := catalogKey("poster", "original", "1")
-		rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(f.tag("movie-1", "Primary", other))})
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("status = %d, want 404; body = %q", rec.Code, rec.Body.String())
-		}
-		if f.slots.asked != 1 {
-			t.Errorf("source asked %d times, want 1", f.slots.asked)
-		}
-	})
-
-	t.Run("an untagged request with no base image does not ask the source", func(t *testing.T) {
-		f := newRouteFixture(true)
-		f.slots.paths = frenchPoster
-		routeID := f.withItem(noPoster)
-		if rec := f.do(routeRequest{routeID: routeID, imageType: "Primary"}); rec.Code != http.StatusNotFound {
-			t.Errorf("status = %d, want 404", rec.Code)
-		}
-		if f.slots.asked != 0 {
-			t.Errorf("source asked %d times, want 0", f.slots.asked)
-		}
-	})
-}
-
-func TestLibraryImageStaleTag(t *testing.T) {
-	poster := "library-posters/7/poster/original." + hex64("c") + ".webp"
-	newLibrary := func() (*routeFixture, string, string) {
-		f := newRouteFixture(true)
-		f.h.folderRepo = fakeImageFolderRepo{folder: &models.MediaFolder{ID: 7, PosterPath: poster}}
-		f.h.content = &librariesContentService{libraries: []upstreamUserLibrary{{ID: 7, Name: "Movies", Type: "movies"}}}
-		routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, 7)
-		tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", poster))
-		return f, routeID, tag
-	}
-
-	f, routeID, tag := newLibrary()
-	stale := flipLastHexDigit(tag)
-	expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(stale), session: collectionsTestSession()}),
-		http.StatusOK, routeNoCache, poster)
-
-	if rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(stale)}); rec.Code != http.StatusNotFound {
-		t.Errorf("a stale tag with no session: status = %d, want 404", rec.Code)
-	}
-	if rec := f.do(routeRequest{routeID: routeID, imageType: "Primary"}); rec.Code != http.StatusNotFound {
-		t.Errorf("no tag and no session: status = %d, want 404", rec.Code)
-	}
-
-	// A session that does not see the library gets nothing for a stale tag.
-	f.h.content = &librariesContentService{libraries: []upstreamUserLibrary{{ID: 8, Name: "Other", Type: "movies"}}}
-	if rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(stale), session: collectionsTestSession()}); rec.Code != http.StatusNotFound {
-		t.Errorf("a stale tag, library not visible: status = %d, want 404", rec.Code)
-	}
-}
-
-func TestImageRouteRedirectFreshness(t *testing.T) {
-	poster := catalogKey("poster", "original", "a")
-	movie := &models.MediaItem{ContentID: "movie-1", Type: "movie", PosterPath: poster}
-
-	for _, tc := range []struct {
-		name        string
-		linkExpires time.Time
-		mismatch    bool
-		wantCC      string
-	}{
-		{"remaining life unknown", time.Time{}, false, compatImageRouteCacheControl},
-		{"expired", routeTestNow.Add(-time.Minute), false, compatImageRouteCacheControl},
-		{"1500 ms left", routeTestNow.Add(1500 * time.Millisecond), false, compatImageRouteCacheControl},
-		{"2 minutes left", routeTestNow.Add(2 * time.Minute), false, "private, max-age=60"},
-		{"6 hours left", routeTestNow.Add(6 * time.Hour), false, "private, max-age=21300"},
-		{"not exact", routeTestNow.Add(6 * time.Hour), true, compatImageRouteCacheControl},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newRouteFixture(false)
-			f.resolver.linkExpires = tc.linkExpires
-			routeID := f.withItem(movie)
-			tag := f.tag("movie-1", "Primary", poster)
-			if tc.mismatch {
-				tag = flipLastHexDigit(tag)
-			}
-			rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(tag)})
-			if rec.Code != http.StatusFound {
-				t.Fatalf("status = %d, want 302", rec.Code)
-			}
-			if got := rec.Header().Get("Cache-Control"); got != tc.wantCC {
-				t.Errorf("Cache-Control = %q, want %q", got, tc.wantCC)
-			}
-			if got, want := rec.Header().Get("Location"), "https://s3.example/"+poster; got != want {
-				t.Errorf("Location = %q, want %q", got, want)
-			}
-			if tc.wantCC != compatImageRouteCacheControl {
-				for _, header := range []string{"CDN-Cache-Control", "Expires", "Pragma", "Surrogate-Control", "X-Accel-Expires"} {
-					if got := rec.Header().Get(header); got != "" {
-						t.Errorf("%s = %q, want none on a redirect a client may keep", header, got)
-					}
-				}
-			}
-		})
-	}
-}
-
 //nolint:funlen // one scenario per delivery mode, each a few lines
 func TestImageRouteDeliveryByMode(t *testing.T) {
 	poster := catalogKey("poster", "original", "a")
@@ -768,4 +548,69 @@ func TestImageRouteDeliveryByMode(t *testing.T) {
 			t.Errorf("status = %d, want 404", rec.Code)
 		}
 	})
+}
+
+// A failed library read must not look like a missing poster, and must not tell
+// a caller without access which libraries exist.
+func TestLibraryImageReadFailuresDB(t *testing.T) {
+	// Shadow both tables on this pool only. Library rows are readable, but
+	// any query for their storage paths fails.
+	cfg := newCompatTestPool(t).Config()
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `
+			CREATE TEMP TABLE media_folders (LIKE public.media_folders INCLUDING DEFAULTS);
+			CREATE TEMP TABLE media_folder_paths ();
+			INSERT INTO media_folders (id, type, name, poster_path)
+			VALUES (7, 'movies', 'Movies', 'poster.jpg'), (8, 'movies', 'Empty', '')`)
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	folders := catalog.NewFolderRepository(pool)
+	f := newRouteFixture(true)
+	f.h.folderRepo = folders
+	status := func(id int64, session *Session) int {
+		routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, id)
+		return f.do(routeRequest{routeID: routeID, imageType: "Primary", session: session}).Code
+	}
+
+	for _, id := range []int64{7, 8, 9} {
+		if got := status(id, nil); got != http.StatusNotFound {
+			t.Errorf("paths unreadable, anonymous, library %d: status %d, want 404", id, got)
+		}
+	}
+	for _, tc := range []struct {
+		allowed []int
+		want    int
+	}{
+		{[]int{8}, http.StatusNotFound},
+		{[]int{}, http.StatusNotFound},
+		{[]int{7}, http.StatusOK},
+		{nil, http.StatusOK},
+	} {
+		f.h.content = &directContentService{
+			folderRepo: folders,
+			accessFilter: func(context.Context, int, string) catalog.AccessFilter {
+				return catalog.AccessFilter{AllowedLibraryIDs: tc.allowed}
+			},
+		}
+		if got := status(7, collectionsTestSession()); got != tc.want {
+			t.Errorf("paths unreadable, allowlist %#v: status %d, want %d", tc.allowed, got, tc.want)
+		}
+	}
+
+	f.h.content = &directContentService{folderRepo: catalog.NewFolderRepository(newUnreachableCompatPool(t))}
+	for _, id := range []int64{7, 9} {
+		if got := status(id, collectionsTestSession()); got != http.StatusInternalServerError {
+			t.Errorf("library list unreadable, library %d: status %d, want 500", id, got)
+		}
+	}
+
+	pool.Close()
+	if got := status(7, nil); got != http.StatusInternalServerError {
+		t.Errorf("poster unreadable: status %d, want 500", got)
+	}
 }

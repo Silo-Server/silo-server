@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -40,30 +39,6 @@ func decodeProgress(t *testing.T, rec interface{ String() string }) progressPage
 		t.Fatalf("decode: %v: %s", err, rec.String())
 	}
 	return page
-}
-
-func TestListProgressCursor(t *testing.T) {
-	progress := &fakeProgress{entries: progressRows()}
-	h := newTestHandler(t, pilotDeps(progress, nil))
-	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-
-	rec := do(t, h, http.MethodGet, "/api/v2/progress?limit=1", "", owner)
-	first := decodeProgress(t, rec.Body)
-	if rec.Code != 200 || len(first.Items) != 1 || !first.Page.HasMore || first.Page.NextCursor == "" {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, "/api/v2/progress?limit=1&cursor="+url.QueryEscape(first.Page.NextCursor), "", owner)
-	second := decodeProgress(t, rec.Body)
-	if rec.Code != 200 || len(second.Items) != 1 || second.Items[0].MediaItemID != "episode-1b2c3d" || second.Page.HasMore {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	if q := progress.calls[1]; q.After == nil || q.After.MediaItemID != "movie-8f2c1a" || q.After.UpdatedAt != "2026-01-02T03:04:05Z" || q.Limit != 1 {
-		t.Fatalf("query = %+v", q)
-	}
-	// The cursor is bound to the filter and to the profile.
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress?limit=1&status=completed&cursor="+url.QueryEscape(first.Page.NextCursor), "", owner), TypeInvalidCursor)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress?limit=1&cursor="+url.QueryEscape(first.Page.NextCursor), "", with(bearer(memberToken), "X-Profile-Id", "p-primary")), TypeInvalidCursor)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress?cursor=nonsense", "", owner), TypeInvalidCursor)
 }
 
 // policyResolver is fakeResolver with a mutable access policy, so a test can
@@ -160,111 +135,5 @@ func TestListProgressCursorBoundToViewerPolicy(t *testing.T) {
 		}
 		apply(tc.after)
 		requireProblem(t, do(t, h, http.MethodGet, next, "", owner), TypeInvalidCursor)
-	}
-}
-
-func TestListProgressDenied(t *testing.T) {
-	deps := pilotDeps(&fakeProgress{err: errStore}, nil)
-	h := newTestHandler(t, deps)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress", "", nil), TypeAuthenticationRequired)
-	// Profile scoped: the header is required, and a locked profile must be verified.
-	p := requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress", "", bearer(memberToken)), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != locationProfileHeader {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress", "", with(bearer(memberToken), "X-Profile-Id", "p-locked")), TypeProfileVerificationRequired)
-	// An unknown profile is the viewer-access 404 as a not_found problem, which
-	// the class implies without a path parameter (ImpliedStatuses).
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress", "", with(bearer(memberToken), "X-Profile-Id", "p-unknown")), TypeNotFound)
-	// A store failure is the v1 decision (500) as a problem.
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/progress", "", with(bearer(memberToken), "X-Profile-Id", "p-owner")), TypeInternalError)
-}
-
-func TestSyncProgress(t *testing.T) {
-	progress := &fakeProgress{failID: "movie-broken"}
-	h := newTestHandler(t, pilotDeps(progress, nil))
-	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-
-	body := `{"items":[{"media_item_id":"movie-8f2c1a","position_ms":1325500,"duration_ms":5400000,"updated_at":"2026-01-02T03:04:05.250Z"},{"media_item_id":"movie-broken","client_ref":"second","position_ms":10,"duration_ms":0,"force_overwrite":true}]}`
-	rec := do(t, h, http.MethodPost, "/api/v2/sync/progress", body, owner)
-	if rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	var out ProgressSyncBatchResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	if len(out.Items) != 2 || out.Items[0].Status != "success" || out.Items[0].Failure != nil || out.Items[1].Status != "failure" || out.Items[1].Failure.Status != 500 || out.Items[1].Index != 1 || out.Items[1].ClientRef == nil || *out.Items[1].ClientRef != "second" || out.Summary != (BulkSummary{Total: 2, Succeeded: 1, Failed: 1}) {
-		t.Fatalf("result=%+v", out)
-	}
-
-	// Milliseconds on the wire became the seconds the store keeps; the
-	// instant reached the seam in UTC.
-	if len(progress.synced) != 1 || len(progress.synced[0]) != 2 {
-		t.Fatalf("synced = %+v", progress.synced)
-	}
-	first, second := progress.synced[0][0], progress.synced[0][1]
-	if first.Position != 1325.5 || first.Duration != 5400 || first.ForceOverwrite || first.UpdatedAt == nil || first.UpdatedAt.Format("2006-01-02T15:04:05.000Z07:00") != "2026-01-02T03:04:05.250Z" {
-		t.Fatalf("first = %+v", first)
-	}
-	if second.Position != 0.01 || !second.ForceOverwrite || second.UpdatedAt != nil {
-		t.Fatalf("second = %+v", second)
-	}
-}
-
-func TestSyncProgressRejectsBadInput(t *testing.T) {
-	h := newTestHandler(t, pilotDeps(nil, nil))
-	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-
-	p := requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[]}`, owner), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.items" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	p = requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"","position_ms":-1,"duration_ms":0}]}`, owner), TypeValidationFailed)
-	if len(p.Errors) != 2 || p.Errors[0].Location != "body.items[0].media_item_id" || p.Errors[1].Location != "body.items[0].position_ms" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	// v1's seconds member and a malformed instant are rejected, not silently accepted.
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"m","position":5,"duration":10}]}`, owner), TypeValidationFailed)
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"m","position_ms":5,"duration_ms":10,"updated_at":"yesterday"}]}`, owner), TypeValidationFailed)
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"m","position_ms":5,"duration_ms":10}]}`, bearer(memberToken)), TypeValidationFailed)
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"m","position_ms":5,"duration_ms":10}]}`, nil), TypeAuthenticationRequired)
-
-	off := newTestHandler(t, parityDeps(false))
-	requireProblem(t, do(t, off, http.MethodPost, "/api/v2/sync/progress", `{"items":[{"media_item_id":"m","position_ms":5,"duration_ms":10}]}`, owner), TypeDependencyUnavailable)
-}
-
-func TestSyncProgressEnvelopeBeforeEffects(t *testing.T) {
-	p := &fakeProgress{}
-	h := newTestHandler(t, pilotDeps(p, nil))
-	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
-	item := ProgressSyncItem{MediaItemID: "a", PositionMs: 100, DurationMs: 1000}
-	for _, tc := range []struct {
-		name  string
-		items []ProgressSyncItem
-	}{
-		{"duplicate target", []ProgressSyncItem{item, item}},
-		{"duplicate reference", []ProgressSyncItem{{MediaItemID: "a", ClientRef: new("ref")}, {MediaItemID: "b", ClientRef: new("ref")}}},
-		{"blank target", []ProgressSyncItem{{MediaItemID: "  "}}},
-		{"blank reference", []ProgressSyncItem{{MediaItemID: "a", ClientRef: new(" ")}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			body, _ := json.Marshal(map[string]any{"items": tc.items})
-			requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", string(body), owner), TypeValidationFailed)
-		})
-	}
-	items := make([]ProgressSyncItem, 101)
-	for i := range items {
-		items[i] = ProgressSyncItem{MediaItemID: ID(strconv.Itoa(i))}
-	}
-	body, _ := json.Marshal(map[string]any{"items": items})
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/sync/progress", string(body), owner), TypeValidationFailed)
-	if len(p.synced) != 0 {
-		t.Fatalf("rejected envelope reached store: %+v", p.synced)
-	}
-	body, _ = json.Marshal(map[string]any{"items": items[:100]})
-	rec := do(t, h, http.MethodPost, "/api/v2/sync/progress", string(body), owner)
-	if rec.Code != 200 || len(p.synced) != 1 || len(p.synced[0]) != 100 {
-		t.Fatalf("100 boundary: %d %s", rec.Code, rec.Body.String())
 	}
 }

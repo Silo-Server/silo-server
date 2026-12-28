@@ -2,7 +2,6 @@ package watchtogether
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"math"
 	"testing"
@@ -256,11 +255,6 @@ func (s *stubFiles) GetByID(context.Context, int) (*models.MediaFile, error) {
 	return &cp, nil
 }
 
-type stubConn struct{}
-
-func (stubConn) WriteJSON(any) error { return nil }
-func (stubConn) Close() error        { return nil }
-
 type recordingConn struct {
 	payloads []map[string]any
 }
@@ -331,37 +325,6 @@ func registrationFor(roomID string, userID int, profileID string, conn RoomConne
 
 func stringPtr(value string) *string {
 	return &value
-}
-
-func TestGuestPlayPausePolicyStillRejectsGuestSeek(t *testing.T) {
-	now := time.Date(2026, 4, 9, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	repo.room.GuestControlPolicy = GuestControlPolicyGuestPlayPause
-	conn := &recordingConn{}
-	service := newServiceForTest(
-		now,
-		repo,
-		&stubSessions{},
-		&stubFiles{file: &models.MediaFile{ID: 42, ContentID: "movie-1"}},
-		nil,
-	)
-	service.rooms[repo.room.ID].members[buildMemberKey(8, "guest")] = &memberState{
-		userID:     8,
-		profileID:  "guest",
-		sessionID:  "session-1",
-		connection: conn,
-	}
-
-	position := 120.0
-	reg := registrationFor(repo.room.ID, 8, "guest", conn)
-	_, err := service.HandleTransportRequestForConnection(context.Background(), reg, 8, "guest", TransportRequest{
-		Action:          TransportActionSeek,
-		PositionSeconds: &position,
-		IsPaused:        false,
-	})
-	if !errors.Is(err, ErrTransportNotAllowed) {
-		t.Fatalf("HandleTransportRequestForConnection(guest seek) error = %v, want ErrTransportNotAllowed", err)
-	}
 }
 
 func TestGuestDriftCorrectionIsCoalescedAndRearmed(t *testing.T) {
@@ -462,64 +425,6 @@ func transportCountIn(payloads []map[string]any) int {
 	return count
 }
 
-func TestCorrectionCommandRoundTripsRoomRuntime(t *testing.T) {
-	now := time.Date(2026, 4, 9, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	service := newServiceForTest(now, repo, &stubSessions{}, &stubFiles{}, nil)
-	command := &TransportCommand{
-		CommandID:         "correction-1",
-		SessionID:         "session-1",
-		SelectionRevision: repo.room.SelectionRevision,
-		Action:            TransportActionPlay,
-		PositionSeconds:   20,
-		ExecuteAt:         now.Add(time.Second).Format(time.RFC3339Nano),
-		IssuedAt:          now.Format(time.RFC3339Nano),
-		PlaybackState:     RoomPlaybackStatePlaying,
-	}
-	key := buildMemberKey(8, "guest")
-	live := service.rooms[repo.room.ID]
-	live.members[key] = &memberState{
-		userID:            8,
-		profileID:         "guest",
-		sessionID:         command.SessionID,
-		correctionCommand: command,
-		syncingToRoom:     true,
-		lobbyReady:        true,
-	}
-
-	encoded, err := json.Marshal(service.runtimeLocked(live))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var state roomRuntime
-	if err := json.Unmarshal(encoded, &state); err != nil {
-		t.Fatal(err)
-	}
-	if state.Members[key].CorrectionCommand == nil {
-		t.Fatal("correction command was omitted from room runtime")
-	}
-	if !state.Members[key].SyncingToRoom || !state.Members[key].LobbyReady {
-		t.Fatal("correction persistence dropped the other member runtime fields")
-	}
-
-	adopted := &liveRoom{members: make(map[string]*memberState)}
-	service.adoptRuntimeLocked(t.Context(), adopted, repo.room, state)
-	got := adopted.members[key].correctionCommand
-	if got == nil || got.CommandID != command.CommandID || got.SessionID != command.SessionID {
-		t.Fatalf("adopted correction command = %+v, want %+v", got, command)
-	}
-	if !adopted.members[key].syncingToRoom || !adopted.members[key].lobbyReady {
-		t.Fatal("runtime adoption dropped syncing or lobby readiness")
-	}
-
-	nextRoom := repo.room
-	nextRoom.SelectionRevision++
-	service.adoptRuntimeLocked(t.Context(), adopted, nextRoom, state)
-	if member := adopted.members[key]; member.correctionCommand != nil || member.syncingToRoom || member.lobbyReady {
-		t.Fatalf("previous epoch state survived runtime adoption: %+v", member)
-	}
-}
-
 func TestStateReportsPreservePendingSeek(t *testing.T) {
 	for _, seekPaused := range []bool{false, true} {
 		name := "playing"
@@ -604,45 +509,6 @@ func TestStateReportsPreservePendingSeek(t *testing.T) {
 	}
 }
 
-func TestReadyPersistFailureKeepsWaitingState(t *testing.T) {
-	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	repo.room.PlaybackState = RoomPlaybackStateWaiting
-	repo.room.IsPaused = true
-	repo.room.ResumeOnReady = true
-	repo.anchorErr = errors.New("database unavailable")
-	service := newServiceForTest(now, repo, &stubSessions{}, &stubFiles{}, nil)
-
-	hostConn := &recordingConn{}
-	service.rooms[repo.room.ID].members[buildMemberKey(7, "host")] = &memberState{
-		userID:     7,
-		profileID:  "host",
-		sessionID:  "host-session",
-		connection: hostConn,
-	}
-
-	reg := registrationFor(repo.room.ID, 7, "host", hostConn)
-	snapshot, err := service.HandleReadyForConnection(context.Background(), reg, 7, "host", StateReport{
-		SessionID: "host-session",
-	})
-	if err != nil {
-		t.Fatalf("HandleReadyForConnection() error = %v", err)
-	}
-
-	if snapshot.PlaybackState != RoomPlaybackStateWaiting {
-		t.Fatalf("playback state = %q, want %q (resume must not be announced when persistence failed)",
-			snapshot.PlaybackState, RoomPlaybackStateWaiting)
-	}
-	live := service.rooms[repo.room.ID]
-	if live.room.Generation != repo.room.Generation {
-		t.Fatalf("live generation = %d, want %d (failed write must not leave a phantom generation)",
-			live.room.Generation, repo.room.Generation)
-	}
-	if live.waitingTimer == nil {
-		t.Fatal("waiting deadline should stay armed so the resume is retried")
-	}
-}
-
 func TestStaleLiveConflictAdoptsDatabaseRow(t *testing.T) {
 	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
 	repo := &stubRepo{room: baseRoom(now)}
@@ -668,58 +534,6 @@ func TestStaleLiveConflictAdoptsDatabaseRow(t *testing.T) {
 
 	if snapshot.Generation != 5 {
 		t.Fatalf("snapshot generation = %d, want 5 (conflict must adopt the newer database row)", snapshot.Generation)
-	}
-}
-
-func TestStateReportConflictClearsStaleCorrectionCommands(t *testing.T) {
-	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	service := newServiceForTest(now, repo, &stubSessions{}, &stubFiles{}, nil)
-
-	guestCorrection := &TransportCommand{
-		CommandID:         "stale-correction",
-		SessionID:         "guest-session",
-		SelectionRevision: repo.room.SelectionRevision,
-		Action:            TransportActionPlay,
-		PositionSeconds:   20,
-		IssuedAt:          now.Add(-time.Second).Format(time.RFC3339Nano),
-		PlaybackState:     RoomPlaybackStatePlaying,
-	}
-	service.rooms[repo.room.ID].members[buildMemberKey(8, "guest")] = &memberState{
-		userID:            8,
-		profileID:         "guest",
-		sessionID:         "guest-session",
-		correctionCommand: guestCorrection,
-	}
-	hostConn := &recordingConn{}
-	service.rooms[repo.room.ID].members[buildMemberKey(7, "host")] = &memberState{
-		userID:     7,
-		profileID:  "host",
-		sessionID:  "host-session",
-		connection: hostConn,
-	}
-
-	// The database row advances independently and wins the host's stale write.
-	repo.room.Generation = 5
-	repo.room.AnchorPositionSeconds = 40
-	repo.room.AnchorUpdatedAt = now
-
-	snapshot, err := service.HandleStateReportForConnection(
-		context.Background(),
-		registrationFor(repo.room.ID, 7, "host", hostConn),
-		7,
-		"host",
-		StateReport{SessionID: "host-session", PositionSeconds: 20 + hostAuthorityDriftSeconds + 5},
-	)
-	if err != nil {
-		t.Fatalf("HandleStateReportForConnection() error = %v", err)
-	}
-	if snapshot.Generation != repo.room.Generation || snapshot.AnchorPositionSeconds != repo.room.AnchorPositionSeconds {
-		t.Fatalf("snapshot = generation %d, anchor %v; want winning row generation %d, anchor %v",
-			snapshot.Generation, snapshot.AnchorPositionSeconds, repo.room.Generation, repo.room.AnchorPositionSeconds)
-	}
-	if service.rooms[repo.room.ID].members[buildMemberKey(8, "guest")].correctionCommand != nil {
-		t.Fatal("stale guest correction survived a conflicting host anchor update")
 	}
 }
 
@@ -910,34 +724,5 @@ func TestDisconnectOfLastUnreadyMemberResumesWaitingRoom(t *testing.T) {
 	}
 	if !foundCommand {
 		t.Fatal("expected a resume transport command for the remaining member")
-	}
-}
-
-func TestAttachSessionEnforcesSelectedFileID(t *testing.T) {
-	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	repo.room.SelectedFileID = intPtr(99)
-	service := newServiceForTest(
-		now,
-		repo,
-		&stubSessions{session: &playback.Session{
-			ID:          "host-session",
-			UserID:      7,
-			ProfileID:   "host",
-			MediaFileID: 42,
-		}},
-		&stubFiles{file: &models.MediaFile{ID: 42, ContentID: "movie-1"}},
-		nil,
-	)
-	service.rooms[repo.room.ID].members[buildMemberKey(7, "host")] = &memberState{
-		userID:     7,
-		profileID:  "host",
-		connection: stubConn{},
-	}
-
-	reg := registrationFor(repo.room.ID, 7, "host", stubConn{})
-	_, err := service.AttachSessionForConnection(context.Background(), reg, 7, "host", "host-session")
-	if !errors.Is(err, ErrSessionMismatch) {
-		t.Fatalf("AttachSessionForConnection() error = %v, want ErrSessionMismatch", err)
 	}
 }

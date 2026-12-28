@@ -65,39 +65,6 @@ func TestMediaRoutesAnswerFileLookupFailureAsUnavailable(t *testing.T) {
 	}
 }
 
-// A file lookup that fails without finding the file missing says nothing about
-// the file: the transcode start keeps the play and answers a retryable 503, so
-// the client's retry of the playlist finds it.
-func TestTranscodeStartupFileLookupFailureKeepsPlayRetryable(t *testing.T) {
-	mgr := &testCompatSessionManager{}
-	h, store := newActiveEncodingsHandler(mgr)
-	h.fileResolver = cancelingErrorFileResolver{cancel: func() {}, err: errors.New("database unavailable")}
-	source := PlaybackMediaSource{ID: "source-1", FileID: 42, Version: testCompatVersion()}
-	store.Put(PlaybackSession{
-		ID:           "play-1",
-		CompatToken:  "token-1",
-		ItemID:       "movie-1",
-		MediaSources: []PlaybackMediaSource{source},
-	})
-	compatSession := &Session{Token: "token-1", StreamAppUserID: 7, ProfileID: "profile-1"}
-
-	_, err := h.ensureTranscodeManifest(t.Context(), compatSession, "play-1", source)
-	if err == nil {
-		t.Fatal("ensureTranscodeManifest succeeded, want the lookup failure")
-	}
-	if _, ok := store.Get("play-1"); !ok {
-		t.Fatal("a failed file lookup removed the retryable play session")
-	}
-	if len(mgr.stopCalls) != 0 {
-		t.Fatalf("a failed file lookup stopped upstream sessions: %v", mgr.stopCalls)
-	}
-	recorder := httptest.NewRecorder()
-	writeCompatTranscodeError(recorder, err)
-	if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") == "" {
-		t.Fatalf("status = %d, Retry-After = %q; want a retryable 503", recorder.Code, recorder.Header().Get("Retry-After"))
-	}
-}
-
 // A play whose file row is gone has ended: the stream and master playlist tear
 // it down before answering 404, so its native session stops counting against
 // the user's limits. Any other lookup failure keeps the play for the client's

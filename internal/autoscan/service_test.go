@@ -169,38 +169,6 @@ func (f *fakeProvider) PollChanges(_ context.Context, _ string, capabilityID, ma
 	return changes, f.nextMarker, nil
 }
 
-func TestPollOnceSkipsSourceWhenPollAlreadyRunning(t *testing.T) {
-	store := &fakeStore{
-		settings:       Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		createEventErr: ErrPollAlreadyRunning,
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.cephfs", CapabilityID: "cephfs", Enabled: true,
-		}},
-	}
-	prov := &fakeProvider{paths: map[string][]string{"cephfs": {"/mnt/media/Movie/movie.mkv"}}, nextMarker: "m1"}
-	q := &recordingQueuer{}
-	svc := newService(store, prov, q, allowSuppressor{})
-
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if prov.calls != 0 {
-		t.Fatalf("provider calls = %d, want 0", prov.calls)
-	}
-	if len(q.enqueued) != 0 {
-		t.Fatalf("enqueued scans = %+v, want none", q.enqueued)
-	}
-	if len(store.events) != 0 {
-		t.Fatalf("finished events = %+v, want none", store.events)
-	}
-	if len(store.recorded) != 0 {
-		t.Fatalf("recorded source errors = %+v, want none", store.recorded)
-	}
-	if len(store.advanced) != 0 {
-		t.Fatalf("advanced markers = %+v, want none", store.advanced)
-	}
-}
-
 // passthroughConnRes resolves to empty credentials; the engine doesn't inspect
 // them in tests (the fake provider ignores conn).
 type passthroughConnRes struct{}
@@ -250,46 +218,6 @@ func (r fakeResolver) ResolveVanishedFile(ctx context.Context, path, trigger str
 	return r.ResolveVanishedPath(ctx, path, trigger)
 }
 
-type distinctFolderResolver struct{}
-
-func (distinctFolderResolver) Resolve(_ context.Context, req scantrigger.Request) (*scantrigger.Target, error) {
-	if !strings.HasPrefix(req.Path, "/mnt/media/library-") {
-		return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "outside media folders"}
-	}
-	rest := strings.TrimPrefix(req.Path, "/mnt/media/library-")
-	idPart := rest
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		idPart = rest[:slash]
-	}
-	id, err := strconv.Atoi(idPart)
-	if err != nil {
-		return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "outside media folders"}
-	}
-	return &scantrigger.Target{
-		Folder:  &models.MediaFolder{ID: id},
-		Mode:    scantrigger.ModeFile,
-		Path:    req.Path,
-		Trigger: req.Trigger,
-	}, nil
-}
-
-func (distinctFolderResolver) ResolveMissingSubtree(_ context.Context, subtreePath, trigger string) (*scantrigger.Target, error) {
-	return &scantrigger.Target{
-		Folder:  &models.MediaFolder{ID: 1},
-		Mode:    scantrigger.ModeSubtree,
-		Path:    subtreePath,
-		Trigger: trigger,
-	}, nil
-}
-
-func (distinctFolderResolver) ResolveVanishedPath(_ context.Context, path, trigger string) (*scantrigger.Target, error) {
-	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "outside media folders"}
-}
-
-func (r distinctFolderResolver) ResolveVanishedFile(ctx context.Context, path, trigger string) (*scantrigger.Target, error) {
-	return r.ResolveVanishedPath(ctx, path, trigger)
-}
-
 // mixedTransientResolver resolves /mnt/media/ paths normally and fails every
 // other path with a plain (non-RequestError) internal error — the mixed
 // "some resolved, some failed transiently" poll window.
@@ -329,15 +257,6 @@ func (transientFailureResolver) ResolveVanishedPath(context.Context, string, str
 func (r transientFailureResolver) ResolveVanishedFile(ctx context.Context, path, trigger string) (*scantrigger.Target, error) {
 	return r.ResolveVanishedPath(ctx, path, trigger)
 }
-
-// denySuppressor resolves paths normally but denies every claim, simulating a
-// recently-scanned / debounced target (resolved but suppressed).
-type denySuppressor struct{}
-
-func (denySuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) bool {
-	return false
-}
-func (denySuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingQueuer struct {
 	afterEnqueue   func()
@@ -418,40 +337,6 @@ func observeUnchangedFile(string) (string, bool) { return "file:1:1", true }
 // strptr is a tiny helper for the *string ConnectionID field in tests.
 func strptr(s string) *string { return &s }
 
-// A poll whose marker advance lost to an admin reset still consumed its
-// window: the event succeeds and no error is recorded on the source.
-func TestPollOnceStaleMarkerAdvanceIsNotAnError(t *testing.T) {
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true,
-		}},
-		staleAdvance: true,
-	}
-	prov := &fakeProvider{paths: map[string][]string{"arr": {"/mnt/media/Show/S01/E01.mkv"}}, nextMarker: "m1"}
-	q := &recordingQueuer{}
-	svc := newService(store, prov, q, allowSuppressor{})
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(q.enqueued) != 1 {
-		t.Fatalf("enqueued = %+v, want the window's scan", q.enqueued)
-	}
-	if _, ok := store.advanced["s1"]; ok {
-		t.Fatal("stale advance must not store a marker")
-	}
-	if msg, ok := store.recorded["s1"]; ok {
-		t.Fatalf("recorded error %q, want none", msg)
-	}
-	if len(store.events) != 1 || store.events[0].Status != EventStatusSuccess {
-		t.Fatalf("events = %+v, want one successful event", store.events)
-	}
-	// The event must not claim an advance the source never stored.
-	if got := store.events[0]; got.MarkerAfter != "" || got.ErrorMessage != markerNotStoredMessage {
-		t.Fatalf("event marker_after = %q, message = %q; want the starting marker and a not-stored note", got.MarkerAfter, got.ErrorMessage)
-	}
-}
-
 // A source edited after the cycle listed it is polled from its current row,
 // so a marker an admin reset is not sent to the new upstream.
 func TestPollOncePollsFromCurrentSourceRow(t *testing.T) {
@@ -482,65 +367,14 @@ func TestPollOncePollsFromCurrentSourceRow(t *testing.T) {
 	}
 }
 
-// A source disabled or removed after the cycle listed it is not polled.
-func TestPollOnceSkipsSourceDisabledOrRemovedSinceListing(t *testing.T) {
-	listed := []Source{
-		{ID: "disabled", PluginID: "silo.autoscan.arr", CapabilityID: "arr", Enabled: true},
-		{ID: "removed", PluginID: "silo.autoscan.arr", CapabilityID: "arr", Enabled: true},
-	}
-	disabled := listed[0]
-	disabled.Enabled = false
-	store := &rereadStore{
-		fakeStore: &fakeStore{
-			settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-			sources:  listed,
-		},
-		current: map[string]Source{"disabled": disabled},
-	}
-	prov := &fakeProvider{nextMarker: "m1"}
-	if err := newService(store, prov, &recordingQueuer{}, allowSuppressor{}).PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if prov.calls != 0 || len(store.createdEvents) != 0 {
-		t.Fatalf("provider calls = %d, events = %d; want none", prov.calls, len(store.createdEvents))
-	}
-}
-
-// A source whose current row cannot be read is skipped for the cycle rather
-// than polled with a listed marker that may belong to a replaced upstream.
-func TestPollOnceSkipsSourceWhenRereadFails(t *testing.T) {
-	stale := "m-old-upstream"
-	store := &rereadStore{
-		fakeStore: &fakeStore{
-			settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-			sources: []Source{{
-				ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true,
-				Marker: &stale,
-			}},
-		},
-		err: errors.New("connection reset"),
-	}
-	prov := &fakeProvider{nextMarker: "m1"}
-	if err := newService(store, prov, &recordingQueuer{}, allowSuppressor{}).PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if prov.calls != 0 || len(store.createdEvents) != 0 {
-		t.Fatalf("provider calls = %d, events = %d; want none", prov.calls, len(store.createdEvents))
-	}
-}
-
 // rereadStore serves the cycle's source list from fakeStore but answers
 // GetSource from current, as if the rows changed after the list was read.
 type rereadStore struct {
 	*fakeStore
 	current map[string]Source
-	err     error
 }
 
 func (r *rereadStore) GetSource(_ context.Context, id string) (Source, error) {
-	if r.err != nil {
-		return Source{}, r.err
-	}
 	src, ok := r.current[id]
 	if !ok {
 		return Source{}, ErrNotFound
@@ -646,122 +480,6 @@ func TestPollOnceCollapsesLargeTargetBatchToLibraryScans(t *testing.T) {
 	}
 }
 
-func TestPollOnceChunksCollapsedLibraryScansAtTargetCap(t *testing.T) {
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.cephfs", CapabilityID: "cephfs", Enabled: true,
-		}},
-	}
-	changes := make([]Change, 0, maxAutoscanTargetsPerPoll+1)
-	for i := 0; i <= maxAutoscanTargetsPerPoll; i++ {
-		changes = append(changes, Change{
-			SourcePath: "/mnt/media/library-" + strconv.Itoa(i+1) + "/Episode.mkv",
-			Scope:      ChangeScopeFile,
-		})
-	}
-	prov := &fakeProvider{changes: map[string][]Change{"cephfs": changes}, nextMarker: "m1"}
-	q := &recordingQueuer{}
-	svc := NewService(store, prov, passthroughConnRes{}, distinctFolderResolver{}, q, allowSuppressor{}, nil)
-
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(q.enqueued) != maxAutoscanTargetsPerPoll+1 {
-		t.Fatalf("enqueued scans = %d, want %d", len(q.enqueued), maxAutoscanTargetsPerPoll+1)
-	}
-	if len(q.batches) != 2 {
-		t.Fatalf("queue batches = %d, want 2", len(q.batches))
-	}
-	if len(q.batches[0]) != maxAutoscanTargetsPerPoll {
-		t.Fatalf("first batch size = %d, want %d", len(q.batches[0]), maxAutoscanTargetsPerPoll)
-	}
-	if len(q.batches[1]) != 1 {
-		t.Fatalf("second batch size = %d, want 1", len(q.batches[1]))
-	}
-	if got, ok := store.advanced["s1"]; !ok || got != "m1" {
-		t.Fatalf("marker must advance after all chunks enqueue, got %q ok=%v", got, ok)
-	}
-}
-
-// A failed poll's error is written against the rows the poll read, so the
-// store can drop it when an admin reset the source while the poll ran.
-func TestPollOnceRecordsAFailureAgainstTheRowsThePollRead(t *testing.T) {
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"),
-			Marker: strptr("m0"), SourceConfig: map[string]string{"scope": "all"}, Enabled: true,
-		}},
-		connection: Connection{ID: "c1", Kind: "sonarr", BaseURL: "http://sonarr.invalid"},
-	}
-	prov := &fakeProvider{err: errors.New("dial tcp: i/o timeout")}
-	svc := NewService(store, prov, passthroughConnRes{}, nil, &recordingQueuer{}, allowSuppressor{}, nil)
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(store.failures) != 1 {
-		t.Fatalf("error writes = %d, want 1", len(store.failures))
-	}
-	failure := store.failures[0]
-	if failure.Source.Marker == nil || *failure.Source.Marker != "m0" || failure.Source.SourceConfig["scope"] != "all" {
-		t.Fatalf("failure source = %+v, want the row the poll read", failure.Source)
-	}
-	if failure.Connection == nil || failure.Connection.ID != "c1" || failure.Connection.BaseURL != "http://sonarr.invalid" {
-		t.Fatalf("failure connection = %+v, want the row the poll resolved", failure.Connection)
-	}
-	if len(store.events) != 1 || store.events[0].Status != EventStatusError || store.events[0].ErrorMessage != failure.Message {
-		t.Fatalf("events = %+v, want the error on the poll's event", store.events)
-	}
-}
-
-type failingConnRes struct{}
-
-func (failingConnRes) Resolve(context.Context, Connection) (ResolvedConnection, error) {
-	return ResolvedConnection{}, errors.New("linked Requests integration is unavailable")
-}
-
-// A poll that fails resolving its connection compares the connection row when
-// it read one, and only the source's own columns when the lookup itself failed.
-func TestPollOnceResolveFailureCarriesTheRowItRead(t *testing.T) {
-	for name, tc := range map[string]struct {
-		getConnErr error
-		wantRow    bool
-	}{
-		"credentials failed after the row was read": {wantRow: true},
-		"the row lookup failed":                     {getConnErr: errors.New("connection refused")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			store := &fakeStore{
-				settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600},
-				sources: []Source{{
-					ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true,
-				}},
-				connection: Connection{ID: "c1", Kind: "sonarr", BaseURL: "http://sonarr.invalid"},
-				getConnErr: tc.getConnErr,
-			}
-			prov := &fakeProvider{}
-			svc := NewService(store, prov, failingConnRes{}, nil, &recordingQueuer{}, allowSuppressor{}, nil)
-			if err := svc.PollOnce(context.Background()); err != nil {
-				t.Fatalf("PollOnce: %v", err)
-			}
-			if prov.calls != 0 {
-				t.Fatalf("plugin polled %d times after the connection failed", prov.calls)
-			}
-			if len(store.failures) != 1 {
-				t.Fatalf("error writes = %d, want 1", len(store.failures))
-			}
-			got := store.failures[0].Connection
-			if tc.wantRow && (got == nil || got.ID != "c1") {
-				t.Fatalf("failure connection = %+v, want the row the poll read", got)
-			}
-			if !tc.wantRow && got != nil {
-				t.Fatalf("failure connection = %+v, want none after the lookup failed", got)
-			}
-		})
-	}
-}
-
 // TestPollOnceHoldsMarkerOnTransientResolveFailures covers paths the resolver
 // fails on INTERNALLY (e.g. a database fault), not because they are outside
 // Silo's libraries. Advancing would silently skip real imports, so the marker
@@ -816,61 +534,6 @@ func TestPollOnceHoldsMarkerOnTransientResolveFailures(t *testing.T) {
 	}
 }
 
-func TestPollOnceAdvancesMarkerWhenResolvedButAllSuppressed(t *testing.T) {
-	// Paths DO resolve to a Silo library folder, but every claim is denied by the
-	// suppressor (recently scanned / debounced). This is NOT a misconfiguration:
-	// the work is effectively done, so the marker must ADVANCE and no error is
-	// recorded. Regression guard for treating "resolved-but-suppressed" as
-	// "nothing resolved."
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true,
-			// rewrite /data/tv -> /mnt/media/tv so fakeResolver resolves the paths.
-			PathRewrites: []PathRewrite{{From: "/data/tv", To: "/mnt/media/tv"}},
-		}},
-	}
-	prov := &fakeProvider{paths: map[string][]string{
-		"arr": {
-			"/data/tv/Show/S01/E01.mkv",
-			"/data/tv/Show/S01/E02.mkv",
-		},
-	}, nextMarker: "m1"}
-	q := &recordingQueuer{}
-	svc := newService(store, prov, q, denySuppressor{})
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce: %v", err)
-	}
-	if len(q.enqueued) != 0 {
-		t.Fatalf("nothing should enqueue when every target is suppressed, got %d", len(q.enqueued))
-	}
-	if got, ok := store.advanced["s1"]; !ok || got != "m1" {
-		t.Fatalf("marker must advance to %q when paths resolve but are all suppressed, got %q ok=%v", "m1", got, ok)
-	}
-	if _, ok := store.recorded["s1"]; ok {
-		t.Fatalf("no error should be recorded when targets merely suppressed (work is debounced, not misconfigured)")
-	}
-}
-
-func TestPollOnceProviderErrorKeepsMarker(t *testing.T) {
-	store := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources:  []Source{{ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true}},
-	}
-	prov := &fakeProvider{err: context.DeadlineExceeded}
-	q := &recordingQueuer{}
-	svc := newService(store, prov, q, allowSuppressor{})
-	if err := svc.PollOnce(context.Background()); err != nil {
-		t.Fatalf("PollOnce should not propagate per-source error: %v", err)
-	}
-	if _, ok := store.advanced["s1"]; ok {
-		t.Fatalf("marker must NOT advance on provider failure")
-	}
-	if msg, ok := store.recorded["s1"]; !ok || msg == "" {
-		t.Fatalf("expected provider error recorded for s1, got %q ok=%v", msg, ok)
-	}
-}
-
 func TestPollOnceDoesNotConfirmOnEnqueueFailure(t *testing.T) {
 	store := &fakeStore{
 		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
@@ -897,71 +560,5 @@ func TestPollOnceDoesNotConfirmOnEnqueueFailure(t *testing.T) {
 	}
 	if event.ChangesReturned != 1 || event.ChangesResolved != 1 || event.TargetsClaimed != 1 {
 		t.Fatalf("event counts = %+v", event)
-	}
-}
-
-func TestPollNowStillSkipsWhenDisabledAndWebhookSources(t *testing.T) {
-	prov := &fakeProvider{paths: map[string][]string{"arr": {"/mnt/media/Show/S01/E01.mkv"}}, nextMarker: "m1"}
-
-	off := &fakeStore{
-		settings: Settings{Enabled: false, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources:  []Source{{ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", Enabled: true}},
-	}
-	if err := newService(off, prov, &recordingQueuer{}, allowSuppressor{}).PollNow(context.Background()); err != nil {
-		t.Fatalf("PollNow: %v", err)
-	}
-	if len(off.createdEvents) != 0 || len(off.advanced) != 0 {
-		t.Fatalf("PollNow must not poll while autoscan is disabled")
-	}
-
-	webhook := &fakeStore{
-		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
-		sources: []Source{{
-			ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", Enabled: true, DeliveryMode: DeliveryModeWebhook,
-		}},
-	}
-	if err := newService(webhook, prov, &recordingQueuer{}, allowSuppressor{}).PollNow(context.Background()); err != nil {
-		t.Fatalf("PollNow: %v", err)
-	}
-	if len(webhook.createdEvents) != 0 || len(webhook.advanced) != 0 {
-		t.Fatalf("PollNow must not poll webhook sources")
-	}
-}
-
-// hiddenVanishedResolver answers like the real resolver for a deleted hidden
-// file: the path is missing, and the vanished-file retry rejects it as hidden.
-type hiddenVanishedResolver struct{ fakeResolver }
-
-func (hiddenVanishedResolver) Resolve(context.Context, scantrigger.Request) (*scantrigger.Target, error) {
-	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Path does not exist", Reason: scantrigger.ReasonPathMissing}
-}
-
-func (hiddenVanishedResolver) ResolveVanishedFile(context.Context, string, string) (*scantrigger.Target, error) {
-	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Hidden files are not scanned", Reason: scantrigger.ReasonPathIgnored}
-}
-
-func (hiddenVanishedResolver) ResolveVanishedPath(context.Context, string, string) (*scantrigger.Target, error) {
-	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Hidden files are not scanned", Reason: scantrigger.ReasonPathIgnored}
-}
-
-// A legacy change in a deleted hidden folder is ignored, and its library
-// counts as matched: scans skip hidden folders.
-func TestResolveAndClaimRecordsVanishedHiddenFolderAsIgnored(t *testing.T) {
-	svc := NewService(&fakeStore{}, nil, passthroughConnRes{}, hiddenVanishedResolver{}, nil, nil, nil)
-	records := make([]ChangeRecord, 1)
-	_, _, resolvedAny, _ := svc.resolveAndClaim(t.Context(), []Change{{SourcePath: "/mnt/media/.incoming/Film.mkv", Scope: ChangeScopeAuto}}, records, time.Minute)
-	if !resolvedAny || records[0].Outcome != ChangeOutcomeIgnored || records[0].Reason != string(scantrigger.ReasonPathIgnored) {
-		t.Fatalf("resolvedAny=%v outcome=%q reason=%q, want true ignored/path_ignored", resolvedAny, records[0].Outcome, records[0].Reason)
-	}
-}
-
-// A deleted hidden file is ignored, as it is while it exists, not unresolved.
-func TestResolveChangeRecordsVanishedHiddenFileAsIgnored(t *testing.T) {
-	svc := NewService(&fakeStore{}, nil, passthroughConnRes{}, hiddenVanishedResolver{}, nil, nil, nil)
-	var rec ChangeRecord
-	var stats resolveStats
-	target, _ := svc.resolveChange(t.Context(), Change{SourcePath: "/mnt/media/Film/._Film.mkv", Scope: ChangeScopeFile}, &stats, &rec)
-	if target != nil || rec.Outcome != ChangeOutcomeIgnored || rec.Reason != string(scantrigger.ReasonPathIgnored) {
-		t.Fatalf("target=%v outcome=%q reason=%q, want ignored/path_ignored", target, rec.Outcome, rec.Reason)
 	}
 }

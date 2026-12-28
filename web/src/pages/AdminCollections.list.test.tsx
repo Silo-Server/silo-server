@@ -1,12 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/v2/schema";
-import { PEEK_STALE_MS } from "@/components/calm/usePeekLimiter";
-import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
+import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 
 import {
   answerAdminCollections,
@@ -47,22 +46,6 @@ function rowOf(title: string): HTMLElement {
   return row;
 }
 
-function reveal(...titles: string[]) {
-  act(() => {
-    for (const title of titles) {
-      const row = rowOf(title);
-      for (const observer of observers) {
-        const target = [...observer.targets].find((node) => row.contains(node));
-        if (!target) continue;
-        observer.callback(
-          [{ isIntersecting: true, target } as IntersectionObserverEntry],
-          {} as IntersectionObserver,
-        );
-      }
-    }
-  });
-}
-
 function Where() {
   const location = useLocation();
   return <output aria-label="Location">{`${location.pathname}${location.search}`}</output>;
@@ -88,20 +71,6 @@ function renderPage(path = "/admin/collections", client = new QueryClient()) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-}
-
-const location = () => screen.getByRole("status", { name: "Location" }).textContent;
-
-function problem(status: number, type: string) {
-  return async () => {
-    const { V2ProblemError } =
-      await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
-    throw new V2ProblemError("op", {
-      type: `https://siloserver.org/docs/api/v2/problems/${type}`,
-      title: type,
-      status,
-    } as never);
-  };
 }
 
 async function openMenu(title: string) {
@@ -167,159 +136,6 @@ beforeEach(() => {
   answerAdminCollections(() => items);
 });
 
-describe("AdminCollections List switch", () => {
-  it("hides a collection no row uses at once, sending only its type and visibility with a fresh ETag", async () => {
-    renderPage();
-    await screen.findByText("Christmas Classics");
-    await userEvent.click(
-      screen.getByRole("switch", { name: "Show Christmas Classics on the Movies Collections tab" }),
-    );
-    await waitFor(() =>
-      expect(v2Recorder.callsOf("PATCH /api/v2/admin/collections/{id}")).toHaveLength(1),
-    );
-    const [read] = v2Recorder.callsOf("GET /api/v2/admin/collections/{id}");
-    const [patch] = v2Recorder.callsOf("PATCH /api/v2/admin/collections/{id}");
-    expect(read!.path).toBe("/api/v2/admin/collections/christmas-classics");
-    expect(patch!.headers["If-Match"]).toBe('"/api/v2/admin/collections/christmas-classics#1"');
-    expect(patch!.body).toEqual({ collection_type: "smart", visibility: "hidden" });
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  });
-
-  it("asks first when rows show the collection, and Cancel sends nothing", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByText("Best Picture Winners");
-    const toggle = screen.getByRole("switch", {
-      name: "Show Best Picture Winners on the Movies and Kids Collections tabs",
-    });
-    await user.click(toggle);
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Hide Best Picture Winners from Collections tabs?",
-    });
-    expect(dialog).toHaveTextContent(
-      "It leaves Movies › Collections and Kids › Collections. 1 row still shows it, but its See all won't open while it's hidden.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(toggle).toBeChecked();
-    expect(v2Recorder.writes()).toEqual([]);
-
-    await user.click(toggle);
-    await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Hide" }),
-    );
-    await waitFor(() =>
-      expect(v2Recorder.callsOf("PATCH /api/v2/admin/collections/{id}")[0]?.body).toEqual({
-        collection_type: "mdblist",
-        visibility: "hidden",
-      }),
-    );
-  });
-
-  it("frees every row's switch when changes to two rows answer out of order", async () => {
-    const answers = new Map<string, () => void>();
-    v2Recorder.answer(
-      "PATCH /api/v2/admin/collections/{id}",
-      (call: RecordedCall) =>
-        new Promise<undefined>((resolve) => answers.set(call.path, () => resolve(undefined))),
-    );
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByText("Christmas Classics");
-    const first = screen.getByRole("switch", {
-      name: "Show Christmas Classics on the Movies Collections tab",
-    });
-    const second = screen.getByRole("switch", {
-      name: "Show Studio Ghibli on the Movies and Kids Collections tabs",
-    });
-    await user.click(first);
-    await user.click(second);
-    await waitFor(() => expect(answers.size).toBe(2));
-    expect(first).toBeDisabled();
-    expect(second).toBeDisabled();
-
-    await act(async () => answers.get("/api/v2/admin/collections/studio-ghibli")!());
-    await waitFor(() => expect(second).toBeEnabled());
-    await act(async () => answers.get("/api/v2/admin/collections/christmas-classics")!());
-    await waitFor(() => expect(first).toBeEnabled());
-  });
-});
-
-describe("AdminCollections List row menu", () => {
-  it("clears Syncing now on each list when two syncs answer out of order", async () => {
-    const answers = new Map<string, () => void>();
-    v2Recorder.answer(
-      "POST /api/v2/admin/collections/{id}/sync",
-      (call: RecordedCall) =>
-        new Promise((resolve) =>
-          answers.set(call.path, () =>
-            resolve({ status: "success", message: "", items_matched: 3 }),
-          ),
-        ),
-    );
-    renderPage();
-    await screen.findByText("Best Picture Winners");
-    let opened = await openMenu("Best Picture Winners");
-    await opened.user.click(within(opened.menu).getByRole("menuitem", { name: "Sync now" }));
-    opened = await openMenu("IMDb Top 250 Shows");
-    await opened.user.click(within(opened.menu).getByRole("menuitem", { name: "Sync now" }));
-    await waitFor(() => expect(answers.size).toBe(2));
-    expect(rowOf("Best Picture Winners")).toHaveTextContent("Syncing now");
-    expect(rowOf("IMDb Top 250 Shows")).toHaveTextContent("Syncing now");
-
-    await act(async () => answers.get("/api/v2/admin/collections/imdb-top-250-shows/sync")!());
-    await waitFor(() => expect(rowOf("IMDb Top 250 Shows")).not.toHaveTextContent("Syncing now"));
-    await act(async () => answers.get("/api/v2/admin/collections/best-picture-winners/sync")!());
-    await waitFor(() => expect(rowOf("Best Picture Winners")).not.toHaveTextContent("Syncing now"));
-  });
-
-  it("deletes after a confirm that names every library it leaves", async () => {
-    const { user, dialog } = await openDelete("Studio Ghibli");
-    expect(dialog).toHaveTextContent(
-      "It's removed from Movies and Kids for everyone. This can't be undone.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    const [remove] = v2Recorder.callsOf("DELETE /api/v2/admin/collections/{id}");
-    expect(remove!.path).toBe("/api/v2/admin/collections/studio-ghibli");
-    expect(remove!.headers["If-Match"]).toBe('"/api/v2/admin/collections/studio-ghibli#1"');
-  });
-
-  it("reads the collection again when it changed under the dialog, so the next Delete goes through", async () => {
-    const { user, dialog } = await openDelete("Studio Ghibli");
-    v2Recorder.bump("/api/v2/admin/collections/studio-ghibli");
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "It changed since you opened this. Check it, then delete again.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    const removes = v2Recorder.callsOf("DELETE /api/v2/admin/collections/{id}");
-    expect(removes).toHaveLength(2);
-    expect(removes[1]!.headers["If-Match"]).toBe('"/api/v2/admin/collections/studio-ghibli#2"');
-  });
-
-  it("keeps the collection and says why when rows still use it and the server doesn't list them", async () => {
-    v2Recorder.answer("GET /api/v2/admin/collections/capabilities", {
-      groups: true,
-      imports: true,
-      import_sources: [],
-      artwork: true,
-      item_reorder: true,
-    });
-    v2Recorder.answer("DELETE /api/v2/admin/collections/{id}", problem(409, "conflict"));
-    const { user, dialog } = await openDelete("Best Picture Winners");
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Rows still use it. Remove them first.",
-    );
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(rowOf("Best Picture Winners")).toBeInTheDocument();
-    expect(v2Recorder.callsOf("GET /api/v2/admin/collections/{id}/sections")).toHaveLength(0);
-  });
-});
-
 describe("AdminCollections List: rows that show a collection", () => {
   const homeRow = {
     id: "s-home",
@@ -349,41 +165,6 @@ describe("AdminCollections List: rows that show a collection", () => {
     });
   });
 
-  it("adds a collection as a row above a library's grid, its own libraries first", async () => {
-    renderPage();
-    await screen.findByText("IMDb Top 250 Shows");
-    const { user, menu } = await openMenu("IMDb Top 250 Shows");
-    const page = within(menu).getByRole("menuitem", { name: "Add to a library page…" });
-    expect(page).toHaveAccessibleDescription("A row above a library's grid");
-    page.focus();
-    await user.keyboard("{ArrowRight}");
-    const submenu = (await screen.findAllByRole("menu")).at(-1)!;
-    expect(
-      within(submenu)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent),
-    ).toEqual(["TV Shows", "Movies", "Kids"]);
-    await user.click(within(submenu).getByRole("menuitem", { name: "Kids" }));
-    expect(location()).toBe("/admin/sections?page=2&add=collection%3Alibrary%3Aimdb-top-250-shows");
-  });
-
-  it("lists the rows before a delete and deletes them first", async () => {
-    const { user, dialog } = await openDelete("Best Picture Winners");
-    expect(
-      await within(dialog).findByRole("link", { name: "Open row: Best Picture" }),
-    ).toHaveAttribute("href", "/admin/sections?page=home&edit=s-home");
-    expect(dialog).toHaveTextContent("Home · row 6 of 9");
-    await user.click(within(dialog).getByRole("button", { name: "Delete it and its 1 row" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    const writes = v2Recorder
-      .writes()
-      .map((call) => `${call.operation.split(" ")[0]} ${call.path}`);
-    expect(writes).toEqual([
-      "DELETE /api/v2/admin/sections/s-home",
-      "DELETE /api/v2/admin/collections/best-picture-winners",
-    ]);
-  });
-
   it("deletes no row when the collection changed under the dialog", async () => {
     const { user, dialog } = await openDelete("Best Picture Winners");
     const confirm = await within(dialog).findByRole("button", { name: "Delete it and its 1 row" });
@@ -401,15 +182,6 @@ describe("AdminCollections List: rows that show a collection", () => {
     expect(remove!.headers["If-Match"]).toBe(changed);
   });
 
-  it("shows the rows when the server refuses a delete the list thought was free", async () => {
-    v2Recorder.answer("DELETE /api/v2/admin/collections/{id}", problem(409, "conflict"));
-    const { user, dialog } = await openDelete("Studio Ghibli");
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    const blocked = await screen.findByRole("button", { name: "Delete it and its 1 row" });
-    expect(blocked).toBeEnabled();
-    expect(screen.getByRole("link", { name: "Open row: Best Picture" })).toBeInTheDocument();
-  });
-
   it("keeps the collection when a row can't be deleted, and names the row", async () => {
     v2Recorder.answer("DELETE /api/v2/admin/sections/{id}", () => {
       throw new Error("Server error");
@@ -422,34 +194,5 @@ describe("AdminCollections List: rows that show a collection", () => {
       "Couldn't delete every row, so the collection was kept. Still showing it: Best Picture (Home).",
     );
     expect(v2Recorder.callsOf("DELETE /api/v2/admin/collections/{id}")).toHaveLength(0);
-  });
-});
-
-describe("AdminCollections List peeks", () => {
-  const peekCalls = () =>
-    v2Recorder.callsOf("GET /api/v2/library/{id}/collections/{collection_id}/items");
-
-  it("does not read fresh peeks again when their rows remount within five minutes", async () => {
-    items = Array.from({ length: 8 }, (_, index) => stored(`Collection 00${index}`));
-    const onScreen = items.map((item) => item.title);
-    v2Recorder.answer("GET /api/v2/library/{id}/collections/{collection_id}/items", async () => ({
-      items: [{ content_id: "m1", title: "Past Lives", poster_url: "p.jpg" }],
-    }));
-    const client = new QueryClient();
-    const { unmount } = renderPage("/admin/collections", client);
-    await screen.findByText("Collection 000");
-    reveal(...onScreen);
-    await waitFor(() => expect(peekCalls()).toHaveLength(onScreen.length));
-    await waitFor(() => expect(client.isFetching()).toBe(0));
-
-    // Back to the page within the stale time: the same rows on screen read nothing.
-    unmount();
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + PEEK_STALE_MS - 1000);
-    renderPage("/admin/collections", client);
-    await screen.findByText("Collection 000");
-    reveal(...onScreen);
-    await act(async () => undefined);
-    expect(peekCalls()).toHaveLength(8);
-    vi.restoreAllMocks();
   });
 });

@@ -71,7 +71,7 @@ export default function EpisodeCardCaption({
 }: EpisodeCardCaptionProps) {
   useAppLanguage();
   const { prefix, title } = episodeCardTitleParts(episode, episodeLabels);
-  const metadata = episodeCardMetadata(episode);
+  const metadata = episodeCardMetadata(episode, episodeLabels);
   const isRange = episodeRangeCount(episode) > 1;
   const overview = hideOverview ? "" : (episode.overview?.trim() ?? "");
   const showsTranslationLabel =

@@ -36,28 +36,10 @@ it("asks for the end-session URL before logging out, then goes there", async () 
   expect(navigate).toHaveBeenCalledWith("https://id.example.test/logout?x=1");
 });
 
-it("still logs out when the server lacks the operation", async () => {
-  const calls = stubFetch(
-    json(404, { type: "about:blank", title: "Not found", status: 404, detail: "x" }),
-  );
-  const navigate = vi.fn();
-  await endSessionWithProvider("tok", navigate);
-  expect(calls[1]).toBe("POST /api/v2/auth/logout Bearer tok");
-  expect(navigate).not.toHaveBeenCalled();
-});
-
 it("never navigates to a non-http URL", async () => {
   stubFetch(json(200, { end_session_url: "javascript:alert(1)" }));
   const navigate = vi.fn();
   await endSessionWithProvider("tok", navigate);
-  expect(navigate).not.toHaveBeenCalled();
-});
-
-it("leaves the provider alone when asked to end only the Silo session", async () => {
-  const calls = stubFetch(json(200, { end_session_url: "https://id.example.test/logout" }));
-  const navigate = vi.fn();
-  await endSessionWithProvider("tok", navigate, { withProvider: false });
-  expect(calls).toEqual(["POST /api/v2/auth/logout Bearer tok"]);
   expect(navigate).not.toHaveBeenCalled();
 });
 

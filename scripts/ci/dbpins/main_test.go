@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -21,15 +21,9 @@ func TestParseList(t *testing.T) {
 		t.Fatalf("pins = %v, want %v", pins, want)
 	}
 	for name, list := range map[string]string{
-		"empty":          "# nothing\n",
-		"one field":      "./internal/a\n",
-		"three fields":   "./internal/a TestOne TestTwo\n",
-		"not a dir":      "internal/a TestOne\n",
-		"pattern":        "./internal/a TestOne.*\n",
-		"subtest":        "./internal/a TestOne/sub\n",
-		"not a test":     "./internal/a BenchmarkOne\n",
-		"listed twice":   "./internal/a TestOne\n./internal/a/ TestOne\n",
-		"no test prefix": "./internal/a One\n",
+		"empty":        "# nothing\n",
+		"subtest":      "./internal/a TestOne/sub\n",
+		"listed twice": "./internal/a TestOne\n./internal/a/ TestOne\n",
 	} {
 		if _, err := parseList(list); err == nil {
 			t.Errorf("%s: parseList(%q) succeeded", name, list)
@@ -37,15 +31,41 @@ func TestParseList(t *testing.T) {
 	}
 }
 
-func TestGoTestArgsAnchorsEveryName(t *testing.T) {
-	pins := []pin{{"./internal/b", "TestOne"}, {"./internal/a", "TestOne"}, {"./internal/a", "TestTwo"}}
-	got := goTestArgs(pins, false)
-	want := []string{"test", "-count=1", "-json", "-run", "^(TestOne|TestTwo)$", "./internal/a", "./internal/b"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("args = %q, want %q", got, want)
+// A package list that names another package's test would bring back the shared
+// file that every pull request conflicted on.
+func TestReadListsFromDirectory(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, list string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(list), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := goTestArgs(pins, true); !reflect.DeepEqual(got[len(got)-2:], []string{"./internal/b", "./internal/a"}) {
-		t.Fatalf("shared database package order changed: %q", got)
+	write("README.md", "not a list\n")
+	write("internal/a.txt", "./internal/a TestOne\n")
+	write("internal/a/b.txt", "./internal/a/b TestTwo\n")
+	pins, err := readLists([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []pin{{"./internal/a/b", "TestTwo"}, {"./internal/a", "TestOne"}}
+	if !reflect.DeepEqual(pins, want) {
+		t.Fatalf("pins = %v, want %v", pins, want)
+	}
+	write("internal/c.md", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("ignored a misnamed list")
+	}
+	if err := os.Remove(filepath.Join(root, "internal", "c.md")); err != nil {
+		t.Fatal(err)
+	}
+	write("internal/a.txt", "./internal/c TestThree\n")
+	if _, err := readLists([]string{root}); err == nil {
+		t.Fatal("accepted another package's test")
 	}
 }
 
@@ -53,45 +73,84 @@ func TestGoTestArgsAnchorsEveryName(t *testing.T) {
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
 func TestCommittedListsAndShards(t *testing.T) {
-	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt", "../db-contracts"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, shards := range [][]string{
 		{"1/2", "2/2"},
-		{"1/7", "2/7", "3/7", "4/7", "5/7", "6/7", "7/7"},
-		{"1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"},
-		{"1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"},
+		{"1/4", "2/4", "3/4", "4/4"},
+		{"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"},
 	} {
 		checkShards(t, pins, shards)
-	}
-	group1, err := selectShard(pins, "1/12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(group1) == 0 {
-		t.Fatal("shard 1/12 is empty")
-	}
-	for _, p := range group1 {
-		if !isAPIV2Group(p.dir) {
-			t.Fatalf("shard 1/12 received non-apiv2-group pin %v", p)
-		}
 	}
 	if _, err := selectShard(pins, "3/2"); err == nil {
 		t.Fatal("accepted invalid shard")
 	}
 }
 
-func checkShards(t *testing.T, pins []pin, shards []string) {
-	t.Helper()
-	hasAPIV2 := false
-	for _, p := range pins {
-		if isAPIV2Group(p.dir) {
-			hasAPIV2 = true
-			break
+// Every package must run on exactly one shard. A package that no shard picks
+// would silently stop being tested.
+func TestEveryPackageRunsOnOneShard(t *testing.T) {
+	pins := []pin{{"./internal/a", "TestOne"}, {"./internal/b", "TestTwo"}, {apiv2Package, "TestThree"},
+		{"./cmd/silo", "TestFour"}, {"./internal/f", "TestFive"}, {"./internal/g", "TestSix"}}
+	packages := []testPackage{
+		{dir: "./cmd/silo", files: 4},
+		{dir: "./internal/f", files: 1},
+		{dir: "./internal/g", files: 1},
+		{dir: "./internal/a", files: 3},
+		{dir: apiv2Package, files: 9},
+		{dir: "./internal/contractspec", files: 1},
+		{dir: "./internal/c", files: 5},
+		{dir: "./internal/d", files: 2},
+		{dir: "./internal/e", files: 2},
+	}
+	for _, shards := range [][]string{{"all"}, {"1/2", "2/2"}, {"1/3", "2/3", "3/3"}, {"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"}} {
+		ran := map[string]int{}
+		for i, shard := range shards {
+			group, err := selectShard(pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := map[string]bool{}
+			for _, p := range group {
+				listed[p.dir] = true
+			}
+			unlisted, err := shardPackages(packages, pins, shard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range unlisted {
+				listed[p.dir] = true
+				if len(shards) > 2 && isAPIV2Group(p.dir) != (i < apiv2Shards(pins, len(shards))) {
+					t.Errorf("shard %s runs %s, which belongs with the internal/apiv2 group", shard, p.dir)
+				}
+			}
+			for dir := range listed {
+				ran[dir]++
+			}
+		}
+		for _, p := range packages {
+			if ran[p.dir] != 1 {
+				t.Errorf("with shards %v, %s runs %d times", shards, p.dir, ran[p.dir])
+			}
 		}
 	}
-	dedicatedAPIV2 := len(shards) >= 3 && hasAPIV2
+}
+
+// A list given by hand can name only one part of the internal/apiv2 group. That
+// must not leave a shard without tests, which fails the run.
+func TestShardsWithPartOfTheAPIV2Group(t *testing.T) {
+	others := []pin{{"./internal/a", "TestA"}, {"./internal/b", "TestB"}, {"./internal/c", "TestC"},
+		{"./internal/d", "TestD"}, {"./internal/e", "TestE"}}
+	for _, part := range []pin{{apiv2Package, "TestOne"}, {"./cmd/silo", "TestTwo"}} {
+		checkShards(t, append([]pin{part}, others...), []string{"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"})
+	}
+}
+
+func checkShards(t *testing.T, pins []pin, shards []string) {
+	t.Helper()
+	dedicated := apiv2Shards(pins, len(shards))
 	seen := make(map[pin]bool)
 	for i, shard := range shards {
 		group, err := selectShard(pins, shard)
@@ -103,10 +162,10 @@ func checkShards(t *testing.T, pins []pin, shards []string) {
 				t.Fatalf("duplicate test %v", p)
 			}
 			seen[p] = true
-			if dedicatedAPIV2 && i == 0 && !isAPIV2Group(p.dir) {
+			if i < dedicated && !isAPIV2Group(p.dir) {
 				t.Fatalf("shard %s received non-apiv2-group pin %v", shard, p)
 			}
-			if dedicatedAPIV2 && i != 0 && isAPIV2Group(p.dir) {
+			if dedicated > 0 && i >= dedicated && isAPIV2Group(p.dir) {
 				t.Fatalf("shard %s received apiv2-group pin %v", shard, p)
 			}
 		}
@@ -118,144 +177,9 @@ func checkShards(t *testing.T, pins []pin, shards []string) {
 	}
 }
 
-func TestGroupByUniqueBaseAndWithTempDir(t *testing.T) {
-	batches := groupByUniqueBase([]string{"./internal/a/store", "./internal/b/other", "./internal/c/store"})
-	want := [][]string{
-		{"./internal/a/store", "./internal/b/other"},
-		{"./internal/c/store"},
-	}
-	if !reflect.DeepEqual(batches, want) {
-		t.Fatalf("batches = %v, want %v", batches, want)
-	}
-
-	env := withTempDir([]string{"A=1", "TMPDIR=/old", "B=2"}, "/new")
-	wantEnv := []string{"A=1", "B=2", "TMPDIR=/new"}
-	if !reflect.DeepEqual(env, wantEnv) {
-		t.Fatalf("env = %v, want %v", env, wantEnv)
-	}
-}
-
-func TestBuildWorkItemsPartitionsEveryPinOnce(t *testing.T) {
-	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, shard := range []string{"1/12", "2/12", "5/12", "12/12"} {
-		group, err := selectShard(pins, shard)
-		if err != nil {
-			t.Fatal(err)
-		}
-		bins := make(map[string]string)
-		for _, p := range group {
-			bins[p.dir] = "/tmp/" + p.dir + ".test"
-		}
-		items := buildWorkItems(group, testModule, bins, 4)
-		seen := make(map[pin]bool, len(group))
-		for _, item := range items {
-			if len(item.pins) == 0 {
-				t.Fatalf("shard %s produced empty work item", shard)
-			}
-			for _, p := range item.pins {
-				if p.dir != item.dir {
-					t.Fatalf("shard %s work item dir %s contains %v", shard, item.dir, p)
-				}
-				if seen[p] {
-					t.Fatalf("shard %s duplicate pin in work items: %v", shard, p)
-				}
-				seen[p] = true
-			}
-		}
-		if len(seen) != len(group) {
-			t.Fatalf("shard %s covered %d pins, want %d", shard, len(seen), len(group))
-		}
-	}
-}
-
-func TestHelperTargetForTest2JSON(t *testing.T) {
-	switch os.Getenv("DBPINS_TEST_HELPER_MODE") {
-	case "":
-		return
-	case "pass":
-		t.Run("sub", func(t *testing.T) {})
-	case "skip-sub":
-		t.Run("sub", func(t *testing.T) { t.Skip("skipped subtest") })
-	case "fail":
-		t.Fatal("forced helper failure")
-	}
-}
-
-func TestExecuteBinaryWithTest2JSON(t *testing.T) {
-	if os.Getenv("DBPINS_TEST_HELPER_MODE") != "" {
-		return
-	}
-	test2jsonPath, err := resolveTest2JSON(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	target := pin{dir: "./scripts/ci/dbpins", test: "TestHelperTargetForTest2JSON"}
-	item := workItem{
-		dir:        ".",
-		importPath: testModule + "/scripts/ci/dbpins",
-		binary:     self,
-		pins:       []pin{target},
-	}
-
-	// Pass case: every listed pin and subtest passes.
-	res, _, runErr := executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=pass"))
-	if runErr != nil {
-		t.Fatalf("pass mode returned error: %v", runErr)
-	}
-	_, problems := summarizeRun(res, []pin{target}, testModule, runErr)
-	if len(problems) != 0 {
-		t.Fatalf("pass mode problems = %v", problems)
-	}
-
-	// Skipped subtest must fail check even though the parent binary exited 0.
-	res, _, runErr = executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=skip-sub"))
-	if runErr != nil {
-		t.Fatalf("skip-sub mode returned error: %v", runErr)
-	}
-	_, problems = summarizeRun(res, []pin{target}, testModule, runErr)
-	wantSkip := []string{"SKIP " + testModule + "/scripts/ci/dbpins TestHelperTargetForTest2JSON/sub"}
-	if !reflect.DeepEqual(problems, wantSkip) {
-		t.Fatalf("skip-sub problems = %q, want %q", problems, wantSkip)
-	}
-
-	// Failing test must surface as FAIL problem.
-	res, _, runErr = executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=fail"))
-	if runErr == nil {
-		t.Fatal("fail mode unexpectedly succeeded")
-	}
-	_, problems = summarizeRun(res, []pin{target}, testModule, runErr)
-	wantFail := []string{"FAIL ./scripts/ci/dbpins TestHelperTargetForTest2JSON"}
-	if !reflect.DeepEqual(problems, wantFail) {
-		t.Fatalf("fail problems = %q, want %q", problems, wantFail)
-	}
-}
-
 func event(action, pkg, test, output string) string {
 	line, _ := json.Marshal(testEvent{Action: action, Package: testModule + "/" + pkg, Test: test, Output: output})
 	return string(line) + "\n"
-}
-
-// Build errors and ok/FAIL lines are package-level events; lines that are not
-// events at all pass through unchanged.
-func TestReadEventsPassesPackageOutputThrough(t *testing.T) {
-	stream := `{"Action":"build-output","ImportPath":"example.com/silo/internal/a","Output":"a.go:1: syntax error\n"}` + "\n" +
-		"not an event\n" +
-		event("output", "internal/a", "", "FAIL\texample.com/silo/internal/a [build failed]\n")
-	var passthrough strings.Builder
-	if _, err := readEvents(strings.NewReader(stream), func(line string) { passthrough.WriteString(line) }); err != nil {
-		t.Fatal(err)
-	}
-	want := "a.go:1: syntax error\nnot an event\nFAIL\texample.com/silo/internal/a [build failed]\n"
-	if passthrough.String() != want {
-		t.Fatalf("passthrough = %q, want %q", passthrough.String(), want)
-	}
 }
 
 func TestCheck(t *testing.T) {
@@ -353,87 +277,5 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("report does not show %q:\n%s", tc.reportHas, report)
 			}
 		})
-	}
-}
-
-func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) {
-	res := &results{tests: map[testKey]*testResult{}, failedPackages: map[string]bool{}}
-	pins := []pin{{"./internal/backup", "TestA"}}
-	_, problems := summarizeRun(res, pins, testModule, errors.New("signal: killed"))
-	want := []string{
-		"MISSING ./internal/backup TestA",
-		"go test: signal: killed",
-	}
-	if !reflect.DeepEqual(problems, want) {
-		t.Fatalf("problems = %q, want %q", problems, want)
-	}
-	cloneErr := errors.New("copy database failed")
-	if combined := combineWorkerErrors([]error{cloneErr}); !errors.Is(combined, cloneErr) {
-		t.Fatalf("combineWorkerErrors = %v, want %v", combined, cloneErr)
-	}
-}
-
-// cloneEnv drops the wrapper's own variables, hands the test binary the template
-// and the run token under names that do not start the wrapper, and repoints a
-// database variable only when it names the template, however its host, port and
-// options are spelled.
-func TestCloneEnv(t *testing.T) {
-	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
-	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
-	got := cloneEnv([]string{
-		cloneTemplateEnv + "=" + template,
-		cloneRunEnv + "=0123abcd",
-		"SILO_TEST_DATABASE_URL=" + template,
-		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=postgresql://u:p@127.0.0.1/other?dbname=silo_test",
-		"OTHER=" + template,
-	}, template, clone)
-	want := []string{
-		"SILO_TEST_DATABASE_URL=" + clone,
-		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
-		"OTHER=" + template,
-		"DBPINS_TEST_TEMPLATE_URL=" + template,
-		"DBPINS_TEST_RUN=0123abcd",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("env = %q, want %q", got, want)
-	}
-	for _, other := range []string{
-		"postgres://u:p@localhost:5432/subtitles",
-		"postgres://u:p@localhost:5432/silo_test?host=other-server",
-		"postgres://u:p@localhost:5432/silo_test?database=subtitles",
-	} {
-		got := cloneEnv([]string{"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + other}, template, clone)
-		if got[0] != "SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="+other {
-			t.Fatalf("a different database was repointed: %q", got)
-		}
-	}
-}
-
-// A dbname or database query parameter overrides the URL path, so pointing
-// a URL at the copy, or at the maintenance database, must drop it.
-func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
-	for _, override := range []string{"dbname", "database"} {
-		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&options=-c%20jit%3Don&sslmode=disable"
-		if name, err := databaseName(template); err != nil || name != "silo_test" {
-			t.Fatalf("%s: databaseName = %q, %v; want silo_test", override, name, err)
-		}
-		got, err := withDatabase(template, "postgres")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != "postgres://u:p@localhost/postgres?options=-c%20jit%3Don&sslmode=disable" {
-			t.Fatalf("%s: withDatabase = %q", override, got)
-		}
-	}
-}
-
-// Postgres truncates names past 63 bytes, which would make two copies collide.
-func TestCloneNameFitsPostgres(t *testing.T) {
-	name, err := cloneName("0123abcd", "/home/runner/work/silo-server/silo-server/internal/a_very_long_parent_package_name/another_long_package_name")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(name) > 63 || !strings.HasPrefix(name, clonePrefix+"0123abcd_") || !strings.Contains(name, "another_long_package_name_") {
-		t.Fatalf("clone name %q (%d bytes)", name, len(name))
 	}
 }

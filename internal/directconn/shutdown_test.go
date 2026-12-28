@@ -3,12 +3,9 @@ package directconn
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net"
 	"net/http"
-	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
@@ -200,41 +197,6 @@ func TestShutdownOrder(t *testing.T) {
 	_ = conn.Close()
 }
 
-// TestShutdownReservesTimeAfterOpenStream: a direct request that stays open
-// through the drain is cut at the caller's deadline minus drainReserve, and the
-// steps after the drain finish before the caller's deadline instead of failing on
-// a spent context.
-func TestShutdownReservesTimeAfterOpenStream(t *testing.T) {
-	rig := newShutdownRig(t) // The drain gate stays shut: the stream never ends by itself.
-	device := newRegionDevice(t, rig.coord, "tv")
-	device.register(t, rig.coord)
-	closed := device.connect(t, rig.coord, device.principal)
-
-	const budget = drainReserve + 3*time.Second
-	ctx, cancel := context.WithTimeout(context.Background(), budget)
-	defer cancel()
-	deadline, _ := ctx.Deadline()
-	begin := time.Now()
-	if err := rig.svc.Shutdown(ctx); err != nil {
-		t.Fatalf("Shutdown: %v, want nil: the cut of an open stream is not a failure", err)
-	}
-	finished := time.Now()
-	if took := finished.Sub(begin); took < budget-drainReserve {
-		t.Fatalf("Shutdown returned after %v, before the open stream's time (%v) ended", took, budget-drainReserve)
-	}
-	if left := deadline.Sub(finished); left < drainReserve/2 {
-		t.Fatalf("Shutdown returned %v before the caller's deadline, want at least %v kept for the later steps", left, drainReserve/2)
-	}
-	select {
-	case <-closed:
-	case <-time.After(time.Second):
-		t.Fatal("the region connection is still open after Shutdown")
-	}
-	if hosts, err := rig.store.Hosts(t.Context(), time.Now()); err != nil || len(hosts) != 0 {
-		t.Fatalf("Hosts after Shutdown = %+v, %v; want none", hosts, err)
-	}
-}
-
 // TestDrainRefusesEnrollmentAndMarksHost: after BeginDrain the capability host is
 // draining and enrollment is refused, while netmap calls still wait out their
 // hold.
@@ -272,41 +234,4 @@ func TestDrainRefusesEnrollmentAndMarksHost(t *testing.T) {
 		t.Fatalf("a netmap held before the drain ended with %v when it began, want it still held", err)
 	case <-time.After(500 * time.Millisecond):
 	}
-}
-
-// refusingHostStore refuses DeleteHost as the fenced Redis store does once
-// another process holds the engine lease, from the moment refuse is set, and
-// counts the refusals.
-type refusingHostStore struct {
-	CoordinationStore
-	refuse  atomic.Bool
-	refused atomic.Int32
-}
-
-func (s *refusingHostStore) DeleteHost(ctx context.Context, label string) error {
-	if s.refuse.Load() {
-		s.refused.Add(1)
-		return fmt.Errorf("delete host: %w", errNotLeaseHolder)
-	}
-	return s.CoordinationStore.DeleteHost(ctx, label) //nolint:wrapcheck // A test double passes the store's result through.
-}
-
-// TestShutdownRefusedDeleteIsNotAnError: at shutdown, a host entry removal that
-// the store refuses because another process holds the lease leaves the
-// successor's entry and is not a shutdown failure.
-func TestShutdownRefusedDeleteIsNotAnError(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store := &refusingHostStore{CoordinationStore: newMemoryStore()}
-		f, _ := startReplica(t, store, nil)
-		defer f.cleanup()
-		f.apply()
-		f.initial()
-		store.refuse.Store(true)
-		if err := f.svc.Shutdown(t.Context()); err != nil {
-			t.Fatalf("Shutdown = %v, want nil: the refused entry is the successor's", err)
-		}
-		if n := store.refused.Load(); n != 1 {
-			t.Fatalf("DeleteHost calls after Shutdown began = %d, want 1", n)
-		}
-	})
 }

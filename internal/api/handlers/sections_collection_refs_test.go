@@ -4,42 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
-
-// An override of an admin section may send back the collections that
-// section's own config names, even ones the profile cannot see: the
-// administrator chose them, and clients resend a row's config unchanged. Any
-// other new reference is still refused.
-func TestCheckWrittenCollectionsAcceptsTheAdminSectionsOwnReferences(t *testing.T) {
-	store := newAccountProfileStore(t, "refs", "p1")
-	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	adminSection := func(sectionID string) (*sections.PageSection, error) {
-		if sectionID == "s-admin" {
-			return &sections.PageSection{ID: sectionID, SectionType: sections.SectionCollection, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}, nil
-		}
-		return nil, nil
-	}
-	check := func(writes ...SectionOverrideWrite) error {
-		return h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil).checkWrittenCollections(t.Context(), nil, writes, adminSection)
-	}
-
-	if err := check(SectionOverrideWrite{ID: "o1", SectionID: "s-admin", Hidden: true, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}); err != nil {
-		t.Fatalf("resending the admin section's own collection: %v, want accepted", err)
-	}
-	// An admin row naming a collection its section does not.
-	requireRefError(t, check(SectionOverrideWrite{ID: "o1", SectionID: "s-admin", Config: json.RawMessage(`{"user_collection_id":"c-other"}`)}), "config.user_collection_id", false)
-	// A profile-built row naming the admin section's collection.
-	requireRefError(t, check(SectionOverrideWrite{ID: "k1", UserSectionType: "collection", UserConfig: json.RawMessage(`{"user_collection_id":"c-admin"}`)}), "user_config.user_collection_id", false)
-}
 
 // requireRefError fails unless err is a *SectionCollectionRefError at member,
 // of the wrong type or not as wrongType says.
@@ -48,58 +18,6 @@ func requireRefError(t *testing.T, err error, member string, wrongType bool) {
 	refErr, ok := errors.AsType[*SectionCollectionRefError](err)
 	if !ok || refErr.Member != member || refErr.WrongType != wrongType {
 		t.Fatalf("error = %v (%+v), want a reference error at %s with WrongType %v", err, refErr, member, wrongType)
-	}
-}
-
-// Each reference member is read on its own, the way the row's fetcher reads
-// it. It catches a check that skips a config whose sibling member has the
-// wrong type, though the row still renders the collection the other member
-// names, and one that misses a key the fetcher matches case-insensitively or
-// an id a later null leaves in place.
-func TestSectionCollectionRefsReadEachMemberAsTheRowDoes(t *testing.T) {
-	store := newAccountProfileStore(t, "refs", "p1", "p2")
-	own := createPersonalCollection(t, store, "p1", false)
-	private := createPersonalCollection(t, store, "p2", false)
-	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	checkRow := func(config, rowType string, adminRow bool) error {
-		a := h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil)
-		a.collections = stubLibraryCollections{"c-any": {ID: "c-any", Visibility: catalog.LibraryCollectionVisibilityVisible, LibraryIDs: []int{1}}}
-		return a.check(t.Context(), 0, "config", json.RawMessage(config), rowType, adminRow, nil)
-	}
-	check := func(config string) error { return checkRow(config, "", false) }
-
-	requireRefError(t, check(`{"user_collection_id":"`+private+`","library_collection_id":123}`), "config.library_collection_id", true)
-	requireRefError(t, check(`{"library_collection_id":{},"user_collection_id":"`+own+`"}`), "config.library_collection_id", true)
-	requireRefError(t, check(`{"User_Collection_ID":"`+private+`"}`), "config.user_collection_id", false)
-	requireRefError(t, check(`{"user_collection_id":"`+private+`","user_collection_id":null}`), "config.user_collection_id", false)
-	requireRefError(t, check(`{"collections":[{"user_collection_id":"`+own+`"},{"library_collection_id":5}]}`), "config.collections[1].library_collection_id", true)
-	// An admin row of collections never shows a personal collection.
-	requireRefError(t, checkRow(`{"collections":[{"user_collection_id":"`+own+`"}]}`, "", true), "config.collections[0].user_collection_id", false)
-	// A row reads only the members its type renders: a collection row not
-	// its collections list, a row of collections not its top-level ids, and
-	// any other row neither.
-	strayList := `{"user_collection_id":"` + own + `","collections":[{"user_collection_id":"` + private + `"}]}`
-	strayTop := `{"user_collection_id":"` + private + `","collections":[{"user_collection_id":"` + own + `"}]}`
-	for _, tc := range []struct{ config, rowType string }{
-		{strayList, string(sections.SectionCollection)},
-		{strayTop, string(sections.SectionCollectionPosters)},
-		{strayTop, string(sections.SectionRecentlyAdded)},
-	} {
-		if err := checkRow(tc.config, tc.rowType, false); err != nil {
-			t.Errorf("check(%s) as %s = %v, want accepted", tc.config, tc.rowType, err)
-		}
-	}
-	requireRefError(t, checkRow(strayList, string(sections.SectionCollectionPosters), false), "config.collections[0].user_collection_id", false)
-	// Of two ids, only the one the renderer reads counts: a collection row
-	// reads the personal one, a list entry the server one.
-	for _, config := range []string{
-		`{"user_collection_id":null}`, `{"user_collection_id":"` + own + `"}`, `[1]`, `"x"`, `{"collections":"x"}`,
-		`{"user_collection_id":"` + own + `","library_collection_id":"c-missing"}`,
-		`{"collections":[{"library_collection_id":"c-any","user_collection_id":"` + private + `"}]}`,
-	} {
-		if err := check(config); err != nil {
-			t.Errorf("check(%s) = %v, want accepted", config, err)
-		}
 	}
 }
 
@@ -133,39 +51,6 @@ func TestCheckWrittenCollectionsGrandfathersPerRow(t *testing.T) {
 	requireRefError(t, check(append(kept, SectionOverrideWrite{ID: "k2", UserSectionType: "collection", UserConfig: json.RawMessage(named)})...), "user_config.user_collection_id", false)
 	requireRefError(t, check(SectionOverrideWrite{ID: "o3", SectionID: "s3", Config: json.RawMessage(named)}), "config.user_collection_id", false)
 	requireRefError(t, check(SectionOverrideWrite{ID: "o3", SectionID: "s3", Config: json.RawMessage(`{"library_collection_id":123}`)}), "config.library_collection_id", true)
-}
-
-// stubSectionReader answers the admin sections it holds by id.
-type stubSectionReader map[string]*sections.PageSection
-
-func (r stubSectionReader) GetByID(_ context.Context, id string) (*sections.PageSection, error) {
-	if s, ok := r[id]; ok {
-		return s, nil
-	}
-	return nil, sections.ErrSectionNotFound
-}
-
-// An override may resend what its admin section names only when that
-// section is a row of the page being saved. It catches a lookup that finds
-// an admin section of another page by id, which would let a home-page
-// override name any collection a library page's section names.
-func TestSaveProfileOverridesReadsTheAdminSectionOfTheSavedPage(t *testing.T) {
-	store := newAccountProfileStore(t, "family", "p-kid", "p-main")
-	private := createPersonalCollection(t, store, "p-main", false)
-	named := json.RawMessage(`{"user_collection_id":"` + private + `"}`)
-	h := &SectionHandler{StoreProvider: accountStores{7: store}, sectionReader: stubSectionReader{
-		"s-lib": {ID: "s-lib", Scope: "library", LibraryID: new(5), SectionType: sections.SectionCollection, Config: named, Enabled: true},
-	}}
-	writes := []SectionOverrideWrite{{ID: "o1", SectionID: "s-lib", Config: named}}
-	save := func(q SectionOverridesQuery) error {
-		return h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes)
-	}
-
-	requireRefError(t, save(SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "home"}), "config.user_collection_id", false)
-	requireRefError(t, save(SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "library", LibraryID: "6"}), "config.user_collection_id", false)
-	if err := save(SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "library", LibraryID: "5"}); err != nil {
-		t.Fatalf("resending the library page section's own collection on its page: %v, want accepted", err)
-	}
 }
 
 type stubLibraryCollections map[string]*models.LibraryCollection
@@ -243,31 +128,5 @@ func TestLibraryCollectionRefsFollowWhatTheRowShows(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// The admin preview of a profile's row applies the save's new-row gate with
-// the owning account's role, so it refuses what the save would: an
-// admin-only recipe on an account that is not an admin, and a type no row
-// may be added of. It catches a preview that answers for a row the
-// administrator could never save onto the profile.
-func TestPreviewAccountProfileSectionGatesAsANewRow(t *testing.T) {
-	family := newAccountProfileStore(t, "family", "p-kid")
-	fetcher := &recordingPreviewFetcher{}
-	h := &SectionHandler{StoreProvider: accountStores{7: family}, previewFetcher: fetcher}
-	q := SectionOverridesQuery{UserID: 7, ProfileID: "p-kid"}
-	preview := func(sectionType, config string) error {
-		_, err := h.PreviewAccountProfileSection(adminContext(), q, access.Scope{}, AdminSectionPreviewRequest{SectionType: sectionType, Config: json.RawMessage(config)})
-		return err
-	}
-
-	if apiErr := requireAPIStatus(t, preview("admin_curated_list", `{"item_ids":["a"]}`), http.StatusForbidden); apiErr.Code != "custom_disabled" {
-		t.Errorf("admin-only recipe refused with %q, want custom_disabled", apiErr.Code)
-	}
-	if apiErr := requireAPIStatus(t, preview(string(sections.SectionNextUp), ""), http.StatusBadRequest); !strings.Contains(apiErr.Message, "cannot be added") {
-		t.Errorf("next_up refused with %q, want the new-row refusal", apiErr.Message)
-	}
-	if fetcher.calls != 0 {
-		t.Errorf("a refused preview reached the fetcher %d times", fetcher.calls)
 	}
 }

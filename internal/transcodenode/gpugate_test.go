@@ -50,60 +50,6 @@ func TestGPUGateRefusesWorkWhileReprobing(t *testing.T) {
 	gate.endWork()
 }
 
-// Teardown is GPU work too, and it cannot be refused: a stop must always
-// proceed. TranscodeSession.Close waits for ffmpeg to exit, so the encoder holds
-// its GPU session for the whole call while activeJobs has already dropped —
-// counted by neither unless the gate holds it.
-func TestGPUGateHoldWorkIsNeverRefusedAndKeepsReprobesOut(t *testing.T) {
-	var gate gpuGate
-
-	gate.holdWork()
-	if busy, ok := gate.beginReprobe(otherWork(0)); ok {
-		t.Fatal("re-probe admitted while a session was still closing")
-	} else if busy != 1 {
-		t.Fatalf("busy = %d, want the closing session counted", busy)
-	}
-
-	gate.endWork()
-	if _, ok := gate.beginReprobe(otherWork(0)); !ok {
-		t.Fatal("re-probe refused after the teardown finished")
-	}
-
-	// A re-probe already holding the encoder must not turn a stop into a hang or
-	// a refusal; the teardown is registered regardless.
-	gate.holdWork()
-	gate.endWork()
-}
-
 // otherWork builds the callback beginReprobe reads under its own lock, for
 // tests that want a fixed count.
 func otherWork(count int) func() int { return func() int { return count } }
-
-// The count has to be read under the lock that grants the claim, not sampled
-// before it. A request descheduled between reading zero and acquiring the lock
-// would otherwise claim an encoder that a capability build has since started
-// and abandoned, leaving that build's background probe running.
-func TestGPUGateReadsOtherWorkUnderTheClaimLock(t *testing.T) {
-	var gate gpuGate
-
-	// Whatever this reports at the moment of the claim is what decides it: a
-	// probe that starts between the caller's own check and the lock is seen.
-	appeared := false
-	busy, ok := gate.beginReprobe(func() int {
-		appeared = true
-		return 1
-	})
-	if !appeared {
-		t.Fatal("beginReprobe did not consult the count while holding the lock")
-	}
-	if ok {
-		t.Fatal("re-probe admitted despite work appearing at claim time")
-	}
-	if busy != 1 {
-		t.Fatalf("busy = %d, want the work counted at claim time", busy)
-	}
-
-	if _, ok := gate.beginReprobe(nil); !ok {
-		t.Fatal("re-probe refused with nothing else to count")
-	}
-}

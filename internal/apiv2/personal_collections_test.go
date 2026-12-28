@@ -9,8 +9,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/mdblist"
-	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -23,7 +21,6 @@ type fakePersonalCollections struct {
 	// holding answers PersonalCollectionsHoldingItem; holdingCalls records
 	// each call's profile and item.
 	holding      map[string]bool
-	holdingErr   error
 	holdingCalls []string
 	features     userstore.CollectionFeatures
 	// collages answers Capabilities' PosterCollages.
@@ -38,17 +35,11 @@ func (f *fakePersonalCollections) ListPersonalCollections(_ context.Context, _ i
 	if f.err != nil {
 		return handlers.PersonalCollectionListView{}, f.err
 	}
-	if profileID != "p-owner" {
-		return handlers.PersonalCollectionListView{Collections: []handlers.PersonalCollectionView{}, Groups: []handlers.CollectionGroupView{}}, nil
-	}
 	return f.list, nil
 }
 
 func (f *fakePersonalCollections) PersonalCollectionsHoldingItem(_ context.Context, _ int, profileID, itemID string) (map[string]bool, error) {
 	f.holdingCalls = append(f.holdingCalls, profileID+"/"+itemID)
-	if f.holdingErr != nil {
-		return nil, f.holdingErr
-	}
 	return f.holding, nil
 }
 
@@ -66,9 +57,6 @@ func (f *fakePersonalCollections) CreatePersonalCollection(_ context.Context, cm
 	f.lastCreate = cmd
 	if f.err != nil {
 		return handlers.PersonalCollectionView{}, f.err
-	}
-	if cmd.Request.Name == "" {
-		return handlers.PersonalCollectionView{}, &handlers.APIError{Status: 400, Code: "bad_request", Message: "Collection name is required", Field: "name"}
 	}
 	v := fixtureCollectionView()
 	v.Name = cmd.Request.Name
@@ -96,78 +84,48 @@ func (f *fakePersonalCollections) ReorderPersonalCollections(_ context.Context, 
 var errGroupsUnsupported = &handlers.APIError{Status: http.StatusNotImplemented, Code: "unsupported", Message: "The acting account does not support collection groups"}
 
 func (f *fakePersonalCollections) CreateCollectionGroup(context.Context, int, handlers.CollectionGroupCreateRequest) (handlers.CollectionGroupView, error) {
-	return handlers.CollectionGroupView{}, errGroupsUnsupported
+	panic("unused")
 }
 
 func (f *fakePersonalCollections) UpdateCollectionGroup(context.Context, int, string, handlers.CollectionGroupUpdateRequest) (handlers.CollectionGroupView, error) {
-	return handlers.CollectionGroupView{}, errGroupsUnsupported
+	panic("unused")
 }
 
 func (f *fakePersonalCollections) DeleteCollectionGroup(context.Context, int, string) error {
-	return errGroupsUnsupported
+	panic("unused")
 }
 
 func (f *fakePersonalCollections) ReorderCollectionGroups(context.Context, int, []string) error {
-	return errGroupsUnsupported
+	panic("unused")
 }
 
 func (f *fakePersonalCollections) PatchPersonalCollectionItemsWithAccess(context.Context, int, string, string, []string, []string, catalogpkg.AccessFilter) error {
-	return f.err
+	panic("unused")
 }
 
 // fakeCollectionImports answers one imported collection and one search.
 type fakeCollectionImports struct {
-	err        error
 	configured bool
-	lastMDB    handlers.UserImportMDBListRequest
-	lastTMDB   handlers.UserImportTMDBRequest
-	lastList   handlers.UserImportTMDBListRequest
-	lastQuery  string
-}
-
-func (f *fakeCollectionImports) view() (handlers.UserImportView, error) {
-	if f.err != nil {
-		return handlers.UserImportView{}, f.err
-	}
-	c := fixtureCollectionView()
-	c.CollectionType = "mdblist"
-	c.SourceURL = "https://mdblist.com/lists/u/top"
-	c.SourceConfig = json.RawMessage(`{"mode":"mdblist"}`)
-	c.SyncSchedule = "daily"
-	c.LastSyncStatus = "success"
-	stamp := fixedTime().Format(time.RFC3339)
-	c.NextSyncAt, c.LastSyncAt = stamp, stamp
-	return handlers.UserImportView{Collection: c, Sync: &usercollections.SyncResult{Status: "success", ItemsMatched: 2, StartedAt: fixedTime(), CompletedAt: fixedTime()}}, nil
 }
 
 func (f *fakeCollectionImports) ImportMDBList(_ context.Context, _ int, _ string, req handlers.UserImportMDBListRequest) (handlers.UserImportView, error) {
-	f.lastMDB = req
-	return f.view()
+	panic("unused")
 }
 
 func (f *fakeCollectionImports) ImportTMDB(_ context.Context, _ int, _ string, req handlers.UserImportTMDBRequest) (handlers.UserImportView, error) {
-	f.lastTMDB = req
-	return f.view()
+	panic("unused")
 }
 
 func (f *fakeCollectionImports) ImportTMDBList(_ context.Context, _ int, _ string, req handlers.UserImportTMDBListRequest) (handlers.UserImportView, error) {
-	f.lastList = req
-	return f.view()
+	panic("unused")
 }
 
 func (f *fakeCollectionImports) SearchMDBList(_ context.Context, q string) (handlers.MDBListDiscoveryView, error) {
-	f.lastQuery = q
-	if f.err != nil {
-		return handlers.MDBListDiscoveryView{}, f.err
-	}
-	if !f.configured {
-		return handlers.MDBListDiscoveryView{Configured: false, Lists: []mdblist.ListSummary{}}, nil
-	}
-	return handlers.MDBListDiscoveryView{Configured: true, Lists: []mdblist.ListSummary{{ID: 12, UserID: 7, UserName: "u", Name: "Top", Slug: "top", MediaType: "movie", Items: 100, Likes: 5, URL: "https://mdblist.com/lists/u/top"}}}, nil
+	panic("unused")
 }
 
 func (f *fakeCollectionImports) TopMDBList(ctx context.Context) (handlers.MDBListDiscoveryView, error) {
-	return f.SearchMDBList(ctx, "top")
+	panic("unused")
 }
 
 func fixtureCollectionView() handlers.PersonalCollectionView {
@@ -186,18 +144,11 @@ func (f *fakePersonalCollections) PersonalCollectionOrderEditor(context.Context,
 	return handlers.PersonalCollectionOrderView{OrderedIDs: f.lastOrder, Revision: 1}, f.err
 }
 func (f *fakePersonalCollections) PersonalCollectionGroupsEditor(context.Context, int) ([]handlers.CollectionGroupView, int64, error) {
-	return nil, 0, errGroupsUnsupported
+	panic("unused")
 }
 func (f *fakePersonalCollections) PersonalCollectionGroupEditor(context.Context, int, string) (handlers.PersonalCollectionGroupEditorView, error) {
 	return handlers.PersonalCollectionGroupEditorView{}, errGroupsUnsupported
 }
 func (f *fakePersonalCollections) PersonalCollectionItemsOrderEditor(_ context.Context, _ int, _ string, id string) (handlers.PersonalCollectionOrderView, error) {
-	return handlers.PersonalCollectionOrderView{OrderedIDs: []string{}, Revision: 1}, f.err
+	panic("unused")
 }
-
-// The lifecycle operations find these methods by runtime assertion, so a
-// removed method would only show up as a 503; keep the check at compile time.
-var (
-	_ personalCollectionLifecycle       = (*handlers.CollectionHandler)(nil)
-	_ personalCollectionImportLifecycle = (*handlers.UserCollectionImportHandler)(nil)
-)

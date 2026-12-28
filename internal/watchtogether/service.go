@@ -1864,19 +1864,6 @@ func (s *Service) clearLobbyReadyLocked(live *liveRoom) {
 	}
 }
 
-// SelectItem sets what the room plays at the host's direct request. In a vote
-// room that request is refused: the vote decides, and PromoteSuggestion is the
-// only way in.
-func (s *Service) SelectItem(
-	ctx context.Context,
-	roomID string,
-	userID int,
-	profileID string,
-	input SelectItemInput,
-) (Snapshot, error) {
-	return s.selectItem(ctx, roomID, userID, profileID, input, false)
-}
-
 // selectItem carries out a selection. viaVote is set only by PromoteSuggestion
 // once it has confirmed the suggestion is the room's winner — that call has
 // already satisfied the vote, so gating it here would leave a vote room with no

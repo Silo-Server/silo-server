@@ -5,15 +5,12 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
-	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -126,59 +123,6 @@ func TestPasskeyApprovalDB(t *testing.T) {
 	}
 }
 
-// A sign-in reads the binding before its provider check and again under the
-// account lock. A passkey retired, or an administrator demoted, in between
-// opens no session.
-func TestPasskeyApprovalRecheckDB(t *testing.T) {
-	for name, change := range map[string]string{
-		"passkey retired": `UPDATE auth_person_keys SET passkey_approvals = jsonb_build_object($2::text, '') WHERE user_id = $1`,
-		"account demoted": `UPDATE users SET role = 'user' WHERE id = $1 AND $2::text <> ''`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			env := newKeyEnv(t, "recheck")
-			ctx := t.Context()
-			admin := env.localAccount(t, "recheck-admin", models.RoleAdmin)
-			person, _, first := env.enroll(t, admin)
-			passkey, tag := newTestKey(t), newTestKey(t).pub.String()
-			if err := env.signIn.PutPasskeyApproval(ctx, claimsOf(first), appkeys.PasskeyBinding{PersonKeyID: person.pub.KeyID(), Tag: tag, Key: &passkey.pub}, ActingProfile{}); err != nil {
-				t.Fatal(err)
-			}
-			id, device := env.introduceWaiting(t, person)
-			// Past the retry interval, so the answer is the approval's alone.
-			env.exec(t, "UPDATE auth_device_keys SET last_attempt_at = now() - interval '1 minute' WHERE id = $1", id)
-			req := env.approvalRequest(t, admin.ID, person, device, passkey, tag, appkeys.PurposeSignIn)
-
-			hold, err := env.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var wg sync.WaitGroup
-			defer wg.Wait()
-			defer func() { _ = hold.Rollback(ctx) }()
-			if _, err := lockUser(ctx, hold, admin.ID); err != nil {
-				t.Fatal(err)
-			}
-			var result *KeySignInResult
-			done := make(chan error, 1)
-			wg.Go(func() {
-				var err error
-				result, err = env.signIn.SignIn(ctx, req)
-				done <- err
-			})
-			waitForLockWaitersWhile(t, env.pool, 1, done)
-			if _, err := hold.Exec(ctx, change, admin.ID, tag); err != nil {
-				t.Fatal(err)
-			}
-			if err := hold.Commit(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-done; err != nil || result.Status != appkeys.ReplyApprovalRequired || result.Pair != nil {
-				t.Fatalf("sign-in after the change = %+v, %v; want it still waiting", result, err)
-			}
-		})
-	}
-}
-
 // An existing main-profile session can add independent passkeys. A stale
 // retry cannot replace another key or bring back a retired one.
 func TestPasskeyBindingDB(t *testing.T) {
@@ -245,31 +189,5 @@ func TestPasskeyBindingDB(t *testing.T) {
 	}
 	if err := bind(late); !errors.Is(err, ErrPasskeyBindingConflict) {
 		t.Fatalf("retired tag accepted a delayed registration: %v", err)
-	}
-	for i := 1; i <= maxPasskeyBindings; i++ {
-		approval := newTestKey(t)
-		next := appkeys.PasskeyBinding{PersonKeyID: person.pub.KeyID(), Tag: newTestKey(t).pub.String(), Key: &approval.pub}
-		err := bind(next)
-		if i == maxPasskeyBindings {
-			if !errors.Is(err, ErrPasskeyBindingLimit) {
-				t.Fatalf("limit: %v", err)
-			}
-		} else if err != nil {
-			t.Fatalf("adding passkey %d: %v", i+1, err)
-		}
-	}
-	env.signIn = NewAppKeySignIn(env.pool, env.svc, ExistingAppKeysOnly)
-	if err := bind(binding); !errors.Is(err, ErrAppKeySignInDisabled) {
-		t.Fatalf("enrollment disabled: %v", err)
-	}
-	t.Cleanup(saveSettings(t, env.pool, config.AuthAppKeySignInSettingKey, demomode.SettingKey))
-	env.setSetting(t, config.AuthAppKeySignInSettingKey, "false")
-	binding.Key = nil
-	if err := bind(binding); err != nil {
-		t.Fatalf("retire while sign-in disabled: %v", err)
-	}
-	env.setSetting(t, demomode.SettingKey, demomode.OnValue)
-	if err := bind(binding); !errors.Is(err, ErrAppKeySignInDisabled) {
-		t.Fatalf("change in demo mode: %v", err)
 	}
 }

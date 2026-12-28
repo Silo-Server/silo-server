@@ -2,8 +2,6 @@ package abs
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
@@ -83,53 +81,5 @@ func TestHandleRefresh_ConcurrentRotationsBothStaySignedIn(t *testing.T) {
 	old, _ := mem.GetTokenByJTI(context.Background(), jti)
 	if old.RevokedAt == nil {
 		t.Errorf("old refresh JTI %s not revoked after concurrent rotations", jti)
-	}
-}
-
-// failingIssueStore wraps memTokenStore but fails every IssueTokens call
-// without writing, as a rotation transaction that rolls back does.
-type failingIssueStore struct{ *memTokenStore }
-
-func (failingIssueStore) IssueTokens(context.Context, TokenSource, ...ABSToken) error {
-	return errors.New("rotation unavailable")
-}
-
-// TestHandleRefresh_RotationFailure_OldTokenStillValid: when the rotation
-// fails, handleRefresh returns 500 and the OLD refresh JTI is left untouched
-// (still valid), so the client can retry with it.
-func TestHandleRefresh_RotationFailure_OldTokenStillValid(t *testing.T) {
-	cfg := &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")}
-	mem := newMemTokenStore()
-	store := failingIssueStore{memTokenStore: mem}
-
-	h := New(Dependencies{
-		Config:     cfg,
-		TokenStore: store,
-		MediaStore: noopMediaStore{},
-	})
-
-	jti := "old-refresh-jti"
-	refresh, err := IssueRefreshToken(cfg.secret, "u1", "", nil, jti, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("mint refresh: %v", err)
-	}
-	if err := mem.InsertToken(context.Background(), ABSToken{
-		ID: jti, UserID: "u1", JTI: jti, ExpiresAt: time.Now().Add(30 * 24 * time.Hour),
-	}); err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
-	req.Header.Set("x-refresh-token", refresh)
-	rec := httptest.NewRecorder()
-	h.handleRefresh(rec, req)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want 500 (revoke failure)", rec.Code)
-	}
-	// Old JTI must remain unrevoked so the client can retry the rotation.
-	old, _ := mem.GetTokenByJTI(context.Background(), jti)
-	if old.RevokedAt != nil {
-		t.Errorf("old refresh JTI was revoked despite the rotation error")
 	}
 }

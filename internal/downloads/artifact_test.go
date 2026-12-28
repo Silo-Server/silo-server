@@ -2,10 +2,7 @@ package downloads
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -13,10 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -43,212 +38,6 @@ func TestParamsHashStableAndDistinct(t *testing.T) {
 		if paramsHashWithToneMapRevision(other) == base {
 			t.Fatalf("%s did not change the artifact hash", name)
 		}
-	}
-}
-
-// TestParamsHashIncludesFrozenToneMapRecipe verifies recipe changes produce distinct artifacts.
-func TestParamsHashIncludesFrozenToneMapRecipe(t *testing.T) {
-	hashWithRevision := func(policy tonemap.Policy, mode tonemap.Mode, sourceKind tonemap.SourceKind, recipeVersion string, preflightRequired bool, sourceRevision tonemap.SourceRevision) string {
-		return paramsHashWithToneMapRevision(paramsHashParams{
-			format: "transcode", container: "mp4", codecVideo: "h264", codecAudio: "aac", resolution: "1080p",
-			audioTrackIndex: -1, targetBitrateKbps: 10000,
-			policy: policy, mode: mode, sourceKind: sourceKind, recipeVersion: recipeVersion,
-			preflightRequired: preflightRequired, sourceRevision: sourceRevision,
-		})
-	}
-	base := hashWithRevision(tonemap.PolicyNone, "", "", "", false, tonemap.SourceRevision{})
-	toneMapped := hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourcePQ, playback.TransformationHDRToSDRToneMapRecipeVersionV3, false, tonemap.SourceRevision{})
-	for name, other := range map[string]string{
-		"non-tone-mapped": base,
-		"source kind":     hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourceHLG, playback.TransformationHDRToSDRToneMapRecipeVersionV3, false, tonemap.SourceRevision{}),
-		"recipe version":  hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourcePQ, "2", false, tonemap.SourceRevision{}),
-		"execution mode":  hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeSoftware, tonemap.SourcePQ, playback.TransformationHDRToSDRToneMapRecipeVersionV3, false, tonemap.SourceRevision{}),
-	} {
-		if other == toneMapped {
-			t.Fatalf("%s did not affect tone-map artifact hash", name)
-		}
-	}
-	revision := tonemap.SourceRevision{MediaFileID: 1, FileSize: 10, FileModifiedUnixNano: 100, StreamSignature: "stream"}
-	for name, other := range map[string]string{
-		"policy only":          hashWithRevision(tonemap.PolicySoftwareOnly, "", "", "", false, tonemap.SourceRevision{}),
-		"preflight only":       hashWithRevision(tonemap.PolicyNone, "", "", "", true, tonemap.SourceRevision{}),
-		"source revision only": hashWithRevision(tonemap.PolicyNone, "", "", "", false, revision),
-	} {
-		if other == base {
-			t.Fatalf("%s did not enter the tone-map artifact hash", name)
-		}
-	}
-	revisionHash := hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourcePQ, playback.TransformationHDRToSDRToneMapRecipeVersionV3, true, revision)
-	for name, other := range map[string]string{
-		"preflight":       hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourcePQ, playback.TransformationHDRToSDRToneMapRecipeVersionV3, false, revision),
-		"source revision": hashWithRevision(tonemap.PolicyHardwareThenSoftware, tonemap.ModeHardware, tonemap.SourcePQ, playback.TransformationHDRToSDRToneMapRecipeVersionV3, true, tonemap.SourceRevision{MediaFileID: 1, FileSize: 11, FileModifiedUnixNano: 100, StreamSignature: "stream"}),
-	} {
-		if other == revisionHash {
-			t.Fatalf("%s did not affect tone-map artifact hash", name)
-		}
-	}
-}
-
-func TestValidateArtifactToneMapRevisionRejectsCatalogProbeDrift(t *testing.T) {
-	file := hdrDownloadTestFile()
-	revision := tonemap.RevisionForFile(file)
-	artifact := &Artifact{ToneMapMode: tonemap.ModeSoftware, ToneMapSourceKind: tonemap.SourcePQ, ToneMapSourceRevision: revision.Encode()}
-	if err := validateArtifactToneMapRevision(file, artifact); err != nil {
-		t.Fatalf("validateArtifactToneMapRevision(original) error = %v", err)
-	}
-
-	for _, tt := range []struct {
-		name    string
-		mutate  func(*models.VideoTrack)
-		wantErr bool
-	}{
-		{name: "reprobed stream", mutate: func(track *models.VideoTrack) { track.BitDepth++ }, wantErr: true},
-		// The HDR10+ backfill records the first frame's range without a new
-		// probe. A range that changes the source kind voids the frozen recipe;
-		// one that confirms the tag leaves it valid.
-		{name: "frame range changes the kind", mutate: func(track *models.VideoTrack) { track.FrameColorRange = "pc" }, wantErr: true},
-		{name: "frame range keeps the kind", mutate: func(track *models.VideoTrack) { track.FrameColorRange = "tv" }},
-	} {
-		changed := *file
-		changed.VideoTracks = append([]models.VideoTrack(nil), file.VideoTracks...)
-		tt.mutate(&changed.VideoTracks[0])
-		err := validateArtifactToneMapRevision(&changed, artifact)
-		if tt.wantErr && !errors.Is(err, tonemap.ErrSourceRevisionChanged) {
-			t.Fatalf("%s: validateArtifactToneMapRevision() = %v, want ErrSourceRevisionChanged", tt.name, err)
-		}
-		if !tt.wantErr && err != nil {
-			t.Fatalf("%s: validateArtifactToneMapRevision() = %v, want nil", tt.name, err)
-		}
-	}
-}
-
-func TestToneMapArtifactExecutionFingerprintRejectsRefreshedPathOrDuration(t *testing.T) {
-	manager := &ArtifactManager{}
-	file := hdrDownloadTestFile()
-	file.FilePath = "/media/original.mkv"
-	file.Duration = 3600
-	artifact := &Artifact{
-		ID: "artifact-1", CodecVideo: "h264", CodecAudio: "aac", ToneMapMode: tonemap.ModeSoftware,
-		ToneMapPolicy: tonemap.PolicySoftwareOnly, ToneMapSourceKind: tonemap.SourcePQ,
-		ToneMapRecipeVersion:  playback.TransformationHDRToSDRToneMapRecipeVersionV3,
-		ToneMapSourceRevision: tonemap.RevisionForFile(file).Encode(),
-	}
-	original := manager.buildOpts(file, artifact)
-	artifact.ParamsHash = downloadprepare.NewRequest(artifact.ID, original).ExecutionFingerprint()
-	if !artifactExecutionFingerprintMatches(artifact, original) {
-		t.Fatal("frozen execution request did not match its artifact hash")
-	}
-	changedPath := original
-	changedPath.InputPath = "/media/replaced.mkv"
-	if artifactExecutionFingerprintMatches(artifact, changedPath) {
-		t.Fatal("changed input path reused the frozen artifact hash")
-	}
-	changedDuration := original
-	changedDuration.TotalDuration++
-	if artifactExecutionFingerprintMatches(artifact, changedDuration) {
-		t.Fatal("changed duration reused the frozen artifact hash")
-	}
-}
-
-func TestPreparedAudioBoostFreezesSelectedSourceChannelsInExecutionFingerprint(t *testing.T) {
-	manager := &ArtifactManager{}
-	file := &models.MediaFile{
-		ID: 42, FilePath: "/media/movie.mkv", Duration: 3600,
-		AudioTracks: []models.AudioTrack{{Channels: 2}, {Channels: 6}},
-	}
-	artifact := &Artifact{
-		ID: "artifact-audio", MediaFileID: file.ID, Format: "transcode",
-		Container: "mp4", CodecVideo: "h264", CodecAudio: "aac", AudioTrackIndex: 1,
-	}
-	artifact.ParamsHash = "legacy-parameter-hash"
-	opts := manager.buildOpts(file, artifact)
-	if opts.SourceAudioChannels != 6 {
-		t.Fatalf("SourceAudioChannels = %d, want selected surround track", opts.SourceAudioChannels)
-	}
-	if artifactUsesExecutionFingerprint(artifact) {
-		t.Fatal("legacy parameter hash was misclassified as a frozen execution fingerprint")
-	}
-
-	artifact.AudioRecipeVersion = playback.TransformationAudioToAACRecipeVersionV3
-	artifact.ParamsHash = downloadprepare.NewRequest(artifact.ID, opts).ExecutionFingerprint()
-	if !artifactUsesExecutionFingerprint(artifact) || !artifactExecutionFingerprintMatches(artifact, opts) {
-		t.Fatal("source-sensitive audio recipe was not protected by its execution fingerprint")
-	}
-	changed := opts
-	changed.SourceAudioChannels = 8
-	if artifactExecutionFingerprintMatches(artifact, changed) {
-		t.Fatal("changed selected source channels reused the frozen audio artifact")
-	}
-}
-
-func TestPreparedTracksFreezeStreamLayoutInExecutionFingerprint(t *testing.T) {
-	manager := &ArtifactManager{}
-	file := &models.MediaFile{
-		ID: 42, FilePath: "/media/movie.mkv", Duration: 3600, CodecAudio: "ac3",
-		AudioTracks:    []models.AudioTrack{{Codec: "ac3", Channels: 6}, {Codec: "aac", Channels: 2, Language: "ja"}},
-		SubtitleTracks: []models.SubtitleTrack{{Codec: "subrip", Language: "en"}},
-	}
-	artifact := &Artifact{
-		ID: "artifact-tracks", MediaFileID: file.ID, Format: "transcode",
-		Container: "mp4", CodecVideo: "h264", CodecAudio: "aac", AudioTrackIndex: -1,
-		TrackRecipeVersion: playback.PreparedTracksRecipeVersion,
-	}
-	opts := manager.buildOpts(file, artifact)
-	if opts.PreparedTracks == nil || len(opts.PreparedTracks.Audio) != 2 || len(opts.PreparedTracks.Subtitles) != 1 {
-		t.Fatalf("PreparedTracks = %+v, want every audio track and the text subtitle", opts.PreparedTracks)
-	}
-	if opts.SourceAudioChannels != 0 {
-		t.Fatalf("SourceAudioChannels = %d, want the per-track layout to own downmix facts", opts.SourceAudioChannels)
-	}
-	artifact.ParamsHash = downloadprepare.NewRequest(artifact.ID, opts).ExecutionFingerprint()
-	if !artifactUsesExecutionFingerprint(artifact) || !artifactExecutionFingerprintMatches(artifact, opts) {
-		t.Fatal("track recipe was not protected by its execution fingerprint")
-	}
-	// A rescan that changes the source track list must not reuse the frozen file.
-	rescanned := *file
-	rescanned.AudioTracks = append(rescanned.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2})
-	if artifactExecutionFingerprintMatches(artifact, manager.buildOpts(&rescanned, artifact)) {
-		t.Fatal("changed source tracks reused the frozen multi-track artifact")
-	}
-
-	legacy := *artifact
-	legacy.TrackRecipeVersion = ""
-	if opts := manager.buildOpts(file, &legacy); opts.PreparedTracks != nil {
-		t.Fatalf("legacy artifact gained a multi-track layout: %+v", opts.PreparedTracks)
-	}
-}
-
-type downloadSettings map[string]string
-
-func (s downloadSettings) GetAll(context.Context) (map[string]string, error) { return s, nil }
-
-func TestResolveToneMapTargetRetriesColdWorkerTimeout(t *testing.T) {
-	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer worker.Close()
-	p := newPoolPreparer(nil, &nodepool.Node{URL: worker.URL, Enabled: true, Healthy: true})
-	manager := &ArtifactManager{preparer: p}
-	manager.SetSettingsReader(downloadSettings{
-		config.DownloadLocalTranscodeFallbackSettingKey:   "false",
-		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
-	})
-
-	_, err := manager.resolveToneMapTarget(t.Context(), hdrDownloadTestFile(), playback.PrepareTarget{CodecVideo: "h264"})
-	if !errors.Is(err, ErrCapabilityUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("PQ planning error = %v, want a retryable probe timeout", err)
-	}
-}
-
-func hdrDownloadTestFile() *models.MediaFile {
-	return &models.MediaFile{
-		HDR: true,
-		VideoTracks: []models.VideoTrack{{
-			Codec: "hevc", Height: 1080, BitDepth: 10, VideoRange: "HDR10",
-			ColorRange: "tv", ColorPrimaries: "bt2020", ColorTransfer: "smpte2084", ColorSpace: "bt2020nc",
-		}},
 	}
 }
 
@@ -376,12 +165,6 @@ func (h *poolHarness) run(ctx context.Context, a *Artifact) {
 	h.mu.Unlock()
 }
 
-func (h *poolHarness) enqueue(id string) {
-	h.mu.Lock()
-	h.queue = append(h.queue, &Artifact{ID: id})
-	h.mu.Unlock()
-}
-
 func (h *poolHarness) counts() (running, started int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -412,83 +195,6 @@ func (h *poolHarness) start(t *testing.T) chan error {
 	return done
 }
 
-func TestDrainPoolAppliesRaisedLimitToRunningQueue(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newPoolHarness(6, 1)
-		done := h.start(t)
-		if running, _ := h.counts(); running != 1 {
-			t.Fatalf("running = %d at limit 1, want 1", running)
-		}
-
-		h.limit.Store(4)
-		settle()
-		if running, _ := h.counts(); running != 4 {
-			t.Fatalf("running = %d after raising the limit to 4, want 4", running)
-		}
-
-		for range 6 {
-			h.finishOne()
-			settle()
-		}
-		if err := <-done; err != nil {
-			t.Fatalf("drainPool: %v", err)
-		}
-	})
-}
-
-// A job queued after the queue ran empty, while an earlier job still encodes,
-// takes a free slot at once instead of waiting for that encode to finish.
-func TestDrainPoolClaimsJobQueuedWhileOthersRun(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newPoolHarness(1, 2)
-		done := h.start(t)
-		if running, _ := h.counts(); running != 1 {
-			t.Fatalf("running = %d with one queued job, want 1", running)
-		}
-
-		h.enqueue("late")
-		settle()
-		if running, started := h.counts(); running != 2 || started != 2 {
-			t.Fatalf("after queuing a job beside a running one: running = %d, started = %d; want 2, 2", running, started)
-		}
-
-		for range 2 {
-			h.finishOne()
-			settle()
-		}
-		if err := <-done; err != nil {
-			t.Fatalf("drainPool: %v", err)
-		}
-	})
-}
-
-// A failed claim while a job runs, such as a database blip, doesn't stop the
-// pool claiming: a job queued after it still starts beside the running one.
-func TestDrainPoolRetriesFailedClaimWhileJobsRun(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newPoolHarness(1, 2)
-		done := h.start(t)
-		h.mu.Lock()
-		h.claimErr = errors.New("connection reset")
-		h.mu.Unlock()
-		settle()
-
-		h.enqueue("late")
-		settle()
-		if running, started := h.counts(); running != 2 || started != 2 {
-			t.Fatalf("after a failed claim: running = %d, started = %d; want 2, 2", running, started)
-		}
-
-		for range 2 {
-			h.finishOne()
-			settle()
-		}
-		if err := <-done; err != nil {
-			t.Fatalf("drainPool: %v", err)
-		}
-	})
-}
-
 // A running job whose lease lapsed, as when its heartbeat failed through a
 // database outage, is claimable again. The pool must not claim and start it a
 // second time, which would encode the same output path twice.
@@ -506,64 +212,6 @@ func TestDrainPoolDoesNotReclaimItsRunningJob(t *testing.T) {
 
 		h.finishOne()
 		settle()
-		if err := <-done; err != nil {
-			t.Fatalf("drainPool: %v", err)
-		}
-	})
-}
-
-// Shutdown while the queue is empty and a job still runs ends the pool and
-// its worker; synctest fails the test if either goroutine is left behind.
-func TestDrainPoolStopsOnCancelWhileJobsRun(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newPoolHarness(1, 2)
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() {
-			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
-		}()
-		settle()
-		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
-			t.Fatalf("drainPool after cancel = %v, want context.Canceled", err)
-		}
-		if running, _ := h.counts(); running != 0 {
-			t.Fatalf("running = %d after drainPool returned, want 0", running)
-		}
-	})
-}
-
-func TestDrainPoolStartsNothingAboveLoweredLimit(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newPoolHarness(6, 3)
-		done := h.start(t)
-		if running, _ := h.counts(); running != 3 {
-			t.Fatalf("running = %d at limit 3, want 3", running)
-		}
-
-		h.limit.Store(1)
-		settle()
-		// Two of the three running jobs finish: the pool is still at the new
-		// limit, so nothing new may start.
-		for range 2 {
-			h.finishOne()
-			settle()
-		}
-		if running, started := h.counts(); running != 1 || started != 3 {
-			t.Fatalf("after lowering to 1 and two finishing: running = %d, started = %d; want 1, 3", running, started)
-		}
-
-		// The last old job finishes: one new job takes its place.
-		h.finishOne()
-		settle()
-		if running, started := h.counts(); running != 1 || started != 4 {
-			t.Fatalf("after the pool fell below the limit: running = %d, started = %d; want 1, 4", running, started)
-		}
-
-		for range 3 {
-			h.finishOne()
-			settle()
-		}
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
 		}

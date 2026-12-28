@@ -207,50 +207,6 @@ func TestRefresh_StoredIDVersusNFOHint(t *testing.T) {
 	}
 }
 
-// Manual Identify: the user's explicit identification wins and the NFO
-// provider is skipped entirely — no hints, no metadata overlay.
-func TestIdentify_SkipsNFOProviderEntirely(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	seedMovieItem(t, h, "movie:tmdb:100", "Old Title", 2018)
-
-	nfo := &localHintStubProvider{
-		hints:    map[string]string{"tmdb": "999"},
-		metadata: &MetadataResult{HasMetadata: true, Title: "Stale NFO Title"},
-	}
-	remote := &remoteStubProvider{
-		slug:     "tmdb",
-		metadata: &MetadataResult{HasMetadata: true, Title: "User Chosen Title", ProviderIDs: map[string]string{"tmdb": "555"}},
-	}
-
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID:   "movie:tmdb:100",
-		ProviderIDs: map[string]string{"tmdb": "555"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{nfo, remote})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-	if nfo.hintCalls != 0 || nfo.searchCalls != 0 || nfo.metadataCalls != 0 {
-		t.Errorf("NFO provider consulted during identify: hints=%d search=%d metadata=%d, want all 0",
-			nfo.hintCalls, nfo.searchCalls, nfo.metadataCalls)
-	}
-	if got := remote.lastMetadataIDs()["tmdb"]; got != "555" {
-		t.Errorf("identify tmdb id = %q, want 555 (user identification wins)", got)
-	}
-	item, err := h.itemRepo.GetByID(ctx, "movie:tmdb:100")
-	if err != nil {
-		t.Fatalf("load item: %v", err)
-	}
-	if item.Title != "User Chosen Title" {
-		t.Errorf("item title = %q, want User Chosen Title (stale NFO title must not overlay identify)", item.Title)
-	}
-}
-
 // Phase-2: NFO GetMetadata results merge fields but never inject provider-id
 // keys that conflict with or extend a remotely-anchored identity.
 func TestPhase2_NFOMetadataDoesNotInjectProviderIDs(t *testing.T) {

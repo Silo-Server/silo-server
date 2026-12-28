@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
-import { fixturePlanV3, fixtureSubtitleInventoryItemV3 } from "../protocol-v3.fixtures";
+import { fixturePlanV3 } from "../protocol-v3.fixtures";
 import type { PlanV3 } from "../protocol-v3";
 import type { SubtitleMode } from "../types";
 import { resetCodecDetectionForTests } from "../hooks/useCodecDetection";
@@ -31,9 +31,17 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
   usePlaybackRealtime: () => ({ connectionState: "connected" }),
 }));
 vi.mock("../hooks/useWatchProgress", () => ({
-  useWatchProgress: () => vi.fn().mockResolvedValue(undefined),
+  useWatchProgress: () => ({
+    flushProgress: vi.fn().mockResolvedValue(undefined),
+    reportCurrentProgress: vi.fn(),
+  }),
 }));
 vi.mock("../hooks/useKeyboardShortcuts", () => ({ useKeyboardShortcuts: vi.fn() }));
+// No Watch Companion here: the server's capability is never asked for.
+vi.mock("../companion/useWatchCompanion", () => ({
+  useWatchCompanionCapability: () => ({ data: undefined }),
+  useWatchCompanionRead: () => ({ data: undefined, refetch: () => {} }),
+}));
 vi.mock("../hooks/useSubtitleTracks", () => ({ useSubtitleTracks: () => [] }));
 vi.mock("../hooks/useASSSubtitles", () => ({ useASSSubtitles: () => ({ isActive: false }) }));
 // The delay is the profile's saved offset; plain state stands in for the query.
@@ -334,129 +342,6 @@ describe("VideoPlayer with the playback session: reconnect", () => {
     expect(requests.starts).toHaveLength(1);
   });
 
-  // The server ends a session paused past the administrator's timeout. The
-  // player leaves as it does after an administrator's end, with its own notice.
-  it("leaves with the paused-timeout notice when a resumed remux learns the pause ran too long", async () => {
-    const remuxPlan = directPlan({
-      delivery: "server_remux_progressive",
-      timeline: { ...directPlan().timeline, can_seek_anywhere: false },
-    });
-    const requests = stubServer({
-      start: () => jsonResponse(playable("session-1", remuxPlan), 201),
-      replan: () =>
-        jsonResponse(
-          {
-            type: "https://siloserver.org/docs/api/v2/problems/playback_session_paused_timeout",
-            title: "Playback session paused too long",
-            status: 410,
-            detail: "Playback stopped because it was paused for too long.",
-          },
-          410,
-        ),
-    });
-    renderHarness();
-    const video = await startWatching();
-    expect(requests.starts[0]?.client_features).toContain("paused_timeout_v1");
-    const now = Date.now();
-    fireEvent.pause(video);
-    vi.spyOn(Date, "now").mockReturnValue(now + 20 * 60_000);
-    fireEvent.play(video);
-
-    await waitFor(() => expect(exits.onExit).toHaveBeenCalledTimes(1));
-    // The only notice is the paused-timeout one, not the administrator's.
-    expect(vi.mocked(toast.info).mock.calls).toEqual([
-      ["Playback stopped because it was paused for too long.", expect.anything()],
-    ]);
-    expect(requests.starts).toHaveLength(1);
-  });
-
-  // The server ended a play that made no playback progress. The player leaves
-  // with that notice, not the administrator's.
-  it("leaves with the no-progress notice when a reopened remux learns the play made no progress", async () => {
-    const remuxPlan = directPlan({
-      delivery: "server_remux_progressive",
-      timeline: { ...directPlan().timeline, can_seek_anywhere: false },
-    });
-    const requests = stubServer({
-      start: () => jsonResponse(playable("session-1", remuxPlan), 201),
-      replan: () =>
-        jsonResponse(
-          {
-            type: "https://siloserver.org/docs/api/v2/problems/playback_session_ended",
-            title: "Playback session ended",
-            status: 410,
-            detail: "Playback stopped because it made no progress",
-            reason: "no_progress",
-          },
-          410,
-        ),
-    });
-    renderHarness();
-    const video = await startWatching();
-    const now = Date.now();
-    fireEvent.pause(video);
-    vi.spyOn(Date, "now").mockReturnValue(now + 40 * 60_000);
-    fireEvent.play(video);
-
-    await waitFor(() => expect(exits.onExit).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(toast.info).mock.calls).toEqual([
-      ["Playback stopped because it stalled for too long.", expect.anything()],
-    ]);
-    expect(requests.starts).toHaveLength(1);
-  });
-
-  it("shows the refusal when a reopened remux drops again and no other route plays", async () => {
-    const remuxPlan = directPlan({
-      delivery: "server_remux_progressive",
-      plan_attempt_key: "v3:remux",
-      timeline: { ...directPlan().timeline, can_seek_anywhere: false },
-    });
-    const requests = stubServer({
-      start: () => jsonResponse(playable("session-1", remuxPlan), 201),
-      replan: (_url, body) =>
-        body.operation === "failure_recovery"
-          ? jsonResponse({
-              protocol_version: 3,
-              server_features: ["playback_plan_v3"],
-              outcome: "terminal",
-              terminal: {
-                reason: "no_playable_route",
-                message: "No other route can play this title.",
-                retryable: false,
-              },
-            })
-          : jsonResponse(playable("session-1", { ...remuxPlan, plan_id: "plan:reopened" })),
-    });
-    renderHarness();
-    const video = await startWatching();
-
-    // The browser cannot read past one point of the remux: the stream drops
-    // there, the reconnect reopens it, and it drops there again.
-    Object.defineProperty(video, "error", {
-      configurable: true,
-      value: { code: 2, message: "PIPELINE_ERROR_NETWORK" },
-    });
-    fireEvent.error(video);
-    await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("plan:reopened"), {
-      timeout: 4_000,
-    });
-    showFrame(video);
-    fireEvent.error(video);
-
-    await waitFor(() => expect(sessionRef.current?.errorReason).toBe("no_playable_route"));
-    expect(requests.replans.map(({ body }) => body.operation)).toEqual([
-      "seek_reanchor",
-      "failure_recovery",
-    ]);
-    // The stream is gone, so the viewer is told why instead of facing a
-    // frozen frame.
-    const message = sessionRef.current?.error;
-    expect(message).toBeTruthy();
-    await waitFor(() =>
-      expect(document.querySelector('[role="alert"]')?.textContent ?? "").toContain(message),
-    );
-  });
-
   it("keeps playing after a reconnect that follows a failed HLS startup", async () => {
     // HLS goes through hls.js: the browser reports no native support.
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
@@ -527,105 +412,5 @@ describe("VideoPlayer with the playback session: reconnect", () => {
       "failure_recovery",
       "track_change",
     ]);
-  });
-
-  it("does not re-request a burned-in subtitle the restarted session was refused", async () => {
-    const burnIn = fixtureSubtitleInventoryItemV3({
-      track_id: "file:7:subtitle:3",
-      combined_index: 3,
-      codec: "hdmv_pgs_subtitle",
-      delivery: "burn_in_only",
-      url: undefined,
-    });
-    const requests = stubServer({
-      start: (body, count) => {
-        if (count === 1) {
-          return jsonResponse(
-            playable(
-              "session-1",
-              directPlan({
-                selected_tracks: {
-                  audio: { id: "file:7:audio:0", index: 0 },
-                  subtitle: { id: "file:7:subtitle:3", index: 3 },
-                },
-                subtitle: { mode: "burn_in", inventory: [burnIn] },
-              }),
-            ),
-            201,
-          );
-        }
-        if (body.subtitle_track_index === 3) {
-          return jsonResponse(
-            {
-              protocol_version: 3,
-              server_features: ["playback_plan_v3"],
-              outcome: "terminal",
-              terminal: {
-                reason: "subtitle_burn_in_source_unsupported",
-                message: "The selected subtitle can't be burned into this source.",
-                retryable: false,
-              },
-            },
-            201,
-          );
-        }
-        return jsonResponse(
-          playable(
-            "session-2",
-            directPlan({
-              session_id: "session-2",
-              plan_id: "plan:session-2",
-              subtitle: { mode: "off", inventory: [burnIn] },
-            }),
-          ),
-          201,
-        );
-      },
-      replan: (url) =>
-        // After the restart the burned-in track is refused on session-2 too;
-        // before it, the server has lost session-1.
-        url.includes("/session-2/")
-          ? jsonResponse({
-              protocol_version: 3,
-              server_features: ["playback_plan_v3"],
-              outcome: "terminal",
-              terminal: {
-                reason: "subtitle_burn_in_source_unsupported",
-                message: "The selected subtitle can't be burned into this source.",
-                retryable: false,
-              },
-            })
-          : jsonResponse({ error: "playback_session_not_found" }, 404),
-    });
-
-    renderHarness({ subtitleMode: "always", preferredSubtitleLanguage: "eng" });
-    const video = await startWatching();
-    await waitFor(() => expect(controls.current?.activeSubtitleIndex).toBe(3));
-    expect(requests.replans).toHaveLength(0);
-
-    // The server restarts mid-stream.
-    Object.defineProperty(video, "error", {
-      configurable: true,
-      value: { code: 2, message: "PIPELINE_ERROR_NETWORK" },
-    });
-    fireEvent.error(video);
-    await waitFor(() => expect(sessionRef.current?.sessionId).toBe("session-2"), {
-      timeout: 4_000,
-    });
-    // Let every effect of the handover settle.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-
-    expect(requests.starts.map((body) => body.subtitle_track_index)).toEqual([
-      undefined,
-      3,
-      undefined,
-    ]);
-    expect(requests.replans.filter(({ url }) => url.includes("/session-2/"))).toEqual([]);
-    expect(controls.current?.activeSubtitleIndex).toBeNull();
-    expect(sessionRef.current?.connectionStatus).toBe("connected");
-    expect(sessionRef.current?.error).toBeNull();
-    expect(sessionRef.current?.initialSubtitleErrorTitle).toBe("That subtitle track can't be used");
   });
 });

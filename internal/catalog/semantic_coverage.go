@@ -50,31 +50,25 @@ type catalogTypeCoverage struct {
 	Ready      bool
 }
 
-// semanticCoverageEligibleByTypeSQL counts embed-eligible items per media type
-// (the coverage denominator). The eligibility predicate is shared with the
+// semanticCoverageByTypeSQL counts, per media type, the embed-eligible items
+// (the coverage denominator) and those that already carry a current-model
+// embedding (the numerator). The eligibility predicate is shared with the
 // recommendations population via embeddingvectors.ItemEligibilityWhereClause;
 // it is inlined here as a literal so the count stays a single round trip.
-const semanticCoverageEligibleByTypeSQL = `
-SELECT mi.type, COUNT(*) AS eligible
+// Counting both over one read of the catalog makes the numerator a subset of
+// the denominator, so a stale embedding left on a now-unmatched item can never
+// push a per-type ratio above 1. The model filter belongs in the join: in WHERE
+// it would drop titles without a current embedding from the denominator and
+// every type would look covered. media_item_id is the embeddings' primary key,
+// so the join adds no rows.
+const semanticCoverageByTypeSQL = `
+SELECT mi.type, COUNT(*) AS eligible, COUNT(e.media_item_id) AS vectorized
 FROM media_items mi
+LEFT JOIN media_item_embeddings e
+  ON e.media_item_id = mi.content_id AND ($2 = '' OR e.model = $2)
 WHERE ` + catalogSearchExcludeMangaChaptersSQL + `
   AND ($1::text[] IS NULL OR mi.type = ANY($1))
   AND (mi.status = 'matched' OR mi.type IN ('audiobook','ebook'))
-GROUP BY mi.type`
-
-// semanticCoverageVectorizedByTypeSQL counts embed-eligible items that already
-// carry a current-model embedding per media type (the coverage numerator).
-// Applying the same eligibility predicate as the denominator guarantees the
-// numerator is a subset of the denominator, so a stale embedding left on a
-// now-unmatched item can never push a per-type ratio above 1.
-const semanticCoverageVectorizedByTypeSQL = `
-SELECT mi.type, COUNT(*) AS vectorized
-FROM media_item_embeddings e
-JOIN media_items mi ON mi.content_id = e.media_item_id
-WHERE ` + catalogSearchExcludeMangaChaptersSQL + `
-  AND ($1::text[] IS NULL OR mi.type = ANY($1))
-  AND (mi.status = 'matched' OR mi.type IN ('audiobook','ebook'))
-  AND ($2 = '' OR e.model = $2)
 GROUP BY mi.type`
 
 // catalogSemanticCoverageByType returns per-type eligible and vectorized counts
@@ -92,58 +86,19 @@ func catalogSemanticCoverageByType(ctx context.Context, q coverageQuerier, itemT
 		typeArg = typeFilter
 	}
 
-	coverage := make(map[string]*catalogTypeCoverage)
-	order := make([]string, 0)
-	upsert := func(mediaType string) *catalogTypeCoverage {
-		if row, ok := coverage[mediaType]; ok {
-			return row
-		}
-		row := &catalogTypeCoverage{Type: mediaType}
-		coverage[mediaType] = row
-		order = append(order, mediaType)
-		return row
-	}
-
-	eligibleRows, err := q.Query(ctx, semanticCoverageEligibleByTypeSQL, typeArg)
+	rows, err := q.Query(ctx, semanticCoverageByTypeSQL, typeArg, model)
 	if err != nil {
-		return nil, fmt.Errorf("query semantic coverage eligible counts: %w", err)
+		return nil, fmt.Errorf("query semantic coverage counts: %w", err)
 	}
-	if err := scanCoverageCounts(eligibleRows, func(mediaType string, eligible int) {
-		upsert(mediaType).Eligible = eligible
-	}); err != nil {
-		return nil, fmt.Errorf("scan semantic coverage eligible counts: %w", err)
-	}
-
-	vectorRows, err := q.Query(ctx, semanticCoverageVectorizedByTypeSQL, typeArg, model)
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (catalogTypeCoverage, error) {
+		var c catalogTypeCoverage
+		err := row.Scan(&c.Type, &c.Eligible, &c.Vectorized)
+		return c, err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("query semantic coverage vectorized counts: %w", err)
-	}
-	if err := scanCoverageCounts(vectorRows, func(mediaType string, vectorized int) {
-		upsert(mediaType).Vectorized = vectorized
-	}); err != nil {
-		return nil, fmt.Errorf("scan semantic coverage vectorized counts: %w", err)
-	}
-
-	out := make([]catalogTypeCoverage, 0, len(order))
-	for _, mediaType := range order {
-		out = append(out, *coverage[mediaType])
+		return nil, fmt.Errorf("scan semantic coverage counts: %w", err)
 	}
 	return out, nil
-}
-
-// scanCoverageCounts reads (type, count) rows into set, closes rows, and
-// returns the scan or iteration error.
-func scanCoverageCounts(rows pgx.Rows, set func(mediaType string, count int)) error {
-	defer rows.Close()
-	for rows.Next() {
-		var mediaType string
-		var count int
-		if err := rows.Scan(&mediaType, &count); err != nil {
-			return err
-		}
-		set(mediaType, count)
-	}
-	return rows.Err()
 }
 
 // semanticCoverageSnapshot is an immutable, point-in-time view of per-type

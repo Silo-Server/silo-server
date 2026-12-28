@@ -2,7 +2,6 @@ package historyimport
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -225,70 +224,64 @@ func TestStaleSweepRequeuesOnlyRunsThatCanContinue(t *testing.T) {
 	}
 }
 
-// A value the database rejects fails the same way on every resume, so it
-// stays that record's warning and the rest of the run imports.
-func TestRejectedMatchValueStaysOnItsRecord(t *testing.T) {
-	repo := limitsRepository(t)
-	ctx := t.Context()
-	queued, err := repo.EnqueueAdminRun(ctx, 1, AdminRunOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	claimed, claim, err := repo.claimAdminRun(ctx)
-	if err != nil || claimed == nil {
-		t.Fatalf("claim: %v %v", claimed, err)
-	}
-	records := checkpointRecords(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC))
-	records[1].TMDBID = "99\x009" // Postgres text cannot hold a NUL byte
-	checkpointService(ctx, repo).executeRunWithClaim(claimed, &pagedProvider{records: records, stopAt: -1}, claim, true)
-	got := runRow(t, repo, queued.ID)
-	if got.Status != RunStatusCompleted || got.Matched != 2 || len(got.Warnings) == 0 {
-		t.Fatalf("run = %s matched=%d warnings=%v (%q)", got.Status, got.Matched, got.Warnings, got.ErrorMessage)
-	}
-	if history := limitsHistory(t, repo); len(history) != 2 {
-		t.Fatalf("history = %v, want the two matched items", history)
-	}
+// progressWrites counts the progress writes an import makes.
+type progressWrites struct {
+	*pgstore.PostgresUserStore
+	n int
 }
 
-// Only one very large run proceeds at a time, and its slot frees with it.
-func TestOnlyOneLargeImportSlot(t *testing.T) {
+func (s *progressWrites) SetProgressIfNewer(ctx context.Context, profileID, itemID string, position, duration float64, completed bool, at time.Time) (bool, error) {
+	s.n++
+	return s.PostgresUserStore.SetProgressIfNewer(ctx, profileID, itemID, position, duration, completed, at)
+}
+
+// Importing a source again skips the plays Silo holds. Skipping one that lost
+// its history row or its progress would leave it missing on every later import.
+func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
 	repo := limitsRepository(t)
 	ctx := t.Context()
-	first, err := repo.EnqueueAdminRun(ctx, 1, AdminRunOptions{})
+	inner, err := pgstore.NewPostgresProvider(repo.pool).ForUser(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := repo.EnqueueAdminRun(ctx, 2, AdminRunOptions{})
-	if err != nil {
+	store := &progressWrites{PostgresUserStore: inner.(*pgstore.PostgresUserStore)}
+	records := checkpointRecords(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC))
+	run := func(name string, wantWrites, wantProgress, wantHistory, wantSkipped int) Run {
+		t.Helper()
+		queued, err := repo.EnqueueAdminRun(ctx, 1, AdminRunOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		claimed, claim, err := repo.claimAdminRun(ctx)
+		if err != nil || claimed == nil {
+			t.Fatalf("claim: %v %v", claimed, err)
+		}
+		store.n = 0
+		NewService(ctx, repo, importStoreProvider{store}).executeRunWithClaim(claimed, &pagedProvider{records: records, stopAt: -1}, claim, true)
+		got := runRow(t, repo, queued.ID)
+		if store.n != wantWrites || got.ProgressUpdated != wantProgress || got.HistoryCreated != wantHistory || got.Skipped != wantSkipped {
+			t.Errorf("%s: writes=%d progress=%d history=%d skipped=%d, want %d %d %d %d (%q)", name, store.n,
+				got.ProgressUpdated, got.HistoryCreated, got.Skipped, wantWrites, wantProgress, wantHistory, wantSkipped, got.ErrorMessage)
+		}
+		return got
+	}
+	// A title kept for another profile's history is not a new import target.
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM media_item_libraries`); err != nil {
 		t.Fatal(err)
 	}
-	_, claimFirst, err := repo.claimAdminRun(ctx)
-	if err != nil {
+	removed := run("removed movie and series", 0, 0, 0, 0)
+	if removed.Status != RunStatusCompleted || removed.Fetched != 3 || removed.Matched != 0 || removed.Unmatched != 3 {
+		t.Fatalf("removed titles: status=%s fetched=%d matched=%d unmatched=%d", removed.Status, removed.Fetched, removed.Matched, removed.Unmatched)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO media_item_libraries VALUES ('movie'),('series')`); err != nil {
 		t.Fatal(err)
 	}
-	_, claimSecond, err := repo.claimAdminRun(ctx)
-	if err != nil {
+	run("first import", 2, 2, 2, 0)
+	run("unchanged", 0, 0, 0, 2)
+
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM user_watch_history WHERE media_item_id='movie';
+ DELETE FROM user_watch_progress WHERE media_item_id='episode'`); err != nil {
 		t.Fatal(err)
 	}
-	if claimFirst.RunID != first.ID || claimSecond.RunID != second.ID {
-		t.Fatalf("claims = %s, %s", claimFirst.RunID, claimSecond.RunID)
-	}
-	if ok, err := repo.tryLargeImportSlot(ctx, claimFirst); err != nil || !ok {
-		t.Fatalf("first = %v %v", ok, err)
-	}
-	if ok, err := repo.tryLargeImportSlot(ctx, claimSecond); err != nil || ok {
-		t.Fatalf("second while held = %v %v", ok, err)
-	}
-	if _, err := repo.pool.Exec(ctx, `UPDATE history_import_runs SET status='completed',completed_at=now() WHERE id=$1`, first.ID); err != nil {
-		t.Fatal(err)
-	}
-	// A worker whose claim moved on while it waited must not take the slot.
-	stale := claimSecond
-	stale.Generation++
-	if ok, err := repo.tryLargeImportSlot(ctx, stale); !errors.Is(err, ErrRunClaimLost) || ok {
-		t.Fatalf("stale claim = %v %v, want ErrRunClaimLost", ok, err)
-	}
-	if ok, err := repo.tryLargeImportSlot(ctx, claimSecond); err != nil || !ok {
-		t.Fatalf("second after release = %v %v", ok, err)
-	}
+	run("lost history and lost progress", 2, 1, 1, 1)
 }

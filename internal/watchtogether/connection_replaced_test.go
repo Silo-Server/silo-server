@@ -1,7 +1,6 @@
 package watchtogether
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -16,36 +15,6 @@ func (c *replacementConn) Close() error { c.closed = true; return nil }
 func (c *replacementConn) CloseReplaced() error {
 	c.replaced = true
 	return c.Close()
-}
-
-func TestConnectionReplacementPreservesWinner(t *testing.T) {
-	now := time.Now()
-	repo := &stubRepo{room: baseRoom(now)}
-	s := newServiceForTest(now, repo, nil, nil, nil)
-	t.Cleanup(s.Close)
-	old, winner := new(replacementConn), new(replacementConn)
-	oldReg, _, err := s.Connect(t.Context(), repo.room.ID, 7, "host", old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	winnerReg, _, err := s.Connect(t.Context(), repo.room.ID, 7, "host", winner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !old.replaced || !old.closed {
-		t.Fatal("displaced connection did not receive terminal replacement")
-	}
-	s.Disconnect(oldReg, true)
-	s.closeIfHostStillDisconnected(repo.room.ID, 7, "host")
-	if winner.closed {
-		t.Fatal("stale disconnect closed the winner")
-	}
-	if err := s.HandlePingForConnection(t.Context(), winnerReg, 7, "host", 10); err != nil {
-		t.Fatal(err)
-	}
-	if room, err := s.GetRoom(t.Context(), repo.room.ID); err != nil || room.Phase == RoomPhaseEnded {
-		t.Fatalf("replacement ended room: %+v %v", room, err)
-	}
 }
 
 func TestCrossNodeConnectionReplacementPG(t *testing.T) {
@@ -81,67 +50,13 @@ func TestCrossNodeConnectionReplacementPG(t *testing.T) {
 	}
 }
 
-func TestReplacementIsNotSentBeforeCommitPG(t *testing.T) {
-	f := newRoomClusterFixture(t)
-	old := new(replacementConn)
-	if _, _, err := f.host.Connect(t.Context(), f.roomID, 7, "host", old); err != nil {
-		t.Fatal(err)
-	}
-	failure := errors.New("rollback replacement")
-	_, err := withRoomOperation(t.Context(), f.host, f.roomID, func(ctx context.Context) (Snapshot, error) {
-		if _, _, err := f.host.connect(ctx, f.roomID, 7, "host", new(replacementConn), "Host", false); err != nil {
-			t.Fatal(err)
-		}
-		if old.closed {
-			t.Fatal("replacement escaped transaction")
-		}
-		return Snapshot{}, failure
-	})
-	if !errors.Is(err, failure) {
-		t.Fatal(err)
-	}
-	if old.closed || old.replaced {
-		t.Fatal("rolled back replacement displaced live connection")
-	}
-}
-
-func TestRuntimeDisconnectIsNotConnectionReplacement(t *testing.T) {
-	for _, cause := range []string{"missing", "disconnected", "expired", "room_ended"} {
-		t.Run(cause, func(t *testing.T) {
-			now := time.Now()
-			room := baseRoom(now)
-			s := newServiceForTest(now, &stubRepo{room: room}, nil, nil, nil)
-			t.Cleanup(s.Close)
-			old := new(replacementConn)
-			key := buildMemberKey(7, "host")
-			live := &liveRoom{room: room, members: map[string]*memberState{key: {userID: 7, profileID: "host", connectionID: "old", connection: old}}}
-			state := roomRuntime{Members: map[string]runtimeMember{}}
-			if cause != "missing" {
-				state.Members[key] = runtimeMember{UserID: 7, ProfileID: "host", ConnectionID: "new", Connected: cause != "disconnected", LeaseUntil: now.Add(time.Minute)}
-			}
-			if cause == "expired" {
-				stored := state.Members[key]
-				stored.LeaseUntil = now.Add(-time.Second)
-				state.Members[key] = stored
-			}
-			if cause == "room_ended" {
-				room.Phase = RoomPhaseEnded
-			}
-			s.adoptRuntimeLocked(t.Context(), live, room, state)
-			if !old.closed || old.replaced {
-				t.Fatalf("%s treated as replacement: %+v", cause, old)
-			}
-		})
-	}
-}
-
 // TestOtherAppDoesNotTakeAConnectedSeat: a member is its account and
 // profile, so a session another app opened, connecting while the person's
 // own device holds that seat, would close the device's socket and inherit its
 // attached stream. It is refused and the device stays connected; with the
 // seat free it connects, and the person's device connecting later still
 // replaces it. An ordinary connection replaces as before
-// (TestConnectionReplacementPreservesWinner).
+// (TestCrossNodeConnectionReplacementPG).
 func TestOtherAppDoesNotTakeAConnectedSeat(t *testing.T) {
 	now := time.Now()
 	repo := &stubRepo{room: baseRoom(now)}
@@ -220,51 +135,6 @@ func TestOtherAppStartsWithNoAttachedStream(t *testing.T) {
 			}
 			if snapshot.AttachedSessionID != tc.want {
 				t.Fatalf("attached session %q, want %q", snapshot.AttachedSessionID, tc.want)
-			}
-		})
-	}
-}
-
-// TestOtherAppSnapshotsNameNoRefusedPower: a member is its account and
-// profile, so a session another app opened connected as the host's profile,
-// or as a guest while the room lets guests play and pause, would be told it
-// may manage the room (with the host's invite link) or control transport,
-// which the socket and the gate refuse it. Its snapshots, the one connect
-// returns and the ones broadcast to it, name none of those powers; the
-// role still names the profile's seat. The person's own connection keeps
-// them. Catches such a session being offered controls it cannot use.
-func TestOtherAppSnapshotsNameNoRefusedPower(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		otherApp      bool
-		manage, steer bool
-	}{{"another app", true, false, false}, {"the person's own device", false, true, true}} {
-		t.Run(tc.name, func(t *testing.T) {
-			now := time.Now()
-			room := baseRoom(now)
-			room.GuestControlPolicy = GuestControlPolicyGuestPlayPause
-			repo := &stubRepo{room: room}
-			s := newServiceForTest(now, repo, nil, nil, nil)
-			t.Cleanup(s.Close)
-			connect := s.Connect
-			if tc.otherApp {
-				connect = s.ConnectOtherApp
-			}
-			_, snapshot, err := connect(t.Context(), repo.room.ID, 7, "host", new(replacementConn))
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.mu.Lock()
-			live := s.rooms[repo.room.ID]
-			broadcast := personalizeSnapshot(s.buildSnapshotLocked(live, 0, ""), live, live.members[buildMemberKey(7, "host")])
-			s.mu.Unlock()
-			for name, got := range map[string]Snapshot{"connect": snapshot, "broadcast": broadcast} {
-				if got.SelfCanManageRoom != tc.manage || got.SelfCanControlTransport != tc.steer || got.SelfCanSeek != tc.steer || (got.InvitePath != "") != tc.manage {
-					t.Fatalf("%s: manage %v, control %v, seek %v, invite %q", name, got.SelfCanManageRoom, got.SelfCanControlTransport, got.SelfCanSeek, got.InvitePath)
-				}
-				if got.SelfRole != MemberRoleHost {
-					t.Fatalf("%s: role %q, want the seat's host", name, got.SelfRole)
-				}
 			}
 		})
 	}

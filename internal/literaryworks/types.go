@@ -33,18 +33,6 @@ type Work struct {
 	UpdatedAt             time.Time
 }
 
-type WorkItem struct {
-	WorkID      string
-	ContentID   string
-	FormatType  string
-	LinkSource  string
-	Confidence  float64
-	ConfirmedAt *time.Time
-	IgnoredAt   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
 type Candidate struct {
 	SourceContentID string            `json:"source_content_id"`
 	TargetContentID string            `json:"target_content_id"`

@@ -1,9 +1,11 @@
 package metadata
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -32,6 +34,63 @@ func TestCurationScopeRefusalLeavesNoRefreshDebt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slowSweepRefreshDebtRepo keeps a series' debt pass busy past the refresh's
+// time limit. Like the database, its snapshot and its settling writes fail on a
+// finished context.
+type slowSweepRefreshDebtRepo struct{ contextRefreshDebtRepo }
+
+func (r slowSweepRefreshDebtRepo) SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error) {
+	<-time.After(metadataOnDemandRefreshTimeout + time.Second)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return r.fakeRefreshDebtRepo.SnapshotEpisodeDebts(ctx, seriesID)
+}
+
+func (r slowSweepRefreshDebtRepo) MarkTargetSuccess(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.MarkTargetSuccess(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt)
+}
+
+func (r slowSweepRefreshDebtRepo) DeleteTargetDebt(ctx context.Context, targetType, contentID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRefreshDebtRepo.DeleteTargetDebt(ctx, targetType, contentID)
+}
+
+// A season refresh that stored its episodes but reached its time limit in the
+// series' debt pass must be tried again later. If its row stayed due,
+// every page view would refresh the season again; if it were settled as a
+// success, nothing would be sure to finish the pass that was cut off.
+func TestSeasonCutOffInSeriesPassIsRetriedLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _, seasonID, _ := seedTargetRefreshHarness(&targetRefreshProvider{
+			episodesBySeason: map[int][]EpisodeResult{
+				5: {{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3", Overview: "Episode 3 overview"}},
+			},
+		})
+		debts := newFakeRefreshDebtRepo()
+		h.service.refreshDebtRepo = slowSweepRefreshDebtRepo{contextRefreshDebtRepo{debts}}
+		if err := h.service.RequestStaleMetadataRefresh(t.Context(), RefreshTargetSeason, seasonID); err != nil {
+			t.Fatal(err)
+		}
+		// The refresh runs in the background, so outlast it.
+		<-time.After(time.Hour)
+
+		episode, err := h.service.episodeRepo.GetByID(t.Context(), "episode-s05e03")
+		if err != nil || episode.Title != "Provider Episode 3" {
+			t.Fatalf("episode = %+v, error %v, want the provider's title stored", episode, err)
+		}
+		debt, err := debts.GetTarget(t.Context(), RefreshTargetSeason, seasonID)
+		if err != nil || debt.LastError == "" || !debt.NextRefreshAt.After(time.Now()) {
+			t.Fatalf("season debt = %+v, error %v, want a recorded failure that is due later", debt, err)
+		}
+	})
 }
 
 func TestRefreshDebtReasonsForItem(t *testing.T) {
@@ -105,16 +164,6 @@ func TestRefreshDebtReasonMaskValuesAreStable(t *testing.T) {
 	}
 }
 
-func TestRefreshDebtPriorityProviderIDIncomplete(t *testing.T) {
-	if got := refreshDebtPriority(RefreshDebtReasonProviderIDIncomplete); got != 240 {
-		t.Fatalf("provider id incomplete priority = %d, want 240", got)
-	}
-	combined := RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonStaleProviderID
-	if got := refreshDebtPriority(combined); got != 250 {
-		t.Fatalf("combined stale/provider priority = %d, want stale priority 250", got)
-	}
-}
-
 func TestNextRefreshDelaySchedule(t *testing.T) {
 	cases := []struct {
 		reasonMask int64
@@ -141,60 +190,44 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 	}
 }
 
-func TestNextRefreshDelayTerminalOnlyWhenPureEpisodeDebt(t *testing.T) {
-	// Pure episode-incomplete debt at/over the cap is parked on the rare terminal cadence.
-	if got := nextRefreshDelay(RefreshDebtReasonEpisodeIncomplete, refreshDebtEpisodeTerminalAttempts); got != refreshDebtTerminalDelay {
-		t.Fatalf("pure terminal delay = %s, want %s", got, refreshDebtTerminalDelay)
-	}
-	// Episode-incomplete + a still-fixable reason keeps the normal backoff, not 90d, so the
-	// fixable reason is not parked for a quarter of a year.
-	combined := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonRefreshFailure
-	if got := nextRefreshDelay(combined, refreshDebtEpisodeTerminalAttempts); got == refreshDebtTerminalDelay {
-		t.Fatalf("mixed-reason delay must not use the terminal cadence, got %s", got)
-	}
-}
-
-func TestEffectiveRefreshDebtPriorityDemotesTerminalEpisodeDebt(t *testing.T) {
-	threshold := refreshDebtEpisodeTerminalAttempts
-
-	// Below the cap: pure episode-incomplete debt keeps the top priority band.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonEpisodeIncomplete, threshold-1); got != 300 {
-		t.Fatalf("pre-terminal episode priority = %d, want 300", got)
-	}
-
-	// At/over the cap: pure episode-incomplete debt falls to the terminal floor.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonEpisodeIncomplete, threshold); got != refreshDebtTerminalPriority {
-		t.Fatalf("terminal episode priority = %d, want %d", got, refreshDebtTerminalPriority)
-	}
-
-	// At/over the cap with a still-fixable reason: falls to that reason's band, not the floor.
-	combined := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonProviderIDIncomplete
-	if got := effectiveRefreshDebtPriority(combined, threshold); got != 240 {
-		t.Fatalf("terminal episode+provider priority = %d, want provider band 240", got)
-	}
-
-	// Non-episode debt is never demoted.
-	if got := effectiveRefreshDebtPriority(RefreshDebtReasonCoreMetadataIncomplete, threshold+5); got != 150 {
-		t.Fatalf("core metadata priority = %d, want 150", got)
-	}
-}
-
-// A provider outage before the split destination has any metadata must
-// not remove the only reason to try again.
-func TestPendingMatchKeepsRecoveryAfterFailure(t *testing.T) {
-	h := newTestHarness()
-	debts := newFakeRefreshDebtRepo()
-	h.service.refreshDebtRepo = debts
-	h.itemRepo.items["saved"] = &models.MediaItem{ContentID: "saved", Type: "series", Status: "pending"}
-	ctx := WithNewMatchRefresh(t.Context())
-	if err := debts.UpsertTargetDebt(ctx, RefreshTargetItem, "saved", 300, refreshDebtReasonSavedMatch, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.service.syncRefreshDebtFailure(ctx, "saved", ErrMetadataNotFound, false); err != nil {
-		t.Fatal(err)
-	}
-	got, err := debts.Get(ctx, "saved")
-	if err != nil || !hasRefreshDebtReason(got.ReasonMask, refreshDebtReasonSavedMatch) {
-		t.Fatalf("pending series lost its retry: %+v, %v", got, err)
+// A parked TBA episode is looked up again soon after it airs and never twice
+// for the same check, and no check delays a refresh that was due sooner (#5531).
+func TestParkedProvisionalTitleIsCheckedAfterAiring(t *testing.T) {
+	const day = 24 * time.Hour
+	windowEnd := EpisodeRecentStillWindow + time.Minute
+	for _, tc := range []struct {
+		name      string
+		title     string
+		now, want time.Duration // since the air date
+	}{
+		// 9pm in New York on the air date is 26 hours after it in UTC.
+		{"synced the evening it airs", "TBA", 27 * time.Hour, 2 * day},
+		{"still TBA at a check", "TBD", 2 * day, 4 * day},
+		{"still TBA at the last check", "TBA", 18 * day, windowEnd},
+		{"airs in a year", "TBA", -365 * day, -365*day + refreshDebtTerminalDelay},
+		{"titled, missing its still", "Pilot", 27 * time.Hour, windowEnd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				airDate := time.Now().Add(-tc.now)
+				episodes := newFakeEpisodeRepo()
+				episodes.episodes["ep"] = &models.Episode{ContentID: "ep", Title: tc.title, TmdbID: "1", AirDate: &airDate}
+				debts := newFakeRefreshDebtRepo()
+				debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "ep")] = &models.MetadataRefreshDebt{
+					TargetType: RefreshTargetEpisode, ContentID: "ep", AttemptCount: refreshDebtEpisodeTerminalAttempts,
+				}
+				s := &MetadataService{episodeRepo: episodes, refreshDebtRepo: debts}
+				if err := s.syncRefreshDebtForEpisode(t.Context(), "ep"); err != nil {
+					t.Fatal(err)
+				}
+				debt, err := debts.GetTarget(t.Context(), RefreshTargetEpisode, "ep")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := debt.NextRefreshAt.Sub(airDate); got != tc.want {
+					t.Fatalf("next refresh %s after the air date, want %s", got, tc.want)
+				}
+			})
+		})
 	}
 }

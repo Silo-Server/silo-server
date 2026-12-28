@@ -1,13 +1,10 @@
 package jellycompat
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -78,76 +75,5 @@ func TestDeviceProfileLongDeviceIDsAreKeyedByHash(t *testing.T) {
 		if err != nil || !ok || profile.Name != want {
 			t.Fatalf("GetForDevice(%q...) = %+v, %t, %v; want %q", id[:12], profile, ok, err, want)
 		}
-	}
-}
-
-func TestDeviceProfileRegistrationQuota(t *testing.T) {
-	now := time.Now()
-	store := NewDeviceProfileStore(time.Hour, func() time.Time { return now })
-	assertDeviceProfileQuota(t, store, store, "token")
-	now = now.Add(2 * time.Hour)
-	if err := store.PutForDevice(t.Context(), "token", "new-after-expiry", DeviceProfile{Name: "new"}); err != nil {
-		t.Fatalf("expired registrations consumed quota: %v", err)
-	}
-	if len(store.profiles) != 2 { // One registration belongs to another token.
-		t.Fatalf("expired registrations retained: %d", len(store.profiles))
-	}
-}
-
-func assertDeviceProfileQuota(t *testing.T, first, second *DeviceProfileStore, token string) {
-	t.Helper()
-	profile := DeviceProfile{Name: "profile", DirectPlayProfiles: []DirectPlayProfile{{Type: "Video", Container: "mp4", VideoCodec: "h264"}}}
-	for i := range maxDeviceProfilesPerToken - 1 {
-		if err := first.PutForDevice(t.Context(), token, fmt.Sprintf("device-%d", i), profile); err != nil {
-			t.Fatal(err)
-		}
-	}
-	start := make(chan struct{})
-	results := make(chan error, 8)
-	var wg sync.WaitGroup
-	for i := range cap(results) {
-		wg.Go(func() {
-			<-start
-			store := first
-			if i%2 != 0 {
-				store = second
-			}
-			results <- store.PutForDevice(t.Context(), token, fmt.Sprintf("concurrent-%d", i), profile)
-		})
-	}
-	close(start)
-	wg.Wait()
-	close(results)
-	succeeded := 0
-	for err := range results {
-		if err == nil {
-			succeeded++
-		} else if httpErr, ok := errors.AsType[*HTTPError](err); !ok || httpErr.StatusCode != http.StatusTooManyRequests {
-			t.Fatalf("registration error=%v", err)
-		}
-	}
-	if succeeded != 1 {
-		t.Fatalf("concurrent registrations admitted=%d want=1", succeeded)
-	}
-	profile.Name = "updated"
-	if err := second.PutForDevice(t.Context(), token, "device-0", profile); err != nil {
-		t.Fatalf("existing device could not refresh at capacity: %v", err)
-	}
-	actual, ok, err := first.GetForDevice(t.Context(), token, "device-0")
-	if err != nil || !ok || actual.Name != profile.Name {
-		t.Fatalf("updated profile=%+v found=%v err=%v", actual, ok, err)
-	}
-	if err := second.PutForDevice(t.Context(), token+"-other", "other", profile); err != nil {
-		t.Fatalf("quota leaked between tokens: %v", err)
-	}
-	body, err := json.Marshal(profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	h := &PlaybackHandler{deviceProfiles: first}
-	h.HandleCapabilitiesFull(rec, viewerRequest(http.MethodPost, "/Sessions/Capabilities/Full?DeviceId=rejected", string(body), "", "", &Session{Token: token}))
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("quota response=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

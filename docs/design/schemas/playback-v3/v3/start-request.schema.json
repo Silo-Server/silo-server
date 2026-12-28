@@ -47,7 +47,7 @@
     },
     "start_position": {
       "type": "number",
-      "description": "Where in the source to begin, in seconds. Omitting it asks the server for the profile's saved resume point (0 when there is none, when the item is already complete, or when the file is one part of a multipart item); sending 0 explicitly means start over. Resolved before planning, because the plan's timeline is cut at the start position.",
+      "description": "Where in the source to begin, in seconds. Omitting it asks the server for the profile's saved resume point (0 when there is none or the item is already complete). For a multipart video the server opens the part that point is in, and with multipart_item_timeline_v1 a rewatch of a completed item resumes too. Sending 0 explicitly means start over. Resolved before planning, because the plan's timeline is cut at the start position.",
       "minimum": 0,
       "maximum": 31536000
     },
@@ -112,9 +112,39 @@
         "direct"
       ],
       "description": "The transport the client asks the media to use. Omitted means regular."
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "library",
+        "tv"
+      ],
+      "description": "What the play came from: library, or tv for a play started from a TV channel. Omitted means library. A label for the admin session and history views; it changes nothing about what may be played or how. tv requires progress_persistence client."
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "tv"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "progress_persistence": {
+            "const": "client"
+          }
+        },
+        "required": [
+          "progress_persistence"
+        ]
+      }
+    },
     {
       "if": {
         "properties": {

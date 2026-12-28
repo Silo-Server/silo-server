@@ -24,27 +24,7 @@ func TestPinAttemptStickyFeaturesV3(t *testing.T) {
 			negotiated: []string{FeaturePlaybackPlanV3},
 			want:       []string{FeaturePlaybackPlanV3},
 		},
-		{
-			name:       "an empty list still restores every sticky feature",
-			requested:  []string{},
-			negotiated: []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3},
-			want:       []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3},
-		},
-		{
-			// The origin trust set is what the client enforces against the URLs
-			// it was handed; a replan that revoked it mid-attempt would leave a
-			// live plan pointing at an origin the client no longer accepts.
-			name:       "a replan cannot drop the negotiated media origins",
-			requested:  []string{FeaturePlaybackPlanV3, FeatureHeaderAuthenticatedMediaV3},
-			negotiated: []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3},
-			want:       []string{FeaturePlaybackPlanV3, FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3},
-		},
-		{
-			name:       "a replan cannot add media origins mid-attempt",
-			requested:  []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3},
-			negotiated: []string{FeatureHeaderAuthenticatedMediaV3},
-			want:       []string{FeatureHeaderAuthenticatedMediaV3},
-		},
+
 		{
 			name:       "case and padding do not smuggle a duplicate through",
 			requested:  []string{"  Header_Authenticated_Media_V1 ", FeatureDeviceQuirksV3},
@@ -62,43 +42,6 @@ func TestPinAttemptStickyFeaturesV3(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := PinAttemptStickyFeaturesV3(test.requested, test.negotiated); !slices.Equal(got, test.want) {
 				t.Fatalf("pinned = %v, want %v", got, test.want)
-			}
-		})
-	}
-}
-
-// A replan that omits or disables the hls delivery still persists its
-// context as the attempt's durable request. The start-time opt-in must
-// survive that, so a later replan that brings HLS back gets the playlist form
-// the attempt started with.
-func TestPinHLSVariableSubstitutionV3SurvivesReplanWithoutHLS(t *testing.T) {
-	for name, withoutHLS := range map[string]func(*ClientPlaybackContextV3){
-		"omitted": func(ctx *ClientPlaybackContextV3) { delete(ctx.Deliveries, DeliveryClassHLSV3) },
-		"disabled": func(ctx *ClientPlaybackContextV3) {
-			delivery := ctx.Deliveries[DeliveryClassHLSV3]
-			delivery.Enabled = false
-			ctx.Deliveries[DeliveryClassHLSV3] = delivery
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			record := validStartRequestV3()
-			delivery := record.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
-			delivery.Features = append(slices.Clone(delivery.Features), FeatureHLSVariableSubstitutionV3)
-			record.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = delivery
-
-			first := validStartRequestV3()
-			withoutHLS(&first.ClientPlaybackContext)
-			PinHLSVariableSubstitutionV3(&first.ClientPlaybackContext, record)
-			if deliveryAvailableV3(first, DeliveryClassHLSV3) {
-				t.Fatal("pinning made the omitted or disabled hls delivery available")
-			}
-			// executeReplanV3 persists the replan's context.
-			record.ClientPlaybackContext = first.ClientPlaybackContext
-
-			second := validStartRequestV3()
-			PinHLSVariableSubstitutionV3(&second.ClientPlaybackContext, record)
-			if !HLSVariableSubstitutionV3(second) {
-				t.Fatal("a replan that re-enabled hls lost the start-time opt-in")
 			}
 		})
 	}

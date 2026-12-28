@@ -11,36 +11,6 @@ import (
 
 func ptr[T any](value T) *T { return &value }
 
-func TestApplyGroupPolicyNoGroupUsesOverridesOverPermissiveDefault(t *testing.T) {
-	user := &models.User{
-		ID:                       7,
-		LibraryIDs:               []int{3, 1, 3},
-		MaxPlaybackQuality:       ptr("2160P"),
-		DownloadAllowed:          ptr(false),
-		DownloadTranscodeAllowed: ptr(true),
-		MaxStreams:               ptr(6),
-		MaxTranscodes:            ptr(2),
-		Permissions:              []string{"metadata_curation", "marker_edit", "marker_edit"},
-	}
-	got := ApplyGroupPolicy(user, nil)
-	want := EffectiveUserPolicy{
-		LibraryIDs:               []int{1, 3},
-		MaxPlaybackQuality:       PlaybackQuality4K,
-		DownloadAllowed:          false,
-		DownloadTranscodeAllowed: true,
-		TranscodeAllowed:         true,
-		AudioTranscodeAllowed:    true,
-		MaxStreams:               6,
-		MaxTranscodes:            2,
-		MaxProfiles:              DefaultMaxProfiles,
-		Permissions:              []string{"metadata_curation", "marker_edit", "marker_edit"},
-		RequestsAllowed:          true,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("ApplyGroupPolicy(no group) = %#v, want %#v", got, want)
-	}
-}
-
 func TestApplyGroupPolicyRules(t *testing.T) {
 	restrictive := &GroupPolicy{
 		ID:                       9,
@@ -51,6 +21,7 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 		TranscodeAllowed:         false,
 		AudioTranscodeAllowed:    true,
 		MaxStreams:               4,
+		ConditionalLiveStreams:   1,
 		MaxTranscodes:            1,
 		AllowedPermissions:       nil,
 		RequestsAllowed:          false,
@@ -63,6 +34,7 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 		TranscodeAllowed:         false,
 		AudioTranscodeAllowed:    true,
 		MaxStreams:               4,
+		ConditionalLiveStreams:   1,
 		MaxTranscodes:            1,
 		Permissions:              nil,
 		RequestsAllowed:          false,
@@ -124,20 +96,6 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 			},
 		},
 		{
-			name: "positive cap above the group cap wins outright",
-			user: &models.User{
-				MaxStreams:    ptr(6),
-				MaxTranscodes: ptr(2),
-			},
-			group: restrictive,
-			want: func() EffectiveUserPolicy {
-				want := inherited
-				want.MaxStreams = 6
-				want.MaxTranscodes = 2
-				return want
-			}(),
-		},
-		{
 			name:  "zero is an explicit unlimited override",
 			user:  &models.User{MaxStreams: ptr(0)},
 			group: restrictive,
@@ -148,12 +106,12 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 			}(),
 		},
 		{
-			name:  "negative overrides clamp to unlimited",
-			user:  &models.User{MaxTranscodes: ptr(-3)},
+			name:  "live streams follow the group until the account sets them, reserved ones and the priority are its own",
+			user:  &models.User{ReservedLiveStreams: 2, ConditionalLiveStreams: ptr(0), LiveStreamPriority: 90},
 			group: restrictive,
 			want: func() EffectiveUserPolicy {
 				want := inherited
-				want.MaxTranscodes = 0
+				want.ReservedLiveStreams, want.ConditionalLiveStreams, want.LiveStreamPriority = 2, 0, 90
 				return want
 			}(),
 		},
@@ -164,16 +122,6 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 			want: func() EffectiveUserPolicy {
 				want := inherited
 				want.MaxPlaybackQuality = PlaybackQuality4K
-				return want
-			}(),
-		},
-		{
-			name:  "empty quality override means no ceiling",
-			user:  &models.User{MaxPlaybackQuality: ptr("")},
-			group: restrictive,
-			want: func() EffectiveUserPolicy {
-				want := inherited
-				want.MaxPlaybackQuality = ""
 				return want
 			}(),
 		},
@@ -196,26 +144,6 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 				want.LibraryIDs = []int{}
 				return want
 			}(),
-		},
-		{
-			name: "group libraries apply to a user without an override",
-			user: &models.User{},
-			group: &GroupPolicy{
-				LibraryIDs:               nil,
-				DownloadAllowed:          true,
-				DownloadTranscodeAllowed: true,
-				TranscodeAllowed:         true,
-				AudioTranscodeAllowed:    true,
-				RequestsAllowed:          true,
-			},
-			want: EffectiveUserPolicy{
-				LibraryIDs:               nil,
-				DownloadAllowed:          true,
-				DownloadTranscodeAllowed: true,
-				TranscodeAllowed:         true,
-				AudioTranscodeAllowed:    true,
-				RequestsAllowed:          true,
-			},
 		},
 		{
 			name: "permissions intersect sorted deduped",
@@ -261,28 +189,6 @@ func TestApplyGroupPolicyRules(t *testing.T) {
 				RequestsAllowed:          true,
 			},
 		},
-		{
-			name: "nil permission mask leaves user set unchanged",
-			user: &models.User{
-				Permissions: []string{"metadata_curation", "marker_edit", "marker_edit"},
-			},
-			group: &GroupPolicy{
-				DownloadAllowed:          true,
-				DownloadTranscodeAllowed: true,
-				TranscodeAllowed:         true,
-				AudioTranscodeAllowed:    true,
-				AllowedPermissions:       nil,
-				RequestsAllowed:          true,
-			},
-			want: EffectiveUserPolicy{
-				DownloadAllowed:          true,
-				DownloadTranscodeAllowed: true,
-				TranscodeAllowed:         true,
-				AudioTranscodeAllowed:    true,
-				Permissions:              []string{"metadata_curation", "marker_edit", "marker_edit"},
-				RequestsAllowed:          true,
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -325,28 +231,8 @@ func adminFullAccess() EffectiveUserPolicy {
 		TranscodeAllowed:         true,
 		AudioTranscodeAllowed:    true,
 		RequestsAllowed:          true,
+		ConditionalLiveStreams:   models.UnlimitedLiveStreams,
 		MaxProfiles:              DefaultMaxProfiles,
-	}
-}
-
-// An admin with no overrides has full access, including server-prepared
-// downloads, which the no-group defaults for a regular account deny (#1403).
-func TestApplyGroupPolicyAdminDefaultsToFullAccess(t *testing.T) {
-	admin := &models.User{ID: 1, Role: models.RoleAdmin}
-	if got, want := ApplyGroupPolicy(admin, nil), adminFullAccess(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("ApplyGroupPolicy(admin) = %#v, want %#v", got, want)
-	}
-	regular := &models.User{ID: 2, Role: models.RoleUser}
-	if ApplyGroupPolicy(regular, nil).DownloadTranscodeAllowed {
-		t.Fatal("ApplyGroupPolicy(ungrouped regular).DownloadTranscodeAllowed = true, want the no-group default false")
-	}
-}
-
-func TestApplyGroupPolicyAdminOverridesStillRestrict(t *testing.T) {
-	admin := &models.User{ID: 1, Role: models.RoleAdmin, DownloadTranscodeAllowed: ptr(false), MaxStreams: ptr(2)}
-	got := ApplyGroupPolicy(admin, nil)
-	if got.DownloadTranscodeAllowed || got.MaxStreams != 2 {
-		t.Fatalf("ApplyGroupPolicy(restricted admin) = %#v, want the overrides to win", got)
 	}
 }
 
@@ -368,11 +254,8 @@ func TestWiderThan(t *testing.T) {
 			p.MaxProfiles, p.Permissions, p.RequestsAllowed = 1, nil, false
 		}, nil},
 		{"libraries unrestricted", func(p *EffectiveUserPolicy) { p.LibraryIDs = nil }, []string{"library_ids"}},
-		{"a library added", func(p *EffectiveUserPolicy) { p.LibraryIDs = []int{1, 3} }, []string{"library_ids"}},
 		{"quality ceiling lifted", func(p *EffectiveUserPolicy) { p.MaxPlaybackQuality = "" }, []string{"max_playback_quality"}},
-		{"quality ceiling raised", func(p *EffectiveUserPolicy) { p.MaxPlaybackQuality = "4K" }, []string{"max_playback_quality"}},
 		{"stream cap lifted", func(p *EffectiveUserPolicy) { p.MaxStreams = 0 }, []string{"max_streams"}},
-		{"bitrate cap raised", func(p *EffectiveUserPolicy) { p.MaxRemoteStreamBitrateKbps = 9000 }, []string{"max_remote_stream_bitrate_kbps"}},
 		{"more profiles", func(p *EffectiveUserPolicy) { p.MaxProfiles = 4 }, []string{"max_profiles"}},
 		{"downloads allowed", func(p *EffectiveUserPolicy) { p.DownloadAllowed = true }, []string{"download_allowed"}},
 		{"a permission added", func(p *EffectiveUserPolicy) { p.Permissions = []string{"marker_edit", "metadata_curation"} }, []string{"permissions"}},

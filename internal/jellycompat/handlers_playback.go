@@ -70,12 +70,13 @@ const (
 )
 
 type playbackInfoRequest struct {
-	// accountTranscodingDisabled is the account's transcode_allowed=false.
-	// Every HLS route starts its session as a transcode, which admission
-	// refuses such an account, so it is offered none, as Jellyfin offers a
-	// user without EnableVideoPlaybackTranscoding none.
-	accountTranscodingDisabled bool
-	serverBitrateCapKbps       int
+	// accountTranscodingDisabled refuses video encodes but still allows an HLS
+	// copy of the video. accountAudioTranscodingDisabled also refuses audio
+	// conversion; like admission (transcodingDisabledError), it applies only
+	// while video transcoding is off too.
+	accountTranscodingDisabled      bool
+	accountAudioTranscodingDisabled bool
+	serverBitrateCapKbps            int
 	// episode says the item is an episode, which picks its end-credits
 	// window (see PlaybackMediaSource.EndCreditsStart).
 	episode                             bool
@@ -288,13 +289,8 @@ func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playS
 	return nil
 }
 
-// recordTranscodeStreamDetails mirrors the encode decisions of a started
-// transcode onto the upstream session. StartSession only records the transport
-// method (play_method "transcode", transcodeAudio false), so without this an
-// audio-only re-encode — video copied — syncs to session sync and the admin
-// activity views as a full video transcode, and the admin views show the
-// source's resolution and bitrate instead of the encode's target. Shared by the
-// local (ensureTranscodeSession) and remote (startRemoteTranscode) paths.
+// recordTranscodeStreamDetails publishes the actual HLS output after a local
+// or remote start, including the codecs and any video encode targets.
 func (h *PlaybackHandler) recordTranscodeStreamDetails(ctx context.Context, upstreamSessionID string, opts playback.TranscodeOpts) {
 	h.recordOutputFormat(upstreamSessionID, playback.HLSOutputContainer(opts), playback.OutputProtocolHLS)
 	setter, ok := h.sessionMgr.(transcodeStreamDetailsSetter)
@@ -384,12 +380,14 @@ type PlaybackHandler struct {
 	playbackStore  CompatPlaybackStore
 	sessionMgr     SessionManagerInterface
 	fileResolver   FilePathResolver
-	downloads      DownloadServer       // nil refuses /Items/{id}/Download
-	accessFilter   AccessFilterResolver // the viewer's scope for downloads
-	storeProvider  userstore.UserStoreProvider
-	ScopeResolver  ScopeResolver
-	NodePlanner    nodepool.SessionPlanner
-	JWTSecret      string
+	// itemFiles lists an item's files, to place a part on the whole item.
+	itemFiles     catalog.FileVersionFetcher
+	downloads     DownloadServer       // nil refuses /Items/{id}/Download
+	accessFilter  AccessFilterResolver // the viewer's scope for downloads
+	storeProvider userstore.UserStoreProvider
+	ScopeResolver ScopeResolver
+	NodePlanner   nodepool.SessionPlanner
+	JWTSecret     string
 	// StreamTokens mints proxy stream tokens in the format the proxy
 	// verifies; nil keeps every token HS256 under JWTSecret.
 	StreamTokens *auth.StreamTokens
@@ -1017,12 +1015,6 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 	return available, byNode, probeErr
 }
 
-// applyCompatToneMapAvailability suppresses unsafe HDR video transcodes from a
-// media source when no enabled validated executor can run them.
-func (h *PlaybackHandler) applyCompatToneMapAvailability(ctx context.Context, source PlaybackMediaSource, capabilities tonemap.ProbeResult) PlaybackMediaSource {
-	return applyCompatToneMapAvailabilityWithPolicy(source, capabilities, h.toneMapPolicy(ctx))
-}
-
 func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabilities tonemap.ProbeResult, policy tonemap.Policy) PlaybackMediaSource {
 	if !source.SupportsTranscoding || compatHLSCopiesVideo(source) {
 		return source
@@ -1339,6 +1331,12 @@ func compatTargetResolutionForBitrate(kbps int64, track models.VideoTrack) strin
 	}
 }
 
+// itemFilesOf is the file repository's listing by item, when resolver has one.
+func itemFilesOf(resolver any) catalog.FileVersionFetcher {
+	fetcher, _ := resolver.(catalog.FileVersionFetcher)
+	return fetcher
+}
+
 // NewPlaybackHandler creates a playback handler.
 func NewPlaybackHandler(
 	cfg *config.Config,
@@ -1371,6 +1369,7 @@ func NewPlaybackHandler(
 		playbackStore:           playbackStore,
 		sessionMgr:              sessionMgr,
 		fileResolver:            fileResolver,
+		itemFiles:               itemFilesOf(fileResolver),
 		storeProvider:           storeProvider,
 		FFmpegPath:              ffmpegPath,
 		HWAccel:                 hwAccel,
@@ -2603,6 +2602,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.accountTranscodingDisabled = limits.TranscodingDisabled
+	req.accountAudioTranscodingDisabled = limits.TranscodingDisabled && limits.AudioTranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback
@@ -2671,7 +2671,11 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	// The bitrate-cap check below finishes each version again without the cap,
 	// with the downloaded subtitles this loop looked up.
 	downloadedByFile := make(map[int][]subtitles.DownloadedSubtitle, len(detail.Versions))
-	for _, version := range detail.Versions {
+	offered := detail.Versions
+	if req.MediaSourceID == "" {
+		offered = playbackVersions(offered, detail.UserData, req.StartTimeTicks > 0)
+	}
+	for _, version := range offered {
 		source := h.buildPlaybackSource(routeItemID, playSessionID, version, profile, req, allow4KTranscode, allowHEVCEncoding)
 		if req.MediaSourceID != "" && !mediaSourceIDsEqual(source.ID, req.MediaSourceID) {
 			continue
@@ -2780,6 +2784,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		source.ETag = compatPlayTag(playSessionID, source.ETag)
 		sources = append(sources, source)
 		dto := h.mediaSourceDTO(routeItemID, playSessionID, source)
+		dto.Path = detail.mediaPath(source.Version)
 		// Jellyfin Web stops retrying a failed stream with copy refused once the
 		// stream URL names both refusals; append them the way Jellyfin does.
 		if dto.TranscodingURL != "" {
@@ -3113,7 +3118,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 
 	// The bitrate ceiling and video encode target are the same for every
 	// audio candidate. A 4K encode restriction still permits a video copy.
-	allowHLS := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled &&
+	allowHLS := boolDefault(req.EnableTranscoding, true) &&
 		(maxBitrate <= 0 || targetBitrateKbps >= compatMinEncodeKbps)
 	planner := audioRoutePlanner{
 		handler:               h,
@@ -3126,7 +3131,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 			Version:               version,
 			ServerBitrateCapKbps:  req.serverBitrateCapKbps,
 			StreamLocation:        req.streamLocation,
-			CanBurnSubtitle:       allowHLS && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
+			CanBurnSubtitle:       allowHLS && !req.accountTranscodingDisabled && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
 			TargetBitrateKbps:     max(targetBitrateKbps, 0),
 			TargetResolution:      targetResolution,
 			TargetAudioChannels:   targetAudioChannels,
@@ -3226,7 +3231,7 @@ func (p *audioRoutePlanner) planHLSRemux(source *PlaybackMediaSource, canCopyAud
 	}
 	// A retry with DirectStream off still allows copying the video, but
 	// re-encoding AAC within the channel target would repeat the failure.
-	if p.req.serverBitrateCapKbps != 0 {
+	if p.req.accountAudioTranscodingDisabled || p.req.serverBitrateCapKbps != 0 {
 		return
 	}
 	audio := compatAudioTrack(version, index)
@@ -3314,7 +3319,6 @@ func (h *PlaybackHandler) mediaSourceDTO(routeItemID, playSessionID string, sour
 		SiloSeekReanchor:                    source.SiloSeekReanchor,
 		Protocol:                            "File",
 		ID:                                  source.ID,
-		Path:                                compatMediaPath(source.Version),
 		Type:                                "Default",
 		Container:                           strings.ToLower(source.Version.Container),
 		Size:                                source.Version.FileSize,
@@ -3721,12 +3725,13 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 	}
 	defaultTrackIdx := *defaultIdx - len(version.VideoTracks)
 	defaultTrack := version.AudioTracks[defaultTrackIdx]
+	allowConversion := planner.allowHLS && !planner.req.accountTranscodingDisabled
 	if !planner.profile.needsPassthroughFallback(defaultTrack.Codec) {
-		if planner.allowHLS {
+		if allowConversion {
 			return PlaybackMediaSource{}, false
 		}
 		source := planner.plan(defaultIdx)
-		if source.SupportsDirectPlay || source.SupportsDirectStream {
+		if source.SupportsDirectPlay || source.SupportsDirectStream || source.HLSRemux {
 			return source, true
 		}
 	}
@@ -3740,7 +3745,7 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
 			mediatrack.LangMatch(track.Language, defaultTrack.Language)
 		// A saved commentary or description always keeps its language.
-		if !sameLanguage && (!planner.allowHLS || !mediatrack.IsMainAudioTrack(defaultTrack)) {
+		if !sameLanguage && (!allowConversion || !mediatrack.IsMainAudioTrack(defaultTrack)) {
 			continue
 		}
 		if planner.profile.needsPassthroughFallback(track.Codec) {
@@ -4713,15 +4718,6 @@ func (v *compatIntValue) get() (int, bool) {
 
 func compatIntValueOf(value int) compatIntValue {
 	return compatIntValue{value: value, set: true}
-}
-
-func (h *PlaybackHandler) playbackUnavailable(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, ErrSessionNotFound):
-		writeError(w, http.StatusUnauthorized, "Unauthorized", "Authentication failed")
-	default:
-		writeCompatUpstreamError(w, err)
-	}
 }
 
 func compatSubtitleExtractionURL(track catalog.VersionSubtitleTrack, item, source string, index int, format, session string) string {

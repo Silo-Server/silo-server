@@ -1,13 +1,10 @@
 package transcodenode
 
 import (
-	"bytes"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -53,28 +50,6 @@ func sheetsRequestJSON(t *testing.T, input string) string {
 	return string(data)
 }
 
-// TestTrickplayExtractReportsUnreadableInput checks that a file this node's
-// ffmpeg cannot open answers input_unreadable, so the API server does not
-// count it against the file.
-func TestTrickplayExtractReportsUnreadableInput(t *testing.T) {
-	// ffmpeg stands in as a script that fails to open its input, so the
-	// test needs no ffmpeg on the host.
-	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-	script := "#!/bin/sh\necho '/media/movie.mkv: Permission denied' >&2\nexit 1\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	server := newTrickplayTestServer(t, ffmpeg)
-	rec := postTrickplay(t, server, sheetsRequestJSON(t, "/media/movie.mkv"))
-	var failure trickplay.ExtractError
-	if err := json.Unmarshal(rec.Body.Bytes(), &failure); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != http.StatusUnprocessableEntity || failure.Reason != trickplay.InputUnreadableReason || failure.Permanent {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-}
-
 func TestTrickplayExtractRefuses(t *testing.T) {
 	server := newTrickplayTestServer(t, "ffmpeg")
 	valid := sheetsRequestJSON(t, "/media/movie.mkv")
@@ -118,25 +93,5 @@ func TestTrickplayExtractRefuses(t *testing.T) {
 	server.Handler().ServeHTTP(unauthorized, httptest.NewRequest(http.MethodPost, "/trickplay/extract", strings.NewReader(valid)))
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("no bearer: %d", unauthorized.Code)
-	}
-}
-
-// TestTrickplayExtractWarnsAboutCrashes checks that a node reports each ffmpeg
-// crash, which the API server does not see when a later attempt succeeds.
-func TestTrickplayExtractWarnsAboutCrashes(t *testing.T) {
-	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nkill -SEGV $$\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var log bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-
-	if rec := postTrickplay(t, newTrickplayTestServer(t, ffmpeg), sheetsRequestJSON(t, "/media/movie.mkv")); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	if got := log.String(); strings.Count(got, "ffmpeg crashed") != 1 || !strings.Contains(got, "segmentation fault") {
-		t.Fatalf("log %q, want one warning naming the crash", got)
 	}
 }

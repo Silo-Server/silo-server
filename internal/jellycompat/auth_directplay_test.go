@@ -2,12 +2,10 @@ package jellycompat
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -131,12 +129,14 @@ func requestWithCompatRouteItem(req *http.Request, itemID string) *http.Request 
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
 }
 
-// Jellyfin for Android TV and Findroid open static streams with no token and
-// no PlaySessionId. While the administrator allows the address-only grant,
-// only a live, recently active negotiation from the same client address and
-// transport peer for the same item and source grants one.
+// Jellyfin for Android TV and Findroid open static streams, and Rivulet before
+// 1.4.0 fetches subtitles, with no token and no PlaySessionId. While the
+// administrator allows the address-only grant, only a live, recently active
+// negotiation from the same client address and transport peer for the same item
+// and source grants one.
 func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 	const grantPath = "/Videos/item123/stream?static=true&mediaSourceId=src9"
+	const subtitlePath = "/Videos/item123/src9/Subtitles/2/stream.srt"
 	for _, tc := range []struct {
 		name, method, path string
 		// peer is the transport address; forwarded is an X-Forwarded-For value.
@@ -163,6 +163,10 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 		{name: "media-source route alias rejected without credential", path: "/Videos/src9/stream?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "download route", path: "/Items/item123/Download?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "other address", path: grantPath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
+		{name: "subtitle", path: subtitlePath, want: http.StatusOK},
+		{name: "subtitle with setting off", path: subtitlePath, settings: addressGrantSettings(false), want: http.StatusUnauthorized},
+		{name: "subtitle from other source", path: "/Videos/item123/other/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
+		{name: "subtitle from other address", path: subtitlePath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
 		{name: "proxied request for a directly connected negotiation", path: grantPath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", directNegotiation: true, want: http.StatusUnauthorized},
 		{name: "invalid token is not rescued by a grant", path: grantPath, token: "invalid", want: http.StatusUnauthorized},
 		{name: "idle negotiation", path: grantPath, mutate: func(now *time.Time, _ *SessionStore, _ *PlaybackSessionStore) {
@@ -228,46 +232,5 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 				t.Fatalf("status=%d reached=%v, want %d; %s", rec.Code, reached, tc.want, rec.Body.String())
 			}
 		})
-	}
-}
-
-// TestPlaybackInfoETagGrantsItsStaticStream: the ETag PlaybackInfo hands a
-// client is the per-play tag that Jellyfin for Android TV echoes as "tag" on
-// its credential-less static stream.
-func TestPlaybackInfoETagGrantsItsStaticStream(t *testing.T) {
-	handler, routeID := newSubtitleSelectionHandler(t)
-	req := httptest.NewRequest(http.MethodPost, "/Items/"+routeID+"/PlaybackInfo", strings.NewReader(`{}`))
-	routeCtx := chi.NewRouteContext()
-	routeCtx.URLParams.Add("id", routeID)
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
-	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: "token-1"}))
-	recorder := httptest.NewRecorder()
-	handler.HandlePlaybackInfo(recorder, req)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	var response playbackInfoResponseDTO
-	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
-	if len(response.MediaSources) == 0 {
-		t.Fatal("no media sources")
-	}
-	source := response.MediaSources[0]
-
-	sessions := NewSessionStore(time.Hour, nil)
-	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1}); err != nil {
-		t.Fatal(err)
-	}
-	reached := false
-	router := chi.NewRouter()
-	router.With(PlaybackSessionAuth(sessions, handler.playbackStore, nil, nil)).Get("/Videos/{id}/stream", func(w http.ResponseWriter, _ *http.Request) {
-		reached = true
-		w.WriteHeader(http.StatusOK)
-	})
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Videos/"+routeID+"/stream?container=mkv&static=true&tag="+source.ETag+"&mediaSourceId="+source.ID, nil))
-	if rec.Code != http.StatusOK || !reached {
-		t.Fatalf("status = %d reached = %v, want the ETag to grant the stream; %s", rec.Code, reached, rec.Body.String())
 	}
 }

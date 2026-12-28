@@ -1,0 +1,13 @@
+{
+  "channel_id": "ch-1",
+  "etag": "\"1fbc639d50ff3e410b0783aa.2d7chh7nzayru\"",
+  "name": "Comedy",
+  "enabled": true,
+  "present": true,
+  "name_overridden": false,
+  "number_overridden": false,
+  "guide": {
+    "match": "off",
+    "placeholder_seconds": 3600
+  }
+}

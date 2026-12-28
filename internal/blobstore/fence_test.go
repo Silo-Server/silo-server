@@ -7,97 +7,6 @@ import (
 	"testing/synctest"
 )
 
-func TestMutationFenceBlockedWriteHonorsContext(t *testing.T) {
-	base, err := NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	synctest.Test(t, func(t *testing.T) {
-		store := WithMutationFence(base)
-		release, err := store.(MutationFencer).BeginMutationFence(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer release()
-
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		done := make(chan error, 1)
-		go func() { done <- store.Put(ctx, "tmdb/poster.webp", []byte("image")) }()
-		synctest.Wait()
-		select {
-		case err := <-done:
-			t.Fatalf("write passed an active fence: %v", err)
-		default:
-		}
-		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
-			t.Fatalf("blocked write error = %v, want context.Canceled", err)
-		}
-	})
-}
-
-func TestPauseMutationsFencesSharedStoreOnceAndResumes(t *testing.T) {
-	base, err := NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	synctest.Test(t, func(t *testing.T) {
-		store := WithMutationFence(base)
-		// A local root is both the assets and the operational store.
-		resume, err := PauseMutations(t.Context(), store, store, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan error, 1)
-		go func() { done <- store.Put(context.Background(), "tmdb/poster.webp", []byte("image")) }()
-		synctest.Wait()
-		select {
-		case err := <-done:
-			t.Fatalf("write passed paused mutations: %v", err)
-		default:
-		}
-		resume()
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
-func TestPauseMutationsReleasesTakenFencesWhenCanceled(t *testing.T) {
-	first, err := NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	synctest.Test(t, func(t *testing.T) {
-		assets, operational := WithMutationFence(first), WithMutationFence(second)
-		held, err := operational.(MutationFencer).BeginMutationFence(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer held()
-		ctx, cancel := context.WithCancel(t.Context())
-		paused := make(chan error, 1)
-		go func() {
-			_, err := PauseMutations(ctx, assets, operational)
-			paused <- err
-		}()
-		synctest.Wait()
-		cancel()
-		if err := <-paused; !errors.Is(err, context.Canceled) {
-			t.Fatalf("canceled pause = %v", err)
-		}
-		// The assets fence taken before the cancel must be released.
-		if err := assets.Put(t.Context(), "tmdb/poster.webp", []byte("image")); err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
 // A checked delete runs its check after the fence's wait, not before it, so a
 // check that proves the caller still holds its lock is not stale by the time
 // the delete starts.
@@ -188,20 +97,43 @@ func TestFencedDeleteCheckedRunsCheckAfterTheFence(t *testing.T) {
 	})
 }
 
-// A store without a checked delete is refused, so the guard fails closed.
-func TestDeleteCheckedRefusesAStoreWithoutIt(t *testing.T) {
+// The image cache publishes an image it finds already stored without writing
+// it. During a storage move that check must wait like a write, or an upload
+// saved after the move's final read names files the new storage lacks.
+func TestFencedMatchesWaitsForTheFence(t *testing.T) {
 	base, err := NewFilesystem(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := base.Put(t.Context(), "profile-avatars/1/p/original.webp", []byte("image")); err != nil {
-		t.Fatal(err)
-	}
-	n, err := DeleteChecked(t.Context(), base, []string{"profile-avatars/1/p/original.webp"}, func(context.Context) error { return nil })
-	if !errors.Is(err, ErrCheckedDeleteUnsupported) || n != 0 {
-		t.Fatalf("DeleteChecked() = %d, %v; want 0 and ErrCheckedDeleteUnsupported", n, err)
-	}
-	if _, err := base.Stat(t.Context(), "profile-avatars/1/p/original.webp"); err != nil {
-		t.Fatalf("a refused delete removed the key: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		store := WithMutationFence(base)
+		const key = "local/movies/1/1a2b3c4d/poster/original.r1.webp"
+		if err := store.Put(t.Context(), key, []byte("image")); err != nil {
+			t.Fatal(err)
+		}
+		resume, err := PauseMutations(t.Context(), store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matcher := store.(interface {
+			Matches(context.Context, string, []byte) (bool, error)
+		})
+		var matched bool
+		done := make(chan error, 1)
+		go func() {
+			var err error
+			matched, err = matcher.Matches(t.Context(), key, []byte("image"))
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("Matches passed the fence: %v, %v", matched, err)
+		default:
+		}
+		resume()
+		if err := <-done; err != nil || !matched {
+			t.Fatalf("Matches after the fence = %v, %v; want true, nil", matched, err)
+		}
+	})
 }

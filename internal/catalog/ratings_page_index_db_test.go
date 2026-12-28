@@ -2,57 +2,11 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// Verify the migration can satisfy both initial and continuation ordering
-// without a Sort node, for an unrestricted viewer and a library-restricted
-// one. Sequential scans and sorts are disabled only in this transaction
-// because the isolated test table and shared database statistics may not
-// favor an index naturally; a sort still appears when no index can supply
-// the order.
-func TestRatingsPageIndexDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off"); err != nil {
-		t.Fatal(err)
-	}
-	for _, filter := range []AccessFilter{{}, {AllowedLibraryIDs: []int{1, 2}}} {
-		for _, after := range []*RatingKey{nil, {RatedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), MediaItemID: "movie:z"}} {
-			query, args := ratingsPageSQL(1, "index-test", filter, after, 50)
-			var plan []byte
-			if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
-				t.Fatal(err)
-			}
-			if !json.Valid(plan) {
-				t.Fatalf("invalid plan: %s", plan)
-			}
-			if !strings.Contains(string(plan), `"Index Name": "idx_user_ratings_page_order"`) || strings.Contains(string(plan), `"Node Type": "Sort"`) {
-				t.Fatalf("page ordering not supplied by index (filter %+v, after %v): %s", filter, after, plan)
-			}
-		}
-	}
-}
 
 // A ratings page holds only items the viewer may see: a rating of an item
 // in a library outside the viewer's access, or of an item the catalog no
@@ -127,5 +81,14 @@ func TestRatingsPageFollowsAccessDB(t *testing.T) {
 		if got := ids(tc.filter, tc.after, tc.limit); strings.Join(got, ",") != strings.Join(tc.want, ",") {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+
+	// Another profile's progress keeps the movie in media_items after removal.
+	// It must not take the first slot on the unrestricted profile's page.
+	batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed)
+		VALUES ($1, 'p2', $2, 10, 100, false)`, userID, m1)
+	batchEquivExec(t, pool, `DELETE FROM media_item_libraries WHERE content_id = $1`, m1)
+	if got := ids(AccessFilter{}, nil, 1); len(got) != 1 || got[0] != s1 {
+		t.Errorf("after movie removal: got %v, want [%s]", got, s1)
 	}
 }

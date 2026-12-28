@@ -67,9 +67,6 @@ type LibraryCollectionHandler struct {
 	// ArtworkReservations reserves an uploaded image's objects with the
 	// revision collector before they are written; nil refuses uploads.
 	ArtworkReservations collectionArtworkReserver
-	// collectionRowsOverride replaces repo for an admin artwork upload's
-	// existence check and commit; tests set it, and production leaves it nil.
-	collectionRowsOverride collectionRows
 	// ArtworkSigner signs the artwork URLs local storage serves; collages
 	// read those posters from ArtworkStore. Nil when storage serves its own
 	// URLs.
@@ -207,17 +204,19 @@ func (h *LibraryCollectionHandler) collageComposer() collectionCollageComposer {
 }
 
 type libraryCollectionResponse struct {
-	ID                string          `json:"id"`
-	LibraryID         int             `json:"library_id"`
-	LibraryIDs        []int           `json:"library_ids"`
-	Slug              string          `json:"slug"`
-	Title             string          `json:"title"`
-	Description       string          `json:"description"`
-	CollectionType    string          `json:"collection_type"`
-	Visibility        string          `json:"visibility"`
-	SortOrder         int             `json:"sort_order"`
-	GroupID           *string         `json:"group_id"`
-	Featured          bool            `json:"featured"`
+	ID             string  `json:"id"`
+	LibraryID      int     `json:"library_id"`
+	LibraryIDs     []int   `json:"library_ids"`
+	Slug           string  `json:"slug"`
+	Title          string  `json:"title"`
+	Description    string  `json:"description"`
+	CollectionType string  `json:"collection_type"`
+	Visibility     string  `json:"visibility"`
+	SortOrder      int     `json:"sort_order"`
+	GroupID        *string `json:"group_id"`
+	Featured       bool    `json:"featured"`
+	// HideWatched is answered through /api/v2 only.
+	HideWatched       bool            `json:"-"`
 	PosterURL         string          `json:"poster_url"`
 	BackdropURL       string          `json:"backdrop_url"`
 	PosterThumbhash   string          `json:"poster_thumbhash,omitempty"`
@@ -252,29 +251,6 @@ type libraryCollectionGroupResponse struct {
 	SortOrder       int    `json:"sort_order"`
 }
 
-type libraryCollectionGroupsListResponse struct {
-	Groups             []libraryCollectionGroupResponse `json:"groups"`
-	UngroupedSortOrder int                              `json:"ungrouped_sort_order"`
-}
-
-type createLibraryCollectionGroupRequest struct {
-	LibraryID       int    `json:"library_id"`
-	Name            string `json:"name"`
-	Slug            string `json:"slug"`
-	DefaultSortMode string `json:"default_sort_mode"`
-}
-
-type updateLibraryCollectionGroupRequest struct {
-	Name            *string `json:"name"`
-	Slug            *string `json:"slug"`
-	DefaultSortMode *string `json:"default_sort_mode"`
-}
-
-type reorderLibraryCollectionGroupsRequest struct {
-	LibraryID  int      `json:"library_id"`
-	OrderedIDs []string `json:"ordered_ids"`
-}
-
 type libraryCollectionsListResponse struct {
 	Collections []libraryCollectionResponse      `json:"collections"`
 	Groups      []libraryCollectionGroupResponse `json:"groups,omitempty"`
@@ -303,6 +279,9 @@ type createLibraryCollectionRequest struct {
 	ManagementSource  string          `json:"management_source"`
 	ManagementKey     string          `json:"management_key"`
 	SyncSchedule      string          `json:"sync_schedule"`
+	// HideWatched is set through /api/v2 only; the frozen v1 body never
+	// carries it.
+	HideWatched bool `json:"-"`
 }
 
 type updateLibraryCollectionRequest struct {
@@ -327,6 +306,9 @@ type updateLibraryCollectionRequest struct {
 	ManagementSource  *string                `json:"management_source"`
 	ManagementKey     *string                `json:"management_key"`
 	SyncSchedule      *string                `json:"sync_schedule"`
+	// HideWatched is set through /api/v2 only; the frozen v1 body never
+	// carries it.
+	HideWatched *bool `json:"-"`
 }
 
 type importMDBListRequest struct {
@@ -2036,27 +2018,6 @@ func tmdbListCollectionInput(req importTMDBListRequest) (catalog.CreateLibraryCo
 	}, nil
 }
 
-// createTMDBFranchiseCollection persists a TMDB-franchise-backed library
-// collection. It re-uses collection_type "tmdb" (set on the existing TMDB
-// preset path) so listing/admin filters that group by collection_type don't
-// need to learn a new discriminator — the source distinction lives entirely
-// in source_config.mode.
-//
-// A CollectionID of 0 is allowed at create time: this is how the bundle-apply
-// flow materializes the catalog's generic "TMDB Franchise" placeholder
-// template. The first sync against such a row records a failed run with a
-// human-readable explanation prompting the admin to edit the config.
-func (h *LibraryCollectionHandler) createTMDBFranchiseCollection(
-	ctx context.Context,
-	req importTMDBFranchiseRequest,
-) (*models.LibraryCollection, error) {
-	input, err := tmdbFranchiseCollectionInput(req)
-	if err != nil {
-		return nil, err
-	}
-	return h.createImportedCollection(ctx, input, req.PosterURL, req.PosterFromTemplate)
-}
-
 // tmdbFranchiseCollectionInput validates req and builds the collection it creates.
 func tmdbFranchiseCollectionInput(req importTMDBFranchiseRequest) (catalog.CreateLibraryCollectionInput, error) {
 	if req.CollectionID < 0 {
@@ -2098,21 +2059,6 @@ func tmdbFranchiseCollectionInput(req importTMDBFranchiseRequest) (catalog.Creat
 		ManagementKey:      managementKey,
 		SyncSchedule:       syncSchedule,
 	}, nil
-}
-
-// createTMDBDiscoverCollection persists a TMDB-discover-backed library
-// collection. Like createTMDBFranchiseCollection, it re-uses collection_type
-// "tmdb" so admin listings don't need to learn another discriminator — the
-// discover specialization lives entirely in source_config.mode.
-func (h *LibraryCollectionHandler) createTMDBDiscoverCollection(
-	ctx context.Context,
-	req importTMDBDiscoverRequest,
-) (*models.LibraryCollection, error) {
-	input, err := tmdbDiscoverCollectionInput(req)
-	if err != nil {
-		return nil, err
-	}
-	return h.createImportedCollection(ctx, input, req.PosterURL, req.PosterFromTemplate)
 }
 
 // tmdbDiscoverCollectionInput validates req and builds the collection it creates.
@@ -2334,6 +2280,7 @@ func (h *LibraryCollectionHandler) libraryCollectionResponseOf(ctx context.Conte
 		SortOrder:         collection.SortOrder,
 		GroupID:           collection.GroupID,
 		Featured:          collection.Featured,
+		HideWatched:       collection.HideWatched,
 		PosterURL:         h.presignGPURLCtx(ctx, collection.PosterURL),
 		BackdropURL:       h.presignBackdropURLCtx(ctx, collection.BackdropURL),
 		PosterThumbhash:   collection.PosterThumbhash,

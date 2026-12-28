@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -99,6 +101,24 @@ func playbackPreflightOperationError(err error) error {
 	}
 	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
 }
+
+// tvSourceRetrySeconds is the Retry-After of a channel's start whose file is
+// out of reach.
+const tvSourceRetrySeconds = 30
+
+// startPreflightOperationError is playbackPreflightOperationError for a start.
+// A channel (origin tv) plays what the schedule names, so it has no other
+// title to offer, and its player tries a program again only when told that it
+// may start later: a file that may only be out of reach answers a retryable
+// 503, and the 404 is left for a file that is gone.
+func startPreflightOperationError(err error, origin playback.PlayOriginV3) error {
+	if origin == playback.PlayOriginTVV3 && isPlaybackFileUnconfirmed(err) {
+		out := playbackOperationError(http.StatusServiceUnavailable, "unavailable", playbackFileMissingMessage(err))
+		out.RetryAfter = tvSourceRetrySeconds
+		return out
+	}
+	return playbackPreflightOperationError(err)
+}
 func playbackPersistenceOperationError(err error) error {
 	if errors.Is(err, playback.ErrIdempotencyKeyReusedV3) {
 		return playbackOperationError(http.StatusConflict, "playback_attempt_reused", "The playback attempt ID belongs to a different request")
@@ -109,7 +129,17 @@ func playbackPersistenceOperationError(err error) error {
 	if errors.As(err, &operationErr) {
 		return operationErr
 	}
-	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to persist the playback decision")
+	return playbackAttemptStoreOperationError(err, "Failed to persist the playback decision")
+}
+
+// playbackAttemptStoreOperationError answers a failed read or write of the
+// attempt a start is identified by: a 503 when the database is only
+// temporarily away, since repeating the start is safe, and a 500 otherwise.
+func playbackAttemptStoreOperationError(err error, message string) *PlaybackOperationError {
+	if pgfault.Transient(err) {
+		return dependencyUnavailableErrorV3(message)
+	}
+	return playbackOperationError(http.StatusInternalServerError, "internal_error", message)
 }
 func playbackSessionNotFoundOperationError() *PlaybackOperationError {
 	return playbackOperationError(http.StatusNotFound, "session_not_found", "Playback session not found")
@@ -399,6 +429,9 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 		return view, nil
 	}
 	h.persistProgressV2(ctx, store, record, sessionID, sample, receipt.AcceptedAt)
+	if receipt.PauseChanged {
+		h.scrobblePauseChange(ctx, record, sample)
+	}
 	return view, nil
 }
 
@@ -423,9 +456,9 @@ func latestAcceptedSampleV2(ctx context.Context, store playback.ProgressStoreV3,
 // persistProgressV2 runs the side effects of a sample its receipt just
 // reported as the attempt's latest, and reconciles them with the attempt row:
 // another replica can accept a newer sequence before or during the write. A
-// store that orders samples itself writes only while the sample is still the
-// latest, so a write it made needs no second look at the row; every other
-// outcome does. The user store also orders samples across attempts by
+// store that orders samples itself checks that the sample is still the latest,
+// so one it accepted needs no second look at the row, written or not; every
+// other outcome does. The user store also orders samples across attempts by
 // acceptance time.
 func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.ProgressStoreV3, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) {
 	// Within one replica the passes are serialized per session so two local
@@ -457,8 +490,8 @@ func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.
 
 // writeProgressSideEffectsV2 applies one sample to the live session when this
 // replica holds it and to the user-store writer either way. It reports
-// whether the sample was still the attempt's latest when its resume point was
-// written (see persistProgress).
+// whether the store found the sample still the attempt's latest (see
+// persistProgress).
 func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) bool {
 	session, err := h.sessionMgr.GetSession(sessionID)
 	if err == nil && session != nil {
@@ -476,12 +509,16 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		}
 		if current, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil && current != nil {
 			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
-			latest := h.persistProgress(ctx, current, sample, acceptedAt)
-			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
-			return latest
+			return h.persistProgress(ctx, current, sample, acceptedAt, holdUntilV3(record))
 		}
 	}
-	return h.persistProgress(ctx, h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused), sample, acceptedAt)
+	h.updateControlOnly(sessionID, sample)
+	session, err = h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
+	if err != nil {
+		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)
+		return false
+	}
+	return h.persistProgress(ctx, session, sample, acceptedAt, holdUntilV3(record))
 }
 
 // progressSideEffects orders one session's progress side effects on this
@@ -524,28 +561,6 @@ func (h *PlaybackHandler) forgetProgressSideEffectLock(sessionID string) {
 	// Keep the mutex identity for the lifetime of the handler. Deleting it
 	// while a writer still holds the old mutex lets a late writer create a
 	// second mutex for the same session and run side effects concurrently.
-}
-
-func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *playback.Session, wasPaused bool) {
-	if sess.DisableProgressPersistence || h.WatchScrobbler == nil || wasPaused == sess.IsPaused {
-		return
-	}
-	file, loadErr := h.loadFileByPreferredID(ctx, requestedMediaFileID(sess), sess.MediaFileID)
-	if loadErr != nil || file == nil {
-		return
-	}
-	targetID := playbackProgressTarget(file)
-	if targetID == "" {
-		return
-	}
-	event := h.scrobbleEventForSession(ctx, sess, targetID, float64(file.Duration), sess.Position)
-	if sess.IsPaused {
-		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
-			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
-		}
-	} else if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-		slog.WarnContext(ctx, "failed to queue watch provider resume scrobble", "component", "api", "session", sess.ID, "error", err)
-	}
 }
 
 // StopPlaybackV2 is DELETE /api/v2/playback/{session_id}. The first stop wins
@@ -638,6 +653,10 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 					return replay
 				}
 				receipt = replay
+			} else if errors.Is(err, playback.ErrSessionNotFound) {
+				// Cleanup may have reclaimed a retained stop after the other
+				// finalizer finished. There is no lease left to take over.
+				return receipt
 			}
 			if !receipt.FinalizingUntil.IsZero() && !time.Now().Before(receipt.FinalizingUntil) {
 				leaseUntil = time.Now().Add(stopFinalizationLease)
@@ -673,100 +692,39 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 	return receipt
 }
 
-// finishStop runs the winning stop's writers from the live session or,
-// when no copy is held here, one reconstructed from the attempt.
-func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) (string, error) {
-	if receipt.Unplayed {
-		return "", h.discardPartyPreparation(ctx, sessionID)
-	}
-	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
-		h.releaseLocalPreparation(sessionID)
-	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
-	accepted := receipt.Accepted
-	ctx = withNativeStop(ctx, sessionID, receipt)
-	h.StreamDeny.Deny(ctx, sessionID)
-	position, paused := 0.0, false
-	if accepted != nil {
-		position, paused = accepted.Position, accepted.IsPaused
-	}
-	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
-		if err == nil {
-			return result.HistoryID, result.WatchStateErr
-		}
-		if !errors.Is(err, playback.ErrSessionNotFound) {
-			return "", err
-		}
-		// Lost the race with another stop of the live session; fall through to
-		// the row-synthesized writer so the final sample is still recorded.
-	}
-	// No copy here to finalize: the copy on another replica, if any, finds
-	// the attempt stopped and is dropped without history, so the admin log
-	// is written from the attempt row and the live row that copy synced.
-	// Re-read the attempt after StopAttempt sealed it: another replica may have
-	// committed a replan between ownedAttemptV2 and StopAttempt, and stop
-	// finalization must record the final committed plan rather than the earlier
-	// snapshot.
-	if h.PlanStoreV3 != nil {
-		if latest, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && latest != nil {
-			record = latest
-		}
-	}
-	if accepted == nil {
-		position = playback.PositionUnknown
-	}
-	session := h.attemptSessionV2(ctx, record, position, paused)
-	carried := endWatch(ctx)
-	session.Watch = carried
-	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
-	fromRemovedCopy := carried.Measured && session.Watch.Until.Equal(carried.Until)
-	if accepted != nil && (accepted.Sequence > record.LastSequence || !fromRemovedCopy) {
-		// The latest accepted sample: the stop's own, or, when the
-		// measurement was restored from the last save rather than handed
-		// over by the copy this end removed, progress accepted since that
-		// save. Progress does not trigger a save, so the saved measurement
-		// can predate it. A sample it already holds credits nothing.
-		observeEndSample(session, time.Now())
-	}
-	if record.CurrentPlanID != "" {
-		// The attempt holds the plan and frozen recipe the last replan
-		// committed. The live row can be gone after a restart, leaving only
-		// where the play started.
-		applyAttemptPlanFacts(session, record, fromLiveRow)
-	}
-	result := h.recordStopHistory(ctx, session, reason)
-	if result.WatchStateErr != nil {
-		return "", result.WatchStateErr
-	}
-	// The copy on another replica is dropped without telling providers, so
-	// the end recorded here does, unless its caller tells them itself.
-	if !leaveProviderNotice(ctx) {
-		h.notifyStoppedSession(ctx, session, result, reason)
-	}
-	return result.HistoryID, nil
-}
-
 // attemptSessionV2 synthesizes the session the v1 writers read when this
 // replica does not hold the live one. Only the fields the writers consult are
-// populated.
-func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) *playback.Session {
+// populated. It fails when it cannot read the played file to tell whether the
+// attempt may save a part's progress: an attempt that did not negotiate
+// multipart_item_timeline_v1 must not save one, and the writer's own read of
+// the file could succeed where this one failed.
+func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) (*playback.Session, error) {
 	session := &playback.Session{
 		ID:                   record.SessionID,
 		UserID:               record.UserID,
 		ProfileID:            record.ProfileID,
 		MediaFileID:          record.EffectiveMediaFileID,
 		RequestedMediaFileID: record.RequestedMediaFileID,
-		Position:             position,
-		IsPaused:             paused,
+		Position:             position, IsPaused: paused,
 	}
+	session.Origin = playback.ClientInfo{Origin: string(record.NormalizedRequest.Origin)}.Normalized().Origin
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
-		if file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID); err == nil && !sessionOwnsResumeTimelineV3(file) {
-			session.DisableProgressPersistence = true
+		file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		needsCheck := !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+		if needsCheck && err != nil && !isPlaybackFileLookupMissing(err) && ctx.Err() == nil {
+			// A detached writer used to get a second read. Retry the eligibility
+			// check here so a transient error cannot drop an ordinary sample.
+			file, err = h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		}
+		switch {
+		case err == nil:
+			session.DisableProgressPersistence = !sessionKeepsMultipartProgressV3(file, record.NormalizedRequest.ClientFeatures)
+		case needsCheck && !isPlaybackFileLookupMissing(err):
+			return nil, fmt.Errorf("load played file %d: %w", record.EffectiveMediaFileID, err)
 		}
 	}
-	return session
+	return session, nil
 }
 
 // attemptOwnedBy reports whether the attempt belongs to the caller's profile.

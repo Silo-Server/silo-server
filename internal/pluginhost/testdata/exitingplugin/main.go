@@ -1,8 +1,8 @@
-// Command exitingplugin is a test fixture for the host's exit watcher: a
-// minimal metadata provider that exits with status 3 as soon as a file named
-// exit-now appears next to its binary. It also exits with status 4 at startup
-// when it can see SILO_TEST_HOST_ONLY, which only the host's environment
-// carries.
+// Command exitingplugin is the real plugin process the host's lifecycle tests
+// run: a minimal metadata and network access provider that exits with status 3
+// as soon as a file named exit-now appears next to its binary. It also exits
+// with status 4 at startup when it can see SILO_TEST_HOST_ONLY, which only the
+// host's environment carries.
 package main
 
 import (
@@ -22,6 +22,10 @@ type metadataServer struct {
 	pluginv1.UnimplementedMetadataProviderServer
 }
 
+type networkAccessServer struct {
+	pluginv1.UnimplementedNetworkAccessProviderServer
+}
+
 func main() {
 	if _, ok := os.LookupEnv("SILO_TEST_HOST_ONLY"); ok {
 		os.Exit(4)
@@ -36,6 +40,7 @@ func main() {
 		}
 	}()
 	sdkruntime.ServeManifest(manifestJSON, "0.1.0", sdkruntime.CapabilityServers{
-		MetadataProvider: &metadataServer{},
+		MetadataProvider:      &metadataServer{},
+		NetworkAccessProvider: &networkAccessServer{},
 	})
 }

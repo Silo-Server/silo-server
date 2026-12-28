@@ -10,7 +10,6 @@ type fakeAdminMarkerProviders struct {
 	calls    int
 	provider string
 	update   handlers.MarkerProviderUpdate
-	invalid  bool
 }
 
 func (f *fakeAdminMarkerProviders) ListMarkerProviders(context.Context) ([]handlers.MarkerProviderConfigView, error) {
@@ -25,9 +24,6 @@ func (f *fakeAdminMarkerProviders) UpdateMarkerProvider(_ context.Context, p str
 func (f *fakeAdminMarkerProviders) ValidateMarkerProvider(_ context.Context, p string) (handlers.MarkerProviderValidationView, error) {
 	f.calls++
 	f.provider = p
-	if f.invalid {
-		return handlers.MarkerProviderValidationView{Error: "private provider response"}, nil
-	}
 	return handlers.MarkerProviderValidationView{Valid: true, Stats: &handlers.MarkerUserStatsView{Total: 5, Accepted: 4, AcceptanceRate: 0.8}}, nil
 }
 func adminCatalogMarkerProvidersFixtureCases() []fixtureCase {

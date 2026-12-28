@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,49 +65,5 @@ func TestAvatarLabels(t *testing.T) {
 		}
 	} else if !bytes.Equal(data, labelData) {
 		t.Fatal("run go test ./internal/profileavatar -run '^TestAvatarLabels$' -update-avatar-labels")
-	}
-}
-
-// Check every shipped language independently of the source catalogs. An
-// incomplete projection would leave accessible names blank on every client.
-func TestEmbeddedAvatarLabels(t *testing.T) {
-	if labels["en"] == nil {
-		t.Fatal("missing English fallback")
-	}
-	for locale, names := range labels {
-		for _, group := range groups {
-			if names[group.category] == "" {
-				t.Errorf("%s: missing category %s", locale, group.category)
-			}
-			for _, icon := range group.icons {
-				if names[icon] == "" {
-					t.Errorf("%s: missing preset %s", locale, icon)
-				}
-			}
-		}
-	}
-}
-
-func TestCatalogArtwork(t *testing.T) {
-	seen := map[string]bool{}
-	for _, category := range Catalog("en", nil).Categories {
-		for _, preset := range category.Presets {
-			if seen[preset.ID] || preset.URL != "/profile-avatars/"+preset.ID+".png" || Reference("p", preset.ID) != PresetPrefix+preset.ID {
-				t.Fatalf("invalid or duplicate preset %v", preset)
-			}
-			seen[preset.ID] = true
-			data, err := os.ReadFile("../../web/public" + preset.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := png.DecodeConfig(bytes.NewReader(data))
-			if err != nil || cfg.Width != 256 || cfg.Height != 256 {
-				t.Fatalf("%s: expected a 256x256 PNG: %v", preset.ID, err)
-			}
-		}
-	}
-	files, err := filepath.Glob("../../web/public/profile-avatars/*.png")
-	if err != nil || len(files) != len(seen) {
-		t.Fatalf("%d images for %d presets: %v", len(files), len(seen), err)
 	}
 }

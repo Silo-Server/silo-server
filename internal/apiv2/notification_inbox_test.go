@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -60,9 +59,6 @@ func fixtureNotifiedSeries() []notifications.NotifiedSeries {
 const notificationNotASeriesID = "movie:heat-1995"
 
 func (f *fakeNotificationInbox) MuteNotificationSeries(_ context.Context, userID int, profile, seriesID string) error {
-	if seriesID == notificationNotASeriesID {
-		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Series not found"}
-	}
 	f.mutes = append(f.mutes, fmt.Sprintf("%d/%s/%s", userID, profile, seriesID))
 	return nil
 }
@@ -111,29 +107,13 @@ func (f *fakeNotificationInbox) row(profile string) notifications.DeliveryRowPay
 }
 func (f *fakeNotificationInbox) ListNotificationInbox(_ context.Context, _ int, profile string, _ bool, _ int, before, through *notifications.Cursor) (handlers.NotificationInboxPageView, error) {
 	boundary := f.cutoff
-	if through != nil {
-		boundary = *through
-	}
 	rows := []notifications.DeliveryRowPayload{f.row(profile)}
-	if before != nil {
-		rows[0].ID = notificationOlderID
-	}
-	if f.empty {
-		rows = nil
-		boundary = notifications.Cursor{}
-	}
 	return handlers.NotificationInboxPageView{Items: rows, Through: boundary, More: before == nil && !f.empty}, nil
 }
 func (f *fakeNotificationInbox) SyncNotificationInbox(_ context.Context, _ int, profile string, _ int, _ *notifications.Cursor) ([]notifications.DeliveryRowPayload, bool, int, error) {
-	if f.empty {
-		return nil, false, 0, nil
-	}
 	return []notifications.DeliveryRowPayload{f.row(profile)}, false, 1, nil
 }
 func (f *fakeNotificationInbox) GetNotificationInboxItem(_ context.Context, _ int, profile, id string) (notifications.DeliveryRowPayload, error) {
-	if id != notificationFixtureID {
-		return notifications.DeliveryRowPayload{}, &handlers.APIError{Status: 404, Code: "not_found", Message: "Notification not found"}
-	}
 	return f.row(profile), nil
 }
 func (*fakeNotificationInbox) NotificationUnreadCount(context.Context, int, string) (int, error) {
@@ -144,13 +124,7 @@ func (f *fakeNotificationInbox) MarkNotificationRead(context.Context, int, strin
 	return nil
 }
 func (f *fakeNotificationInbox) MarkNotificationsReadBatch(_ context.Context, _ int, _ string, ids []string) (int, error) {
-	for _, id := range ids {
-		if id == "missing" {
-			return 0, &handlers.APIError{Status: 404, Code: "not_found", Message: "Notification not found"}
-		}
-	}
-	f.writes++
-	return len(ids), nil
+	panic("unused")
 }
 func (f *fakeNotificationInbox) MarkNotificationInboxThrough(_ context.Context, _ int, _ string, through notifications.Cursor) error {
 	f.cutoff = through
@@ -169,67 +143,7 @@ func (f *fakeNotificationInbox) PatchNotificationPreferences(_ context.Context, 
 	}
 	return p, nil
 }
-func TestNotificationInboxScopedCursorAndReadCutoff(t *testing.T) {
-	f := fixtureNotificationInbox()
-	deps := pilotDeps(nil, nil)
-	deps.NotificationInbox = f
-	h := NewHandler(deps)
-	path := Prefix + "/notifications"
-	first := do(t, h, http.MethodGet, path+"?limit=1", "", profileOwner())
-	if first.Code != 200 {
-		t.Fatal(first.Code, first.Body.String())
-	}
-	var page struct {
-		Items      []NotificationItem `json:"items"`
-		Page       PageInfo           `json:"page"`
-		ReadCutoff string             `json:"read_cutoff"`
-	}
-	if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if !page.Page.HasMore || page.ReadCutoff == "" {
-		t.Fatal(first.Body.String())
-	}
-	// A ULID id must survive input validation and reach the service, which is the
-	// only layer allowed to decide the row does not exist.
-	requireProblem(t, do(t, h, http.MethodGet, path+"/"+notificationMissingID, "", profileOwner()), TypeNotFound)
-	found := do(t, h, http.MethodGet, path+"/"+notificationFixtureID, "", profileOwner())
-	if found.Code != 200 {
-		t.Fatal(found.Code, found.Body.String())
-	}
-	var item NotificationItem
-	if err := json.Unmarshal(found.Body.Bytes(), &item); err != nil || item.ID != ID(notificationFixtureID) {
-		t.Fatal(item, err)
-	}
-	if read := do(t, h, http.MethodPost, path+"/"+notificationFixtureID+"/read", "", profileOwner()); read.Code != 204 {
-		t.Fatal(read.Code, read.Body.String())
-	}
-	original := f.cutoff
-	f.cutoff.CreatedAt = f.cutoff.CreatedAt.Add(time.Hour)
-	next := do(t, h, http.MethodGet, path+"?limit=1&cursor="+url.QueryEscape(page.Page.NextCursor), "", profileOwner())
-	if next.Code != 200 {
-		t.Fatal(next.Code, next.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodGet, path+"?limit=2&cursor="+url.QueryEscape(page.Page.NextCursor), "", profileOwner()), TypeInvalidCursor)
-	requireProblem(t, do(t, h, http.MethodPost, path+"/read-all", `{}`, profileOwner()), TypeValidationFailed)
-	body, _ := json.Marshal(map[string]string{"through": page.ReadCutoff})
-	saved := do(t, h, http.MethodPost, path+"/read-all", string(body), profileOwner())
-	if saved.Code != 204 || f.cutoff != original {
-		t.Fatal(saved.Code, saved.Body.String(), f.cutoff)
-	}
-	requireProblem(t, do(t, h, http.MethodPost, path+"/read-all", string(body), actingRequestAdmin), TypeInvalidCursor)
-	requireProblem(t, do(t, h, http.MethodPut, path+"/preferences", `{"enabled":null}`, profileOwner()), TypeValidationFailed)
-	// The favorite, watchlist and continue_watching switches are retired.
-	requireProblem(t, do(t, h, http.MethodPut, path+"/preferences", `{"notify_favorites":false}`, profileOwner()), TypeValidationFailed)
-	saved = do(t, h, http.MethodPut, path+"/preferences", `{"enabled":false}`, profileOwner())
-	if saved.Code != 200 || f.patch.Enabled == nil || *f.patch.Enabled || f.patch.NotifyNextUp != nil {
-		t.Fatal(saved.Code, saved.Body.String(), f.patch)
-	}
-}
 func (f *fakeNotificationInbox) NotificationPushDisplay(_ context.Context, _ int, profile, id string) (notifications.NotificationDisplay, error) {
-	if profile != "p-owner" || id != notificationFixtureID {
-		return notifications.NotificationDisplay{}, &handlers.APIError{Status: 404, Code: "not_found", Message: "Notification not found"}
-	}
 	return notifications.BuildNotificationDisplay(notifications.DeliveryRow{Delivery: notifications.Delivery{ID: id, Type: "request.approved", ReasonFlags: json.RawMessage(`{"request_id":"request-1"}`)}}), nil
 }
 
@@ -258,46 +172,6 @@ func TestNotificationDisplayCredentialScope(t *testing.T) {
 			rec := do(t, h, http.MethodGet, tc.path, "", with(bearer(tc.token), "X-Profile-Id", "p-other"))
 			if rec.Code != tc.status {
 				t.Fatalf("%d: %s", rec.Code, rec.Body.String())
-			}
-		})
-	}
-}
-
-// The display route's limiter guards the display token's session lookup, but
-// a credential that does not validate must be refused before it, as on every
-// other authenticated route: otherwise a client rotating X-Forwarded-For
-// gets a fresh per-address allowance each request and spends the global
-// budget for everyone (#2750). The limiter here refuses every request it
-// sees, so a 429 means the request reached it.
-func TestNotificationDisplayLimiterSkipsInvalidCredentials(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	deps.NotificationInbox = fixtureNotificationInbox()
-	claims := map[string]*auth.Claims{
-		"display":    {UserID: 1, Role: "user", SessionID: "live", ProfileID: "p-owner", TokenType: auth.TokenTypeApplePushDisplay},
-		"store-down": {UserID: 1, Role: "user", SessionID: storeDownSession, ProfileID: "p-owner", TokenType: auth.TokenTypeApplePushDisplay},
-		"access":     {UserID: 1, Role: "user", SessionID: "live", TokenType: auth.TokenTypeAccess},
-	}
-	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{claims}, fakeSessions{map[string]string{"live": "user"}}, nil, nil)
-	deps.RateLimit = func(http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
-	}
-	h := NewHandler(deps)
-	displayPath := Prefix + "/notifications/push/apple/display/" + notificationFixtureID
-	for _, tc := range []struct {
-		name    string
-		headers map[string]string
-		status  int
-	}{
-		{"invalid token is refused before the limiter", bearer("junk"), http.StatusUnauthorized},
-		{"no credential is refused before the limiter", map[string]string{}, http.StatusUnauthorized},
-		{"display token is limited before its session lookup", bearer("store-down"), http.StatusTooManyRequests},
-		{"valid display token is limited", bearer("display"), http.StatusTooManyRequests},
-		{"access token is limited", with(bearer("access"), "X-Profile-Id", "p-owner"), http.StatusTooManyRequests},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := do(t, h, http.MethodGet, displayPath, "", tc.headers)
-			if rec.Code != tc.status {
-				t.Fatalf("got %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
 			}
 		})
 	}

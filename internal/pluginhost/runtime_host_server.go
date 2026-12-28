@@ -205,33 +205,6 @@ func NewRuntimeHostServerWithRate(publisher EventPublisher, libs LibraryLister, 
 	}
 }
 
-// NewRuntimeHostServerWithCatalog is like NewRuntimeHostServer but also
-// accepts a CatalogPresenceLookup. Use this when the host can answer
-// CheckMediaPresence; passing nil makes presence queries return empty.
-func NewRuntimeHostServerWithCatalog(publisher EventPublisher, libs LibraryLister, catalog CatalogPresenceLookup, pluginID string) *RuntimeHostServer {
-	s := NewRuntimeHostServer(publisher, libs, pluginID)
-	s.catalog = catalog
-	return s
-}
-
-// NewRuntimeHostServerWithServices is like NewRuntimeHostServerWithCatalog but
-// also enables peer discovery and plugin-owned config persistence.
-func NewRuntimeHostServerWithServices(
-	publisher EventPublisher,
-	libs LibraryLister,
-	catalog CatalogPresenceLookup,
-	installedPlugins InstalledPluginLister,
-	configSetter GlobalConfigSetter,
-	pluginID string,
-	installationID int,
-) *RuntimeHostServer {
-	s := NewRuntimeHostServerWithCatalog(publisher, libs, catalog, pluginID)
-	s.installedPlugins = installedPlugins
-	s.configSetter = configSetter
-	s.installationID = installationID
-	return s
-}
-
 // PublishEvent auto-prefixes the plugin's event name with "plugin.<plugin_id>."
 // and forwards to the EventPublisher on events.ChannelPlugins. The plugin ID
 // is server-stamped (not taken from the request) so plugins cannot forge

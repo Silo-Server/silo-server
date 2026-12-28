@@ -10,10 +10,27 @@ import (
 
 // PlaybackSample identifies the accepted heartbeat independently of when a
 // replica persists it. A replay carries the same identity and acceptance time.
+// AcceptedAt is when the session last played: a heartbeat that only repeats a
+// paused position keeps the time of the one before it.
 type PlaybackSample struct {
 	SessionID  string
 	Sequence   int64
 	AcceptedAt time.Time
+	// StopID allows the winning stop to save a remote transfer checkpoint.
+	// Ordinary heartbeats cannot write after the attempt has stopped.
+	StopID string
+	// HoldUntil protects a saved point the server could not resume from: the
+	// play started over without the viewer asking for it, so it saves nothing
+	// until it passes this position. Zero holds nothing.
+	HoldUntil float64
+	// Paused marks a paused client's sample, which can repeat an old position.
+	Paused bool
+}
+
+// Holds reports whether a write at position must leave the resume point alone.
+// Finishing the item always counts.
+func (s *PlaybackSample) Holds(position float64, completed bool) bool {
+	return s != nil && !completed && position < s.HoldUntil
 }
 
 // SequencedPlaybackProgressWriter commits an ordered heartbeat and its file
@@ -23,15 +40,20 @@ type SequencedPlaybackProgressWriter interface {
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
+// ErrPlaybackSampleNotLatest reports a sample whose attempt has accepted a
+// newer one or ended. Nothing was written.
+var ErrPlaybackSampleNotLatest = errors.New("playback sample is no longer its attempt's latest")
+
 // PlaybackSampleOrderer is a store whose WriteSequencedPlaybackProgress writes
 // a sample only while it is still its attempt's latest, whichever replica
-// accepted the newer one.
+// accepted the newer one. It returns ErrPlaybackSampleNotLatest otherwise, also
+// for a sample it would not have written anyway.
 type PlaybackSampleOrderer interface {
 	OrdersPlaybackSamples() bool
 }
 
-// OrdersPlaybackSamples reports whether a write that store reported written
-// left the resume point at its attempt's latest sample.
+// OrdersPlaybackSamples reports whether a write that store returned without an
+// error was of its attempt's latest sample.
 func OrdersPlaybackSamples(store UserStore) bool {
 	orderer, ok := store.(PlaybackSampleOrderer)
 	return ok && orderer.OrdersPlaybackSamples()
@@ -52,6 +74,44 @@ func WritePlaybackProgress(ctx context.Context, store UserStore, sample Playback
 	return true, completed, store.UpdateProgressHints(ctx, profileID, mediaItemID, hints)
 }
 
+// PlaybackReport is a position from a client whose reports carry no order, such
+// as a Jellyfin app. The latest to arrive applies, and the row remembers its
+// session, so that another session's late stop gives way to it.
+type PlaybackReport struct {
+	ProfileID, MediaItemID string
+	Position, Duration     float64
+	Thresholds             ProgressThresholds
+	// Hints name the file and the position inside it for a part of a multipart
+	// item. Nil keeps the stored file.
+	Hints *VersionHints
+	// Session names the play, and its AcceptedAt is when the play started.
+	Session PlaybackSample
+	// Stop and Paused mark a report that may repeat an old position. It applies
+	// while the row still holds this play's position, or no other session has
+	// saved since the play started. Reports carry no time of last play, but a
+	// play that moved more recently than the other session has saved since, so
+	// it owns the row. A paused report also gives way to a change a person made
+	// since the play started, which a stop doesn't.
+	Stop, Paused bool
+}
+
+// PlaybackReportWriter saves a report and reports whether it marked the item
+// watched. A stop that gives way to another session still does when it finishes
+// the item.
+type PlaybackReportWriter interface {
+	WritePlaybackReport(ctx context.Context, report PlaybackReport) (completed bool, err error)
+}
+
+// SavePlaybackReport writes report and reports whether it marked the item
+// watched, as UpdateProgressReportingCompletion does.
+func SavePlaybackReport(ctx context.Context, store UserStore, report PlaybackReport) (completed bool, err error) {
+	writer, ok := store.(PlaybackReportWriter)
+	if !ok {
+		return UpdateProgressReportingCompletion(ctx, store, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds)
+	}
+	return writer.WritePlaybackReport(ctx, report)
+}
+
 // PlaybackStopWrite is the final progress, version hints, and history for one
 // stop, including episodes covered by the same file. Entry.ID identifies the
 // stop. Keep its commit marker until ReplayUntil, after retries can no longer
@@ -68,6 +128,24 @@ type PlaybackStopWrite struct {
 	// (sequence zero) records history only: start may have read a resume
 	// position before another device finished the item.
 	Expiry *PlaybackSample
+	// Stop names an explicit stop's session and when it last played before the
+	// stop. When another playback session has saved since, that session keeps
+	// the resume point; this stop still records history and completion. Nil
+	// orders the stop by its arrival.
+	Stop *PlaybackSample
+}
+
+// Order returns the sample that orders the stop's position against other
+// writes, and whether it belongs to an explicit stop. A nil sample always
+// applies.
+func (w PlaybackStopWrite) Order() (sample *PlaybackSample, explicit bool) {
+	if w.Expiry != nil {
+		return w.Expiry, false
+	}
+	if w.Stop != nil && !w.Stop.AcceptedAt.IsZero() {
+		return w.Stop, true
+	}
+	return nil, false
 }
 
 type PlaybackStopWriter interface {

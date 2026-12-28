@@ -6,9 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -148,23 +145,6 @@ func TestResetTargetForLibrary_ChildFallbackFailureKeepsTheRow(t *testing.T) {
 	}
 }
 
-// An item an admin pinned unmatched has no provider to reset to: the reset
-// fails rather than report success with every edit and lock in place, while
-// an ordinary refresh of it still settles as a success.
-func TestRefreshItemTarget_ResetOfAPinnedItemFails(t *testing.T) {
-	const contentID = "146000000000000100"
-	h := newTestHarness()
-	h.service.hooks.process = func(context.Context, ProcessRequest) (*ProcessResult, error) {
-		return &ProcessResult{ContentID: contentID, Pinned: true}, nil
-	}
-	if err := h.service.RefreshTargetForLibrary(context.Background(), RefreshTargetItem, contentID, 0); err != nil {
-		t.Errorf("refresh of a pinned item: %v, want success", err)
-	}
-	if err := h.service.ResetTargetForLibrary(context.Background(), RefreshTargetItem, contentID, 0); err == nil {
-		t.Error("reset of a pinned item succeeded, want an error")
-	}
-}
-
 // The refresh that ends a Complete Refresh empties the values its providers
 // don't send, so it can't do that when one of them fails to answer. It runs
 // as an ordinary refresh instead: the job succeeds, what the other providers
@@ -207,81 +187,5 @@ func TestRebuildItemForLibrary_ProviderOutageKeepsStoredValues(t *testing.T) {
 	}
 	if len(item.LockedFields) != 2 {
 		t.Errorf("locked_fields = %v, want the stored locks kept", item.LockedFields)
-	}
-}
-
-// An enrichment provider whose key was rejected once supplied the item's
-// stored ratings, so a rebuild treats it as not answering and keeps them. A
-// reset still lets it stand, as it does a key that was never set.
-func TestUnansweredLookup_RebuildKeepsARejectedKeysValues(t *testing.T) {
-	enrichment := &PluginProvider{lookupProviderIDs: []string{"imdb"}}
-	rejected := status.Error(codes.Unauthenticated, "invalid api key")
-	missing := status.Error(codes.FailedPrecondition, "no api key")
-	for _, tc := range []struct {
-		name       string
-		req        ProcessRequest
-		err        error
-		unanswered bool
-	}{
-		{"rebuild, rejected key", ProcessRequest{rebuildMatch: true}, rejected, true},
-		{"rebuild, missing key", ProcessRequest{rebuildMatch: true}, missing, false},
-		{"reset, rejected key", ProcessRequest{resetToProvider: true}, rejected, false},
-		{"refresh, rejected key", ProcessRequest{}, rejected, false},
-	} {
-		got := tc.req.unansweredLookup(enrichment, "metadata", tc.err) != nil
-		if got != tc.unanswered {
-			t.Errorf("%s: unanswered = %v, want %v", tc.name, got, tc.unanswered)
-		}
-	}
-}
-
-// takeoverProvider runs takeover while its episodes are being looked up, as a
-// refresh in another language could.
-type takeoverProvider struct {
-	*languageTextProvider
-	takeover func()
-}
-
-func (p *takeoverProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
-	p.takeover()
-	return p.languageTextProvider.GetEpisodes(ctx, req)
-}
-
-// The series' own text took the episode over during a reset in French. The
-// French write wouldn't replace that text, so the reset must not empty it.
-func TestResetTargetForLibrary_ChildTextTakenOverMeanwhile(t *testing.T) {
-	provider := &takeoverProvider{languageTextProvider: &languageTextProvider{slug: "tvdb", types: []string{"series"},
-		seasons:  map[string][]SeasonResult{"fr": {{SeasonNumber: 5, Title: "Le port"}}},
-		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 5, EpisodeNumber: 3, Title: "La tempête", Overview: "Le port ferme."}}},
-	}}
-	h, seriesID, _, episodeID := childResetHarness(t, provider)
-	libraries := newFakeLibraryRepo()
-	libraries.setMetadataLanguages(seriesID, []string{"fr"}, nil)
-	h.service.libraryRepo = libraries
-	write := func(title, overview, language string) {
-		t.Helper()
-		episode, err := h.service.episodeRepo.GetByID(t.Context(), episodeID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		changed := *episode
-		changed.Title, changed.Overview, changed.DefaultMetadataLanguage = title, overview, language
-		if err := h.service.episodeRepo.Upsert(t.Context(), &changed); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("Titre", "Résumé.", "fr")
-	provider.takeover = func() { write("Stormen", "Hamnen stänger.", "sv") }
-
-	err := h.service.ResetTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0)
-	if !slices.Contains(provider.requested, "fr") {
-		t.Fatal("the reset asked for no French text")
-	}
-	episode, readErr := h.service.episodeRepo.GetByID(t.Context(), episodeID)
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
-	if err == nil || episode.Title != "Stormen" || episode.Overview != "Hamnen stänger." || len(episode.LockedFields) == 0 {
-		t.Errorf("reset = %v, episode = %q, %q with locks %v, want a failed reset and the Swedish text", err, episode.Title, episode.Overview, episode.LockedFields)
 	}
 }

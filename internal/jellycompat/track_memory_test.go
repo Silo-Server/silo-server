@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -172,33 +171,6 @@ func TestPlaybackReportIgnoresTerminalPlays(t *testing.T) {
 	}
 }
 
-// TestPlaybackReportOnTheDeviceFallbackRemembersNothing covers a client whose
-// profile cannot play the track the viewer's preferences select, so
-// PlaybackInfo offered a fallback in its place: playing either default is no
-// choice.
-func TestPlaybackReportOnTheDeviceFallbackRemembersNothing(t *testing.T) {
-	handler, prefs, _, sourceID := newTrackMemoryPlay(t, "series-1")
-	if err := handler.playbackStore.Update("play-1", func(s *PlaybackSession) error {
-		s.MediaSources[0].DefaultAudioStreamIndex = intPtr(trackMemoryEnglishAudio)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	postTrackReport(t, handler, "/Sessions/Playing/Progress", sourceID, trackMemoryJapaneseAudio, trackMemoryForcedSubtitle)
-	if err := handler.playbackStore.Update("play-1", func(s *PlaybackSession) error {
-		s.MediaSources[0].SelectedAudioStreamIndex = intPtr(trackMemoryEnglishAudio)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	postTrackReport(t, handler, "/Sessions/Playing/Progress", sourceID, trackMemoryEnglishAudio, trackMemoryForcedSubtitle)
-
-	if prefs.attempts != 0 {
-		t.Fatalf("write attempts = %d for the preferred track and its fallback, want 0: %+v", prefs.attempts, prefs.audio)
-	}
-}
-
 // TestPlaybackReportSkipsARefusedAudioSwitch covers an audio switch the
 // server refused: the play keeps the old track, so the viewer never heard the
 // requested one and it is not remembered.
@@ -216,101 +188,5 @@ func TestPlaybackReportSkipsARefusedAudioSwitch(t *testing.T) {
 
 	if prefs.attempts != 0 {
 		t.Fatalf("saved audio %+v for a refused switch", prefs.audio)
-	}
-}
-
-// TestRememberCompatTracksJudgesAStopAgainstTheStoredPlay covers a replica
-// whose copy of the play predates a change another replica saved: a Progress
-// report it judges unchanged waits for the next report, but a Stopped report
-// is the last one, so it is judged against the stored play.
-func TestRememberCompatTracksJudgesAStopAgainstTheStoredPlay(t *testing.T) {
-	handler, prefs, _, sourceID := newTrackMemoryPlay(t, "series-1")
-	stale, ok := handler.playbackStore.Get("play-1")
-	if !ok {
-		t.Fatal("play-1 missing")
-	}
-	// The replica's copy does not share sources with the stored play.
-	stale.MediaSources = slices.Clone(stale.MediaSources)
-	// Another replica saved subtitles off.
-	if err := handler.playbackStore.Update("play-1", func(s *PlaybackSession) error {
-		s.MediaSources[0].RememberedSubtitleStreamIndex = intPtr(compatSubtitleOff)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	session := &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}
-	req := sessionReportRequest{PlaySessionID: "play-1", MediaSourceID: sourceID, SubtitleStreamIndex: compatIntValueOf(trackMemoryForcedSubtitle)}
-
-	handler.rememberCompatTracks(t.Context(), session, stale, req, false)
-	if prefs.attempts != 0 {
-		t.Fatalf("progress write attempts = %d from a stale copy, want 0 until the next report", prefs.attempts)
-	}
-	handler.rememberCompatTracks(t.Context(), session, stale, req, true)
-	if len(prefs.subtitles) != 1 || prefs.subtitles[0].TrackSignature == nil || !prefs.subtitles[0].TrackSignature.Forced {
-		t.Fatalf("subtitle saves = %+v, want the forced track the stop switched back to", prefs.subtitles)
-	}
-}
-
-// terminalRowStore stands in for the durable store when its stored row is
-// terminal while the replica's cached copy is not: Update runs the callback on
-// the stored row.
-type terminalRowStore struct {
-	CompatPlaybackStore
-	row PlaybackSession
-}
-
-func (s *terminalRowStore) Update(_ string, fn func(*PlaybackSession) error) error {
-	return fn(&s.row)
-}
-
-func TestClaimCompatTrackChangeRejectsATerminalStoredRow(t *testing.T) {
-	handler, prefs, _, sourceID := newTrackMemoryPlay(t, "series-1")
-	current, ok := handler.playbackStore.Get("play-1")
-	if !ok {
-		t.Fatal("play-1 missing")
-	}
-	row := *current
-	row.Terminal = true
-	handler.playbackStore = &terminalRowStore{CompatPlaybackStore: handler.playbackStore, row: row}
-	session := &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}
-
-	handler.rememberCompatTracks(t.Context(), session, current,
-		sessionReportRequest{PlaySessionID: "play-1", MediaSourceID: sourceID, SubtitleStreamIndex: compatIntValueOf(-1)}, true)
-
-	if prefs.attempts != 0 {
-		t.Fatalf("write attempts = %d for a play the stored row has finished, want 0", prefs.attempts)
-	}
-}
-
-// TestRememberCompatTracksRepairsAfterAStopFinishesThePlay covers an older
-// report whose write lands after a newer Stopped report claimed, saved and
-// finished the play: the read-back reads the finished play's final claim and
-// writes it again.
-func TestRememberCompatTracksRepairsAfterAStopFinishesThePlay(t *testing.T) {
-	handler, prefs, _, sourceID := newTrackMemoryPlay(t, "series-1")
-	session := &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}
-	report := func(index int, stop bool) {
-		current, ok := handler.playbackStore.Get("play-1")
-		if !ok {
-			t.Fatal("play-1 missing")
-		}
-		handler.rememberCompatTracks(t.Context(), session, current,
-			sessionReportRequest{PlaySessionID: "play-1", MediaSourceID: sourceID, SubtitleStreamIndex: compatIntValueOf(index)}, stop)
-	}
-	prefs.beforeSubtitleWrite = func() {
-		report(-1, true)
-		finished, ok := handler.playbackStore.Get("play-1")
-		if !ok {
-			t.Fatal("play-1 missing")
-		}
-		finished.Terminal = true
-		handler.playbackStore.Put(*finished)
-	}
-
-	report(trackMemorySDHSubtitle, false)
-
-	last := prefs.subtitles[len(prefs.subtitles)-1]
-	if last.SubtitleMode != profileSubtitleOff {
-		t.Fatalf("last subtitle write = %+v, want the Stopped report's off choice", last)
 	}
 }

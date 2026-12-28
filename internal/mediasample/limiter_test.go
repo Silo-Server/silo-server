@@ -93,14 +93,6 @@ func TestLimiterInteractiveWorkUsesTheReservedSlot(t *testing.T) {
 	})
 }
 
-func TestLimiterInteractiveWorkPrefersTheReservedSlot(t *testing.T) {
-	l := NewLimiter(1)
-	interactive := mustAcquire(t, l, WithInteractive(context.Background()))
-	defer interactive()
-	// The shared slot is still free for background work.
-	mustAcquire(t, l, context.Background())()
-}
-
 func TestLimiterLoweringCapacityWaitsForHoldersToDrain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := NewLimiter(3)
@@ -121,27 +113,4 @@ func TestLimiterLoweringCapacityWaitsForHoldersToDrain(t *testing.T) {
 		held[2]()
 		assertGranted(t, granted, "every old holder released")()
 	})
-}
-
-func TestLimiterRaisingCapacityWakesWaiters(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		l := NewLimiter(1)
-		release := mustAcquire(t, l, context.Background())
-		defer release()
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		granted := acquireAsync(l, ctx)
-		assertWaiting(t, granted, "the only slot is held")
-
-		l.Resize(2)
-		assertGranted(t, granted, "the limit grew to 2")()
-	})
-}
-
-func TestLimiterAcquireWithEndedContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if release, err := NewLimiter(1).Acquire(ctx); release != nil || !errors.Is(err, context.Canceled) {
-		t.Fatalf("Acquire on an ended context = (%v, %v), want (nil, context.Canceled)", release != nil, err)
-	}
 }

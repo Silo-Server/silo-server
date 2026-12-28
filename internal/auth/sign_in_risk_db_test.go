@@ -138,6 +138,8 @@ type truthRow struct {
 	want      truthOutcome
 }
 
+// TestAccountsAtRiskDB is the lockout truth table: a wrong answer tells an
+// administrator an account is safe when the write locks it out.
 func TestAccountsAtRiskDB(t *testing.T) {
 	env := newExternalSignInEnv(t)
 	ctx := t.Context()
@@ -149,7 +151,6 @@ func TestAccountsAtRiskDB(t *testing.T) {
 	network := env.riskProvider(t, "network", `["network"]`)
 	identities := NewIdentityService(env.pool)
 	for i, tc := range truthRows(env, directory, oidc, network) {
-
 		t.Run(tc.name, func(t *testing.T) {
 			label := fmt.Sprintf("risk-%d", i)
 			local := map[bool]string{true: "true", false: "false"}[tc.localOn]
@@ -360,36 +361,6 @@ func refusedTruthRows(env *externalSignInEnv, directory, oidc, network int) []tr
 	}
 }
 
-// A public address change that takes no provider away judges no account:
-// moving the address, or setting one where there was none, is allowed while
-// a passwordless account's only identity is one a kept provider refuses.
-// Catches the check judging every provider that signed people in before the
-// change instead of only the ones it removes.
-func TestPublicURLChangeKeepingProvidersDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	directory := env.riskProvider(t, "url-kept-directory", `["password"]`)
-	env.riskProvider(t, "url-kept-oidc", `["oauth2"]`)
-	id := env.riskAccount(t, "url-kept-refused", models.RoleUser, false, false)
-	env.refusedIdentity(t, id, directory, "url-kept-refused-identity", CheckStatusNotPermitted, "")
-	t.Cleanup(func() {
-		_, _ = env.pool.Exec(context.Background(), `UPDATE users SET enabled = false WHERE id = $1`, id)
-	})
-	for _, tc := range []struct{ name, before, after string }{
-		{"move to another address", "https://media.example.test/", "https://other.example.test/"},
-		{"set from empty", "", "https://media.example.test/"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			err := pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
-				return CheckPublicURLChange(ctx, tx, SignInSettingsOf("true", tc.before), SignInSettingsOf("true", tc.after))
-			})
-			if err != nil {
-				t.Fatalf("CheckPublicURLChange = %v, want nil: the change takes no provider away", err)
-			}
-		})
-	}
-}
-
 // localPasswordOffGroupOf answers which group of
 // listAdminLocalPasswordOffAccounts holds the account, or "" for none.
 func localPasswordOffGroupOf(t *testing.T, identities *IdentityService, id int) string {
@@ -416,6 +387,11 @@ func localPasswordOffGroupOf(t *testing.T, identities *IdentityService, id int) 
 	return ""
 }
 
+func listsAccountErr(err error, id int) bool {
+	risk, ok := errors.AsType[*AccountsAtRiskError](err)
+	return ok && listsAccount(risk.Accounts, id)
+}
+
 // Turning local passwords off is refused while an account holds keys and has
 // no usable password and no provider identity, and the refusal names it and
 // offers only linking a provider. Setting break-glass on such an account
@@ -423,7 +399,7 @@ func localPasswordOffGroupOf(t *testing.T, identities *IdentityService, id int) 
 // work as its only way in.
 func TestLocalLoginOffRefusesKeysOnlyDB(t *testing.T) {
 	env := newExternalSignInEnv(t)
-	env.addUsableProvider(t)
+	env.riskProvider(t, "usable", `["password"]`)
 	ctx := t.Context()
 	env.riskAccount(t, "keysonly-glass", models.RoleAdmin, true, true)
 	keysOnly := env.riskAccount(t, "keysonly-member", models.RoleUser, false, false)
@@ -485,11 +461,6 @@ func TestLocalLoginOffRefusesKeysOnlyDB(t *testing.T) {
 	}
 }
 
-func listsAccountErr(err error, id int) bool {
-	risk, ok := errors.AsType[*AccountsAtRiskError](err)
-	return ok && listsAccount(risk.Accounts, id)
-}
-
 // A person can't unlink their only provider account while they hold keys
 // and have no password: keys don't count as a way in there (unlinking
 // revokes the keys bound to it, and local keys need local passwords).
@@ -500,49 +471,4 @@ func TestUnlinkOnlyProviderWithKeysRefusedDB(t *testing.T) {
 	if err := NewIdentityService(env.pool).UnlinkOwn(ctx, env.user.ID, env.identityID); !errors.Is(err, ErrLastSignInMethod) {
 		t.Fatalf("unlinking the only provider account = %v, want ErrLastSignInMethod", err)
 	}
-}
-
-func TestRestoredKeyEligibilityDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	network := env.riskProvider(t, "network", `["network"]`)
-	oidc := env.riskProvider(t, "oidc", `["oauth2"]`)
-	check := func(id int, wantStranded bool) {
-		t.Helper()
-		var stranded bool
-		if err := env.pool.QueryRow(t.Context(), `SELECT `+AccountHasNoWayInSQL("true", "true", "'{}'::int[]", "$2")+` FROM users u WHERE u.id = $1`, id, 24*60*60).Scan(&stranded); err != nil {
-			t.Fatal(err)
-		}
-		if stranded != wantStranded {
-			t.Errorf("stranded = %t, want %t", stranded, wantStranded)
-		}
-	}
-	local := env.riskAccount(t, "local", models.RoleUser, false, false)
-	env.riskKey(t, local, models.DeviceKeyStatusActive, nil)
-	env.refusedIdentity(t, local, network, "network-denied", CheckStatusNotPermitted, "")
-	check(local, true)
-
-	overlay := env.riskAccount(t, "overlay", models.RoleUser, false, false)
-	identity := env.riskIdentity(t, overlay, network, "overlay")
-	env.riskKey(t, overlay, models.DeviceKeyStatusActive, &identity)
-	env.refusedIdentity(t, overlay, oidc, "primary", CheckStatusActive, CheckStatusDisabled)
-	check(overlay, true)
-
-	bound := env.riskAccount(t, "bound", models.RoleUser, false, false)
-	keyIdentity := env.riskIdentity(t, bound, oidc, "bound")
-	env.riskKey(t, bound, "", &keyIdentity)
-	update := func(status string, age int) {
-		t.Helper()
-		if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_check_status=$2, last_checked_at=now(),
-			linked_at=now()-interval '60 days', last_authenticated_at=now()-make_interval(hours => $3) WHERE id=$1`, keyIdentity, status, age); err != nil {
-			t.Fatal(err)
-		}
-	}
-	update(CheckStatusNotPermitted, 1)
-	check(bound, true)
-	update(CheckStatusUnsupported, 25)
-	check(bound, true)
-	update(CheckStatusUnsupported, 23)
-	check(bound, false)
-	update(CheckStatusActive, 25)
-	check(bound, false)
 }

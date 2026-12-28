@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // ProfileName is a profile's ID and name, as a name check reads them.
@@ -194,6 +196,11 @@ type WatchProgress struct {
 	LastHDR        *bool
 	LastCodecVideo *string
 	LastEditionKey *string
+	// FilePositionSeconds is the point inside LastFileID's file when
+	// PositionSeconds counts on a multipart item's whole timeline. Nil means the
+	// writer didn't know the part, and DurationSeconds tells whether
+	// PositionSeconds counts on one file or the whole item.
+	FilePositionSeconds *float64
 }
 
 const (
@@ -217,6 +224,14 @@ type VersionHints struct {
 	HDR        bool
 	CodecVideo string
 	EditionKey string
+	// FilePositionSeconds is stored beside FileID, in the same write as the
+	// position (see WatchProgress.FilePositionSeconds).
+	FilePositionSeconds *float64
+}
+
+// HintsForFile returns the traits of file that a later play prefers.
+func HintsForFile(file *models.MediaFile) VersionHints {
+	return VersionHints{FileID: file.ID, Resolution: file.Resolution, HDR: file.HDR, CodecVideo: file.CodecVideo, EditionKey: file.EditionKey}
 }
 
 // WatchHistoryEntry represents a single watch history record.

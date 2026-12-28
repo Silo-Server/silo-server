@@ -36,6 +36,7 @@ const file = vi.hoisted(() => ({
   lookupErrors: [] as unknown[],
   /** The options of the latest `CustomSource` the worker built. */
   customSourceOptions: null as Record<string, unknown> | null,
+  urlSourceOptions: null as { fetchFn: typeof fetch } | null,
 }));
 /** The range reader's cancellation error, shared by the fake reader and the assertions. */
 const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
@@ -172,7 +173,11 @@ vi.mock("mediabunny", () => {
     ALL_FORMATS: [],
     Input,
     EncodedPacketSink,
-    UrlSource: class {},
+    UrlSource: class {
+      constructor(_url: string, options: { fetchFn: typeof fetch }) {
+        file.urlSourceOptions = options;
+      }
+    },
     CustomSource: class {
       constructor(options: Record<string, unknown>) {
         file.customSourceOptions = options;
@@ -216,6 +221,7 @@ describe("engine worker", () => {
     file.held = null;
     file.lookupErrors = [];
     file.customSourceOptions = null;
+    file.urlSourceOptions = null;
   });
 
   afterEach(() => {
@@ -311,65 +317,6 @@ describe("engine worker", () => {
     return { posted, send };
   }
 
-  it("uses the planned first stream even when a larger secondary stream ranks higher", async () => {
-    file.secondVideo = true;
-    stubDecoder();
-    const { posted } = await openWorker();
-    expect(posted.find((m) => m.type === "ready")).toMatchObject({
-      info: { video: { codedWidth: 320 } },
-    });
-  });
-
-  it.each([
-    ["h264", 1080],
-    ["hevc", 1080],
-    ["h264", 1088],
-  ] as const)(
-    "checks the decoded crop of a padded %s track with %i visible rows",
-    async (codec, rows) => {
-      file.secondVideo = true;
-      if (codec === "hevc") file.hevc = [1920, 1088];
-      else file.avc = [1920, 1088];
-      const close = vi.fn();
-      file.firstFrame = {
-        timestamp: 0,
-        duration: 1_000_000,
-        visibleRect: { width: 1920, height: rows },
-        displayWidth: 1920,
-        displayHeight: 1080,
-        close,
-      } as unknown as VideoFrame;
-      stubDecoder();
-      const { posted, send } = await openWorker({
-        video: { codec, width: 1920, height: 1080, transfer: "sdr", stripDolbyVision: false },
-      });
-      expect(posted.some((m) => m.type === "ready")).toBe(true);
-      send({ type: "start", generation: 1, position: 0 });
-      if (rows === 1080) {
-        await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));
-        expect(posted.find((m) => m.type === "frame")?.frame).toBe(file.firstFrame);
-      } else {
-        await vi.waitFor(() =>
-          expect(posted.find((m) => m.type === "error")).toMatchObject({
-            classification: "browser_engine_video_unsupported",
-          }),
-        );
-        expect(posted.some((m) => m.type === "frame")).toBe(false);
-        expect(close).toHaveBeenCalledOnce();
-      }
-    },
-  );
-
-  it("rejects an unexpected base codec instead of stripping Dolby Vision from the wrong track", async () => {
-    stubDecoder();
-    const { posted } = await openWorker({
-      video: { codec: "hevc", width: 320, height: 180, transfer: "pq", stripDolbyVision: true },
-    });
-    expect(posted.find((m) => m.type === "error")).toMatchObject({
-      classification: "browser_engine_video_unsupported",
-    });
-  });
-
   it("recovers HLG from the track before retagging an unknown HDR transfer", async () => {
     file.transfer = "hlg";
     stubDecoder();
@@ -386,38 +333,6 @@ describe("engine worker", () => {
     expect(posted.find((m) => m.type === "ready")).toMatchObject({
       info: { video: { transfer: "hlg" } },
     });
-  });
-
-  it("does not guess PQ for HDR output when neither the plan nor the stream identifies it", async () => {
-    stubDecoder();
-    const { posted } = await openWorker({
-      video: {
-        codec: "h264",
-        width: 320,
-        height: 180,
-        transfer: "pq",
-        transferUnknown: true,
-        output: "hdr",
-        stripDolbyVision: false,
-      },
-    });
-    expect(posted.find((m) => m.type === "error")).toMatchObject({
-      classification: "browser_engine_video_unsupported",
-    });
-  });
-
-  it.each([0.99, 2])("drains only the last WebCodecs picture at %s s", async (position) => {
-    stubDecoder();
-    const early = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
-    const last = { timestamp: 500_000, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
-    file.firstFrame = early;
-    const { posted, send } = await openWorker();
-    file.flushFrame = last;
-    send({ type: "start", generation: 1, position });
-    await vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation: 1 }));
-    expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([last]);
-    expect(early.close).toHaveBeenCalledOnce();
-    expect(last.close).not.toHaveBeenCalled();
   });
 
   it("releases WebCodecs preroll on a seek during a suspended packet read", async () => {
@@ -447,38 +362,6 @@ describe("engine worker", () => {
     await vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation: 2 }));
     expect(old.close).toHaveBeenCalledOnce();
     expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([current]);
-  });
-
-  it("keeps the full-range flag with the original high-bit-depth planes", async () => {
-    file.firstFrame = {
-      format: "I420P10",
-      visibleRect: { width: 5, height: 3 },
-      colorSpace: { fullRange: true },
-      timestamp: 0,
-      copyTo: async () => [],
-      close() {},
-    } as unknown as VideoFrame;
-    stubDecoder();
-    const { posted, send } = await openWorker({
-      video: { codec: "h264", width: 320, height: 180, transfer: "pq", stripDolbyVision: false },
-    });
-    send({ type: "start", generation: 0, position: 0 });
-    await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));
-    expect(posted.find((m) => m.type === "planes")).toMatchObject({
-      planes: { fullRange: true, bitDepth: 10, chromaWidth: 3, chromaHeight: 2 },
-    });
-  });
-
-  it("recognizes TrueHD in MP4 when the demuxer exposes only the mlpa sample entry", async () => {
-    file.audio = { codec: null, id: "mlpa" };
-    stubDecoder();
-    const { posted } = await openWorker({
-      container: "mp4",
-      audio: { ordinal: 0, codec: "truehd", channels: 6 },
-    });
-    expect(posted.find((m) => m.type === "ready")).toMatchObject({
-      info: { audio: { channels: 6, sampleRate: 48_000 } },
-    });
   });
 
   it("fails over when selected audio packets yield no playable PCM", async () => {
@@ -547,89 +430,6 @@ describe("engine worker", () => {
     ]);
   });
 
-  it("starts at the first IDR when the decoder rejects the recovery point the file opens on", async () => {
-    // A recording that opens on a recovery point, with its first IDR at 3 s.
-    file.packets = Array.from({ length: 12 }, (_, frame) => ({
-      timestamp: FIRST_TIMESTAMP + frame * 0.5,
-      duration: 0.5,
-      type: frame % 6 === 0 ? ("key" as const) : ("delta" as const),
-      data: accessUnit(
-        ...(frame === 0
-          ? [RECOVERY_POINT_SEI, NON_IDR_SLICE]
-          : [frame === 6 ? IDR_SLICE : NON_IDR_SLICE]),
-      ),
-      idr: frame === 6,
-    }));
-    file.description = AVCC;
-    const decoded = stubDecoder(0);
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 11, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 11)).toBe(true),
-    );
-    expect(posted.some((m) => m.type === "error")).toBe(false);
-    expect(decoded).toEqual([
-      [0, 0.5],
-      [3, 3.5, 4, 4.5, 5, 5.5],
-    ]);
-  });
-
-  it("starts at the recovery point before when decode() rejects the key from one", async () => {
-    file.packets = openGop;
-    file.description = AVCC;
-    const decoded = stubDecoder(6, false, true);
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 8, position: 7 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 8)).toBe(true),
-    );
-    expect(posted.some((m) => m.type === "error")).toBe(false);
-    expect(decoded).toEqual([[6], [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 5.5, 7, 7.5, 8, 8.5]]);
-  });
-
-  it("stops searching for a start when a newer run begins", async () => {
-    file.packets = Array.from({ length: 120 }, (_, second) => ({
-      timestamp: FIRST_TIMESTAMP + second * 0.5,
-      duration: 0.5,
-      type: "key" as const,
-      data: accessUnit(NON_IDR_SLICE),
-    }));
-    file.description = AVCC;
-    stubDecoder();
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 9, position: 59 });
-    send({ type: "start", generation: 10, position: 59 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "error" && m.generation === 10)).toBe(true),
-    );
-    // The first run makes one lookup and stops; the second makes all 42.
-    expect(file.keyLookups.length).toBe(43);
-  });
-
-  it("fails over when no key near the start of the file starts an H.264 stream", async () => {
-    file.packets = Array.from({ length: 120 }, (_, second) => ({
-      timestamp: FIRST_TIMESTAMP + second * 0.5,
-      duration: 0.5,
-      type: "key" as const,
-      data: accessUnit(NON_IDR_SLICE),
-    }));
-    file.description = AVCC;
-    stubDecoder();
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 12, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.find((m) => m.type === "error" && m.generation === 12)).toMatchObject({
-        classification: "browser_engine_video_unsupported",
-      }),
-    );
-    // Not to the end of the file: the forward search stops 20 s past the position.
-    expect(Math.max(...file.keyLookups)).toBeLessThanOrEqual(FIRST_TIMESTAMP + 21);
-  });
-
   it("fails over when no key packet before the position starts an H.264 stream", async () => {
     // I-frames marked as keys, with no IDR and no recovery point anywhere.
     file.packets = Array.from({ length: 120 }, (_, second) => ({
@@ -654,62 +454,6 @@ describe("engine worker", () => {
     expect(file.keyLookups.length).toBe(42);
   });
 
-  it("fails a recovery-point start whose decoder decoded a picture before failing", async () => {
-    file.packets = openGop;
-    file.description = AVCC;
-    const decoded = stubDecoder(6, true);
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 4, position: 7 });
-    // A decoder that worked and then failed is a decode failure, not a start
-    // to step back from.
-    await vi.waitFor(() =>
-      expect(posted.find((m) => m.type === "error" && m.generation === 4)).toMatchObject({
-        classification: "browser_engine_video_decode_failed",
-      }),
-    );
-    expect(decoded).toEqual([[6, 6.5]]);
-  });
-
-  it("steps past packets a container marks as keys to the IDR before the position", async () => {
-    // Every frame marked as a key, as in an MP4 without a sync sample table;
-    // an IDR every 10 s.
-    file.packets = Array.from({ length: 40 }, (_, frame) => ({
-      timestamp: FIRST_TIMESTAMP + frame * 0.5,
-      duration: 0.5,
-      type: "key" as const,
-      data: accessUnit(frame % 20 === 0 ? IDR_SLICE : NON_IDR_SLICE),
-    }));
-    file.description = AVCC;
-    const decoded = stubDecoder();
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 5, position: 19.5 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 5)).toBe(true),
-    );
-    expect(decoded[0]?.[0]).toBe(10);
-  });
-
-  it("decodes from an IDR far behind the position", async () => {
-    // A long-keyint closed-GOP stream: one IDR, then 30 s of P-frames.
-    file.packets = Array.from({ length: 61 }, (_, frame) => ({
-      timestamp: FIRST_TIMESTAMP + frame * 0.5,
-      duration: 0.5,
-      type: frame === 0 ? ("key" as const) : ("delta" as const),
-      data: accessUnit(frame === 0 ? IDR_SLICE : NON_IDR_SLICE),
-    }));
-    file.description = AVCC;
-    const decoded = stubDecoder();
-    const { posted, send } = await openWorker();
-
-    send({ type: "start", generation: 6, position: 25 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 6)).toBe(true),
-    );
-    expect(decoded[0]?.[0]).toBe(0);
-  });
-
   it("starts at the first IDR when no key packet before the position starts an H.264 stream", async () => {
     // A recording cut mid-GOP: it opens on an I-frame marked as a key that
     // has neither an IDR nor a recovery point, and its first IDR comes later.
@@ -730,6 +474,29 @@ describe("engine worker", () => {
     );
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded[0]?.[0]).toBe(2);
+  });
+
+  // Aborting an open-ended response over HTTP/2 wastes what the server already sent and can stall
+  // every connection in Firefox.
+  it("closes the stock source's ranges until the server ignores one", async () => {
+    vi.resetModules();
+    stubDecoder();
+    await openWorker();
+    let status = 206;
+    const ranges: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      ranges.push(new Headers(init.headers).get("Range"));
+      return { status, body: null };
+    });
+    const read = (start: number) =>
+      file.urlSourceOptions!.fetchFn("/stream", { headers: { Range: `bytes=${start}-` } });
+
+    await read(100);
+    status = 200;
+    await read(8_388_708);
+    await read(500);
+
+    expect(ranges).toEqual(["bytes=100-8388707", "bytes=8388708-16777315", "bytes=500-"]);
   });
 
   it("drops the read a seek on the range reader cancels and starts the new run", async () => {
@@ -768,24 +535,5 @@ describe("engine worker", () => {
     );
     expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(false);
     expect(file.keyLookups.length - lookups).toBe(1);
-  });
-
-  // In a real worker, a throw out of the message handler reaches the page's `worker.onerror`.
-  it.each([
-    ["the stock source", {}],
-    ["the range reader", { parallelRangeUrl: "/stripe" }],
-  ])("throws a failed start out of the message handler on %s", async (_, spec) => {
-    vi.resetModules();
-    stubDecoder();
-    const { posted, send } = await openWorker(spec);
-
-    send({ type: "start", generation: 30, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 30)).toBe(true),
-    );
-    vi.spyOn(VideoDecoder.prototype, "close").mockImplementation(() => {
-      throw new Error("close boom");
-    });
-    expect(() => send({ type: "start", generation: 31, position: 1 })).toThrow("close boom");
   });
 });

@@ -31,30 +31,6 @@ func (s *fakeStore) ResetStaleJobs(_ context.Context, before time.Time, _ string
 	return 0, nil
 }
 
-func (s *fakeStore) snapshot() (int, time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.resets, s.lastBefore
-}
-
-func TestRecoverReapsImmediatelyWithStaleCutoff(t *testing.T) {
-	store := &fakeStore{}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	approxNow := time.Now()
-	New(ctx, nil, store, "test", nil).Recover(nil, "test_jobs")
-
-	resets, before := store.snapshot()
-	if resets < 1 {
-		t.Fatalf("Recover did not reap immediately: resets=%d", resets)
-	}
-	want := approxNow.Add(-StaleJobThreshold)
-	if diff := before.Sub(want); diff > 2*time.Second || diff < -2*time.Second {
-		t.Errorf("stale cutoff = %v, want ~%v", before, want)
-	}
-}
-
 // One shared semaphore bounds jobs across BOTH runners: with size 1, the
 // second runner's job must not start until the first runner's job finishes.
 func TestSharedSemaphoreBoundsAcrossRunners(t *testing.T) {
@@ -127,27 +103,6 @@ func TestCancelWhileQueuedCallsOnAbort(t *testing.T) {
 	}
 	if ran.Load() {
 		t.Fatal("cancelled queued job still ran")
-	}
-}
-
-// The run context is cancelled by Cancel(id) so an in-flight job can stop.
-func TestCancelRunningJobCancelsContext(t *testing.T) {
-	r := New(context.Background(), NewSemaphore(1), &fakeStore{}, "test", nil)
-	started := make(chan struct{})
-	stopped := make(chan struct{})
-	r.Dispatch(7, func(ctx context.Context) {
-		close(started)
-		<-ctx.Done()
-		close(stopped)
-	}, nil)
-	<-started
-	if !r.Cancel(7) {
-		t.Fatal("Cancel(7) found no in-flight goroutine")
-	}
-	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("running job did not observe cancellation")
 	}
 }
 

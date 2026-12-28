@@ -17,12 +17,6 @@ type APIKey struct {
 	LastUsedAt *time.Time // nil if never used
 }
 
-// APIKeyWithUser extends APIKey with the owning user's username.
-type APIKeyWithUser struct {
-	APIKey
-	Username string
-}
-
 // APIKeyMetadata is the canonical editable configuration. It deliberately has
 // no credential, mutable username, or usage timestamp. Revision identifies this
 // configuration generation, including deletion and recreation of the same ID.

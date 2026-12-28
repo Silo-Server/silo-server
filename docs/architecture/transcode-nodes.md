@@ -594,11 +594,10 @@ placed.
 ## macOS node build
 
 Docker on a Mac runs Linux in a VM with no VideoToolbox, so a Mac transcodes
-with a native node beside a server in Docker. The base image (and the omnibus
-image built on it) carries that node at
-`/usr/share/silo/nodes/silo-darwin-arm64`. Published images get a binary built
-on macOS (`scripts/sign-darwin-node.sh` in the `docker.yml` `darwin-node` job,
-running in the protected `apple-signing` environment), signed with Silo's
+with a native node beside a server in Docker. The image carries that node at
+`/usr/share/silo/nodes/silo-darwin-arm64`. For published images, Linux compiles
+the binary and a Mac signs it (`scripts/sign-darwin-node.sh` in the `docker.yml`
+`darwin-node` job, running in the protected `apple-signing` environment) with Silo's
 Developer ID (`org.siloserver.node.agent`, hardened runtime, secure timestamp),
 and notarized with Apple before being injected through the `node_darwin_dist`
 Docker build context, so both Linux image architectures carry the exact same
@@ -608,8 +607,8 @@ without `node_darwin_dist` fall back to the `node_darwin` stage of the root
 `Dockerfile` (`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with `-tags silo_node`,
 ad hoc signed by the Go linker). The binary is the image's own revision, so a
 node copied from an image matches the server that runs it. `make
-build-node-darwin` runs the same build; the Go vet CI job runs it and vets the
-node build for darwin, which no Linux build compiles.
+build-node-darwin` runs the same build. No Linux build compiles the darwin files,
+so the Go contracts CI job type-checks them (`make verify-darwin-node`).
 
 - **The `silo_node` tag** leaves libvips and the web app out.
   `internal/imageutil` keeps the declarations both builds share in

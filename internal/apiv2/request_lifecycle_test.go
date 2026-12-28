@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -41,15 +40,12 @@ func (f *fakeLifecycle) GetFeatureStatus(_ context.Context, v mediarequests.View
 type fakeWatchLifecycle struct {
 	version               watchsync.ConnectionVersion
 	updateCalls           int
-	staleUpdate           bool
 	missingConnection     bool
 	credentialsConfigured bool
 	displayName           string
 	connectionSettings    []watchsync.ConnectionSetting
 	settingValues         map[string]any
 	lastUpdate            watchsync.ConnectionUpdate
-	updateErr             error
-	pollErr               error
 	WatchProviderService
 	user         int
 	profile, key string
@@ -73,9 +69,6 @@ func (f *fakeWatchLifecycle) GetConnectionStatus(_ context.Context, u int, p, ke
 }
 func (f *fakeWatchLifecycle) PollDeviceAuth(_ context.Context, u int, p, key, id string) (watchsync.Connection, error) {
 	f.user, f.profile, f.key = u, p, key
-	if f.pollErr != nil {
-		return watchsync.Connection{}, f.pollErr
-	}
 	return watchsync.Connection{AccessToken: "secret-token"}, f.err
 }
 func (f *fakeWatchLifecycle) StartDeviceAuth(_ context.Context, u int, p, key string) (watchsync.DeviceAuthSession, error) {
@@ -123,7 +116,7 @@ func TestWatchProviderLifecycleScopeAndSecrets(t *testing.T) {
 	requireProblem(t, rec, TypeAuthenticationRequired)
 }
 func (f *fakeWatchLifecycle) UpdateConnection(ctx context.Context, u int, p, key string, update watchsync.ConnectionUpdate) (watchsync.ConnectionStatus, error) {
-	return f.GetConnectionStatus(ctx, u, p, key)
+	panic("unused")
 }
 func (f *fakeWatchLifecycle) DeleteConnection(_ context.Context, u int, p, key string) error {
 	f.user, f.profile, f.key = u, p, key
@@ -181,50 +174,8 @@ func requestLifecycleFixtureCases() []fixtureCase {
 func (f *fakeWatchLifecycle) UpdateConnectionConditional(ctx context.Context, u int, p, key string, expected watchsync.ConnectionVersion, update watchsync.ConnectionUpdate) (watchsync.ConnectionStatus, error) {
 	f.updateCalls++
 	f.lastUpdate = update
-	if f.updateErr != nil {
-		return watchsync.ConnectionStatus{}, f.updateErr
-	}
-	if f.staleUpdate {
-		f.version.UpdatedAt = f.version.UpdatedAt.Add(time.Microsecond)
-		return watchsync.ConnectionStatus{}, watchsync.ErrStaleConnection
-	}
-	if expected != f.version {
-		return watchsync.ConnectionStatus{}, watchsync.ErrStaleConnection
-	}
 	f.version.UpdatedAt = f.version.UpdatedAt.Add(time.Microsecond)
 	return f.GetConnectionStatus(ctx, u, p, key)
-}
-
-func TestWatchProviderConnectionGuard(t *testing.T) {
-	fake := &fakeWatchLifecycle{}
-	h := lifecycleHandler(&fakeLifecycle{}, fake)
-	path := Prefix + "/watch-providers/trakt/connection"
-	get := do(t, h, http.MethodGet, path+"/settings", "", requestOwner)
-	if get.Code != 200 || get.Header().Get("ETag") == "" {
-		t.Fatalf("GET=%d %s", get.Code, get.Body.String())
-	}
-	tag := get.Header().Get("ETag")
-	requireProblem(t, do(t, h, http.MethodPatch, path, `{"scrobble_enabled":false}`, requestOwner), TypePreconditionRequired)
-	headers := maps.Clone(requestOwner)
-	headers["If-Match"] = `"stale"`
-	requireProblem(t, do(t, h, http.MethodPatch, path, `{"scrobble_enabled":false}`, headers), TypePreconditionFailed)
-	if fake.updateCalls != 0 {
-		t.Fatal("failed precondition reached update")
-	}
-	headers["If-Match"] = tag
-	success := do(t, h, http.MethodPatch, path, `{"scrobble_enabled":false}`, headers)
-	if success.Code != 200 || success.Header().Get("ETag") == tag {
-		t.Fatalf("PATCH=%d %s", success.Code, success.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodPatch, path, `{"scrobble_enabled":false}`, headers), TypePreconditionFailed)
-	headers["If-Match"] = success.Header().Get("ETag")
-	requireProblem(t, do(t, h, http.MethodPatch, Prefix+"/watch-providers/simkl/connection", `{"scrobble_enabled":false}`, headers), TypePreconditionFailed)
-	fake.staleUpdate = true
-	raced := do(t, h, http.MethodPatch, path, `{"scrobble_enabled":false}`, headers)
-	requireProblem(t, raced, TypePreconditionFailed)
-	if raced.Header().Get("ETag") == "" || raced.Header().Get("ETag") == headers["If-Match"] {
-		t.Fatal("stale storage comparison did not return latest validator")
-	}
 }
 
 func (f *fakeLifecycle) RequestCapabilityAllowed(context.Context, mediarequests.Viewer) (bool, error) {

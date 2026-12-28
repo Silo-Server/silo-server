@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -99,6 +101,7 @@ func (r *CatalogResolver) resolveLibraryCollectionCursor(ctx context.Context, re
 		if membership.OutOfScope {
 			return &CatalogResult{Items: []*models.MediaItem{}, TotalExact: true}, nil
 		}
+		display := r.libraryCollectionDisplay(ctx, collection, access)
 		if membership.Live {
 			if len(effective.Query.LibraryIDs) == 0 && r.isHiddenOwnFallback(ctx, collection, effective.Query.Sort) {
 				// The fallback keeps the libraries the query names, so date
@@ -106,9 +109,9 @@ func (r *CatalogResolver) resolveLibraryCollectionCursor(ctx context.Context, re
 				// own listing does. A sort someone chose reads the catalog dates.
 				effective.Query.LibraryIDs = membership.Query.LibraryIDs
 			}
-			return r.resolveSmartCollectionCursor(ctx, effective, access, membership.Query)
+			return r.resolveSmartCollectionCursorWithDisplay(ctx, effective, access, membership.Query, display)
 		}
-		return r.resolveLibraryMembershipQueryCursor(ctx, effective, access)
+		return r.resolveLibraryMembershipQueryCursor(ctx, effective, access, display)
 	})
 	return finishCollectionCursor(ctx, req, revision, repo.CollectionRevision, result, err)
 }
@@ -168,9 +171,6 @@ func (r *CatalogResolver) resolveUserCollectionCursor(ctx context.Context, req C
 	return finishCollectionCursor(ctx, req, revision, pager.CollectionRevision, result, err)
 }
 
-func (r *CatalogResolver) resolveSmartCollectionCursor(ctx context.Context, req CatalogRequest, access AccessFilter, def QueryDefinition) (*CatalogResult, error) {
-	return r.resolveSmartCollectionCursorWithDisplay(ctx, req, access, def, "")
-}
 func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Context, req CatalogRequest, access AccessFilter, def QueryDefinition, display string) (*CatalogResult, error) {
 	baseAccess := access
 	if req.Source == CatalogSourceLibraryCollection {
@@ -183,6 +183,14 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 
 	def = ApplySmartCollectionItemLimit(def)
+	if merged, ok, err := r.libraryDisplayQuery(ctx, req, def, display, access); err != nil {
+		return nil, err
+	} else if ok {
+		def, baseAccess, display = merged, access, ""
+		if isEpisodeCatalogScope(def.MediaScope) && !catalogRequestHasOverlay(req) {
+			return r.resolveMergedEpisodeCursor(ctx, req, def, access)
+		}
+	}
 	if !catalogRequestHasOverlay(req) && strings.TrimSpace(display) == "" {
 		after := req.After
 		if after != nil && len(after.Keys) == 0 {
@@ -191,13 +199,19 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, GroupByWork: req.GroupByWork, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
 	}
 	base := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
-	predicate, args, err := collectionDefinitionPredicate(base, def, baseAccess)
+	predicate, args, err := listedDefinitionPredicate(ctx, base, def, baseAccess)
 	if err != nil {
 		return nil, err
 	}
 	overlay := req.Query
 	if overlay.Sort.Field == "" {
 		overlay.Sort = def.Sort
+	}
+	if req.Source == CatalogSourceLibraryCollection && !catalogRequestHasOverlay(req) {
+		// Only display brings a request without a sort, filter or search here.
+		// Without display it lists def itself, whose own sort reads the date
+		// each title entered def's libraries; keep that order.
+		overlay.LibraryIDs = def.LibraryIDs
 	}
 	if err := r.requireQueryStore(ctx, overlay, access); err != nil {
 		return nil, err
@@ -208,11 +222,51 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	}
 	executor.SourceWhere = predicate
 	executor.SourceArgs = args
-	if err := r.applyCollectionDisplayPredicate(ctx, executor, display, access); err != nil {
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, predicate, display, access); err != nil {
 		return nil, err
 	}
 
 	return resolveCollectionExecutorCursor(ctx, executor, req, overlay, access)
+}
+
+// resolveMergedEpisodeCursor pages an episode collection's libraryDisplayQuery
+// as previewQuerySource would, with a source that keeps its jumps off
+// episode_catalog_entries, which is slow for a mostly watched collection.
+func (r *CatalogResolver) resolveMergedEpisodeCursor(ctx context.Context, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
+	snapshot := time.Now()
+	if req.SnapshotAt != nil {
+		snapshot = *req.SnapshotAt
+	}
+	executor := r.queryExecutorForScope(def.MediaScope, &snapshot)
+	executor.SourceWhere = cursorTruePredicate
+	if req.SnapshotAt != nil {
+		executor.SeekAnchors = r.seekAnchors
+	}
+	result, err := resolveCollectionExecutorCursor(ctx, executor, req, def, access)
+	if err != nil {
+		return nil, err
+	}
+	result.SnapshotAt = snapshot
+	return result, nil
+}
+
+// libraryDisplayQuery is the one query that lists what the viewer in access
+// sees of an uncapped server collection, def less what display hides. The
+// caller reads it like any smart collection's, but with the viewer's watch
+// state. It reports false when the members have to be picked first.
+func (r *CatalogResolver) libraryDisplayQuery(ctx context.Context, req CatalogRequest, def QueryDefinition, display string, access AccessFilter) (QueryDefinition, bool, error) {
+	if req.Source != CatalogSourceLibraryCollection || display == "" {
+		return def, false, nil
+	}
+	filter, err := displayFilterDefinition(display)
+	if err != nil {
+		return def, false, err
+	}
+	merged, ok := withDisplayRules(def, filter)
+	if !ok {
+		return def, false, nil
+	}
+	return merged, true, r.requireQueryStore(ctx, merged, access)
 }
 
 // The inner SELECT is evaluated by PostgreSQL; it never transfers or retains
@@ -236,6 +290,20 @@ func collectionDefinitionPredicate(executor *QueryExecutor, def QueryDefinition,
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 	return "mi.content_id IN (" + query + ")", args, nil
+}
+
+// listedDefinitionPredicate is collectionDefinitionPredicate, listing def's
+// matches first where that reads less (listingMatches).
+func listedDefinitionPredicate(ctx context.Context, executor *QueryExecutor, def QueryDefinition, access AccessFilter) (string, []any, error) {
+	rows := maxListingRows
+	if def.Limit != nil {
+		rows = *def.Limit
+	}
+	executor, err := executor.listingMatches(ctx, def, access, rows, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	return collectionDefinitionPredicate(executor, def, access)
 }
 
 func (r *CatalogResolver) resolveManualCollectionCursor(ctx context.Context, req CatalogRequest, access AccessFilter, revision int64, read collectionPageReader, display string) (*CatalogResult, error) {
@@ -320,7 +388,7 @@ func (r *CatalogResolver) resolveManualCollectionCursor(ctx context.Context, req
 
 // The membership predicate remains in PostgreSQL, so arbitrary structured
 // filters and sorting do not materialize a collection's IDs in the API process.
-func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
+func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Context, req CatalogRequest, access AccessFilter, display string) (*CatalogResult, error) {
 	if err := r.requireQueryStore(ctx, req.Query, access); err != nil {
 		return nil, err
 	}
@@ -329,10 +397,17 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 	if req.Query.Sort.Field == "" {
 		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin)
 	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
+		executor.SourceWhere = libraryMembershipSourceWhere
+	}
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, libraryMembershipSourceWhere, display, access); err != nil {
+		return nil, err
 	}
 	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
 }
+
+// libraryMembershipSourceWhere admits a library collection's stored members;
+// $1 is the collection ID.
+const libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
 
 func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
 	executor.GroupByWork = req.GroupByWork
@@ -408,29 +483,40 @@ func applyCollectionSearchPredicate(executor *QueryExecutor, raw string) {
 	}
 }
 
-func (r *CatalogResolver) applyCollectionDisplayPredicate(ctx context.Context, executor *QueryExecutor, display string, access AccessFilter) error {
-	if strings.TrimSpace(display) != "" {
-		canonical, err := NormalizeDisplayQueryFragment([]byte(display))
-		if err != nil {
-			return err
-		}
-		if canonical != "" {
-			var fragment QueryDefinition
-			if err := json.Unmarshal([]byte(canonical), &fragment); err != nil {
-				return err
-			}
-			if err := r.requireQueryStore(ctx, fragment, access); err != nil {
-				return err
-			}
-			fragment.MediaScope = executor.Scope
-			predicate, displayArgs, err := collectionDefinitionPredicate(r.queryExecutorForScope(fragment.MediaScope, nil), fragment, access)
-			if err != nil {
-				return err
-			}
-			executor.SourceWhere = "(" + executor.SourceWhere + ") AND (" + rebindSQLPlaceholders(predicate, len(executor.SourceArgs)) + ")"
-			executor.SourceArgs = append(executor.SourceArgs, displayArgs...)
-		}
+// applyCollectionDisplayPredicate narrows executor to the members display
+// admits for the viewer in access. memberWhere, whose arguments are executor's
+// SourceArgs, admits the collection's members, so the display rules read only
+// those members' watch state rather than the whole catalog's.
+func (r *CatalogResolver) applyCollectionDisplayPredicate(ctx context.Context, executor *QueryExecutor, memberWhere, display string, access AccessFilter) error {
+	if strings.TrimSpace(display) == "" {
+		return nil
 	}
+	canonical, err := NormalizeDisplayQueryFragment([]byte(display))
+	if err != nil || canonical == "" {
+		return err
+	}
+	var fragment QueryDefinition
+	if err := json.Unmarshal([]byte(canonical), &fragment); err != nil {
+		return err
+	}
+	if err := r.requireQueryStore(ctx, fragment, access); err != nil {
+		return err
+	}
+	fragment.MediaScope = executor.Scope
+	shown := r.queryExecutorForScope(fragment.MediaScope, nil)
+	shown.SourceWhere, shown.SourceArgs = memberWhere, executor.SourceArgs
+	predicate, args, err := collectionDefinitionPredicate(shown, fragment, access)
+	if err != nil {
+		return err
+	}
+	if executor.SourceJoin == "" {
+		// The predicate already admits only members.
+		executor.SourceWhere, executor.SourceArgs = predicate, args
+		return nil
+	}
+	// The join binds the first arguments, so the predicate's follow them.
+	executor.SourceWhere = "(" + executor.SourceWhere + ") AND (" + rebindSQLPlaceholders(predicate, len(executor.SourceArgs)) + ")"
+	executor.SourceArgs = append(slices.Clone(executor.SourceArgs), args...)
 	return nil
 }
 
@@ -442,7 +528,7 @@ func (r *CatalogResolver) resolvePersonalMembershipQueryCursor(ctx context.Conte
 	} else {
 		executor.SourceWhere = personalMembershipSourceWhere
 	}
-	if err := r.applyCollectionDisplayPredicate(ctx, executor, display, access); err != nil {
+	if err := r.applyCollectionDisplayPredicate(ctx, executor, personalMembershipSourceWhere, display, access); err != nil {
 		return nil, err
 	}
 	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
@@ -475,4 +561,19 @@ func applyCollectionPositionOrder(executor *QueryExecutor, membershipJoin string
 		{expression: "COALESCE(cursor_membership.position,0)", kind: cursorKindNumber, nullsLast: true, notNull: true, sqlType: "integer"},
 		{expression: "cursor_membership.media_item_id", kind: cursorKindText, nullsLast: true, notNull: true},
 	}
+}
+
+// libraryCollectionDisplay is LibraryCollectionDisplayFor for the resolver,
+// whose display predicates require a user store PostgreSQL can read. With any
+// other store it lists every member rather than failing the page.
+func (r *CatalogResolver) libraryCollectionDisplay(ctx context.Context, c *models.LibraryCollection, access AccessFilter) string {
+	display := LibraryCollectionDisplayFor(c, access)
+	if display == "" {
+		return ""
+	}
+	store, err := r.catalogStoreForAccess(ctx, access)
+	if err != nil || !userstore.HasCatalogSQLState(store) {
+		return ""
+	}
+	return display
 }

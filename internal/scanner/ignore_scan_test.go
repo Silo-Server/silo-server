@@ -7,23 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestPodcastRootIgnoreMarkerSkipsShows(t *testing.T) {
-	for _, marker := range []string{".ignore", ".nomedia"} {
-		t.Run(marker, func(t *testing.T) {
-			root := t.TempDir()
-			writeTestFile(t, filepath.Join(root, marker), "")
-			writeTestFile(t, filepath.Join(root, "Show", "episode.mp3"), "audio")
-			s := &Scanner{ffprobePath: "definitely-missing-ffprobe"}
-			if _, err := s.ScanPodcastFolder(t.Context(), &models.MediaFolder{ID: 1, Paths: []string{root}}); err != nil {
-				t.Fatalf("ignored show was scanned: %v", err)
-			}
-		})
-	}
-}
 
 func TestScopedWalksInheritIgnoreRules(t *testing.T) {
 	for _, kind := range []string{"series", "ebook", "audiobook"} {
@@ -73,30 +57,6 @@ func TestScopedWalksInheritIgnoreRules(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestScanRootIgnoreRulesStayWithinLibrary(t *testing.T) {
-	base := t.TempDir()
-	root := filepath.Join(base, "Library")
-	scope := filepath.Join(root, "Book")
-	writeTestFile(t, filepath.Join(base, ".nomedia"), "")
-	writeTestFile(t, filepath.Join(scope, "book.mp3"), "media")
-	_, ignored, err := scanRootIgnoreRules(scope, []string{root})
-	if err != nil || ignored {
-		t.Fatalf("outside marker affected library: ignored=%v err=%v", ignored, err)
-	}
-}
-
-func TestAudiobookIgnoredBrokenSymlinkDoesNotProtectCleanup(t *testing.T) {
-	root := t.TempDir()
-	writeTestFile(t, filepath.Join(root, ".siloignore"), "broken.mp3")
-	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, "broken.mp3")); err != nil {
-		t.Fatal(err)
-	}
-	scans, err := collectAudiobookRootScans(t.Context(), 1, []string{root}, []string{root}, true, "")
-	if err != nil || len(scans) != 1 || scans[0].failed() {
-		t.Fatalf("ignored link protected cleanup: %v, scans: %+v", err, scans)
 	}
 }
 

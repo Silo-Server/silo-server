@@ -22,6 +22,7 @@ import {
 } from "@/pages/admin-settings/SettingField";
 
 import {
+  BACKUP_BEFORE_UPGRADE_KEY,
   BACKUP_CONTENT_KEYS,
   BACKUP_ENABLED_KEY,
   BACKUP_INTRO_KEY,
@@ -39,6 +40,8 @@ export function BackupScheduleSettings({ form }: { form: SettingsForm }) {
   const timeId = useId();
   const keepId = useId();
   const anyDirty = (keys: string[]) => keys.some((key) => form.isDirty(key));
+  // Backups off skips the backup before upgrades too, whatever its toggle says.
+  const nightlyOff = form.getValue(BACKUP_ENABLED_KEY) === "false";
   const timeEnv = form.envVar(BACKUP_TIME_KEY);
   const keepEnv = form.envVar(BACKUP_KEEP_KEY);
   return (
@@ -97,6 +100,20 @@ export function BackupScheduleSettings({ form }: { form: SettingsForm }) {
             className={cn("border-muted-foreground/25", SETTINGS_NUMBER_WIDTH)}
           />
         </SettingFieldRow>
+        <SettingField
+          label={t("web.admin.backups.schedule.beforeUpgrade")}
+          type="toggle"
+          dirty={form.isDirty(BACKUP_BEFORE_UPGRADE_KEY)}
+          description={t(
+            nightlyOff
+              ? "web.admin.backups.schedule.beforeUpgradeNightlyOff"
+              : "web.admin.backups.schedule.beforeUpgradeDescription",
+          )}
+          disabled={nightlyOff}
+          value={form.getValue(BACKUP_BEFORE_UPGRADE_KEY)}
+          onChange={(value) => form.setValue(BACKUP_BEFORE_UPGRADE_KEY, value)}
+          managedByEnv={form.envVar(BACKUP_BEFORE_UPGRADE_KEY)}
+        />
       </FieldGroup>
 
       <FieldGroup

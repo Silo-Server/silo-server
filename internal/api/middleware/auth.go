@@ -527,7 +527,7 @@ func recordDenialReason(w http.ResponseWriter, reason string) {
 // Denial reasons. They refine an error code that covers denials a caller must
 // tell apart (every 401 is "unauthorized"; two different gates write
 // "bad_request"). Add, never rename: internal/apiv2 switches on these, and
-// TestDenialCodesAreStable pins them.
+// TestGateDenialCodesThroughMiddleware pins the ones its gates write.
 const (
 	// ReasonAuthenticationRequired: no usable credential was presented.
 	ReasonAuthenticationRequired = "authentication_required"

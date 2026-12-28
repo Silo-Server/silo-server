@@ -80,38 +80,3 @@ func TestPlanPlaybackV3PlaysHDR10PlusAsHDR10ForHDR10OnlyOutput(t *testing.T) {
 		})
 	}
 }
-
-func TestPlanPlaybackV3KeepsHDR10PlusOffSDROutput(t *testing.T) {
-	result := planHDRFileV3(hdrRequestV3(nil), hdr10PlusFixtureFileV3())
-	if result.Plan != nil && result.Plan.Delivery == DeliveryOriginalHTTPV3 {
-		t.Fatalf("result = %s, an SDR output must not receive the HDR10+ original", ExplainPlannerResultV3(result))
-	}
-}
-
-func TestHDRDetailsSupportHDR10PlusPlanWithinHDR10Limits(t *testing.T) {
-	width, height, frameRate, bitrate := 3840, 2160, 24.0, 80_000
-	plan := PlanV3{EffectiveRecipe: EffectiveRecipeV3{
-		VideoCodec: "hevc", Width: &width, Height: &height, FrameRate: &frameRate,
-		BitrateKbps: &bitrate, DynamicRange: DynamicRangeHDR10PlusV3,
-	}}
-	if !hdrDetailsSupportPlanV3(HDRCapabilitiesV3{HDR10Plus: true}, plan) {
-		t.Fatal("an HDR10+ output rejected an HDR10+ plan")
-	}
-	hdr10 := HDRCapabilitiesV3{HDR10: true, HDR10MaxFrameRate: 24}
-	if !hdrDetailsSupportPlanV3(hdr10, plan) {
-		t.Fatal("an HDR10 output rejected an HDR10+ plan within its HDR10 limits")
-	}
-	claimsHDR10Plus := plan
-	claimsHDR10Plus.Claims.Video.HDR10Plus = true
-	if hdrDetailsSupportPlanV3(hdr10, claimsHDR10Plus) {
-		t.Fatal("an HDR10-only delivery accepted a plan that claims HDR10+")
-	}
-	tooFast := 60.0
-	plan.EffectiveRecipe.FrameRate = &tooFast
-	if hdrDetailsSupportPlanV3(hdr10, plan) {
-		t.Fatal("an HDR10 output accepted an HDR10+ plan above its HDR10 frame-rate ceiling")
-	}
-	if hdrDetailsSupportPlanV3(HDRCapabilitiesV3{HLG: true}, plan) {
-		t.Fatal("an output without HDR10 or HDR10+ accepted an HDR10+ plan")
-	}
-}

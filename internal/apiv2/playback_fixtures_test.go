@@ -47,9 +47,6 @@ func (f *fixturePlaybackService) StopPlaybackV2(_ context.Context, _ handlers.Pl
 	return handlers.PlaybackMutationView{Outcome: outcome, Accepted: &handlers.PlaybackAcceptedProgress{Sequence: 42, Position: 120, IsPaused: false}, StopID: command.StopID, HistoryID: "33333333-3333-4333-8333-333333333333"}, nil
 }
 func (f *fixturePlaybackService) ReplanPlaybackV2(ctx context.Context, caller handlers.PlaybackCaller, session string, command handlers.PlaybackReplanCommand) (playback.DecisionResponseV3, error) {
-	if caller.InstallationID != playbackTestInstallation {
-		return playback.DecisionResponseV3{}, &handlers.PlaybackOperationError{Status: 409, Code: "installation_changed", Message: "Playback installation changed; refresh capabilities"}
-	}
 	return f.fakePlaybackService.ReplanPlaybackV2(ctx, caller, session, command)
 }
 func (f *fixturePlaybackService) ReportRouteEventV2(_ context.Context, _ handlers.PlaybackCaller, _ handlers.PlaybackRouteEventCommand) error {
@@ -126,4 +123,37 @@ func fixtureInitialPlaybackFeatures() []string {
 		playback.FeatureOutputDisplayEvidenceV3, playback.FeatureDirectStreamResumeV3,
 		playback.FeatureSoftwareVideoDecodeV3, playback.FeaturePlanSourceDurationV3,
 		"sequenced_progress_v1"}
+}
+
+// playbackOriginFixtureCases are the starts that carry the optional origin
+// label: one after tuning a TV channel, and the two the label makes invalid.
+func playbackOriginFixtureCases() []fixtureCase {
+	var start map[string]any
+	fixturePlaybackRead("tv-start_request.json", &start)
+	start["file_id"], start["profile_id"], start["installation_id"] = "42", "p-owner", playbackTestInstallation
+	tvBody := fixturePlaybackJSON(start)
+	start["origin"] = "cinema"
+	unknownBody := fixturePlaybackJSON(start)
+	start["origin"], start["progress_persistence"] = "tv", "server"
+	serverProgressBody := fixturePlaybackJSON(start)
+	add := func(name, body, schema, scenario string, status int) fixtureCase {
+		return fixtureCase{name: name, operationID: "startPlayback", method: http.MethodPost, path: Prefix + "/playback/start", body: body,
+			schema: "#/components/schemas/" + schema, scenario: scenario, status: status, headers: viewerHeaders(), assertHeaders: []string{"Content-Type", "Cache-Control"}}
+	}
+	return []fixtureCase{
+		add("playback_start_tv", tvBody, "PlaybackDecision", "A start after tuning a TV channel: the tuned position, client-owned progress, the tuned file pinned, and origin tv. The plan is the one the same start gets without the label.", 201),
+		add("playback_start_unknown_origin", unknownBody, "Problem", "An origin the server does not know is a validation failure naming the member.", 422),
+		add("playback_start_tv_server_progress", serverProgressBody, "Problem", "A TV play that would write the channel's position as the title's resume point is refused: origin tv requires progress_persistence client.", 422),
+	}
+}
+
+func remotePlaybackFixtureCases() []fixtureCase {
+	cases := []fixtureCase{}
+	add := func(name, id, method, path, body, schema, scenario string, status int, headers map[string]string) {
+		cases = append(cases, fixtureCase{name: name, operationID: id, method: method, path: Prefix + "/playback" + path, body: body, schema: "#/components/schemas/" + schema, scenario: scenario, status: status, headers: headers, assertHeaders: []string{"Content-Type", "Cache-Control"}})
+	}
+	add("remote_sync", "syncRemotePlayback", http.MethodPost, "/remote/sync", `{"name":"Office","platform":"tvos"}`, "RemoteSnapshot", "An idle TV registers for this profile. Every collection is present.", 200, viewerHeaders())
+	add("remote_operation", "requestRemotePlayback", http.MethodPost, "/remote/operations", `{"id":"22222222-2222-4222-8222-222222222222","action":"move","source_id":"33333333-3333-4333-8333-333333333333","session_id":"44444444-4444-4444-8444-444444444444","target_ids":["11111111-1111-4111-8111-111111111111"]}`, "RemoteSnapshot", "A move remains pending until the destination presents the requested file.", 200, viewerHeaders())
+	cases = append(cases, fixtureCase{name: "remote_response_expired", operationID: "respondRemotePlayback", method: http.MethodPost, path: Prefix + "/playback/remote/responses", body: `{"command_id":"22222222-2222-4222-8222-222222222222","result":"ready"}`, schema: "#/components/schemas/Problem", scenario: "A command that has expired cannot be claimed.", status: 404, headers: viewerHeaders(), assertHeaders: []string{"Content-Type"}})
+	return cases
 }

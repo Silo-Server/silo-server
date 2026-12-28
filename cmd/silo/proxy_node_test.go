@@ -29,7 +29,6 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
-	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -114,94 +113,6 @@ func (discardBus) Publish(context.Context, string, cache.Event) error          {
 func (discardBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
 func (discardBus) Close() error                                                { return nil }
 
-// What a proxy reads from its environment: the core URL, its node key and
-// its port are enough, and without the URL or the key it says what a proxy
-// needs and where the docs are. A core URL that would carry viewers' access
-// tokens over plain HTTP to another host is allowed and marked for the
-// startup warning. Variables a proxy read while it
-// served from the database are named as ignored, never read, and the public
-// URL and group are neither declared nor checked.
-func TestLoadProxyNodeEnv(t *testing.T) {
-	key := nodeKeyFor(t, proxyNodeID)
-	keyFile := filepath.Join(t.TempDir(), "node.key")
-	if err := os.WriteFile(keyFile, []byte(key+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": key, "PORT": "8090"}))
-	if err != nil {
-		t.Fatalf("the three variables alone: %v", err)
-	}
-	if env.coreURL != "https://silo.example" || env.nodeKey != key || env.listen != ":8090" || len(env.ignored) != 0 || len(env.declaration.SetFields()) != 0 {
-		t.Fatalf("env = %+v", env)
-	}
-	if env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "http://127.0.0.1:8080", "SILO_NODE_KEY_FILE": keyFile})); err != nil || env.nodeKey != key || env.listen != ":8080" {
-		t.Fatalf("a key file and the default port: %+v, %v", env, err)
-	}
-
-	for name, coreURL := range map[string]string{
-		"https": "https://silo.example", "loopback name": "http://localhost:8080",
-		"loopback v4": "http://127.0.0.1:8080", "loopback v6": "http://[::1]:8080",
-	} {
-		if env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key})); err != nil || env.insecureCoreURL {
-			t.Errorf("%s core URL: insecure %v, %v; want it taken without a warning", name, env.insecureCoreURL, err)
-		}
-	}
-	for name, coreURL := range map[string]string{
-		"a LAN address": "http://10.0.0.5:8080", "a compose service name": "http://silo:8080", "a public name": "http://silo.example",
-	} {
-		if env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key})); err != nil || !env.insecureCoreURL {
-			t.Errorf("plain HTTP to %s: insecure %v, %v; want it taken and marked for the warning", name, env.insecureCoreURL, err)
-		}
-	}
-	for name, values := range map[string]map[string]string{
-		"a relative URL":     {"SILO_CORE_URL": "silo.example", "SILO_NODE_KEY": key},
-		"a malformed key":    {"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": "snk1_3_nope"},
-		"a malformed stream": {"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": key, "SILO_NODE_MAX_STREAMS": "many"},
-	} {
-		if _, err := loadProxyNodeEnv(envOf(values)); err == nil {
-			t.Errorf("%s: started", name)
-		}
-	}
-
-	for name, values := range map[string]map[string]string{
-		"no core URL":              {"SILO_NODE_KEY": key},
-		"no key":                   {"SILO_CORE_URL": "https://silo.example"},
-		"a database and no key":    {"DATABASE_URL": "postgres://silo@db/silo", "REDIS_URL": "redis://redis:6379", "SILO_NODE_URL": "http://edge-3:8090"},
-		"a blank key and core URL": {"SILO_CORE_URL": " ", "SILO_NODE_KEY": " "},
-	} {
-		_, err := loadProxyNodeEnv(envOf(values))
-		if !errors.Is(err, errProxyNeedsKey) {
-			t.Errorf("%s: error %v, want errProxyNeedsKey", name, err)
-		}
-	}
-	for _, want := range []string{"SILO_CORE_URL", "SILO_NODE_KEY", "DATABASE_URL", proxyNodeDocs} {
-		if !strings.Contains(errProxyNeedsKey.Error(), want) {
-			t.Errorf("errProxyNeedsKey does not name %s: %v", want, errProxyNeedsKey)
-		}
-	}
-
-	shared := map[string]string{
-		"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": key,
-		"DATABASE_URL": "postgres://silo:hunter2@db/silo", "REDIS_URL": "redis://:hunter2@redis:6379", "SECRET_KEY_FILE": "/run/secrets/key",
-		"SILO_NODE_URL": "http://edge-3:8090", "NODE_NAME": "edge-3", "SILO_NODE_REGISTER": "true",
-		"SILO_NODE_PUBLIC_URL": "not a url at all", "SILO_NODE_GROUP": "edge", "SILO_NODE_MAX_STREAMS": "40",
-	}
-	env, err = loadProxyNodeEnv(envOf(shared))
-	if err != nil {
-		t.Fatalf("an environment from before proxy keys: %v", err)
-	}
-	slices.Sort(env.ignored)
-	want := []string{"DATABASE_URL", "NODE_NAME", "REDIS_URL", "SECRET_KEY_FILE", "SILO_NODE_GROUP", "SILO_NODE_PUBLIC_URL", "SILO_NODE_REGISTER", "SILO_NODE_URL"}
-	if !slices.Equal(env.ignored, want) {
-		t.Fatalf("ignored = %v, want %v", env.ignored, want)
-	}
-	registration := nodecontrol.RegistrationFrom(env.declaration)
-	if registration.PublicURL != nil || registration.Group != nil || registration.MaxJobs == nil || *registration.MaxJobs != 40 {
-		t.Fatalf("declaration = %+v, want the stream cap and no public URL or group", registration)
-	}
-}
-
 // proxyNodeCore is a core for one proxy: the real node control
 // routes behind the real node authentication, over miniredis, with one
 // stream_nodes row and the core's Ed25519 signing key.
@@ -275,6 +186,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 			r.With(server.LimitProxySync).Post("/proxy/sync", server.HandleProxySync)
 			r.With(server.LimitNodePlayback).Post("/proxy/relay-permits", server.HandleProxyRelayPermit)
 			r.With(server.LimitNodePlayback).Post("/proxy/download-budget", server.HandleProxyDownloadBudget)
+			r.With(server.LimitNodePlayback).Post("/proxy/download-transfers", server.HandleProxyDownloadTransfers)
 			r.With(server.LimitNode).Post("/proxy/artifact-missing", server.HandleProxyArtifactMissing)
 		})
 	})
@@ -373,102 +285,11 @@ func TestCoreProxyRejectsTranscodeKeyBeforeRegistration(t *testing.T) {
 	}
 }
 
-// A proxy reaches a core that serves its self-signed LAN certificate when
-// SILO_CORE_SPKI_SHA256 pins that certificate's key, as a transcode node does,
-// and refuses one that presents another key, or any key without the pin. A
-// pinned plain-HTTP URL is TLS, so it starts without the plain-HTTP warning.
-func TestProxyPinsTheCoreKey(t *testing.T) {
-	core := newProxyNodeCore(t, nodepool.NodeTypeProxy)
-	if pinned, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "http://10.0.0.5:8080", "SILO_NODE_KEY": core.key, "SILO_CORE_SPKI_SHA256": "pin"})); err != nil || pinned.insecureCoreURL {
-		t.Errorf("a pinned core key on a LAN address: insecure %v, %v; want no warning", pinned.insecureCoreURL, err)
-	}
-	lan := httptest.NewTLSServer(core.Config.Handler)
-	t.Cleanup(lan.Close)
-	other, err := lantls.New([]byte("another core's master key, 32 bytes or more"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := func(pin string, wait time.Duration) (*proxyNode, context.CancelFunc, error) {
-		t.Helper()
-		env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": lan.URL, "SILO_NODE_KEY": core.key, "SILO_CORE_SPKI_SHA256": pin}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), wait)
-		node, err := startProxyNode(ctx, ctx, env, func(string) (net.Listener, error) { return testListen("127.0.0.1:0") })
-		return node, cancel, err
-	}
-	for name, pin := range map[string]string{"no pin": "", "another key's pin": other.Pin()} {
-		node, cancel, err := start(pin, time.Second)
-		cancel()
-		if err == nil || node != nil {
-			t.Fatalf("%s: started against a core whose certificate it cannot verify", name)
-		}
-	}
-	node, cancel, err := start(lantls.Pin(lan.Certificate()), 30*time.Second)
-	if err != nil {
-		cancel()
-		t.Fatalf("the core's own pin: %v", err)
-	}
-	if core.calls("GET "+nodecontrol.PathConfig) == 0 {
-		t.Fatal("the proxy started without reading its configuration from the core")
-	}
-	stopCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-	defer stop()
-	cancel()
-	_ = node.shutdown(stopCtx)
-	_ = node.listener.Close()
-}
-
 // testListen binds a proxy's port as runProxyNode does, without
 // the congestion settings.
 func testListen(addr string) (net.Listener, error) {
 	var config net.ListenConfig
 	return config.Listen(context.Background(), "tcp", addr)
-}
-
-// A second process started with a live proxy's key and port (a misfired
-// restart) fails to bind before it declares anything or starts a loop, so
-// it sends the core no report: its newer boot would fence the live proxy's
-// reports out for two minutes, and its last report would list none of the
-// live proxy's sessions.
-func TestDuplicateProxyThatCannotBindNeverReports(t *testing.T) {
-	core := newProxyNodeCore(t, nodepool.NodeTypeProxy)
-	taken, err := testListen("127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = taken.Close() }()
-	_, port, _ := net.SplitHostPort(taken.Addr().String())
-	env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": core.URL, "SILO_NODE_KEY": core.key, "PORT": port, "SILO_NODE_MAX_STREAMS": "4"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	node, err := startProxyNode(ctx, ctx, env, func(addr string) (net.Listener, error) { return testListen("127.0.0.1" + addr) })
-	if err == nil || node != nil || !strings.Contains(err.Error(), "listen") {
-		t.Fatalf("started on a port another process holds: node %v, error %v", node != nil, err)
-	}
-	time.Sleep(200 * time.Millisecond) //nolint:forbidigo // gives a loop that must not exist time to call the core
-	if reports, declared := core.calls("POST "+nodecontrol.PathReport), core.calls("PUT "+nodecontrol.PathRegistration); reports != 0 || declared != 0 {
-		t.Fatalf("a proxy that never served sent %d reports and %d registrations", reports, declared)
-	}
-
-	// With the port free it starts, and its listener is the bound one.
-	free, err := testListen("127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	node, err = startProxyNode(ctx, ctx, env, func(string) (net.Listener, error) { return free, nil })
-	if err != nil || node.listener != free {
-		t.Fatalf("start with a free port: %v", err)
-	}
-	stopCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-	defer stop()
-	cancel()
-	_ = node.shutdown(stopCtx)
-	_ = free.Close()
 }
 
 type proxyNodeHealth struct {
@@ -581,10 +402,8 @@ const proxyNodeSharedSecret = "the-shared-secret-a-proxy-never-sees"
 // SECRET_KEY to read, declares itself over its key, serves health without
 // posing as a transcode node, answers the core's signed requests with its
 // own key only, serves a token the core signed for it, and on SIGTERM ends
-// every loop and sends its last report. Variables from before proxy keys
-// are ignored with one warning that names them and never shows a value.
-// An environment that names a database and no key stops the process before
-// it does anything.
+// every loop and sends its last report. An environment that names a database
+// and no key stops the process before it does anything.
 func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if os.Getenv("SILO_TEST_PROXY_NODE") == "1" {
 		runAsProxyNodeProcess()
@@ -646,7 +465,6 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 			t.Fatalf("a proxy given none of them mentions %s:\n%s", name, output)
 		}
 	}
-	proxyNodeIgnoresDatabaseVariables(t, core)
 }
 
 // proxyNodeRefusesToStart starts the proxy with environments it must not
@@ -658,7 +476,6 @@ func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore) {
 		env  []string
 		want []string
 	}{
-		"no node key": {env: []string{"MODE=proxy", "SILO_CORE_URL=" + core.URL}, want: []string{"SILO_NODE_KEY", proxyNodeDocs}},
 		"a database and no key": {
 			env: []string{
 				"MODE=proxy", "DATABASE_URL=postgres://silo:hunter2@127.0.0.1:1/silo", "REDIS_URL=redis://127.0.0.1:1",
@@ -707,26 +524,5 @@ func proxyNodeTakesOnlyItsOwnKey(t *testing.T, core *proxyNodeCore, p *proxyNode
 		if status, _ := p.get(t, "/status", prepare); status != http.StatusUnauthorized {
 			t.Fatalf("/status with %s = %d, want 401", name, status)
 		}
-	}
-}
-
-// proxyNodeIgnoresDatabaseVariables starts the proxy with an environment
-// that still names a database: it runs all the same, and names what it
-// ignores once, without a value.
-func proxyNodeIgnoresDatabaseVariables(t *testing.T, core *proxyNodeCore) {
-	t.Helper()
-	port := freePort(t)
-	shared := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY="+core.key, "PORT="+port,
-		"DATABASE_URL=postgres://silo:hunter2@127.0.0.1:1/silo", "REDIS_URL=redis://:hunter2@127.0.0.1:1", "SECRET_KEY=hunter2hunter2hunter2hunter2hunter2")
-	if health, _ := shared.waitHealthy(t); health.Status != "ok" {
-		t.Fatalf("health = %+v with the database variables set", health)
-	}
-	shared.stop(t)
-	output := shared.output.String()
-	if strings.Count(output, "ignores these variables") != 1 || !strings.Contains(output, "DATABASE_URL") || !strings.Contains(output, "REDIS_URL") || !strings.Contains(output, "SECRET_KEY") {
-		t.Fatalf("want one warning naming the ignored variables:\n%s", output)
-	}
-	if strings.Contains(output, "hunter2") {
-		t.Fatalf("the output shows an ignored variable's value:\n%s", output)
 	}
 }

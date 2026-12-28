@@ -18,9 +18,6 @@ type fakeAdminAccountSettings struct {
 func (*fakeAdminAccountSettings) ContractRevision() int { return 12 }
 func (*fakeAdminAccountSettings) ListAdminAccountSettings(_ context.Context, _ int, after userstore.SettingIdentity, _ int) ([]handlers.SettingValueView, bool, error) {
 	key := "playback.audio_language"
-	if after.Key != "" {
-		key = "playback.subtitle_language"
-	}
 	return []handlers.SettingValueView{{Key: key, Scope: "profile", ProfileID: "p-owner", Value: json.RawMessage(`"en"`), Revision: 1}}, after.Key == "", nil
 }
 func (f *fakeAdminAccountSettings) SetAdminAccountSetting(_ context.Context, _ int, in handlers.SettingIdentityRequest, value json.RawMessage) (handlers.SettingValueView, error) {

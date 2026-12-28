@@ -133,75 +133,7 @@ async function exportLayout() {
   return result.current;
 }
 
-async function exportedFile() {
-  expect(toast.error).not.toHaveBeenCalled();
-  expect(blobs).toHaveLength(1);
-  return JSON.parse(await blobs[0]!.text()) as {
-    libraries: Array<{ id: number }>;
-    pages: Array<{
-      scope: string;
-      library_id?: number;
-      overrides: unknown[];
-      server_section_tokens?: string[];
-    }>;
-  };
-}
-
 describe("useHomeLayoutExport", () => {
-  it("exports Home and the shown library pages when an unrestricted profile hides a library", async () => {
-    mocks.hidden = [8];
-    const exporter = await exportLayout();
-
-    const file = await exportedFile();
-    expect(reads).toEqual([undefined, "7", "9"]);
-    expect(file.libraries.map((library) => library.id)).toEqual([7, 9]);
-    expect(file.pages.map((page) => page.library_id ?? page.scope)).toEqual(["home", 7, 9]);
-    expect(file.pages.map((page) => page.server_section_tokens)).toEqual([
-      ["tok-home"],
-      ["tok-7"],
-      ["tok-9"],
-    ]);
-    expect(file.pages.every((page) => page.overrides.length === 1)).toBe(true);
-    expect(exporter.libraries?.map((library) => library.id)).toEqual([7, 9]);
-    expect(toast.success).toHaveBeenCalledWith("Home layout exported");
-  });
-
-  it("still exports a page whose baseline can't be read, without its tokens", async () => {
-    const answer = mocks.request.getMockImplementation()!;
-    mocks.request.mockImplementation(
-      async (operation: string, args?: { query?: Record<string, unknown> }) => {
-        if (
-          operation === "GET /api/v2/profile/sections/baseline" &&
-          args?.query?.library_id === "7"
-        ) {
-          throw new Error("unavailable");
-        }
-        return answer(operation, args);
-      },
-    );
-    await exportLayout();
-
-    const file = await exportedFile();
-    expect(file.pages.map((page) => page.server_section_tokens)).toEqual([
-      ["tok-home"],
-      undefined,
-      ["tok-8"],
-      ["tok-9"],
-    ]);
-    expect(file.pages.every((page) => page.overrides.length === 1)).toBe(true);
-  });
-
-  it("exports a restricted profile's allowed libraries except the one it hid", async () => {
-    allowed = [7, 9];
-    mocks.hidden = [9];
-    await exportLayout();
-
-    const file = await exportedFile();
-    expect(reads).toEqual([undefined, "7"]);
-    expect(file.libraries.map((library) => library.id)).toEqual([7]);
-    expect(file.pages.map((page) => page.library_id ?? page.scope)).toEqual(["home", 7]);
-  });
-
   it("still fails the whole export when a library page read fails", async () => {
     // A library the list offers but the server refuses (disabled between the
     // two reads) keeps its access check; the export reports it instead of

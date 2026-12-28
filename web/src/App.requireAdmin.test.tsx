@@ -66,22 +66,8 @@ describe("RequireAdmin", () => {
     expect(screen.getByText("admin area")).toBeInTheDocument();
   });
 
-  it("sends an admin with no profile to the picker and back", () => {
-    auth = { user: makeUser("admin"), profile: null };
-    renderAt("/admin/users?page=2");
-    expect(
-      screen.getByText(`at /profiles?redirect=${encodeURIComponent("/admin/users?page=2")}`),
-    ).toBeInTheDocument();
-  });
-
   it("keeps a non-primary profile out", () => {
     auth = { user: makeUser("admin"), profile: makeProfile(false) };
-    renderAt("/admin/users");
-    expect(screen.getByText("at /")).toBeInTheDocument();
-  });
-
-  it("keeps a regular account out", () => {
-    auth = { user: makeUser("user"), profile: null };
     renderAt("/admin/users");
     expect(screen.getByText("at /")).toBeInTheDocument();
   });

@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,7 +32,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/cache"
-	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -61,15 +59,7 @@ const (
 	profileID     = "profile-3"
 	coreJWTSecret = "core-jwt-secret-never-on-a-proxy"
 	defaultLogin  = "login-a"
-	secondLogin   = "login-b"
 )
-
-// clusterOptions vary what newCluster builds. The zero value is two core
-// replicas.
-type clusterOptions struct {
-	// downloadUserMbps is download.user_bandwidth_mbps; 0 is unlimited.
-	downloadUserMbps int64
-}
 
 // fakeClock is a clock the tests move by hand.
 type fakeClock struct {
@@ -251,12 +241,6 @@ type logins struct {
 	revoked map[string]bool
 }
 
-func (l *logins) revoke(id string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.revoked[id] = true
-}
-
 func (l *logins) ActiveSession(_ context.Context, id string, _ int) (auth.SessionAuthority, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -271,44 +255,6 @@ func (l *logins) LiveSessions(_ context.Context, ids []string, _ []int) (map[str
 		live[id] = !l.revoked[id]
 	}
 	return live, nil
-}
-
-// artifactMisses is the core's artifact manager: it records each requeue.
-type artifactMisses struct {
-	mu       sync.Mutex
-	requeued []string
-}
-
-func (a *artifactMisses) ReportRemoteArtifactMissing(_ context.Context, artifactID, originNodeURL, originArtifactID string) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.requeued = append(a.requeued, artifactID+" "+originNodeURL+" "+originArtifactID)
-	return nil
-}
-
-func (a *artifactMisses) list() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]string(nil), a.requeued...)
-}
-
-// budgetReserver is the core's shared download budget, counting what it
-// reserves and failing while down is set.
-type budgetReserver struct {
-	manager  *downloads.BandwidthManager
-	down     atomic.Bool
-	calls    atomic.Int64
-	reserved atomic.Int64
-}
-
-func (b *budgetReserver) Reserve(ctx context.Context, user, bytes int) (int, time.Duration, error) {
-	if b.down.Load() {
-		return 0, 0, errors.New("download budget store unavailable")
-	}
-	b.calls.Add(1)
-	granted, wait, err := b.manager.Reserve(ctx, user, bytes)
-	b.reserved.Add(int64(granted))
-	return granted, wait, err
 }
 
 // relayNodes answers the core's relay-permits authority about transcode
@@ -386,17 +332,6 @@ func (c *coreCalls) count(path string) int {
 	return c.counts[path]
 }
 
-// failPath answers path with status until it is cleared with 0.
-func (c *coreCalls) failPath(path string, status int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if status == 0 {
-		delete(c.fail, path)
-		return
-	}
-	c.fail[path] = status
-}
-
 func (c *coreCalls) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
@@ -414,8 +349,7 @@ func (c *coreCalls) wrap(next http.Handler) http.Handler {
 
 // cluster is the core, the key-only proxies and the transcode worker.
 type cluster struct {
-	t    *testing.T
-	opts clusterOptions
+	t *testing.T
 	// clock drives the proxies' grant caches and revocation sync.
 	clock *fakeClock
 	mr    *miniredis.Miniredis
@@ -427,8 +361,6 @@ type cluster struct {
 	grantStore   *noderecipe.Store
 	recipes      *noderecipe.Store
 	sourceGrants *nodesource.Grants
-	artifacts    *artifactMisses
-	budget       *budgetReserver
 	settingsMu   sync.Mutex
 	settings     map[string]string
 	replicas     []*coreReplica
@@ -455,7 +387,7 @@ type cluster struct {
 
 // newCluster builds the core replicas and the transcode worker. Proxies
 // start with startProxy.
-func newCluster(t *testing.T, opts clusterOptions) *cluster {
+func newCluster(t *testing.T) *cluster {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
@@ -463,13 +395,12 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 	dir := t.TempDir()
 	clock := newFakeClock()
 	c := &cluster{
-		t: t, opts: opts, clock: clock, mr: mr, redis: rdb, dir: dir,
+		t: t, clock: clock, mr: mr, redis: rdb, dir: dir,
 		nodes:        &coreNodes{rows: map[int]*nodepool.Node{}, keys: map[int]string{}},
 		logins:       &logins{revoked: map[string]bool{}},
 		grantStore:   noderecipe.NewProxyGrantStore(rdb, 0),
 		recipes:      noderecipe.NewStore(rdb, 0),
 		sourceGrants: nodesource.NewGrants(func() string { return coreJWTSecret }),
-		artifacts:    &artifactMisses{},
 		calls:        &coreCalls{counts: map[string]int{}, fail: map[string]int{}},
 		proxies:      map[int]*keyOnlyProxy{},
 		keyStore:     &settingsStore{values: map[string]string{}},
@@ -479,16 +410,12 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 	c.media = writeMedia(t, dir)
 	c.catalog = &catalog{files: map[int]string{mediaFileID: c.media}}
 	c.ffmpeg = writeFakeFFmpeg(t, dir)
-	// The shared buckets every API server charges: the cluster's Redis.
-	userBPS := opts.downloadUserMbps * 125_000
-	c.budget = &budgetReserver{manager: downloads.NewBandwidthManager(0, userBPS)}
-	c.budget.manager.SetSharedBudget(rdb, func(context.Context) (int64, int64, error) { return 0, userBPS, nil })
 	c.settings = map[string]string{
 		"playback.ffmpeg_path":           c.ffmpeg,
 		"playback.hw_accel":              playback.HWAccelNone,
 		"playback.transcode_dir":         filepath.Join(dir, "transcode"),
 		"download.artifact_dir":          filepath.Join(dir, "artifacts"),
-		"download.user_bandwidth_mbps":   strconv.FormatInt(opts.downloadUserMbps, 10),
+		"download.user_bandwidth_mbps":   "0",
 		"download.server_bandwidth_mbps": "0",
 		"auth.jwt_secret":                coreJWTSecret,
 	}
@@ -520,10 +447,8 @@ func (c *cluster) newReplica() *coreReplica {
 	moves := noderecipe.NewMoveFollower(c.recipes, c.mover, "nodecontrol")
 	moves.SetTimings(nodecontrol.RelayMoveWait, 20*time.Millisecond, 0)
 	proxyOpts := nodecontrol.ProxyOptions{
-		Grants:    grants,
-		Sync:      &proxyauth.Sync{Logins: c.logins, Deny: deny},
-		Artifacts: nodecontrol.NewProxyArtifactMisses(c.tokens, c.artifacts),
-		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget),
+		Grants: grants,
+		Sync:   &proxyauth.Sync{Logins: c.logins, Deny: deny},
 		// Relay permits, built as internal/api builds them: the client's
 		// token or the grant's relay proof says what may be relayed, the
 		// recipe store and the node rows say from where.
@@ -589,6 +514,7 @@ func mountNodeControl(s *nodecontrol.Server, nodes *coreNodes) http.Handler {
 				r.Use(s.LimitNodePlayback)
 				r.Post("/proxy/relay-permits", s.HandleProxyRelayPermit)
 				r.Post("/proxy/download-budget", s.HandleProxyDownloadBudget)
+				r.Post("/proxy/download-transfers", s.HandleProxyDownloadTransfers)
 			})
 			r.With(s.LimitNode).Post("/proxy/artifact-missing", s.HandleProxyArtifactMissing)
 		})

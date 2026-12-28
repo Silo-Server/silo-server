@@ -68,6 +68,8 @@ type playbackSessionRow struct {
 	// does not carry them.
 	DeviceID       string `json:"-"`
 	DevicePlatform string `json:"-"`
+	// Origin is native-only too: "tv", or empty for a library play.
+	Origin string `json:"-"`
 	// LifecycleSeq is the sequence number of the session's last lifecycle
 	// transition, in the native projection; nil before it had one.
 	LifecycleSeq      *int64 `json:"-"`
@@ -111,17 +113,19 @@ type playbackSessionRow struct {
 	AdaptationReasons []string `json:"-"`
 	// Subtitle is native-only too: the subtitle the session's current plan
 	// delivers, nil when it shows none.
-	Subtitle                 *playback.SessionSubtitle `json:"-"`
-	IsJellyfinClient         bool                      `json:"is_jellyfin_client,omitempty"`
-	RoutingNetworkProvider   *string                   `json:"-"`
-	RoutingWorkload          string                    `json:"routing_workload,omitempty"`
-	RoutingExecution         string                    `json:"routing_execution,omitempty"`
-	RoutingExecutionNodeID   *int                      `json:"routing_execution_node_id,omitempty"`
-	RoutingExecutionNodeName string                    `json:"routing_execution_node_name,omitempty"`
-	RoutingEgress            string                    `json:"routing_egress,omitempty"`
-	RoutingEgressNodeID      *int                      `json:"routing_egress_node_id,omitempty"`
-	RoutingEgressNodeName    string                    `json:"routing_egress_node_name,omitempty"`
-	CompatOrigin             bool                      `json:"-"`
+	Subtitle               *playback.SessionSubtitle `json:"-"`
+	IsJellyfinClient       bool                      `json:"is_jellyfin_client,omitempty"`
+	RoutingNetworkProvider *string                   `json:"-"`
+	// MediaTransport is native-only: regular or direct, empty when unknown.
+	MediaTransport           string `json:"-"`
+	RoutingWorkload          string `json:"routing_workload,omitempty"`
+	RoutingExecution         string `json:"routing_execution,omitempty"`
+	RoutingExecutionNodeID   *int   `json:"routing_execution_node_id,omitempty"`
+	RoutingExecutionNodeName string `json:"routing_execution_node_name,omitempty"`
+	RoutingEgress            string `json:"routing_egress,omitempty"`
+	RoutingEgressNodeID      *int   `json:"routing_egress_node_id,omitempty"`
+	RoutingEgressNodeName    string `json:"routing_egress_node_name,omitempty"`
+	CompatOrigin             bool   `json:"-"`
 	// TimelineDuration is the length the position is measured against when
 	// that is more than the file, such as a whole multi-file audiobook. The
 	// row's own file_duration stays the file's duration; v2 reads
@@ -178,7 +182,8 @@ func lifecycleIDParam(sessionID string) any {
 // lifecycleOnlySessions lists sessions with a live lifecycle row that no
 // server has a live row for: a native session whose attempt is live (a node
 // still serves it), and an Audiobookshelf play a client only reports. The row
-// is the one recorded at start, at the attempt's or reported play's position.
+// is the one recorded at start, at the attempt's or reported play's position and
+// with the transport of the attempt's current plan, which a replan can change.
 // Neither keeps a reliable time for that position, so position_updated_at is
 // left unknown rather than taken from the start facts.
 const lifecycleOnlySessions = `
@@ -188,6 +193,7 @@ const lifecycleOnlySessions = `
 		'last_sync_at', COALESCE(a.updated_at, r.last_sync_at),
 		'is_paused', lc.state = 'paused',
 		'position_updated_at', NULL,
+		'media_transport', COALESCE(a.current_plan->>'media_transport', lc.start_facts->>'media_transport'),
 		'position_seconds', COALESCE((a.last_sample->>'position')::double precision, r.current_position_seconds,
 			(lc.start_facts->>'position_seconds')::double precision, 0)))).*
 	FROM playback_session_lifecycle lc
@@ -224,6 +230,9 @@ type PlaybackSessionsLoader struct {
 	// Posters mints poster_url under the admin poster rule: always a URL
 	// this server issued, empty only when the title has no poster.
 	Posters *artworkurl.ItemPosters
+	// ConnectedPlayers, if set, says whether the player of each session with a
+	// recorded control connection takes commands.
+	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
 }
 
 func NewPlaybackSessionsLoader(
@@ -365,11 +374,13 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			s.routing_egress_node_id,
 			COALESCE(egress_node.name, ''),
 			s.routing_network_provider,
+			COALESCE(s.media_transport, ''),
 			COALESCE(s.output_container, ''),
 			COALESCE(s.output_protocol, ''),
 			COALESCE(s.stream_location, ''),
 			COALESCE(s.device_id, ''),
 			COALESCE(s.device_platform, ''),
+			COALESCE(s.origin, ''),
 			COALESCE(s.adaptation_reasons, '{}'),
 			s.subtitle,
 			` + projection.positionUpdatedAt + `,
@@ -456,8 +467,9 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.SourceVideoHeight, &s.SourceAudioCodec, &sourceAudioChannels, &audioTracksJSON, &s.RequestedVideoCodec, &s.RequestedVideoResolution,
 			&s.CompatOrigin, &s.RoutingWorkload, &s.RoutingExecution, &s.RoutingExecutionNodeID,
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
+			&s.MediaTransport,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
-			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
+			&s.DeviceID, &s.DevicePlatform, &s.Origin, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scanning playback session: %w", err)
 		}
@@ -487,6 +499,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
 	}
@@ -618,9 +631,9 @@ func sessionComponentDecision(playMethod string, transcodeAudio bool, targetVide
 
 // effectivePlayMethod reduces the per-stream decisions to the single bucket
 // the admin activity views aggregate on. Raw play_method is misleading there:
-// an HLS repackage reports play_method "transcode" with a copied video stream,
-// and an audio-only re-encode reports "remux" — the decisions carry what
-// actually costs CPU.
+// an older server's HLS repackage can report play_method "transcode" with a
+// copied video stream, and an audio-only re-encode reports "remux" — the
+// decisions carry what actually costs CPU.
 //   - video re-encoded        -> "transcode"
 //   - only audio re-encoded   -> "audio" (the native API reports "direct_stream")
 //   - streams only repackaged -> "remux"

@@ -126,10 +126,6 @@ export interface WatchTogetherSuggestion {
   created_at: string;
 }
 
-export interface WatchTogetherSuggestionsResponse {
-  suggestions: WatchTogetherSuggestion[];
-}
-
 export interface CreateWatchTogetherSuggestionInput {
   content_id: string;
   content_type: "movie" | "episode";

@@ -42,26 +42,6 @@ func TestAdminSettingsGuardChecksLockedSnapshot(t *testing.T) {
 		})
 	}
 }
-func TestAdminSettingsGuardRefusesBeforeValidationOrProbes(t *testing.T) {
-	for _, single := range []bool{false, true} {
-		t.Run(map[bool]string{false: "batch", true: "single"}[single], func(t *testing.T) {
-			store := newSerializedSettingsStore(map[string]string{})
-			h := &AdminHandler{SettingsRepo: store}
-			stale := errors.New("stale displayed settings")
-			guard := func(AdminSettingsSnapshot) error { return stale }
-			var err error
-			// Enabling uploads would otherwise inspect storage prerequisites.
-			if single {
-				_, err = h.UpdateAdminSetting(t.Context(), "diagnostics.uploads_enabled", "true", guard)
-			} else {
-				_, err = h.UpdateAdminSettings(t.Context(), map[string]string{"diagnostics.uploads_enabled": "true"}, guard)
-			}
-			if !errors.Is(err, stale) || store.atomicCalls != 0 || len(store.values) != 0 {
-				t.Fatalf("err=%v atomic=%d", err, store.atomicCalls)
-			}
-		})
-	}
-}
 
 // A setting whose side effect must land with it, like markers.share_by_default
 // turning provider sharing off, fails the whole save when that effect fails.

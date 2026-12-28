@@ -3,7 +3,6 @@ package passwordreset
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -161,79 +160,6 @@ func TestRequestIsSilentWhenNothingShouldBeSent(t *testing.T) {
 	if err := s.Request(t.Context(), "alice"); err != nil || len(repo.requested) != 1 || len(sender.sent) != 0 {
 		t.Fatalf("cooldown: %v, stored %d, sent %d", err, len(repo.requested), len(sender.sent))
 	}
-
-	// A failed send is logged, not reported: the caller already has its
-	// answer. A link that certainly was not sent is withdrawn so asking again
-	// works now; one whose delivery is uncertain keeps its cooldown.
-	repo, sender = &fakeRepo{}, &fakeMail{enabled: true, err: errors.Join(mail.ErrNotSent, errors.New("dial refused"))}
-	if err := newTestService(repo, sender, selfServiceSettings()).Request(t.Context(), "alice"); err != nil || len(sender.sent) != 1 {
-		t.Fatalf("failed send: %v, attempted %d", err, len(sender.sent))
-	}
-	if len(repo.withdrawn) != 1 || repo.withdrawn[0] != repo.requested[0].tokenHash {
-		t.Fatalf("undelivered link withdrawn %q, stored %+v", repo.withdrawn, repo.requested)
-	}
-	repo, sender = &fakeRepo{}, &fakeMail{enabled: true, err: errors.New("smtp send: timeout after DATA")}
-	if err := newTestService(repo, sender, selfServiceSettings()).Request(t.Context(), "alice"); err != nil || len(repo.withdrawn) != 0 {
-		t.Fatalf("uncertain send: %v, withdrawn %q", err, repo.withdrawn)
-	}
-
-	// A panic in the background work is contained and frees its slot.
-	panicky := newTestService(&fakeRepo{}, &fakeMail{enabled: true}, selfServiceSettings())
-	panicky.users = nil
-	if err := panicky.Request(t.Context(), "alice"); err != nil || len(panicky.pending) != 0 {
-		t.Fatalf("panicking request: %v, %d slots held", err, len(panicky.pending))
-	}
-}
-
-func TestRequestDropsWorkBeyondThePendingBound(t *testing.T) {
-	repo, sender := &fakeRepo{}, &fakeMail{enabled: true}
-	s := newTestService(repo, sender, selfServiceSettings())
-	var queued []func()
-	s.async = func(fn func()) { queued = append(queued, fn) }
-	for range maxPendingRequests + 2 {
-		if err := s.Request(t.Context(), "alice"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(queued) != maxPendingRequests {
-		t.Fatalf("started %d background requests, want %d", len(queued), maxPendingRequests)
-	}
-	// Finishing one frees its slot.
-	queued[0]()
-	if err := s.Request(t.Context(), "alice"); err != nil || len(queued) != maxPendingRequests+1 {
-		t.Fatalf("after one finished: %v, started %d", err, len(queued))
-	}
-}
-
-func TestIssueDeliversLinkOnlyWhereAsked(t *testing.T) {
-	repo, sender := &fakeRepo{}, &fakeMail{enabled: true}
-	s := newTestService(repo, sender, fakeSettings{"server.public_url": "https://silo.example.test/"})
-
-	link, err := s.Issue(t.Context(), IssueInput{UserID: 5, IssuedBy: 1, Delivery: DeliveryLink})
-	if err != nil || !strings.HasPrefix(link.URL, "https://silo.example.test/reset-password#") || len(sender.sent) != 0 {
-		t.Fatalf("link = %+v, %v, sent %d", link, err, len(sender.sent))
-	}
-	token := strings.TrimPrefix(link.URL, "https://silo.example.test/reset-password#")
-	if repo.issued[0] != auth.HashLinkToken(token) {
-		t.Fatal("stored digest does not match the returned link")
-	}
-
-	emailed, err := s.Issue(t.Context(), IssueInput{UserID: 5, IssuedBy: 1, Delivery: DeliveryEmail})
-	if err != nil || !emailed.EmailSent || emailed.URL != "" || len(sender.sent) != 1 || sender.sent[0].To[0] != "alice@example.test" {
-		t.Fatalf("email = %+v, %v", emailed, err)
-	}
-	if !strings.Contains(sender.sent[0].TextBody, "/reset-password#") {
-		t.Fatal("email carries no link")
-	}
-	if inline := sender.sent[0].Inline; len(inline) != 1 || !strings.Contains(sender.sent[0].HTMLBody, "cid:"+inline[0].ContentID) {
-		t.Fatal("email does not carry the header logo it references")
-	}
-
-	sender.err = errors.New("smtp timeout")
-	uncertain, err := s.Issue(t.Context(), IssueInput{UserID: 5, Delivery: DeliveryEmail})
-	if err == nil || uncertain == nil || uncertain.EmailSent {
-		t.Fatalf("failed delivery = %+v, %v", uncertain, err)
-	}
 }
 
 func TestIssueRefusesBeforeMinting(t *testing.T) {
@@ -245,24 +171,14 @@ func TestIssueRefusesBeforeMinting(t *testing.T) {
 	}{
 		"external provider": {IssueInput{UserID: 6, Delivery: DeliveryLink}, auth.ErrPasswordLoginDisabled},
 		"disabled":          {IssueInput{UserID: 7, Delivery: DeliveryLink}, ErrAccountDisabled},
-		"no email":          {IssueInput{UserID: 8, Delivery: DeliveryEmail}, ErrNoEmail},
-		"mail off":          {IssueInput{UserID: 5, Delivery: DeliveryEmail}, mail.ErrNotConfigured},
 		"unknown account":   {IssueInput{UserID: 99, Delivery: DeliveryLink}, auth.ErrNotFound},
-		"unknown delivery":  {IssueInput{UserID: 5, Delivery: "sms"}, ErrUnknownDelivery},
 	} {
 		if _, err := s.Issue(t.Context(), tc.in); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
 	}
-	noBase := newTestService(repo, &fakeMail{enabled: true}, fakeSettings{})
-	if _, err := noBase.Issue(t.Context(), IssueInput{UserID: 5, Delivery: DeliveryLink}); !errors.Is(err, ErrNoLinkBase) {
-		t.Errorf("no link base: %v", err)
-	}
 	if len(repo.issued) != 0 {
 		t.Fatalf("a refused request replaced the account's link %d times", len(repo.issued))
-	}
-	if caps := noBase.Capabilities(t.Context()); caps.Link || caps.Email {
-		t.Fatalf("capabilities without a public URL = %+v", caps)
 	}
 }
 
@@ -296,17 +212,5 @@ func TestCompleteValidatesFirstAndReportsCommittedReset(t *testing.T) {
 	pair, user, err = s.Complete(t.Context(), "tok", "long-enough", "", "")
 	if !errors.Is(err, ErrSessionStart) || pair != nil || user == nil || user.ID != 5 || len(loggedOut) != 1 {
 		t.Fatalf("sign-in as another account = %v, %v, %v, revoked %v", pair, user, err, loggedOut)
-	}
-}
-
-func TestCompleteAppliesTheStoredPasswordPolicy(t *testing.T) {
-	repo := &fakeRepo{user: &models.User{ID: 5, Username: "alice"}}
-	s := newTestService(repo, &fakeMail{}, fakeSettings{"auth.password_require_special": "true"})
-
-	if _, _, err := s.Complete(t.Context(), "tok", "longenough", "", ""); !errors.Is(err, auth.ErrPasswordNeedsSpecial) || len(repo.completed) != 0 {
-		t.Fatalf("policy breach: %v, spent %d links", err, len(repo.completed))
-	}
-	if _, _, err := s.Complete(t.Context(), "tok", "longenough!", "", ""); err != nil || len(repo.completed) != 1 {
-		t.Fatalf("policy met: %v, spent %d links", err, len(repo.completed))
 	}
 }

@@ -1164,13 +1164,6 @@ func (s *Service) ensureManagedDecisions(ctx context.Context, userID int, req Cr
 	return results, nil
 }
 
-// buildManagedOriginal constructs a ready managed original entry for one item
-// with a fresh ID. Shared by the interactive series flow and subscription
-// backfill so every original row is built the same.
-func buildManagedOriginal(userID int, profileID, deviceID string, it managedItem, decision QualityDecision, batchID string) (*Download, error) {
-	return buildManagedEntry(userID, profileID, deviceID, it, decision, batchID, StatusReady, it.file.FileSize, "")
-}
-
 // buildManagedEntry constructs a new managed entry with a fresh ID, linked to
 // artifactID when the decision prepared one.
 func buildManagedEntry(userID int, profileID, deviceID string, it managedItem, decision QualityDecision, batchID, status string, fileSize int64, artifactID string) (*Download, error) {
@@ -1305,8 +1298,20 @@ func (s *Service) ServeDirect(ctx context.Context, w http.ResponseWriter, r *htt
 	if err != nil {
 		return err
 	}
-	notifyServeAuthorized(ctx, *target)
-	return s.serveLocalFile(ctx, w, r, target.Path, s.AttachmentName(ctx, target), userID)
+	return s.sendHeld(ctx, w, r, directTransferKey(ctx, userID, target.MediaFileID), func(w http.ResponseWriter) error {
+		notifyServeAuthorized(ctx, *target)
+		return s.serveLocalFile(ctx, w, r, target.Path, s.AttachmentName(ctx, target), userID)
+	})
+}
+
+// CheckDirectTransfer reports whether the account's download limits would
+// admit a direct download of fileID by the client ctx names, without starting
+// it.
+func (s *Service) CheckDirectTransfer(ctx context.Context, userID, fileID int) error {
+	if s.limiter == nil {
+		return nil
+	}
+	return s.limiter.CheckTransfer(ctx, directTransferKey(ctx, userID, fileID))
 }
 
 // ResolveDirectFile authorizes a browser-style original download without
@@ -1356,8 +1361,11 @@ func (s *Service) ServeFile(ctx context.Context, w http.ResponseWriter, r *http.
 		if err != nil {
 			return err
 		}
-		notifyServeAuthorized(ctx, *target)
-		return s.serveFileTarget(ctx, w, r, target, userID)
+		key := TransferKey{UserID: userID, ProfileID: profileID, ClientKey: deviceID, MediaFileID: target.MediaFileID, DownloadID: downloadID}
+		return s.sendHeld(ctx, w, r, key, func(w http.ResponseWriter) error {
+			notifyServeAuthorized(ctx, *target)
+			return s.serveFileTarget(ctx, w, r, target, userID)
+		})
 	}
 
 	// Re-check policy — admin may have disabled downloads or revoked permission.
@@ -1385,6 +1393,16 @@ func (s *Service) ServeFile(ctx context.Context, w http.ResponseWriter, r *http.
 	if dl.Status == StatusPreparing {
 		return fmt.Errorf("download is preparing: %w", ErrDownloadNotActive)
 	}
+	key := directTransferKey(ctx, userID, dl.MediaFileID)
+	key.DownloadID = dl.ID
+	return s.sendHeld(ctx, w, r, key, func(w http.ResponseWriter) error {
+		return s.serveAccountDownload(ctx, w, r, dl, userID, filter)
+	})
+}
+
+// serveAccountDownload serves an authorized account-level row and moves it
+// through queued, downloading and completed.
+func (s *Service) serveAccountDownload(ctx context.Context, w http.ResponseWriter, r *http.Request, dl *Download, userID int, filter catalog.AccessFilter) error {
 	// A HEAD probe sends no bytes, so it leaves the row alone: it neither
 	// starts a transfer nor renews or fails one.
 	probe := r.Method == http.MethodHead
@@ -1409,7 +1427,7 @@ func (s *Service) ServeFile(ctx context.Context, w http.ResponseWriter, r *http.
 		stopRenewing = s.renewTransferLease(ctx, dl)
 	}
 	response := &observedDownloadResponse{ResponseWriter: w}
-	err = s.serveDownloadBytes(ctx, response, r, dl, userID, filter)
+	err := s.serveDownloadBytes(ctx, response, r, dl, userID, filter)
 	stopRenewing()
 	if err != nil {
 		if dl.Format == FormatOriginal && !probe {
@@ -1457,10 +1475,10 @@ func (s *Service) continueTransfer(ctx context.Context, id string) error {
 	return fmt.Errorf("download transfer is no longer active: %w", ErrDownloadNotActive)
 }
 
-// renewTransferLease keeps an account-level original row's concurrent slot
-// while this process serves its bytes (see transferLease), and returns the
-// function that stops renewing. A transfer that dies with the process stops
-// renewing with it, so its slot frees on every node without a startup reset.
+// renewTransferLease keeps an account-level original row servable while this
+// process serves its bytes (see transferLease), and returns the function that
+// stops renewing. A transfer that dies with the process stops renewing with it,
+// so its row lapses on every node without a startup reset.
 func (s *Service) renewTransferLease(ctx context.Context, dl *Download) (stop func()) {
 	if dl.Format != FormatOriginal {
 		return func() {}

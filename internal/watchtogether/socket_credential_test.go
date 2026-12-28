@@ -3,12 +3,12 @@ package watchtogether
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -16,21 +16,12 @@ import (
 
 func roomSocketRedis(t *testing.T) (*redis.Client, *redis.Client) {
 	t.Helper()
-	endpoint := os.Getenv("SILO_ROOM_SOCKET_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("requires isolated room socket Redis")
-	}
-	options, err := redis.ParseURL(endpoint)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, b := redis.NewClient(options), redis.NewClient(options)
+	server := miniredis.RunT(t)
+	a, b := redis.NewClient(&redis.Options{Addr: server.Addr()}), redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
-	if err = a.Ping(t.Context()).Err(); err != nil {
-		t.Fatal(err)
-	}
 	return a, b
 }
+
 func roomSocketCredential() RoomSocketCredential {
 	return RoomSocketCredential{RoomID: "synthetic-room", Session: events.SocketIdentity{UserID: 7, SessionID: "login-session", ProfileID: "profile", ProfileToken: "synthetic-pin-proof", Role: "user", EffectiveRole: "user", AccessFingerprint: "scope", AccessExpiresAt: time.Now().Add(time.Minute)}, RoomProofExpiresAt: time.Now().Add(time.Minute)}
 }
@@ -183,26 +174,6 @@ func TestRoomSocketCredentialRequiresAuthorityAndStorage(t *testing.T) {
 		}
 		if _, err := store.Mint(t.Context(), c); !errors.Is(err, ErrRoomSocketCredential) {
 			t.Fatalf("%s: %v", field, err)
-		}
-	}
-}
-
-// TestRoomSocketCredentialKeepsTheOtherAppMark: the store keeps a credential
-// as JSON between the mint and the handshake, often on two servers, so the
-// mark for a session another app opened must survive that encoding, or the
-// connection would serve its transport requests. A credential written
-// without the mark, as a server before it writes one, reads as unmarked.
-func TestRoomSocketCredentialKeepsTheOtherAppMark(t *testing.T) {
-	for _, marked := range []bool{true, false} {
-		credential := roomSocketCredential()
-		credential.OtherApp = marked
-		payload, err := json.Marshal(credential)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got RoomSocketCredential
-		if err = json.Unmarshal(payload, &got); err != nil || got.OtherApp != marked {
-			t.Fatalf("mark %v read back as %v (%v)", marked, got.OtherApp, err)
 		}
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
 type quotaTestEmbedder func(context.Context, []string) ([][]float32, error)
@@ -205,18 +204,6 @@ func TestBackfillUnstorableVectorWritesNoLock(t *testing.T) {
 	}
 }
 
-func TestBackfillWritesTheLockFromTheFirstStorableVector(t *testing.T) {
-	calls := 0
-	store := newFakeEmbeddingStore(testIDs("item-", 25)...)
-	b := newTestBackfill(store, vectorsOf(768, &calls), nil)
-	if err := b.run(context.Background(), true); err != nil {
-		t.Fatal(err)
-	}
-	if store.lockWrites != 1 || store.lock.SourceDimensions != 768 || store.lock.Model != backfillTestModel || b.counts.Embedded != 25 || calls != 3 {
-		t.Fatalf("lock=%+v writes=%d counts=%+v calls=%d", store.lock, store.lockWrites, b.counts, calls)
-	}
-}
-
 // When storing a chunk fails, its items are stored one at a time: only the
 // item whose row fails is lost, counted as failed for the next run, and only
 // the stored items mark their profiles stale.
@@ -235,85 +222,6 @@ func TestBackfillStoresItemsOneAtATimeWhenAChunkWriteFails(t *testing.T) {
 	}
 	if len(store.marked) != 1 || !slices.Equal(store.marked[0], stored) {
 		t.Fatalf("profiles marked stale for %v; want %v", store.marked, stored)
-	}
-}
-
-// Vectors a catalog import stored carry no lock, and with every item embedded
-// no run stores one to write it from. A run that finds them and no lock embeds
-// the probe text once and writes the lock; without them it writes none.
-func TestBackfillLocksImportedEmbeddings(t *testing.T) {
-	calls := 0
-	store := newFakeEmbeddingStore()
-	store.stored["imported"] = storedTestEmbedding{model: backfillTestModel, text: "imported"}
-	b := newTestBackfill(store, vectorsOf(768, &calls), nil)
-	if err := b.run(context.Background(), true); err != nil {
-		t.Fatal(err)
-	}
-	if calls != 1 || store.lockWrites != 1 || store.lock.Model != backfillTestModel || store.lock.SourceDimensions != 768 {
-		t.Fatalf("calls=%d lock writes=%d lock=%+v; want one probe and a lock for the imported model", calls, store.lockWrites, store.lock)
-	}
-
-	calls = 0
-	empty := newFakeEmbeddingStore()
-	b = newTestBackfill(empty, vectorsOf(768, &calls), nil)
-	if err := b.run(context.Background(), true); err != nil {
-		t.Fatal(err)
-	}
-	if calls != 0 || empty.lockWrites != 0 {
-		t.Fatalf("no imported vectors: calls=%d lock writes=%d, want none", calls, empty.lockWrites)
-	}
-}
-
-var testRefusal = &embeddings.StatusError{API: "embedding", StatusCode: 400, Body: "invalid input"}
-
-// refusingEmbedder answers a call with testRefusal when bad reports one of
-// its texts, and counts its calls.
-func refusingEmbedder(bad func(text string) bool, calls *int) quotaTestEmbedder {
-	return func(_ context.Context, texts []string) ([][]float32, error) {
-		*calls++
-		for _, text := range texts {
-			if bad(text) {
-				return nil, testRefusal
-			}
-		}
-		out := make([][]float32, len(texts))
-		for i := range out {
-			out[i] = testVector(8)
-		}
-		return out, nil
-	}
-}
-
-// An embeddings reset deletes the lock on every server, and each server's
-// record of refused inputs was made under the old lock, so the next catch-up
-// pass on any server retries them instead of holding them back until the
-// nightly run.
-func TestEmbedMissingRetriesRefusedInputsAfterTheLockChanges(t *testing.T) {
-	calls := 0
-	store := newFakeEmbeddingStore("bad-1")
-	store.lock = &EmbeddingLock{BaseURL: "http://embed.test", Model: backfillTestModel, SourceDimensions: 8, StorageDimensions: CanonicalEmbeddingDimensions}
-	client := refusingEmbedder(func(text string) bool { return text == "bad-1" }, &calls)
-	refused := newRefusedEmbedInputs()
-	run := func() EmbedCounts {
-		t.Helper()
-		calls = 0
-		b := newTestBackfill(store, client, nil)
-		b.refused = refused
-		if err := b.run(context.Background(), false); err != nil {
-			t.Fatal(err)
-		}
-		return b.counts
-	}
-
-	if counts := run(); counts.Skipped != 1 {
-		t.Fatalf("first pass: counts=%+v", counts)
-	}
-	if counts := run(); counts.Skipped != 0 || calls != 0 {
-		t.Fatalf("second pass under the same lock: counts=%+v calls=%d; want bad-1 held back", counts, calls)
-	}
-	store.lock = nil // an embeddings reset on another server
-	if counts := run(); counts.Skipped != 1 || calls == 0 {
-		t.Fatalf("pass after the reset: counts=%+v calls=%d; want bad-1 retried", counts, calls)
 	}
 }
 

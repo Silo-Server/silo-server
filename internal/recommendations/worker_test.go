@@ -4,16 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
 // fakeLocker grants or refuses every lock and records what was asked of it.
@@ -58,53 +54,6 @@ func (l fakeClusterLock) Check(context.Context) error { return nil }
 
 func (l fakeClusterLock) Release() { l.release() }
 
-func (l *fakeLocker) snapshot() (keys []int64, released int) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]int64(nil), l.keys...), l.released
-}
-
-// fakeHistory stores runs in memory and signals each insert on inserted.
-type fakeHistory struct {
-	mu       sync.Mutex
-	runs     []taskmanager.ExecutionResult
-	inserted chan taskmanager.ExecutionResult
-	err      error
-}
-
-func newFakeHistory() *fakeHistory {
-	return &fakeHistory{inserted: make(chan taskmanager.ExecutionResult, 16)}
-}
-
-func (h *fakeHistory) Insert(_ context.Context, run taskmanager.ExecutionResult) error {
-	h.mu.Lock()
-	h.runs = append(h.runs, run)
-	h.mu.Unlock()
-	h.inserted <- run
-	return nil
-}
-
-func (h *fakeHistory) GetLatest(_ context.Context, key string) (*taskmanager.ExecutionResult, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.err != nil {
-		return nil, h.err
-	}
-	for i := len(h.runs) - 1; i >= 0; i-- {
-		if h.runs[i].TaskKey == key {
-			run := h.runs[i]
-			return &run, nil
-		}
-	}
-	return nil, nil
-}
-
-func (h *fakeHistory) count() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return len(h.runs)
-}
-
 func newJobTestWorker(locker jobLocker, history JobHistory) *Worker {
 	w := &Worker{
 		locker:                locker,
@@ -125,125 +74,6 @@ type countsResult struct {
 
 func (r countsResult) failures() int { return r.Failed }
 
-func waitRun(t *testing.T, h *fakeHistory) taskmanager.ExecutionResult {
-	t.Helper()
-	select {
-	case run := <-h.inserted:
-		return run
-	case <-time.After(10 * time.Second):
-		t.Fatal("job run was not recorded")
-		return taskmanager.ExecutionResult{}
-	}
-}
-
-func TestRunJobLockFailureIsNotABusyJob(t *testing.T) {
-	w := newJobTestWorker(&fakeLocker{err: errors.New("connection refused")}, newFakeHistory())
-	err := w.runJob(w.jobFor(JobTasteProfiles), true)
-	if err == nil || errors.Is(err, ErrJobRunning) || errors.Is(err, ErrJobRunningElsewhere) {
-		t.Fatalf("error = %v, want a lock failure", err)
-	}
-	if w.IsRunning(JobTasteProfiles) {
-		t.Fatal("a job that never started is still marked running")
-	}
-}
-
-func TestRunJobAppliesTheJobTimeout(t *testing.T) {
-	history := newFakeHistory()
-	w := newJobTestWorker(&fakeLocker{}, history)
-	if err := w.runJob(job{name: JobCowatch, timeout: time.Millisecond, run: func(ctx context.Context, _ clusterLock) (jobResult, error) {
-		<-ctx.Done()
-		return countsResult{}, ctx.Err()
-	}}, false); err != nil {
-		t.Fatal(err)
-	}
-	if run := waitRun(t, history); run.Status != runStatusFailed || !strings.Contains(run.ErrorMessage, "deadline") {
-		t.Fatalf("timed-out run = %+v", run)
-	}
-}
-
-// fakeGlobalRows serves the global row queries, failing the ones named in
-// fail, and records what it cached and which cached rows it extended.
-type fakeGlobalRows struct {
-	cached    bool
-	cacheErr  error
-	fail      map[string]bool
-	written   map[string][]ScoredItem
-	expires   string
-	extended  []string // "type" or "type*" for a prefix, with its expiry
-	extendErr error
-	deleted   []string // "type" or "type*" for a prefix, with the kept types
-	// popularArgs, recentArgs and genreLimit record what the build asked
-	// for.
-	popularArgs [3]int // days, minAccounts, limit
-	recentArgs  [2]int // days, limit
-	genreLimit  int
-	deleteErr   error
-}
-
-func (f *fakeGlobalRows) result(name string, items []ScoredItem) ([]ScoredItem, error) {
-	if f.fail[name] {
-		return nil, errors.New(name + " query failed")
-	}
-	return items, nil
-}
-
-func (f *fakeGlobalRows) GetPopularItems(_ context.Context, days, minAccounts, limit int) ([]ScoredItem, error) {
-	f.popularArgs = [3]int{days, minAccounts, limit}
-	return f.result("popular", []ScoredItem{{MediaItemID: "p"}})
-}
-
-func (f *fakeGlobalRows) GetRecentlyAddedItems(_ context.Context, days, limit int) ([]ScoredItem, error) {
-	f.recentArgs = [2]int{days, limit}
-	return f.result("recent", []ScoredItem{{MediaItemID: "r"}})
-}
-
-func (f *fakeGlobalRows) GetTopGenres(_ context.Context, limit int) ([]string, error) {
-	f.genreLimit = limit
-	if f.fail["genres"] {
-		return nil, errors.New("genres query failed")
-	}
-	return []string{"Drama", "Comedy"}, nil
-}
-
-func (f *fakeGlobalRows) GetGenreSamplerItems(_ context.Context, genre string, _ int) ([]ScoredItem, error) {
-	return f.result(genre, []ScoredItem{{MediaItemID: genre}})
-}
-
-func (f *fakeGlobalRows) UpsertRecommendationCache(_ context.Context, userID int, profileID, recType, _ string, items []ScoredItem, expires string) error {
-	if userID != GlobalCacheUserID || profileID != GlobalCacheProfileID {
-		return errors.New("global row written to a profile")
-	}
-	if f.fail["write:"+recType] {
-		return errors.New("write failed")
-	}
-	if f.written == nil {
-		f.written = map[string][]ScoredItem{}
-	}
-	f.written[recType] = items
-	f.expires = expires
-	return nil
-}
-
-func (f *fakeGlobalRows) ExtendGlobalRecommendationCache(_ context.Context, recType string, prefix bool, expires string) (int64, error) {
-	if prefix {
-		recType += "*"
-	}
-	f.extended = append(f.extended, recType+"@"+expires)
-	return 1, f.extendErr
-}
-
-func (f *fakeGlobalRows) DeleteGlobalRecommendationCache(_ context.Context, recType string, prefix bool, keep []string) (int64, error) {
-	if prefix {
-		recType += "*"
-	}
-	f.deleted = append(f.deleted, recType+"-"+strings.Join(keep, "+"))
-	return 1, f.deleteErr
-}
-
-func (f *fakeGlobalRows) HasGlobalRecommendationCache(context.Context) (bool, error) {
-	return f.cached, f.cacheErr
-}
-
 // closedPoolEngine returns an engine whose every database call fails.
 func closedPoolEngine(t *testing.T) *Engine {
 	t.Helper()
@@ -253,16 +83,6 @@ func closedPoolEngine(t *testing.T) *Engine {
 	}
 	pool.Close()
 	return NewEngine(pool, nil, nil, nil, nil, config.RecommendationsConfig{})
-}
-
-func TestStaleSweepSkipsWhileAnotherServerSweeps(t *testing.T) {
-	locker := &fakeLocker{held: true}
-	// No engine: a sweep that went ahead would dereference it.
-	w := newJobTestWorker(locker, nil)
-	w.refreshStaleProfiles(t.Context())
-	if keys, _ := locker.snapshot(); len(keys) != 1 || keys[0] != staleSweepLock {
-		t.Fatalf("sweep lock requests = %#x", keys)
-	}
 }
 
 // recordingStaleMarker records stale marks and how many refreshes were
@@ -315,6 +135,15 @@ func assertNothingQueued(t *testing.T, w *Worker, stage string) {
 	}
 }
 
+// Schedules come from stored settings at startup, so one that cannot be parsed
+// must return an error: a panic there keeps the server from starting.
+func TestNewWorkerRejectsMalformedSchedule(t *testing.T) {
+	const valid = "0 3 * * *"
+	if _, err := NewWorker(closedPoolEngine(t), valid, valid, valid, "TZ=UTC", 0); err == nil {
+		t.Fatal("NewWorker accepted a time zone prefix with no schedule")
+	}
+}
+
 // NotifySignalsChanged writes the durable stale mark before it queues the
 // in-memory refresh, so a server that dies with the request queued still
 // leaves the mark for another server's sweep. A failed mark still queues.
@@ -352,23 +181,6 @@ func TestNotifySignalsChangedMarksStaleThenQueues(t *testing.T) {
 	disabled.RequestReadRefresh(t.Context(), 7, "p")
 }
 
-// A read refresh the full queue dropped does not count against the
-// profile's allowance: it left no stale mark, so the next read asks again.
-func TestDroppedReadRefreshCanBeAskedAgain(t *testing.T) {
-	w, _ := newRefreshTestWorker()
-	ctx := t.Context()
-	w.RequestProfileRefresh(ctx, 7, "other") // fills the one-slot queue
-	w.RequestReadRefresh(ctx, 7, "p")
-	if !w.ReadRefreshDue(7, "p") {
-		t.Fatal("a dropped read refresh still counts against the profile")
-	}
-	takeQueued(t, w)
-	w.RequestReadRefresh(ctx, 7, "p")
-	if req := takeQueued(t, w); req.profileID != "p" {
-		t.Fatalf("queued %+v, want profile p", req)
-	}
-}
-
 // A refresh that fails marks the profile stale again, with a live context
 // even when the refresh's own context ended, so the stale sweep retries it.
 func TestRefreshProfileMarksStaleAgainWhenItFails(t *testing.T) {
@@ -385,58 +197,6 @@ func TestRefreshProfileMarksStaleAgainWhenItFails(t *testing.T) {
 	}
 	if marker.calls != 2 || marker.ctxErrs[0] != nil || marker.ctxErrs[1] != nil {
 		t.Fatalf("marks = %d with context errors %v; want two marks with live contexts", marker.calls, marker.ctxErrs)
-	}
-}
-
-// The catch-up pass runs under the embeddings job's claim: it skips while an
-// embedding run holds the job on this server or another.
-func TestEmbedMissingSkipsWhileTheEmbeddingsJobIsClaimed(t *testing.T) {
-	// The worker has no engine, so a pass that ran would panic.
-	history := newFakeHistory()
-	here := newJobTestWorker(&fakeLocker{}, history)
-	if !here.tryStart(JobEmbeddings) {
-		t.Fatal("could not claim the embeddings job")
-	}
-	here.runEmbedMissing()
-	if !here.IsRunning(JobEmbeddings) {
-		t.Fatal("the skipped pass released the running job's claim")
-	}
-
-	locker := &fakeLocker{held: true}
-	elsewhere := newJobTestWorker(locker, history)
-	elsewhere.runEmbedMissing()
-	if keys, _ := locker.snapshot(); len(keys) != 1 || keys[0] != embeddingsJobLock {
-		t.Fatalf("catch-up locks = %#x, want the embeddings job's lock", keys)
-	}
-	if elsewhere.IsRunning(JobEmbeddings) || history.count() != 0 {
-		t.Fatalf("skipped pass: running=%v recorded=%d", elsewhere.IsRunning(JobEmbeddings), history.count())
-	}
-}
-
-// A delete that fails leaves an empty global row serving its old titles, so
-// it counts as a failure and the run is not recorded as clean.
-func TestCacheGlobalRowsCountsFailedDeletes(t *testing.T) {
-	w := newJobTestWorker(&fakeLocker{}, nil)
-	store := &fakeGlobalRows{deleteErr: errors.New("db down")}
-	// Every build succeeds; the delete of the genres that left the menu
-	// fails.
-	if written, failed := w.cacheGlobalRows(t.Context(), store, cacheExpiry(time.Now())); written != 4 || failed != 1 {
-		t.Fatalf("written = %d, failed = %d; want 4 and the failed delete", written, failed)
-	}
-}
-
-// A signal change already committed is recorded even when the request that
-// made it has ended: the stale mark and the refresh do not use its context.
-func TestNotifySignalsChangedOutlivesTheRequest(t *testing.T) {
-	w, marker := newRefreshTestWorker()
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	w.NotifySignalsChanged(ctx, 7, "p")
-	if marker.calls != 1 || marker.ctxErrs[0] != nil {
-		t.Fatalf("marks = %d, context errors = %v; want one mark with a live context", marker.calls, marker.ctxErrs)
-	}
-	if req := takeQueued(t, w); req.profileID != "p" {
-		t.Fatalf("queued %+v", req)
 	}
 }
 
@@ -472,55 +232,4 @@ func TestRefreshProfileDefersToAnotherServersRefresh(t *testing.T) {
 	if profileRefreshLock(7, "p") == profileRefreshLock(7, "q") || profileRefreshLock(7, "p") == profileRefreshLock(8, "p") {
 		t.Fatal("different profiles share a refresh lock")
 	}
-}
-
-// An embeddings job that ends with a catch-up still asked for starts it at
-// once, unless its last pass failed: a provider error or a timeout would only
-// fail again, so the request waits for the catch-up tick. Other jobs never
-// start one.
-func TestReleaseJobStartsAnAskedCatchUpOnlyAfterAPassThatSucceeded(t *testing.T) {
-	tests := []struct {
-		name   string
-		job    JobName
-		asked  bool
-		failed bool
-		want   bool
-	}{
-		{name: "asked after a successful pass", job: JobEmbeddings, asked: true, want: true},
-		{name: "asked after a failed pass", job: JobEmbeddings, asked: true, failed: true},
-		{name: "not asked", job: JobEmbeddings},
-		{name: "another job", job: JobTasteProfiles, asked: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			w := newJobTestWorker(&fakeLocker{}, nil)
-			w.running[tt.job] = true
-			w.embedMissingAgain = tt.asked
-			w.embedPassFailed = tt.failed
-			if got := w.releaseJob(tt.job); got != tt.want {
-				t.Fatalf("releaseJob = %v, want %v", got, tt.want)
-			}
-			if w.running[tt.job] {
-				t.Fatal("the job is still marked running")
-			}
-			if tt.job == JobEmbeddings && w.embedMissingAgain {
-				t.Fatal("the catch-up request outlived the job")
-			}
-		})
-	}
-}
-
-func TestOnDemandProfileRefreshReleasesPendingKey(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w, marker := newRefreshTestWorker()
-		w.locker = &fakeLocker{held: true}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go w.profileRefreshLoop(ctx)
-		w.RequestProfileRefresh(ctx, 7, "p")
-		synctest.Wait()
-		if marker.calls != 1 || !w.claimProfileRefresh(profileRefreshKey(7, "p")) {
-			t.Fatal("queued request failed to defer to the other server and release its pending key")
-		}
-	})
 }

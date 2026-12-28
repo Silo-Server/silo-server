@@ -31,7 +31,14 @@ matches. A profile that turns on `ui.next_up_new_releases_first` (off by
 default) gets Next Up ranked by the later of when it finished a series' previous episode and the `released_at` of
 the next episode (earliest availability row in the libraries the viewer can
 reach), so a caught-up series moves to the front when a new episode or season
-arrives. Changing what counts as a release changes that order too.
+arrives. Home's Returning Shows row also reads `released_at`: it lists series
+a profile has watched that got a season newer than any it watched, taking the
+season's arrival from its earliest `episode_availability` row in the libraries
+the viewer can reach. The season counts only if that row has `released_at` set
+and is inside the row's lookback (30 days by default), so a season already
+present at the library's first scan never counts and later episodes do not
+bring the series back. Changing what counts as a release changes Next Up's
+order and what Returning Shows lists.
 
 Event kinds:
 

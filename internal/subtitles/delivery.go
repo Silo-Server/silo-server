@@ -53,7 +53,12 @@ func (m *Manager) GetDeliveryContent(ctx context.Context, sub *DownloadedSubtitl
 // DeliveryRevision identifies the bytes DeliveryBytes produces for sub: they
 // change with the row's revision and, through the suffix, with the delivery
 // rules, so offline copies fetched before stored subtitles were delivered as
-// UTF-8 are fetched again.
+// UTF-8 are fetched again. Subtitles without a language have their own suffix,
+// for the Hebrew that DecodeText recognizes only in them.
 func DeliveryRevision(sub *DownloadedSubtitle) string {
-	return strconv.FormatInt(sub.Revision, 10) + "-utf8"
+	suffix := "-utf8"
+	if _, known := knownLanguage(sub.Language); !known {
+		suffix = "-utf8-2"
+	}
+	return strconv.FormatInt(sub.Revision, 10) + suffix
 }

@@ -47,20 +47,3 @@ export function json(body: unknown, status = 200) {
     headers: { "Content-Type": "application/json" },
   });
 }
-
-/** A v2 problem+json response of `type`, with any other problem fields in `fields`. */
-export function problemResponse(
-  status: number,
-  type: string,
-  fields: Record<string, unknown> = {},
-) {
-  return new Response(
-    JSON.stringify({
-      type: `https://siloserver.org/docs/api/v2/problems/${type}`,
-      title: type,
-      status,
-      ...fields,
-    }),
-    { status, headers: { "Content-Type": "application/problem+json" } },
-  );
-}

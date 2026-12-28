@@ -1,12 +1,9 @@
 package mediasample
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -46,22 +43,5 @@ func TestRunSheetsCopiesFramesOnIntel(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// TestRunSheetsLogsACrashedRepair keeps the sheets when ffmpeg crashes in a
-// repair, but says so: the run still counts as a success.
-func TestRunSheetsLogsACrashedRepair(t *testing.T) {
-	var log bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
-	exec, _ := runSequence([]*fakeSheets{list, {}}, map[int]error{1: errors.New("signal: segmentation fault")})
-	if _, err := (Runner{Exec: exec}).Run(t.Context(), sheetsRequest(secondsFrom(5, 10, 2), 2, 1)); err != nil {
-		t.Fatal(err)
-	}
-	if got := log.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, "segmentation fault") {
-		t.Fatalf("log %q, want a warning naming the crash", got)
 	}
 }

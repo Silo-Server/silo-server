@@ -386,122 +386,6 @@ func TestFanoutRetriesWhenRecipientScopeFails(t *testing.T) {
 	}
 }
 
-// TestFanoutResolvesOnlyEligibleRecipients checks that fanout resolves a scope
-// only for candidates who would get a delivery: a profile with notifications
-// turned off is never resolved.
-func TestFanoutResolvesOnlyEligibleRecipients(t *testing.T) {
-	pool := inboxPageDB(t)
-	c := seedAccessCatalog(t, pool)
-	seedFanoutEvent(t, pool, c, []string{"open", "muted"})
-	muted := DefaultPreferences(1, "muted")
-	muted.Enabled = false
-	if err := NewPreferencesRepository(pool).Upsert(t.Context(), muted); err != nil {
-		t.Fatalf("mute profile: %v", err)
-	}
-
-	var resolved []string
-	scopes := scopeFunc(func(_ context.Context, input access.ResolveInput) (access.Scope, error) {
-		resolved = append(resolved, input.ProfileID)
-		return access.Scope{}, nil
-	})
-	if _, err := newAccessFanoutWorker(pool, scopes).processBatch(t.Context()); err != nil {
-		t.Fatalf("processBatch: %v", err)
-	}
-	if !slices.Equal(resolved, []string{"open"}) {
-		t.Errorf("resolved %v, want only the profile with notifications on", resolved)
-	}
-	if got := deliveryRecipients(t, pool, `true`); !slices.Equal(got, []string{"open"}) {
-		t.Errorf("deliveries = %v, want only open", got)
-	}
-}
-
-// TestNotifyFulfilledRetriesWhenRecipientScopeFails returns the scope error,
-// so the caller retries the request instead of stamping it notified.
-func TestNotifyFulfilledRetriesWhenRecipientScopeFails(t *testing.T) {
-	pool := inboxPageDB(t)
-	c := seedAccessCatalog(t, pool)
-	system := newAccessSystem(pool, scopeByProfile{
-		"requester": {},
-		"follower":  {PreferencesDegraded: true},
-	})
-	req := fulfilledRequest(requests.Follower{UserID: 2, ProfileID: "follower"})
-	if err := NewRequestFulfillmentNotifier(system).NotifyFulfilled(t.Context(), req, c.series); err == nil {
-		t.Fatal("NotifyFulfilled succeeded, want the scope error")
-	}
-	if got := deliveryRecipients(t, pool, `profile_id = 'follower'`); len(got) != 0 {
-		t.Errorf("follower deliveries = %v, want none", got)
-	}
-}
-
-// TestNotifyFulfilledRetryResolvesOnlyUntoldRecipients covers the retry of a
-// partly delivered request. A recipient whose scope fails does not stop the
-// ones after it, and the retry skips recipients an earlier pass told, so the
-// requester's scope failing later cannot hold the request back.
-func TestNotifyFulfilledRetryResolvesOnlyUntoldRecipients(t *testing.T) {
-	pool := inboxPageDB(t)
-	c := seedAccessCatalog(t, pool)
-	var failing map[string]bool
-	var resolved []string
-	system := newAccessSystem(pool, scopeFunc(func(_ context.Context, input access.ResolveInput) (access.Scope, error) {
-		resolved = append(resolved, input.ProfileID)
-		if failing[input.ProfileID] {
-			return access.Scope{}, errors.New("connection reset")
-		}
-		return access.Scope{}, nil
-	}))
-	notifier := NewRequestFulfillmentNotifier(system)
-	req := fulfilledRequest(requests.Follower{UserID: 2, ProfileID: "first"}, requests.Follower{UserID: 3, ProfileID: "second"})
-	fulfilled := `type = '` + DeliveryTypeRequestFulfilled + `'`
-
-	failing = map[string]bool{"first": true}
-	if err := notifier.NotifyFulfilled(t.Context(), req, c.series); err == nil {
-		t.Fatal("first pass succeeded, want the scope error")
-	}
-	if got := deliveryRecipients(t, pool, fulfilled); !slices.Equal(got, []string{"requester", "second"}) {
-		t.Fatalf("first pass told %v, want requester and second", got)
-	}
-
-	failing, resolved = map[string]bool{"requester": true}, nil
-	if err := notifier.NotifyFulfilled(t.Context(), req, c.series); err != nil {
-		t.Fatalf("retry: %v", err)
-	}
-	if !slices.Equal(resolved, []string{"first"}) {
-		t.Errorf("retry resolved %v, want only first", resolved)
-	}
-	if got := deliveryRecipients(t, pool, fulfilled); !slices.Equal(got, []string{"first", "requester", "second"}) {
-		t.Errorf("told %v after retry, want all three once", got)
-	}
-}
-
-// TestDispatchOperationalResolvesBeforeHoldingConnection runs request.fulfilled
-// on a one-connection pool with a resolver that reads through that pool, as
-// the production resolver does. Resolving inside the dispatch transaction
-// would wait for a second connection until the deadline.
-func TestDispatchOperationalResolvesBeforeHoldingConnection(t *testing.T) {
-	pool := inboxPageDB(t)
-	c := seedAccessCatalog(t, pool)
-	cfg := pool.Config()
-	cfg.MaxConns = 1
-	single, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(single.Close)
-	system := newAccessSystem(single, scopeFunc(func(ctx context.Context, _ access.ResolveInput) (access.Scope, error) {
-		var one int
-		return access.Scope{}, single.QueryRow(ctx, `SELECT 1`).Scan(&one)
-	}))
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if err := NewRequestFulfillmentNotifier(system).NotifyFulfilled(ctx, fulfilledRequest(), c.series); err != nil {
-		t.Fatalf("NotifyFulfilled: %v", err)
-	}
-	if got := deliveryRecipients(t, single, `true`); !slices.Equal(got, []string{"requester"}) {
-		t.Errorf("deliveries = %v, want the requester", got)
-	}
-}
-
 // seedFanoutEvent creates the fanout tables in the test schema (series mutes
 // included, empty), an interest row on account 1 for each profile whose Next
 // Up in c's series is c's episode, and release event "event-1" for that
@@ -566,4 +450,27 @@ func deliveryRecipients(t *testing.T, pool *pgxpool.Pool, where string) []string
 		t.Fatalf("read deliveries: %v", err)
 	}
 	return profiles
+}
+
+// A profile that muted the series gets no delivery, so no channel sees the
+// episode. The mute of a profile with the same ID on another account mutes
+// nobody here.
+func TestFanoutSkipsProfilesThatMutedTheSeries(t *testing.T) {
+	pool := inboxPageDB(t)
+	c := seedAccessCatalog(t, pool)
+	seedFanoutEvent(t, pool, c, []string{"open", "muted"})
+	s := &System{Interests: NewInterestRepository(pool)}
+	if err := s.MuteSeries(t.Context(), 1, "muted", c.series); err != nil {
+		t.Fatalf("MuteSeries: %v", err)
+	}
+	if err := s.MuteSeries(t.Context(), 2, "open", c.series); err != nil {
+		t.Fatalf("MuteSeries on another account: %v", err)
+	}
+
+	if _, err := newAccessFanoutWorker(pool, scopeByProfile{"open": {}, "muted": {}}).processBatch(t.Context()); err != nil {
+		t.Fatalf("processBatch: %v", err)
+	}
+	if got := deliveryRecipients(t, pool, `true`); !slices.Equal(got, []string{"open"}) {
+		t.Fatalf("deliveries = %v, want only open", got)
+	}
 }

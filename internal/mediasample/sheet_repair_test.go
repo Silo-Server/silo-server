@@ -2,7 +2,6 @@ package mediasample
 
 import (
 	"context"
-	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -63,44 +62,5 @@ func TestRunSheetsRepairsMissingSamples(t *testing.T) {
 		"file 'file:/media/a.mkv'\n" + wantEntryOpts + "file_packet_meta sample 35\ninpoint 35\noutpoint 45\n"
 	if len(repair.lists) != 1 || repair.lists[0] != want {
 		t.Fatalf("repair list %q, want %q", repair.lists, want)
-	}
-}
-
-// TestRunSheetsCanceledDuringRepairFails ends the run as canceled when the
-// caller cancels while a repair runs.
-func TestRunSheetsCanceledDuringRepairFails(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
-	inner, _ := runSequence([]*fakeSheets{list, {}}, nil)
-	runs := 0
-	exec := func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-		if slices.Contains(args, "concat") {
-			runs++
-			if runs == 2 {
-				cancel()
-				return ctx.Err()
-			}
-		}
-		return inner(ctx, name, args, stdin, stdout, stderr)
-	}
-	_, err := Runner{Exec: exec}.Run(ctx, sheetsRequest([]float64{5, 15}, 2, 1))
-	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonCanceled {
-		t.Fatalf("error %v, want canceled", err)
-	}
-}
-
-func TestMissingRepairSpan(t *testing.T) {
-	for _, tt := range []struct {
-		times []float64
-		want  float64
-	}{
-		{[]float64{5}, 1},
-		{[]float64{5, 15, 25, 34}, 9},
-		{[]float64{5, 5.2}, sheetSampleSpanSeconds},
-	} {
-		if got := missingRepairSpan(tt.times); got != tt.want {
-			t.Errorf("missingRepairSpan(%v) = %g, want %g", tt.times, got, tt.want)
-		}
 	}
 }

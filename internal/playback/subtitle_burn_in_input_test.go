@@ -1,8 +1,6 @@
 package playback
 
 import (
-	"bytes"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -50,23 +48,4 @@ func burnInTestOpts(t *testing.T, ffmpeg, src string) TranscodeOpts {
 		TargetCodecVideo:   "h264",
 		TargetCodecAudio:   "aac",
 	}
-}
-
-// burnInTestFrame hashes the first frame from seek, filtered by vf, with the
-// timestamps a burn-in transcode keeps (-copyts). FFmpeg counts -ss from the
-// source's start time.
-func burnInTestFrame(t *testing.T, ffmpeg, src string, seek float64, vf string) string {
-	t.Helper()
-	out, err := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-copyts", "-ss", fmt.Sprint(seek), "-i", src,
-		"-map", "0:v:0", "-vf", vf, "-frames:v", "1", "-f", "framemd5", "-").CombinedOutput()
-	if err != nil {
-		t.Fatalf("render %s at %v: %v\n%s", vf, seek, err, out)
-	}
-	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
-	last := string(lines[len(lines)-1])
-	if strings.HasPrefix(last, "#") {
-		t.Fatalf("render %s at %v: no frame", vf, seek)
-	}
-	fields := strings.Split(last, ",")
-	return strings.TrimSpace(fields[1]) + "/" + strings.TrimSpace(fields[len(fields)-1])
 }

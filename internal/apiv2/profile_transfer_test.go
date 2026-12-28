@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/backup"
 )
 
@@ -22,9 +23,7 @@ func (f *fakeProfileTransfer) Admit(ctx context.Context, _ int) (context.Context
 	return ctx, func() {}, nil
 }
 
-func (f *fakeProfileTransfer) Capability() backup.ProfileExportCapability {
-	return backup.ProfileExportCapability{Format: backup.ProfileExportFormat, Version: 1, MaxImportBytes: 10, DataTypes: []string{"ratings"}}
-}
+func (f *fakeProfileTransfer) Capability() backup.ProfileExportCapability { panic("unused") }
 
 func (f *fakeProfileTransfer) Export(_ context.Context, scope backup.ProfileImportScope) ([]byte, error) {
 	f.exports = append(f.exports, scope.ProfileID)
@@ -67,5 +66,14 @@ func TestProfileTransferActsOnTheVerifiedProfile(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/profile/import", doc, with(bearer(memberToken), "X-Profile-Id", "p-owner")), TypeConflict)
 	if len(f.imports) != 1 {
 		t.Fatalf("an import refused for a busy server reached the service: %+v", f.imports)
+	}
+}
+
+// A restricted profile can hide its last library. An empty allowlist must
+// stay empty for exported catalog details, even when records can transfer.
+func TestProfileTransferKeepsHiddenLibraryOutOfDetailAccess(t *testing.T) {
+	scope := profileTransferScope(1, access.Scope{LibrariesRestricted: true, HiddenLibraryIDs: []int{7}})
+	if scope.AllowedLibraryIDs == nil || len(scope.AllowedLibraryIDs) != 0 {
+		t.Fatalf("detail libraries = %#v, want none", scope.AllowedLibraryIDs)
 	}
 }

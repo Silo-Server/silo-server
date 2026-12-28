@@ -18,42 +18,23 @@
 ./internal/trickplay TestExpiredLeaseRejectsCompletionBeforeReconcileDB
 ./internal/trickplay TestSameOwnerReclaimRejectsPriorAttemptDB
 ./internal/trickplay TestRegenerateFencesOlderWorkersDB
-./internal/trickplay TestRevisionProtectionIsMonotonicAndFollowsTheRevisionDB
-./internal/trickplay TestRevisionProtectionReusesCoveredExpiryDB
-./internal/trickplay TestServiceRecordsFailureWithClaimTokenDB
 ./internal/trickplay TestRetiredTrickplayOutlivesIssuedURLsDB
-./internal/trickplay TestReaderProtectsLatestSheetExpiryDB
 ./internal/trickplay TestReaderWithholdsRevisionDisplacedWhileSigningDB
 ./internal/trickplay TestDisabledLibraryStopsServingAndRemovesPublishedWorkDB
 
 # Media image sweeps resume bounded listings without losing partial prefixes.
-./internal/blobgc TestCollectorDeletesSingleImagesS3DB
 ./internal/blobgc TestCollectorRetriesSingleObjectAfterPartialDeleteDB
 ./internal/blobgc TestCollectorReleasesReferencedRowsBeyondItsLimitDB
-./internal/blobgc TestCollectorPagesPastUnreferencedRowsDB
-./internal/blobgc TestCollectorDeletesWhenReleasingFailsDB
-./internal/blobgc TestCollectorUsesOneConnectionDB
 ./internal/blobgc TestSweeperUsesOneConnectionDB
-./internal/blobgc TestSweeperResumesAfterBoundedRunDB
 ./internal/blobgc TestSweeperDefersPrefixSpanningBoundedRunsDB
-./internal/blobgc TestSweeperRestartsAfterStorageMoveDB
-
-# Deleting a media file seeks its queued chapter images instead of walking the queue.
-./internal/blobgc TestDeletedFileQueueLookupSeeksChapterFileIndexDB
 
 # Chapter width replacement has one extraction and upload across API replicas.
-./internal/chapterthumbs TestWidthBackfillSerializesReplicasPostgres
-./internal/chapterthumbs TestWidthChangeDuringFirstChapterExtractionDB
 ./internal/chapterthumbs TestTerminatedChapterWorkerCannotReplaceCurrentBlobDB
 
 # Chapter image URLs retain exact issued expiry in one batched transaction.
 ./internal/chapterthumbs TestRetiredChapterImagesOutliveIssuedURLsDB
 ./internal/chapterthumbs TestChapterURLWithholdsImageRetiredWhileSigningDB
-./internal/chapterthumbs TestChapterURLProtectionSerializesFileDeletionDB
-./internal/chapterthumbs TestChapterURLProtectionBatchesFilesDB
-./internal/chapterthumbs TestChapterImageReusePreservesIssuedURLProtectionDB
 ./internal/chapterthumbs TestChapterImageReuseWaitsForCollectorDB
-./internal/catalog TestGetItemVersionsBatchesChapterImages
 
 # Schema: every content_id-family foreign key cascades on update, so the online
 # re-id can rename an item whatever child rows it has (#933).
@@ -63,16 +44,8 @@
 # use the referencing table's index, as the bulk enrichment state check does.
 ./migrations TestContentIDFamilyReferencesUseCCollationPostgres
 
-# Watch detail artwork: movies, episodes and extras carry the poster and
-# backdrop clients publish to system media controls (#803).
-./internal/catalog TestGetWatchDetailArtwork
-./internal/catalog TestGetWatchDetailOmitsArtworkResolution
-
 # Detail and versions: localization and folder reads per detail build, and the
 # versions endpoint issuing fewer queries than full detail with no image work.
-./internal/catalog TestBuildMediaItemDetailSharesLocalization
-./internal/catalog TestGetItemVersionsSkipsPresentationAndPlaybackSafety
-./internal/catalog TestGetItemVersionsKeepsChapterImagesAndEmptyFiles
 ./internal/catalog TestGetItemVersionsMatchesDetail
 ./internal/catalog TestGetItemVersionsAccessAndMissing
 
@@ -80,22 +53,11 @@
 # library membership check run once per series, not once per episode, on the
 # Jellyfin season page path.
 ./internal/catalog TestGetEpisodeDetailsForSeriesResolvesPreferencesOncePerSeries
-./internal/catalog TestGetEpisodeDetailsForSeriesChecksLibraryMembershipOnce
-
-# Seek previews: one availability lookup per item or episode page, and none
-# for a detail that leaves previews out.
-./internal/catalog TestTrickplayAvailabilityBatchesItemDetails
-./internal/catalog TestItemDetailSkipsPlaybackPreviewsOnlyWhenAsked
-./internal/catalog TestTrickplayAvailabilityBatchesEpisodeDetails
-./internal/catalog TestEpisodeDetailsFallBackAfterBatchFileFailureDB
-./internal/jellycompat TestTrickplayNegotiatedSourceSurvivesAPIReplicaDB
 
 # Jellyfin Items/Latest with MediaSources: a fixed number of statements per
 # page, and every card identical to its single-item detail rendering.
 ./internal/jellycompat TestLatestStatementBudgetDB
 ./internal/jellycompat TestLatestMatchesDetailRenderingDB
-./internal/jellycompat TestIdsListKeepsSubtitleDefaultsDB
-./internal/userstore/pgstore TestListAudioPreferencesMatchesGet
 
 # Listings: COUNT queries only when a total is requested and cannot be derived
 # from the page.
@@ -104,37 +66,9 @@
 
 # PostgreSQL search: stored documents preserve ranking and cursor tuples;
 # sparse first pages reuse one FTS probe, and trigger work stays bounded.
-./migrations TestMediaSearchDocumentsMigrationPostgres
-./migrations TestEpisodeSearchRefreshMigrationPostgres
-./migrations TestSkipUnchangedEpisodeCatalogRefreshMigrationPostgres
-./migrations TestSkipUnchangedEpisodeSearchEventsMigrationPostgres
-./migrations TestSkipStillOnlyEpisodeSearchEventsMigrationPostgres
-./migrations TestEpisodeExactSearchIndexMigrationPostgres
-./internal/catalog TestMediaSearchDocumentsPostgres
-./internal/catalog TestSearchOptimizedAccuracyPostgres
-./internal/catalog TestSearchSparseProbeReusePostgres
 ./internal/catalog TestSearchUsesCustomPlansPostgres
-./internal/catalog TestCatalogFiltersUsesCustomPlansPostgres
 ./internal/catalog TestSearchCursorPostgres
-./internal/catalog TestSearchCursorMixedAndGroupsPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
-./internal/catalog TestEpisodeSearchOverviewVectorRefreshesOnOverviewUpdate
-./internal/catalog TestEpisodeSearchRefreshWorkPostgres
-./internal/catalog TestEpisodeExactTierCursorAndPlanPostgres
-./internal/catalog TestSearchYearSuffixedTitleIsExactPostgres
-
-# Meilisearch event outbox: the once-a-minute pending check reads the oldest
-# pending row from the ready index, not the processed history, after a burst of
-# events.
-./internal/catalog TestSearchIndexPendingCheckUsesReadyIndexDB
-
-# People search: each query is planned for its own words, exact names rank
-# first, and viewer access applies before the limit.
-./internal/catalog TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres
-
-# Seasonal rows, trending snapshots and collection sync: each external-ID
-# lookup of a long list is planned for its own IDs, never a generic plan.
-./internal/catalog TestGetByExternalIDsPlansEachLookupDB
 
 # List totals: counting a type's titles reads the index, not the wide rows.
 ./internal/catalog TestListTotalReadsOnlyTheIndexDB
@@ -144,38 +78,13 @@
 # once, a walked episode's completion is a primary-key lookup, and the
 # PostgreSQL path picks what the general path picks.
 ./internal/catalog TestPlayableTargetResolverProfileStateAvailabilityAndAccess
-./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
-./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
-./internal/catalog TestPlayableTargetResolverLocalSeriesCompletionLookupPlan
-./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
 # Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
-# Card badges look up a long card list in bounded statements, each card once.
-./internal/catalog TestOverlaySummariesQueryBoundedBatchesDB
-./internal/catalog TestPlayableTargetsPostgresMatchesGeneral
 
-# Season badges: the parked-row check on episodes a multi-episode file spans
-# probes the episode's file place once per spanned row, so a page of series
-# with many parked rows reads its episodes a fixed number of times.
-./internal/catalog TestSeriesSeasonAvailabilityParkedRowsPlanDB
-
-# One series' watch rollup runs on a generic plan that looks up each episode's
-# completed history instead of hashing a heavy profile's whole history.
-./internal/userstore/pgstore TestOneSeriesWatchCountsLooksUpHistoryPerEpisode
 # A page of series reads the profile's progress by each series' key range and
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
-
-# Per-row completed-progress probes read by primary key in their generic
-# plans, never through the completed-history cursor index, which cannot seek
-# one item: card played flags and the hide-watched watchlist's episode check.
-./internal/userstore/pgstore TestItemUserFlagsPlayedProbeUsesPrimaryKeyDB
-./internal/catalog TestWatchlistVisibleSeriesProbeUsesPrimaryKeyDB
-
-# Home Recently Added TV: the newest cards take one round trip for the cutoff
-# and one for the window, with the JIT guard in the same batches.
-./internal/catalog TestRecentTVListNewestRoundTrips
 
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
@@ -185,31 +94,10 @@
 # superseded walk reads the profile's completed rows.
 ./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
 
-# Keyset pages: ratings and collection continuations read an index in page
-# order, with no Sort node.
-./internal/catalog TestRatingsPageIndexDB
-./internal/catalog TestLibraryCollectionContinuationDB
-
-# Watched episodes by date viewed stream the plays in time order: no Sort over
-# the plays, per-play probes, and a per-play catalog lookup.
-./internal/catalog TestCatalogDateViewedStreamPlanDB
-
-# Collection artwork: tag reads refresh usage at most daily and keep active
-# variants out of retirement.
-./internal/catalog TestCollectionCollageReadsKeepActiveVariantsDB
-
-# Personal smart collection collages: a list read serves recorded collages
-# with one statement and never runs the collections' queries.
-./internal/catalog TestPersonalCollectionCollageListReadsSkipSmartQueriesDB
-
 # Server smart collection collages: built from the first matches each viewer
 # can access, ready once the collection is saved, and served by list reads
 # with one statement.
 ./internal/catalog TestServerSmartCollectionCollagesDB
-
-# Shared personal collections: a listing resolves each other owner's access
-# once, and a profile's own collections resolve nobody.
-./internal/api/handlers TestPersonalCollectionOwnerLookupBudgetDB
 
 # Viewer access: the account, its access group, the profile and its viewer
 # preferences cost one batch, and answer what reading each on its own does.
@@ -220,13 +108,10 @@
 # and 1000, with one DELETE per sync; an episode rewrite that changes nothing
 # writes no row.
 ./internal/metadata TestPersistSeasonsAndEpisodes_QueryCountIsBounded
-./internal/catalog TestEpisodeUpsertsWriteOnlyChangedRowsDB
 ./internal/metadata TestRefreshSeriesEpisodeMetadataStateDebtQueries
-./internal/metadata TestRefreshSeriesEpisodeMetadataStateRetainsFailureDuringIncompleteSync
 
 # Item merges and orphan cleanup handle webhook sync state after the Plex sync
 # tables were dropped.
-./internal/metadata TestSyncMergeStepsAfterPlexTableDropPostgres
 ./internal/catalog TestOrphanCleanupAfterPlexTableDropPostgres
 
 # Corrected matches preserve destination IDs and remove rejected source IDs.
@@ -235,7 +120,6 @@
 # An initial match whose NFO ids replace the folder-tag ids moves the
 # tag-anchored skeleton to the NFO's anchor without the tag ids.
 ./internal/metadata TestInitialMatch_NFOIDsReplaceTagAnchoredSkeleton
-./internal/metadata TestInitialMatch_NFOOnlyChainReplacesTagAnchoredSkeleton
 
 # A scan never merges a tagged movie into a title it shares only one provider
 # ID with, and copies of one movie still merge (#2263).
@@ -247,17 +131,10 @@
 # A corrected Identify moves a series and its anchored children in one rename.
 ./internal/metadata TestIdentify_CorrectedSeriesMovesWithItsChildren
 ./internal/metadata TestIdentify_CorrectionOntoExistingSeriesMovesUnpairedEpisodeState
-./internal/metadata TestRenameContentIDsMergesLeftoverAvailability
 
 # Home sections: one overlay summary row read per card.
-./internal/sections TestOverlaySummariesOnlyDecodeWinner
 ./internal/sections TestOverlaySummariesRankingMatchesGo
 ./internal/sections TestNextUpModeStatementBudgetPostgres
-# Returning Shows is planned for each profile's history.
-./internal/sections TestReturningShowsPlansEachProfileDB
-
-# Home sections: one statement for a content ID lookup of any length.
-./internal/sections TestContentIDLookupsKeepOneStatementPostgres
 
 # Server collection rows: a cached row costs one revision read, which shows an
 # edit on the next read, and lists what the collection's page lists.
@@ -270,95 +147,29 @@
 # plan, and match the same literal paths as a prefix LIKE.
 ./internal/scanner TestFolderPathPrefixQueryUsesPathRangeUnderGenericPlanDB
 
-# The empty-root check probes each root on the folder path index under a
-# generic plan instead of reading every file of the folder.
-./internal/scanner TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB
-
-# Each scoped delete of the scan snapshot tables bounds its path column on the
-# scope path index, and each delete plans for its own values on a connection
-# whose cached statements went generic, then leaves that connection's setting
-# alone.
-./internal/scanner TestSnapshotScopeDeletesUsePathRangeDB
-./internal/scanner TestSnapshotDeletesPlanPerRunDB
-
 # Subtree theme passes read the scanned subtree and probe canonical roots above
 # it on their indexes instead of reading every file in the library.
-./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
-
-# The theme orphan prune probes the path index and deletes only scoped orphans.
-./internal/themesongs TestPruneOrphansKeepsOwnedThemesDB
 
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
-./internal/scanner TestUnchangedBooksDoNotQueryLiteraryWorks
 ./internal/scanner TestEbookScanBatchesSkipQueries
-./internal/scanner TestEbookSkipPreloadPreservesEligibility
-
-# Variant finalization: one narrow scope load, one owner lookup, and one
-# batched write of the variant columns alone.
-./internal/scanner TestFinalizeVariantsBatchesQueriesDB
-./internal/scanner TestFinalizeVariantsLoadsMovieDiscsOutsideTheScopeDB
-
-# ID-less direct ranges reuse full session payloads while checking identities.
-./internal/jellycompat TestWebOSDurableRangeDoesNotReloadSnapshots
-
-# Artwork storage sweep: the GC-schedule lookup its anomaly guard consults must
-# count armed candidates only, never parked (live) ones.
-./internal/metadata TestArtworkSweepScheduledOriginalsPostgres
+./internal/scanner TestUnchangedAudiobookSkipQueriesDB
 
 # Artwork reference check (revision GC and storage sweep): every sweep surface
 # whose path column has an index uses it under a generic plan.
 ./internal/metadata TestArtworkReferenceChecksUsePathIndexesDB
 
-# The checks that end the artwork ladder backfill look up each left-out image's
-# job, and under the lock each written title's manifests, through an index.
-./internal/metadata TestLadderBackfillChecksUseIndexesDB
-
 ./internal/trickplay TestStaleReconcileCannotDowngradeConcurrentUpgradeDB
-./internal/api/handlers TestLibraryExplicitTrickplayUpdateAlwaysReconcilesPostgres
-./internal/trickplay TestReaderRevalidatesServingWhileSigningDB
-./internal/trickplay TestAdminClassifiesIneligibleFilesDB
-./internal/trickplay TestAdminReclassifiesTrackedIneligibleFilesDB
-./internal/trickplay TestAdminRejectsUnsupportedLibraryTypesDB
-./internal/trickplay TestAdminRetryKeepsPublishedPreviewsDB
-./internal/trickplay TestAdminResolvesMultiEpisodeFileDB
-./migrations TestChapterReplacementAtomicallyQueuesImagesPostgres
 
-./internal/trickplay TestOptOutReconcilePreservesConcurrentClaimDB
-./internal/trickplay TestReconcileUsesOneConnectionDB
-
-./internal/chapterthumbs TestCompletedWidthScanRechecksLibraryEligibilityDB
-./internal/chapterthumbs TestPriorityChapterRequestSurvivesReplicaContentionDB
 ./internal/scanner TestChapterLockSessionsRespectPoolBudgetDB
-./internal/scanner TestChapterLockFailedConnectReleasesBudgetDB
-./internal/scanner TestChapterLockSessionsSerializeDistinctPoolsDB
-./internal/chapterthumbs TestChapterBudgetRetainsQueuedUnprobedFileDB
 
-./internal/chapterthumbs TestWidthBackfillDefersCatalogScansUntilRetryDB
-./internal/scanner TestChapterLockReusesHealthySessionsDB
 # Discover's default rows read each media type from its own index, however
 # large the catalog.
 ./internal/recommendations TestDefaultRowQueriesWalkTypeIndexesPostgres
 
-# A profile refresh reads its candidates' details with the candidate scans,
-# not in a read per candidate pool.
-./internal/recommendations TestProfileRefreshStatementBudgetPostgres
-
 # Home: the recommendation rows of one render share their reads.
 ./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
-
-# Seek preview workers stop after a library or file becomes ineligible.
-./internal/trickplay TestLibraryTypeChangeFencesWorkerProgressDB
-./internal/trickplay TestLibraryTypeChangeRetiresFinishedAndExpiredWorkDB
-./internal/trickplay TestIneligibleFilesCannotProgressAndCanFinishDB
-./internal/trickplay TestTypeChangeReconcilePreservesConcurrentClaimDB
-
-# Seek preview discovery follows current eligibility and retains issued URLs.
-./internal/trickplay TestLibraryTypeChangeSuppressesAndRetiresTrickplayDB
-./internal/trickplay TestNormalizedVideoLibraryTypesRemainEligibleDB
-./internal/trickplay TestCurrentFileEligibilitySuppressesTrickplayDB
-./internal/scanner TestChapterLockDiscardsUndecodableAcquisitionDB
 
 # Profile PIN proofs are invalidated by every PIN writer, including older nodes.
 ./internal/userstore/pgstore TestPostgresProfilePINRevision
@@ -373,96 +184,24 @@
 # Jellyfin password#PIN sign-ins share the per-profile PIN lockout.
 ./internal/jellycompat TestLoginPINAttemptsShareProfileLimitDB
 
-# Log partitions: migration 028 and partman cut the same UTC periods on a
-# server whose TimeZone is not UTC, so no write falls into the default.
-./internal/database TestLogPartitionsMatchPartmanOnNonUTCServer
-./internal/database TestMediaIndexTrimRestoresAndReplacesPostgres
-
-# Search normalization: the number-token function keeps its output and stays
-# inlinable.
-./migrations TestSearchNumberTokenInlinesPostgres
-
-# Indexes left invalid by an interrupted concurrent build are rebuilt without
-# blocking reads or writes on their tables.
-./internal/database TestInvalidIndexRebuildKeepsTablesAvailablePostgres
-
-# Pool connections run with JIT off unless the server, database, role or
-# DATABASE_URL already chose jit.
-./internal/database TestNewPoolDisablesJITUnlessConfiguredPostgres
-
-# Pool connections move vectors in binary, report a NULL vector as an error
-# rather than a panic, still connect before the vector extension exists, and
-# switch to binary once the migrations create it.
-./internal/database TestNewPoolMovesVectorsInBinaryPostgres
-
-# The spare connections of a burst close while requests keep coming.
-./internal/database TestPoolClosesSpareConnectionsUnderASteadyLoadDB
-
-# Operational log pages: a cursor prunes the partitions newer than it.
-./internal/opslog TestListCursorPrunesNewerPartitionsDB
-
-# The operational log bucket cutoff reads its index in order without a sort.
-./internal/opslog TestCutoffQueryReadsBucketIndexWithoutSortDB
-
 # Local metadata runs ahead of remote providers, is on by default, and an
 # admin's Identify choice is recorded on the item.
-./migrations TestLocalMetadataDefaultOnMigrationPostgres
 ./internal/metadata TestLocalTierIsStoredAndResolvedFirst
 ./internal/catalog TestIdentityChoiceSurvivesUpsertAndRenameDB
 ./internal/metadata TestCanonicalizeKeepsIdentityChoicePostgres
 ./internal/metadata TestPersistMarksIdentityWithTheIdentityWritePostgres
-./internal/metadata TestIdentifyMoveMarksTheMovedItemPostgres
-./internal/metadata TestIdentifyRenameLeavesTheMarkToTheIdentityWritePostgres
 
 # Webhook deliveries are capped at 10 MiB on every receiver.
 ./internal/webhooksync TestProcessWebhookBoundedAppliesDefaultLimitDB
 ./internal/apiv2 TestWebhookReceiverRealDeliveryDB
 
-# A person write reindexes the person's titles only when it changes the name,
-# the only person field search documents carry.
-./internal/catalog TestPersonWriteReindexesTitlesOnlyOnRenamePostgres
-./internal/catalog TestPersonWriteWaitingOnARenameReindexesTitlesPostgres
-
 # Server collection counts for a restricted viewer: one statement for stored
 # members and at most four for smart collections, however many are listed.
 ./internal/catalog TestViewerCollectionCountsStatementBudgetDB
-# A collections listing counts the members of the collections it shows in one
-# pass, and reads no other library's, hidden or smart collection's members.
-./internal/catalog TestLibraryCollectionListCountsMembersOnceDB
-./internal/catalog TestLibraryCollectionListReadsOnlyShownMembersDB
-
-# Language suggestions: every settings read lists the catalog's languages, so
-# it searches by language where that reads less than listing every title.
-./internal/catalog TestOriginalLanguagesDB
-./internal/catalog TestOriginalLanguagesCostDB
-
-# Person lookups resolve their metadata providers with one statement and reuse
-# them: later lookups in the window issue none, and a plugin change drops them.
-./internal/metadata TestPersonRefreshReusesResolvedProvidersDB
 
 # A Jellyfin NextUp page that asks for detail fields, and an Ids list, fetch
 # their details as one batch and answer exactly what per-item lookups did.
 ./internal/jellycompat TestCompatDetailBatchesMatchPerItemDB
-
-# Episode pages release their rows before resolving artwork in batches.
-./internal/jellycompat TestCompatEpisodeArtworkBatchesDB
-
-# A Jellyfin item request resolves the viewer access scope once, however many
-# catalog reads in the request need it.
-./internal/jellycompat TestCompatEpisodeItemResolvesScopeOnceDB
-
-# Administrator catalog listing: present movies, series and episodes only, per-library
-# versus earliest first-seen times, every present file with one track's facts, and two
-# statements for a page with files, whatever else it holds.
-./internal/catalog TestListAdminCatalogItemsDB
-
-# Skipped-root upsert: descendant file_count bounds file_path on the folder path
-# index under a generic plan instead of scanning every file in the library.
-./internal/metadata TestUpsertObservedFileUsesPathRangeUnderGenericPlanDB
-
-# Series root queue scoped sync: root discovery bounds file_path on the folder path
-# index under a generic plan instead of reading every file in the folder.
-./internal/metadata TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB
 
 # Whole-library and selective-subtree ingest: a rescan that finds nothing changed
 # runs no probe and has an exact per-table write ratchet and per-phase statement
@@ -470,16 +209,20 @@
 ./internal/metadata TestScanCostNoopRescanDB
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
-./internal/metadata TestScanCostCounterSeesNestedWritesDB
-./internal/historyimport TestMappingTargetsInOneRead
-./internal/historyimport TestMatchAllEpisodeReadBudget
 
-# Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
-./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
+# Live TV query budgets.
+./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
+./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
+./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
+./internal/historyimport TestMatchAllEpisodeReadBudget
 
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.
 ./internal/api/handlers TestPlaybackProgressStatementBudgetDB
+
+# Playback history of one series: an open page repeats every 15 seconds, so it
+# reads a page of the episodes played last and not every play on the server.
+./internal/api/handlers TestAdminPlaybackHistorySeriesPageBudgetDB
 
 # A watched import skips the history a provider returned before: a few
 # statements whatever its length, no kept watch written again, and the check
@@ -490,4 +233,9 @@
 # First scans: claiming a title reads what it leases instead of the backlog, and
 # a large import refreshes the planner statistics its matching depends on.
 ./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
-./internal/scanner TestLargeImportRefreshesPlannerStatisticsDB
+
+# Smart collections matching any of several file rules count each rule as a join
+# the planner can choose an index for, not as a subplan of the OR, and the split
+# count equals the whole OR's for every viewer and item limit.
+./internal/catalog TestSplitCountsMatchTheWholeOrDB
+./internal/catalog TestOnlyRareMatchesAreListedDB

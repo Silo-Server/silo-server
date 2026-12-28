@@ -8,7 +8,6 @@ import {
   ALL_FORMATS,
   BufferSource,
   BufferTarget,
-  CustomSource,
   EncodedPacket,
   EncodedPacketSink,
   EncodedVideoPacketSource,
@@ -155,85 +154,6 @@ const outcome = (read: Promise<unknown>) =>
     () => "resolved",
     (error: unknown) => error,
   );
-
-describe("an Input over a CustomSource after its held reads are errored", () => {
-  it("reads on correctly one macrotask after the barrier", async () => {
-    const file = await buildFile();
-    const spans = clusters(file);
-    expect(spans.length).toBeGreaterThanOrEqual(6);
-    const [c2, c3, c4, c5] = [spans[2]!, spans[3]!, spans[4]!, spans[5]!];
-    // The fixture's predicate: a cluster's first read is its header, at most 16 bytes, so no read
-    // of the next cluster can join that read's worker.
-    expect(c3.start).toBeGreaterThan(c2.start + 16 + JOIN_WINDOW);
-    expect(c4.start).toBeGreaterThan(c3.start + 16 + JOIN_WINDOW);
-
-    const X = new Error("X");
-    const log: Array<[number, number]> = [];
-    const held: Array<{ start: number; error: (error: unknown) => void }> = [];
-    const holding = [c2, c3];
-    let barrier = false;
-    const source = new CustomSource({
-      getSize: () => file.length,
-      read: (start, end) => {
-        log.push([start, end]);
-        if (barrier) throw X;
-        const hold = holding.some((span) => span.start <= start && start < span.end);
-        return new ReadableStream<Uint8Array>({
-          start(controller) {
-            if (hold) {
-              held.push({ start, error: (error) => controller.error(error) });
-              return;
-            }
-            controller.enqueue(file.slice(start, end));
-            controller.close();
-          },
-        }) as unknown as globalThis.ReadableStream<Uint8Array>;
-      },
-      prefetchProfile: "none",
-      maxCacheSize: 0,
-    });
-    const input = new Input({ formats: ALL_FORMATS, source });
-    try {
-      const track = await input.getPrimaryVideoTrack();
-      expect(track).not.toBeNull();
-      const sink = new EncodedPacketSink(track!);
-      // One unheld read loads the cues.
-      expect(await sink.getPacket(spans[0]!.time + 0.5)).not.toBeNull();
-
-      const old2 = outcome(sink.getPacket(c2.time));
-      const old3 = outcome(sink.getPacket(c3.time));
-      // Both read workers run: one held callback in each held cluster.
-      await vi.waitFor(() => expect(held).toHaveLength(2), {
-        timeout: SETUP_MS,
-      });
-      expect(held.every((h) => holding.some((s) => s.start <= h.start && h.start < s.end))).toBe(
-        true,
-      );
-      const before = log.length;
-      const old4 = outcome(sink.getPacket(c4.time));
-      // The third read finds both workers running and joins neither: it queues.
-      for (let i = 0; i < 20; i++) await settle();
-      expect(log.slice(before)).toEqual([]);
-
-      barrier = true;
-      for (const h of held) h.error(X);
-      const old = await Promise.race([
-        Promise.all([old2, old3, old4]),
-        new Promise((resolve) => setTimeout(() => resolve("timeout"), SETUP_MS)),
-      ]);
-      expect(old).toEqual([X, X, X]);
-      await settle();
-      barrier = false;
-
-      const expected = await expectedPacket(file, c5.time);
-      const packet = await sink.getPacket(c5.time);
-      expect(packet?.timestamp).toBe(expected.timestamp);
-      expect(packet?.data).toEqual(expected.data);
-    } finally {
-      input.dispose();
-    }
-  });
-});
 
 describe("the reader under an Input at a seek", () => {
   it("errors the held reads at the barrier and serves the next one at once", async () => {

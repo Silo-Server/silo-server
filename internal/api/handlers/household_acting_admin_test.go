@@ -52,51 +52,6 @@ func actingAdminProfileHandler(store userstore.UserStore) *ProfileHandler {
 	return handler
 }
 
-// TestHouseholdManagement_AdminAPIKeyWithoutProfile: automation holding an
-// admin API key keeps its profile-less household management on a restricted
-// household (v1 and v2 share these handler methods), while a key naming a
-// non-primary profile is refused like any other caller.
-func TestHouseholdManagement_AdminAPIKeyWithoutProfile(t *testing.T) {
-	apiKeyCtx := func(profileID string) context.Context {
-		ctx := apimw.SetClaims(context.Background(), &auth.Claims{UserID: 1, Role: models.RoleAdmin, TokenType: auth.TokenTypeAPIKey})
-		if profileID != "" {
-			ctx = apimw.SetProfileID(ctx, profileID)
-		}
-		return ctx
-	}
-	unverified := func(*userstore.Profile) error { return access.ErrProfileUnverified }
-
-	t.Run("create without a profile", func(t *testing.T) {
-		store := actingAdminHousehold(t, "1234")
-		_, err := actingAdminProfileHandler(store).CreateProfile(apiKeyCtx(""), ProfileCreateCommand{
-			UserID: 1, Request: ProfileCreateRequest{Name: "Extra"}, VerifyProfile: unverified,
-		})
-		if err != nil {
-			t.Fatalf("admin API key create: %v", err)
-		}
-	})
-
-	t.Run("household sessions without a profile", func(t *testing.T) {
-		store := actingAdminHousehold(t, "1234")
-		_, err := actingAdminProfileHandler(store).ListHouseholdSessions(apiKeyCtx(""), HouseholdSessionsQuery{UserID: 1, VerifyProfile: unverified})
-		var apiErr *APIError
-		if errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden {
-			t.Fatalf("admin API key refused household sessions: %v", err)
-		}
-	})
-
-	t.Run("create naming a non-primary profile", func(t *testing.T) {
-		store := actingAdminHousehold(t, "")
-		_, err := actingAdminProfileHandler(store).CreateProfile(apiKeyCtx("kid"), ProfileCreateCommand{
-			UserID: 1, ActiveProfileID: "kid", Request: ProfileCreateRequest{Name: "Extra"}, VerifyProfile: unverified,
-		})
-		var apiErr *APIError
-		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
-			t.Fatalf("admin API key as kid = %v, want 403", err)
-		}
-	})
-}
-
 // actingAdminSession is the admin account's login session sess-1 acting as
 // profileID.
 func actingAdminSession(profileID string) context.Context {

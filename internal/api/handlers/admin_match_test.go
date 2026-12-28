@@ -2,46 +2,12 @@ package handlers
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // --- Fakes ---
-
-type fakeMatchItemLookup struct {
-	items map[string]*models.MediaItem
-}
-
-func (f *fakeMatchItemLookup) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
-	if item, ok := f.items[contentID]; ok {
-		return item, nil
-	}
-	return nil, fmt.Errorf("item not found: %s", contentID)
-}
-
-type fakeMatchFolderLookup struct {
-	folders   map[string]int
-	folderIDs map[string][]int
-}
-
-func (f *fakeMatchFolderLookup) GetFolderIDForItem(_ context.Context, contentID string) (int, error) {
-	if fid, ok := f.folders[contentID]; ok {
-		return fid, nil
-	}
-	return 0, fmt.Errorf("no folder for %s", contentID)
-}
-
-func (f *fakeMatchFolderLookup) GetFolderIDsForItem(_ context.Context, contentID string) ([]int, error) {
-	if ids, ok := f.folderIDs[contentID]; ok {
-		return ids, nil
-	}
-	if fid, ok := f.folders[contentID]; ok {
-		return []int{fid}, nil
-	}
-	return nil, fmt.Errorf("no folders for %s", contentID)
-}
 
 type fakeMatchMetadataService struct {
 	retryID       string

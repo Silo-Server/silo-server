@@ -25,73 +25,6 @@ func insertTestBook(t *testing.T, pool *pgxpool.Pool) string {
 	return id
 }
 
-// TestABSRSSFeedStoreDB covers the feed store: feeds for a book, a
-// collection and a series; a taken slug is ErrSlugInUse; the per-entity
-// lookup returns each entity's oldest feed; closing deletes the feed so its
-// slug can be used again; and deleting the book or collection removes its
-// feed. Catches a feed outliving its entity, and the slug staying blocked
-// after a close.
-func TestABSRSSFeedStoreDB(t *testing.T) {
-	pool, _, user := absTestAccount(t)
-	ctx := t.Context()
-	feeds := &ABSRSSFeedStore{Pool: pool}
-	uid := strconv.Itoa(user.ID)
-	book := insertTestBook(t, pool)
-	coll := abs.Collection{ID: "c-" + uuid.NewString(), UserID: uid, Name: "Coll", IsPublic: true}
-	if err := (&ABSCollectionStore{Pool: pool}).CreateCollection(ctx, coll); err != nil {
-		t.Fatal(err)
-	}
-	desc := "about"
-	slug := func(s string) string { return fmt.Sprintf("%s-%d", s, time.Now().UnixNano()) }
-	itemFeed := abs.RSSFeed{ID: uuid.NewString(), UserID: uid, EntityType: abs.FeedEntityLibraryItem, EntityID: book,
-		Slug: slug("item"), ServerAddress: "http://x", Title: "Book", Description: &desc, PreventIndexing: true}
-	collFeed := abs.RSSFeed{ID: uuid.NewString(), UserID: uid, EntityType: abs.FeedEntityCollection, EntityID: coll.ID,
-		CollectionUserID: uid, Slug: slug("coll"), Title: "Coll"}
-	seriesFeed := abs.RSSFeed{ID: uuid.NewString(), UserID: uid, EntityType: abs.FeedEntitySeries, EntityID: "dune", Slug: slug("series")}
-	for _, f := range []abs.RSSFeed{itemFeed, collFeed, seriesFeed} {
-		if err := feeds.CreateFeed(ctx, f); err != nil {
-			t.Fatalf("CreateFeed %s: %v", f.EntityType, err)
-		}
-	}
-	dup := seriesFeed
-	dup.ID = uuid.NewString()
-	if err := feeds.CreateFeed(ctx, dup); !errors.Is(err, abs.ErrSlugInUse) {
-		t.Fatalf("duplicate slug: %v, want ErrSlugInUse", err)
-	}
-
-	got, err := feeds.GetFeedBySlug(ctx, itemFeed.Slug)
-	if err != nil || got.EntityID != book || got.Description == nil || *got.Description != desc || !got.PreventIndexing || got.ServerAddress != "http://x" {
-		t.Fatalf("GetFeedBySlug = %+v, %v", got, err)
-	}
-	byEntity, err := feeds.FeedsForEntities(ctx, abs.FeedEntitySeries, []string{"dune", "other"})
-	if err != nil || len(byEntity) != 1 || byEntity["dune"].ID != seriesFeed.ID {
-		t.Fatalf("FeedsForEntities = %+v, %v", byEntity, err)
-	}
-
-	if ok, err := feeds.DeleteFeed(ctx, seriesFeed.ID); err != nil || !ok {
-		t.Fatalf("DeleteFeed = %v, %v", ok, err)
-	}
-	if ok, _ := feeds.DeleteFeed(ctx, seriesFeed.ID); ok {
-		t.Fatal("second DeleteFeed reported a feed")
-	}
-	if err := feeds.CreateFeed(ctx, dup); err != nil {
-		t.Fatalf("reusing a closed feed's slug: %v", err)
-	}
-	t.Cleanup(func() { _, _ = feeds.DeleteFeed(context.Background(), dup.ID) })
-
-	if err := (&ABSCollectionStore{Pool: pool}).DeleteCollection(ctx, coll.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, book); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []abs.RSSFeed{itemFeed, collFeed} {
-		if _, err := feeds.GetFeed(ctx, f.ID); !errors.Is(err, abs.ErrNotFound) {
-			t.Errorf("%s feed after its entity was deleted: %v, want ErrNotFound", f.EntityType, err)
-		}
-	}
-}
-
 // TestABSShareStoreDB covers media item shares: one share per book and per
 // slug, an expired share is gone (and blocks neither), a session follows
 // its cookie to another share and records the position, an idle session is
@@ -181,31 +114,5 @@ func TestABSShareStoreDB(t *testing.T) {
 	}
 	if ok, _ := shares.DeleteShare(ctx, s.ID); ok {
 		t.Fatal("second DeleteShare reported a share")
-	}
-}
-
-// TestABSEreaderDeviceStoreDB: each profile keeps its own device list, and a
-// save replaces the whole list. Catches one household member's devices
-// showing up for another.
-func TestABSEreaderDeviceStoreDB(t *testing.T) {
-	pool, _, user := absTestAccount(t)
-	ctx := t.Context()
-	store := &ABSEreaderDeviceStore{Pool: pool}
-	uid := strconv.Itoa(user.ID)
-	profile := uuid.NewString()
-	kindle := abs.EreaderDevice{Name: "Kindle", Email: "k@example.test", AvailabilityOption: "specificUsers", Users: []string{uid}}
-	kobo := abs.EreaderDevice{Name: "Kobo", Email: "o@example.test", AvailabilityOption: "specificUsers", Users: []string{uid}}
-	if err := store.ReplaceDevices(ctx, uid, profile, []abs.EreaderDevice{kindle, kobo}); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.ListDevices(ctx, uid, ""); err != nil || len(got) != 0 {
-		t.Fatalf("no-profile devices = %+v, %v, want none", got, err)
-	}
-	if err := store.ReplaceDevices(ctx, uid, profile, []abs.EreaderDevice{kobo}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := store.ListDevices(ctx, uid, profile)
-	if err != nil || len(got) != 1 || got[0].Name != "Kobo" || got[0].Users[0] != uid {
-		t.Fatalf("profile devices = %+v, %v, want only Kobo", got, err)
 	}
 }

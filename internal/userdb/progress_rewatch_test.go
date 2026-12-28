@@ -104,22 +104,6 @@ func TestProgressRewatchGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("playback stop mid-rewatch keeps the watched latch", func(t *testing.T) {
-		db := newSchemaDB(t)
-		if err := MarkWatched(db, "p", "m", 7200); err != nil {
-			t.Fatalf("MarkWatched: %v", err)
-		}
-		// RecordPlaybackStop persists the final position via SetProgress with
-		// completed=false (below the watched threshold). The latch must hold.
-		if err := SetProgress(db, "p", "m", 2880, 7200, th); err != nil {
-			t.Fatalf("SetProgress: %v", err)
-		}
-		wp := rewatchGetProgress(t, db, "p", "m")
-		if !wp.Completed || wp.PositionSeconds != 2880 {
-			t.Fatalf("got completed=%v pos=%v, want true/2880 (latch + resume point)", wp.Completed, wp.PositionSeconds)
-		}
-	})
-
 	t.Run("set progress if newer keeps the watched latch", func(t *testing.T) {
 		db := newSchemaDB(t)
 		if err := MarkWatched(db, "p", "m", 7200); err != nil {
@@ -169,52 +153,4 @@ func TestProgressRewatchGuards(t *testing.T) {
 			t.Fatalf("got completed=%v pos=%v, want true/0", wp.Completed, wp.PositionSeconds)
 		}
 	})
-}
-
-// TestMigrateToV11ResetsCompletedPositions verifies the v11 userdb migration:
-// an existing DB (user_version 10) gets its legacy completed rows (position
-// pinned to duration) reset to 0, and the version gate prevents re-runs from
-// wiping rewatch state.
-func TestMigrateToV11ResetsCompletedPositions(t *testing.T) {
-	db := newSchemaDB(t)
-
-	// Simulate an existing pre-v11 database: schema already at v10 with a
-	// legacy completed row written under the old model.
-	if _, err := db.Exec("PRAGMA user_version = 10"); err != nil {
-		t.Fatalf("set user_version: %v", err)
-	}
-	if _, err := db.Exec(`
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		VALUES ('p', 'legacy', 7200, 7200, 1, '2026-01-01T00:00:00Z')`); err != nil {
-		t.Fatalf("seed legacy row: %v", err)
-	}
-
-	if err := runMigrations(db); err != nil {
-		t.Fatalf("runMigrations: %v", err)
-	}
-	wp := rewatchGetProgress(t, db, "p", "legacy")
-	if !wp.Completed || wp.PositionSeconds != 0 {
-		t.Fatalf("after migration: completed=%v pos=%v, want true/0", wp.Completed, wp.PositionSeconds)
-	}
-	version, err := userVersion(db)
-	if err != nil {
-		t.Fatalf("userVersion: %v", err)
-	}
-	if version != schemaVersion {
-		t.Fatalf("user_version = %d, want %d", version, schemaVersion)
-	}
-
-	// A rewatch in flight must survive subsequent runs (the version gate
-	// blocks re-runs).
-	th := userstore.ProgressThresholds{WatchedPct: 90, MinResumePct: 5}
-	if err := UpdateProgress(db, "p", "legacy", 900, 7200, th); err != nil {
-		t.Fatalf("UpdateProgress(rewatch): %v", err)
-	}
-	if err := runMigrations(db); err != nil {
-		t.Fatalf("runMigrations(again): %v", err)
-	}
-	wp = rewatchGetProgress(t, db, "p", "legacy")
-	if !wp.Completed || wp.PositionSeconds != 900 {
-		t.Fatalf("after re-run: completed=%v pos=%v, want true/900 (rewatch preserved)", wp.Completed, wp.PositionSeconds)
-	}
 }

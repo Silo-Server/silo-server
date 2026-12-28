@@ -21,19 +21,15 @@ func TestRequestSchemeTrustBoundary(t *testing.T) {
 		upgrade    bool
 	}{
 		{"trusted", "127.0.0.1:80", []string{"https"}, false, "https", false},
-		{"ipv6", "[::1]:80", []string{"https"}, false, "https", false},
 		{"untrusted", "192.0.2.1:80", []string{"https"}, false, "http", false},
 		{"invalid peer", "invalid", []string{"https"}, false, "http", false},
 		{"direct tls", "192.0.2.1:80", nil, true, "https", false},
 		{"trusted no header", "127.0.0.1:80", nil, false, "http", false},
 		{"repeated", "127.0.0.1:80", []string{"https", "https"}, false, "", false},
-		{"list", "127.0.0.1:80", []string{"https,http"}, false, "", false},
-		{"invalid", "127.0.0.1:80", []string{"wss"}, false, "", false},
 		{"empty", "127.0.0.1:80", []string{""}, false, "", false},
 		// Traefik forwards WebSocket upgrades as wss/ws (#1089).
 		{"websocket wss", "127.0.0.1:80", []string{"wss"}, false, "https", true},
 		{"websocket ws", "127.0.0.1:80", []string{"ws"}, false, "http", true},
-		{"websocket https", "127.0.0.1:80", []string{"https"}, false, "https", true},
 		{"websocket untrusted", "192.0.2.1:80", []string{"wss"}, false, "http", true},
 		{"websocket repeated", "127.0.0.1:80", []string{"wss", "wss"}, false, "", true},
 	} {

@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -128,6 +129,9 @@ type ProfileHandler struct {
 	// profile setting with no value of its own inherits. Nil leaves the
 	// contract's.
 	AdminDefaults settingsresolve.ServerSettings
+
+	// tvEvents is set through SetTVEvents; see profiles_tv.go.
+	tvEvents *tv.Events
 }
 
 // NewProfileHandler creates a new ProfileHandler.
@@ -866,6 +870,7 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	if profileScopeSet(req) {
 		notifySignalsChanged(ctx, h.RecWorker, userID, profileID)
 	}
+	h.tvAccessChanged(ctx, req, userID, profileID)
 
 	// Re-read the profile to return the updated state.
 	profile, err := store.GetProfile(ctx, profileID)

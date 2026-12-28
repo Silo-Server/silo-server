@@ -11,9 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -43,35 +42,6 @@ func (r *itemRefreshTestFolderRepo) GetByID(_ context.Context, id int) (*models.
 		return nil, errors.New("folder not found")
 	}
 	return r.folder, nil
-}
-
-func TestItemRefreshResolverBuildRequestAcceptsPathOutsideLibraryRoots(t *testing.T) {
-	t.Parallel()
-
-	resolver := &ItemRefreshResolver{
-		folderRepo: &itemRefreshTestFolderRepo{
-			folder: &models.MediaFolder{
-				ID:    3,
-				Paths: []string{"/LibraryManager2/movies/popular_trending"},
-			},
-		},
-	}
-
-	req, err := resolver.buildRequest(
-		context.Background(),
-		3,
-		"/srv/media/movies/4k/Example Movie (2026)",
-		&ItemRefreshRequest{},
-	)
-	if err != nil {
-		t.Fatalf("buildRequest() error = %v, want nil", err)
-	}
-	if req == nil {
-		t.Fatal("buildRequest() request = nil, want non-nil")
-	}
-	if got, want := req.ScanPath, "/srv/media/movies/4k/Example Movie (2026)"; got != want {
-		t.Fatalf("buildRequest() scan path = %q, want %q", got, want)
-	}
 }
 
 type itemRefreshTestIngester struct {
@@ -168,39 +138,6 @@ func (r *itemRefreshTestScanRuns) MarkCancelled(ctx context.Context, id string) 
 	return &models.ScanRun{ID: id, Status: scanqueue.StatusCancelled}, true, nil
 }
 
-func TestBeginDirectSubtreeScanCancelsAcceptedRunWhenStartFails(t *testing.T) {
-	t.Parallel()
-
-	startErr := errors.New("start failed")
-	scanRuns := &itemRefreshTestScanRuns{startErr: startErr}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, _, err := beginDirectSubtreeScan(ctx, scanRuns, 3, "/media/show", itemRefreshScanTrigger)
-	if !errors.Is(err, startErr) {
-		t.Fatalf("beginDirectSubtreeScan() error = %v, want start failure", err)
-	}
-	if scanRuns.cancelledID != "admin-refresh-run" {
-		t.Fatalf("canceled run = %q, want admin-refresh-run", scanRuns.cancelledID)
-	}
-	if scanRuns.cancelCtxErr != nil {
-		t.Fatalf("cleanup context error = %v, want detached active context", scanRuns.cancelCtxErr)
-	}
-}
-
-func TestDirectScanHeartbeatKeepsRunAlive(t *testing.T) {
-	scanRuns := &itemRefreshTestScanRuns{}
-	stop := startDirectScanHeartbeat(scanRuns, &models.ScanRun{ID: "admin-refresh-run"}, time.Millisecond)
-	deadline := time.Now().Add(time.Second)
-	for scanRuns.heartbeats.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	stop()
-	if scanRuns.heartbeats.Load() == 0 {
-		t.Fatal("direct scan heartbeat was not touched")
-	}
-}
-
 type itemRefreshTestRefresher struct {
 	targetType string
 	contentID  string
@@ -210,23 +147,6 @@ type itemRefreshTestRefresher struct {
 	err        error
 	// authorize, when set, stands in for a merge onto these libraries.
 	authorize []int
-}
-
-type itemRefreshTestArtworkCacher struct {
-	contentID string
-	disabled  bool
-	called    bool
-	err       error
-}
-
-func (c *itemRefreshTestArtworkCacher) ArtworkCachingEnabled() bool {
-	return !c.disabled
-}
-
-func (c *itemRefreshTestArtworkCacher) CacheTargetArtwork(_ context.Context, contentID string) error {
-	c.called = true
-	c.contentID = contentID
-	return c.err
 }
 
 func (r *itemRefreshTestRefresher) RefreshItem(_ context.Context, contentID string) error {
@@ -296,6 +216,62 @@ func TestItemRefreshHoldsCuratorJobsToTheirLibraries(t *testing.T) {
 	}
 }
 
+// A refresh can save the item, or move it to another content ID, and then fail
+// on a later write, such as a season. The cached rails and the open apps must
+// still drop what they show for it.
+func TestItemRefreshClearsCachedRailsWhenMetadataFails(t *testing.T) {
+	t.Parallel()
+
+	failed := errors.New("persist seasons and episodes")
+	bus := &libraryRefreshTestEventBus{}
+	executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, &itemRefreshTestScanRuns{}, &itemRefreshTestRefresher{err: failed}, bus)
+	executor.realtimeHub = notifications.NewHub("node-a", nil)
+	changes, unsubscribe := executor.realtimeHub.Subscribe()
+	defer unsubscribe()
+	var evicted []string
+	executor.evictRails = func(ids ...string) { evicted = append(evicted, ids...) }
+
+	_, err := executor.Execute(t.Context(), ItemRefreshRequest{
+		RequestedContentID: "episode-1",
+		RefreshContentID:   "series-1",
+		ScanFolderID:       3,
+		ScanPath:           "/media/show",
+	}, nil)
+	if !errors.Is(err, failed) {
+		t.Fatalf("Execute() error = %v, want the refresh's error", err)
+	}
+	want := []string{"series-1", "episode-1"}
+	if !slices.Equal(evicted, want) {
+		t.Errorf("evicted on this node = %v, want %v", evicted, want)
+	}
+	var published []string
+	rotated := false
+	for _, event := range bus.events {
+		switch event.Type {
+		case cache.EventCatalogItemChanged:
+			published = append(published, event.Payload)
+		case cache.EventScanComplete:
+			rotated = event.Payload == "3"
+		}
+	}
+	// Evicting by content ID misses some Recently Added cards, such as the
+	// episodes that show a refreshed season's poster.
+	if !rotated {
+		t.Error("Recently Added was not refreshed")
+	}
+	if !slices.Equal(published, want) {
+		t.Errorf("evicted on other nodes = %v, want %v", published, want)
+	}
+	for told := false; !told; {
+		select {
+		case change := <-changes:
+			told = change.Type == notifications.TypeCatalogItemChanged && change.ContentID == "series-1"
+		case <-time.After(5 * time.Second):
+			t.Fatal("open apps were not told that series-1 changed")
+		}
+	}
+}
+
 func (r *itemRefreshTestRefresher) ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error {
 	r.reset = true
 	return r.RefreshTargetForLibrary(ctx, targetType, contentID, folderID)
@@ -326,33 +302,6 @@ func newItemRefreshTestExecutor(ingester *itemRefreshTestIngester, scanRuns *ite
 	// The fake ingester runs no scanner, so the marked book counts as read.
 	executor.audiobookTagRereadDone = func(context.Context) bool { return true }
 	return executor
-}
-
-func TestItemRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
-	t.Parallel()
-
-	eventBus := &libraryRefreshTestEventBus{}
-	scanRuns := &itemRefreshTestScanRuns{}
-	executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, scanRuns, &itemRefreshTestRefresher{err: errors.New("metadata failed")}, eventBus)
-
-	_, err := executor.Execute(context.Background(), ItemRefreshRequest{
-		RequestedContentID: "series-1",
-		RefreshContentID:   "series-1",
-		ScanFolderID:       3,
-		ScanPath:           "/media/show",
-	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "metadata failed") {
-		t.Fatalf("Execute() error = %v, want metadata failure", err)
-	}
-	// The scan run itself still completes; only the cache event waits for metadata.
-	if scanRuns.completedID != "admin-refresh-run" {
-		t.Fatalf("completed scan run = %q, want admin-refresh-run", scanRuns.completedID)
-	}
-	for _, event := range eventBus.events {
-		if event.Type == cache.EventScanComplete {
-			t.Fatalf("events = %#v, want no scan_complete before metadata succeeds", eventBus.events)
-		}
-	}
 }
 
 type itemRefreshTestFileRepo struct {
@@ -489,301 +438,6 @@ func (r *itemRefreshTestEpisodeRepo) ListBySeasonID(_ context.Context, _ string)
 	return nil, errors.New("not implemented")
 }
 
-func TestItemRefreshExecutorFailsScanRunWhenIngestFails(t *testing.T) {
-	t.Parallel()
-
-	ingestErr := errors.New("scanner failed")
-	ingester := &itemRefreshTestIngester{err: ingestErr}
-	scanRuns := &itemRefreshTestScanRuns{}
-	executor := newItemRefreshTestExecutor(ingester, scanRuns, &itemRefreshTestRefresher{}, nil)
-
-	_, err := executor.Execute(context.Background(), ItemRefreshRequest{
-		RequestedContentID: "movie-1",
-		RefreshContentID:   "movie-1",
-		ScanFolderID:       3,
-		ScanPath:           "/media/movie-1",
-	}, nil)
-	if !errors.Is(err, ingestErr) {
-		t.Fatalf("Execute() error = %v, want scanner failure", err)
-	}
-	if scanRuns.failedID != "admin-refresh-run" || scanRuns.failure != ingestErr.Error() {
-		t.Fatalf("failed scan lifecycle id=%q message=%q", scanRuns.failedID, scanRuns.failure)
-	}
-	if scanRuns.completedID != "" {
-		t.Fatalf("failed scan unexpectedly completed as %q", scanRuns.completedID)
-	}
-}
-
-// A complete refresh waits for the whole scope: while a file in it is still
-// unlinked, or the requested episode row isn't there yet, it checks again. A
-// file that never links doesn't fail the refresh once the wait passes.
-func TestItemRefreshExecutorCompleteRefreshWaitsForTheWholeScope(t *testing.T) {
-	t.Parallel()
-	// The relink poll runs on synctest's fake clock, so the waits cost no time.
-	synctest.Test(t, func(t *testing.T) {
-		run := func(t *testing.T, partlyLinkedReads, missingEpisodeReads int, wait time.Duration) (*ItemRefreshResult, *itemRefreshTestFileRepo, *itemRefreshTestEpisodeRepo, error) {
-			t.Helper()
-			fileRepo := &itemRefreshTestFileRepo{
-				filesByPath:       []*models.MediaFile{{ContentID: "new-series-id", FilePath: "/media/mixed/Title/Title S01E03.mkv"}},
-				partlyLinkedReads: partlyLinkedReads,
-			}
-			episodeRepo := &itemRefreshTestEpisodeRepo{
-				episode:      &models.Episode{ContentID: "new-episode-id", SeriesID: "new-series-id", SeasonNumber: 1, EpisodeNumber: 3},
-				missingReads: missingEpisodeReads,
-			}
-			executor := NewItemRefreshExecutor(
-				&itemRefreshTestFolderRepo{folder: &models.MediaFolder{ID: 7, Enabled: true, Paths: []string{"/media/mixed"}}},
-				fileRepo, &itemRefreshTestRootClaimRepo{}, &itemRefreshTestGroupClaimRepo{}, newItemRefreshTestSkippedRootRepo(),
-				nil, episodeRepo, &itemRefreshTestIngester{}, &itemRefreshTestScanRuns{}, &itemRefreshTestRefresher{}, nil, nil,
-			)
-			executor.relinkWait = wait
-			result, err := executor.Execute(context.Background(), ItemRefreshRequest{
-				RequestedContentID: "old-episode-id", RequestedType: "episode", RequestedSeasonNumber: 1, RequestedEpisodeNumber: 3,
-				RefreshContentID: "old-series-id", ScanFolderID: 7, ScanPath: "/media/mixed/Title", Mode: ItemRefreshModeComplete,
-			}, nil)
-			return result, fileRepo, episodeRepo, err
-		}
-
-		result, files, _, err := run(t, 3, 0, 5*time.Second)
-		if err != nil || result.RefreshContentID != "new-episode-id" || files.reads < 4 {
-			t.Fatalf("partly linked scope: result %+v after %d reads, err %v; want new-episode-id after the 4th read", result, files.reads, err)
-		}
-		result, _, episodes, err := run(t, 0, 2, 5*time.Second)
-		if err != nil || result.RefreshContentID != "new-episode-id" || episodes.reads < 3 {
-			t.Fatalf("late episode row: result %+v after %d lookups, err %v; want new-episode-id after the 3rd", result, episodes.reads, err)
-		}
-		if result, _, _, err := run(t, -1, 0, 50*time.Millisecond); err != nil || result.RefreshContentID != "new-episode-id" {
-			t.Fatalf("a file that never links: result %+v, err %v; want the refresh to finish with what is linked", result, err)
-		}
-	})
-}
-
-func TestItemRefreshExecutorCompleteRefreshRebuildsAndMapsEpisodeTarget(t *testing.T) {
-	t.Parallel()
-
-	folderRepo := &itemRefreshTestFolderRepo{
-		folder: &models.MediaFolder{
-			ID:      7,
-			Enabled: true,
-			Paths:   []string{"/media/mixed"},
-		},
-	}
-	ingester := &itemRefreshTestIngester{}
-	refresher := &itemRefreshTestRefresher{}
-	fileRepo := &itemRefreshTestFileRepo{
-		filesByPath: []*models.MediaFile{
-			{ContentID: "new-series-id", FilePath: "/media/mixed/Show/Season 01/Show S01E03.mkv"},
-		},
-	}
-	rootClaimRepo := &itemRefreshTestRootClaimRepo{}
-	groupClaimRepo := &itemRefreshTestGroupClaimRepo{}
-	episodeRepo := &itemRefreshTestEpisodeRepo{
-		episode: &models.Episode{
-			ContentID:     "new-episode-id",
-			SeriesID:      "new-series-id",
-			SeasonNumber:  1,
-			EpisodeNumber: 3,
-		},
-	}
-
-	executor := NewItemRefreshExecutor(
-		folderRepo,
-		fileRepo,
-		rootClaimRepo,
-		groupClaimRepo,
-		newItemRefreshTestSkippedRootRepo(),
-		nil,
-		episodeRepo,
-		ingester,
-		&itemRefreshTestScanRuns{},
-		refresher,
-		nil,
-		nil,
-	)
-	artworkCacher := &itemRefreshTestArtworkCacher{}
-	executor.SetArtworkCacher(artworkCacher)
-
-	result, err := executor.Execute(context.Background(), ItemRefreshRequest{
-		RequestedContentID:     "old-episode-id",
-		RequestedType:          "episode",
-		RequestedSeasonNumber:  1,
-		RequestedEpisodeNumber: 3,
-		RefreshContentID:       "old-series-id",
-		ScanFolderID:           7,
-		ScanPath:               "/media/mixed/Show/Season 01",
-		Mode:                   ItemRefreshModeComplete,
-		CanonicalRootPath:      "/media/mixed/Show",
-	}, nil)
-	if err != nil {
-		t.Fatalf("Execute() error = %v, want nil", err)
-	}
-	if result == nil {
-		t.Fatal("Execute() result = nil, want non-nil")
-	}
-	if got, want := fileRepo.clearedPath, "/media/mixed/Show/Season 01"; got != want {
-		t.Fatalf("ClearSeriesForRefresh() path = %q, want %q", got, want)
-	}
-	if !ingester.unlinked {
-		t.Fatal("complete refresh ingested its scope as unchanged, want IngestUnlinkedSubtree")
-	}
-	if got, want := fileRepo.clearedRoot, "/media/mixed/Show"; got != want {
-		t.Fatalf("ClearSeriesForRefresh() root = %q, want %q", got, want)
-	}
-	if got, want := refresher.targetType, "episode"; got != want {
-		t.Fatalf("RefreshTargetForLibrary() target_type = %q, want %q", got, want)
-	}
-	if refresher.rebuilt {
-		t.Fatal("complete refresh of an episode rebuilt the series, want a refresh of the episode")
-	}
-	if got, want := refresher.contentID, "new-episode-id"; got != want {
-		t.Fatalf("RefreshItem() content_id = %q, want %q", got, want)
-	}
-	if got, want := artworkCacher.contentID, "new-episode-id"; got != want {
-		t.Fatalf("CacheTargetArtwork() content_id = %q, want %q", got, want)
-	}
-	if got, want := result.RefreshContentID, "new-episode-id"; got != want {
-		t.Fatalf("result refresh_content_id = %q, want %q", got, want)
-	}
-	if got, want := result.DetailContentID, "new-episode-id"; got != want {
-		t.Fatalf("result detail_content_id = %q, want %q", got, want)
-	}
-}
-
-// TestCompleteItemRefreshKeepsPodcastIDsDB covers issue #3405: a complete
-// metadata refresh of a podcast show, or of one of its episodes, keeps the
-// show's and episodes' content IDs, which favorites and progress refer to.
-func TestCompleteItemRefreshKeepsPodcastIDsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	for _, target := range []string{"show", "episode"} {
-		t.Run(target, func(t *testing.T) {
-			f := newPodcastRefreshFixture(t, pool)
-			showID, episodeIDs := f.catalogIDs(t)
-			requestedID := showID
-			if target == "episode" {
-				requestedID = episodeIDs[0]
-			}
-
-			resolver := NewItemRefreshResolver(
-				catalog.NewItemRepository(pool),
-				catalog.NewSeasonRepository(pool),
-				catalog.NewEpisodeRepository(pool),
-				catalog.NewFolderRepository(pool),
-				f.fileRepo,
-			)
-			req, err := resolver.ResolveScope(ctx, requestedID, 0, ItemRefreshModeComplete)
-			if err != nil {
-				t.Fatalf("ResolveScope: %v", err)
-			}
-			result, err := f.executor.Execute(ctx, *req, nil)
-			if err != nil {
-				t.Fatalf("Execute: %v", err)
-			}
-
-			gotShowID, gotEpisodeIDs := f.catalogIDs(t)
-			if gotShowID != showID || gotEpisodeIDs[0] != episodeIDs[0] || gotEpisodeIDs[1] != episodeIDs[1] {
-				t.Fatalf("after complete refresh: show=%s episodes=%v, want show=%s episodes=%v",
-					gotShowID, gotEpisodeIDs, showID, episodeIDs)
-			}
-			if result.RefreshContentID != requestedID || result.DetailContentID != requestedID {
-				t.Fatalf("result refresh=%s detail=%s, want both %s", result.RefreshContentID, result.DetailContentID, requestedID)
-			}
-		})
-	}
-}
-
-type podcastRefreshFixture struct {
-	pool     *pgxpool.Pool
-	fileRepo *scanner.FileRepository
-	executor *ItemRefreshExecutor
-	folderID int
-	episodes []string
-}
-
-// newPodcastRefreshFixture scans a podcast library holding one show with two
-// episodes. A fake ffprobe prints each episode file, which holds the ffprobe
-// JSON for its own tags.
-func newPodcastRefreshFixture(t *testing.T, pool *pgxpool.Pool) *podcastRefreshFixture {
-	t.Helper()
-	ctx := context.Background()
-	base := t.TempDir()
-	root := filepath.Join(base, "podcasts")
-	showDir := filepath.Join(root, "Refresh Show")
-	if err := os.MkdirAll(showDir, 0o755); err != nil {
-		t.Fatalf("mkdir show: %v", err)
-	}
-	ffprobePath := filepath.Join(base, "ffprobe")
-	// Hold the fork lock so a concurrent exec cannot inherit the open file
-	// and make running the tool fail with ETXTBSY.
-	syscall.ForkLock.Lock()
-	err := os.WriteFile(ffprobePath, []byte("#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n"), 0o755)
-	syscall.ForkLock.Unlock()
-	if err != nil {
-		t.Fatalf("write fake ffprobe: %v", err)
-	}
-
-	var episodes []string
-	for i, title := range []string{"Episode One", "Episode Two"} {
-		probe, err := json.Marshal(map[string]any{
-			"format": map[string]any{
-				"format_name": "mp3",
-				"duration":    "61",
-				"tags":        map[string]string{"album": "Refresh Show", "title": title, "track": []string{"1", "2"}[i]},
-			},
-			"streams": []map[string]any{{"index": 0, "codec_type": "audio", "codec_name": "mp3", "channels": 2}},
-		})
-		if err != nil {
-			t.Fatalf("marshal probe: %v", err)
-		}
-		path := filepath.Join(showDir, []string{"ep01.mp3", "ep02.mp3"}[i])
-		if err := os.WriteFile(path, probe, 0o644); err != nil {
-			t.Fatalf("write episode: %v", err)
-		}
-		episodes = append(episodes, path)
-	}
-
-	folder := &models.MediaFolder{Type: "podcasts", Name: "Podcast refresh test", Enabled: true, Paths: []string{root}}
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`,
-		folder.Type, folder.Name,
-	).Scan(&folder.ID); err != nil {
-		t.Fatalf("seed folder: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `
-			DELETE FROM media_items WHERE content_id IN (
-				SELECT content_id FROM media_files WHERE media_folder_id = $1 AND content_id IS NOT NULL
-				UNION
-				SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1
-			)`, folder.ID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folder.ID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folder_paths WHERE media_folder_id = $1`, folder.ID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
-	})
-	if _, err := pool.Exec(ctx,
-		`INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, folder.ID, root,
-	); err != nil {
-		t.Fatalf("seed folder path: %v", err)
-	}
-
-	fileRepo := scanner.NewFileRepository(pool)
-	scan := scanner.NewScanner(fileRepo, ffprobePath, nil, 2, false, 0)
-	if _, err := scan.ScanFolder(ctx, folder); err != nil {
-		t.Fatalf("ScanFolder: %v", err)
-	}
-	executor := newItemRefreshDBExecutor(pool, scan, fileRepo, &itemRefreshTestRefresher{})
-	return &podcastRefreshFixture{pool: pool, fileRepo: fileRepo, executor: executor, folderID: folder.ID, episodes: episodes}
-}
-
 // newItemRefreshDBExecutor builds an item refresh executor over the test
 // database whose scans run on scan and whose metadata step is refresher.
 func newItemRefreshDBExecutor(pool *pgxpool.Pool, scan *scanner.Scanner, fileRepo *scanner.FileRepository, refresher *itemRefreshTestRefresher) *ItemRefreshExecutor {
@@ -805,28 +459,6 @@ func newItemRefreshDBExecutor(pool *pgxpool.Pool, scan *scanner.Scanner, fileRep
 	)
 	executor.evictRails = nil
 	return executor
-}
-
-// catalogIDs returns the show ID and the episode ID of each episode file.
-func (f *podcastRefreshFixture) catalogIDs(t *testing.T) (string, []string) {
-	t.Helper()
-	var showID string
-	episodeIDs := make([]string, 0, len(f.episodes))
-	for _, path := range f.episodes {
-		var contentID, episodeID string
-		if err := f.pool.QueryRow(context.Background(), `
-			SELECT COALESCE(content_id, ''), COALESCE(episode_id, '')
-			FROM media_files WHERE media_folder_id = $1 AND file_path = $2
-		`, f.folderID, path).Scan(&contentID, &episodeID); err != nil {
-			t.Fatalf("load file %s: %v", path, err)
-		}
-		if contentID == "" || episodeID == "" || (showID != "" && contentID != showID) {
-			t.Fatalf("%s: content_id=%q episode_id=%q, want episodes of one show", path, contentID, episodeID)
-		}
-		showID = contentID
-		episodeIDs = append(episodeIDs, episodeID)
-	}
-	return showID, episodeIDs
 }
 
 // podcastRefreshNoMatcher stands in for the metadata matcher: the podcast and

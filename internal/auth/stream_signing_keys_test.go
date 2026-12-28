@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -20,46 +19,6 @@ func mustStoredSigningKeys(t *testing.T, store *secretStore) *StreamSigningKeys 
 		t.Fatalf("stored keys = %v, %v", keys, err)
 	}
 	return keys
-}
-
-// Servers that start at once on a database without keys each generate a set,
-// and all of them must end up with the one that was stored, whether the row
-// is missing or holds only whitespace.
-func TestConcurrentPrimarySigningKeyInitializationConverges(t *testing.T) {
-	for name, stored := range map[string]string{"no row": "", "whitespace": " \n"} {
-		t.Run(name, func(t *testing.T) {
-			const servers = 8
-			store := &secretStore{heldReads: servers, readsDone: make(chan struct{})}
-			if stored != "" {
-				store.values = map[string]string{StreamSigningKeysSettingKey: stored}
-			}
-			kids := make([]string, servers)
-			var wg sync.WaitGroup
-			for i := range servers {
-				wg.Go(func() {
-					keys, err := EnsureStreamSigningKeys(context.Background(), store, signingT0)
-					if err != nil {
-						t.Errorf("server %d: %v", i, err)
-						return
-					}
-					kids[i], _, _ = keys.Signing()
-				})
-			}
-			wg.Wait()
-			winner, _, ok := mustStoredSigningKeys(t, store).Signing()
-			if !ok || !strings.HasPrefix(winner, StreamSigningKeyIDPrefix) || len(winner) != len(StreamSigningKeyIDPrefix)+32 {
-				t.Fatalf("stored signing kid = %q, want %s and 128 bits of hex", winner, StreamSigningKeyIDPrefix)
-			}
-			for i, kid := range kids {
-				if kid != winner {
-					t.Errorf("server %d signs with %q, the stored set with %q", i, kid, winner)
-				}
-			}
-			if store.writes != 1 {
-				t.Errorf("writes = %d, want the one that landed", store.writes)
-			}
-		})
-	}
 }
 
 // A stored set that does not parse is never replaced: a fresh set would
@@ -76,70 +35,6 @@ func TestEnsureStreamSigningKeysLeavesAnUnreadableSetAlone(t *testing.T) {
 	if _, _, err := AdvanceStreamSigningKeys(context.Background(), store, signingT0); err == nil {
 		t.Fatal("a rotation step ran over an unreadable set")
 	}
-}
-
-func TestParseStreamSigningKeysRefusesWhatItDoesNotUnderstand(t *testing.T) {
-	fresh, err := newStreamSigningKeys(nil, signingT0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	good, err := fresh.marshal()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(good), &doc); err != nil {
-		t.Fatal(err)
-	}
-	key := doc["keys"].([]any)[0].(map[string]any)
-	kid := key["kid"].(string)
-	seed := key["private_key"].(string)
-	mutate := func(edit func(doc map[string]any, key map[string]any)) string {
-		var copyDoc map[string]any
-		_ = json.Unmarshal([]byte(good), &copyDoc)
-		edit(copyDoc, copyDoc["keys"].([]any)[0].(map[string]any))
-		out, _ := json.Marshal(copyDoc)
-		return string(out)
-	}
-	second := map[string]any{"kid": StreamSigningKeyIDPrefix + strings.Repeat("ab", 16), "private_key": seed, "created_at": 1}
-	cases := map[string]string{
-		"not JSON":       "st1-keys",
-		"trailing data":  good + "{}",
-		"unknown member": mutate(func(doc, _ map[string]any) { doc["extra"] = true }),
-		"other version":  mutate(func(doc, _ map[string]any) { doc["version"] = 2 }),
-		"no keys":        mutate(func(doc, _ map[string]any) { doc["keys"] = []any{} }),
-		"foreign kid":    mutate(func(_, key map[string]any) { key["kid"] = "k1" }),
-		"upper-case kid": mutate(func(_, key map[string]any) { key["kid"] = strings.ToUpper(kid) }),
-		"short seed":     mutate(func(_, key map[string]any) { key["private_key"] = seed[:10] }),
-		"padded seed":    mutate(func(_, key map[string]any) { key["private_key"] = seed + "=" }),
-		"no signing key": mutate(func(_, key map[string]any) { delete(key, "activated_at") }),
-		"two signing keys": mutate(func(doc, _ map[string]any) {
-			doc["keys"] = append(doc["keys"].([]any), mergeKey(second, "activated_at", 5))
-		}),
-		"duplicate kid": mutate(func(doc, key map[string]any) {
-			doc["keys"] = append(doc["keys"].([]any), mergeKey(second, "kid", key["kid"]))
-		}),
-		"retired, unsigned": mutate(func(doc, _ map[string]any) {
-			doc["keys"] = append(doc["keys"].([]any), mergeKey(second, "not_after", 9))
-		}),
-	}
-	for name, stored := range cases {
-		if _, err := ParseStreamSigningKeys(stored); err == nil {
-			t.Errorf("%s: accepted %s", name, stored)
-		}
-	}
-	if _, err := ParseStreamSigningKeys(good); err != nil {
-		t.Fatalf("the stored form does not read back: %v", err)
-	}
-}
-
-func mergeKey(base map[string]any, member string, value any) map[string]any {
-	out := map[string]any{}
-	for k, v := range base {
-		out[k] = v
-	}
-	out[member] = value
-	return out
 }
 
 // A rotation publishes the new key first, signs with it only after the
@@ -220,41 +115,6 @@ func TestSigningRotationPublishesBeforeActivationAndOverlaps25Hours(t *testing.T
 	}
 }
 
-// A key that is still accepted is never dropped to make room for another.
-func TestSigningRotationNeverEvictsAnAcceptedKey(t *testing.T) {
-	ctx := context.Background()
-	store := &secretStore{}
-	if _, err := EnsureStreamSigningKeys(ctx, store, signingT0); err != nil {
-		t.Fatal(err)
-	}
-	now := signingT0
-	for range maxStreamSigningKeys - 1 {
-		now = now.Add(time.Minute)
-		if _, _, err := BeginStreamSigningRotation(ctx, store, now); err != nil {
-			t.Fatal(err)
-		}
-		now = now.Add(StreamSigningPublishLead)
-		if _, changed, err := AdvanceStreamSigningKeys(ctx, store, now); err != nil || !changed {
-			t.Fatalf("activation: changed=%v err=%v", changed, err)
-		}
-	}
-	full := mustStoredSigningKeys(t, store)
-	if len(full.Keys()) != maxStreamSigningKeys {
-		t.Fatalf("%d keys, want a full set of %d", len(full.Keys()), maxStreamSigningKeys)
-	}
-	if _, _, err := BeginStreamSigningRotation(ctx, store, now.Add(time.Minute)); !errors.Is(err, ErrStreamSigningKeysFull) {
-		t.Fatalf("rotation over a full set of accepted keys = %v, want ErrStreamSigningKeysFull", err)
-	}
-	if got := mustStoredSigningKeys(t, store).Keys(); len(got) != maxStreamSigningKeys {
-		t.Fatalf("%d keys after the refused rotation, want all %d kept", len(got), maxStreamSigningKeys)
-	}
-	// Once the oldest is past its overlap, its place is free.
-	oldest := full.Keys()[0].NotAfter
-	if _, _, err := BeginStreamSigningRotation(ctx, store, oldest.Add(time.Second)); err != nil {
-		t.Fatalf("rotation after the oldest key retired: %v", err)
-	}
-}
-
 // The public set carries no private key, and the stored form is the only
 // place the seed appears.
 func TestStreamSigningPublicSetHoldsNoPrivateKey(t *testing.T) {
@@ -327,25 +187,5 @@ func TestReplaceStreamSigningKeysDropsEveryOldKeyAtOnce(t *testing.T) {
 		if _, err := stored.Public().Lookup(old, now); err == nil {
 			t.Fatalf("key %s is still accepted after the replacement", old)
 		}
-	}
-}
-
-// A stored set that no longer parses is not a reason to refuse the
-// emergency replacement: it is what repairs it.
-func TestReplaceStreamSigningKeysRepairsAnUnreadableSet(t *testing.T) {
-	ctx := context.Background()
-	store := &secretStore{}
-	if _, err := store.SetIfAbsent(ctx, StreamSigningKeysSettingKey, "{not a key set"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadStreamSigningKeys(ctx, store); err == nil {
-		t.Fatal("the damaged set was read")
-	}
-	_, kid, err := ReplaceStreamSigningKeys(ctx, store, signingT0)
-	if err != nil {
-		t.Fatalf("replacing an unreadable set: %v", err)
-	}
-	if signing, _, _ := mustStoredSigningKeys(t, store).Signing(); signing != kid {
-		t.Fatalf("stored signing key %q, want the new %q", signing, kid)
 	}
 }

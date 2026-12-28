@@ -16,7 +16,6 @@ import (
 type fakeAdminAccountDevices struct {
 	calls int
 	user  int
-	rows  []handlers.AdminUserDeviceView
 	err   error
 	// usernames name an account that has no device rows, for ReadAdminPeerNames.
 	usernames map[int]string
@@ -45,9 +44,6 @@ func (f *fakeAdminAccountDevices) ReadAdminUserDevices(_ context.Context, user i
 	if f.err != nil {
 		return nil, f.err
 	}
-	if f.rows != nil {
-		return f.rows, nil
-	}
 	return fixtureAdminUserDevices(), nil
 }
 
@@ -63,9 +59,6 @@ func (f *fakeAdminAccountDevices) ReadAdminPeerNames(ctx context.Context, users 
 		}
 		entry := handlers.AdminAccountPeerNames{Username: f.usernames[user], DeviceNames: map[string]string{}}
 		for _, row := range rows {
-			if row.Username != "" {
-				entry.Username = row.Username
-			}
 			entry.DeviceNames[row.DeviceID] = row.DeviceName
 		}
 		names[user] = entry
@@ -120,7 +113,6 @@ type fakeAdminAccountDownloads struct {
 	subs     []downloads.AdminSubscriptionRow
 	summary  downloads.AdminDownloadSummary
 	err      error
-	subsErr  error
 	lastCall string
 }
 
@@ -195,9 +187,6 @@ func (f *fakeAdminAccountDownloads) AdminUserDownloadSummary(_ context.Context, 
 func (f *fakeAdminAccountDownloads) AdminListUserSubscriptionsPage(_ context.Context, user int, filter downloads.AdminDownloadFilter, after *downloads.RegistryPosition, limit int) ([]downloads.AdminSubscriptionRow, error) {
 	f.calls++
 	f.lastCall, f.user, f.filter, f.after, f.limit = "subscriptions", user, filter, after, limit
-	if f.subsErr != nil {
-		return nil, f.subsErr
-	}
 	return fakeDownloadPage(f.subs, func(r downloads.AdminSubscriptionRow) downloads.RegistryPosition {
 		return downloads.RegistryPosition{CreatedAt: r.CreatedAt, ID: r.ID}
 	}, after, limit), nil

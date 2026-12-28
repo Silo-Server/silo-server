@@ -2,7 +2,6 @@ import type { ProfileRequestContextSnapshot } from "@/api/client";
 import { requireAdminAuthority } from "./adminAuthority";
 import { v2, type V2Body, type V2Result } from "./request";
 
-export type AdminBackupCapabilities = V2Result<"GET /api/v2/admin/backups/capabilities">;
 export type AdminBackupList = V2Result<"GET /api/v2/admin/backups">;
 export type AdminBackup = AdminBackupList["items"][number];
 export type AdminBackupKind = AdminBackup["kind"];

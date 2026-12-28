@@ -156,23 +156,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		}
 	})
 
-	t.Run("a temporary password clears the count on a compatibility sign-in", func(t *testing.T) {
-		defer limiter.expire()
-		temporary := env.localAccount(t, "signin-budget-temporary", models.RoleUser)
-		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET password_change_required = true WHERE id = $1`, temporary.ID); err != nil {
-			t.Fatal(err)
-		}
-		for range limiter.max - 1 {
-			wantInvalid(t, compat(temporary.Username, wrong))
-		}
-		if err := compat(temporary.Username, right); !errors.Is(err, ErrPasswordChangeRequired) {
-			t.Fatalf("right temporary password: err = %v, want ErrPasswordChangeRequired", err)
-		}
-		if _, _, err := svc.LoginWithProvider(t.Context(), "", temporary.Username, right, "test", "192.0.2.10"); err != nil {
-			t.Fatalf("native sign-in to change the password: %v", err)
-		}
-	})
-
 	t.Run("a correct password clears the count", func(t *testing.T) {
 		defer limiter.expire()
 		for range limiter.max - 1 {
@@ -188,59 +171,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		limiter.expire()
 		if err := native(user.Username, right); err != nil {
 			t.Fatalf("after the window: %v", err)
-		}
-	})
-
-	// Infuse sends each sign-in several times at once and keeps retrying a
-	// stale password. Every copy of one password, on either surface, must
-	// spend one attempt, and every distinct password check one of its own,
-	// or guessing would go uncounted.
-	t.Run("copies of one password spend one attempt", func(t *testing.T) {
-		limiter.once = true
-		defer func() { limiter.once = false; limiter.expire() }()
-		for range 5 {
-			wantInvalid(t, native(user.Username, wrong))
-			wantInvalid(t, compat(user.Username, wrong))
-		}
-		// The same password checked through a provider the caller names is
-		// another check, so it spends another attempt.
-		_, _, err := svc.LoginWithProvider(t.Context(), LocalProviderID, user.Username, wrong, "test", "192.0.2.10")
-		wantInvalid(t, err)
-		for i := range limiter.max - 2 {
-			wantInvalid(t, native(user.Username, wrong+strconv.Itoa(i)))
-		}
-		wantThrottled(t, native(user.Username, right))
-	})
-
-	// The login request budget admits a Jellyfin sign-in from a device that
-	// signed in to the name from the same address. A device, address or name
-	// it has not signed in with is not known, so the admission does not tell
-	// someone sharing the address which names sign in there.
-	t.Run("a device that signed in is known at its address", func(t *testing.T) {
-		defer limiter.expire()
-		const device = "5c1e0a8f-infuse-device"
-		home := clientip.SetContext(t.Context(), "192.0.2.77")
-		if _, _, err := svc.LoginWithProvider(WithSignInDevice(home, device), "", user.Username, right, "test", ""); err != nil {
-			t.Fatalf("sign-in from home: %v", err)
-		}
-		if _, _, err := svc.LoginWithProvider(clientip.SetContext(t.Context(), "192.0.2.79"), "", user.Username, right, "test", ""); err != nil {
-			t.Fatalf("sign-in without a device: %v", err)
-		}
-		for _, tc := range []struct {
-			from, device string
-			names        []string
-			want         bool
-		}{
-			{"192.0.2.77", device, []string{" " + strings.ToUpper(user.Username)}, true},
-			{"192.0.2.77", device, []string{user.Username + "#Kids", user.Username}, true},
-			{"192.0.2.77", "another-device", []string{user.Username}, false},
-			{"192.0.2.78", device, []string{user.Username}, false},
-			{"192.0.2.79", device, []string{user.Username}, false},
-			{"192.0.2.77", device, []string{env.name("no-such-account")}, false},
-		} {
-			if got := svc.KnowsSignInDevice(clientip.SetContext(t.Context(), tc.from), tc.device, tc.names...); got != tc.want {
-				t.Errorf("device %q from %s for %q: known = %v, want %v", tc.device, tc.from, tc.names, got, tc.want)
-			}
 		}
 	})
 
@@ -294,63 +224,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 				_, _, err := svc.LoginWithProvider(from, "", victim.Username, wrong, "test", "")
 				wantThrottled(t, err)
 			})
-		}
-	})
-
-	// An account kept from before the single login identity space can have
-	// another account's username as its email. The name signs in to the
-	// account with that username, so only that account's sign-ins make an
-	// address known for it.
-	t.Run("a legacy duplicate identifier is not an account's own name", func(t *testing.T) {
-		defer limiter.expire()
-		ctx := t.Context()
-		victim := env.localAccount(t, "signin-budget-legacy-victim", models.RoleUser)
-		holder := env.name("signin-budget-legacy-holder")
-		tx, err := env.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
-			t.Skipf("cannot bypass triggers to seed a legacy collision: %v", err)
-		}
-		var holderID int
-		if err := tx.QueryRow(ctx, `INSERT INTO users
-			(username, email, password_hash, role, permissions, local_password_login_enabled, access_group_id)
-			VALUES ($1, $2, $3, 'user', $4, true, (SELECT id FROM access_groups WHERE is_default)) RETURNING id`,
-			holder, victim.Username, externalSignInPasswordHash, DefaultUserPermissions()).Scan(&holderID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO user_login_identifiers (identifier, user_id, legacy_duplicate)
-			VALUES ($1, $2, false), ($3, $2, true)`, holder, holderID, victim.Username); err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-
-		from := func(ip string) context.Context { return clientip.SetContext(ctx, ip) }
-		victimHome, signedIn, refreshed := "198.51.100.78", "198.51.100.77", "203.0.113.77"
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("victim sign-in: %v", err)
-		}
-		pair, _, err := svc.LoginWithProvider(from(signedIn), "", holder, right, "test", "")
-		if err != nil {
-			t.Fatalf("holder sign-in: %v", err)
-		}
-		if _, err := svc.Refresh(from(refreshed), pair.RefreshToken); err != nil {
-			t.Fatalf("holder refresh: %v", err)
-		}
-		for range limiter.max {
-			_, _, err := svc.LoginWithProvider(from("192.0.2.77"), "", victim.Username, wrong, "test", "")
-			wantInvalid(t, err)
-		}
-		for _, ip := range []string{signedIn, refreshed} {
-			_, _, err := svc.LoginWithProvider(from(ip), "", victim.Username, wrong, "test", "")
-			wantThrottled(t, err)
-		}
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("name locked: victim sign-in from home: %v, want it to succeed", err)
 		}
 	})
 

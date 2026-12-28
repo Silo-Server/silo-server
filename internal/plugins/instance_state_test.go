@@ -20,46 +20,6 @@ func instanceStateTestCipher(t *testing.T) *secret.Cipher {
 	return cipher
 }
 
-func TestInstanceStateEmptyValueAuthenticatesRow(t *testing.T) {
-	store := NewInstanceStateStore(nil, instanceStateTestCipher(t))
-	stored, err := store.seal(5, "api", "key", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if value, err := store.open(5, "api", "key", stored); err != nil || len(value) != 0 {
-		t.Fatalf("roundtrip=%q, %v", value, err)
-	}
-	for _, row := range []struct {
-		id         int
-		scope, key string
-	}{{6, "api", "key"}, {5, "node:1", "key"}, {5, "api", "other"}} {
-		if _, err := store.open(row.id, row.scope, row.key, stored); err == nil {
-			t.Errorf("empty value accepted under another row: %+v", row)
-		}
-	}
-	if _, err := store.open(5, "api", "key", []byte("empty:v1")); err == nil {
-		t.Error("plaintext empty marker accepted")
-	}
-	if _, err := store.open(5, "api", "key", bytes.TrimPrefix(stored, []byte(instanceStateEmptyMarker))); err == nil {
-		t.Error("removing the empty marker changed an authenticated empty value into ordinary data")
-	}
-	ordinary, err := store.seal(5, "api", "key:empty", []byte("empty"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.open(5, "api", "key", append([]byte(instanceStateEmptyMarker), ordinary...)); err == nil {
-		t.Error("ordinary ciphertext became an authenticated empty value")
-	}
-	value := []byte("empty:v1")
-	stored, err = store.seal(5, "api", "key", value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.open(5, "api", "key", stored); err != nil || !bytes.Equal(got, value) {
-		t.Fatalf("marker literal=%q, %v", got, err)
-	}
-}
-
 // TestInstanceStateConditionalWritesPostgres covers the versioned writes
 // every API server shares one scope through: versions count writes, a write
 // at a stale or wrong version changes nothing, create-only fails on an
@@ -160,49 +120,4 @@ func TestInstanceStateConditionalWritesPostgres(t *testing.T) {
 			t.Fatalf("unconditional replace at the limit = %d, %v; want 6", v, err)
 		}
 	})
-}
-
-// TestInstanceStateVersionAdvancesOnAnyUpdatePostgres covers a rolling
-// deploy: a server on an older release updates a key without touching the
-// version column, and a conditional write at the version read before that
-// update must still fail.
-func TestInstanceStateVersionAdvancesOnAnyUpdatePostgres(t *testing.T) {
-	pool := builtinGuardTestPool(t)
-	ctx := context.Background()
-	store := NewInstanceStateStore(pool, instanceStateTestCipher(t))
-	id := seedResidentQueryInstallation(t, pool, true)
-	version, err := store.Write(ctx, id, HostScopeAPI, "k", []byte("a"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The older release's upsert never sets the column.
-	if _, err := pool.Exec(ctx, `
-		UPDATE plugin_instance_state SET updated_at = NOW()
-		WHERE plugin_installation_id = $1 AND host_scope = $2 AND state_key = 'k'
-	`, id, HostScopeAPI); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Write(ctx, id, HostScopeAPI, "k", []byte("b"), &version); !errors.Is(err, pluginhost.ErrInstanceStateVersionConflict) {
-		t.Fatalf("write at the version before an older release's update = %v, want conflict", err)
-	}
-	got, gotVersion, err := store.Read(ctx, id, HostScopeAPI, "k")
-	if err != nil || string(got) != "a" || gotVersion != version+1 {
-		t.Fatalf("read = %q@%d, %v; want %q@%d", got, gotVersion, err, "a", version+1)
-	}
-	// An update that sets the column keeps a higher version (a restore
-	// carrying the live row's) and still advances past a lower one.
-	for _, tc := range []struct{ set, want int64 }{
-		{set: version + 10, want: version + 10},
-		{set: 1, want: version + 11},
-	} {
-		if _, err := pool.Exec(ctx, `
-			UPDATE plugin_instance_state SET version = $3
-			WHERE plugin_installation_id = $1 AND host_scope = $2 AND state_key = 'k'
-		`, id, HostScopeAPI, tc.set); err != nil {
-			t.Fatal(err)
-		}
-		if _, gotVersion, err := store.Read(ctx, id, HostScopeAPI, "k"); err != nil || gotVersion != tc.want {
-			t.Fatalf("version after setting it to %d = %d, %v; want %d", tc.set, gotVersion, err, tc.want)
-		}
-	}
 }

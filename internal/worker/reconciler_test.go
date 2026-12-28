@@ -3,51 +3,50 @@ package worker
 import (
 	"context"
 	"errors"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// TestSyncNowSerializesSnapshotCapture guards the SyncNow ordering contract:
-// snapshot capture and reconciliation run under one lock, so a request-path
-// sync (playback start/stop) can never interleave with the periodic tick and
-// commit an older session snapshot after a newer one.
-func TestSyncNowSerializesSnapshotCapture(t *testing.T) {
-	var inflight atomic.Int32
-	var overlapped atomic.Bool
-	provider := func() []SessionSync {
-		if inflight.Add(1) > 1 {
-			overlapped.Store(true)
-		}
-		time.Sleep(2 * time.Millisecond)
-		inflight.Add(-1)
-		return nil
-	}
-
-	// No pool is needed: an empty snapshot with no node name returns before
-	// any database work, keeping the test focused on the locking contract.
-	r := NewReconciler(nil, "", provider)
-
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := r.SyncNow(context.Background()); err != nil {
-				t.Errorf("SyncNow: %v", err)
+// Stop returns only once no session sync can still write: it cancels and joins
+// the one in flight, drops the pass queued behind it, and refuses later ones,
+// so shutdown cannot remove this node's rows and have a sync write them back
+// (#5861).
+func TestReconcilerStopDrainsSessionSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		captures := 0
+		r := NewReconciler(newUndialedPool(t, nil), "test-node", func() []SessionSync {
+			if captures++; captures == 1 {
+				close(started)
+				<-release
 			}
-		}()
-	}
-	wg.Wait()
+			return nil
+		})
+		var syncErr error
+		go func() { syncErr = r.SyncNow(context.Background()) }()
+		<-started
+		_ = r.SyncNow(t.Context()) // queues a follow-up pass
 
-	if overlapped.Load() {
-		t.Fatal("concurrent SyncNow calls captured snapshots concurrently; capture and reconcile must be serialized")
-	}
+		stopped := make(chan struct{})
+		go func() {
+			r.Stop()
+			close(stopped)
+		}()
+		synctest.Wait()
+		select {
+		case <-stopped:
+			t.Error("Stop returned while a sync was still in flight")
+		default:
+		}
+		close(release)
+		<-stopped
+		_ = r.SyncNow(t.Context())
+		synctest.Wait()
+		if captures != 1 || !errors.Is(syncErr, context.Canceled) {
+			t.Errorf("captured %d snapshots, sync error %v; want 1, %v", captures, syncErr, context.Canceled)
+		}
+	})
 }
 
 // TestSyncNowCoalescesPendingPass guards the follow-up contract: a SyncNow
@@ -93,49 +92,4 @@ func TestSyncNowCoalescesPendingPass(t *testing.T) {
 	default:
 		t.Fatal("no follow-up snapshot capture ran; the coalesced sync was lost")
 	}
-}
-
-// Without a session the periodic tick clears this node's rows only every few
-// minutes. With one it syncs every time.
-func TestTickSkipsOnlyWithoutSessions(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		config, err := pgxpool.ParseConfig("postgres://unused@127.0.0.1/unused")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var syncs atomic.Int32
-		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
-			syncs.Add(1)
-			return errors.New("the test has no database")
-		}
-		pool, err := pgxpool.NewWithConfig(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer pool.Close()
-		var sessions []SessionSync
-		r := NewReconciler(pool, "node", func() []SessionSync { return sessions })
-		synced := func() bool {
-			syncs.Store(0)
-			r.tick()
-			return syncs.Load() > 0
-		}
-		cleared := func() { r.clearedAt.Store(time.Now().UnixNano()) } // as an empty sync that committed
-
-		cleared()
-		if synced() {
-			t.Error("synced an empty node again right after clearing it")
-		}
-		time.Sleep(emptyResyncInterval) //nolint:forbidigo // synctest's fake clock.
-		if !synced() {
-			t.Error("an empty node was not cleared again after emptyResyncInterval")
-		}
-		cleared()
-		sessions = []SessionSync{{SessionID: "live"}}
-		for range 3 {
-			if !synced() {
-				t.Fatal("skipped the sync of a node with a live session")
-			}
-		}
-	})
 }

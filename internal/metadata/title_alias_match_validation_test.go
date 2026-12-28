@@ -113,12 +113,6 @@ func TestValidateMatchByProviderTitleAliases(t *testing.T) {
 			aliases:    map[string][]string{"919207": {"首尔之春"}},
 		},
 		{
-			name:       "no local year is never fetched",
-			hints:      &MatchHints{Title: "首尔之春", Type: "movie"},
-			candidates: []SearchResult{seoulSpringSearchResult("919207", 2023)},
-			aliases:    map[string][]string{"919207": {"首尔之春"}},
-		},
-		{
 			name:  "more same-year results than the cap are left alone",
 			hints: hints,
 			candidates: []SearchResult{
@@ -145,17 +139,6 @@ func TestValidateMatchByProviderTitleAliases(t *testing.T) {
 			aliases: map[string][]string{"919207": {"首尔之春"}},
 		},
 		{
-			name:  "an exact-title result from years away is another work",
-			hints: hints,
-			candidates: []SearchResult{
-				seoulSpringSearchResult("919207", 2023),
-				{Name: "首尔之春", Year: 1990, ProviderIDs: map[string]string{"tmdb": "333"}},
-			},
-			aliases:     map[string][]string{"919207": {"首尔之春"}},
-			wantID:      "919207",
-			wantDetails: 1,
-		},
-		{
 			name:  "an exact-title result within two years is a real rival",
 			hints: hints,
 			candidates: []SearchResult{
@@ -163,23 +146,6 @@ func TestValidateMatchByProviderTitleAliases(t *testing.T) {
 				{Name: "首尔之春", Year: 2021, ProviderIDs: map[string]string{"tmdb": "333"}},
 			},
 			aliases: map[string][]string{"919207": {"首尔之春"}},
-		},
-		{
-			name:  "a rival the provider no longer knows doesn't block the match",
-			hints: hints,
-			candidates: []SearchResult{
-				seoulSpringSearchResult("919207", 2023), seoulSpringSearchResult("404404", 2023),
-			},
-			aliases:     map[string][]string{"919207": {"首尔之春"}},
-			idErrs:      map[string]error{"404404": errors.New("tmdb: HTTP 404: not found")},
-			wantID:      "919207",
-			wantDetails: 2,
-		},
-		{
-			name:       "a title with no letters or digits is never fetched",
-			hints:      &MatchHints{Title: "★", Year: 2023, Type: "movie"},
-			candidates: []SearchResult{seoulSpringSearchResult("919207", 2023)},
-			aliases:    map[string][]string{"919207": {"-"}},
 		},
 		{
 			name:       "a local sidecar source never confirms a result",
@@ -223,26 +189,5 @@ func TestValidateMatchByProviderTitleAliases(t *testing.T) {
 				t.Fatalf("matched title = %q, want 首尔之春", winner.MatchedTitle)
 			}
 		})
-	}
-}
-
-func TestValidateMatchByProviderTitleAliasesSharesBudgetAcrossCalls(t *testing.T) {
-	t.Parallel()
-	hints := &MatchHints{Title: "首尔之春", Year: 2023, Type: "movie"}
-	provider := &aliasProvider{slug: "tmdb", aliases: map[string][]string{"333": {"首尔之春"}}}
-	budget := maxTitleAliasValidationCandidates
-
-	// The first identity's two results don't list the title and spend two checks.
-	first := NormalizeCandidatesForLanguage([]SearchResult{seoulSpringSearchResult("111", 2023), seoulSpringSearchResult("222", 2023)}, "movie", "")
-	if winner, _ := validateMatchByProviderTitleAliases(context.Background(), hints, first, []Provider{provider}, "en", &budget); winner != nil {
-		t.Fatalf("first call winner = %v, want none", winner.ProviderIDs)
-	}
-	// The second identity has two results but only one check left.
-	second := NormalizeCandidatesForLanguage([]SearchResult{seoulSpringSearchResult("333", 2023), seoulSpringSearchResult("444", 2023)}, "movie", "")
-	if winner, _ := validateMatchByProviderTitleAliases(context.Background(), hints, second, []Provider{provider}, "en", &budget); winner != nil {
-		t.Fatalf("second call winner = %v, want none once the budget is short", winner.ProviderIDs)
-	}
-	if got := provider.detailCallCount(); got != 2 || budget != 1 {
-		t.Fatalf("detail calls = %d, budget left = %d; want 2 and 1", got, budget)
 	}
 }

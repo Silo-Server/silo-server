@@ -2,20 +2,10 @@ package metadata
 
 import (
 	"context"
-	"fmt"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-// ProcessMovieClaimForTest runs a claimed job on the test goroutine so
-// callbacks can use fixture helpers that call testing.T.Fatal.
-func (w *MatchWorker) ProcessMovieClaimForTest(ctx context.Context, job models.MovieMatchJob) bool {
-	defer w.releaseMovieLeases([]models.MovieMatchJob{job})
-	return w.processQueuedMovieFile(w.withSearchIndexProvider(ctx), job, &sync.Map{})
-}
 
 // MatchWithProvidersForTest makes Process match against providers instead of
 // the installed plugin chain, so tests outside the package can run the real
@@ -27,28 +17,58 @@ func MatchWithProvidersForTest(s *MetadataService, language string, providers ..
 	}
 }
 
-func SetFileContentUpdaterForTest(s *MetadataService, files FileContentUpdater) {
-	s.fileRepo = files
+// contextRefreshDebtRepo refuses to record a failure on a finished context, as
+// the database does.
+type contextRefreshDebtRepo struct{ *fakeRefreshDebtRepo }
+
+func (r contextRefreshDebtRepo) MarkFailure(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error {
+	return r.MarkTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError)
 }
 
-func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	if err := r.requireConfigured(); err != nil {
+func (r contextRefreshDebtRepo) MarkTargetFailure(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	targetType = NormalizeRefreshTargetType(targetType)
-	contentID = strings.TrimSpace(contentID)
-	if targetType == "" || contentID == "" || reasonMask == 0 {
-		return nil
-	}
-
-	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), nil, nil)
-	if err != nil {
-		return fmt.Errorf("upserting metadata refresh debt: %w", err)
-	}
-	return nil
+	return r.fakeRefreshDebtRepo.MarkTargetFailure(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError)
 }
 
-// ProcessFile matches one file outside the queue.
-func (w *MatchWorker) ProcessFile(ctx context.Context, file *models.MediaFile) {
-	w.processFileWithFolderCache(ctx, file, nil, nil)
+// failingEpisodeProvider answers every episode request with fail's error.
+type failingEpisodeProvider struct {
+	*targetRefreshProvider
+	fail func(context.Context) error
+}
+
+func (p failingEpisodeProvider) GetEpisodes(ctx context.Context, _ EpisodesRequest) ([]EpisodeResult, error) {
+	return nil, p.fail(ctx)
+}
+
+// NewFailingRefreshForTest returns a service whose refreshes of the movie
+// "movie-1" and the episode "episode-s05e03" fail with fail's error. Both owe a
+// refresh now, at their fourth attempt. The returned function reads the debt of
+// a target.
+func NewFailingRefreshForTest(fail func(context.Context) error) (*MetadataService, func(targetType, contentID string) *models.MetadataRefreshDebt) {
+	provider := &targetRefreshProvider{}
+	h, _, _, episodeID := seedTargetRefreshHarness(provider)
+	h.service.chainCache["0:episode"] = chainCacheEntry{
+		providers: []Provider{failingEpisodeProvider{provider, fail}},
+		expiresAt: time.Now().Add(time.Hour),
+	}
+	h.itemRepo.items["movie-1"] = &models.MediaItem{ContentID: "movie-1", Type: "movie", Status: "matched"}
+	h.service.hooks.process = func(ctx context.Context, _ ProcessRequest) (*ProcessResult, error) {
+		return nil, fail(ctx)
+	}
+	debts := newFakeRefreshDebtRepo()
+	for _, target := range []models.MetadataRefreshDebt{
+		{TargetType: RefreshTargetItem, ContentID: "movie-1", ReasonMask: RefreshDebtReasonCoreMetadataIncomplete},
+		{TargetType: RefreshTargetEpisode, ContentID: episodeID, ReasonMask: RefreshDebtReasonEpisodeIncomplete},
+	} {
+		target.NextRefreshAt = time.Now()
+		target.AttemptCount = 4
+		debts.debts[fakeRefreshDebtKey(target.TargetType, target.ContentID)] = &target
+	}
+	h.service.refreshDebtRepo = contextRefreshDebtRepo{debts}
+	return h.service, func(targetType, contentID string) *models.MetadataRefreshDebt {
+		debt, _ := debts.GetTarget(context.Background(), targetType, contentID)
+		return debt
+	}
 }

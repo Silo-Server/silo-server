@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useLocation } from "react-router";
 
 import { CurrentProfileLink } from "@/components/settings/CurrentProfileLink";
@@ -19,12 +19,9 @@ import { userSettingsHref } from "@/lib/userSettingsNav";
 export default function UserSettingsSidebar({
   backTo,
   swap,
-  activity,
 }: {
   backTo: string;
   swap?: SidebarSwap | null;
-  /** The admin's server activity button, at the end of the Back to App row. */
-  activity?: ReactNode;
 }) {
   const t = useT();
   const location = useLocation();
@@ -44,7 +41,6 @@ export default function UserSettingsSidebar({
       title={t("web.settings.sidebar.title")}
       backTo={backTo}
       backLabel={t("web.settings.sidebar.backToApp")}
-      backAction={activity}
       groups={filteredGroups.map((group) => ({
         label: group.label,
         items: group.items.map((item) => ({

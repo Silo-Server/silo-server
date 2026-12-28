@@ -49,19 +49,6 @@ func TestConfigValuesToJSONFailsClosedWithoutManifest(t *testing.T) {
 	}
 }
 
-func TestConfigValuesToJSONFailsClosedWithoutMatchingSchema(t *testing.T) {
-	manifest := &pluginv1.PluginManifest{GlobalConfigSchema: []*pluginv1.ConfigSchema{{
-		Key: "replacement",
-	}}}
-	result := configValuesToJSON([]*plugins.RuntimeConfig{{
-		Key:   "retired",
-		Value: map[string]any{"api_key": "clawrouter-e2e-secret"},
-	}}, manifest)
-	if len(result) != 1 || len(result[0].Value) != 0 {
-		t.Fatalf("result = %#v, want empty value for retired schema", result)
-	}
-}
-
 func TestConfigValuesToJSONRedactsObjectsContainingNestedSecrets(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

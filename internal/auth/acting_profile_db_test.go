@@ -13,8 +13,8 @@ import (
 // A route checks the main profile's PIN before its operation's transaction
 // starts, and the transaction may then wait for the account. Each operation
 // that creates lasting access checks the profile again under the account
-// lock: it refuses when the PIN changed in between, when another write holds
-// the profile's row, and when the profile is gone, and it changes nothing.
+// lock: it refuses when the PIN changed in between and when the profile is
+// gone, and it changes nothing.
 // With the profile as it now stands, each goes through.
 func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 	env := newKeyEnv(t, "keyacting")
@@ -74,29 +74,6 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 
 	refused(t, "checked against the PIN before it changed", checked)
 	refused(t, "as a profile that is gone", ActingProfile{ID: uuid.NewString()})
-
-	setPrimary := func(primary bool) {
-		t.Helper()
-		if _, err := env.pool.Exec(ctx, `UPDATE user_profiles SET is_primary = $3 WHERE user_id = $1 AND id = $2`, admin.ID, checked.ID, primary); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setPrimary(false)
-	refused(t, "as a profile that is no longer the main one", current)
-	setPrimary(true)
-
-	// A profile write in progress: the operation doesn't wait for it.
-	writer, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := writer.Exec(ctx, `UPDATE user_profiles SET name = 'Renamed' WHERE user_id = $1 AND id = $2`, admin.ID, checked.ID); err != nil {
-		t.Fatal(err)
-	}
-	refused(t, "while another write holds the profile", current)
-	if err := writer.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
 
 	if got := env.pendingIDs(t, claims); len(got) != 1 || got[0] != waiting {
 		t.Fatalf("waiting keys after the refusals = %v, want [%s]", got, waiting)

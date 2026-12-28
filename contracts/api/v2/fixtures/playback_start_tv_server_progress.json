@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "progress_persistence must be client when origin is tv",
+  "instance": "urn:silo:request:00000000000000000000038d",
+  "errors": [
+    {
+      "location": "body",
+      "code": "invalid",
+      "detail": "progress_persistence must be client when origin is tv"
+    }
+  ]
+}

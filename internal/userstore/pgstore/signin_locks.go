@@ -37,7 +37,7 @@ func LockSignInIdentities(ctx context.Context, db interface {
 // as a profile delete, then withdraws the account's device sign-in approvals
 // in an order of its own; the profile delete clears the ones approved for the
 // profile in its foreign key's order. Without this lock the two can each hold
-// one of those requests and wait for the other's (TestProfileDeleteLockOrderDB).
+// one of those requests and wait for the other's.
 func lockAccountForProfileDelete(ctx context.Context, tx pgx.Tx, userID int, withActors bool) error {
 	ids := []int{userID}
 	if withActors {

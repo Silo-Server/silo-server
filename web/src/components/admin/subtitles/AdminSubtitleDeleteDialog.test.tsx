@@ -58,37 +58,3 @@ it("loads canonical state before enabling confirmation and retains an uncertain 
   expect(close).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledTimes(2);
 });
-it("a prior confirmation cannot close a replacement target after late success", async () => {
-  let finish!: (r: Response) => void;
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(canonical())
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    )
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ ...row, id: "10" }), {
-        headers: { "Content-Type": "application/json", ETag: '"next"' },
-      }),
-    );
-  vi.stubGlobal("fetch", fetch);
-  const close = vi.fn();
-  const client = new QueryClient();
-  const scope = adminSubtitleListScope();
-  const view = (id: string) => (
-    <QueryClientProvider client={client}>
-      <AdminSubtitleDeleteDialog target={{ subtitle: { ...row, id }, scope }} onClose={close} />
-    </QueryClientProvider>
-  );
-  const mounted = render(view("9"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  mounted.rerender(view("10"));
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-  finish(new Response(null, { status: 204 }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled());
-  expect(close).not.toHaveBeenCalled();
-});

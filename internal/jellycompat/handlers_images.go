@@ -124,7 +124,7 @@ type imageExtraRepository interface {
 }
 
 type imageFolderRepository interface {
-	GetByID(ctx context.Context, id int) (*models.MediaFolder, error)
+	GetPosterPath(ctx context.Context, id int) (string, error)
 }
 
 // NewImagesHandler creates a Jellyfin-compatible image route handler.
@@ -682,19 +682,20 @@ func (h *ImagesHandler) resolveLibraryArtwork(ctx context.Context, key string) c
 // serveLibraryImage serves a library's poster. A tag that names the library's
 // current poster authorizes the request on its own. A stale or missing tag
 // gets the current poster only from a session that sees the library, as list
-// responses show it; anything else is a 404.
+// responses show it. Failed poster reads return an upstream error before
+// the handler checks the tag or session.
 func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request, routeID string, libraryID int, imageType, tag string) {
 	if imageType != compatImagePrimary || h.folderRepo == nil || h.libraryArtwork == nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return
 	}
-	folder, err := h.folderRepo.GetByID(r.Context(), libraryID)
-	if err != nil || folder.PosterPath == "" {
-		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+	poster, err := h.folderRepo.GetPosterPath(r.Context(), libraryID)
+	if err != nil && !errors.Is(err, catalog.ErrFolderNotFound) {
+		writeCompatUpstreamError(w, err)
 		return
 	}
-	matched := tag != "" && h.imageTags != nil && h.imageTags.Equal(
-		imageTagSeed(routeID, compatImagePrimary, folder.PosterPath),
+	matched := poster != "" && tag != "" && h.imageTags != nil && h.imageTags.Equal(
+		imageTagSeed(routeID, compatImagePrimary, poster),
 		tag,
 	)
 	if !matched {
@@ -713,7 +714,13 @@ func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	resolved := h.resolveLibraryArtwork(r.Context(), folder.PosterPath)
+	// Checked after access, so a failed access check answers the same whether
+	// or not the library exists.
+	if poster == "" {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
+	resolved := h.resolveLibraryArtwork(r.Context(), poster)
 	if resolved.URL == "" {
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return

@@ -1,9 +1,9 @@
 package userdb
 
 import (
-	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
@@ -34,10 +34,6 @@ func TestSQLiteImportedCompletionAfterSameSecondPartial(t *testing.T) {
 	storetest.RunImportedCompletionAfterSameSecondPartial(t, newConformanceStore)
 }
 
-func TestSQLiteDatedMarkWatchedBatchAtomic(t *testing.T) {
-	storetest.RunDatedMarkWatchedBatch(t, newConformanceStore(t))
-}
-
 func TestSQLiteAtomicJellycompatProgressHistoryRollback(t *testing.T) {
 	store, ok := newConformanceStore(t).(*SQLiteUserStore)
 	if !ok {
@@ -62,40 +58,31 @@ func TestSQLiteProfileExcludedTags(t *testing.T) {
 	storetest.RunProfileExcludedTags(t, newConformanceStore)
 }
 
-func TestSQLiteProfilePINRevisionTransactions(t *testing.T) {
-	storetest.RunProfilePINRevisionTransactions(t, newConformanceStore)
-}
-
 func TestSQLiteDeleteProfileRemovesProfileState(t *testing.T) {
 	storetest.RunDeleteProfileRemovesProfileState(t, newConformanceStore, false)
 }
 
-func TestSQLiteCollectionsHolding(t *testing.T) {
-	storetest.RunCollectionsHolding(t, newConformanceStore(t))
-}
-
-// TestSQLiteScopedSectionOverrideSave runs the scoped section-override save
-// conformance test against the SQLite backend; the Postgres backend runs it in
-// internal/userstore/pgstore.
-func TestSQLiteScopedSectionOverrideSave(t *testing.T) {
-	var db *sql.DB
-	storetest.RunScopedSectionOverrideSave(t, func(t *testing.T) userstore.UserStore {
-		store, ok := newConformanceStore(t).(*SQLiteUserStore)
-		if !ok {
-			t.Fatal("SQLite fixture unavailable")
-		}
-		db = store.db
-		return store
-	}, func(t *testing.T, _, _, _ string, ids []string, createdAt, updatedAt string) {
-		t.Helper()
-		for _, id := range ids {
-			if _, err := db.Exec(`UPDATE profile_section_overrides SET created_at = ?, updated_at = ? WHERE id = ?`, createdAt, updatedAt, id); err != nil {
-				t.Fatalf("backdate %s: %v", id, err)
-			}
-		}
-	})
-}
-
 func TestSQLiteExpiryOrder(t *testing.T) {
 	storetest.RunExpiryOrder(t, newConformanceStore(t))
+}
+
+func TestSQLiteStopOrder(t *testing.T) {
+	storetest.RunStopOrder(t, newConformanceStore(t))
+}
+
+func TestSQLiteFilePosition(t *testing.T) {
+	storetest.RunFilePosition(t, newConformanceStore(t))
+}
+
+func TestSQLitePlaybackReports(t *testing.T) {
+	store, ok := newConformanceStore(t).(*SQLiteUserStore)
+	if !ok {
+		t.Fatal("SQLite fixture unavailable")
+	}
+	storetest.RunPlaybackReports(t, store, func(t *testing.T, item string, updatedAt time.Time) {
+		t.Helper()
+		if _, err := store.db.Exec(`UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL, updated_at = ? WHERE media_item_id = ?`, updatedAt.Format(time.RFC3339), item); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

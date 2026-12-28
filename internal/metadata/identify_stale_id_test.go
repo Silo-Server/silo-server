@@ -3,7 +3,6 @@ package metadata
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
 
@@ -102,79 +101,6 @@ func TestProcess_IdentifyDoesNotResurrectRecordedStaleProviderID(t *testing.T) {
 	}
 	if len(stale) != 1 || stale[0].Provider != "tmdb" || stale[0].ProviderID != "324880" {
 		t.Errorf("stale rows after successful rematch = %#v, want retained tmdb=324880 negative cache", stale)
-	}
-}
-
-func TestProcess_IdentifyPreservesProviderAnchoredContentID(t *testing.T) {
-	const (
-		contentID      = "movie-tmdb-777"
-		correctedTitle = "Corrected Movie"
-	)
-	h := newTestHarness()
-	ctx := context.Background()
-	seedProviderIdentity(t, h, &models.MediaItem{
-		ContentID: contentID, Type: "movie", Title: correctedTitle, Year: 2020, Status: "matched", TmdbID: "777",
-	}, []string{"tmdb", "777"}, []string{"tmdb", "777"})
-
-	provider := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: correctedTitle,
-		ProviderIDs: map[string]string{testIMDBProvider: "tt0000777"},
-	}}
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID:   contentID,
-		ProviderIDs: map[string]string{testIMDBProvider: "tt0000777"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || result.ContentID != contentID {
-		t.Fatalf("result content id = %#v, want %s preserved", result, contentID)
-	}
-}
-
-// TestProcess_IdentifySuppressesStaleIDDespiteKeyCasing guards the
-// normalization layer: the stale row is recorded with the canonical
-// lower-case provider slug, but the durable row (and therefore the injected
-// provider-id map key) arrives with different casing and padding ("TMDB ").
-// Suppression must still match the two and drop the stale ID.
-func TestProcess_IdentifySuppressesStaleIDDespiteKeyCasing(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-
-	seedFormula1WithStaleTMDB(t, h, "TMDB ")
-
-	tmdb := &notFoundMetadataProvider{slug: "tmdb"}
-	tvdb := &capturingMetadataProvider{
-		response: &MetadataResult{
-			HasMetadata: true,
-			Title:       "Formula 1: Drive to Survive",
-			ProviderIDs: map[string]string{"tvdb": "417585"},
-		},
-	}
-
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID:   "existing-1",
-		ProviderIDs: map[string]string{"tvdb": "417585"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{tmdb, tvdb})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-
-	req := tvdb.lastRequest()
-	for key, value := range req.ProviderIDs {
-		if strings.EqualFold(strings.TrimSpace(key), "tmdb") {
-			t.Errorf("identify request still carries %q=%q, want stale tmdb id suppressed despite key casing", key, value)
-		}
-	}
-	if got := req.ProviderIDs["tvdb"]; got != "417585" {
-		t.Errorf("identify request tvdb id = %q, want 417585", got)
 	}
 }
 

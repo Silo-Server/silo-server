@@ -3,11 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import {
-  useLinkAccountIdentityWithCredentials,
-  useStartAccountIdentityLink,
-  useUnlinkAccountIdentity,
-} from "./account";
+import { useStartAccountIdentityLink, useUnlinkAccountIdentity } from "./account";
 import {
   setAccessToken,
   setProfileId,
@@ -55,14 +51,8 @@ function switchAccount() {
   setRefreshToken("refresh-B");
   setProfileId("profile-B");
 }
-const DIRECTORY = {
-  installation_id: "6",
-  password: "shared-local-password",
-  username: "directory-alice",
-  directory_password: "directory-password",
-};
 
-it.each(["credentials", "ticket", "unlink"] as const)(
+it.each(["ticket", "unlink"] as const)(
   "does not refresh or replay a rejected %s mutation as an account that replaced its caller",
   async (kind) => {
     let release: ((answer: Response) => void) | undefined;
@@ -95,7 +85,6 @@ it.each(["credentials", "ticket", "unlink"] as const)(
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(
       () => ({
-        credentials: useLinkAccountIdentityWithCredentials(),
         ticket: useStartAccountIdentityLink(),
         unlink: useUnlinkAccountIdentity(),
       }),
@@ -104,15 +93,13 @@ it.each(["credentials", "ticket", "unlink"] as const)(
     let pending: Promise<unknown>;
     await act(async () => {
       pending =
-        kind === "credentials"
-          ? result.current.credentials.mutateAsync(DIRECTORY)
-          : kind === "ticket"
-            ? result.current.ticket.mutateAsync({
-                installationId: "5",
-                password: "shared-local-password",
-                next: "/settings/account",
-              })
-            : result.current.unlink.mutateAsync("77");
+        kind === "ticket"
+          ? result.current.ticket.mutateAsync({
+              installationId: "5",
+              password: "shared-local-password",
+              next: "/settings/account",
+            })
+          : result.current.unlink.mutateAsync("77");
       void pending.catch(() => {});
     });
     await waitFor(() => expect(sends).toHaveLength(1));
@@ -162,30 +149,4 @@ it("keeps a link ticket from starting in a session that replaced its issuer", as
   await act(async () => release!(json({ ticket: "ticket-A", expires_at: "2026-10-02T12:00:00Z" })));
   await expect(pending!).rejects.toBeInstanceOf(StaleApiRequestContextError);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-});
-
-it("discards a link-start answer after the account changes before a provider redirect", async () => {
-  let release: ((answer: Response) => void) | undefined;
-  const fetchMock = vi.fn((input: RequestInfo | URL) =>
-    path(input) === "/api/v2/account/identities/link-ticket"
-      ? Promise.resolve(json({ ticket: "ticket-A", expires_at: "2026-10-02T12:00:00Z" }))
-      : new Promise<Response>((resolve) => {
-          release = resolve;
-        }),
-  );
-  vi.stubGlobal("fetch", fetchMock);
-  const { result } = renderHook(() => useStartAccountIdentityLink(), { wrapper: wrap });
-  let pending: Promise<unknown>;
-  await act(async () => {
-    pending = result.current.mutateAsync({
-      installationId: "5",
-      password: "password-A",
-      next: "/settings/account",
-    });
-    void pending.catch(() => {});
-  });
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  switchAccount();
-  await act(async () => release!(json({ authorize_url: "https://id.example.test/authorize" })));
-  await expect(pending!).rejects.toBeInstanceOf(StaleApiRequestContextError);
 });

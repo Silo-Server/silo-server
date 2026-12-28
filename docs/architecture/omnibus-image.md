@@ -1,7 +1,7 @@
 # Omnibus image
 
 The omnibus image is Silo's Docker image, published as
-`ghcr.io/silo-server/silo-server`: the base Silo image plus PostgreSQL, and
+`ghcr.io/silo-server/silo-server`: Silo plus PostgreSQL, and
 optional Redis and Meilisearch, in one container supervised by
 [s6-overlay](https://github.com/just-containers/s6-overlay). It serves
 installs that want one container instead of the Compose stack: a main server
@@ -16,32 +16,51 @@ services stay off because `DATABASE_URL` and `REDIS_URL` name its own.
 
 ## Build
 
-The `merge` job in `.github/workflows/docker.yml` pushes the base image, built
-from the root `Dockerfile`, under one tag, `<full SHA>-base`; no other tag
-names it. The `omnibus` job then builds `omnibus/Dockerfile` with `SILO_IMAGE`
-set to that tag and publishes the result as `<full SHA>`, plus `build-N` and
-`latest` on the default branch or `apiv2` on the `apiv2` branch.
+The image is the `omnibus` target of the root `Dockerfile`:
 
-Builds from before this layout published the base image under those tags and
-the omnibus image under the same tags with `-aio` added, with `aio` in place of
-`latest`. Those tags still exist and `aio` no longer moves. Rolling back to
-such a build means pinning its `build-N-aio`: its `build-N` is the base image,
-which has no PostgreSQL or s6.
+```sh
+docker build --target omnibus -t silo:omnibus .
+```
+
+The default target, `runtime`, is Silo without the bundled services. The slow
+layers come first, in `runtime_deps` and `omnibus_deps`: Debian packages, FFmpeg,
+GPU runtimes, PostgreSQL, Redis, Meilisearch and s6. The files that change with
+each commit come last, so an update downloads little more than the new binary.
+
+On each push to main, `.github/workflows/docker.yml` runs CI and builds the image
+at the same time:
+
+1. `frontend`, `binary` and `darwin-node-build` compile outside the image build,
+   where Go's build cache survives between runs. `darwin-node` signs and
+   notarizes the macOS node.
+2. `image` adds those files to the cached layers and pushes each architecture
+   without a tag. It passes the date as `DEPS_DATE`, so the first build of each day
+   reinstalls the packages and picks up Debian security updates.
+3. `publish` waits for CI on the same commit, then tags the image `<full SHA>`,
+   `build-N` and `latest`.
+
+A push never cancels a running build. When several commits land during one, the
+next run builds only the newest.
+
+The registry also holds tags that no longer move. `<full SHA>-base` is a base
+image, without PostgreSQL or s6. Builds from before the omnibus layout published
+their base image as `<full SHA>`, `build-N` and `latest`, and the omnibus image
+under the same tags with `-aio` added, with `aio` in place of `latest`. Rolling
+back to such a build means pinning its `build-N-aio`.
 
 The omnibus image is not a drop-in replacement for the base image, which an
-install that pulled `latest` before this layout ran. It runs Silo as `PUID` (911 unless set) instead of root, so media that only root could
-read becomes unreadable; re-owns the bind-mounted Silo, transcode, and download
+install that pulled `latest` before the omnibus layout ran. It runs Silo as
+`PUID` (911 unless set) instead of root, so media that only root could read
+becomes unreadable; re-owns the bind-mounted Silo, transcode, and download
 directories to that account on first start; and starts `/init` rather than
 `silo`. `/init` needs root, so a deployment that sets a container `user:` or a
 Kubernetes `runAsUser` must also set the entrypoint to `silo` (see
 [Starting without root](#starting-without-root)).
 
-Because the omnibus image starts from the base one, both run the same Silo
-binary against the same libvips, FFmpeg build, GPU runtimes, and Node.js. Keep
-it that way: a runtime dependency Silo needs belongs in the root `Dockerfile`,
-and `omnibus/Dockerfile` adds only the bundled services and s6. The base changes
-on every build, so the omnibus build uses no layer cache and always installs
-current PostgreSQL and Redis packages.
+Both targets run the same Silo binary against the same libvips, FFmpeg build, GPU
+runtimes, and Node.js. Keep it that way: a runtime dependency Silo needs belongs
+in the `runtime_deps` stage, and `omnibus_deps` adds only the bundled services
+and s6.
 
 Two versions are load-bearing for existing installs:
 
@@ -189,7 +208,7 @@ How to deploy this way is in the user manual:
 | Redis | `redis` | 998:998 | `/config/redis` |
 | Meilisearch | `meilisearch` | 997:997 | `/config/meilisearch` |
 
-The service ids are fixed in `omnibus/Dockerfile` so the data directories keep
+The service ids are fixed in the `omnibus_deps` stage so the data directories keep
 a valid owner across image updates. The init scripts run as root, and a service
 account can plant a symlink anywhere in its own directory, so they never write,
 chown, or chmod inside one as root: `/config` itself stays root's and holds the

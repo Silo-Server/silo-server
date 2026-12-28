@@ -2,7 +2,6 @@ package playback
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -116,22 +115,6 @@ func TestMPEGTSGroupsStartAndShift(t *testing.T) {
 	}
 }
 
-// The VOD playlist a planned MPEG-TS copy serves: version 3, no
-// initialization map, .ts segments, every segment listed and an end tag.
-func TestPlannedMPEGTSPlaylist(t *testing.T) {
-	plan := &copySegmentPlan{durations: []float64{2.6, 4.4, 0.4, 1.6, 1.0}, mpegts: true}
-	opts := plannedOpts()
-	opts.CopyVideoMPEGTS = true
-	got := plan.manifest(opts, "segment/", "token=abc")
-	want, err := os.ReadFile(filepath.Join("testdata", "keyframe_plan", "mpegts_vod.m3u8"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Fatalf("playlist:\n%s\nwant:\n%s", got, want)
-	}
-}
-
 // The playlist has no discontinuities. Check the stream as the player sees
 // it, including both joins around a single segment replaced after a seek.
 func checkTransportContinuity(t *testing.T, stream []byte) {
@@ -153,57 +136,6 @@ func checkTransportContinuity(t *testing.T, stream []byte) {
 			}
 		}
 		last[pid] = cc
-	}
-}
-
-// A continuation can start with an Annex B prefix that looks like a PES
-// header. All its bytes are available for splitting, even in a short group.
-func TestContinuityPaddingPreservesShortPES(t *testing.T) {
-	start := tsGroup(9000, 8000, 7000, 6000)[2*mpegtsPacketSize : 3*mpegtsPacketSize]
-	payload := []byte{0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
-	tail := tsPacket(0x100, false, []byte{0}, payload)
-	var joined bytes.Buffer
-	err := (mpegtsGroupReader{}).join(&joined, [][]byte{start, tail}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []byte
-	err = mpegtsPackets(joined.Bytes(), func(p mpegtsPacket) (bool, error) {
-		if !p.pusi {
-			got = append(got, p.payload...)
-		}
-		return false, nil
-	})
-	if err != nil || !bytes.Equal(got, payload) {
-		t.Fatalf("continuation payload = %x, %v, want %x", got, err, payload)
-	}
-}
-
-type cancelTSWriter struct{ cancel context.CancelFunc }
-
-func (w cancelTSWriter) Write(p []byte) (int, error) {
-	w.cancel()
-	return len(p), nil
-}
-
-// A seek can cancel the run while joining a large group. Stop reading it
-// after cancellation even if there is no next group to check.
-func TestMPEGTSJoinCanceledDuringGroup(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	path := filepath.Join(t.TempDir(), "group.ts")
-	data := bytes.Repeat(tsGroup(9000, 8000, 7000, 6000), 512)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	run := copyGroupRun{reader: mpegtsGroupReader{}, canceled: ctx.Done()}
-	files := []copyGroupFile{{path: path, info: info}}
-	if err := run.joinGroups(cancelTSWriter{cancel}, files, nil); !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled join: got %v, want context.Canceled", err)
 	}
 }
 

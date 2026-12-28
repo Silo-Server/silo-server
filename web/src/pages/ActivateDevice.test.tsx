@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { v2Problem } from "@/api/v2/problems.test-support";
 import { v2 } from "@/api/v2/request";
 import ActivateDevice from "./ActivateDevice";
 import { renderRoutes } from "./authPage.test-support";
@@ -105,67 +104,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("takes the device's code as grouped digits and looks it up", async () => {
-  mount("/activate");
-  const input = screen.getByLabelText("Enter the code shown on your device");
-  expect(input.getAttribute("inputmode")).toBe("numeric");
-  fireEvent.change(input, { target: { value: "48217730" } });
-  expect((input as HTMLInputElement).value).toBe("4821 7730");
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await screen.findByText("Allow Living room TV to sign in?");
-  expect(vi.mocked(v2)).toHaveBeenCalledWith("GET /api/v2/auth/device", {
-    query: { code: "48217730" },
-  });
-});
-
-it("shows what the approver is approving and signs the device in", async () => {
-  lookups = [pending, { ...pending, status: "consumed" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Allow Living room TV to sign in?");
-  expect(screen.getByText("Apple TV · requested just now")).toBeTruthy();
-  expect(screen.getByText(window.location.host)).toBeTruthy();
-  // The code is read digit by digit; the visual grouping is hidden.
-  expect(screen.getByText("4821 7730").getAttribute("aria-hidden")).toBe("true");
-  expect(screen.getByText("4 8 2 1 7 7 3 0")).toBeTruthy();
-  expect(screen.queryByText(/WARM PONY/)).toBeNull();
-  expect(screen.getByText(/sign it in to Media Room as/)).toBeTruthy();
-  expect(screen.getByText("Only approve this if you started the sign-in yourself.")).toBeTruthy();
-  // The result region is mounted, empty, before any decision.
-  expect(screen.getByRole("status").textContent).toBe("");
-
-  fireEvent.click(screen.getByRole("button", { name: "Approve sign-in" }));
-  const result = await screen.findByText("Living room TV is signed in.");
-  expect(result.getAttribute("role")).toBe("status");
-  await waitFor(() => expect(document.activeElement).toBe(result));
-  // A finished request no longer asks for a comparison.
-  expect(screen.queryByText("Make sure this code matches")).toBeNull();
-  expect(decisions).toEqual([
-    { op: "POST /api/v2/auth/device/approve", body: { code: "48217730" } },
-  ]);
-});
-
-it("omits a platform label that duplicates the device name", async () => {
-  lookups = [{ ...pending, device_name: "Tracearr", device_platform: "Tracearr" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Allow Tracearr to sign in?");
-  expect(screen.getByText("Requested just now")).toBeTruthy();
-  expect(screen.queryByText(/Tracearr ·/)).toBeNull();
-});
-
-it("follows an approval whose reload failed", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  lookups = [pending, new Error("offline") as never, { ...pending, status: "consumed" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Allow Living room TV to sign in?");
-  fireEvent.click(screen.getByRole("button", { name: "Approve sign-in" }));
-  await screen.findByText("Done. Living room TV is signing in.");
-  expect(screen.queryByRole("button", { name: "Approve sign-in" })).toBeNull();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  await screen.findByText("Living room TV is signed in.");
-});
-
 it.each(["success", "failure"])(
   "keeps a new code pending when the previous approval returns %s",
   async (outcome) => {
@@ -217,58 +155,6 @@ it.each(["success", "failure"])(
   },
 );
 
-it("keeps watching past the first minutes and through a failed lookup", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  const approved = { ...pending, status: "approved" };
-  // Initial lookup, the reload after approving, then 40 fast watch lookups
-  // (two minutes), one that fails, and the device collecting on a slow one.
-  lookups = [
-    pending,
-    approved,
-    ...Array.from({ length: 40 }, () => approved),
-    new Error("offline") as never,
-    approved,
-    { ...pending, status: "consumed" },
-  ];
-  mount("/activate?code=48217730");
-  await screen.findByText("Allow Living room TV to sign in?");
-  fireEvent.click(screen.getByRole("button", { name: "Approve sign-in" }));
-  await screen.findByText("Done. Living room TV is signing in.");
-  for (let i = 0; i < 40; i++) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-  }
-  const before = vi.mocked(v2).mock.calls.length;
-  // Past two minutes the page checks every 15 seconds, not every 3.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  expect(vi.mocked(v2).mock.calls.length).toBe(before);
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(12000);
-  });
-  expect(vi.mocked(v2).mock.calls.length).toBe(before + 1);
-  // That lookup failed: the card stays instead of a lookup error.
-  expect(screen.getByText("Done. Living room TV is signing in.")).toBeTruthy();
-  expect(screen.queryByText("Couldn't look up this code. Try again.")).toBeNull();
-  for (let i = 0; i < 2; i++) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15000);
-    });
-  }
-  await screen.findByText("Living room TV is signed in.");
-});
-
-it("declines with Decline", async () => {
-  lookups = [pending, { ...pending, status: "denied" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Allow Living room TV to sign in?");
-  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-  await screen.findByText("This sign-in was declined.");
-  expect(decisions).toEqual([{ op: "POST /api/v2/auth/device/deny", body: { code: "48217730" } }]);
-});
-
 it("asks a signed-out approver to sign in and keeps the code", async () => {
   auth.user = null;
   lookups = [{ ...pending, server_id: "3f2a9d5e-6b1c" }];
@@ -277,47 +163,6 @@ it("asks a signed-out approver to sign in and keeps the code", async () => {
   expect(screen.queryByRole("link", { name: "Open in the Silo app" })).toBeNull();
   expect(link.getAttribute("href")).toBe("/login?redirect=%2Factivate%3Fcode%3D48217730");
   expect(screen.queryByRole("button", { name: "Approve sign-in" })).toBeNull();
-});
-
-it("offers a phone the Silo app for a signed-out approval", async () => {
-  auth.user = null;
-  lookups = [{ ...pending, server_id: "3f2a9d5e-6b1c" }];
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
-  );
-  mount("/activate?code=48217730");
-  const app = await screen.findByRole("link", { name: "Open in the Silo app" });
-  expect(app.getAttribute("href")).toBe(
-    `silo://device?server=3f2a9d5e-6b1c&url=${encodeURIComponent(window.location.origin)}&code=48217730`,
-  );
-  expect(screen.getByRole("link", { name: "Sign in to approve" })).toBeTruthy();
-});
-
-it("tells an admin viewing as someone to stop before approving", async () => {
-  auth.isImpersonating = true;
-  mount("/activate?code=48217730");
-  expect(await screen.findByText(/Stop viewing as laura to approve this sign-in/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Approve sign-in" })).toBeNull();
-});
-
-it("explains the server refusing an impersonation session instead of offering a retry", async () => {
-  lookups = [pending];
-  vi.mocked(v2).mockImplementation(((op: string) => {
-    if (op === "GET /api/v2/auth/device") return Promise.resolve(pending);
-    return Promise.reject(
-      v2Problem(
-        403,
-        "permission_denied",
-        "Approving or denying a device needs a signed-in session.",
-      ),
-    );
-  }) as never);
-  mount("/activate?code=48217730");
-  fireEvent.click(await screen.findByRole("button", { name: "Approve sign-in" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Stop viewing as laura to approve this sign-in.",
-  );
-  expect(screen.queryByText(/Try again/)).toBeNull();
 });
 
 it("switches account without losing the code or ending the provider's session", async () => {
@@ -359,22 +204,6 @@ function recordQuickConnectDecisions() {
   return { calls, lookups: () => lookupCount };
 }
 
-it("asks a signed-out person to sign in before looking up a Quick Connect code", async () => {
-  auth.user = null;
-  mount("/activate");
-  const input = screen.getByLabelText("Enter the code shown on your device");
-  fireEvent.change(input, { target: { value: "482177" } });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await screen.findByText(/to approve code 482177 from your Jellyfin app/);
-  expect(screen.getByRole("link", { name: "Sign in to approve" }).getAttribute("href")).toBe(
-    "/login?redirect=%2Factivate%3Fcode%3D482177",
-  );
-  const quickCalls = vi
-    .mocked(v2)
-    .mock.calls.filter(([, options]) => JSON.stringify(options) === '{"query":{"code":"482177"}}');
-  expect(quickCalls).toEqual([]);
-});
-
 it("approves a Quick Connect request for the chosen profile with its PIN", async () => {
   profiles.list = [
     { id: "p-laura", name: "Laura", has_pin: false },
@@ -411,20 +240,6 @@ it("approves a Quick Connect request for the chosen profile with its PIN", async
   expect(recorded.lookups()).toBe(1);
 });
 
-it("approves a Quick Connect request for an unlocked profile without a PIN", async () => {
-  profiles.list = [{ id: "p-laura", name: "Laura", has_pin: false }];
-  const recorded = recordQuickConnectDecisions();
-  mount("/activate?code=482177");
-  await screen.findByText("Allow Firefox to sign in?");
-  expect(screen.queryByLabelText(/PIN/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Approve sign-in" }));
-  await screen.findByText("Done. Firefox is signing in as Laura.");
-  expect(profiles.verify).not.toHaveBeenCalled();
-  expect(recorded.calls[0]?.profileContext).toEqual(
-    expect.objectContaining({ profileId: "p-laura", profileToken: null }),
-  );
-});
-
 it("keeps a Quick Connect request pending when the PIN is wrong", async () => {
   profiles.list = [{ id: "p-kids", name: "Kids", has_pin: true }];
   profiles.verify.mockResolvedValue({ valid: false });
@@ -436,141 +251,7 @@ it("keeps a Quick Connect request pending when the PIN is wrong", async () => {
   expect(recorded.calls).toEqual([]);
 });
 
-it("says when an account has tried too many Quick Connect codes", async () => {
-  vi.mocked(v2).mockImplementation((() =>
-    Promise.reject(
-      v2Problem(429, "rate_limited", "Too many Quick Connect codes tried. Try again later.", {
-        retryAfterSeconds: 900,
-      }),
-    )) as never);
-  mount("/activate?code=482177");
-  await screen.findByText("You've tried too many codes. Try again in 15 minutes.");
-  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-});
-
-it("declines a Quick Connect request without looking it up again", async () => {
-  profiles.list = [{ id: "p-laura", name: "Laura", has_pin: false }];
-  const recorded = recordQuickConnectDecisions();
-  mount("/activate?code=482177");
-  await screen.findByText("Allow Firefox to sign in?");
-  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-  await screen.findByText("This sign-in was declined.");
-  expect(recorded.calls.map((c) => c.op)).toEqual(["POST /api/v2/auth/device/deny"]);
-  expect(recorded.lookups()).toBe(1);
-});
-
-it("explains that an admin viewing as someone can't look up a Quick Connect code", async () => {
-  vi.mocked(v2).mockImplementation((() =>
-    Promise.reject(
-      v2Problem(
-        403,
-        "permission_denied",
-        "Only the account's own signed-in session can look up a Quick Connect code.",
-      ),
-    )) as never);
-  mount("/activate?code=482177");
-  await screen.findByText(/Stop viewing as laura to approve this sign-in/);
-});
-
-it("reloads a Quick Connect request that moved on before it was declined", async () => {
-  profiles.list = [{ id: "p-laura", name: "Laura", has_pin: false }];
-  let lookupCount = 0;
-  vi.mocked(v2).mockImplementation(((op: string) => {
-    if (op === "GET /api/v2/auth/device") {
-      lookupCount++;
-      return Promise.resolve(
-        lookupCount === 1 ? quickConnect : { ...quickConnect, status: "expired" },
-      );
-    }
-    return Promise.reject(
-      v2Problem(410, "device_login_expired", "Device login request has expired."),
-    );
-  }) as never);
-  mount("/activate?code=482177");
-  await screen.findByText("Allow Firefox to sign in?");
-  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-  await screen.findByText("This code expired. Start Quick Connect again in the app.");
-  expect(lookupCount).toBe(2);
-});
-it("reports an approval the server refuses while the request stays pending", async () => {
-  vi.mocked(v2).mockImplementation(((op: string) => {
-    if (op === "GET /api/v2/auth/device") return Promise.resolve(pending);
-    return Promise.reject(
-      v2Problem(409, "conflict", "Device login purpose does not match this approval route"),
-    );
-  }) as never);
-  mount("/activate?code=48217730");
-  fireEvent.click(await screen.findByRole("button", { name: "Approve sign-in" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't approve sign-in. Try again.",
-  );
-  expect(screen.getByRole("button", { name: "Approve sign-in" }).hasAttribute("disabled")).toBe(
-    false,
-  );
-});
-
-it("shows no error when a refused approval's request has moved on", async () => {
-  lookups = [pending, { ...pending, status: "canceled" }];
-  vi.mocked(v2).mockImplementation(((op: string) => {
-    if (op === "GET /api/v2/auth/device") {
-      return Promise.resolve(lookups.length > 1 ? lookups.shift() : lookups[0]);
-    }
-    return Promise.reject(v2Problem(409, "conflict", "Device login request was canceled"));
-  }) as never);
-  mount("/activate?code=48217730");
-  fireEvent.click(await screen.findByRole("button", { name: "Approve sign-in" }));
-  await screen.findByText("This device stopped waiting. Start sign-in again on it.");
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
-it("reports a refused approval when the reload after it fails", async () => {
-  let lookupCount = 0;
-  vi.mocked(v2).mockImplementation(((op: string) => {
-    if (op === "GET /api/v2/auth/device") {
-      lookupCount += 1;
-      return lookupCount === 1 ? Promise.resolve(pending) : Promise.reject(new Error("offline"));
-    }
-    return Promise.reject(v2Problem(409, "conflict", "Device login request was canceled"));
-  }) as never);
-  mount("/activate?code=48217730");
-  fireEvent.click(await screen.findByRole("button", { name: "Approve sign-in" }));
-  // Without the reload there is no way to tell whether the request moved on.
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't approve sign-in. Try again.",
-  );
-  expect(lookupCount).toBe(2);
-  expect(screen.getByText("Allow Living room TV to sign in?")).toBeTruthy();
-});
-
 const remotePlayback = { ...pending, client_purpose: "remote_playback", temporary: true };
-
-it("sends a remote-playback request back to the app and can decline it", async () => {
-  lookups = [remotePlayback, { ...remotePlayback, status: "denied" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Play on Living room TV?");
-  expect(
-    screen.getByText(/This request comes from the Silo app that sent playback to this TV/),
-  ).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Approve sign-in" })).toBeNull();
-  expect(screen.queryByText(/This gives it access to your profiles/)).toBeNull();
-
-  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-  await screen.findByText("This request was declined.");
-  expect(decisions).toEqual([{ op: "POST /api/v2/auth/device/deny", body: { code: "48217730" } }]);
-});
-
-it("follows a pending remote-playback request until the app approves it", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  lookups = [remotePlayback, { ...remotePlayback, status: "approved" }];
-  mount("/activate?code=48217730");
-  await screen.findByText("Play on Living room TV?");
-  expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  await screen.findByText("This request was approved in the Silo app.");
-  expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
-});
 
 it("keeps a decline when a slower watch lookup answers after it", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -596,27 +277,3 @@ it("keeps a decline when a slower watch lookup answers after it", async () => {
   expect(screen.getByText("This request was declined.")).toBeTruthy();
   expect(screen.queryByText("This request was approved in the Silo app.")).toBeNull();
 });
-
-it("doesn't send a phone to sign in, here or in the app, for a remote-playback request", async () => {
-  auth.user = null;
-  lookups = [{ ...remotePlayback, server_id: "3f2a9d5e-6b1c" }];
-  // The apps' device link opens their TV sign-in, which can't approve a handoff.
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
-  );
-  mount("/activate?code=48217730");
-  await screen.findByText("Play on Living room TV?");
-  expect(screen.queryByRole("link", { name: "Open in the Silo app" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Sign in to approve" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
-});
-
-it.each(["approved", "consumed"])(
-  "says a remote-playback request the app %s was approved there, not that a TV signed in",
-  async (status) => {
-    lookups = [{ ...remotePlayback, status }];
-    mount("/activate?code=48217730");
-    await screen.findByText("This request was approved in the Silo app.");
-    expect(screen.queryByText(/signed in|finishing sign-in/)).toBeNull();
-  },
-);

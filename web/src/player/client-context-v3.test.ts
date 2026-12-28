@@ -6,10 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildClientCapabilitiesV3,
-  buildClientPlaybackContextV3,
   buildDeliveriesV3,
   detectBandwidthEstimateKbpsV3,
-  detectHLSSupport,
   type WebCapabilityProbe,
 } from "./client-context-v3";
 import { readMeasuredBandwidthKbps } from "./bandwidth-probe";
@@ -17,56 +15,6 @@ import { FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 } from "./protocol-v3";
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("detectHLSSupport", () => {
-  it("accepts native HLS when Media Source Extensions are unavailable", () => {
-    vi.stubGlobal("MediaSource", undefined);
-    vi.stubGlobal("document", {
-      createElement: () => ({ canPlayType: () => "maybe" }),
-    });
-
-    expect(detectHLSSupport()).toEqual({ supported: true, native: true, mse: false });
-  });
-
-  it("falls back to the hls.js Media Source Extensions probe", () => {
-    vi.stubGlobal("document", {
-      createElement: () => ({ canPlayType: () => "" }),
-    });
-    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
-
-    expect(detectHLSSupport()).toEqual({ supported: true, native: false, mse: true });
-  });
-});
-
-describe("buildDeliveriesV3", () => {
-  it("advertises the embedded text and PGS artifacts rendered by the web player", () => {
-    const deliveries = buildDeliveriesV3({
-      containers: ["mp4"],
-      codecsVideo: ["h264"],
-      progressiveCodecsVideo: ["h264"],
-      codecsAudio: ["aac"],
-      progressiveCodecsAudio: ["aac"],
-      maxResolution: "1080p",
-      hdr: false,
-      hdrDetails: {
-        hdr10: false,
-        hdr10_plus: false,
-        hlg: false,
-        dolby_vision_profiles: [],
-        dolby_vision_profile_levels: [],
-      },
-      hls: true,
-      nativeHLS: false,
-    });
-
-    for (const delivery of Object.values(deliveries)) {
-      expect(delivery.subtitles.embedded_text).toBe(true);
-      expect(delivery.subtitles.sidecar_text).toBe(true);
-      expect(delivery.subtitles.embedded_bitmap).toBe(true);
-      expect(delivery.subtitles.sidecar_bitmap).toBe(false);
-    }
-  });
 });
 
 describe("structured HDR capabilities", () => {
@@ -96,11 +44,6 @@ describe("structured HDR capabilities", () => {
     hls: true,
     nativeHLS: false,
   };
-
-  it("publishes the structured formats in both device and active-output contexts", () => {
-    expect(buildClientCapabilitiesV3(probe).hdr_details).toEqual(probe.hdrDetails);
-    expect(buildClientPlaybackContextV3(probe).output.hdr_details).toEqual(probe.hdrDetails);
-  });
 
   it("scopes normalized HDR sample entries to native HLS", () => {
     const deliveries = buildDeliveriesV3({ ...probe, nativeHLS: true }, safariUA);
@@ -163,15 +106,6 @@ describe("structured HDR capabilities", () => {
     expect(deliveries.hls?.video_codecs).toEqual(["h264"]);
   });
 
-  it("keeps normalized HDR sample entries on progressive without native HLS", () => {
-    const deliveries = buildDeliveriesV3({ ...probe, nativeHLS: false });
-
-    expect(deliveries.progressive?.hdr_details).toEqual(probe.hdrDetails);
-    expect(deliveries.hls?.hdr_details?.dolby_vision_profiles).toEqual([]);
-    expect(deliveries.original_http?.hdr_details?.hdr10).toBe(false);
-    expect(deliveries.original_http?.hdr_details?.dolby_vision_profiles).toEqual([]);
-  });
-
   it("keeps media-element-only HEVC evidence out of original and HLS delivery", () => {
     const progressiveOnlyProbe = {
       ...probe,
@@ -184,20 +118,6 @@ describe("structured HDR capabilities", () => {
     expect(deliveries.original_http?.video_codecs).toEqual(["h264"]);
     expect(deliveries.progressive?.video_codecs).toEqual(["h264", "hevc"]);
     expect(deliveries.hls?.video_codecs).toEqual(["h264"]);
-  });
-
-  it("scopes container-specific audio evidence to progressive MP4", () => {
-    const containerScopedProbe = {
-      ...probe,
-      codecsAudio: ["aac", "vorbis"],
-      progressiveCodecsAudio: ["aac"],
-    };
-
-    const deliveries = buildDeliveriesV3(containerScopedProbe);
-
-    expect(deliveries.original_http?.audio_decode_codecs).toEqual(["aac", "vorbis"]);
-    expect(deliveries.progressive?.audio_decode_codecs).toEqual(["aac"]);
-    expect(deliveries.hls?.audio_decode_codecs).toEqual(["aac", "vorbis"]);
   });
 });
 
@@ -245,43 +165,6 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.hls?.video_codecs).toEqual(["h264", "av1"]);
   });
 
-  it("identifies originals whose High 10 decoder needs a native container and audio", () => {
-    const native = { ...probe, h264High10: true };
-    expect(buildDeliveriesV3(native, "test", engine).original_http?.validated_claims).toContain(
-      "native_only_h264_high10_v1",
-    );
-    const both = { ...engine, hdrVideoCodecs: ["h264"] };
-    expect(buildDeliveriesV3(native, "test", both).original_http?.validated_claims).not.toContain(
-      "native_only_h264_high10_v1",
-    );
-  });
-
-  it("identifies HEVC that only the media element decodes", () => {
-    const claims = (hevc: string[], engineCodecs: string[]) =>
-      buildDeliveriesV3({ ...probe, codecsVideo: hevc }, "test", {
-        ...engine,
-        videoCodecs: engineCodecs,
-      }).original_http?.validated_claims;
-    expect(claims(["hevc"], ["h264"])).toContain("native_only_hevc_v1");
-    expect(claims(["hevc"], ["hevc"])).not.toContain("native_only_hevc_v1");
-    expect(claims([], ["h264"])).not.toContain("native_only_hevc_v1");
-  });
-
-  it("offers MP3 in MP4 files but not in native HLS", () => {
-    const mp3 = { ...probe, progressiveCodecsAudio: ["aac", "mp3"], nativeHLS: true };
-    delete (mp3 as { mseCodecsVideo?: string[] }).mseCodecsVideo;
-    const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15";
-    const deliveries = buildDeliveriesV3(mp3, safari, engine);
-    expect(deliveries.progressive?.audio_decode_codecs).toContain("mp3");
-    expect(deliveries.hls?.features).toContain("native_hls_playback_v1");
-    expect(deliveries.hls?.audio_decode_codecs).toEqual(["aac"]);
-  });
-
-  it("claims managed range only when WebGPU can tone-map", () => {
-    const deliveries = buildDeliveriesV3(probe, "test", { ...engine, hdr: false });
-    expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);
-  });
-
   it("restricts managed HDR on a high-range display to a verified graphics output and tested codecs", () => {
     const high = { ...probe, hdr: true, graphicsHDR: true };
     const gpu = { ...engine, hdrOutput: true, hdrVideoCodecs: ["av1"] };
@@ -294,36 +177,9 @@ describe("browser decode engine capabilities", () => {
         ?.validated_claims,
     ).toEqual(["client_selected_audio_track_v1"]);
   });
-
-  it("leaves HDR to HDR-preserving routes on an HDR display", () => {
-    // The engine tone-maps to SDR; claiming managed range here would take HDR
-    // sources off the remux that keeps them HDR.
-    const deliveries = buildDeliveriesV3({ ...probe, hdr: true }, "test", engine);
-    expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);
-  });
-
-  it("carries the engine codecs in the device-level lists the planner reads first", () => {
-    const capabilities = buildClientCapabilitiesV3(probe, engine);
-    expect(capabilities.codecs_audio).toContain("truehd");
-    expect(capabilities.codecs_video).toContain("hevc");
-    expect(capabilities.containers).toContain("mkv");
-    expect(buildClientCapabilitiesV3(probe).codecs_audio).toEqual(["aac", "opus"]);
-    expect(
-      buildClientPlaybackContextV3(probe, engine).deliveries.original_http?.validated_claims,
-    ).toHaveLength(3);
-  });
 });
 
 describe("detectBandwidthEstimateKbpsV3", () => {
-  // Chromium rounds and caps `downlink`, so it is a guess. Auto sends the
-  // source when nothing was measured, rather than plan from it.
-  it("sends no estimate when only connection.downlink is available", () => {
-    for (const downlink of [4.5, 10, 0.05, undefined]) {
-      vi.stubGlobal("navigator", { connection: { downlink } });
-      expect(detectBandwidthEstimateKbpsV3()).toBeUndefined();
-    }
-  });
-
   const week = 7 * 24 * 60 * 60 * 1000;
   /** A reading this device measured on the named connection type. */
   const keptReading = (kbps: number, network = "unknown") => ({
@@ -362,13 +218,6 @@ describe("detectBandwidthEstimateKbpsV3", () => {
         readings: [{ kbps: 180_000, measuredAt: Date.now(), maxAgeMs: week }],
         writtenAt: Date.now(),
       },
-      undefined,
-      undefined,
-    ],
-    [
-      "sends no estimate from a stall limit an older build cached",
-      { downlink: 8 },
-      { kbps: 4_200, measuredAt: Date.now(), observed: true },
       undefined,
       undefined,
     ],

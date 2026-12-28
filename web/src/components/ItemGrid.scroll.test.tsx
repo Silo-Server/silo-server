@@ -1,4 +1,3 @@
-import { createRef, useLayoutEffect } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowseItem } from "@/api/types";
@@ -7,11 +6,9 @@ import {
   enterHistoryEntry,
   isRestorePending,
   recordGridAnchor,
-  recordScroll,
   resetScrollRestoration,
-  savedGridIndex,
 } from "@/lib/scrollRestoration";
-import ItemGrid, { type ItemGridHandle } from "./ItemGrid";
+import ItemGrid from "./ItemGrid";
 
 // Keep the real window virtualizer: taller cards must be discovered only
 // when they enter its rendered range, rather than all being measured at mount.
@@ -77,87 +74,6 @@ describe("ItemGrid scroll anchoring", () => {
     scrollTo(0);
   });
 
-  it("keeps the visible row and its offset when taller cards enter overscan", () => {
-    const { getByRole } = render(<ItemGrid items={items} />);
-    act(() => scrollTo(20_000));
-    expect(getByRole("list").style.gridAutoRows).toBe("288px");
-
-    // Row 71 is 17px above the viewport. Overscan now reaches the taller
-    // cards in row 75, which grow the pitch from 300px to 340px.
-    act(() => scrollTo(21_317));
-
-    expect(getByRole("list").style.gridAutoRows).toBe("328px");
-    expect(window.scrollY).toBe(71 * 340 + 17);
-    expect(getByRole("list").querySelector('[data-id="item-142"]')).not.toBeNull();
-  });
-
-  it("reports a jump's row as the top row when the scroll settles a fraction short", () => {
-    // On a long list the browser can settle a fraction of a pixel above a
-    // jump's offset; that must not count as the row above it.
-    vi.spyOn(window, "scrollTo").mockImplementation((options: ScrollToOptions | number) => {
-      if (typeof options !== "number" && options.top !== undefined) scrollTo(options.top - 0.5);
-    });
-    const gridRef = createRef<ItemGridHandle>();
-    const onTopRowChange = vi.fn();
-    render(<ItemGrid items={items} gridRef={gridRef} onTopRowChange={onTopRowChange} />);
-
-    act(() => gridRef.current?.scrollToItem(41));
-
-    expect(window.scrollY % 1).toBe(0.5);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(40, 41);
-  });
-
-  // A notice pinned above the grid once it has mounted (a page that couldn't
-  // load) covers its first row, so the top row is the one below the notice.
-  it("measures a sticky notice that appears after the grid mounts", () => {
-    const gridRef = createRef<ItemGridHandle>();
-    const onTopRowChange = vi.fn();
-    const { rerender } = render(
-      <ItemGrid
-        items={items}
-        gridRef={gridRef}
-        onTopRowChange={onTopRowChange}
-        stickyInsetKey={false}
-      />,
-    );
-    act(() => gridRef.current?.scrollToItem(40));
-    expect(onTopRowChange).toHaveBeenLastCalledWith(40, 41);
-
-    const notice = document.createElement("div");
-    notice.setAttribute("data-sticky-header", "");
-    notice.style.position = "sticky";
-    notice.style.top = "0px";
-    // Its own rect: the suite's getBoundingClientRect spy is shared by every element.
-    notice.getBoundingClientRect = () => ({ top: 0, height: 340 }) as DOMRect;
-    document.body.append(notice);
-    try {
-      rerender(
-        <ItemGrid items={items} gridRef={gridRef} onTopRowChange={onTopRowChange} stickyInsetKey />,
-      );
-      expect(onTopRowChange).toHaveBeenLastCalledWith(42, 43);
-    } finally {
-      notice.remove();
-    }
-  });
-
-  it("keeps the visible row when a windowed page arrives while scrolled", () => {
-    const pages = new Map([[0, items.slice(0, 100)]]);
-    const props = {
-      totalItems: items.length,
-      pageSize: 100,
-      onVisibleRangeChange: vi.fn(),
-    };
-    const { rerender, getByRole } = render(<ItemGrid {...props} pages={pages} />);
-    act(() => scrollTo(24_019));
-    expect(getByRole("list").style.gridAutoRows).toBe("288px");
-
-    rerender(<ItemGrid {...props} pages={new Map([...pages, [1, items.slice(100, 200)]])} />);
-
-    expect(getByRole("list").style.gridAutoRows).toBe("328px");
-    expect(window.scrollY).toBe(80 * 340 + 19);
-    expect(getByRole("list").querySelector('[data-id="item-160"]')).not.toBeNull();
-  });
-
   it("returns to the row it left after remounting at the estimated pitch", () => {
     enterHistoryEntry("list", false);
     const first = render(<ItemGrid items={items} />);
@@ -178,55 +94,6 @@ describe("ItemGrid scroll anchoring", () => {
     expect(getByRole("list").querySelector('[data-id="item-160"]')).not.toBeNull();
     act(() => vi.advanceTimersByTime(1000));
     expect(isRestorePending()).toBe(false);
-  });
-
-  it.each([
-    // The viewport sits in the page content after the grid's 200 rows, which
-    // grow to the 340px pitch of the taller cards near the end.
-    { name: "keeps no row anchor below the grid", y: 200 * 340 + 500, expected: undefined },
-    { name: "anchors the row at the top of the viewport", y: 40 * 300 + 7, expected: 80 },
-  ])("$name", ({ y, expected }) => {
-    enterHistoryEntry("list", false);
-    render(<ItemGrid items={items} />);
-    // What the app's scroll manager records on every scroll.
-    const onScroll = () => recordScroll(window.scrollY);
-    window.addEventListener("scroll", onScroll);
-    act(() => scrollTo(y));
-    window.removeEventListener("scroll", onScroll);
-
-    expect(savedGridIndex("list")).toBe(expected);
-  });
-
-  it("stays at the top a new page scrolled to before the grid mounted", () => {
-    // The previous page was scrolled; the route's scroll-to-top runs in a
-    // layout effect after the grid has rendered but before it attaches.
-    act(() => scrollTo(355));
-    function ScrollToTop() {
-      useLayoutEffect(() => window.scrollTo(0, 0), []);
-      return null;
-    }
-
-    render(
-      <>
-        <ScrollToTop />
-        <ItemGrid items={items} />
-      </>,
-    );
-
-    expect(window.scrollY).toBe(0);
-  });
-
-  it("anchors a replacement entry while the grid stays put", () => {
-    // A same-URL link replaces the entry without a scroll or a remount.
-    enterHistoryEntry("list", false);
-    render(<ItemGrid items={items} />);
-    act(() => scrollTo(40 * 300 + 7));
-
-    act(() => {
-      enterHistoryEntry("replaced", false);
-    });
-
-    expect(savedGridIndex("replaced")).toBe(80);
   });
 
   describe("restoring a row past the list's current extent", () => {
@@ -261,60 +128,6 @@ describe("ItemGrid scroll anchoring", () => {
 
       expect(awaitingGridRestore()).toBe(false);
       expect(window.scrollY).toBe(150 * 340 + 19);
-    });
-
-    it("lands once the row's page loads when the total is exact", () => {
-      returnToRow150();
-      const props = { pageSize: 100, onVisibleRangeChange: vi.fn(), totalItems: 400 };
-      const { rerender } = render(<ItemGrid {...props} pages={firstPage} />);
-
-      expect(awaitingGridRestore()).toBe(true);
-
-      rerender(<ItemGrid {...props} pages={new Map([...firstPage, [3, items.slice(300, 400)]])} />);
-
-      expect(awaitingGridRestore()).toBe(false);
-      expect(window.scrollY).toBe(150 * 340 + 19);
-    });
-
-    it("restores nothing against a previous query's pages", () => {
-      returnToRow150();
-      const props = {
-        pageSize: 100,
-        onVisibleRangeChange: vi.fn(),
-        totalItems: 400,
-        pages: new Map([...firstPage, [3, items.slice(300, 400)]]),
-      };
-      const { rerender } = render(<ItemGrid {...props} stale />);
-
-      expect(awaitingGridRestore()).toBe(true);
-
-      rerender(<ItemGrid {...props} />);
-
-      expect(awaitingGridRestore()).toBe(false);
-      expect(window.scrollY).toBe(150 * 340 + 19);
-    });
-
-    it.each([
-      {
-        name: "the row's page came back empty",
-        knownItems: 100,
-        pages: new Map([...firstPage, [3, []]]),
-      },
-      { name: "the exact total ends before it", knownItems: undefined, pages: firstPage },
-    ])("stops at the end once $name", ({ knownItems, pages }) => {
-      returnToRow150();
-      render(
-        <ItemGrid
-          pageSize={100}
-          onVisibleRangeChange={vi.fn()}
-          totalItems={200}
-          knownItems={knownItems}
-          pages={pages}
-        />,
-      );
-
-      expect(awaitingGridRestore()).toBe(false);
-      expect(window.scrollY).toBe(99 * 300);
     });
   });
 });

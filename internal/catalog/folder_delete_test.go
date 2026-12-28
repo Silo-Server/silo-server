@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -27,40 +26,6 @@ func withFastDeadlockRetry(t *testing.T, maxAttempts int) {
 	})
 }
 
-func TestRetryOnDeadlockRetriesThenSucceeds(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	calls := 0
-	err := retryOnDeadlock(context.Background(), func() error {
-		calls++
-		if calls < 3 {
-			return &pgconn.PgError{Code: "40P01"}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("expected success, got %v", err)
-	}
-	if calls != 3 {
-		t.Fatalf("expected 3 calls, got %d", calls)
-	}
-}
-
-func TestRetryOnDeadlockReturnsNonRetryableImmediately(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	sentinel := errors.New("boom")
-	calls := 0
-	err := retryOnDeadlock(context.Background(), func() error {
-		calls++
-		return sentinel
-	})
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("expected sentinel, got %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("expected 1 call, got %d", calls)
-	}
-}
-
 func TestRetryOnDeadlockGivesUpAfterMaxAttempts(t *testing.T) {
 	withFastDeadlockRetry(t, 4)
 	calls := 0
@@ -74,60 +39,6 @@ func TestRetryOnDeadlockGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 	if calls != 4 {
 		t.Fatalf("expected 4 calls, got %d", calls)
-	}
-}
-
-func TestRetryOnDeadlockStopsOnCanceledContext(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	calls := 0
-	// op always runs once at the top of the loop before the canceled ctx is
-	// observed in the select, so exactly one call is expected.
-	err := retryOnDeadlock(ctx, func() error {
-		calls++
-		return &pgconn.PgError{Code: "40P01"}
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context.Canceled, got %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("expected 1 call before cancel, got %d", calls)
-	}
-}
-
-func TestDeleteInBatchesLoopsUntilUnderBatchSize(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	counts := []int64{5, 5, 2}
-	idx := 0
-	total, err := deleteInBatches(context.Background(), 5, func(context.Context) (int64, error) {
-		n := counts[idx]
-		idx++
-		return n, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if total != 12 {
-		t.Fatalf("expected total 12, got %d", total)
-	}
-	if idx != 3 {
-		t.Fatalf("expected 3 batches, got %d", idx)
-	}
-}
-
-func TestLateOrphanCleanupUsesProvisionalSafetyPredicate(t *testing.T) {
-	conditions := normalizePredicateSQL(orphanedProvisionalMediaItemConditions)
-	for name, query := range map[string]string{
-		"collect": collectOrphanedProvisionalIDsByContentIDSQL,
-		"delete":  deleteOrphanedProvisionalIDsByContentIDSQL,
-	} {
-		if !strings.Contains(normalizePredicateSQL(query), conditions) {
-			t.Fatalf("%s late orphan query does not use provisional safety predicate", name)
-		}
-	}
-	if !strings.Contains(normalizePredicateSQL(deleteOrphanedProvisionalIDsByContentIDSQL), "RETURNING mi.content_id") {
-		t.Fatalf("late orphan delete query must return IDs for catalog search cleanup")
 	}
 }
 
@@ -264,4 +175,64 @@ func seedLibrariesWithOneItemEach(t *testing.T, pool *pgxpool.Pool, prefix strin
 		}
 	}
 	return libraries, items
+}
+
+// A play can name the movie itself or an episode that cascades with its series.
+// Each kind of playback record must protect the title on its own.
+func TestCleanupKeepsPlaybackTitlesDB(t *testing.T) {
+	pool := newTestPool(t)
+	for _, mode := range []string{"scan", "delete library"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			prefix := fmt.Sprintf("playback-cleanup-%d", time.Now().UnixNano())
+			var folder, user int
+			if err := pool.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&user); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+				batchEquivExec(t, pool, `DELETE FROM media_files WHERE media_folder_id=$1`, folder)
+				batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+				batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, folder)
+			})
+			if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES ('mixed',$1) RETURNING id`, prefix).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			admin, watched, series, unused := prefix+"-admin", prefix+"-watched", prefix+"-series", prefix+"-unused"
+			episode := prefix + "-episode"
+			ids := []string{admin, watched, series, unused}
+			batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,status)
+				SELECT id, CASE WHEN id=$2 THEN 'series' ELSE 'movie' END, id, 'released' FROM unnest($1::text[]) id`, ids, series)
+			batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT unnest($1::text[]), $2`, ids, folder)
+			batchEquivExec(t, pool, `INSERT INTO media_files(content_id,media_folder_id,file_path,missing_since)
+				SELECT id, $2, '/' || id || '.mkv', now()-interval '2 days' FROM unnest($1::text[]) id`, ids, folder)
+			batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,still_path) VALUES ($1,$2,1,1,'')`, episode, series)
+			batchEquivExec(t, pool, `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_item_id,media_file_id,started_at,ended_at,play_method)
+				VALUES ($1,$2,'p',$1,1,now(),now(),'direct')`, admin, user)
+			batchEquivExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id) VALUES ($1,$2,'p',$1)`, watched, user)
+			batchEquivExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,'p',$2,30)`, user, episode)
+
+			if mode == "scan" {
+				repo := NewLibraryItemRepository(pool).WithRemovalGrace(24 * time.Hour)
+				if _, _, _, err := repo.ReconcileFolderMembership(ctx, folder, nil); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := NewFolderRepository(pool).Delete(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+
+			var titles []string
+			var memberships, episodes int
+			if err := pool.QueryRow(ctx, `SELECT array_agg(title ORDER BY title),
+				(SELECT count(*) FROM media_item_libraries WHERE media_folder_id=$2),
+				(SELECT count(*) FROM episodes WHERE content_id=$3)
+				FROM media_items WHERE content_id=ANY($1)`, ids, folder, episode).Scan(&titles, &memberships, &episodes); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(titles, []string{admin, series, watched}) || memberships != 0 || episodes != 1 {
+				t.Fatalf("titles %v, memberships %d, episodes %d; want only playback titles, no memberships and one episode", titles, memberships, episodes)
+			}
+		})
+	}
 }

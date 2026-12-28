@@ -1,11 +1,13 @@
 package notifications
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -95,4 +97,10 @@ func TestInterestReadsStaySmallForAHeavyViewerDB(t *testing.T) {
 			t.Errorf("%s: a run read %d blocks of user_watch_progress, want at most 200", name, perRun)
 		}
 	}
+}
+
+type allLibrariesScope struct{}
+
+func (allLibrariesScope) Resolve(_ context.Context, input access.ResolveInput) (access.Scope, error) {
+	return access.Scope{UserID: input.UserID, ProfileID: input.ProfileID}, nil
 }

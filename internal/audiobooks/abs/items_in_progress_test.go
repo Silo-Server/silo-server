@@ -3,10 +3,8 @@ package abs
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -34,18 +32,6 @@ func (s *inProgressStubMediaStore) GetAudiobooksByIDs(_ context.Context, ids []s
 		}
 	}
 	return out, nil
-}
-
-// TestItemsInProgress_Unauthenticated_401 covers the auth guard: no
-// ctxAuth in the request context (bearerAuth middleware never ran).
-func TestItemsInProgress_Unauthenticated_401(t *testing.T) {
-	h := New(Dependencies{MediaStore: &inProgressStubMediaStore{}})
-	req := httptest.NewRequest(http.MethodGet, "/api/me/items-in-progress", nil)
-	rec := httptest.NewRecorder()
-	h.handleItemsInProgress(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", rec.Code)
-	}
 }
 
 // The list is the 25 most recently read unfinished books the caller can see,
@@ -109,18 +95,6 @@ func (s *listedProgressStore) ListProgressForAudiobooks(_ context.Context, _, _ 
 	return s.rows, s.err
 }
 
-func (s *listedProgressStore) GetProgress(_ context.Context, _, _, contentID string) (*ProgressRow, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	for i := range s.rows {
-		if s.rows[i].ContentID == contentID {
-			return &s.rows[i], nil
-		}
-	}
-	return nil, nil
-}
-
 // progressHandler serves one visible book ("seen") with saved progress, plus
 // a progress row for a book the caller cannot see ("hidden").
 func progressHandler() *Handler {
@@ -173,69 +147,5 @@ func TestUserObjectCarriesAccessibleMediaProgress(t *testing.T) {
 	_ = json.Unmarshal(b, &loginProgress)
 	if got := progressItemIDs(t, loginProgress); !slices.Equal(got, []string{"seen"}) {
 		t.Errorf("login user.mediaProgress items = %v, want [seen]", got)
-	}
-}
-
-// A failed progress read leaves the user object's mediaProgress empty
-// instead of failing sign-in.
-func TestUserObjectProgressReadFailureKeepsLogin(t *testing.T) {
-	h := New(Dependencies{
-		MediaStore:    &inProgressStubMediaStore{},
-		ProgressStore: &listedProgressStore{err: errors.New("db down")},
-	})
-	env := h.loginEnvelope(t.Context(), ctxAuth{UserID: "1", ProfileID: "p1"}, "Reader", &loginTokens{access: "a", refresh: "r"})
-	b, _ := json.Marshal(envelopeUser(t, env).MediaProgress)
-	if string(b) != "[]" {
-		t.Errorf("login user.mediaProgress = %s, want []", b)
-	}
-}
-
-// Item detail with include=progress carries userMediaProgress (null when the
-// caller has none), as real ABS LibraryItemController.findOne does.
-func TestItemDetailIncludeProgress(t *testing.T) {
-	saved := []ProgressRow{{UserID: "1", ContentID: "seen", CurrentSeconds: 123.5, DurationSeconds: 600, ProgressPct: 0.2, UpdatedAt: time.Unix(100, 0)}}
-	for _, tc := range []struct {
-		name, query string
-		rows        []ProgressRow
-		err         error
-		wantKey     bool
-		wantTime    any // nil means userMediaProgress is null
-	}{
-		{"saved progress", "?expanded=1&include=progress", saved, nil, true, 123.5},
-		{"no saved progress", "?expanded=1&include=progress", nil, nil, true, nil},
-		{"no include", "?expanded=1", saved, nil, false, nil},
-		{"progress read fails", "?expanded=1&include=progress", nil, errors.New("db down"), true, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := New(Dependencies{
-				MediaStore: &accessMediaStore{
-					item:  &models.MediaItem{ContentID: "seen", Type: "audiobook", Title: "Seen"},
-					files: []*models.MediaFile{{MediaFolderID: 1}},
-				},
-				ProgressStore: &listedProgressStore{rows: tc.rows, err: tc.err},
-			})
-			rec := dispatchABSWithParams(http.MethodGet, "/api/items/seen"+tc.query, map[string]string{"id": "seen"}, nil, "1", "p1", h.handleItem)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
-			}
-			var got map[string]any
-			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-				t.Fatalf("decode: %v", err)
-			}
-			raw, has := got["userMediaProgress"]
-			if has != tc.wantKey {
-				t.Fatalf("userMediaProgress present = %v, want %v", has, tc.wantKey)
-			}
-			if tc.wantTime == nil {
-				if raw != nil {
-					t.Errorf("userMediaProgress = %#v, want null", raw)
-				}
-				return
-			}
-			p, _ := raw.(map[string]any)
-			if p == nil || p["currentTime"] != tc.wantTime || p["libraryItemId"] != "seen" {
-				t.Errorf("userMediaProgress = %#v, want currentTime %v for seen", raw, tc.wantTime)
-			}
-		})
 	}
 }

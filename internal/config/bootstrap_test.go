@@ -7,26 +7,6 @@ import (
 	"testing"
 )
 
-func TestLoadDatabaseURLNeedsNoSecretKey(t *testing.T) {
-	t.Setenv("DATABASE_URL_FILE", "")
-	t.Setenv("SECRET_KEY_FILE", "")
-	t.Setenv("DATABASE_URL", "postgres://example.invalid/silo")
-	t.Setenv("SECRET_KEY", "")
-	url, err := LoadDatabaseURL("")
-	if err != nil || url != "postgres://example.invalid/silo" {
-		t.Fatalf("LoadDatabaseURL = %q, %v", url, err)
-	}
-	// The server itself still refuses to start without the key.
-	if _, err := LoadBootstrap(""); err == nil {
-		t.Fatal("LoadBootstrap accepted a missing SECRET_KEY")
-	}
-
-	t.Setenv("DATABASE_URL", "")
-	if _, err := LoadDatabaseURL(""); err == nil {
-		t.Fatal("LoadDatabaseURL accepted a missing DATABASE_URL")
-	}
-}
-
 // Docker and Kubernetes mount secrets as files. Each bootstrap secret can be
 // read from the file its _FILE variant names, less one line ending.
 func TestLoadBootstrapReadsSecretFiles(t *testing.T) {

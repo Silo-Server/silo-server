@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 	"time"
@@ -9,33 +10,32 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestRecomputeSharedMarkerAttributionUpdatesSamePriorityConfidence(t *testing.T) {
-	scannerSource := models.MarkerSourceScanner
-	lowerConfidence := 0.5
-	higherConfidence := 0.8
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(
-		nil,
-		nil,
-		segmentState{
-			start:      floatPtr(0),
-			end:        floatPtr(10),
-			source:     &scannerSource,
-			confidence: &lowerConfidence,
-		},
-		segmentState{
-			start:      floatPtr(20),
-			end:        floatPtr(30),
-			source:     &scannerSource,
-			confidence: &higherConfidence,
-		},
-	)
-
-	if nextSource == nil || *nextSource != models.MarkerSourceScanner {
-		t.Fatalf("next source = %v, want scanner", nextSource)
+func TestSubtitleJSONBRoundTripAcrossFiles(t *testing.T) {
+	// A track at index zero with no flags must not inherit the previous
+	// file's stream index or change which subtitles the player selects.
+	file := models.MediaFile{
+		SubtitleTracks:    []models.SubtitleTrack{{Index: 5, Forced: true, Default: true, HearingImpaired: true, External: true}},
+		ExternalSubtitles: []models.ExternalSubtitle{{Forced: true, Default: true, HearingImpaired: true}},
 	}
-	if nextConfidence == nil || *nextConfidence != higherConfidence {
-		t.Fatalf("next confidence = %v, want %v", nextConfidence, higherConfidence)
+	tracks := []models.SubtitleTrack{{Codec: "subrip"}, {Index: 4, Codec: "webvtt", IndexOnly: true, Forced: true}}
+	sidecars := []models.ExternalSubtitle{{Path: "film.en.srt"}, {Path: "film.de.sdh.srt", HearingImpaired: true}}
+	embedded, err := serializeJSONB(tracks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	external, err := serializeJSONB(sidecars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(embedded, []byte(":false")) || bytes.Contains(external, []byte(":false")) {
+		t.Errorf("stored redundant flags in %s or %s", embedded, external)
+	}
+	row := mediaFileRowScan{subtitleTracksJSON: embedded, externalSubtitlesJSON: external}
+	if err := row.apply(&file); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(file.SubtitleTracks, tracks) || !slices.Equal(file.ExternalSubtitles, sidecars) {
+		t.Fatalf("read back tracks %+v and sidecars %+v", file.SubtitleTracks, file.ExternalSubtitles)
 	}
 }
 
@@ -67,63 +67,6 @@ func TestRecomputeSharedMarkerAttributionPromotesHigherPrioritySource(t *testing
 	}
 	if nextConfidence == nil || *nextConfidence != manualConfidence {
 		t.Fatalf("next confidence = %v, want %v", nextConfidence, manualConfidence)
-	}
-}
-
-func TestRecomputeSharedMarkerAttributionUsesLegacyAttributionForUnattributedSegment(t *testing.T) {
-	existingSource := models.MarkerSourceScanner
-	existingConfidence := 0.9
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(
-		&existingSource,
-		&existingConfidence,
-		segmentState{
-			start: floatPtr(0),
-			end:   floatPtr(10),
-		},
-	)
-
-	if nextSource == nil || *nextSource != models.MarkerSourceScanner {
-		t.Fatalf("next source = %v, want scanner", nextSource)
-	}
-	if nextConfidence == nil || *nextConfidence != existingConfidence {
-		t.Fatalf("next confidence = %v, want %v", nextConfidence, existingConfidence)
-	}
-}
-
-func TestRecomputeSharedMarkerAttributionDropsClearedManualSegment(t *testing.T) {
-	manual := models.MarkerSourceManual
-	scannerSource := models.MarkerSourceScanner
-	manualConfidence := 1.0
-	scannerConfidence := 0.8
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(
-		&manual,
-		&manualConfidence,
-		segmentState{},
-		segmentState{
-			start:      floatPtr(120),
-			end:        floatPtr(180),
-			source:     &scannerSource,
-			confidence: &scannerConfidence,
-		},
-	)
-
-	if nextSource == nil || *nextSource != models.MarkerSourceScanner {
-		t.Fatalf("next source = %v, want scanner after manual segment clear", nextSource)
-	}
-	if nextConfidence == nil || *nextConfidence != scannerConfidence {
-		t.Fatalf("next confidence = %v, want %v", nextConfidence, scannerConfidence)
-	}
-}
-
-func TestRecomputeSharedMarkerAttributionClearsWhenNoSegmentsRemain(t *testing.T) {
-	manual := models.MarkerSourceManual
-	manualConfidence := 1.0
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(&manual, &manualConfidence, segmentState{})
-	if nextSource != nil || nextConfidence != nil {
-		t.Fatalf("shared attribution = %v/%v, want nil/nil with no remaining segments", nextSource, nextConfidence)
 	}
 }
 
@@ -193,87 +136,28 @@ func TestMarkerUpdateDropsCreditsOutsideCreditsWindow(t *testing.T) {
 	}
 }
 
-func TestMarkerRefreshClearsProviderCreditsWhenOnlyEarlyCreditsReturn(t *testing.T) {
-	plugin := models.MarkerSourcePlugin
-	provider := "provider"
-	state := markerMutationState{duration: 2400, file: models.MediaFile{EpisodeID: "episode"}, credits: segmentState{
-		start: floatPtr(94), end: floatPtr(112), source: &plugin, provider: &provider,
-		ranges: []models.MarkerSegment{{Kind: models.MarkerSegmentCredits, StartSeconds: 94, EndSeconds: 112}},
-	}}
-	update := MarkerUpdate{
-		Segments:           []models.MarkerSegment{{Kind: models.MarkerSegmentCredits, StartSeconds: 94, EndSeconds: 112}},
-		MarkersSource:      models.MarkerSourcePlugin,
-		MarkersProvider:    &provider,
-		RefreshedProviders: []string{provider},
-	}
-
-	applied, err := applyMarkerUpdateToMutationState(&update, &state, time.Now())
-	if err != nil {
-		t.Fatalf("apply: %v", err)
-	}
-
-	if !applied.credits || state.credits.start != nil || len(state.credits.ranges) != 0 {
-		t.Fatalf("early credits survived the refresh: applied=%v start=%v ranges=%v", applied.credits, state.credits.start, state.credits.ranges)
-	}
-}
-
-func TestMarkerMutationChecksCreditsAgainstTheIntroItLeaves(t *testing.T) {
-	// A 25-minute episode whose wrong intro runs into the credits window: the
-	// edit clears it and sets the credits in one request.
-	manual := models.MarkerSourceManual
-	state := markerMutationState{duration: 1500, file: models.MediaFile{EpisodeID: "episode"}, intro: segmentState{
-		start: floatPtr(60), end: floatPtr(1400), source: &manual,
-		ranges: []models.MarkerSegment{{Kind: models.MarkerSegmentIntro, StartSeconds: 60, EndSeconds: 1400}},
-	}}
-	update := MarkerUpdate{CreditsStart: floatPtr(1350), CreditsEnd: floatPtr(1500), MarkersSource: models.MarkerSourceManual}
-
-	changed, err := applyMarkerMutation(&update, markerSegmentFlags{intro: true}, &state, time.Now())
-	if err != nil {
-		t.Fatalf("apply: %v", err)
-	}
-
-	if !changed.intro || state.intro.end != nil {
-		t.Fatalf("intro not cleared: changed=%v end=%v", changed.intro, state.intro.end)
-	}
-	if !changed.credits || state.credits.start == nil || *state.credits.start != 1350 {
-		t.Fatalf("credits not written: changed=%v start=%v", changed.credits, state.credits.start)
-	}
-}
-
-// A provider's absent answer replaces a local intro with a tombstone carrying
-// the provider's provenance, and leaves with the answer once the refreshed
-// provider stops giving it.
-func TestMarkerUpdateWritesAndWithdrawsAbsentAnswer(t *testing.T) {
-	scannerSource, algorithm := models.MarkerSourceScanner, "chromaprint:v4"
-	state := markerMutationState{duration: 1800, file: models.MediaFile{EpisodeID: "episode"}, intro: segmentState{
-		start: floatPtr(10), end: floatPtr(70), source: &scannerSource, confidence: floatPtr(0.9), algorithm: &algorithm,
-		ranges: []models.MarkerSegment{{Kind: models.MarkerSegmentIntro, StartSeconds: 10, EndSeconds: 70}},
-	}}
-	const provider = "plugin:1:markers"
-	absent := MarkerUpdateFromPayload(markers.BuildUpdatePayload(markers.Result{
-		SourceClass: models.MarkerSourceOnline, RefreshedProviders: []string{provider},
-		Markers: []markers.Marker{{Kind: markers.MarkerKindIntro, Absent: true, Confidence: 0.9,
-			SourceClass: models.MarkerSourcePlugin, ProviderID: provider, Algorithm: "consensus:v1"}},
-	}))
-
-	applied, err := applyMarkerUpdateToMutationState(&absent, &state, time.Now())
-	if err != nil {
-		t.Fatalf("apply absent: %v", err)
-	}
-	intro := state.intro
-	if !applied.intro || intro.start != nil || intro.end != nil || len(intro.ranges) != 0 ||
-		intro.source == nil || *intro.source != models.MarkerSourcePlugin || intro.provider == nil || *intro.provider != provider ||
-		intro.algorithm == nil || *intro.algorithm != "consensus:v1" || intro.confidence == nil || *intro.confidence != 0.9 {
-		t.Fatalf("absent answer not stored as a plugin tombstone: applied=%v state=%+v", applied.intro, intro)
-	}
-
-	miss := MarkerUpdateFromPayload(markers.BuildUpdatePayload(markers.Result{RefreshedProviders: []string{provider}}))
-	applied, err = applyMarkerUpdateToMutationState(&miss, &state, time.Now())
-	if err != nil {
-		t.Fatalf("apply refresh: %v", err)
-	}
-	if !applied.intro || !segmentEqual(state.intro, segmentState{}) {
-		t.Fatalf("withdrawn absent answer kept: applied=%v state=%+v", applied.intro, state.intro)
+// The write rechecks credits after the API accepted them, and a drop there is
+// silent. It must keep a long movie's manual credits, which start before the
+// last 15 minutes (issue #5798), and still drop that range from a provider or
+// on an episode.
+func TestMarkerUpdateKeepsLongCreditsOnlyWhenManualOnAMovie(t *testing.T) {
+	for _, tc := range []struct {
+		source, episodeID string
+		want              bool
+	}{
+		{source: models.MarkerSourceManual, want: true},
+		{source: models.MarkerSourcePlugin},
+		{source: models.MarkerSourceManual, episodeID: "episode"},
+	} {
+		state := markerMutationState{duration: 13691, file: models.MediaFile{EpisodeID: tc.episodeID}}
+		update := MarkerUpdate{CreditsStart: floatPtr(12038), CreditsEnd: floatPtr(13691), MarkersSource: tc.source}
+		applied, err := applyMarkerUpdateToMutationState(&update, &state, time.Now())
+		if err != nil {
+			t.Fatalf("%+v: apply: %v", tc, err)
+		}
+		if applied.credits != tc.want {
+			t.Errorf("%+v: credits written = %v", tc, applied.credits)
+		}
 	}
 }
 

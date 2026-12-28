@@ -55,8 +55,7 @@ behavior is documented in the manual at https://siloserver.org/docs/manage-colle
    and the other rules by hand when you add a template.
 5. Add a `tmdb_discover` or `tmdb_collection` template to a bundle. No import route creates
    those two sources, so the Synced list step can't create them and the v2 admin and personal
-   template lists leave them out. `TestBundleOnlyTemplatesAreReachableFromBundles` fails on one
-   that no bundle references.
+   template lists leave them out. Without a bundle, nobody can reach one.
 6. Add both poster files (see below).
 
 ## Starter packs
@@ -138,18 +137,16 @@ The web has no template gallery. Templates are suggestions inside the editor's S
 
 Every built-in template ships three files named after its ID:
 
-| File | Size | Existence checked by |
-| --- | --- | --- |
-| `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text | `TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets` |
-| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final progressive JPEG poster with text | `TestBuiltinTemplatePosterAssetsExist` |
-| `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows | `TestBuiltinTemplatePosterAssetsExist` |
+| File | Size |
+| --- | --- |
+| `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text |
+| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final progressive JPEG poster with text |
+| `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows |
 
 The raw plate keeps typography reproducible without generating the image again. Raw plates must
-stay out of `web/public/`: the same test fails if
-`web/public/images/collection-templates/raw` exists. `TestBuiltinCatalog` checks that every
-poster path sits under `/images/collection-templates/`.
-`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in any of those directories without a
-registered template. No test checks image dimensions, so size files by hand.
+stay out of `web/public/`. `TestBuiltinCatalog` checks that every poster path sits under
+`/images/collection-templates/`. No test checks that the files exist, match a template or have the
+right size, so check them by hand.
 
 When you remove a template, delete its raw plate and gallery thumbnail. Its final JPG may still be
 in use: a collection created from the template keeps the template's poster path unless the poster

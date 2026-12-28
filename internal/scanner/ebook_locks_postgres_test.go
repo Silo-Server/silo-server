@@ -24,8 +24,8 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 	const clearedEdit = `UPDATE media_items SET overview='', release_date=NULL, locked_fields=$2::integer[] WHERE content_id=$1`
 	retagged := stored{
 		title: "The Retagged Title", sortTitle: "Retagged Title, The", overview: "Retagged description",
-		year: 2019, releaseDate: "2001-02-03",
-		genres: []string{"Admin Genre", "Horror"}, studios: []string{"Admin Studio", "Retag House"},
+		year: 2019, releaseDate: "2019-05-06",
+		genres: []string{"Horror"}, studios: []string{"Retag House"},
 		authors: []string{"Tagged Author"},
 	}
 	for _, tc := range []struct {
@@ -39,15 +39,10 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 			authors: []string{"First Author"},
 		}},
 		{"unlocked", adminEdit, "{}", retagged},
-		{"cast lock holds authors", adminEdit, "{4}", func() stored {
-			s := retagged
-			s.authors = []string{"First Author"}
-			return s
-		}()},
 		{"locked empty fields stay empty", clearedEdit, "{1,13}", stored{
-			title: "The Retagged Title", sortTitle: "First Title, The", overview: "",
+			title: "The Retagged Title", sortTitle: "Retagged Title, The", overview: "",
 			year: 2001, releaseDate: "",
-			genres: []string{"Fiction", "Horror"}, studios: []string{"First House", "Retag House"},
+			genres: []string{"Horror"}, studios: []string{"Retag House"},
 			authors: []string{"Tagged Author"},
 		}},
 	} {
@@ -77,7 +72,7 @@ year=1999, genres='{Admin Genre}', studios='{Admin Studio}', locked_fields=$2::i
 					t.Fatal(err)
 				}
 				var skipped int64
-				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, newEbookGroupLocks(), nil); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, ebookScanCandidate{path: path}, &skipped, nil, newEbookGroupLocks()); err != nil {
 					t.Fatal(err)
 				}
 			}

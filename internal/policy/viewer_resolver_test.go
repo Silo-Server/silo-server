@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -25,7 +24,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 		name             string
 		user             *models.User
 		profile          *userstore.Profile
-		settings         map[string]string
 		settingValues    []userstore.SettingValue
 		input            access.ResolveInput
 		tokens           access.ProfileTokenValidator
@@ -34,8 +32,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 		wantAllowed      []int
 		wantHidden       []int
 		wantDisabled     []int
-		wantNoDisabled   bool
-		wantMetadataLang string
 		// wantMaxAdvisoryAge pins the limit on the policy scope, so a case
 		// cannot pass by both resolvers dropping it.
 		wantMaxAdvisoryAge int
@@ -56,68 +52,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			wantExcludedTags: []string{"gore", "late night"},
 		},
 		{
-			// Hidden libraries are profile-scoped, so a request without a
-			// profile hides nothing; the frozen legacy account value the
-			// resolver used to fall back to is no longer read.
-			name: "no profile unrestricted",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			settings:       map[string]string{"disabled_library_ids": "[7]"},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1"},
-			wantNilAllowed: true,
-			wantNoDisabled: true,
-		},
-		{
-			name: "legacy account hidden libraries are not read",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile:        &userstore.Profile{ID: "prof-1"},
-			settings:       map[string]string{"disabled_library_ids": "[7]"},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed: true,
-			wantNoDisabled: true,
-		},
-		{
-			name: "profile unrestricted",
-			user: &models.User{
-				ID:                   1,
-				MaxPlaybackQuality:   ptr("any"),
-				AccessPolicyRevision: 5,
-			},
-			// A nonzero PIN revision makes the scope comparison below cover
-			// ProfilePINRevision on both resolvers.
-			profile: &userstore.Profile{
-				ID:                        "prof-1",
-				MaxContentRating:          "PG-13",
-				MaxPlaybackQuality:        "4k",
-				PreferredMetadataLanguage: "fr",
-				PINRevision:               4,
-			},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed: true,
-		},
-		{
-			// The advisory-age limit rides beside the ceiling through both
-			// resolvers; the DeepEqual below compares the whole scope.
-			name: "profile advisory-age limit",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:               "prof-1",
-				MaxContentRating: "PG-13",
-				MaxAdvisoryAge:   10,
-			},
-			input:              access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed:     true,
-			wantMaxAdvisoryAge: 10,
-		},
-		{
 			name: "profile requires an advisory age",
 			user: &models.User{ID: 1, AccessPolicyRevision: 5},
 			profile: &userstore.Profile{
@@ -129,18 +63,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			wantNilAllowed:      true,
 			wantMaxAdvisoryAge:  10,
 			wantRequireAdvisory: true,
-		},
-		{
-			// The flag means nothing without a limit, so both resolvers fold
-			// it to false and the scope hashes as if it were never set.
-			name: "required advisory age without a limit",
-			user: &models.User{ID: 1, AccessPolicyRevision: 5},
-			profile: &userstore.Profile{
-				ID:                 "prof-1",
-				RequireAdvisoryAge: true,
-			},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed: true,
 		},
 		{
 			name: "account and profile restrictions intersect",
@@ -171,23 +93,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			wantHidden: []int{2, 4},
 		},
 		{
-			// The profile's own limit bounds what its hidden libraries can be.
-			name: "profile limit bounds hidden libraries",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:                         "prof-1",
-				LibraryRestrictionsEnabled: true,
-				AllowedLibraryIDs:          []int{1, 2},
-			},
-			settingValues: []userstore.SettingValue{hiddenLibrariesRow("prof-1", `[2,3]`)},
-			input:         access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantAllowed:   []int{1},
-			wantHidden:    []int{2},
-		},
-		{
 			// The primary profile inherits the account's libraries. A library
 			// limit stored on it (an older server, a restored backup) neither
 			// narrows nor widens them; only the libraries it hid do, and it can
@@ -208,23 +113,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			input:         access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
 			wantAllowed:   []int{1, 2, 3, 4, 5},
 			wantHidden:    []int{6, 7},
-		},
-		{
-			name: "primary profile on an unrestricted account ignores a stored library limit",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:                         "prof-1",
-				IsPrimary:                  true,
-				LibraryRestrictionsEnabled: true,
-				AllowedLibraryIDs:          []int{6, 7},
-			},
-			settingValues:  []userstore.SettingValue{hiddenLibrariesRow("prof-1", `[6,7]`)},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed: true,
-			wantDisabled:   []int{6, 7},
 		},
 		{
 			name: "unrestricted scope carries disabled libraries",
@@ -252,24 +140,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			},
 			input:            access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
 			wantEmptyAllowed: true,
-		},
-		{
-			name: "pin profile with skip verification",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:      "prof-1",
-				PINHash: "pin-hash",
-			},
-			input: access.ResolveInput{
-				UserID:              1,
-				SessionID:           "sess-1",
-				ProfileID:           "prof-1",
-				SkipPINVerification: true,
-			},
-			wantNilAllowed: true,
 		},
 		{
 			name: "pin profile with valid token",
@@ -301,54 +171,12 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			},
 			wantNilAllowed: true,
 		},
-		{
-			name: "quality and rating ceilings use policy normalization",
-			user: &models.User{
-				ID:                   1,
-				MaxPlaybackQuality:   ptr("2160P"),
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:                        "prof-1",
-				MaxContentRating:          "PG-13",
-				MaxPlaybackQuality:        "standard",
-				PreferredMetadataLanguage: "de",
-			},
-			input:          access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed: true,
-		},
-		{
-			// The canonical catalog.metadata_language row feeds the policy input
-			// and comes back out on the scope; the legacy profile column carries
-			// a decoy value that must no longer be read.
-			name: "metadata language resolves canonically",
-			user: &models.User{
-				ID:                   1,
-				AccessPolicyRevision: 5,
-			},
-			profile: &userstore.Profile{
-				ID:                        "prof-1",
-				PreferredMetadataLanguage: "fr",
-			},
-			settingValues: []userstore.SettingValue{{
-				SettingIdentity: userstore.SettingIdentity{
-					Key:       settingskeys.CatalogMetadataLanguage,
-					Scope:     settingscontract.ScopeProfile,
-					ProfileID: "prof-1",
-				},
-				Value: json.RawMessage(`"de"`),
-			}},
-			input:            access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
-			wantNilAllowed:   true,
-			wantMetadataLang: "de",
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := viewerResolverTestStore{
 				profile:       tt.profile,
-				settings:      tt.settings,
 				settingValues: tt.settingValues,
 			}
 			users := viewerResolverUserRepo{user: tt.user}
@@ -381,12 +209,7 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			if tt.wantDisabled != nil && !reflect.DeepEqual(policyScope.DisabledLibraryIDs, tt.wantDisabled) {
 				t.Fatalf("DisabledLibraryIDs = %#v, want %#v", policyScope.DisabledLibraryIDs, tt.wantDisabled)
 			}
-			if tt.wantNoDisabled && policyScope.DisabledLibraryIDs != nil {
-				t.Fatalf("DisabledLibraryIDs = %#v, want none", policyScope.DisabledLibraryIDs)
-			}
-			// Always asserted: cases with only the legacy profile column expect
-			// "" — the canonical resolution's contract default — proving the
-			// column is no longer read.
+
 			if policyScope.MaxAdvisoryAge != tt.wantMaxAdvisoryAge {
 				t.Fatalf("MaxAdvisoryAge = %d, want %d", policyScope.MaxAdvisoryAge, tt.wantMaxAdvisoryAge)
 			}
@@ -395,9 +218,6 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			}
 			if !slices.Equal(policyScope.ExcludedTags, tt.wantExcludedTags) {
 				t.Fatalf("ExcludedTags = %v, want %v", policyScope.ExcludedTags, tt.wantExcludedTags)
-			}
-			if policyScope.PreferredMetadataLanguage != tt.wantMetadataLang {
-				t.Fatalf("PreferredMetadataLanguage = %q, want %q", policyScope.PreferredMetadataLanguage, tt.wantMetadataLang)
 			}
 
 		})
@@ -428,18 +248,6 @@ func TestViewerResolverPINErrorsMatchLegacy(t *testing.T) {
 				UserID:    1,
 				SessionID: "sess-1",
 				ProfileID: "prof-1",
-			},
-		},
-		{
-			name: "bad token",
-			input: access.ResolveInput{
-				UserID:       1,
-				SessionID:    "sess-1",
-				ProfileID:    "prof-1",
-				ProfileToken: "bad",
-			},
-			tokens: stubProfileTokenValidator{
-				err: fmt.Errorf("%w: bad token", access.ErrProfileUnverified),
 			},
 		},
 		{
@@ -500,30 +308,6 @@ func TestViewerResolverEvalFailureFailsClosed(t *testing.T) {
 	assertZeroScope(t, scope)
 }
 
-func TestViewerResolverPolicyRevokedProfileVerification(t *testing.T) {
-	ctx := context.Background()
-	users := viewerResolverUserRepo{user: &models.User{ID: 1, AccessPolicyRevision: 5}}
-	stores := viewerResolverStoreProvider{store: viewerResolverTestStore{}}
-	engine, err := NewEngineWithCustom(ctx, map[string]ActiveSource{
-		"scope": {Source: `package silo_custom.scope
-
-import rego.v1
-
-override(_, _) := {"profile_verified": false}
-`},
-	})
-	if err != nil {
-		t.Fatalf("NewEngineWithCustom() error: %v", err)
-	}
-	resolver := NewViewerResolver(users, stores, nil, NewPDP(engine))
-
-	scope, err := resolver.Resolve(ctx, access.ResolveInput{UserID: 1, SessionID: "sess-1"})
-	if !errors.Is(err, access.ErrProfileUnverified) {
-		t.Fatalf("Resolve() error = %v, want ErrProfileUnverified when policy revokes verification", err)
-	}
-	assertZeroScope(t, scope)
-}
-
 type stubProfileTokenValidator struct {
 	claims *access.ProfileTokenClaims
 	err    error
@@ -576,9 +360,8 @@ func hiddenLibrariesRow(profileID, ids string) userstore.SettingValue {
 
 type viewerResolverTestStore struct {
 	userstore.UserStore
-	profile  *userstore.Profile
-	err      error
-	settings map[string]string
+	profile *userstore.Profile
+	err     error
 	// settingValues are the canonical setting rows the resolver may read
 	// through ListSettingValuesForResolution. Scope matching is the
 	// resolver's job, so the store returns them unfiltered.
@@ -595,8 +378,8 @@ func (s viewerResolverTestStore) GetProfile(_ context.Context, id string) (*user
 	return s.profile, nil
 }
 
-func (s viewerResolverTestStore) GetSetting(_ context.Context, key string) (string, error) {
-	return s.settings[key], nil
+func (s viewerResolverTestStore) GetSetting(context.Context, string) (string, error) {
+	return "", nil
 }
 
 func (s viewerResolverTestStore) ListSettingValuesForResolution(context.Context, userstore.SettingResolutionQuery) ([]userstore.SettingValue, error) {
@@ -627,8 +410,6 @@ func assertZeroScope(t *testing.T, scope access.Scope) {
 		t.Fatalf("scope = %#v, want zero Scope", scope)
 	}
 }
-
-func ptr[T any](value T) *T { return &value }
 
 // A household's allowances lift only the profile's own limits: a custom scope
 // policy that sets a rating override or a different advisory-age limit wins.

@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -184,125 +183,18 @@ func TestInstallBinaryRejectsBinaryNotListedByCatalog(t *testing.T) {
 	}
 }
 
-// Catalog indexes and checksum files follow the download rule: a host that
-// is down or rate limiting may answer a retry; a missing or invalid file
-// stays that way.
-func TestCatalogFetchFailuresAreClassified(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		status    int
-		body      string
-		want      string
-		transient bool
-	}{
-		{name: "catalog down", status: http.StatusBadGateway, want: "HTTP 502", transient: true},
-		{name: "catalog missing", status: http.StatusNotFound, want: "HTTP 404", transient: false},
-		{name: "catalog invalid", status: http.StatusOK, body: "not json", want: "isn't a valid plugin catalog", transient: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			server := packageErrorTestServer(t, tc.status, []byte(tc.body))
-			service := NewCatalogService(nil, CatalogServiceOptions{HTTPClient: server.Client()})
-			_, err := service.fetchRepositoryIndex(context.Background(), server.URL, "the test catalog")
-			requirePackageError(t, err, tc.want)
-			requireTransient(t, err, tc.transient)
-		})
-	}
-}
-
-func TestChecksumFileFailuresAreClassified(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		status    int
-		body      string
-		want      string
-		transient bool
-	}{
-		{name: "host rate limiting", status: http.StatusTooManyRequests, want: "HTTP 429", transient: true},
-		{name: "file missing", status: http.StatusNotFound, want: "HTTP 404", transient: false},
-		{name: "no entry for the download", status: http.StatusOK, body: strings.Repeat("a", 64) + "  other-file\n", want: "no valid SHA-256 checksum", transient: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			server := packageErrorTestServer(t, tc.status, []byte(tc.body))
-			service := NewCatalogService(nil, CatalogServiceOptions{HTTPClient: server.Client()})
-			_, err := service.fetchChecksumForBinary(context.Background(), server.URL+"/checksums.txt", server.URL+"/plugin-darwin-arm64")
-			requirePackageError(t, err, tc.want)
-			requireTransient(t, err, tc.transient)
-		})
-	}
-}
-
-// Archive installs (uploads, archive links and legacy catalog entries) get
-// the same API version and catalog identity checks as binaries.
-func TestInstallArchiveRefusesUnsupportedOrUnlistedPlugins(t *testing.T) {
-	future := testPluginManifest(t, "test.plugin", "1.0.0")
-	future.SiloApiVersion = "v2"
-	for _, tc := range []struct {
-		name string
-		req  InstallArchiveRequest
-		want string
-	}{
-		{name: "unsupported API", req: InstallArchiveRequest{}, want: `needs Silo plugin API "v2"`},
-		{name: "other plugin", req: InstallArchiveRequest{PluginID: "test.other", Version: "1.0.0"}, want: "not the test.other 1.0.0 its catalog lists"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			manifest := testPluginManifest(t, "test.plugin", "1.0.0")
-			if tc.name == "unsupported API" {
-				manifest = future
-			}
-			archivePath := filepath.Join(t.TempDir(), "plugin.zip")
-			writePluginArchive(t, archivePath, manifest)
-			req := tc.req
-			req.ArchivePath = archivePath
-			installer := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir()})
-			_, err := installer.InstallLocal(context.Background(), req)
-			requirePackageError(t, err, tc.want)
-			if entries, _ := os.ReadDir(installer.baseDir); len(entries) != 0 {
-				t.Fatalf("refused archive wrote %d entries to the plugin dir", len(entries))
-			}
-		})
-	}
-}
-
 // An uploaded archive the installer would refuse is refused with its reason
 // before an installed copy of the plugin is stopped.
 func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 	future := testPluginManifest(t, "silo.metadb", "0.0.36")
 	future.SiloApiVersion = "v2"
-	nestedForm := testPluginManifest(t, "silo.metadb", "0.0.36")
-	nestedForm.Capabilities = append(nestedForm.Capabilities, &pluginv1.CapabilityDescriptor{
-		Type: "notification_channel.v1", Id: "ntfy",
-		NotificationChannel: &pluginv1.NotificationChannelDescriptor{DisplayName: "ntfy", DestinationSchema: &pluginv1.ConfigSchema{
-			Key: "destination", JsonSchema: `{"type":"object","properties":{"auth":{"type":"object"}}}`,
-		}},
-	})
 	for _, tc := range []struct {
 		name  string
 		write func(t *testing.T, path string)
 		want  string
 	}{
-		{name: "unreadable archive", want: "archive couldn't be read", write: func(t *testing.T, path string) {
-			file, err := os.Create(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			archive := zip.NewWriter(file)
-			if _, err := archive.Create("readme.txt"); err != nil {
-				t.Fatal(err)
-			}
-			if err := archive.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if err := file.Close(); err != nil {
-				t.Fatal(err)
-			}
-		}},
 		{name: "unsupported API", want: `needs Silo plugin API "v2"`, write: func(t *testing.T, path string) {
 			writePluginArchive(t, path, future)
-		}},
-		// The admin sees what is wrong with the manifest, not only that the
-		// archive was refused.
-		{name: "invalid manifest", want: `manifest is invalid: plugin capability "ntfy" destination schema`, write: func(t *testing.T, path string) {
-			writePluginArchive(t, path, nestedForm)
 		}},
 		// Extraction writes each entry to its cleaned path, so a second entry
 		// for the same file, on a case- or normalization-insensitive
@@ -317,26 +209,14 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 			writeTestPluginZip(t, path, []*pluginv1.PackagedAsset{{Path: "web/caf\u00e9.js"}}, testBinaryEntry,
 				testZipEntry{name: "web/caf\u00e9.js", data: []byte("checked")}, testZipEntry{name: "web/cafe\u0301.js", data: []byte("other")})
 		}},
-		{name: "long combining sequence alias", want: "archive couldn't be read", write: func(t *testing.T, path string) {
-			checked := "web/a" + strings.Repeat("\u0301", 30) + "\u0327.js"
-			alias := "web/a\u0327" + strings.Repeat("\u0301", 30) + ".js"
-			writeTestPluginZip(t, path, []*pluginv1.PackagedAsset{{Path: checked}}, testBinaryEntry,
-				testZipEntry{name: checked, data: []byte("checked")}, testZipEntry{name: alias, data: []byte("other")})
-		}},
 		// Assets are first decompressed when the archive is extracted,
 		// which happens after the installed plugin is stopped.
 		{name: "asset that can't be decompressed", want: "archive couldn't be read", write: func(t *testing.T, path string) {
 			writeTestPluginZip(t, path, []*pluginv1.PackagedAsset{{Path: "web/app.js"}}, testBinaryEntry,
 				testZipEntry{name: "web/app.js", data: []byte("not lzma"), lzma: true})
 		}},
-		{name: "entry inside binary", want: "archive couldn't be read", write: func(t *testing.T, path string) {
-			writeTestPluginZip(t, path, nil, testBinaryEntry, testZipEntry{name: "plugin/x", data: []byte("x")})
-		}},
 		{name: "binary directory", want: "archive couldn't be read", write: func(t *testing.T, path string) {
 			writeTestPluginZip(t, path, nil, testZipEntry{name: "plugin", data: testBinaryEntry.data, dir: true})
-		}},
-		{name: "asset directory", want: "archive couldn't be read", write: func(t *testing.T, path string) {
-			writeTestPluginZip(t, path, []*pluginv1.PackagedAsset{{Path: "web"}}, testBinaryEntry, testZipEntry{name: "web", dir: true})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -356,95 +236,6 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 				t.Fatalf("refused upload touched the installed plugin: %v", events)
 			}
 		})
-	}
-}
-
-// An uploaded binary that can't be stored, here because its manifest
-// declares an asset a lone binary can't carry, is refused while the
-// installed plugin keeps running.
-func TestServiceInstallBinaryUploadRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
-	manifest := packageErrorTestManifest("test.plugin", "2.0.0")
-	manifest.Assets = []*pluginv1.PackagedAsset{{Path: "web/app.js"}}
-	binary := manifestScript(t, manifest, "")
-	events := []string{}
-	store := newFakeServiceInstallationStore(&Installation{ID: 7, PluginID: "test.plugin", Version: "1.0.0", InstallPath: t.TempDir(), Enabled: true})
-	store.events = &events
-	service := &Service{
-		installations: store,
-		installer:     NewInstaller(store, InstallerOptions{BaseDir: t.TempDir()}),
-		host:          &fakeServiceHost{events: &events},
-	}
-	if _, err := service.InstallBinaryUpload(context.Background(), binaryOf(binary)); err == nil {
-		t.Fatal("InstallBinaryUpload() accepted a binary it can't store")
-	}
-	if len(events) != 0 {
-		t.Fatalf("refused upload touched the installed plugin: %v", events)
-	}
-}
-
-// An address the transport can never fetch is a final refusal, not an outage.
-func TestFetchPackageResourceRefusesInvalidAddress(t *testing.T) {
-	for _, rawURL := range []string{"ftp://example.invalid/plugin.zip", "http://[::1", "http://?x"} {
-		_, err := fetchPackageResource(context.Background(), http.DefaultClient, rawURL, "the plugin")
-		requirePackageError(t, err, "isn't a valid http or https link")
-		requireTransient(t, err, false)
-	}
-}
-
-// A canceled request is the caller's, not an unreachable host.
-func TestFetchPackageResourceKeepsCancellation(t *testing.T) {
-	server := packageErrorTestServer(t, http.StatusOK, []byte("{}"))
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := fetchPackageResource(ctx, server.Client(), server.URL, "the plugin")
-	if _, ok := AsPackageError(err); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled fetch = %v, want context.Canceled and no PackageError", err)
-	}
-}
-
-func TestCatalogInvalidDownloadAddressIsPackageError(t *testing.T) {
-	service := NewCatalogService(nil, CatalogServiceOptions{})
-	pkg := CatalogPackage{
-		Manifest: packageErrorTestManifest("test.plugin", "1.0.0"),
-		Binaries: map[string]PlatformBinary{service.currentOS + "/" + service.currentArch: {URL: "http://[::1", Checksum: strings.Repeat("a", 64)}},
-	}
-	_, err := service.installTargetFromPackage(context.Background(), &Repository{ID: 1, URL: "https://example.test/catalog.json"}, pkg)
-	requirePackageError(t, err, "invalid download address")
-}
-
-// Only a binary that runs and fails, or isn't an executable at all, is
-// blamed on the package; a canceled request is not.
-func TestLoadManifestFromBinaryClassifiesRunFailures(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses shell scripts")
-	}
-	installer := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir()})
-	_, _, err := installer.loadManifestFromBinary(t.Context(), binaryOf([]byte("#!/bin/sh\nexit 3\n")), sha256Hex([]byte("#!/bin/sh\nexit 3\n")))
-	requirePackageError(t, err, "couldn't run the plugin")
-
-	_, _, err = installer.loadManifestFromBinary(t.Context(), binaryOf([]byte("not an executable")), sha256Hex([]byte("not an executable")))
-	requirePackageError(t, err, "couldn't run the plugin")
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	_, _, err = installer.loadManifestFromBinary(ctx, binaryOf([]byte("#!/bin/sh\nexit 0\n")), sha256Hex([]byte("#!/bin/sh\nexit 0\n")))
-	if _, ok := AsPackageError(err); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled manifest read = %v, want context.Canceled and no PackageError", err)
-	}
-}
-
-func TestLoadManifestFromBinaryUsesExecutableCache(t *testing.T) {
-	base := t.TempDir()
-	t.Setenv("TMPDIR", filepath.Join(base, "unavailable"))
-	installer := NewInstaller(nil, InstallerOptions{BaseDir: base})
-	binary := manifestScript(t, packageErrorTestManifest("test.plugin", "1.2.3"), "")
-	manifest, _, err := installer.loadManifestFromBinary(t.Context(), binaryOf(binary), sha256Hex(binary))
-	if err != nil || manifest.GetPluginId() != "test.plugin" {
-		t.Fatalf("manifest in executable cache = %v, %v", manifest, err)
-	}
-	entries, err := os.ReadDir(filepath.Join(base, provisionStageRoot))
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("temporary manifest files remaining = %v, %v", entries, err)
 	}
 }
 

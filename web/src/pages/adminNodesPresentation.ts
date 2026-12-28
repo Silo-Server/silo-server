@@ -24,7 +24,7 @@ import { formatDecimal } from "@/lib/numberFormat";
  * only doubtful once the checks stop, which at a 30s cadence this allows twenty
  * of before saying so.
  */
-export const CAPABILITY_STALE_AFTER_MS = 10 * 60 * 1000;
+const CAPABILITY_STALE_AFTER_MS = 10 * 60 * 1000;
 
 /** Verification state of the backend a node resolved to. */
 export type NodeGPUBackendState = "verified" | "failed" | "unverified" | "none";
@@ -895,7 +895,7 @@ const DASH = "—";
  * of a volume disappear fast under a segment writer, so the threshold sits far
  * enough below full to leave an operator time to act.
  */
-export const DISK_FILL_WARNING_PCT = 85;
+const DISK_FILL_WARNING_PCT = 85;
 
 /** One derived reading, ready to render in a table cell or a meter row. */
 export interface ResourceMetric {
@@ -1003,7 +1003,7 @@ export function describeNodeGPUBusy(node: StreamNode, now = Date.now()): Resourc
 }
 
 /** Derive the four host readings from one system sample. */
-export function describeSystemStats(
+function describeSystemStats(
   system: HostSystemStats,
   attribution?: ResourceAttribution | null,
 ): {

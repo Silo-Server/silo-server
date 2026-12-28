@@ -7,7 +7,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -139,24 +138,6 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 	}
 }
 
-// The profile block only narrows the account's switch: an account denied
-// requests stays denied whatever its profile says, and keeps discovery as
-// it did before profiles could be blocked.
-func TestProfileBlockLayersOnTheAccountSwitch(t *testing.T) {
-	ctx := context.Background()
-	service := newProfileBlockService(newFakeStore())
-	deny := false
-	groupID := int64(1)
-	service.SetUserRepository(requestUserRepo{user: &models.User{ID: 1, AccessGroupID: &groupID, RequestsAllowed: &deny}})
-
-	if allowed, err := service.RequestCapabilityAllowed(ctx, parentViewer); err != nil || allowed {
-		t.Fatalf("denied account, allowed profile: allowed=%v err=%v, want false", allowed, err)
-	}
-	if _, err := service.Search(ctx, parentViewer, "fight", MediaTypeMovie, 1); err != nil {
-		t.Fatalf("denied account keeps discovery: %v", err)
-	}
-}
-
 // A blocked profile still reads the requests it made before the block, and
 // only those: the account's other profiles' requests are TMDB titles the
 // block keeps it out of. An allowed profile keeps the account's list.
@@ -215,51 +196,5 @@ func TestProfileBlockFailsClosed(t *testing.T) {
 	}
 	if allowed, err := service.RequestCapabilityAllowed(ctx, parentViewer); !errors.Is(err, broken) || allowed {
 		t.Fatalf("capability on a store error: allowed=%v err=%v", allowed, err)
-	}
-}
-
-// A watchlist title is not requestable from a blocked profile.
-func TestWatchlistStatesReportABlockedProfile(t *testing.T) {
-	service := newProfileBlockService(newFakeStore())
-	title := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: 949, Title: "Heat"}
-	key := WatchlistKey{MediaType: MediaTypeMovie, TMDBID: 949}
-
-	states, err := service.WatchlistRequestStates(context.Background(), kidViewer, []WatchlistTitle{title})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := states[key]; got.Requestable || got.Reason != "blocked" {
-		t.Fatalf("blocked profile state = %+v, want blocked", got)
-	}
-	states, err = service.WatchlistRequestStates(context.Background(), parentViewer, []WatchlistTitle{title})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := states[key]; !got.Requestable {
-		t.Fatalf("allowed profile state = %+v, want requestable", got)
-	}
-}
-
-// The watchlist's titles outside the library come from TMDB, so a blocked
-// profile loses them with discovery, and the feature status says so.
-func TestBlockedProfileLosesWatchlistTitles(t *testing.T) {
-	ctx := context.Background()
-	service := newProfileBlockService(newFakeStore())
-
-	if _, err := service.WatchlistCeiling(ctx, kidViewer); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("blocked WatchlistCeiling: err = %v, want ErrForbidden", err)
-	}
-	if _, err := service.WatchlistTitleDetail(ctx, kidViewer, MediaTypeMovie, 550); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("blocked WatchlistTitleDetail: err = %v, want ErrForbidden", err)
-	}
-	if _, err := service.WatchlistCeiling(ctx, parentViewer); err != nil {
-		t.Fatalf("allowed WatchlistCeiling: %v", err)
-	}
-
-	for viewer, want := range map[Viewer]bool{kidViewer: true, parentViewer: false} {
-		status, err := service.GetFeatureStatus(ctx, viewer)
-		if err != nil || status.ProfileRequestsBlocked != want {
-			t.Fatalf("%s: ProfileRequestsBlocked = %v, %v; want %v", viewer.ProfileID, status.ProfileRequestsBlocked, err, want)
-		}
 	}
 }

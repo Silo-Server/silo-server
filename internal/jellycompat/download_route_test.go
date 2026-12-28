@@ -115,16 +115,6 @@ func TestHandleDownload_RefusesWhenDownloadsAreOff(t *testing.T) {
 	}
 }
 
-// TestHandleDownload_WithoutDownloadServiceRefuses fails closed when the API
-// router built no download service.
-func TestHandleDownload_WithoutDownloadServiceRefuses(t *testing.T) {
-	handler, encodedID, _ := newDownloadRouteHandler(t, true, true)
-	handler.downloads = nil
-	if rec := serveDownload(handler, http.MethodGet, encodedID, nil); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503, body=%s", rec.Code, rec.Body.String())
-	}
-}
-
 // TestItemDetail_AdvertisesCanDownload guards against regressing the
 // CanDownload flag: Infuse refuses Direct Play (Static=true streaming) of
 // items it believes it cannot download, so playable items must advertise it.

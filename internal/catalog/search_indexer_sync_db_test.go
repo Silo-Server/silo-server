@@ -490,7 +490,7 @@ func (fx *searchSyncFixture) requireProcessed(want bool, ids ...int64) {
 	}
 }
 
-// One run reads the oldest ready events and every pending upsert and delete
+// One round reads the oldest ready events and every pending upsert and delete
 // event of their titles, so a hot title is sent once, not once per batch, and
 // the title reconciles against PostgreSQL whatever the event actions say.
 func TestSearchIndexSyncMergesTitlesAcrossBatchesDB(t *testing.T) {
@@ -549,74 +549,8 @@ func TestSearchIndexSyncMergesTitlesAcrossBatchesDB(t *testing.T) {
 	})
 }
 
-// One run reads at most 25 times the batch size of the anchors' other events, so
-// a title with a huge backlog costs a bounded read and mark per run. The events
-// the cap leaves out stay pending and later runs clear them. The test pins the
-// multiple itself: the anchors are renames, which the fan-out read never
-// returns, so the first run marks exactly the anchors plus 25 times the batch,
-// and a multiple of 24 or 26 marks a different count.
-func TestSearchIndexSyncCapsFanOutPerRunDB(t *testing.T) {
-	const batch = 2
-	// The approved cap: 25 times the batch size. The test states it rather than
-	// reading the production constant, so a changed multiple fails here.
-	const fanOutCap = 25 * batch
-	// More pending upserts than the cap, with a remainder of 10 so that the
-	// second run's read holds all that is left.
-	const upserts = fanOutCap + 10
-	fx := newSearchSyncFixture(t, batch)
-	fx.addMovie("A", "Title A")
-	// The two oldest ready events are the run's anchors: renames onto A from
-	// titles that have no row, so the run deletes those titles.
-	ids := make([]int64, 0, batch+upserts)
-	for i := range batch {
-		ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventRename, "A", fmt.Sprintf("previous%d", i)))
-	}
-	for range upserts {
-		ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventUpsert, "A", ""))
-	}
-	fx.requireOnlyEvents(ids...)
-	processed := func() int {
-		t.Helper()
-		var n int
-		if err := fx.pool.QueryRow(t.Context(), `
-			SELECT count(*) FROM catalog_search_index_events
-			WHERE starts_with(content_id, $1) AND processed_at IS NOT NULL`, fx.prefix).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-
-	stats, err := fx.run()
-	if err != nil {
-		t.Fatalf("first run: %v", err)
-	}
-	// The run marks the two rename anchors plus what the capped read returned.
-	// The read skips renames and more than fanOutCap upserts match, so it returns
-	// exactly fanOutCap rows whichever the unordered LIMIT picks: the run marks
-	// batch+fanOutCap = 52 events. A multiple of 24 marks 2+48 = 50 and one of 26
-	// marks 2+52 = 54. The uncapped statement marks all 62.
-	const wantMarked = batch + fanOutCap
-	if got := processed(); got != wantMarked {
-		t.Errorf("first run marked %d events, want %d (the anchors plus the cap)", got, wantMarked)
-	}
-	if stats.Events != processed() {
-		t.Errorf("first run reported %d events, want the %d it marked", stats.Events, processed())
-	}
-	if got, want := fx.sentCounts(), map[string]int{"A": 1}; !maps.Equal(got, want) {
-		t.Errorf("documents sent by the first run = %v, want %v", got, want)
-	}
-
-	// The 10 upserts the cap left out remain, which one run's read holds, so the
-	// second run clears them and no third run has work.
-	fx.runUntilCaughtUp()
-	fx.requireProcessed(true, ids...)
-	if got, want := fx.sentCounts(), map[string]int{"A": 2}; !maps.Equal(got, want) {
-		t.Errorf("documents sent over all runs = %v, want %v: one per run", got, want)
-	}
-}
-
-// An event that commits after a run read its titles carries a change the run's
-// documents may not hold, so the run must leave it pending for the next run.
+// An event that commits after a round read its titles carries a change the
+// round's documents may not hold, so the round must leave it pending.
 func TestSearchIndexSyncLeavesALateCommitPendingDB(t *testing.T) {
 	fx := newSearchSyncFixture(t, 10)
 	ctx := t.Context()
@@ -665,47 +599,80 @@ func TestSearchIndexSyncLeavesALateCommitPendingDB(t *testing.T) {
 	fx.requireOnlyEvents(low, high)
 }
 
-// A failed run backs off the events it started from and leaves the ones it
-// only merged: they are not at fault, and their own turn retries them.
-func TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB(t *testing.T) {
-	fx := newSearchSyncFixture(t, 1)
-	ctx := t.Context()
-	fx.addMovie("A", "Title A")
-	anchor := fx.addEvent(fx.pool, SearchIndexEventUpsert, "A", "")
-	merged := fx.addEvent(fx.pool, SearchIndexEventUpsert, "A", "")
-	fx.requireOnlyEvents(anchor, merged)
-	var seededAvailableAt time.Time
-	if err := fx.pool.QueryRow(ctx, `SELECT available_at FROM catalog_search_index_events WHERE id = $1`, merged).Scan(&seededAvailableAt); err != nil {
-		t.Fatal(err)
-	}
-	fx.fake.mu.Lock()
-	fx.fake.failDocs = true
-	fx.fake.mu.Unlock()
-
-	if _, err := fx.run(); err == nil {
-		t.Fatal("run succeeded, want the document request's error")
-	}
-
-	type eventState struct {
-		attempts    int
-		backedOff   bool
-		lastError   string
-		processed   bool
-		availableAt time.Time
-	}
-	read := func(id int64) eventState {
-		var s eventState
-		if err := fx.pool.QueryRow(ctx, `
-			SELECT attempts, available_at > NOW(), last_error, processed_at IS NOT NULL, available_at
-			FROM catalog_search_index_events WHERE id = $1`, id).Scan(&s.attempts, &s.backedOff, &s.lastError, &s.processed, &s.availableAt); err != nil {
-			t.Fatal(err)
+// A run keeps reading while its reads come back full, so a backlog longer than
+// one batch clears in one run, and its stats cover every round. A larger round
+// that fails keeps what the rounds before it synced and costs no event an
+// attempt, so an event's last attempt is always at the normal size.
+func TestSearchIndexSyncClearsABacklogInOneRunDB(t *testing.T) {
+	t.Run("every round succeeds", func(t *testing.T) {
+		fx := newSearchSyncFixture(t, 2)
+		for _, name := range []string{"A", "B", "C"} {
+			fx.addMovie(name, "Title "+name)
 		}
-		return s
-	}
-	if got := read(anchor); got.attempts != 1 || !got.backedOff || got.lastError == "" || got.processed {
-		t.Errorf("anchor event = %+v, want 1 attempt, backed off, an error recorded, still pending", got)
-	}
-	if got := read(merged); got.attempts != 0 || got.backedOff || got.lastError != "" || got.processed || !got.availableAt.Equal(seededAvailableAt) {
-		t.Errorf("merged event = %+v, want untouched (available at %v) and still pending", got, seededAvailableAt)
-	}
+		var ids []int64
+		// M1 and M2 have no row, so both the first round and the next delete one.
+		for _, name := range []string{"M1", "A", "M2", "B", "C"} {
+			ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventUpsert, name, ""))
+		}
+		fx.requireOnlyEvents(ids...)
+
+		stats := fx.requireSyncOK()
+
+		fx.requireProcessed(true, ids...)
+		fx.requireSentCounts(map[string]int{"A": 1, "B": 1, "C": 1})
+		if stats.Events != 5 || stats.Upserted != 3 || stats.Deleted != 2 {
+			t.Errorf("stats = %d events, %d upserted, %d deleted, want 5, 3 and 2", stats.Events, stats.Upserted, stats.Deleted)
+		}
+	})
+
+	t.Run("a later round fails", func(t *testing.T) {
+		fx := newSearchSyncFixture(t, 2)
+		var ids []int64
+		for _, name := range []string{"A", "B", "C", "D", "E"} {
+			fx.addMovie(name, "Title "+name)
+			ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventUpsert, name, ""))
+		}
+		fx.requireOnlyEvents(ids...)
+		// The first round's document request succeeds; every one after it fails.
+		fx.fake.mu.Lock()
+		fx.fake.onDocsReq = func() {
+			fx.fake.mu.Lock()
+			defer fx.fake.mu.Unlock()
+			fx.fake.failDocs = true
+		}
+		fx.fake.mu.Unlock()
+
+		stats, err := fx.run()
+		if err == nil {
+			t.Error("the run succeeded, want the second round's error")
+		}
+		if stats.Events != 2 {
+			t.Errorf("stats.Events = %d, want the first round's 2", stats.Events)
+		}
+		fx.requireProcessed(true, ids[:2]...)
+		fx.requireProcessed(false, ids[2:]...)
+
+		requireAttempts := func(want ...int) {
+			t.Helper()
+			rows, err := fx.pool.Query(t.Context(),
+				`SELECT attempts FROM catalog_search_index_events WHERE id = ANY($1) ORDER BY id`, ids)
+			if err != nil {
+				t.Fatal(err)
+			}
+			attempts, err := pgx.CollectRows(rows, pgx.RowTo[int])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(attempts, want) {
+				t.Errorf("attempts = %v, want %v", attempts, want)
+			}
+		}
+		requireAttempts(0, 0, 0, 0, 0)
+
+		// The next run starts with C and D at the normal size and backs them off.
+		if _, err := fx.run(); err == nil {
+			t.Error("the next run succeeded, want its first round's error")
+		}
+		requireAttempts(0, 0, 1, 1, 0)
+	})
 }

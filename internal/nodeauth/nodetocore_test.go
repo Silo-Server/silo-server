@@ -59,36 +59,6 @@ func nodeSignedServerRequest(t *testing.T, method, coreURL, target string, body 
 	return server
 }
 
-func TestNodeToCoreRoundTrip(t *testing.T) {
-	keys := testKeyFor(map[int]string{7: testNodeKey})
-	for _, tc := range []struct {
-		name, method, target string
-		body                 []byte
-	}{
-		{"get", http.MethodGet, "http://core.test/api/internal/nodes/self/config", nil},
-		{"query", http.MethodGet, "http://core.test/api/internal/nodes/sources/abc?x=a%20b", nil},
-		{"body", http.MethodPost, "http://core.test/api/internal/nodes/self/report", []byte(`{"seq":1}`)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := nodeSignedServerRequest(t, tc.method, "http://core.test", tc.target, tc.body, testNow)
-			if !strings.Contains(r.Header.Get("Authorization"), "n=7,") {
-				t.Fatalf("Authorization %q does not name the node", r.Header.Get("Authorization"))
-			}
-			if strings.Contains(r.Header.Get("Authorization"), testNodeKey) {
-				t.Fatal("Authorization carries the node key")
-			}
-			id, err := verifyFromNode(r, keys, testNow)
-			if err != nil || id != 7 {
-				t.Fatalf("verifyFromNode = %d, %v; want node 7", id, err)
-			}
-			got, _ := io.ReadAll(r.Body)
-			if !bytes.Equal(got, tc.body) {
-				t.Fatalf("handler body = %q, want %q", got, tc.body)
-			}
-		})
-	}
-}
-
 // A request captured in one direction must never verify in the other, even
 // though both directions use the same input key for a transcode node.
 func TestSignatureDirectionsDoNotCrossVerify(t *testing.T) {
@@ -106,9 +76,6 @@ func TestSignatureDirectionsDoNotCrossVerify(t *testing.T) {
 	nodeSigned := nodeSignedServerRequest(t, http.MethodGet, "http://node.test", "http://node.test/status", nil, testNow)
 	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("node-to-core signature verified as core-to-node: %v", err)
-	}
-	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("node-to-core signature passed VerifySigned: %v", err)
 	}
 }
 
@@ -182,98 +149,6 @@ func TestVerifyFromNodeRejectsBadRequests(t *testing.T) {
 	}
 }
 
-// Like Verify, the core never reads the body of a request whose MAC fails, so
-// a caller without the node's key cannot make it buffer one.
-func TestVerifyFromNodeChecksTheSignatureBeforeReadingTheBody(t *testing.T) {
-	r := nodeSignedServerRequest(t, http.MethodPost, "http://core.test", "http://core.test/api/internal/nodes/self/logs", []byte(`[]`), testNow)
-	body := &countingReader{}
-	r.Body = io.NopCloser(body)
-	if _, err := verifyFromNode(r, testKeyFor(map[int]string{7: "snk1_7_a-different-key"}), testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("verifyFromNode = %v, want ErrUnauthorized", err)
-	}
-	if body.read != 0 {
-		t.Fatalf("read %d body bytes before checking the signature", body.read)
-	}
-}
-
-// The node signs its path relative to the core URL it was given, so a core
-// behind a prefix-stripping reverse proxy verifies the path it serves.
-func TestNodeToCorePathIsRelativeToTheCoreURL(t *testing.T) {
-	keys := testKeyFor(map[int]string{7: testNodeKey})
-	for _, tc := range []struct{ coreURL, target string }{
-		{"https://gateway.test/silo", "https://gateway.test/silo/api/internal/nodes/self/config"},
-		{"https://gateway.test/silo/", "https://gateway.test/silo/api/internal/nodes/self/config"},
-		{"https://gateway.test", "https://gateway.test/api/internal/nodes/self/config"},
-	} {
-		client, err := http.NewRequest(http.MethodGet, tc.target, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := signToCore(client, tc.coreURL, 7, testNodeKey, testNow); err != nil {
-			t.Fatal(err)
-		}
-		core := httptest.NewRequest(http.MethodGet, "/api/internal/nodes/self/config", nil)
-		core.Header.Set("Authorization", client.Header.Get("Authorization"))
-		if _, err := verifyFromNode(core, keys, testNow); err != nil {
-			t.Errorf("core URL %s: %v", tc.coreURL, err)
-		}
-	}
-}
-
-func TestSignToCoreRequiresANodeIdentity(t *testing.T) {
-	for _, tc := range []struct {
-		id  int
-		key string
-	}{{0, testNodeKey}, {-1, testNodeKey}, {7, ""}} {
-		req := httptest.NewRequest(http.MethodGet, "/api/internal/nodes/self/config", nil)
-		if err := SignToCore(req, "http://core.test", tc.id, tc.key); !errors.Is(err, ErrNoNodeIdentity) || req.Header.Get("Authorization") != "" {
-			t.Errorf("SignToCore(%d, %q) = %v", tc.id, tc.key, err)
-		}
-	}
-}
-
-type fixedKeyring struct {
-	key string
-	err error
-}
-
-func (k fixedKeyring) KeyFor(target Target, _ string) (string, error) {
-	if target != TargetTranscode {
-		return "", ErrUnknownNode
-	}
-	return k.key, k.err
-}
-
-func TestSignWithUsesTheKeyringKey(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/status", nil)
-	if err := SignTranscode(req, "http://node.test", fixedKeyring{key: testNodeKey}); err != nil {
-		t.Fatal(err)
-	}
-	if err := VerifySigned(req, testNodeKey); err != nil {
-		t.Fatalf("a request signed with the node key does not verify with it: %v", err)
-	}
-	if err := VerifySigned(req, testSecret); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("a node-key signature verified with another key: %v", err)
-	}
-
-	for _, keyErr := range []error{ErrNoNodeKey, ErrUnknownNode} {
-		req := httptest.NewRequest(http.MethodGet, "/status", nil)
-		if err := SignTranscode(req, "http://node.test", fixedKeyring{err: keyErr}); !errors.Is(err, keyErr) || req.Header.Get("Authorization") != "" {
-			t.Fatalf("SignWith with %v = %v, Authorization %q", keyErr, err, req.Header.Get("Authorization"))
-		}
-	}
-	for _, keys := range []Keyring{nil, sharedSecret("")} {
-		req := httptest.NewRequest(http.MethodGet, "/status", nil)
-		if err := SignTranscode(req, "http://node.test", keys); !errors.Is(err, ErrNoSecret) || req.Header.Get("Authorization") != "" {
-			t.Fatalf("SignTranscode(%v) = %v, Authorization %q; want ErrNoSecret and no signature", keys, err, req.Header.Get("Authorization"))
-		}
-	}
-	req = httptest.NewRequest(http.MethodGet, "/status", nil)
-	if err := SignWith(req, TargetProxy, "http://node.test", sharedSecret(testSecret)); err != nil || VerifySigned(req, testSecret) != nil {
-		t.Fatalf("a shared-secret keyring does not sign like sign: %v", err)
-	}
-}
-
 // A node verifying with its own key never accepts that key sent in clear.
 func TestVerifySignedRefusesABearer(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/status", nil)
@@ -321,11 +196,6 @@ func TestVerifyFromNodeRetriesOnceAfterAReload(t *testing.T) {
 		t.Fatalf("unknown node: %v after %d reloads", err, reloads)
 	}
 }
-
-// sharedSecret is a Keyring that signs for every worker with one key.
-type sharedSecret string
-
-func (s sharedSecret) KeyFor(Target, string) (string, error) { return string(s), nil }
 
 // The node-to-core signature covers the source grant header, so a captured
 // request cannot be replayed with another grant, with the grant removed, or

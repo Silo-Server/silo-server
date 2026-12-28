@@ -241,10 +241,6 @@ const MaxWebhookDeliveryBytes int64 = 10 << 20
 var ErrWebhookTooLarge = errors.New("webhook body exceeds limit")
 var ErrWebhookBody = errors.New("invalid webhook body")
 
-func (s *Service) ProcessWebhook(ctx context.Context, secret string, r *http.Request) (*ProcessWebhookResult, error) {
-	return s.ProcessWebhookBounded(ctx, secret, r, 0)
-}
-
 // ProcessWebhookBounded authenticates the receiver secret before reading the body.
 // The limit bounds the entire delivery before provider parsing or side effects;
 // a zero, negative or larger-than-default limit falls back to

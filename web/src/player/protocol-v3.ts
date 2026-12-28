@@ -39,19 +39,6 @@ export type DeliveryV3 =
  */
 export type DeliveryClassV3 = "original_http" | "progressive" | "hls";
 
-/** Folds a plan's delivery onto the class the client advertised for it. */
-export function deliveryClassV3(delivery: DeliveryV3): DeliveryClassV3 {
-  switch (delivery) {
-    case "original_http":
-      return "original_http";
-    case "server_remux_progressive":
-      return "progressive";
-    case "server_remux_hls":
-    case "server_transcode_hls":
-      return "hls";
-  }
-}
-
 /**
  * How much the server may trust a client's decode claims.
  *
@@ -121,9 +108,6 @@ export type RouteEventNameV3 =
 /** Feature name the client advertises when it can consume a v3 plan. */
 export const FEATURE_PLAYBACK_PLAN_V3 = "playback_plan_v3";
 
-/** Server-minted attempt keys and intent replans from the neutral v3 contract. */
-export const FEATURE_NEUTRAL_PLAYBACK_V3_CONTRACT = "neutral_playback_v3_contract_v1";
-
 /** Server accepts output-capability refreshes without treating the route as failed. */
 export const FEATURE_OUTPUT_CHANGE_V3 = "output_change_v1";
 
@@ -156,12 +140,6 @@ export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
 export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track_v1";
 
 /**
- * `original_http` validated claim: the client accepts HDR and Dolby Vision
- * originals and resolves presentation for the live output itself.
- */
-export const CLAIM_CLIENT_MANAGED_DYNAMIC_RANGE_V3 = "client_managed_dynamic_range_v1";
-
-/**
  * The legacy source-preserving quality label. Servers before the v2 menu
  * change still publish it as an `available_qualities` entry; as a preference
  * it is an alias of `auto`, which already plays the source whenever the
@@ -191,7 +169,6 @@ export function normalizeQualityPreferenceV3(value: string | null | undefined): 
 /** Server-executed transformation names a plan can list. */
 export const TRANSFORMATION_AUDIO_TO_AAC_V3 = "audio_to_aac";
 export const TRANSFORMATION_VIDEO_TO_H264_V3 = "video_to_h264";
-export const TRANSFORMATION_SERVER_DV7_TO_HDR10_V3 = "server_dv7_to_hdr10";
 
 // ---------------------------------------------------------------------------
 // Request-side capability description
@@ -339,6 +316,9 @@ export interface ClientPlaybackContextV3 {
 // Requests
 // ---------------------------------------------------------------------------
 
+/** `tv`: a play a client started from a TV channel after tuning it. */
+export type PlayOriginV3 = "library" | "tv";
+
 export interface StartRequestV3 {
   watch_party_preparation?: { room_id: string; transition_id: string };
   protocol_version: number;
@@ -351,6 +331,8 @@ export interface StartRequestV3 {
   subtitle_fidelity_preference: SubtitleFidelityV3;
   start_position?: number;
   progress_persistence?: ProgressPersistenceV3;
+  /** What the play came from; omitted means `library`. `tv` needs client-owned progress. */
+  origin?: PlayOriginV3;
   audio_track_id?: string;
   audio_track_index?: number;
   subtitle_track_id?: string;
@@ -651,33 +633,4 @@ export interface DecisionResponseV3 {
   session_id?: string;
   playback_plan?: PlanV3;
   terminal?: TerminalV3;
-}
-
-export interface CapabilityResponseV3 {
-  enabled: true;
-  protocol_versions: number[];
-  features: string[];
-  deliveries: DeliveryV3[];
-  transformations: TransformationV3[];
-  reason?: string;
-}
-
-// ---------------------------------------------------------------------------
-// Contract helpers
-// ---------------------------------------------------------------------------
-
-/** True when both flags make the advertised delivery class eligible. */
-export function deliveryAvailableV3(capability: DeliveryCapabilityV3 | undefined): boolean {
-  return capability != null && capability.enabled && capability.supported_on_device;
-}
-
-/**
- * Looks up an inventory entry by its combined ordinal. Returns undefined when
- * the ordinal is not published — clients must never synthesize one.
- */
-export function subtitleInventoryItemAtV3(
-  inventory: SubtitleInventoryItemV3[],
-  combinedIndex: number,
-): SubtitleInventoryItemV3 | undefined {
-  return inventory.find((item) => item.combined_index === combinedIndex);
 }

@@ -113,10 +113,13 @@ account row before it revokes. A credential it covers is issued under that lock,
 after rechecking what the credential comes from in the same transaction, so it
 either commits first and is revoked or sees the revocation and is refused. A
 local password sign-in rechecks the password hash before opening its login
-session. Audiobookshelf-compatible sign-in, refresh, and `/authorize` hold the
-account row `FOR SHARE` while they check the login session the sign-in opened,
-the refresh token being rotated (revoked in that transaction), or the token
-`/authorize` was called with, then store their tokens. A credentials-plugin
+session. Audiobookshelf-compatible sign-in and refresh hold the account row
+`FOR SHARE` while they check the login session the sign-in opened, the refresh
+token being rotated (revoked in that transaction), or, for a refresh repeated
+within the grace period, the token that replaced it, then store their tokens. An
+Audiobookshelf-compatible logout locks the same row before it revokes the
+profile's tokens; a restricted demo account's logout ends only the caller's own
+sign-in and locks that sign-in's token rows instead. A credentials-plugin
 sign-in still opens its login session outside the lock. Jellyfin-compatible
 sessions carry the login session they came from and end with it.
 

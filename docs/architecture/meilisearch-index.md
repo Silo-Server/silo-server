@@ -39,26 +39,52 @@ never also needs an in-place update.
 Writes to the catalog queue events in `catalog_search_index_events`: an upsert,
 a delete, or a rename (new and previous content ID). Each producer writes its
 event in the transaction that makes the change, so the event commits with it.
-A run of the sync task reads the outbox this way:
 
-- It reads the oldest ready events, at most `sync_batch_size`, and other
-  pending upsert and delete events of the same titles (the fan-out read),
-  backed-off ones included, at most 25 times `sync_batch_size` of them. A
-  rename merges only when it is among the oldest ready events.
+A run of the sync task works through the outbox in rounds. The first round
+reads at most `sync_batch_size` ready events. When that read comes back full,
+the run starts further rounds that read up to 10 times `sync_batch_size` each,
+because much of what Meilisearch spends on a write is paid once per batch. A
+further round reads no more than `rebuild_batch_size` or 10,000 events, unless
+`sync_batch_size` itself is larger. At the default sizes that is 5,000 events;
+with `sync_batch_size` lowered to 50 it is 500. The run ends when:
+
+- a round's read of ready events comes back short;
+- a round fails, which fails the run and keeps what the earlier rounds synced;
+- 45 seconds have passed, or half the time left when the rounds began if the
+  task's trigger sets a maximum runtime. The run checks this between rounds, so
+  it interrupts no round, and a run can take longer than that. A maximum
+  runtime can still cut off the last round, whose events then stay pending.
+
+What is still pending waits for the next run, a minute after this one ends by
+default. The run holds the maintenance lock throughout, and checks that the
+lock's session is alive before each further round. Another node's sync skips
+its turn meanwhile. A requested rebuild waits up to 2 minutes for the lock and
+is skipped if it does not get it, which a slow last round can still cause.
+
+A round reads the outbox this way:
+
+- It reads the oldest ready events, up to its batch size, and other pending
+  upsert and delete events of the same titles (the fan-out read), backed-off
+  ones included, at most 25 times the batch size of them. A rename merges only
+  when it is among the oldest ready events.
 - It loads each title the events name, and a rename's previous title, from
   PostgreSQL. It upserts the titles it finds and deletes the rest. The action
   of an event does not decide which; PostgreSQL does. It sends only what the
   index does not already hold (see "Document fingerprints" below).
 - It marks exactly the events its two reads returned (the oldest ready events
   and the other events of their titles) as processed, in one statement, so a
-  run marks at most the oldest ready events plus 25 times `sync_batch_size`.
+  round marks at most the oldest ready events plus 25 times the batch size.
   A matching event that commits before the fan-out read can be read, and only
   the events a read returns are marked. An event that neither read returned,
-  including one the cap left out, stays pending for a later run.
-- When a run fails before the mark (a read, loading the titles, or
-  Meilisearch), the oldest ready events back off and are dead-lettered after 10
-  attempts. The events merged into the run keep their attempts and stay
-  pending.
+  including one the cap left out, stays pending for a later round.
+- When a round of at most `sync_batch_size` fails before the mark (a read,
+  loading the titles, or Meilisearch), its oldest ready events back off and are
+  dead-lettered after 10 attempts. The events merged into it keep their attempts
+  and stay pending.
+- A larger round that fails backs off nothing, because its size may be the
+  cause. The failure ends the run. The next run starts with the same oldest
+  events in a round of `sync_batch_size`, which backs them off if it fails too,
+  so events that cannot be synced still leave the front of the queue.
 - A node lost before the mark commits leaves every event it read pending.
 - A rebuild marks exactly the events that were pending when it started, read
   by ID before it scans the catalog, and no others. Event IDs come from a
@@ -69,13 +95,14 @@ A run of the sync task reads the outbox this way:
   sync reconciles its title. A rebuild that follows a backlog (Meilisearch was
   down, or settings waited for a restart) clears that backlog.
 
-A title with many pending events is therefore sent once per run, not once per
-batch. All titles in a run share the fan-out read's cap, so a title with more
-pending events than the cap can take several runs to clear. The fan-out read
-returns at most 12,500 events at the default batch size of 500, and 250,000 at
-the maximum of 10,000. The oldest ready events add one more batch to the mark,
-so a run marks at most 13,000 events at the default and 260,000 at the maximum.
-The merge happens when a run reads, not when producers write: producers write
+A title with many pending events is therefore sent once per round, not once per
+batch. All titles in a round share the fan-out read's cap, so a title with more
+pending events than the cap can take several rounds to clear. The fan-out read
+returns at most 12,500 events in a round of 500, the default first round,
+125,000 in a round of 5,000, the default further round, and 250,000 in the
+largest, 10,000. The oldest ready events add one more batch to the mark, so
+those rounds mark at most 13,000, 130,000 and 260,000 events.
+The merge happens when a round reads, not when producers write: producers write
 inside catalog transactions and would contend on one row per title, and the
 outbox already holds events that a write-time merge would need a migration to
 fix.
@@ -99,7 +126,7 @@ SHA-256 in hex. Neither is a searchable, filterable, or displayed attribute:
   vector sent. An explicit `null` vector and an absent `_vectors` (semantic
   search off) each hash to a value of their own.
 
-A sync run loads its titles from PostgreSQL, then makes one
+Each round of a sync loads its titles from PostgreSQL, then makes one
 `POST /indexes/{index}/documents/fetch` for the titles that have no row in
 `catalog_search_unconfirmed_writes` (below), asking for those two digests, and
 sorts each title:
@@ -120,7 +147,7 @@ A post replaces the whole regular document, so a field the title no longer has
 (`year`, `genres`, `library_ids`) disappears, and a post without `_vectors`
 keeps the stored vector, on a binary-quantized index too. Only a non-empty
 vector is ever left out; the explicit `null` every episode and unembedded item
-carries is always sent. The run still marks exactly the events it read,
+carries is always sent. The round still marks exactly the events it read,
 whatever it sent. The result stored with the task run
 (`task_executions.result_data`) counts the titles that needed no write
 (`unchanged`) and the vectors left out (`vectors_omitted`).
@@ -128,7 +155,7 @@ whatever it sent. The result stored with the task run
 The fetch needs a Meilisearch key with the `documents.get` action. When the
 fetch fails for any reason but a missing index (a key without the action, a
 proxy that blocks the route, a server error), or answers with fewer documents
-than its total, the run writes every title as before and the next run tries
+than its total, the round writes every title as before and the next round tries
 the fetch again; the first failure and the first success after it are logged
 once. A missing index fails the run, because a post would create the index
 with no settings. A canceled context fails the run too. The indexer keeps one
@@ -150,6 +177,8 @@ skips a title, or leaves its vector out, only when every Silo write of that
 title to the active index has been seen to finish, was refused by Meilisearch,
 or never left the process. A title with a row is written in full and fetches
 nothing.
+
+In these rules a run is one round of a sync.
 
 - **Before sending,** one statement reads the row of every title the run is
   about to write or delete and replaces it with a row that has no task UID. The
@@ -260,8 +289,7 @@ drops title matches with a typo and an exact title match drops scattered name
 matches. Words compare as missed words because a quoted phrase need not count
 as many words as the same words unquoted. Each list is cut at its first hit
 that fails, which is correct only because the index's `rankingRules` begin
-with `words`, `typo`, `proximity`; `TestMeilisearchRankingRulesLeadWithWordsTypoProximity`
-fails if they stop doing so. A paged keyword search without a people query
+with `words`, `typo`, `proximity`. Keep them first. A paged keyword search without a people query
 compares later pages with the first page's first hit, and a cut page ends the
 ranking.
 
@@ -314,9 +342,7 @@ episode, 0 for every other type. The `type_rank:asc` rule sits after
 The ordering happens inside Meilisearch, before the hit limit, so it costs no
 extra query. A custom rule does not change `_rankingScore`. Hybrid search
 already searches media and episodes separately and merges them by that score,
-so the rule does not change hybrid ranking.
-`TestMeilisearchRankingRulesRankEpisodesAfterMediaInOneAttribute` fails if the
-rule moves out of that position.
+so the rule does not change hybrid ranking. Keep the rule in that position.
 
 ## Searches while settings are pending
 

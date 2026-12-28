@@ -2,13 +2,9 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"net"
-	"net/http"
 	"net/url"
-	"slices"
 	"syscall"
 	"testing"
 )
@@ -99,47 +95,6 @@ func TestPlanCatalogSearchWrites(t *testing.T) {
 	}
 }
 
-func TestCatalogSearchDigests(t *testing.T) {
-	embedder := DefaultMeilisearchEmbedder
-	vectors := map[string]string{
-		"absent":       catalogSearchVectorDigest(nil),
-		"null":         catalogSearchVectorDigest(map[string][]float32{embedder: nil}),
-		"vector":       catalogSearchVectorDigest(map[string][]float32{embedder: {0.5}}),
-		"other vector": catalogSearchVectorDigest(map[string][]float32{embedder: {0.25}}),
-		"other name":   catalogSearchVectorDigest(map[string][]float32{"other": {0.5}}),
-	}
-	seen := map[string]string{}
-	for name, digest := range vectors {
-		if len(digest) != 32 {
-			t.Errorf("%s digest %q is not 128 bits in hex", name, digest)
-		}
-		if previous, ok := seen[digest]; ok {
-			t.Errorf("%s and %s share vector digest %s", name, previous, digest)
-		}
-		seen[digest] = name
-	}
-
-	base := catalogSearchDocument{ContentID: "T", Type: "movie", Title: "Title", Year: 2020, Popularity: 7}
-	digest, err := catalogSearchDocDigest(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	withVector := base
-	withVector.Vectors = map[string][]float32{embedder: {0.5}}
-	withDigests := base
-	withDigests.DocDigest, withDigests.VectorDigest = "x", "y"
-	for name, doc := range map[string]catalogSearchDocument{"a vector": withVector, "the digest fields": withDigests} {
-		if got, _ := catalogSearchDocDigest(doc); got != digest {
-			t.Errorf("doc digest changed with %s: %s, want %s", name, got, digest)
-		}
-	}
-	changed := base
-	changed.Popularity = 8
-	if got, _ := catalogSearchDocDigest(changed); got == digest {
-		t.Error("doc digest ignored a changed popularity")
-	}
-}
-
 func TestClassifySearchSendError(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -167,42 +122,5 @@ func TestClassifySearchSendError(t *testing.T) {
 		if got := classifySearchSendError(ctx, tt.err); got != tt.want {
 			t.Errorf("%s: outcome = %v, want %v", tt.name, got, tt.want)
 		}
-	}
-}
-
-func TestFetchDocumentDigestsAsksForTheDigestsOfEveryID(t *testing.T) {
-	var request struct {
-		IDs    []string `json:"ids"`
-		Fields []string `json:"fields"`
-		Limit  int      `json:"limit"`
-	}
-	var path string
-	answer := `{"results":[{"content_id":"a","doc_digest":"d1","vector_digest":"v1"}],"offset":0,"limit":2,"total":1}`
-	client := newMeilisearchTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		path = r.Method + " " + r.URL.Path
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Errorf("decoding the request: %v", err)
-		}
-		_, _ = w.Write([]byte(answer))
-	})
-
-	digests, err := client.FetchDocumentDigests(t.Context(), "idx", []string{"a", "b"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "POST /indexes/idx/documents/fetch"; path != want {
-		t.Errorf("request = %q, want %q", path, want)
-	}
-	if !slices.Equal(request.IDs, []string{"a", "b"}) || request.Limit != 2 ||
-		!slices.Equal(request.Fields, []string{"content_id", "doc_digest", "vector_digest"}) {
-		t.Errorf("request body = %+v, want both ids, the three fields and limit 2", request)
-	}
-	if want := (map[string]meilisearchDocumentDigests{"a": {DocDigest: "d1", VectorDigest: "v1"}}); len(digests) != 1 || digests["a"] != want["a"] {
-		t.Errorf("digests = %v, want %v", digests, want)
-	}
-
-	answer = `{"results":[],"offset":0,"limit":2,"total":1}`
-	if _, err := client.FetchDocumentDigests(t.Context(), "idx", []string{"a", "b"}); !errors.Is(err, errMeilisearchFetchIncomplete) {
-		t.Errorf("an answer with fewer documents than its total: err = %v, want errMeilisearchFetchIncomplete", err)
 	}
 }

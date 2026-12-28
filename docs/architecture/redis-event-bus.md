@@ -20,6 +20,11 @@ message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
 ([playback control relay](playback-control-relay.md)).
 
+A server also uses `silo:playback:remote` to wake devices waiting on another
+node when their viewer's roster changes. It names the viewer and carries no
+state. A Redis user without access to it still starts, and those devices notice
+changes within a second.
+
 Redis scopes keys by database number but not pub/sub. A published message
 reaches every subscriber of the channel on that server, whichever database
 either connection selected. The bus therefore adds the database number of its

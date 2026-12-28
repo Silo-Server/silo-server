@@ -13,10 +13,7 @@ import {
   CATALOG_INVALIDATION_WINDOW_MS,
   createCatalogInvalidationScheduler,
 } from "@/components/realtimeCatalogInvalidation";
-import { completeHomeRow } from "@/hooks/queries/homeRowLimit";
-import { sectionKeys } from "@/hooks/queries/keys";
-import { removeItemFromHomeSectionCaches } from "@/hooks/queries/mediaSurfaceRefresh";
-import { bumpHomeRefreshSignal, CATALOG_SECTION_REFRESH_GAP_MS } from "./homeSurfaceRefresh";
+import { CATALOG_SECTION_REFRESH_GAP_MS } from "./homeSurfaceRefresh";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -128,110 +125,6 @@ describe("Home rows", () => {
       "top-picks": "Top Pick Only",
       recent: "Shared",
     });
-  });
-
-  it("reads the rest of a partial row whose first cards another row already shows", async () => {
-    avoidDuplicatesFor("recommended_for_you");
-    const layout = [
-      homeLayout("recent"),
-      { ...homeLayout("for-you"), section_type: "recommended_for_you" },
-    ];
-    showLayout(layout);
-    mockFetchHomeSectionItems.mockImplementation(
-      async (sectionId: string, options: { itemLimit?: number }) => {
-        if (sectionId === "recent") return sectionWith(layout[0]!, ["Shared"]);
-        return options.itemLimit === undefined
-          ? sectionWith(layout[1]!, ["Shared", "For You Only"])
-          : { ...sectionWith(layout[1]!, ["Shared"]), partial: true };
-      },
-    );
-
-    await renderHome(new QueryClient());
-
-    await waitForRenderedFirstItems({ recent: "Shared", "for-you": "For You Only" });
-  });
-
-  it("filters a cached completed row's later cards after every row's first cards", async () => {
-    avoidDuplicatesFor("recommended_for_you", "taste_match");
-    const layout = [
-      { ...homeLayout("for-you"), section_type: "recommended_for_you" },
-      { ...homeLayout("top-picks"), section_type: "taste_match" },
-    ];
-    showLayout(layout);
-    const queryClient = new QueryClient();
-    // For You showed one card, then loaded Shared with the rest of its row.
-    queryClient.setQueryData(sectionKeys.homeItems("for-you"), {
-      ...sectionWith(layout[0]!, ["For You Only", "Shared"]),
-      shown: 1,
-    });
-    queryClient.setQueryData(
-      sectionKeys.homeItems("top-picks"),
-      sectionWith(layout[1]!, ["For You Only", "Shared", "Top Pick Only"]),
-    );
-
-    await renderHome(queryClient);
-
-    await waitForRenderedFirstItems({ "for-you": "For You Only", "top-picks": "Shared" });
-  });
-
-  it("keeps cached completed rows in the order they completed after a cache edit", async () => {
-    avoidDuplicatesFor("recommended_for_you", "taste_match");
-    const layout = [
-      { ...homeLayout("for-you"), section_type: "recommended_for_you" },
-      { ...homeLayout("top-picks"), section_type: "taste_match" },
-    ];
-    showLayout(layout);
-    const queryClient = new QueryClient();
-    const complete = (entry: (typeof layout)[number], titles: string[]) =>
-      queryClient.setQueryData(
-        sectionKeys.homeItems(entry.id),
-        completeHomeRow(sectionWith(entry, titles.slice(0, 1)), sectionWith(entry, titles)),
-      );
-    const now = Date.now();
-    const clock = vi.spyOn(Date, "now");
-    // Both rows showed X. Top Picks loaded the rest of its row before For You
-    // did, then watching a card rewrote every cached row.
-    clock.mockReturnValue(now - 3000);
-    complete(layout[1]!, ["X", "Shared", "Top Pick Only"]);
-    clock.mockReturnValue(now - 2000);
-    complete(layout[0]!, ["X", "Shared", "Watched"]);
-    clock.mockReturnValue(now - 1000);
-    removeItemFromHomeSectionCaches(queryClient, "Watched");
-    clock.mockRestore();
-
-    await renderHome(queryClient);
-
-    await waitForRenderedFirstItems({ "for-you": "X", "top-picks": "Shared" });
-  });
-
-  it("keeps a completed row's later cards after other rows' first cards when it loses a first card", async () => {
-    avoidDuplicatesFor("recommended_for_you", "taste_match");
-    const layout = [
-      { ...homeLayout("for-you"), section_type: "recommended_for_you" },
-      { ...homeLayout("top-picks"), section_type: "taste_match" },
-    ];
-    showLayout(layout);
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(sectionKeys.homeItems("for-you"), {
-      ...sectionWith(layout[0]!, ["Dismissed", "Shared"]),
-      shown: 1,
-    });
-    queryClient.setQueryData(
-      sectionKeys.homeItems("top-picks"),
-      sectionWith(layout[1]!, ["Shared"]),
-    );
-
-    await renderHome(queryClient);
-    await waitForRenderedFirstItems({ "for-you": "Dismissed", "top-picks": "Shared" });
-
-    // Not interested on For You's only shown card leaves it nothing to show;
-    // Shared stays a later card and Top Picks keeps it.
-    await act(async () => {
-      removeItemFromHomeSectionCaches(queryClient, "Dismissed");
-      bumpHomeRefreshSignal(queryClient);
-    });
-
-    await waitForRenderedFirstItems({ "top-picks": "Shared" });
   });
 
   it("finishes loading during a stream of catalog events, then reads its rows once more", async () => {

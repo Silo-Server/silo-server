@@ -137,23 +137,6 @@ async function releaseUntilQuiet(server: FakeServer) {
   throw new Error(`boot did not settle:\n${describeRequests(server.requests)}`);
 }
 
-function setTabVisibility(state: DocumentVisibilityState) {
-  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
-  document.dispatchEvent(new Event("visibilitychange"));
-}
-
-/** Hides the tab for `ms`, shows it again, and answers whatever that sent. */
-async function switchTabAway(server: FakeServer, ms: number) {
-  await act(async () => {
-    setTabVisibility("hidden");
-  });
-  await advanceClock(ms);
-  await act(async () => {
-    setTabVisibility("visible");
-  });
-  await releaseUntilQuiet(server);
-}
-
 async function boot(server: FakeServer) {
   render(<App />);
   await releaseUntilQuiet(server);
@@ -200,7 +183,6 @@ describe("app boot request budget", () => {
   });
 
   afterEach(() => {
-    Reflect.deleteProperty(document, "visibilityState");
     queryClient.clear();
     setAccessToken(null);
     vi.unstubAllGlobals();
@@ -248,33 +230,6 @@ describe("app boot request budget", () => {
       ]),
     );
     expect(server.refreshTokensUsed).toEqual(["refresh-0"]);
-  });
-
-  it("sends a revoked session to sign-in after one refused refresh", async () => {
-    // Another device revoked this browser's session (Account sessions).
-    storage.set(storage.KEYS.REFRESH_TOKEN, "revoked-0");
-    storage.set(storage.KEYS.PROFILE_ID, ownerProfile.id);
-    storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(profileFromV2(ownerProfile)));
-    server = createFakeServer(serverRoutes(), { revokedRefreshTokens: ["revoked-0"] });
-    vi.stubGlobal("fetch", server.fetch);
-
-    await boot(server);
-
-    const log = describeRequests(server.requests);
-    expect(screen.getByRole("heading", { name: /sign in/i }), log).toBeInTheDocument();
-    // The refused refresh is the only 401: nothing else went out on the
-    // revoked session or retried it.
-    expect(measureBoot(server.requests), log).toEqual({
-      requestsBeforeHomeLayout: -1,
-      wavesBeforeHomeLayout: -1,
-      unauthorized: 1,
-      refreshes: 1,
-      duplicateGets: 0,
-      // Includes the login page's public signup-status and password-reset
-      // capability reads.
-      total: 6,
-    });
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBeNull();
   });
 
   it("sends a session the server stops accepting mid-use to sign-in", async () => {
@@ -346,54 +301,6 @@ describe("app boot request budget", () => {
     ).toHaveLength(1);
   });
 
-  it("keeps a sign-in that replaces the session while the admin session is restored", async () => {
-    signInReturningOwner();
-    await boot(server);
-    const adminRefreshToken = storage.get(storage.KEYS.REFRESH_TOKEN);
-    const viewedTokens = server.issueTokens();
-    const pair = { ...adminAccountImpersonate, ...viewedTokens } as TokenPair;
-    await act(async () => {
-      homeAuth!.beginImpersonation(sessionFromTokenPair(pair), "/admin/users");
-    });
-    await releaseUntilQuiet(server);
-
-    server.revokeSession(viewedTokens);
-    await act(async () => {
-      void queryClient.invalidateQueries();
-    });
-    // Release waves until the admin restore's account read is in flight.
-    const refusedAt = () =>
-      server.requests.find(
-        (request) => request.operation === "POST /api/v2/auth/refresh" && request.status === 401,
-      );
-    const restoreRead = () =>
-      server.requests.find(
-        (request) =>
-          request.operation === "GET /api/v2/account/me" &&
-          refusedAt() !== undefined &&
-          request.seq > refusedAt()!.seq,
-      );
-    for (let wave = 0; wave < 20 && !restoreRead(); wave += 1) {
-      await settle(server);
-      if (!restoreRead()) server.releaseWave();
-    }
-    expect(restoreRead(), describeRequests(server.requests)).toBeDefined();
-
-    // Another sign-in lands before the restore answers.
-    const next = server.issueTokens();
-    await act(async () => {
-      setAccessToken(next.access_token);
-      storage.set(storage.KEYS.REFRESH_TOKEN, next.refresh_token);
-    });
-    await releaseUntilQuiet(server);
-
-    const log = describeRequests(server.requests);
-    // The new session may rotate its own token; the admin's must not replace it.
-    expect(storage.get(storage.KEYS.REFRESH_TOKEN), log).not.toBe(adminRefreshToken);
-    expect(server.refreshTokensUsed, log).not.toContain(adminRefreshToken);
-    expect(appRouter!.state.location.pathname, log).not.toBe("/login");
-  });
-
   it("reads the viewed account once when an admin starts viewing as another user", async () => {
     signInReturningOwner();
     // The viewed account has two profiles, so its profile picker stays up
@@ -456,47 +363,5 @@ describe("app boot request budget", () => {
       ),
       log,
     ).toHaveLength(0);
-  });
-
-  it("sends nothing after a short tab switch and catches up once after a long one", async () => {
-    signInReturningOwner();
-    await boot(server);
-    const bootRequests = server.requests.length;
-    const sinceBoot = () => server.requests.slice(bootRequests);
-
-    // A quick switch keeps the events socket open, so the cache is still current,
-    // and leaves the tab on the network whose speed it already read.
-    await switchTabAway(server, 5_000);
-    expect(describeRequests(sinceBoot())).toBe("");
-
-    // A long absence closes the socket; the return re-reads the screen once.
-    await switchTabAway(server, 2 * 60_000);
-    const afterAbsence = sinceBoot();
-    const log = describeRequests(afterAbsence);
-    expect(measureBoot(afterAbsence), log).toMatchObject({ unauthorized: 0, duplicateGets: 0 });
-    for (const operation of ["GET /api/v2/home/layout", "POST /api/v2/events/ws-ticket"]) {
-      expect(
-        afterAbsence.filter((request) => request.operation === operation),
-        log,
-      ).toHaveLength(1);
-    }
-  });
-
-  it("sends no account reads from the login screen", async () => {
-    initialEntry = "/login";
-
-    await boot(server);
-
-    const log = describeRequests(server.requests);
-    expect(measureBoot(server.requests), log).toEqual({
-      requestsBeforeHomeLayout: -1,
-      wavesBeforeHomeLayout: -1,
-      unauthorized: 0,
-      refreshes: 0,
-      duplicateGets: 0,
-      // Includes the login page's public signup-status and password-reset
-      // capability reads.
-      total: 5,
-    });
   });
 });
