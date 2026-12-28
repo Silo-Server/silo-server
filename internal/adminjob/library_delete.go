@@ -53,6 +53,22 @@ type LibraryDeleteExecutor struct {
 	sectionRepo     *sections.Repository
 	settingsCleaner LibrarySettingsCleaner
 	eventBus        cache.EventBus
+	bookWorks       BookWorkRefresher
+}
+
+// BookWorkRefresher refreshes the books that lost the edition whose text and
+// cover they showed. *bookworks.Service implements it.
+type BookWorkRefresher interface {
+	RefreshPending(ctx context.Context) error
+}
+
+// WithBookWorks sets what refreshes the books that keep an edition in another
+// library, and returns the executor.
+func (e *LibraryDeleteExecutor) WithBookWorks(refresher BookWorkRefresher) *LibraryDeleteExecutor {
+	if e != nil {
+		e.bookWorks = refresher
+	}
+	return e
 }
 
 func NewLibraryDeleteExecutor(
@@ -97,6 +113,12 @@ func (e *LibraryDeleteExecutor) Execute(
 		return nil, err
 	}
 
+	if e.bookWorks != nil {
+		// The library is gone; a book left stale is refreshed by the next scan.
+		if err := e.bookWorks.RefreshPending(ctx); err != nil {
+			slog.WarnContext(ctx, "refreshing books after a library delete failed", "component", "adminjob", "library_id", req.LibraryID, "error", err)
+		}
+	}
 	if e.sectionRepo != nil {
 		if progress != nil {
 			progress(4, 5, "Cleaning up generated home sections")

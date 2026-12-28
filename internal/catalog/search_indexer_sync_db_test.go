@@ -676,3 +676,18 @@ func TestSearchIndexSyncClearsABacklogInOneRunDB(t *testing.T) {
 		requireAttempts(0, 0, 1, 1, 0)
 	})
 }
+
+// Grouping books syncs the index as it goes. An index of another version waits for the
+// index's own task: a rebuild there would hold up the books.
+func TestSearchIndexSyncOfEventsLeavesARebuildDB(t *testing.T) {
+	fx := newSearchSyncFixture(t, 100)
+	if _, err := fx.pool.Exec(t.Context(), `DELETE FROM catalog_search_index_state WHERE provider = $1`, SearchProviderMeilisearch); err != nil {
+		t.Fatal(err)
+	}
+	fx.settings.MeilisearchURL = "http://127.0.0.1:1"
+	fx.indexer.runtime = &fx.settings
+	stats, err := fx.indexer.SyncPendingEvents(t.Context())
+	if err != nil || !stats.RebuildPending || stats.RebuildAttempted {
+		t.Fatalf("stats = %+v, %v; want the rebuild left alone", stats, err)
+	}
+}

@@ -3,5 +3,5 @@
   "title": "Capability unsupported",
   "status": 501,
   "detail": "This server build cannot provide the live TV channels capability.",
-  "instance": "urn:silo:request:0000000000000000000003c7"
+  "instance": "urn:silo:request:0000000000000000000003cd"
 }

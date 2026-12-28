@@ -33,6 +33,8 @@ type CollectionHandler struct {
 	// ItemPosters signs catalog item posters for smart previews;
 	// ArtworkResolver signs only stored collection artwork keys.
 	ItemPosters itemPosterSigner
+	// Books gives previewed books the text and cover the viewer may see.
+	Books *BookEditions
 	// Collages serves and builds the collage a collection without an
 	// uploaded or imported poster shows; nil when artwork storage is not
 	// configured.

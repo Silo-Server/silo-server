@@ -28,7 +28,7 @@ export async function fetchAudiobookGroupsPage(
   options?: Pick<RequestInit, "signal">,
 ): Promise<AudiobookGroupsPage> {
   const trimmedSearch = searchPrefix.trim();
-  const page = await v2("GET /api/v2/catalog/audiobook-groups", {
+  const page = await v2("GET /api/v2/catalog/book-groups", {
     query: {
       library_id: String(libraryId),
       group_by: groupBy,

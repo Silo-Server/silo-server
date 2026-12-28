@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -15,25 +16,26 @@ type HistoryDisplayEntry struct {
 }
 
 // ResolveHistoryDisplayRows maps every history row to the card it belongs
-// to, in input order, without collapsing repeats of a card.
+// to, in input order, without collapsing repeats of a card. A play of an episode
+// belongs to its series, and one of an audiobook or ebook to its book.
 func ResolveHistoryDisplayRows(ctx context.Context, entries []userstore.WatchHistoryEntry, episodeRepo *EpisodeRepository) ([]HistoryDisplayEntry, error) {
-	episodeSeriesByID := make(map[string]string)
+	displayByID := make(map[string]string)
 	if episodeRepo != nil {
-		episodeIDs := make([]string, 0, len(entries))
-		seenEpisodeIDs := make(map[string]struct{}, len(entries))
+		itemIDs := make([]string, 0, len(entries))
+		seen := make(map[string]struct{}, len(entries))
 		for _, entry := range entries {
 			mediaItemID := strings.TrimSpace(entry.MediaItemID)
 			if mediaItemID == "" {
 				continue
 			}
-			if _, ok := seenEpisodeIDs[mediaItemID]; ok {
+			if _, ok := seen[mediaItemID]; ok {
 				continue
 			}
-			seenEpisodeIDs[mediaItemID] = struct{}{}
-			episodeIDs = append(episodeIDs, mediaItemID)
+			seen[mediaItemID] = struct{}{}
+			itemIDs = append(itemIDs, mediaItemID)
 		}
 
-		episodes, err := episodeRepo.GetByIDs(ctx, episodeIDs)
+		episodes, err := episodeRepo.GetByIDs(ctx, itemIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -42,16 +44,21 @@ func ResolveHistoryDisplayRows(ctx context.Context, entries []userstore.WatchHis
 				continue
 			}
 			if seriesID := strings.TrimSpace(episode.SeriesID); seriesID != "" {
-				episodeSeriesByID[episode.ContentID] = seriesID
+				displayByID[episode.ContentID] = seriesID
 			}
 		}
+		books, err := BooksOfEditions(ctx, episodeRepo.pool, itemIDs)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(displayByID, books)
 	}
 
 	rows := make([]HistoryDisplayEntry, 0, len(entries))
 	for _, entry := range entries {
 		displayID := strings.TrimSpace(entry.MediaItemID)
-		if seriesID, ok := episodeSeriesByID[displayID]; ok {
-			displayID = seriesID
+		if parentID, ok := displayByID[displayID]; ok {
+			displayID = parentID
 		}
 		if displayID == "" {
 			continue
@@ -63,7 +70,8 @@ func ResolveHistoryDisplayRows(ctx context.Context, entries []userstore.WatchHis
 
 // HistoryDisplayGroups expands candidate display IDs to their constituent
 // history IDs in one catalog query. Movies retain their own ID; a series also
-// includes every episode, so a watch outside the raw page can be its witness.
+// includes every episode and a book every edition, so a watch outside the raw page
+// can be its witness.
 func HistoryDisplayGroups(ctx context.Context, display []HistoryDisplayEntry, episodes *EpisodeRepository) (map[string][]string, error) {
 	groups := make(map[string][]string, len(display))
 	ids := make([]string, 0, len(display))
@@ -74,17 +82,20 @@ func HistoryDisplayGroups(ctx context.Context, display []HistoryDisplayEntry, ep
 	if episodes == nil || len(ids) == 0 {
 		return groups, nil
 	}
-	rows, err := episodes.pool.Query(ctx, `SELECT series_id, content_id FROM episodes WHERE series_id = ANY($1)`, ids)
+	rows, err := episodes.pool.Query(ctx, `
+		SELECT series_id, content_id FROM episodes WHERE series_id = ANY($1)
+		UNION ALL
+		SELECT work_content_id, edition_content_id FROM book_editions WHERE work_content_id = ANY($1)`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var seriesID, episodeID string
-		if err := rows.Scan(&seriesID, &episodeID); err != nil {
+		var displayID, itemID string
+		if err := rows.Scan(&displayID, &itemID); err != nil {
 			return nil, err
 		}
-		groups[seriesID] = append(groups[seriesID], episodeID)
+		groups[displayID] = append(groups[displayID], itemID)
 	}
 	return groups, rows.Err()
 }

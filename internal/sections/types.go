@@ -226,6 +226,7 @@ type SectionCollectionConfig struct {
 const (
 	mediaScopeMovie     = "movie"
 	mediaScopeSeries    = "series"
+	mediaScopeBook      = "book"
 	mediaScopeAudiobook = "audiobook"
 	mediaScopeEbook     = "ebook"
 	mediaScopeManga     = "manga"
@@ -245,7 +246,7 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 	scope := catalog.ParseSectionConfigScope(config)
 	f.MediaScope = scope.MediaScope
 	switch scope.MediaScope {
-	case mediaScopeMovie, mediaScopeSeries, mediaScopeAudiobook, mediaScopeEbook, mediaScopeManga:
+	case mediaScopeMovie, mediaScopeSeries, mediaScopeBook, mediaScopeAudiobook, mediaScopeEbook, mediaScopeManga:
 		f.FilterType = scope.MediaScope
 	case catalog.MediaScopeVideo, mediaScopeEpisode:
 		// A legacy filter_type naming a group or the episode scope is no
@@ -282,6 +283,15 @@ func (f SectionConfigFilters) GroupItemTypes() []string {
 		return catalog.MediaScopeItemTypes(f.MediaScope)
 	}
 	return nil
+}
+
+// itemTypes returns the media_items types the config keeps to, nil for any. They
+// come from the media scope, as on the row's See All page.
+func (f SectionConfigFilters) itemTypes() []string {
+	if f.FilterType != "" {
+		return catalog.MediaScopeItemTypes(f.FilterType)
+	}
+	return f.GroupItemTypes()
 }
 
 // LibraryIDs returns the effective library filter IDs, supporting both the

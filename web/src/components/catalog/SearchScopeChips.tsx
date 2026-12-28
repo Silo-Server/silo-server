@@ -4,7 +4,7 @@ import type { SearchMediaScope } from "@/hooks/useSearchMediaScope";
 
 const SCOPE_OPTIONS: Array<{ value: SearchMediaScope; label: MessageKey }> = [
   { value: "video", label: "web.catalog.mediaType.media" },
-  { value: "audiobook", label: "web.catalog.mediaType.audiobooks" },
+  { value: "book", label: "web.catalog.mediaType.books" },
   { value: "all", label: "web.catalog.mediaType.all" },
 ];
 
@@ -15,7 +15,7 @@ export interface SearchScopeChipsProps {
 
 /**
  * Coarse search-scope toggle shown under the search bar: Media (movies &
- * series), Audiobooks, or All. Selecting a chip both filters the current
+ * series), Books, or All. Selecting a chip both filters the current
  * results and saves the choice as the user's default search scope.
  */
 export default function SearchScopeChips({ activeScope, onScopeChange }: SearchScopeChipsProps) {

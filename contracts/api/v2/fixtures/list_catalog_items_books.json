@@ -1,0 +1,73 @@
+{
+  "window_cursor": "jU_ibsyRAsVcZPS08Zh_yOpJdOWSNUw5gaXDVqfIL-WbxfA5i32FaxNCM_RgB1GSPuenlB-S9mA9aMFtLaOf05o1GH3pqNQVmaMF64lHfGuTGSt88T0WyAEuTCS1nQX6_VpFPxbaT26osePe",
+  "items": [
+    {
+      "content_id": "book-ol-27448",
+      "play_content_id": "1840000000000000001",
+      "type": "book",
+      "title": "The Long Road",
+      "year": 2018,
+      "genres": [
+        "Adventure"
+      ],
+      "status": "matched",
+      "position_seconds": 9000,
+      "duration_seconds": 36000,
+      "sort_metrics": {
+        "runtime_minutes": 600
+      },
+      "book": {
+        "formats": [
+          "audiobook",
+          "ebook"
+        ],
+        "format": "audiobook",
+        "duration_seconds": 36000,
+        "progress_ratio": 0.25
+      },
+      "authors": [
+        "Iris Vale"
+      ]
+    },
+    {
+      "content_id": "book-ol-27449",
+      "play_content_id": "1840000000000000005",
+      "type": "book",
+      "title": "A Bridge Between",
+      "year": 2019,
+      "genres": [
+        "Adventure"
+      ],
+      "status": "matched",
+      "sort_metrics": {
+        "runtime_minutes": 480
+      },
+      "book": {
+        "formats": [
+          "audiobook",
+          "ebook"
+        ],
+        "format": "ebook",
+        "page_count": 280,
+        "progress_ratio": 0.4,
+        "audiobook": {
+          "content_id": "1840000000000000004",
+          "duration_seconds": 28800,
+          "progress_ratio": 0.1
+        }
+      },
+      "authors": [
+        "Iris Vale"
+      ]
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "total": 2,
+  "total_exact": true,
+  "effective_sort": {
+    "field": "runtime",
+    "order": "desc"
+  }
+}

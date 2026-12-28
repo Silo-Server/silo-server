@@ -197,6 +197,9 @@ func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter,
 	if scope == "" {
 		scope = def.MediaScope
 	}
+	// PostgreSQL has no statistics on what an edition's ID is replaced with, so the
+	// estimate does without the books.
+	withBooks := !loose && e.mayReadBooks(scope, access)
 	if loose {
 		access = AccessFilter{}
 	}
@@ -212,7 +215,7 @@ func (e *QueryExecutor) listMatchesSQL(def QueryDefinition, access AccessFilter,
 		// An alternative with a file rule comes first in its definition,
 		// before the rules every title needs (countAlternatives).
 		if group := alternative.Groups[0]; group.readsMediaFiles() {
-			arm, armArgs, err = matchingFilesSQL(group, scope)
+			arm, armArgs, err = matchingFilesSQL(group, scope, withBooks)
 		} else {
 			arm, armArgs, err = e.matchingTitlesSQL(alternative, access)
 		}
@@ -253,13 +256,18 @@ func (r QueryRule) listsFiles() bool {
 }
 
 // matchingFilesSQL selects the content ID of each present file that passes the
-// rules group needs one file to pass, or "" when no index holds those files.
-func matchingFilesSQL(group QueryGroup, scope string) (string, []any, error) {
+// rules group needs one file to pass, or "" when no index holds those files. With
+// withBooks a file of an edition gives the ID of its book.
+func matchingFilesSQL(group QueryGroup, scope string, withBooks bool) (string, []any, error) {
 	if !slices.ContainsFunc(group.Rules, QueryRule.listsFiles) {
 		return "", nil, nil
 	}
 	builder := NewQueryBuilder("mi")
-	sql := fmt.Sprintf("SELECT %s AS content_id FROM media_files mf WHERE mf.missing_since IS NULL", catalogMediaFileGroupExprForScope(scope, "mf"))
+	title := catalogMediaFileGroupExprForScope(scope, "mf")
+	if withBooks {
+		title = fmt.Sprintf("COALESCE((SELECT be.work_content_id FROM book_editions be WHERE be.edition_content_id = %[1]s), %[1]s)", title)
+	}
+	sql := fmt.Sprintf("SELECT %s AS content_id FROM media_files mf WHERE mf.missing_since IS NULL", title)
 	for _, rule := range group.Rules {
 		if !isSameFileTechnicalRule(rule) {
 			continue

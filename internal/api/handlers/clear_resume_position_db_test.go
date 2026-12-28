@@ -40,7 +40,7 @@ func TestClearResumePositionTargetsDB(t *testing.T) {
 	prefix := fmt.Sprintf("resume-reset-%d", time.Now().UnixNano())
 	movie, series, season, episode, ebook := prefix+"-movie", prefix+"-series", prefix+"-s1", prefix+"-s1e1", prefix+"-ebook"
 	libraries := map[string]int{}
-	for _, kind := range []string{"movies", "tv", "ebooks"} {
+	for _, kind := range []string{"movies", "tv", "books"} {
 		var id int
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES($1,$2) RETURNING id`, kind, prefix+"-"+kind).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -64,7 +64,7 @@ func TestClearResumePositionTargetsDB(t *testing.T) {
 			_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, id)
 		}
 	})
-	for _, item := range []struct{ id, kind, library string }{{movie, "movie", "movies"}, {series, "series", "tv"}, {ebook, "ebook", "ebooks"}} {
+	for _, item := range []struct{ id, kind, library string }{{movie, "movie", "movies"}, {series, "series", "tv"}, {ebook, "ebook", "books"}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title,genres,default_metadata_language) VALUES($1,$2,'Synthetic','{}','en')`, item.id, item.kind); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,11 @@ func TestClearResumePositionTargetsDB(t *testing.T) {
 	// Mark watched shares the lookup and still expands a season or series
 	// into its episodes; the reset above rejected them before that.
 	for _, want := range []struct{ id, kind string }{{movie, "movie"}, {series, "series"}, {season, "season"}, {episode, "episode"}} {
-		kind, _, targets, err := h.resolveWatchedTargets(ctx, want.id, true, catalog.AccessFilter{})
+		target, err := h.lookupWatchedTarget(ctx, want.id, catalog.AccessFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind, _, targets, err := h.resolveWatchedTargets(ctx, target, true, catalog.AccessFilter{})
 		leaf := episode
 		if want.id == movie {
 			leaf = movie

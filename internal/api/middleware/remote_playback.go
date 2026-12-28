@@ -54,7 +54,7 @@ var remotePlaybackRoutes = []scopeRoute{
 	{http.MethodPut, regexp.MustCompile(`^/api/v2/subtitles/([0-9]+/sync/[^/]+|stored/[^/]+)/timing$`)},
 	// Next up, and browsing the bound profile's libraries on the device.
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/home/(capabilities|layout|sections(/[^/]+/items)?)$`)},
-	{http.MethodGet, regexp.MustCompile(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|people(/[^/]+)?|works/[^/]+|items/[^/]+(/(episodes|versions))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|people(/[^/]+)?|items/[^/]+(/(episodes|versions))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/catalog/query$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/user/libraries(/capabilities)?$`)},

@@ -118,7 +118,7 @@ func (s *bookMediaStore) GetMediaFiles(_ context.Context, id string, _ catalog.A
 }
 
 func (s *bookMediaStore) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-	return []AudiobookLibrary{{ID: 7, Name: "Audiobooks", Type: "audiobooks"}}, nil
+	return []AudiobookLibrary{{ID: 7, Name: "Audiobooks", Type: "books"}}, nil
 }
 
 // absRouterClient drives the mounted ABS router as a signed-in client.

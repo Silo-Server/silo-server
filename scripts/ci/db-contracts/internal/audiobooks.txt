@@ -1,0 +1,8 @@
+# Audiobookshelf collections and playlists lose recordings to Silo's books.
+./internal/audiobooks TestABSCollectionsKeepRecordingsDB
+# Audiobookshelf downloads, shares and feeds leave out the files of a hidden format.
+./internal/audiobooks TestABSFilesOfHiddenBooksDB
+# Audiobookshelf clients keep their audiobook libraries and see no ebook one.
+./internal/audiobooks TestListAudiobookLibrariesByFormatDB
+# Audiobookshelf's similar list is empty, because books have the embeddings.
+./internal/audiobooks TestSimilarAudiobooksAreRecordingsDB

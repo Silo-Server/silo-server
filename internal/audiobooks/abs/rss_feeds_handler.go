@@ -506,7 +506,7 @@ func (h *Handler) feedBookFor(ctx context.Context, item *models.MediaItem, files
 }
 
 func feedBookWithLibraries(item *models.MediaItem, files []*models.MediaFile, libs []AudiobookLibrary) feedBook {
-	li := buildLibraryItemDetail(item, files, pickLibrary(libs, files), "", false)
+	li := siloItemToLibraryItemDetail(item, files, pickLibrary(libs, files), "", nil)
 	return feedBook{item: item, files: files, li: li}
 }
 

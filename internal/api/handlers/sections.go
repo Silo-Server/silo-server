@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,7 @@ type SectionHandler struct {
 	CollectionRepo        *catalog.LibraryCollectionRepository
 	SortPreferenceCleaner *userstore.CollectionSortPreferenceCleaner
 	EbookProgress         EbookReaderProgressLister
+	Books                 *BookEditions
 	TrendingRefresher     interface {
 		RefreshConfig(context.Context, json.RawMessage)
 	}
@@ -118,7 +120,7 @@ func libraryDefaultSections(folder *models.MediaFolder, libraryID int) []*sectio
 	if folder == nil {
 		return sections.DefaultLibrarySections(&libraryID)
 	}
-	return sections.DefaultLibrarySectionsForType(&libraryID, folder.Type)
+	return sections.DefaultLibrarySectionsForType(&libraryID, folder.Type, folder.BookFormats)
 }
 
 // --- Request/Response types ---
@@ -252,8 +254,10 @@ func validateSectionConfigFor(sectionType sections.SectionType, config json.RawM
 	// normalizes it; a structured media_scope is checked when the query
 	// definition parses below.
 	if rawLibraryConfig.FilterType != "" {
-		if ft := sections.ParseConfigFilters(config).FilterType; ft != itemTypeMovie && ft != itemTypeSeries && ft != itemTypeAudiobook {
-			return "filter_type must be 'movie', 'series', or 'audiobook'", false
+		switch sections.ParseConfigFilters(config).FilterType {
+		case itemTypeMovie, itemTypeSeries, itemTypeBook, itemTypeAudiobook, itemTypeEbook:
+		default:
+			return "filter_type must be 'movie', 'series', 'book', 'audiobook', or 'ebook'", false
 		}
 	}
 	if rawLibraryConfig.FilterLibraryID != nil && *rawLibraryConfig.FilterLibraryID <= 0 {
@@ -396,6 +400,10 @@ type sectionItemResponse struct {
 	ReleaseDate       *string                  `json:"-"`
 	LastAirDate       *string                  `json:"-"`
 	EpisodeRatingTMDB *float64                 `json:"-"`
+	// WorkID is the book of an audiobook or ebook in a Continue row; v2 only.
+	WorkID string `json:"-"`
+	// Book is what a book's card says about its editions; v2 only.
+	Book *BookCardView `json:"-"`
 }
 
 // applyEpisodeCardMeta adds what the episode query loaded for the v2 card:
@@ -1199,6 +1207,7 @@ const (
 	sectionLookupImageURLs
 	sectionLookupEpisodeMeta
 	sectionLookupMangaChapterMeta
+	sectionLookupBookCards
 	sectionLookupAvailability
 	sectionLookupCount
 )
@@ -1211,6 +1220,7 @@ var sectionLookupTimingKeys = [sectionLookupCount]string{
 	sectionLookupImageURLs:        "image_urls_ms",
 	sectionLookupEpisodeMeta:      "episode_meta_ms",
 	sectionLookupMangaChapterMeta: "manga_chapter_meta_ms",
+	sectionLookupBookCards:        "book_cards_ms",
 	sectionLookupAvailability:     "availability_ms",
 }
 
@@ -1236,6 +1246,12 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	allItems := make([]*models.MediaItem, 0)
 	for _, s := range withItems {
 		allItems = append(allItems, s.Items...)
+	}
+	allItems = h.Books.shownTo(ctx, allItems, viewerAccess)
+	rest := allItems
+	for i := range withItems {
+		n := len(withItems[i].Items)
+		withItems[i].Items, rest = rest[:n:n], rest[n:]
 	}
 
 	// These lookups read shared inputs and own separate results. Wait before
@@ -1274,11 +1290,16 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	var pendingTranslations map[string]string
 	localizationAccess := sectionLocalizationAccess(viewerAccess, libraryID)
 	goSectionLookup(ctx, &wg, sectionLookupLocalization, timings, func() {
-		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, localizationAccess)
+		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, sectionTextIDs(withItems), localizationAccess)
 	})
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
+	var books map[int]map[string]*BookCardView
+	goSectionLookup(ctx, &wg, sectionLookupBookCards, timings, func() {
+		progress := editionProgressStore{userID: apimw.GetUserID(ctx), profileID: apimw.GetProfileID(ctx), audiobooks: h.sectionProgressStore(ctx), ebooks: h.EbookProgress}
+		books = h.sectionBookCards(ctx, withItems, libraryID, viewerAccess, progress)
+	})
 	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
 
 	wg.Wait()
@@ -1300,6 +1321,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
 			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]
+			response.applyBookCard(books[sectionCardLibrary(s, libraryID, viewerAccess)][item.ContentID])
 			items = append(items, response)
 		}
 		resp.Sections = append(resp.Sections, resolvedSectionResponse{
@@ -1365,6 +1387,41 @@ func goSectionLookup(ctx context.Context, wg *sync.WaitGroup, lookup sectionLook
 	})
 }
 
+// sectionLibraryIDs is the library of a library page's rows, nil on Home.
+func sectionLibraryIDs(libraryID *int) []int {
+	if libraryID == nil || *libraryID <= 0 {
+		return nil
+	}
+	return []int{*libraryID}
+}
+
+// sectionCardLibrary is the library that a client opens the cards of a section in when
+// versions are kept to it: that of the library page, or the one that a Home row names.
+// It is 0 for none.
+func sectionCardLibrary(section sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter) int {
+	if libraryID == nil && viewerAccess.ScopeFilesToLibrary {
+		libraryID = section.SingleLibraryID(viewerAccess)
+	}
+	if libraryID == nil {
+		return 0
+	}
+	return *libraryID
+}
+
+// sectionBookCards describes the books of all sections, by sectionCardLibrary and ID.
+func (h *SectionHandler) sectionBookCards(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, progress editionProgressStore) map[int]map[string]*BookCardView {
+	itemsIn := make(map[int][]*models.MediaItem)
+	for _, section := range withItems {
+		library := sectionCardLibrary(section, libraryID, viewerAccess)
+		itemsIn[library] = append(itemsIn[library], section.Items...)
+	}
+	cards := make(map[int]map[string]*BookCardView, len(itemsIn))
+	for library, items := range itemsIn {
+		cards[library] = h.Books.bookCards(ctx, items, sectionLibraryIDs(&library), viewerAccess, progress)
+	}
+	return cards
+}
+
 // resolveSectionPlayableTargets resolves the play target of every section
 // card, or nil when there is no resolver or resolution fails.
 func (h *SectionHandler) resolveSectionPlayableTargets(ctx context.Context, allItems []*models.MediaItem, libraryID *int, viewerAccess catalog.AccessFilter) map[string]string {
@@ -1381,14 +1438,10 @@ func (h *SectionHandler) resolveSectionPlayableTargets(ctx context.Context, allI
 		// validates it instead of the response emitting it directly.
 		inputs = append(inputs, playableTargetInputForItem(item))
 	}
-	var libraryIDs []int
-	if libraryID != nil && *libraryID > 0 {
-		libraryIDs = []int{*libraryID}
-	}
 	resolvedTargets, err := h.playableTargets.ResolvePlayableTargets(ctx, catalog.PlayableTargetQuery{
 		UserID:        apimw.GetUserID(ctx),
 		ProfileID:     apimw.GetProfileID(ctx),
-		LibraryIDs:    libraryIDs,
+		LibraryIDs:    sectionLibraryIDs(libraryID),
 		Access:        viewerAccess,
 		Items:         inputs,
 		ProgressStore: h.sectionProgressStore(ctx),
@@ -1734,6 +1787,7 @@ func (h *SectionHandler) toSectionItemResponse(sectionType sections.SectionType,
 			resp.SeriesID = *meta.SeriesID
 		}
 		resp.SeriesTitle = meta.SeriesTitle
+		resp.WorkID = meta.WorkID
 		resp.SeasonNumber = meta.SeasonNumber
 		resp.EpisodeNumber = meta.EpisodeNumber
 		resp.Badges = meta.Badges
@@ -1800,16 +1854,48 @@ func sectionLocalizationAccess(viewerAccess catalog.AccessFilter, libraryID *int
 // profiles (the resolved-list cache is process-global), so localized clones
 // are kept per request and never written back. A failure keeps the base text:
 // localization must not fail Home.
-func (h *SectionHandler) localizeSectionItems(ctx context.Context, items []*models.MediaItem, viewerAccess catalog.AccessFilter) ([]*models.MediaItem, map[string]string) {
+//
+// textIDs has the book of each edition on a card with the book's title. Such a
+// card is localized as the book.
+func (h *SectionHandler) localizeSectionItems(ctx context.Context, items []*models.MediaItem, textIDs map[string]string, viewerAccess catalog.AccessFilter) ([]*models.MediaItem, map[string]string) {
 	if h == nil || h.DetailSvc == nil || len(items) == 0 {
 		return nil, nil
 	}
-	localized, pending, err := h.DetailSvc.LocalizeSectionItems(ctx, items, withProfileMetadataLanguage(ctx, viewerAccess))
+	texts := items
+	if len(textIDs) > 0 {
+		texts = slices.Clone(items)
+		for i, item := range items {
+			if textID := textIDs[item.ContentID]; textID != "" {
+				book := *item
+				book.ContentID = textID
+				texts[i] = &book
+			}
+		}
+	}
+	localized, pending, err := h.DetailSvc.LocalizeSectionItems(ctx, texts, withProfileMetadataLanguage(ctx, viewerAccess))
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "localizing section items", "component", "api", "error", err)
 		return nil, nil
 	}
+	for i, item := range items {
+		if texts[i] != item {
+			localized[i].ContentID = item.ContentID
+		}
+	}
 	return localized, pending
+}
+
+// sectionTextIDs returns the TextID of the cards that have one, by content ID.
+func sectionTextIDs(withItems []sections.SectionWithItems) map[string]string {
+	textIDs := map[string]string{}
+	for _, section := range withItems {
+		for id, meta := range section.ItemMeta {
+			if meta.TextID != "" {
+				textIDs[id] = meta.TextID
+			}
+		}
+	}
+	return textIDs
 }
 
 // sizedSectionBackdropPath applies the request's image size to a section
@@ -1880,6 +1966,7 @@ func (h *SectionHandler) listSectionItemUserStatesFor(ctx context.Context, userI
 	states, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.EpisodeRepo, items, itemUserStateOptions{
 		UserID:             userID,
 		EbookProgressStore: h.EbookProgress,
+		Books:              h.Books,
 	})
 	if err != nil {
 		return map[string]*itemUserStateResponse{}

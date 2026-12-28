@@ -37,10 +37,11 @@ func (s *PostgresUserStore) ApplyWatchedBatch(
 	watchedEntries []userstore.WatchHistoryEntry,
 	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
+	also userstore.AlsoWrite,
 ) (userstore.WatchedBatchResult, error) {
 	var lastErr error
 	for attempt := 0; attempt < maxWatchedBatchDeadlockRetries; attempt++ {
-		result, err := s.applyWatchedBatchOnce(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
+		result, err := s.applyWatchedBatchOnce(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt, also)
 		if err == nil {
 			return result, nil
 		}
@@ -60,6 +61,7 @@ func (s *PostgresUserStore) applyWatchedBatchOnce(
 	watchedEntries []userstore.WatchHistoryEntry,
 	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
+	also userstore.AlsoWrite,
 ) (userstore.WatchedBatchResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
@@ -92,6 +94,11 @@ func (s *PostgresUserStore) applyWatchedBatchOnce(
 		}
 	}
 
+	if also != nil {
+		if err := also(ctx, tx); err != nil {
+			return userstore.WatchedBatchResult{}, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return userstore.WatchedBatchResult{}, fmt.Errorf("commit apply watched batch: %w", err)
 	}

@@ -196,7 +196,7 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	report.LocalID = plan.localID
 	r := &accountRestore{a: a, tx: tx, doc: doc, plan: &plan, report: report, sameServer: planner.sameServer,
 		profiles: map[string]string{}, changed: report.Created}
-	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc), includeRetainedItems); err != nil {
+	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc), includeRetainedItems, planner.writtenAt); err != nil {
 		return applied{}, err
 	}
 	// Profiles of this account here, by source id: matched ones, and the
@@ -224,6 +224,9 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 		}
 	}
 	if err := prepareImport(ctx, tx, r.preparedDocs(chosen)); err != nil {
+		return applied{}, err
+	}
+	if err := lockImportedBooks(ctx, tx, r.items); err != nil {
 		return applied{}, err
 	}
 	if err := r.importData(ctx, chosen); err != nil {

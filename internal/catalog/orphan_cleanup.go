@@ -164,6 +164,10 @@ const orphanedMediaItemSafetyConditions = `NOT EXISTS (
   AND NOT EXISTS (
 	SELECT 1 FROM public.webhook_sync_item_state wsis
 	WHERE wsis.media_item_id = mi.content_id
+  )
+  AND NOT EXISTS (
+	SELECT 1 FROM public.book_editions be
+	WHERE be.work_content_id = mi.content_id
   )`
 
 const orphanedProvisionalMediaItemConditions = `mi.status IN ('pending', 'unmatched', 'ambiguous')

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -27,8 +28,8 @@ func (s *PostgresUserStore) MarkNotInterested(ctx context.Context, profileID, me
 }
 
 func (s *PostgresUserStore) UnmarkNotInterested(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	tag, err := reattribute.ExecOnState(ctx, s.pool,
+		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+reattribute.LockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {
@@ -46,8 +47,8 @@ func (s *PostgresUserStore) GetNotInterested(ctx context.Context, profileID, med
 }
 
 // notInterestedSQL reads one item's mark: $1 user, $2 profile, $3 media item.
-const notInterestedSQL = `SELECT profile_id, media_item_id, added_at FROM user_not_interested
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`
+var notInterestedSQL = `SELECT profile_id, $3::text, added_at FROM user_not_interested
+		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ` + stateOfSQL("$3")
 
 // scanNotInterested reads the row notInterestedSQL selects, nil when there
 // is none.
@@ -92,25 +93,5 @@ func (s *PostgresUserStore) ListNotInterestedPage(ctx context.Context, profileID
 }
 
 func (s *PostgresUserStore) ListNotInterestedByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	result := make(map[string]bool, len(mediaItemIDs))
-	if len(mediaItemIDs) == 0 {
-		return result, nil
-	}
-	rows, err := s.pool.Query(ctx,
-		`SELECT media_item_id FROM user_not_interested
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`,
-		s.userID, profileID, mediaItemIDs,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("listing not interested by media items: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var mediaItemID string
-		if err := rows.Scan(&mediaItemID); err != nil {
-			return nil, fmt.Errorf("scanning not interested row: %w", err)
-		}
-		result[mediaItemID] = true
-	}
-	return result, rows.Err()
+	return s.listedItems(ctx, "user_not_interested", profileID, mediaItemIDs)
 }

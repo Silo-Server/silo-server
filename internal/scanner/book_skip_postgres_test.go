@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/bookworks"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Only queries carrying this context key are measured, excluding fixture setup,
@@ -37,7 +39,7 @@ func (bookQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pg
 	if _, ok := ctx.Value(bookQueryTraceKey{}).(*bookQueryCounts); !ok {
 		return ctx
 	}
-	return context.WithValue(ctx, bookQueryStartKey{}, bookQueryStart{time.Now(), strings.Contains(data.SQL, "literary_work")})
+	return context.WithValue(ctx, bookQueryStartKey{}, bookQueryStart{time.Now(), strings.Contains(data.SQL, "literary_work") || strings.Contains(data.SQL, "book_editions be ON")})
 }
 func (bookQueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	counts, ok := ctx.Value(bookQueryTraceKey{}).(*bookQueryCounts)
@@ -87,17 +89,31 @@ func newBookScanTestPool(t testing.TB) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// bookTestFolder turns a test library named by its old type, audiobooks or
+// ebooks, into the books library that holds that one format.
+func bookTestFolder(folder models.MediaFolder) *models.MediaFolder {
+	folder.Type, folder.BookFormats = librarykind.Current(folder.Type, folder.BookFormats)
+	return &folder
+}
+
+// storedTestFormats is the folder's book_formats column, which every library
+// has whatever its type.
+func storedTestFormats(folder *models.MediaFolder) []string {
+	if folder.BookFormats == nil {
+		return librarykind.AllFormats()
+	}
+	return folder.BookFormats
+}
+
 func newBookScanTestFolder(t testing.TB, pool *pgxpool.Pool, kind string) *models.MediaFolder {
 	t.Helper()
-	folder := &models.MediaFolder{Type: kind, Enabled: true}
-	if err := pool.QueryRow(context.Background(), `INSERT INTO media_folders (type,name,enabled) VALUES ($1,'Book skip test',true) RETURNING id`, kind).Scan(&folder.ID); err != nil {
+	folder := bookTestFolder(models.MediaFolder{Type: kind, Enabled: true})
+	if err := pool.QueryRow(context.Background(), `INSERT INTO media_folders (type,book_formats,name,enabled) VALUES ($1,$2,'Book skip test',true) RETURNING id`, folder.Type, storedTestFormats(folder)).Scan(&folder.ID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
-		// Remove works before items so no orphan test works survive the fixture.
-		_, _ = pool.Exec(ctx, `DELETE FROM literary_works WHERE work_id IN (
-   SELECT wi.work_id FROM literary_work_items wi JOIN media_item_libraries ml USING (content_id) WHERE ml.media_folder_id=$1)`, folder.ID)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1)`, folder.ID)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folder.ID)
 	})
@@ -117,7 +133,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	for i := range count {
 		ext := ".epub"
 		root := dir
-		if folder.Type == "audiobooks" {
+		if folder.HasAudiobooks() {
 			ext = ".m4b"
 			root = filepath.Join(dir, fmt.Sprint(i))
 			if err := os.Mkdir(root, 0o755); err != nil {
@@ -134,7 +150,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 		}
 		mtimes[i] = normalizeFileModifiedAt(info.ModTime())
 		roots[i] = paths[i]
-		if folder.Type == "audiobooks" {
+		if folder.HasAudiobooks() {
 			roots[i] = root
 		}
 		canonicalRoots[i], err = canonicalWalkPath(roots[i])
@@ -144,7 +160,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 		ids[i] = fmt.Sprintf("book-skip-%d-%d", folder.ID, i)
 	}
 	kind := "ebook"
-	if folder.Type == "audiobooks" {
+	if folder.HasAudiobooks() {
 		kind = "audiobook"
 	}
 	ctx := context.Background()
@@ -169,8 +185,17 @@ func TestEbookScanBatchesSkipQueries(t *testing.T) {
 	folder := newBookScanTestFolder(t, pool, "ebooks")
 	paths := seedUnchangedBooks(t, pool, folder, 1001)
 	folder.Paths = []string{filepath.Dir(paths[0])}
+	// Books that were scanned before have their links.
+	workID := fmt.Sprintf("skip-work-%d", folder.ID)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'book','Skipped','matched')`, workID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO book_editions (edition_content_id,work_content_id,link_source)
+		SELECT content_id,$1,'manual' FROM media_item_libraries WHERE media_folder_id=$2`, workID, folder.ID); err != nil {
+		t.Fatal(err)
+	}
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
+	s.SetLiteraryWorkLinker(bookworks.NewService(pool))
 	counts := &bookQueryCounts{}
 	ctx := context.WithValue(t.Context(), bookQueryTraceKey{}, counts)
 	if _, err := s.scanEbookPaths(ctx, folder, folder.Paths, true); err != nil {

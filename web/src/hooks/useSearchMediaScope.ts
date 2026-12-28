@@ -6,8 +6,8 @@ import { reportOfflineSettingFailure } from "@/hooks/queries/settingWriteOffline
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { CATALOG_REQUEST_PAGE_PARAM } from "@/pages/catalogSearchParams";
 
-/** Coarse search scope: "video" = movies & series, "audiobook" = books. */
-export type SearchMediaScope = "all" | "video" | "audiobook";
+/** Coarse search scope: "video" = movies & series, "book" = audiobooks & ebooks. */
+export type SearchMediaScope = "all" | "video" | "book";
 
 export const DEFAULT_SEARCH_MEDIA_SCOPE: SearchMediaScope = "video";
 
@@ -15,7 +15,9 @@ export const DEFAULT_SEARCH_MEDIA_SCOPE: SearchMediaScope = "video";
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
 
 export function parseSearchMediaScope(value: string | null | undefined): SearchMediaScope | null {
-  return value === "all" || value === "video" || value === "audiobook" ? value : null;
+  // Saved before books had both formats, or by an app that still offers it.
+  if (value === "audiobook") return "book";
+  return value === "all" || value === "video" || value === "book" ? value : null;
 }
 
 /**
@@ -35,7 +37,11 @@ export function useSearchMediaScope() {
       // Attached to the request, so the failure is still reported if the page
       // unmounts first; a per-call mutate callback would not run then.
       setSetting
-        .mutateAsync({ key: SETTING_KEYS.SEARCH_MEDIA_SCOPE, value: next, identity: PROFILE_SCOPE })
+        .mutateAsync({
+          key: SETTING_KEYS.SEARCH_MEDIA_SCOPE,
+          value: next,
+          identity: PROFILE_SCOPE,
+        })
         .catch(reportOfflineSettingFailure);
     },
     [setSetting],
@@ -59,7 +65,11 @@ export function useSearchScopeChips(
 ) {
   const { setScope } = useSearchMediaScope();
   const activeScope: SearchMediaScope =
-    mediaScope === "audiobook" ? "audiobook" : mediaScope ? "video" : "all";
+    mediaScope === "book" || mediaScope === "audiobook" || mediaScope === "ebook"
+      ? "book"
+      : mediaScope
+        ? "video"
+        : "all";
   const onScopeChange = useCallback(
     (scope: SearchMediaScope) => {
       setScope(scope);

@@ -468,15 +468,21 @@ func sqlArgAdder(args *[]any, argIdx *int) func(any) string {
 	}
 }
 
+// showsAudiobooksSQL is false for a media_folder_id column naming a library
+// that hides audiobooks: its files are not among a book's files.
+func showsAudiobooksSQL(col string) string {
+	return `NOT (` + col + ` = ANY (ARRAY(SELECT hiding.id FROM media_folders hiding WHERE ` + catalog.HidesFormatSQL("hiding", "'audiobook'") + `)))`
+}
+
 // absFolderScope limits a media_folder_id column to the route library or,
-// without one, to the libraries the viewer may see, as hydrateListing scopes
-// the added date and duration it reports.
+// without one, to the libraries that show audiobooks and the viewer may see,
+// as hydrateListing scopes the added date and duration it reports.
 func absFolderScope(col string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
 	if libraryID != 0 {
 		return col + ` = ` + nextArg(int(libraryID))
 	}
 	return `(` + nextArg(access.AllowedLibraryIDs) + `::int[] IS NULL OR ` + col + ` = ANY(` + nextArg(access.AllowedLibraryIDs) + `))` +
-		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
+		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}'))) AND ` + showsAudiobooksSQL(col)
 }
 
 // audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
@@ -728,6 +734,7 @@ func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*mo
 			WHERE content_id = ANY($1) AND missing_since IS NULL
 			  AND ($2::int[] IS NULL OR media_folder_id = ANY($2))
 			  AND (COALESCE(cardinality($3::int[]), 0) = 0 OR NOT (media_folder_id = ANY($3)))
+			  AND `+showsAudiobooksSQL("media_folder_id")+`
 		), presentations AS (
 			SELECT content_id, media_folder_id, presentation_key,
 			       SUM(duration_seconds) AS duration_seconds,
@@ -1167,13 +1174,18 @@ func (s *ABSMediaStore) GetMediaFiles(ctx context.Context, contentID string, acc
 	return catalog.FilterMediaFilesByAccess(files, access), nil
 }
 
-// ListAudiobookLibraries returns media_folder rows where type='audiobooks'
-// (the canonical silo type for the audiobooks sub-plan).
+// holdsAudiobooksSQL matches the media_folders rows Audiobookshelf clients see
+// as libraries: books libraries that hold audiobooks. One that holds only
+// ebooks stays hidden from them.
+const holdsAudiobooksSQL = `(media_folders.type = 'books' AND 'audiobook' = ANY (media_folders.book_formats))`
+
+// ListAudiobookLibraries returns the enabled books libraries that hold
+// audiobooks.
 func (s *ABSMediaStore) ListAudiobookLibraries(ctx context.Context, access catalog.AccessFilter) ([]abs.AudiobookLibrary, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	conditions := []string{"type IN ('audiobooks', 'audiobook')", "enabled = TRUE"}
+	conditions := []string{holdsAudiobooksSQL, "enabled = TRUE"}
 	args := []any{}
 	argIdx := 1
 	appendLibraryAccessConditions("media_folders", access, &conditions, &args, &argIdx)
@@ -1992,6 +2004,39 @@ func (s *ABSMediaStore) GetMediaFilesForAudiobooks(ctx context.Context, contentI
 		grouped[id] = catalog.FilterMediaFilesByAccess(files, access)
 	}
 	return grouped, nil
+}
+
+// HiddenEbooks implements abs.MediaStore.
+func (s *ABSMediaStore) HiddenEbooks(ctx context.Context, paths []string, access catalog.AccessFilter) (map[string]bool, error) {
+	conditions, args := catalog.MediaFileAccessSQL("mf", access, []any{paths})
+	rows, err := s.Pool.Query(ctx, `
+		SELECT mf.file_path, mf.content_id, `+strings.Join(conditions, " AND ")+`
+		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.file_path = ANY($1) AND mi.type = 'ebook'`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: read ebooks beside an audiobook: %w", err)
+	}
+	type ebook struct {
+		Path, ContentID string
+		Allowed         bool
+	}
+	ebooks, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ebook])
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: read ebooks beside an audiobook: %w", err)
+	}
+	ids := make([]string, len(ebooks))
+	for i, e := range ebooks {
+		ids[i] = e.ContentID
+	}
+	visible, err := s.Items.EnsureAccessibleIDs(ctx, ids, access)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: check ebooks beside an audiobook: %w", err)
+	}
+	hidden := make(map[string]bool, len(ebooks))
+	for _, e := range ebooks {
+		hidden[e.Path] = !e.Allowed || !visible[e.ContentID]
+	}
+	return hidden, nil
 }
 
 // AudiobooksInLibrary reports which of contentIDs are audiobooks in the

@@ -174,7 +174,11 @@ func TestEbookProgressEventsPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items VALUES (1, 'ahead', 'book', $1)`, ahead.UpdatedAt); err != nil {
 		t.Fatal(err)
 	}
-	if err := markEbookRead(ctx, store, 1, "ahead", "book", time.Now().UTC(), nil); err != nil {
+	mark, err := finishedEbookProgress(ctx, store, 1, "ahead", "book", time.Now().UTC(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteMarks(ctx, nil, []EbookMark{{Progress: mark}}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = store.ListByContentIDs(ctx, 1, "ahead", []string{"book"})

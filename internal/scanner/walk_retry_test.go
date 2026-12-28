@@ -12,7 +12,7 @@ import (
 // Exercise both discovery pipelines with an instance-local reader: no global
 // filesystem hooks or permission assumptions (the Docker tests run as root).
 func TestWalkDirectoryReadRetries(t *testing.T) {
-	for _, kind := range []string{"ebooks", "audiobooks", "movies"} {
+	for _, kind := range []string{"manga", "audiobooks", "movies"} {
 		for _, outcome := range []string{"recovers", "exhausted", "read timeout", "canceled"} {
 			t.Run(kind+"/"+outcome, func(t *testing.T) {
 				t.Parallel()
@@ -21,7 +21,7 @@ func TestWalkDirectoryReadRetries(t *testing.T) {
 				if err := os.Mkdir(child, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				ext := map[string]string{"ebooks": ".epub", "audiobooks": ".mp3", "movies": ".mkv"}[kind]
+				ext := map[string]string{"manga": ".epub", "audiobooks": ".mp3", "movies": ".mkv"}[kind]
 				file := filepath.Join(child, "media"+ext)
 				if err := os.WriteFile(file, []byte("media"), 0o644); err != nil {
 					t.Fatal(err)

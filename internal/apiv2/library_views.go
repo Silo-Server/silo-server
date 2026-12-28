@@ -57,8 +57,8 @@ type SectionItemLimitQuery struct {
 }
 
 // sectionViewerCapped is sectionViewer with the request's per-row cap.
-func sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
-	viewer := sectionViewer(ctx, art, client)
+func (reg *Registry) sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
+	viewer := reg.sectionViewer(ctx, art, client)
 	viewer.ItemLimitCap = itemLimit
 	return viewer
 }
@@ -319,9 +319,11 @@ func cardAvailabilityWanted(ctx context.Context) bool {
 // sectionViewer is what the section seams need beyond the context. The v2
 // listener does not read a device header, so the access filter carries no
 // device id.
-func sectionViewer(ctx context.Context, art imagesize.Request, client SectionClient) handlers.SectionViewer {
+func (reg *Registry) sectionViewer(ctx context.Context, art imagesize.Request, client SectionClient) handlers.SectionViewer {
+	filter := handlers.AccessFilterFromContext(ctx, "")
+	filter.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
 	return handlers.SectionViewer{
-		Access:                  handlers.AccessFilterFromContext(ctx, ""),
+		Access:                  filter,
 		ImageSize:               art.Size,
 		ImageWidths:             art.Widths,
 		IncludeCardAvailability: cardAvailabilityWanted(ctx),
@@ -395,7 +397,7 @@ func (reg *Registry) listLibrarySections(ctx context.Context, in *LibrarySection
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySections(ctx, id, sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
+	view, err := svc.LibrarySections(ctx, id, reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
@@ -420,7 +422,7 @@ func (reg *Registry) getLibrarySectionItems(ctx context.Context, in *LibrarySect
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, sectionViewer(ctx, in.Artwork(), in.SectionClient))
+	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, reg.sectionViewer(ctx, in.Artwork(), in.SectionClient))
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

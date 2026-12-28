@@ -19,6 +19,9 @@ import (
 // reads every enabled audiobook library.
 type ABSAdminStore struct {
 	Pool *pgxpool.Pool
+	// RefreshBooks, when set, starts a refresh of the books whose editions left
+	// a library, and does not wait for it.
+	RefreshBooks func()
 }
 
 var _ abs.AdminCatalog = (*ABSAdminStore)(nil)
@@ -27,8 +30,8 @@ var _ abs.AdminCatalog = (*ABSAdminStore)(nil)
 // audiobook library.
 const inAudiobookLibrarySQL = `EXISTS (
 	SELECT 1 FROM media_item_libraries mil
-	JOIN media_folders mf ON mf.id = mil.media_folder_id
-	WHERE mil.content_id = mi.content_id AND mf.type IN ('audiobooks', 'audiobook') AND mf.enabled)`
+	JOIN media_folders ON media_folders.id = mil.media_folder_id
+	WHERE mil.content_id = mi.content_id AND ` + holdsAudiobooksSQL + ` AND media_folders.enabled)`
 
 // ListBookGenres returns the genres of audiobooks in audiobook libraries,
 // each once, in the order the books were added and then the book's genre
@@ -121,6 +124,9 @@ func (s *ABSAdminStore) RemoveIssueBooks(ctx context.Context, libraryID int64) (
 	removed, _, _, err := catalog.NewLibraryItemRepository(s.Pool).ReconcileRelinkedItems(ctx, int(libraryID), ids)
 	if err != nil {
 		return 0, fmt.Errorf("abs admin: remove issue books: %w", err)
+	}
+	if removed > 0 && s.RefreshBooks != nil {
+		s.RefreshBooks()
 	}
 	return removed, nil
 }

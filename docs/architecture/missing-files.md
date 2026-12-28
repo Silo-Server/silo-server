@@ -7,7 +7,7 @@ how a title with no playable file leaves the library. That includes listings
 that name no library, for an administrator too: catalog browse, search, Home
 rows, the unmatched-items list, upcoming episodes, people, collection
 members, and favorites, watchlist and not-interested pages, with either user
-store. Literary-work matching neither offers nor links an edition in no
+store. Book grouping neither offers nor links an edition in no
 library, and scheduled ebook enrichment neither counts nor claims one. Counts
 follow the same rule: collection item counts, a person's credit counts, and
 the admin dashboard totals count titles in a library, and the dashboard's file
@@ -20,7 +20,14 @@ require that viewer's own still-visible History entry under the same account and
 profile. Episode access follows its parent series, and episode history counts
 for the series. History shows played unlisted movies and shows for unrestricted
 viewers under existing viewing limits, and the admin playback log stays
-unchanged.
+unchanged. `catalog.ItemRead` names these three kinds of read (`Listed`,
+`Detail`, and `History`), and `ApplyItemAccess` enforces their rules.
+
+Audiobooks, ebooks, and the books they belong to are not kept for playback
+history. Without a library, they leave History and Continue Listening. A viewer
+without library limits can still open them by ID during the removal grace, after
+which they are deleted.
+
 The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.
@@ -33,6 +40,12 @@ published. When the publishing scan stopped instead, the next scan restores
 the membership: the video scan re-inserts memberships from present files, and
 the ebook and manga scans do not skip an unchanged file whose item has no
 membership in its library.
+
+A Books library with a disabled format is the one case where a membership
+leaves `media_item_libraries` while the item's files remain present. The
+membership is kept in `book_format_hidden_items`, and scans do not treat those
+books as missing or orphaned (see
+[Books libraries](books-library.md#switching-a-format-off)).
 
 The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by
 default) is how long a removal stays reversible. A replacement file, or the
@@ -200,7 +213,7 @@ of it on every scan and every playback decision.
   cataloged unprobed. OSHash samples the head and tail only, so a match never
   stands in for a successful probe.
 
-Extras, podcast, audiobook, and ebook libraries are not judged. Nothing here
+Extras, podcast, and Books libraries are not judged. Nothing here
 touches the file on disk.
 
 ## Renamed and moved files

@@ -41,7 +41,7 @@ import {
   type HomeRowsAdapter,
   type RowCollections,
 } from "@/lib/homeRows/types";
-import { showsLabel, variantLocked } from "@/lib/homeRows/variants";
+import { showsLabel } from "@/lib/homeRows/variants";
 import type { RecipeCatalogResponse } from "@/lib/recipes";
 import { cn } from "@/lib/utils";
 import type { ParamLibrary } from "./ParamFields";
@@ -205,7 +205,6 @@ export function AddRowDialog({
   );
 
   const def = draft ? findRecipe(catalog, draft.sectionType) : undefined;
-  const locked = draft ? variantLocked(draft.sectionType, draft.config) : false;
   const canSave = draft !== null && canSaveDraft(draft, adapter.surface);
 
   function pick(card: PickerCard, presetKey?: string) {
@@ -503,7 +502,6 @@ export function AddRowDialog({
                   }
                 : undefined
             }
-            variantLocked={locked}
             libraries={libraries}
             onLibraryPage={adapter.page.kind === "library"}
             onVariant={(presetKey) => setDraft(withVariant(draft, def, presetKey))}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 )
@@ -39,6 +40,8 @@ func (h *MetadataAIHandler) TranslateAdminMetadata(ctx context.Context, contentI
 			return nil, apiError(http.StatusServiceUnavailable, "not_configured", "Metadata AI translation is not configured on this server")
 		case errors.Is(err, translation.ErrInvalidRequest):
 			return nil, apiError(http.StatusBadRequest, "bad_request", err.Error())
+		case errors.Is(err, access.ErrMetadataCurationScope):
+			return nil, metadataCurationForbidden()
 		default:
 			slog.ErrorContext(ctx, "failed to enqueue metadata translation", "component", "api", "content_id", contentID, "error", err)
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to start translation")

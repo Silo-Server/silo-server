@@ -18,6 +18,7 @@ type HomeDismissalHandler struct {
 	storeProvider userstore.UserStoreProvider
 	EventsHub     *evt.Hub
 
+	ebookProgress     EbookReaderProgressLister
 	seriesDrops       seriesDropStore
 	droppedDispatcher LocalDroppedEventDispatcher
 	// dropAccess checks that the viewer may see a series before it is
@@ -42,6 +43,12 @@ type LocalDroppedEventDispatcher interface {
 
 func NewHomeDismissalHandler(provider userstore.UserStoreProvider) *HomeDismissalHandler {
 	return &HomeDismissalHandler{storeProvider: provider}
+}
+
+// SetEbookReaderProgressStore gives the list of dismissals the progress of ebooks,
+// which the user store does not have. Without it their dismissals are not listed.
+func (h *HomeDismissalHandler) SetEbookReaderProgressStore(store EbookReaderProgressLister) {
+	h.ebookProgress = store
 }
 
 // SetSeriesDrops makes dismissing an episode or series drop the whole series.
@@ -273,11 +280,24 @@ func (h *HomeDismissalHandler) ListHomeDismissals(ctx context.Context, userID in
 		if err != nil {
 			return nil, failed
 		}
+		stamps := make(map[string]string, len(ids))
+		for id, p := range progress {
+			stamps[id] = p.UpdatedAt
+		}
+		if h.ebookProgress != nil {
+			read, err := h.ebookProgress.ListByContentIDs(ctx, userID, profileID, ids)
+			if err != nil {
+				return nil, failed
+			}
+			for id, p := range read {
+				stamps[id] = p.UpdatedAt.UTC().Format(time.RFC3339) // as on the card
+			}
+		}
 		for _, d := range continueWatching {
 			// catalog.HomeDismissalIndex.FilterProgress: the dismissal
 			// hides the card only while the stamps match.
-			p, ok := progress[d.MediaItemID]
-			if !ok || d.ProgressUpdatedAt == nil || *d.ProgressUpdatedAt != p.UpdatedAt {
+			stamp, ok := stamps[d.MediaItemID]
+			if !ok || d.ProgressUpdatedAt == nil || *d.ProgressUpdatedAt != stamp {
 				continue
 			}
 			view := homeDismissalViewOf(d)

@@ -20,11 +20,11 @@ type WatchlistEntry = userstore.WatchlistEntry
 
 // AddFavorite adds a media item to a profile's favorites.
 // If the item is already a favorite, the operation is a no-op that reports false.
-func AddFavorite(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func AddFavorite(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	return AddFavoriteAt(db, profileID, mediaItemID, time.Now().UTC())
 }
 
-func AddFavoriteAt(db *sql.DB, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+func AddFavoriteAt(db preferenceSettingsExecutor, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
 	result, err := db.Exec(
 		`INSERT OR IGNORE INTO favorites (profile_id, media_item_id, added_at) VALUES (?, ?, ?)`,
 		profileID, mediaItemID, addedAt.UTC().Format(time.RFC3339),
@@ -41,7 +41,7 @@ func AddFavoriteAt(db *sql.DB, profileID, mediaItemID string, addedAt time.Time)
 
 // RemoveFavorite removes a media item from a profile's favorites and reports
 // whether it was there.
-func RemoveFavorite(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func RemoveFavorite(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	result, err := db.Exec(
 		`DELETE FROM favorites WHERE profile_id = ? AND media_item_id = ?`,
 		profileID, mediaItemID,
@@ -204,18 +204,18 @@ func ListFavoritesByMediaItems(db *sql.DB, profileID string, mediaItemIDs []stri
 
 // AddToWatchlist adds a media item to a profile's watchlist.
 // If the item is already on the watchlist, the operation is a no-op that reports false.
-func AddToWatchlist(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func AddToWatchlist(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	return AddToWatchlistAt(db, profileID, mediaItemID, time.Now().UTC())
 }
 
 // AddToWatchlistAt adds a media item to a profile's watchlist with an explicit
 // added-at timestamp (used when importing from an external provider).
-func AddToWatchlistAt(db *sql.DB, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+func AddToWatchlistAt(db preferenceSettingsExecutor, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
 	return addWatchlistEntry(db, profileID, mediaItemID, addedAt, "")
 }
 
 // SQLite can reuse a deleted rowid, and an import can reuse added_at.
-func addWatchlistEntry(db *sql.DB, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+func addWatchlistEntry(db preferenceSettingsExecutor, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
 	result, err := db.Exec(
 		`INSERT OR IGNORE INTO watchlist (profile_id, media_item_id, added_at, entry_version)
          VALUES (?, ?, ?, COALESCE(NULLIF(?, ''), hex(randomblob(16))))`,
@@ -233,7 +233,7 @@ func addWatchlistEntry(db *sql.DB, profileID, mediaItemID string, addedAt time.T
 
 // RemoveFromWatchlist removes a media item from a profile's watchlist and
 // reports whether it was there.
-func RemoveFromWatchlist(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func RemoveFromWatchlist(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	result, err := db.Exec(
 		`DELETE FROM watchlist WHERE profile_id = ? AND media_item_id = ?`,
 		profileID, mediaItemID,

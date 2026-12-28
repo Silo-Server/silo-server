@@ -102,7 +102,7 @@ func (t *ebookMetadataTask) IsHidden() bool { return false }
 func (t *BackfillEbookMetadataTask) IsHidden() bool { return true }
 
 func (t *ebookMetadataTask) ServesLibrary(libraryType string) bool {
-	return librarykind.IsEbook(libraryType)
+	return librarykind.IsBooks(libraryType)
 }
 
 func (t *ebookMetadataTask) DefaultTriggers() []taskmanager.TriggerConfig {

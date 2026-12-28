@@ -93,6 +93,7 @@ export default function CollectionRulesEditor({
                   <SelectItem value="episode">
                     {t("web.collections.rules.mediaEpisodes")}
                   </SelectItem>
+                  <SelectItem value="book">{t("web.collections.rules.mediaBooks")}</SelectItem>
                   <SelectItem value="audiobook">
                     {t("web.collections.rules.mediaAudiobooks")}
                   </SelectItem>

@@ -30,6 +30,10 @@ func (noopMediaStore) GetMediaFilesForAudiobooks(context.Context, []string, cata
 	return nil, nil
 }
 
+func (noopMediaStore) HiddenEbooks(context.Context, []string, catalog.AccessFilter) (map[string]bool, error) {
+	return nil, nil
+}
+
 // memTokenStore is an in-memory TokenStore. Its revocations fail on a canceled
 // context, as a database call does.
 type memTokenStore struct {

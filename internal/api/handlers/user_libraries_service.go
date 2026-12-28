@@ -13,11 +13,14 @@ import (
 
 // UserLibraryView is a simplified library view for non-admin users.
 type UserLibraryView struct {
-	ID        int    `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	SortOrder int    `json:"sort_order"`
-	PosterURL string `json:"poster_url,omitempty"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// BookFormats is served by v2 only; nil unless the library is a books
+	// library.
+	BookFormats []string `json:"-"`
+	SortOrder   int      `json:"sort_order"`
+	PosterURL   string   `json:"poster_url,omitempty"`
 	// BoxSetsEnabled is served by v2 only; the frozen v1 shape leaves it out.
 	BoxSetsEnabled bool `json:"-"`
 	// HiddenByProfile marks a library the profile hid from its own browsing
@@ -123,6 +126,7 @@ func (h *LibraryHandler) userLibraryViews(ctx context.Context, folders []*models
 			ID:             f.ID,
 			Name:           f.Name,
 			Type:           f.Type,
+			BookFormats:    bookFormatsOf(f),
 			SortOrder:      f.SortOrder,
 			BoxSetsEnabled: f.BoxSetsEnabled && catalog.LibraryTypeSupportsBoxSets(f.Type),
 		}

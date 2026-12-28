@@ -167,8 +167,8 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 // alternativeDefinitions returns def's countAlternatives in e's scope. It
 // returns nil where the OR should stay whole: when the rows are already limited
 // to candidates, which are cheaper to probe one by one than to look for among
-// every match, and when they are grouped or come from a relation that may repeat
-// a content ID. A source that admits every row limits nothing.
+// every match, and when they come from a relation that may repeat a content ID.
+// A source that admits every row limits nothing.
 func (e *QueryExecutor) alternativeDefinitions(def QueryDefinition, access AccessFilter) []QueryDefinition {
 	def = def.Normalize()
 	scope := e.Scope
@@ -179,7 +179,7 @@ func (e *QueryExecutor) alternativeDefinitions(def QueryDefinition, access Acces
 	if source.SourceWhere == cursorTruePredicate {
 		source.SourceWhere = ""
 	}
-	if e.GroupByWork || (e.BaseRelationSQL != "" && e.BaseRelationSQL != catalogBaseRelationForScope(scope)) || source.limitsCandidates(access) {
+	if (e.BaseRelationSQL != "" && e.BaseRelationSQL != catalogBaseRelationForScope(scope)) || source.limitsCandidates(access) {
 		return nil
 	}
 	return countAlternatives(def, scope)
@@ -195,10 +195,17 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 		if err != nil {
 			return nil, err
 		}
-		if args += len(plan.cteArgs) + len(plan.args); args > maxCountAlternativeArgs {
-			return nil, nil
+		// Books and other titles may be read apart; the union takes each part.
+		parts := plan.parts
+		if len(parts) == 0 {
+			parts = []previewPagePlan{plan}
 		}
-		plans = append(plans, plan)
+		for _, part := range parts {
+			if args += len(part.cteArgs) + len(part.args); args > maxCountAlternativeArgs {
+				return nil, nil
+			}
+			plans = append(plans, part)
+		}
 	}
 	return plans, nil
 }

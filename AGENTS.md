@@ -10,9 +10,9 @@ interfaces such as metadata, subtitles and watch tracking.
 
 Silo serves read-only media libraries from a single node or a cluster. Design for large
 libraries, retries, partial streams and node loss. Movies and Series are the 1.0 focus. Keep
-audiobooks, ebooks and Audiobookshelf compatibility available as beta. Preserve their current
-scope through 1.0. See
-[scope](docs/architecture/v1-scope.md#library-scope-books-deferred).
+Books libraries (audiobooks and ebooks as editions of one book) and Audiobookshelf
+compatibility available as beta, outside 1.0 acceptance and the 1.0 support promise. See
+[scope](docs/architecture/v1-scope.md#library-scope).
 
 ## Priorities
 

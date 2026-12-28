@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { EpisodesResponse, ItemDetail, SeasonsResponse } from "@/api/types";
-import { catalogKeys, ebookKeys, episodeKeys, itemKeys, progressKeys } from "@/hooks/queries/keys";
+import { catalogKeys, episodeKeys, itemKeys, progressKeys } from "@/hooks/queries/keys";
 import { t } from "@/i18n";
 
 type WatchedStateItem = Pick<
@@ -35,6 +35,7 @@ export function getWatchedActionLabel(item: Pick<ItemDetail, "type" | "user_data
         : t("web.detail.actions.markSeasonWatched");
     case "audiobook":
       return played ? t("web.detail.actions.markUnlistened") : t("web.detail.actions.markListened");
+    case "book":
     case "ebook":
     case "manga":
       return played ? t("web.detail.actions.markUnread") : t("web.detail.actions.markRead");
@@ -51,6 +52,7 @@ export function getWatchedToastMessage(item: Pick<ItemDetail, "type">, played: b
       return played
         ? t("web.detail.actions.markedListened")
         : t("web.detail.actions.markedUnlistened");
+    case "book":
     case "ebook":
     case "manga":
       return played ? t("web.detail.actions.markedRead") : t("web.detail.actions.markedUnread");
@@ -100,8 +102,9 @@ export function getWatchedInvalidationKeys(item: WatchedStateItem) {
     keys.push(episodeKeys.byItem(item.content_id));
   }
 
-  if (item.type === "ebook") {
-    keys.push(ebookKeys.readerProgress(item.content_id));
+  // A book's mark is kept on its editions.
+  if (item.type === "book") {
+    keys.push(itemKeys.details());
   }
 
   return keys;

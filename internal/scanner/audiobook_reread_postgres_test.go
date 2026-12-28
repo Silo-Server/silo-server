@@ -37,7 +37,7 @@ JSON
 	writeTestFile(t, part, "audio")
 	writeTestFile(t, sibling, "audio")
 	folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("tag-reread-%d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{root}}
+	folder := bookTestFolder(models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{root}})
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folderID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID)

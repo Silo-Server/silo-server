@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "cannot be sent with follows",
-  "instance": "urn:silo:request:0000000000000000000003e7",
+  "instance": "urn:silo:request:0000000000000000000003ed",
   "errors": [
     {
       "location": "body.from_group",

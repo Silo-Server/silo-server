@@ -8,13 +8,23 @@ import {
 } from "./ebookProgressApi";
 export { fetchEbookReaderProgress, saveEbookReaderProgress } from "./ebookProgressApi";
 export type { EbookReaderProgress, EbookReaderProgressPayload } from "./ebookProgressApi";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { readEbookBlob } from "@/api/v2/ebookFile";
 
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { FileVersion } from "@/api/types";
 import { ebookKeys } from "@/hooks/queries/keys";
+import { expireEditionProgress } from "@/hooks/queries/mediaSurfaceRefresh";
+import { applyEditionProgress } from "@/hooks/queries/playbackProgressCache";
 import { useT } from "@/i18n";
 import type { EbookReaderAnnotation } from "@/reader/ebookReaderApi";
 import { DocumentLoader, type BookDoc, type TOCItem } from "@/reader/readest/libs/document";
@@ -205,10 +215,14 @@ export function cacheEbookReaderProgress(
   contentID: string,
   progress: EbookReaderProgress,
 ) {
-  queryClient.setQueryData(ebookReaderProgressQueryKey(contentID), progress);
+  applyEditionProgress(queryClient, contentID, progress.progress);
+  // The server decides when a book counts as read.
+  expireEditionProgress(queryClient, contentID, "book");
 }
 
-export function readerFileFormat(file: FileVersion | undefined): string {
+type ReaderFile = Pick<FileVersion, "file_name" | "file_path" | "container">;
+
+export function readerFileFormat(file: ReaderFile | undefined): string {
   if (!file) return "";
   const fileName = file.file_name || file.file_path || "";
   if (fileName.toLowerCase().endsWith(".fb2.zip")) return "fbz";
@@ -221,7 +235,7 @@ export function readerFileFormat(file: FileVersion | undefined): string {
   return extension || normalizedContainer;
 }
 
-export function isReaderSupportedFile(file: FileVersion | undefined): boolean {
+export function isReaderSupportedFile(file: ReaderFile | undefined): boolean {
   return READEST_FORMATS.has(readerFileFormat(file));
 }
 
@@ -740,7 +754,12 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       drawAnnotations();
     }, [annotations, drawAnnotations]);
 
+    const fileID = file.file_id;
+    // These can change under the open file. To open it again would go back to an old place.
+    const readOpening = useEffectEvent(() => ({ file, title }));
+
     useEffect(() => {
+      const { file, title } = readOpening();
       const progressAuthority = captureProfileRequestContext();
       let cancelled = false;
       let objectUrl: string | null = null;
@@ -833,7 +852,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       async function open() {
         try {
           const [blob, savedProgress] = await Promise.all([
-            readEbookBlob(contentID, file.file_id, progressAuthority),
+            readEbookBlob(contentID, fileID, progressAuthority),
             fetchEbookReaderProgress(contentID),
           ]);
           if (cancelled) return;
@@ -909,7 +928,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           });
           // Without an exact place the file opens near the saved one at best. Until the
           // reader moves from there, saving would replace the exact place with that.
-          let atOpening = savedProgress != null && !hasExactPlace(savedProgress, file.file_id);
+          let atOpening = savedProgress != null && !hasExactPlace(savedProgress, fileID);
           let openedLocation: string | null = null;
           let openedPosition: number | undefined;
           view.addEventListener("relocate", (event: Event) => {
@@ -917,7 +936,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
             // a superseded view firing late relocates must not overwrite it.
             if (viewRef.current !== view) return;
             const { detail } = event as CustomEvent<RelocateDetail>;
-            const progress = progressFromRelocate(detail, file.file_id);
+            const progress = progressFromRelocate(detail, fileID);
             if (!progress) return;
             if (initializedRef.current) onProgressChange?.(progress.progress);
             if (atOpening) {
@@ -955,7 +974,7 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
           const readPlace = readPlaceRef.current;
           const restoreTarget = openingTarget(
             savedProgress,
-            file.file_id,
+            fileID,
             readPlace?.contentID === contentID ? readPlace.fraction : null,
           );
           if (savedProgress && restoreTarget?.type === "location") {
@@ -1012,14 +1031,13 @@ const FoliateBookReader = forwardRef<FoliateBookReaderHandle, FoliateBookReaderP
       attachSelectionListeners,
       contentID,
       drawAnnotations,
-      file,
+      fileID,
       format,
       onFileLoaded,
       onProgressChange,
       onReady,
       onSelectionChange,
       queryClient,
-      title,
     ]);
 
     return (

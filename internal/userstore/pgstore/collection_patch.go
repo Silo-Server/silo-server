@@ -20,6 +20,11 @@ func (s *PostgresUserStore) PatchCollectionItems(ctx context.Context, collection
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	state, err := s.lockCollectionMembers(ctx, tx, collectionID, slices.Concat(addIDs, removeIDs))
+	if err != nil {
+		return 0, 0, err
+	}
+	addIDs, removeIDs = state.All(addIDs), state.All(removeIDs)
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return 0, 0, err
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -1181,6 +1182,11 @@ func AddMissingItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string, me
 	if err := lockLibraryCollectionParent(ctx, tx, collectionID); err != nil {
 		return nil, err
 	}
+	state, err := reattribute.LockBookState(ctx, tx, mediaItemIDs)
+	if err != nil {
+		return nil, err
+	}
+	mediaItemIDs = state.All(mediaItemIDs)
 	rows, err := tx.Query(ctx, `
 		WITH wanted AS (
 			SELECT id, ord FROM unnest($2::text[]) WITH ORDINALITY AS w(id, ord)
@@ -1268,6 +1274,11 @@ func (r *LibraryCollectionRepository) reorderItems(ctx context.Context, collecti
 		} else if err := lockLibraryCollectionParent(ctx, tx, collectionID); err != nil {
 			return err
 		}
+		state, err := reattribute.LockBookState(ctx, tx, orderedMediaItemIDs)
+		if err != nil {
+			return err
+		}
+		orderedMediaItemIDs := state.All(orderedMediaItemIDs)
 
 		var updated, total int
 		if err := tx.QueryRow(ctx, `

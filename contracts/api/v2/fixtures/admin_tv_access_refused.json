@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "scheduled channels have no source: allow them through a collection or every channel",
-  "instance": "urn:silo:request:0000000000000000000003ae",
+  "instance": "urn:silo:request:0000000000000000000003b4",
   "errors": [
     {
       "location": "body.allowances[1]",

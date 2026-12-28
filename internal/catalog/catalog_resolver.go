@@ -52,6 +52,9 @@ type CatalogResult struct {
 	EffectiveSort QuerySort
 	// EffectiveSortResolved distinguishes source order from an unresolved sort.
 	EffectiveSortResolved bool
+	// MediaScope is the media scope of a collection's own definition, when the
+	// request names none.
+	MediaScope string
 }
 
 type CatalogFiltersResult struct {
@@ -253,10 +256,11 @@ type SectionRowItems struct {
 }
 
 // SectionCardProgress is what a client needs to remove a card from its
-// Continue Watching or Next Up row.
+// Continue Watching or Next Up row, and the book of a card that is an edition.
 type SectionCardProgress struct {
 	ProgressUpdatedAt *string
 	ItemSource        string
+	WorkID            string
 }
 
 // SectionResolver shares the page's visibility and configuration with catalog
@@ -390,9 +394,17 @@ func (r *CatalogResolver) resolveQuerySource(ctx context.Context, req CatalogReq
 	}
 
 	if NormalizeQuerySort(req.Query.Sort).Field == "relevance" {
+		items = r.itemRepo.ShowBooksTo(ctx, items, access) // The filters test what the viewer reads.
 		items = filterCatalogSearchItems(items, req.SearchQuery)
 		items = filterCatalogNamePrefix(items, req.NamePrefix)
-		items = filterCatalogItems(items, req.Query)
+		if req.Query.bookTypeRules() > 0 {
+			// Only the database knows the formats a book has.
+			if items, err = r.filterExactSourceItemsByQuery(ctx, items, req.Query, access); err != nil {
+				return nil, err
+			}
+		} else {
+			items = filterCatalogItems(items, req.Query)
+		}
 		total := len(items)
 		paged := paginateCatalogItems(items, req.Offset, req.Limit)
 		return &CatalogResult{
@@ -424,8 +436,8 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 		definition.MediaScope = ""
 	}
 	result, err := provider.Search(ctx, CatalogSearchRequest{
-		Definition:   definition,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
+		Definition:     definition,
+		CursorPaging:   req.CursorPaging,
 		Continuation:   catalogSearchContinuation(req.After),
 		Seek:           req.Seek,
 		Query:          req.SearchQuery,
@@ -485,7 +497,6 @@ func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogReq
 			return nil, err
 		}
 		pager := newExecutor()
-		pager.GroupByWork = req.GroupByWork
 		if req.SnapshotAt != nil {
 			// The client pins this snapshot for the whole browse, so its
 			// later jumps reuse the anchors.
@@ -535,7 +546,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 				CollectionID: userCollID,
 				Limit:        req.Limit,
 				Offset:       req.Offset,
-				CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+				CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 				ResolvedSort:   req.ResolvedSort,
 				SkipTotal:      req.SkipTotal,
 				UseSourceOrder: true,
@@ -550,7 +561,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			CollectionID: collectionID,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: true,
@@ -584,7 +595,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			Query:        query,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: useSourceOrder,
@@ -631,7 +642,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			Query:        plan.Def,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			SkipTotal: req.SkipTotal,
 		}
 		if plan.HasSource() {
@@ -798,7 +809,7 @@ func (r *CatalogResolver) resolveSectionBrowseSource(ctx context.Context, req Ca
 		Query:        query,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		NamePrefix: req.NamePrefix,
 		SnapshotAt: &snapshot,
 		SkipTotal:  req.SkipTotal,
@@ -936,7 +947,7 @@ func (r *CatalogResolver) resolveLiveLibraryCollectionSource(ctx context.Context
 		Query:        def,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		SkipTotal: req.SkipTotal,
 	}, stripCatalogUserScope(access))
 }
@@ -1034,7 +1045,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 			Query:        def,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			SkipTotal: req.SkipTotal,
 		}, access)
 	}
@@ -1162,8 +1173,11 @@ func (r *CatalogResolver) resolveExactOrderedItems(ctx context.Context, contentI
 
 func (r *CatalogResolver) resolveExactOrderedMediaItems(ctx context.Context, items []*models.MediaItem, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
 	req = normalizeExactCollectionOverlayRequest(req, items)
-	items = filterCatalogSearchItems(items, req.SearchQuery)
-	items = filterCatalogNamePrefix(items, req.NamePrefix)
+	if strings.TrimSpace(req.SearchQuery) != "" || strings.TrimSpace(req.NamePrefix) != "" {
+		items = r.itemRepo.ShowBooksTo(ctx, items, access) // The filters test what the viewer reads.
+		items = filterCatalogSearchItems(items, req.SearchQuery)
+		items = filterCatalogNamePrefix(items, req.NamePrefix)
+	}
 	if req.UseSourceOrder {
 		var err error
 		items, err = r.filterExactSourceItemsByQuery(ctx, items, req.Query, access)
@@ -1277,7 +1291,6 @@ func (r *CatalogResolver) resolveCandidateItemsWithQuery(
 	queryAccess.AllowedContentIDs = contentIDs
 
 	executor := r.queryExecutorForScope(req.Query.MediaScope, req.SnapshotAt)
-	executor.GroupByWork = req.GroupByWork
 	if req.CursorPaging {
 		if err := r.requireQueryStore(ctx, req.Query, access); err != nil {
 			return nil, err
@@ -1304,7 +1317,7 @@ func (r *CatalogResolver) resolveCandidateItemsWithQuery(
 		if err != nil {
 			return nil, err
 		}
-		sorted = filterCatalogNamePrefix(sorted, req.NamePrefix)
+		sorted = filterCatalogNamePrefix(r.itemRepo.ShowBooksTo(ctx, sorted, access), req.NamePrefix)
 		total := len(sorted)
 		paged := paginateCatalogItems(sorted, req.Offset, req.Limit)
 		return &CatalogResult{
@@ -1946,7 +1959,7 @@ func catalogQueryHasFilter(def QueryDefinition) bool {
 func validateCatalogOverlayQuery(req CatalogRequest, ruleFields, sortFields map[string]bool, allowRelevance bool) error {
 	def := req.Query
 	if !IsValidMediaScope(def.MediaScope) {
-		return fmt.Errorf("%w: media_scope must be 'movie', 'series', 'episode', 'audiobook', 'ebook', 'manga', or 'video'", ErrInvalidCatalogRequest)
+		return fmt.Errorf("%w: media_scope must be %s", ErrInvalidCatalogRequest, mediaScopeNames)
 	}
 	if def.Match != "" && def.Match != "all" && def.Match != "any" {
 		return fmt.Errorf("%w: match must be 'all' or 'any'", ErrInvalidCatalogRequest)
@@ -2537,7 +2550,7 @@ func catalogBaseCollectionRequest(req CatalogRequest) CatalogRequest {
 		CollectionID: req.CollectionID,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		SkipTotal:      req.SkipTotal,
 		UseSourceOrder: true,
 	}
@@ -2692,8 +2705,10 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 		AllowedLibraryIDs:  allowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
+		Viewer:             &access,
 	}
 
 	scope := req.Query.MediaScope
@@ -2718,7 +2733,9 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// The ceiling string and the unrated-content policy are one boundary:
 		// carrying the string without the flag silently ignores
 		// access.unrated_content on every browse, facet and filter read.
-		MaturityLimits: access.MaturityLimits,
+		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
+		Viewer:             &access,
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 

@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
   updateCatalogItemDetail: vi.fn(),
   useMutation: vi.fn(),
   useQueryClient: vi.fn(),
+  v2: vi.fn(),
+}));
+
+vi.mock("@/api/v2/request", async () => ({
+  ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
+  v2: mocks.v2,
 }));
 
 vi.mock("@tanstack/react-query", async () => {
@@ -19,11 +25,18 @@ vi.mock("@tanstack/react-query", async () => {
   };
 });
 
+vi.mock("react", async () => ({
+  ...(await vi.importActual<typeof import("react")>("react")),
+  useCallback: (callback: unknown) => callback,
+}));
+
 vi.mock("./mediaSurfaceRefresh", () => ({
   cancelItemDetailQueries: (...args: unknown[]) => mocks.cancelItemDetailQueries(...args),
   dropInactiveWatchDetail: vi.fn(),
+  expireEditionProgress: vi.fn(),
   invalidateMediaSurfaceQueries: vi.fn(),
   scheduleMediaSurfaceInvalidation: vi.fn(),
+  updateCachedEdition: vi.fn(),
   updateCatalogItemDetail: (...args: unknown[]) => mocks.updateCatalogItemDetail(...args),
 }));
 
@@ -33,9 +46,11 @@ vi.mock("sonner", () => ({
 
 import { useWatchedStateMutation } from "./items";
 
+type WatchedMark = { item: Parameters<typeof useWatchedStateMutation>[0]; played: boolean };
 type WatchedMutationOptions = {
-  onMutate?: (nextPlayed: boolean) => Promise<unknown>;
-  onError?: (error: unknown, nextPlayed: boolean, context?: unknown) => void;
+  mutationFn?: (mark: WatchedMark) => Promise<unknown>;
+  onMutate?: (mark: WatchedMark) => Promise<unknown>;
+  onError?: (error: unknown, mark: WatchedMark, context?: unknown) => void;
 };
 
 describe("item query helpers", () => {
@@ -62,12 +77,13 @@ describe("item query helpers", () => {
         finishCancellation = resolve;
       }),
     );
-    useWatchedStateMutation({ content_id: "series-1", type: "series" });
+    const mark: WatchedMark = { item: { content_id: "series-1", type: "series" }, played: true };
+    useWatchedStateMutation(mark.item);
     const options = mocks.useMutation.mock.calls[
       mocks.useMutation.mock.calls.length - 1
     ]?.[0] as WatchedMutationOptions;
 
-    const updating = options.onMutate?.(true);
+    const updating = options.onMutate?.(mark);
     expect(mocks.cancelItemDetailQueries).toHaveBeenCalledWith(queryClient, "series-1");
     expect(mocks.updateCatalogItemDetail).not.toHaveBeenCalled();
     finishCancellation();
@@ -94,7 +110,7 @@ describe("item query helpers", () => {
 
     // Reverting restores only this mutation's own field, so a concurrent
     // favorite/watchlist toggle's optimistic state survives the failure.
-    options.onError?.(new Error("boom"), true);
+    options.onError?.(new Error("boom"), mark);
     const revert = mocks.updateCatalogItemDetail.mock.calls[1]?.[2] as (
       detail: Record<string, unknown>,
     ) => Record<string, unknown>;
@@ -110,15 +126,35 @@ describe("item query helpers", () => {
     expect(mocks.toastError).toHaveBeenCalledWith("boom");
   });
 
+  // The server can keep versions to the library a title is opened from. The mark of a book
+  // is then for the edition that its page opens there.
+  it.each([
+    ["book", true, "POST /api/v2/watched/{id}", { library_id: "7" }],
+    ["book", false, "DELETE /api/v2/watched/{id}", { library_id: "7" }],
+    ["movie", true, "POST /api/v2/watched/{id}", undefined],
+  ] as const)("names the library a %s was opened from, played %s", (type, played, call, query) => {
+    const item = { content_id: "item-1", type, libraryId: 7 };
+    useWatchedStateMutation(item);
+    void (mocks.useMutation.mock.lastCall?.[0] as WatchedMutationOptions).mutationFn?.({
+      item,
+      played,
+    });
+    expect(mocks.v2).toHaveBeenLastCalledWith(call, expect.objectContaining({ query }));
+  });
+
   it("keeps a rewatch watched when marking it watched again fails", async () => {
     mocks.cancelItemDetailQueries.mockResolvedValueOnce(undefined);
-    useWatchedStateMutation({ content_id: "movie-1", type: "movie", user_data: { played: true } });
+    const mark: WatchedMark = {
+      item: { content_id: "movie-1", type: "movie", user_data: { played: true } },
+      played: true,
+    };
+    useWatchedStateMutation(mark.item);
     const options = mocks.useMutation.mock.calls[
       mocks.useMutation.mock.calls.length - 1
     ]?.[0] as WatchedMutationOptions;
 
-    const context = await options.onMutate?.(true);
-    options.onError?.(new Error("boom"), true, context);
+    const context = await options.onMutate?.(mark);
+    options.onError?.(new Error("boom"), mark, context);
     const revert = mocks.updateCatalogItemDetail.mock.calls.at(-1)?.[2] as (
       detail: Record<string, unknown>,
     ) => Record<string, unknown>;

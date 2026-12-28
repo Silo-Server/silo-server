@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
@@ -42,7 +43,7 @@ func (f *fakeAdminTranslation) CancelLibraryMetadataTranslation(_ context.Contex
 }
 func adminTranslationGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if chi.URLParam(r, "id") != "item-1" {
+		if !slices.Contains([]string{"item-1", fakeBookID, fakeEditionID}, chi.URLParam(r, "id")) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}

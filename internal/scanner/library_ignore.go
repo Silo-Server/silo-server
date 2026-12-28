@@ -73,6 +73,13 @@ func FileIgnored(file string, libraryRoots []string) (bool, error) {
 	return scanignore.FileIgnored(file, root)
 }
 
+// dirContentIgnoreRules returns the rules that apply to the entries of dir, read
+// once for all of them, and whether a library walk skips dir.
+func dirContentIgnoreRules(dir string, libraryRoots []string) ([]ignoreRules, bool, error) {
+	dir = filepath.Clean(dir)
+	return scanignore.Contents(dir, outerLibraryRoot(dir, libraryRoots))
+}
+
 // libraryRootSkipped reports whether root's own ignore files exclude the whole
 // root. It checks only the two marker names instead of listing the root, which
 // can hold many thousands of entries.

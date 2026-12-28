@@ -42,6 +42,25 @@ func SkippedFileName(name string) bool {
 	return strings.HasPrefix(filepath.Base(name), ".")
 }
 
+// Contents returns the rules that apply to the entries of dir, read once for all
+// of them, and whether a walk of root skips dir. An empty root leaves out what is
+// above dir.
+func Contents(dir, root string) ([]Rules, bool, error) {
+	var rules []Rules
+	if root != "" && root != dir {
+		inherited, ignored, err := Ancestors(dir, root, ignoreFileEntries, false, nil)
+		if err != nil || ignored {
+			return inherited, ignored, err
+		}
+		rules = inherited
+	}
+	entries, err := ignoreFileEntries(dir)
+	if err != nil {
+		return nil, false, fmt.Errorf("read ignore files in %s: %w", dir, err)
+	}
+	return Directory(rules, dir, dir, entries)
+}
+
 // ignoreFileEntries lists only the ignore files in dir. FileIgnored runs for
 // single file changes, and listing a flat library root that holds thousands
 // of files for each of them would cost far more than three lookups.

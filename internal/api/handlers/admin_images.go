@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -36,6 +37,7 @@ type ImageService interface {
 
 // ImageItemLookup loads media items, seasons, and episodes by content ID.
 type ImageItemLookup interface {
+	bookLookup
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 }
 
@@ -551,17 +553,14 @@ func (h *AdminImageHandler) publishItemImage(ctx context.Context, contentID stri
 			errors.Is(err, catalog.ErrSeasonNotFound),
 			errors.Is(err, catalog.ErrEpisodeNotFound):
 			return AdminItemImageResult{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+		case errors.Is(err, access.ErrMetadataCurationScope):
+			return AdminItemImageResult{}, metadataCurationForbidden()
 		default:
 			return AdminItemImageResult{}, apiError(http.StatusInternalServerError, "internal_error", "Image cached but failed to update item")
 		}
 	}
 
-	// Evict first: clients refetch Home as soon as the metadata event arrives.
-	publishCatalogItemChanged(ctx, h.EventBus, contentID, resolved.parentItem.ContentID)
-	publishEventMetadataUpdate(ctx, h.EventsHub, 0, contentID)
-	if resolved.parentItem.ContentID != contentID {
-		publishEventMetadataUpdate(ctx, h.EventsHub, 0, resolved.parentItem.ContentID)
-	}
+	h.ArtworkChanged(ctx, contentID, resolved.parentItem.ContentID)
 
 	imageURL := ""
 	if h.imageResolver != nil {
@@ -759,12 +758,17 @@ func findBestContentID(item *models.MediaItem, providerID string) string {
 
 type AdminImageEntryView = itemImageEntry
 
-// ArtworkRestored announces artwork a backup restore published for
-// contentID (a season's parentContentID is its series), as an upload does.
-func (h *AdminImageHandler) ArtworkRestored(ctx context.Context, contentID, parentContentID string) {
-	publishCatalogItemChanged(ctx, h.EventBus, contentID, parentContentID)
-	publishEventMetadataUpdate(ctx, h.EventsHub, 0, contentID)
+// ArtworkChanged announces new artwork of contentID, uploaded or restored from a
+// backup. A season's parentContentID is its series.
+func (h *AdminImageHandler) ArtworkChanged(ctx context.Context, contentID, parentContentID string) {
+	changed := []string{contentID}
 	if parentContentID != "" && parentContentID != contentID {
-		publishEventMetadataUpdate(ctx, h.EventsHub, 0, parentContentID)
+		changed = append(changed, parentContentID)
+	}
+	changed = withBooks(ctx, h.items, changed...)
+	// Evict first: clients refetch Home as soon as the metadata event arrives.
+	publishCatalogItemChanged(ctx, h.EventBus, changed...)
+	for _, id := range changed {
+		publishEventMetadataUpdate(ctx, h.EventsHub, 0, id)
 	}
 }

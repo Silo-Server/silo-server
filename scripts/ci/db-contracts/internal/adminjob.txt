@@ -1,3 +1,5 @@
+# Refreshing a book does nothing, stops at the first edition that fails, or keeps text an admin asked to reset.
+./internal/adminjob TestBookRefreshRunsOnItsEditionsDB
 # A failed storage migration logs its error without credentials and keeps the
 # reason the admin sees.
 ./internal/adminjob TestFailedStorageTransitionLogsErrorAndKeepsReasonDB

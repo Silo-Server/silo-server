@@ -493,11 +493,9 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	// after the limit keeps the walk going until it has limit rows.
 	var resultConditions []string
 	nextArg := len(args) + 1
-	ApplyLibraryAccessFilter("si.content_id", AccessFilter{
-		AllowedLibraryIDs:  nextUpLibraryScope(q),
-		DisabledLibraryIDs: q.AccessFilter.DisabledLibraryIDs,
-	}, &resultConditions, &args, &nextArg)
-	ApplySectionAccessFilter("si", q.AccessFilter, &resultConditions, &args, &nextArg)
+	seriesAccess := q.AccessFilter
+	seriesAccess.AllowedLibraryIDs = nextUpLibraryScope(q)
+	ApplyItemAccess("si", ItemRead{Types: []string{playableTypeSeries}}, seriesAccess, &resultConditions, &args, &nextArg)
 	access := q.AccessFilter
 	if access.AllowedLibraryIDs != nil || len(access.DisabledLibraryIDs) > 0 || access.MaxPlaybackQuality != "" {
 		playable := episodePlayableSQL("next_ep.content_id", access, func(value any) int {

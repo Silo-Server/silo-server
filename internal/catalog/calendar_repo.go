@@ -258,11 +258,10 @@ WHERE e1.series_id IS NULL`
 }
 
 // appendContentRatingClause adds the viewer's maturity limits: the content
-// rating ceiling and the advisory-age limit.
+// rating ceiling and the advisory-age limit. miAlias is a movie or a series.
 func (r *CalendarRepository) appendContentRatingClause(miAlias string, f CalendarFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if f.Active() {
-		applyAccessFilter(miAlias, AccessFilter{MaturityLimits: f.MaturityLimits}, conditions, args, argIdx)
-	}
+	binds := accessBinds{filter: AccessFilter{MaturityLimits: f.MaturityLimits}, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(miAlias, miAlias+".content_id", everyRow)...)
 }
 
 // appendLibraryExistsClauses adds library-scoping via EXISTS subqueries.

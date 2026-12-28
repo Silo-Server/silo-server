@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	root := t.TempDir()
-	for _, dir := range []string{"movies", "tv"} {
+	for _, dir := range []string{"movies", "tv", "books"} {
 		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -56,10 +57,12 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 
 	var setUp []string
 	service := NewService(pool, catalog.NewPersonRepository(pool), nil).
-		WithLibraryCreated(func(_ context.Context, libraryID int, name, libraryType string) error {
-			setUp = append(setUp, fmt.Sprintf("%s %s %t", name, libraryType, libraryID > 0))
+		WithLibraryCreated(func(_ context.Context, libraryID int, name, libraryType string, bookFormats []string) error {
+			setUp = append(setUp, strings.TrimSpace(fmt.Sprintf("%s %s %t %s", name, libraryType, libraryID > 0, strings.Join(bookFormats, ","))))
 			return nil
 		})
+	// An export from a server without the books type names the old one.
+	bundle.Libraries = append(bundle.Libraries, LibraryRecord{ExportedID: 990001, Name: "Imported Books", Type: "Audiobooks", Paths: []string{filepath.Join(root, "books")}, Enabled: true})
 	data, err := encodeBundle(bundle)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +76,7 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 		t.Fatalf("imported %d episodes, want %d", result.EpisodesCreated, episodes)
 	}
 	// The libraries it created get the Home rows a new library gets.
-	if want := []string{"Imported Movies movies true", "Imported TV series true"}; !slices.Equal(setUp, want) {
+	if want := []string{"Imported Movies movies true", "Imported TV series true", "Imported Books books true audiobook"}; !slices.Equal(setUp, want) {
 		t.Fatalf("set up libraries %q, want %q", setUp, want)
 	}
 
@@ -103,8 +106,8 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_libraries el JOIN episodes e ON e.content_id = el.episode_id WHERE e.series_id = ANY($1)`, itemIDs).Scan(&members); err != nil {
 		t.Fatal(err)
 	}
-	if members != episodes || len(setUp) != 2 {
-		t.Fatalf("after importing again: memberships %d, libraries set up %d; want %d, 2", members, len(setUp), episodes)
+	if members != episodes || len(setUp) != 3 {
+		t.Fatalf("after importing again: memberships %d, libraries set up %d; want %d, 3", members, len(setUp), episodes)
 	}
 }
 

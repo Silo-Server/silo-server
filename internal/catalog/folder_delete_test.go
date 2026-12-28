@@ -157,6 +157,40 @@ func TestFolderDeleteKeepsOverlappingLibraryFilesDB(t *testing.T) {
 	t.Run("ignore rules changed during lock wait", func(t *testing.T) { deleteOverlappingLibrary(t, false) })
 }
 
+// Deleting a books library that another one's folder lies in keeps the ebook that the
+// other library holds, though it hides ebooks.
+func TestFolderDeleteKeepsFilesOfHiddenBooksDB(t *testing.T) {
+	ctx, pool, root := t.Context(), newTestPool(t), t.TempDir()
+	if err := os.Mkdir(root+"/Shared", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ebook := fmt.Sprintf("folder-delete-hidden-%d", time.Now().UnixNano())
+	library := func(path string, formats ...string) (id int) {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled, book_formats) VALUES ('books',$1,true,$2) RETURNING id`,
+			ebook, formats).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		batchEquivExec(t, pool, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1,$2)`, id, path)
+		return id
+	}
+	deleted, hiding := library(root, "audiobook", "ebook"), library(root+"/Shared", "audiobook")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, ebook)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, []int{deleted, hiding})
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1,'ebook',$1,'released','{}')`, ebook)
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1,$2), ($1,$3)`, ebook, deleted, hiding)
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, file_path) VALUES ($1,$2,$3)`, deleted, ebook, root+"/Shared/Book.epub")
+
+	if _, err := NewFolderRepository(pool).DeleteWithStats(ctx, deleted, nil); err != nil {
+		t.Fatal(err)
+	}
+	var owner int
+	if err := pool.QueryRow(ctx, `SELECT media_folder_id FROM media_files WHERE content_id = $1`, ebook).Scan(&owner); err != nil || owner != hiding {
+		t.Errorf("the ebook's file belongs to library %d (%v), want %d", owner, err, hiding)
+	}
+}
+
 func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	ctx := t.Context()
 	pool := newTestPool(t)

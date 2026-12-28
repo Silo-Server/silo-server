@@ -45,7 +45,6 @@ export function usePersonSearch(
 ) {
   const normalizedQuery = query.trim();
   const queryClient = useQueryClient();
-
   return useQuery({
     queryKey: personKeys.search(normalizedQuery, limit, mediaScope),
     queryFn: async ({ signal }) => {

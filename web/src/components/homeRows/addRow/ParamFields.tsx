@@ -72,6 +72,7 @@ const MEDIA_TYPES: ReadonlyArray<{ value: string; label: MessageKey }> = [
   { value: "all", label: "web.home.addRow.params.mediaEverything" },
   { value: "movie", label: "web.home.addRow.params.mediaMovies" },
   { value: "series", label: "web.home.addRow.params.mediaShows" },
+  { value: "book", label: "web.home.addRow.params.mediaBooks" },
   { value: "audiobook", label: "web.home.addRow.params.mediaAudiobooks" },
 ];
 

@@ -165,8 +165,9 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 	conditions = append(conditions, fmt.Sprintf("uf.profile_id = $%d", argIdx))
 	argIdx++
 
+	var types []string
 	if f.ItemType != "" {
-		types := splitTypes(f.ItemType)
+		types = splitTypes(f.ItemType)
 		switch len(types) {
 		case 0:
 			// no-op (fully whitespace)
@@ -194,6 +195,13 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 		argIdx++
 	}
 
+	viewer := AccessFilter{
+		AllowedLibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs,
+		MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes,
+	}
+	// A favorite must be in a library: one held only by the file removal grace
+	// is gone from its library pages.
+	read := ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: types}
 	if f.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			`EXISTS (SELECT 1 FROM media_item_libraries mil_one
@@ -203,37 +211,9 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 		))
 		args = append(args, f.LibraryID)
 		argIdx++
+		read, viewer = read.inLibrary(f.LibraryID, viewer)
 	}
-
-	if f.AllowedLibraryIDs != nil {
-		conditions = append(conditions, fmt.Sprintf(
-			`EXISTS (SELECT 1 FROM media_item_libraries mil
-				WHERE mil.content_id = mi.content_id
-				  AND mil.media_folder_id = ANY($%d))`,
-			argIdx,
-		))
-		args = append(args, f.AllowedLibraryIDs)
-		argIdx++
-	}
-
-	// With no library named or allowed, a favorite must still be in a library:
-	// one held only by the file removal grace is gone from its library pages.
-	if f.LibraryID <= 0 && f.AllowedLibraryIDs == nil {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
-	}
-
-	if len(f.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			`NOT EXISTS (SELECT 1 FROM media_item_libraries mil_dis
-				WHERE mil_dis.content_id = mi.content_id
-				  AND mil_dis.media_folder_id = ANY($%d))`,
-			argIdx,
-		))
-		args = append(args, f.DisabledLibraryIDs)
-		argIdx++
-	}
-
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone cards, matching the

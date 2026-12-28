@@ -18,7 +18,7 @@ import (
 // packed content_id apart from the legacy numeric UUID encoding, whose
 // corresponding byte is always zero.
 //
-//	movie / series: [tag][provider][uvarint digitCount][uvarint value]
+//	movie / series / book: [tag][provider][uvarint digitCount][uvarint value]
 //	season:         ... + [uvarint season]
 //	episode:        ... + [uvarint season][uvarint episode]
 //	local:          [tagLocal][localHashLen raw hash bytes]
@@ -36,6 +36,7 @@ const (
 	tagSeason  byte = 0xC2
 	tagEpisode byte = 0xC3
 	tagLocal   byte = 0xC4
+	tagBook    byte = 0xC5
 )
 
 // localHashLen is the byte width of the local- path hash. It fills the compat
@@ -52,6 +53,10 @@ func providerToCode(p string) (byte, bool) {
 		return 2, true
 	case ProviderTVDB:
 		return 3, true
+	case ProviderOpenLibrary:
+		return 4, true
+	case ProviderHardcover:
+		return 5, true
 	}
 	return 0, false
 }
@@ -64,11 +69,15 @@ func codeToProvider(c byte) (string, bool) {
 		return ProviderIMDB, true
 	case 3:
 		return ProviderTVDB, true
+	case 4:
+		return ProviderOpenLibrary, true
+	case 5:
+		return ProviderHardcover, true
 	}
 	return "", false
 }
 
-// Pack encodes a structured (movie/series/season/episode) or local content_id
+// Pack encodes a structured (movie/series/season/episode/book) or local content_id
 // into its compact binary form. It returns ok=false for legacy numeric ids,
 // provider ids too large for uint64, and anything malformed — the caller falls
 // back to its numeric/opaque encoding for those.
@@ -87,14 +96,20 @@ func Pack(contentID string) ([]byte, bool) {
 	}
 
 	parts := strings.Split(id, sep)
+	if len(parts) < 3 || !kindAnchoredBy(parts[0], parts[1]) {
+		return nil, false
+	}
 	switch parts[0] {
-	case kindMovie, kindSeries:
+	case kindMovie, kindSeries, kindBook:
 		if len(parts) != 3 {
 			return nil, false
 		}
 		tag := tagMovie
-		if parts[0] == kindSeries {
+		switch parts[0] {
+		case kindSeries:
 			tag = tagSeries
+		case kindBook:
+			tag = tagBook
 		}
 		return packAnchored(tag, parts[1], parts[2], nil)
 	case kindSeason:
@@ -149,6 +164,8 @@ func Unpack(data []byte) (string, bool) {
 		kind, nNums = kindSeason, 1
 	case tagEpisode:
 		kind, nNums = kindEpisode, 2
+	case tagBook:
+		kind = kindBook
 	default:
 		return "", false
 	}
@@ -157,7 +174,7 @@ func Unpack(data []byte) (string, bool) {
 		return "", false
 	}
 	provider, ok := codeToProvider(body[0])
-	if !ok {
+	if !ok || !kindAnchoredBy(kind, provider) {
 		return "", false
 	}
 	body = body[1:]

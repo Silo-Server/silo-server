@@ -2384,6 +2384,8 @@ func imageCacheContentType(contentType string) string {
 		return "audiobooks"
 	case "ebook":
 		return "ebooks"
+	case "book":
+		return "books"
 	default:
 		return strings.TrimSpace(contentType)
 	}

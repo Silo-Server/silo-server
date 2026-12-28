@@ -1,3 +1,13 @@
+# Every run of the embedding job pays to embed every book again.
+./internal/recommendations TestBookEmbeddingTextMatchesItsSQLPostgres
+# Shared books push a movie's only neighbor out of its similar titles.
+./internal/recommendations TestBooksTakeNoPlacesFromMoviesDB
+# Books heard or read teach a profile nothing, or a list of similar books shows a hidden one.
+./internal/recommendations TestRecommendationsCountBooksDB
+# A recommendation row shows a book to a viewer who may see none of its editions.
+./internal/recommendations TestRecommendedBooksNeedAVisibleEditionDB
+# What a profile is recommended follows from an edition that it may not see.
+./internal/recommendations TestTasteRestsOnNoHiddenEditionDB
 # Removed and inaccessible titles must not displace playable Similar results.
 ./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
 # Recommendations must respect viewing limits and fill a new profile's rows.

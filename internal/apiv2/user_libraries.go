@@ -18,11 +18,12 @@ type UserLibraryListInput struct {
 }
 
 type UserLibrary struct {
-	ID        ID     `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	SortOrder int    `json:"sort_order"`
-	PosterURL string `json:"poster_url,omitempty" format:"uri-reference"`
+	ID          ID       `json:"id"`
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	BookFormats []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The formats a books library holds: audiobook, ebook, or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
+	SortOrder   int      `json:"sort_order"`
+	PosterURL   string   `json:"poster_url,omitempty" format:"uri-reference"`
 	// BoxSetsEnabled tells a client the library's movies can have a box set
 	// (for search, only with box_sets_in_search).
 	BoxSetsEnabled bool `json:"box_sets_enabled" doc:"The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie" example:"false"`
@@ -38,6 +39,7 @@ type UserLibraryCapabilitiesOutput struct {
 type UserLibraryCapabilitiesOutputBody struct {
 	Capability
 	Available             bool `json:"available"`
+	SupportsBookFormats   bool `json:"supports_book_formats,omitempty" required:"false" doc:"Whether books libraries use the single books type and list their book_formats" example:"true"`
 	SupportsIncludeHidden bool `json:"supports_include_hidden" doc:"Whether listUserLibraries accepts include_hidden" example:"true"`
 }
 
@@ -49,6 +51,7 @@ func registerUserLibraries(reg *Registry) {
 		out := new(UserLibraryCapabilitiesOutput)
 		out.Body.Available = reg.deps.UserLibraries != nil
 		out.Body.SupportsIncludeHidden = out.Body.Available
+		out.Body.SupportsBookFormats = out.Body.Available
 		return out, nil
 	})
 	Register(reg, withOrigins(operation("/user/libraries", "listUserLibraries"), grantedLibraryRead), func(ctx context.Context, in *UserLibraryListInput) (*UserLibraryListOutput, error) {
@@ -68,7 +71,7 @@ func registerUserLibraries(reg *Registry) {
 }
 
 func userLibraryOf(view handlers.UserLibraryView) UserLibrary {
-	return UserLibrary{ID: ID(strconv.Itoa(view.ID)), Name: view.Name, Type: view.Type, SortOrder: view.SortOrder, PosterURL: view.PosterURL, BoxSetsEnabled: view.BoxSetsEnabled}
+	return UserLibrary{ID: ID(strconv.Itoa(view.ID)), Name: view.Name, Type: view.Type, BookFormats: view.BookFormats, SortOrder: view.SortOrder, PosterURL: view.PosterURL, BoxSetsEnabled: view.BoxSetsEnabled}
 }
 
 func (c UserLibraryCapabilitiesOutputBody) capabilityState() string {

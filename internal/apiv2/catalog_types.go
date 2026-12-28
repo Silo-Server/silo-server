@@ -19,8 +19,8 @@ import (
 // CatalogItem is a media item as a browsing card shows it.
 type CatalogItem struct {
 	ContentID              string                     `json:"content_id" doc:"Deterministic catalog identifier" example:"movie:heat-1995"`
-	PlayContentID          string                     `json:"play_content_id,omitempty" doc:"The item to play when the card is a series or season; absent when the item plays itself"`
-	Type                   string                     `json:"type" doc:"movie, series, season, episode, audiobook, ebook, podcast, podcast_episode" example:"movie"`
+	PlayContentID          string                     `json:"play_content_id,omitempty" doc:"The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access"`
+	Type                   string                     `json:"type" doc:"movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode" example:"movie"`
 	Title                  string                     `json:"title" example:"Heat"`
 	SeriesID               string                     `json:"series_id,omitempty" doc:"Owning series of an episode or season"`
 	SeriesTitle            string                     `json:"series_title,omitempty"`
@@ -50,7 +50,7 @@ type CatalogItem struct {
 	ReleaseDate            *string                    `json:"release_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD" example:"1995-12-15"`
 	LastAirDate            *string                    `json:"last_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
 	AddedAt                *Instant                   `json:"added_at,omitempty"`
-	PositionSeconds        *float64                   `json:"position_seconds,omitempty" doc:"The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card"`
+	PositionSeconds        *float64                   `json:"position_seconds,omitempty" doc:"The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card"`
 	DurationSeconds        *float64                   `json:"duration_seconds,omitempty" doc:"The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair"`
 	ProgressUpdatedAt      *Instant                   `json:"progress_updated_at,omitempty"`
 	PosterIsEpisodeStill   *bool                      `json:"poster_is_episode_still,omitempty" doc:"Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable."`
@@ -67,18 +67,17 @@ type CatalogItem struct {
 	CustomOverlays         []CatalogItemCustomOverlay `json:"custom_overlays,omitempty" doc:"Server-defined custom badges matching this card; definitions live in getOverlayConfig"`
 	Badges                 []string                   `json:"badges,omitempty" doc:"Section-specific badges (new, returning, …)"`
 	ItemSource             string                     `json:"item_source,omitempty" doc:"On a continue-watching card: in_progress or next_up"`
-	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by"`
+	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished"`
 	UserState              *CatalogItemUserState      `json:"user_state,omitempty" doc:"The viewer's flags; absent without a profile"`
 	UpcomingEvent          *CatalogItemUpcomingEvent  `json:"upcoming_event,omitempty"`
 	// PendingTranslationLanguage and MachineTranslatedFields are set on
 	// detail documents, the cards built from them, and section cards; other
 	// listings leave them absent.
-	PendingTranslationLanguage string              `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language."`
-	MachineTranslatedFields    []string            `json:"machine_translated_fields,omitempty" enum:"overview,tagline" doc:"Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone."`
-	WorkID                     string              `json:"work_id,omitempty" doc:"The work (book) an audiobook or ebook edition belongs to"`
-	WorkTitle                  string              `json:"work_title,omitempty"`
-	WorkFormats                []CatalogWorkFormat `json:"work_formats,omitempty" doc:"Sibling editions of the same work"`
-	Authors                    []string            `json:"authors,omitempty" maxItems:"3" doc:"On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
+	PendingTranslationLanguage string           `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language."`
+	MachineTranslatedFields    []string         `json:"machine_translated_fields,omitempty" enum:"overview,tagline" doc:"Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone."`
+	WorkID                     string           `json:"work_id,omitempty" doc:"The book that an audiobook or ebook is an edition of"`
+	Book                       *CatalogItemBook `json:"book,omitempty" doc:"On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"`
+	Authors                    []string         `json:"authors,omitempty" maxItems:"3" doc:"On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
 	// An episode card's parent artwork, so a client can draw a hero from the
 	// series backdrop without fetching the episode's detail. There is no
 	// season backdrop member; Continue Watching and Next Up rows carry it as
@@ -154,13 +153,6 @@ type CatalogItemSortMetrics struct {
 	Author         string   `json:"author,omitempty"`
 	Narrator       string   `json:"narrator,omitempty"`
 	SeriesName     string   `json:"series_name,omitempty"`
-}
-
-// CatalogWorkFormat is one edition of a work.
-type CatalogWorkFormat struct {
-	Type      string `json:"type" example:"audiobook"`
-	ContentID string `json:"content_id" example:"audiobook:dune"`
-	LibraryID ID     `json:"library_id,omitempty" doc:"Absent when the edition is not in a library"`
 }
 
 func catalogAvailabilityOf(a *catalogpkg.Availability) *CatalogAvailability {
@@ -240,6 +232,7 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
 		OverlaySummary: catalogOverlayOf(v.OverlaySummary), Availability: catalogAvailabilityOf(v.Availability), Badges: v.Badges, ItemSource: v.ItemSource, UserState: catalogUserStateOf(v.UserState),
 		PendingTranslationLanguage: v.PendingTranslationLanguage, MachineTranslatedFields: v.MachineTranslatedFields,
+		WorkID: v.WorkID, Book: catalogItemBookOf(v.Book),
 	}
 	if e := v.UpcomingEvent; e != nil {
 		item.UpcomingEvent = &CatalogItemUpcomingEvent{Type: e.Type, AirDate: e.AirDate, AirTime: e.AirTime, EpisodeTitle: e.EpisodeTitle,
@@ -289,7 +282,7 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
 		MangaChapterCount: v.MangaChapterCount, MangaVolumeCount: v.MangaVolumeCount,
 		OverlaySummary: catalogOverlayOf(v.OverlaySummary), Availability: catalogAvailabilityOf(v.Availability), UserState: catalogUserStateOf(v.UserState),
-		WorkID: v.WorkID, WorkTitle: v.WorkTitle, Authors: v.Authors,
+		WorkID: v.WorkID, Book: catalogItemBookOf(v.Book), Authors: v.Authors,
 		PositionSeconds: v.PositionSeconds, DurationSeconds: v.DurationSeconds,
 		ProgressUpdatedAt: instantOfRFC3339(v.ProgressUpdatedAt), ItemSource: v.ItemSource,
 	}
@@ -301,13 +294,6 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 		if metrics != (CatalogItemSortMetrics{}) {
 			item.SortMetrics = &metrics
 		}
-	}
-	for _, f := range v.WorkFormats {
-		wf := CatalogWorkFormat{Type: f.Type, ContentID: f.ContentID}
-		if f.LibraryID > 0 {
-			wf.LibraryID = IDFromInt(int64(f.LibraryID))
-		}
-		item.WorkFormats = append(item.WorkFormats, wf)
 	}
 	return withShownRatings(item, sel)
 }

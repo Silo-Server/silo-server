@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { AudiobookGroup } from "@/api/types";
+import BookCoverImage from "@/components/BookCoverImage";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
@@ -29,18 +30,20 @@ import { getInitial } from "@/lib/text";
 interface AudiobookGroupsViewProps {
   libraryId: number;
   groupBy: AudiobookGroupBy;
+  /** Whether the library has audiobooks: only they have a length. */
+  hasAudiobooks: boolean;
   /** Called with the group name; the parent applies it as a Books filter. */
   onSelectGroup: (name: string) => void;
 }
 
-/** "12 books · 61 hr": the group's size. */
+/** "12 books · 61 hr": the group's size, and its listening time when it has audiobooks. */
 function groupTotals(t: Translate, group: AudiobookGroup): string {
   return [
     t("web.audiobooks.groups.statBooks", {
       count: group.item_count,
       count_text: group.item_count,
     }),
-    formatHoursMinutes(group.total_duration_seconds),
+    ...(group.total_duration_seconds > 0 ? [formatHoursMinutes(group.total_duration_seconds)] : []),
   ].join(" · ");
 }
 
@@ -107,7 +110,7 @@ function InitialsTile({ name, className }: { name: string; className: string }) 
 }
 
 /**
- * A series' cover, square like the Books grid: the first of its covers that
+ * A series' cover, upright like the Books grid: the first of its covers that
  * loads. A missing one falls through to the next, so one book's broken
  * artwork does not blank the whole series, and none loading shows initials.
  */
@@ -117,18 +120,19 @@ function SeriesCover({ group }: { group: AudiobookGroup }) {
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
   const url = group.poster_urls.find((candidate) => !failedUrls.has(candidate));
   if (!url) {
-    return <InitialsTile name={group.name} className="aspect-square w-full rounded-xl text-2xl" />;
+    return <InitialsTile name={group.name} className="aspect-[2/3] w-full rounded-xl text-2xl" />;
   }
   return (
-    <img
-      key={url}
-      src={url}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailedUrls((failed) => new Set(failed).add(url))}
-      className="bg-muted aspect-square w-full rounded-xl object-cover"
-    />
+    <div className="bg-muted relative aspect-[2/3] w-full overflow-hidden rounded-xl">
+      <BookCoverImage
+        key={url}
+        src={url}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedUrls((failed) => new Set(failed).add(url))}
+      />
+    </div>
   );
 }
 
@@ -200,7 +204,7 @@ function CoverMosaic({ group }: { group: AudiobookGroup }) {
 }
 
 /**
- * Grouped Library-tab browse for audiobook libraries: Authors and Narrators
+ * Grouped Library-tab browse for books libraries: Authors and Narrators
  * render as rows with cover stacks and listening stats; Series render as a
  * cover grid sized like the Books grid, each with a bar of its books.
  * Selecting a group drops back into the Books grid filtered to it.
@@ -208,6 +212,7 @@ function CoverMosaic({ group }: { group: AudiobookGroup }) {
 export default function AudiobookGroupsView({
   libraryId,
   groupBy,
+  hasAudiobooks,
   onSelectGroup,
 }: AudiobookGroupsViewProps) {
   const t = useT();
@@ -305,7 +310,9 @@ export default function AudiobookGroupsView({
           <SelectContent>
             <SelectItem value="name">{t("web.audiobooks.groups.sortName")}</SelectItem>
             <SelectItem value="count">{t("web.audiobooks.groups.sortCount")}</SelectItem>
-            <SelectItem value="duration">{t("web.audiobooks.groups.sortDuration")}</SelectItem>
+            {hasAudiobooks ? (
+              <SelectItem value="duration">{t("web.audiobooks.groups.sortDuration")}</SelectItem>
+            ) : null}
           </SelectContent>
         </Select>
         {firstPage && <span className="text-muted-foreground ms-auto text-sm">{countLabel}</span>}
@@ -332,7 +339,7 @@ export default function AudiobookGroupsView({
           <div className={seriesGridClasses}>
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i}>
-                <Skeleton className="aspect-square w-full rounded-xl" />
+                <Skeleton className="aspect-[2/3] w-full rounded-xl" />
                 <Skeleton className="mt-2 h-4 w-3/4 rounded" />
               </div>
             ))}

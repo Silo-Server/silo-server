@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,25 @@ type fileLibrary struct {
 	listed bool
 }
 
+// fileLibraries lists the libraries that may take over each file. One that hides
+// the book's format still holds it, and comes after those that show it.
 func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any, lock string) ([]fileLibrary, error) {
+	var choices []fileLibrary
+	for _, memberships := range []string{"media_item_libraries", "book_format_hidden_items"} {
+		found, err := fileLibrariesIn(ctx, db, memberships, filter, args, lock)
+		if err != nil {
+			return nil, err
+		}
+		choices = append(choices, found...)
+	}
+	slices.SortStableFunc(choices, func(a, b fileLibrary) int { return cmp.Compare(a.id, b.id) })
+	// Only the outermost matching root supplies ignore rules for each library.
+	return slices.CompactFunc(choices, func(a, b fileLibrary) bool {
+		return a.id == b.id && a.folderID == b.folderID
+	}), nil
+}
+
+func fileLibrariesIn(ctx context.Context, db rowQuerier, memberships, filter string, args []any, lock string) ([]fileLibrary, error) {
 	query := `
 		SELECT src.id, src.file_path, mil.media_folder_id, p.path, lib.type,
 		       src.episode_id IS NULL OR (EXISTS (
@@ -45,7 +64,7 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 		FROM (SELECT id, file_path, content_id, episode_id, extra_id, media_folder_id
 			  FROM media_files WHERE ` + filter + `) src
 		LEFT JOIN media_extras x ON x.content_id = src.extra_id
-		JOIN media_item_libraries mil ON mil.content_id = COALESCE(x.parent_id, src.content_id)
+		JOIN ` + memberships + ` mil ON mil.content_id = COALESCE(x.parent_id, src.content_id)
 		JOIN media_folders lib ON lib.id = mil.media_folder_id
 		JOIN media_folder_paths p ON p.media_folder_id = mil.media_folder_id
 		WHERE mil.media_folder_id <> src.media_folder_id
@@ -56,15 +75,11 @@ func fileLibraries(ctx context.Context, db rowQuerier, filter string, args []any
 	if err != nil {
 		return nil, err
 	}
-	choices, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (fileLibrary, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (fileLibrary, error) {
 		var c fileLibrary
 		err := row.Scan(&c.id, &c.path, &c.folderID, &c.root, &c.kind, &c.listed)
 		return c, err
 	})
-	// Only the outermost matching root supplies ignore rules for each library.
-	return slices.CompactFunc(choices, func(a, b fileLibrary) bool {
-		return a.id == b.id && a.folderID == b.folderID
-	}), err
 }
 
 // checkFileLibraries picks the library that takes over each file. It reads

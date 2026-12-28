@@ -27,9 +27,13 @@ type Bundle struct {
 }
 
 type LibraryRecord struct {
-	ExportedID            int        `json:"exported_id"`
-	Paths                 []string   `json:"paths"`
-	Type                  string     `json:"type"`
+	ExportedID int      `json:"exported_id"`
+	Paths      []string `json:"paths"`
+	Type       string   `json:"type"`
+	// BookFormats are the editions a books library holds. A bundle written
+	// before the books type names an audiobooks or ebooks library instead,
+	// which the import converts.
+	BookFormats           []string   `json:"book_formats,omitempty"`
 	Name                  string     `json:"name"`
 	Enabled               bool       `json:"enabled"`
 	LastScannedAt         *time.Time `json:"last_scanned_at,omitempty"`

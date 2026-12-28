@@ -183,8 +183,7 @@ func (s *WrappedService) Read(ctx context.Context, viewer PersonalListViewer, ye
 func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string {
 	idx := len(*args) + 1
 	conditions := []string{"h.user_id = $1", "h.profile_id = $2"}
-	catalog.ApplyListedLibraryAccessFilter("mi.content_id", access, &conditions, args, &idx)
-	catalog.ApplySectionAccessFilter("mi", access, &conditions, args, &idx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: []string{"movie", "series"}}, access, &conditions, args, &idx)
 	var episode []string
 	if access.AllowedLibraryIDs == nil {
 		episode = append(episode, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = ep.content_id)")

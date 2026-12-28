@@ -248,6 +248,7 @@ func (h *CollectionHandler) PreviewPersonalCollection(ctx context.Context, req P
 	if err != nil {
 		return none, apiError(http.StatusBadRequest, "bad_request", err.Error())
 	}
+	items = h.Books.shownTo(ctx, items, filter)
 
 	var posters map[string]string
 	if req.WithPosters {

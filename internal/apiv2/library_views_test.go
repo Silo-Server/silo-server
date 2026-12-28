@@ -86,9 +86,16 @@ func (f *fakeLibraryAdmin) DeleteLibraryPoster(_ context.Context, id int) error 
 	return f.knownLibrary(id)
 }
 
-func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int) (map[string][]handlers.ChainLevelEntryView, error) {
+func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error) {
 	if err := f.knownLibrary(id); err != nil {
 		return nil, err
+	}
+	if len(bookFormats) > 0 {
+		levels := map[string][]handlers.ChainLevelEntryView{}
+		for _, format := range bookFormats {
+			levels[format] = []handlers.ChainLevelEntryView{{PluginInstallationID: 4, CapabilityID: format + "s", ProviderSlug: format + "s", Enabled: true}}
+		}
+		return levels, nil
 	}
 	return map[string][]handlers.ChainLevelEntryView{
 		"movie": {{PluginInstallationID: 3, CapabilityID: "tmdb", ProviderSlug: "tmdb", Priority: 0, Enabled: true}},

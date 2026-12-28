@@ -1,8 +1,4 @@
-import type {
-  AudiobookNarration as ApiAudiobookNarration,
-  AudiobookRelatedItem as ApiAudiobookRelatedItem,
-  VersionChapter,
-} from "@/api/types";
+import type { AudiobookRelatedItem as ApiAudiobookRelatedItem, VersionChapter } from "@/api/types";
 
 export type AudiobookChapter = VersionChapter;
 
@@ -14,4 +10,3 @@ export interface AudiobookFile {
 }
 
 export type AudiobookRelatedItem = ApiAudiobookRelatedItem;
-export type AudiobookNarration = ApiAudiobookNarration;

@@ -291,9 +291,12 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	case ownRejected:
 		slog.WarnContext(ctx, "manga scan: info file ignored", "component", "scanner", "path", own, "error", err)
 		// A listed chapter may show what the file said before it broke, so it stays as
-		// it is until the file is repaired. A new one is listed without it.
+		// it is until the file is repaired. A new one is listed without it, and so is
+		// one that a scan stored but did not get to link to its series.
 		var listed bool
-		if err := s.fileRepo.Pool().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND content_id <> '' AND missing_since IS NULL)`,
+		if err := s.fileRepo.Pool().QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM media_files mf JOIN manga_chapters mc ON mc.chapter_content_id = mf.content_id
+				WHERE mf.file_path = $1 AND mf.missing_since IS NULL)`,
 			filePath).Scan(&listed); err != nil {
 			return fmt.Errorf("find manga chapter: %w", err)
 		}

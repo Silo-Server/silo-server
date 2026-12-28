@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 // ABSProgressStore implements abs.ProgressStore directly against the
@@ -24,6 +25,9 @@ import (
 // user_id as a string and resolve it inline here.
 type ABSProgressStore struct {
 	Pool *pgxpool.Pool
+	// CompletionObserver hears about a book an Audiobookshelf client finished.
+	// Optional.
+	CompletionObserver watchstate.CompletionObserver
 }
 
 var (
@@ -275,6 +279,9 @@ func (s *ABSProgressStore) ApplyProgress(ctx context.Context, p abs.ProgressPatc
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("abs_progress_store: commit progress update: %w", err)
+	}
+	if s.CompletionObserver != nil && next.IsFinished && (cur == nil || !cur.IsFinished) {
+		s.CompletionObserver.HandleWatchedCompleted(ctx, uid, p.ProfileID, []string{p.ContentID})
 	}
 	return &next, nil
 }

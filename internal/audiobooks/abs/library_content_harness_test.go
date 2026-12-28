@@ -34,7 +34,7 @@ func newCatalogStub(titles ...string) *catalogStub {
 }
 
 func (s *catalogStub) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-	return []AudiobookLibrary{{ID: 1, Name: "Audiobooks", Type: "audiobooks"}}, nil
+	return []AudiobookLibrary{{ID: 1, Name: "Audiobooks", Type: "books"}}, nil
 }
 
 func (s *catalogStub) GetAudiobookByID(_ context.Context, id string, _ catalog.AccessFilter) (*models.MediaItem, error) {

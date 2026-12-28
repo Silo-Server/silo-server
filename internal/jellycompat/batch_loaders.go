@@ -87,7 +87,7 @@ func (h *ItemsHandler) loadCompatItemsByContentIDs(ctx context.Context, session 
 	conditions := []string{"mi.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatItemAccess(access, libraryID, "mi", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("mi", catalog.ItemRead{ByKey: true}, access, libraryID, &conditions, &args, &argIdx) {
 		return nil, nil
 	}
 
@@ -150,35 +150,29 @@ func narrowAccessToLibrary(access *catalog.AccessFilter, libraryID int) bool {
 	return true
 }
 
-func applyCompatLibraryAccess(
-	access *catalog.AccessFilter,
+// applyCompatAccess limits the media_items row alias to what the viewer may see,
+// in libraryID when it is set. It reports false when that is nothing. An episode
+// is seen through its series' row. The batch loaders and visiblePlayedIDs share
+// it, so the watched list pages over exactly the rows hydration keeps.
+func applyCompatAccess(
+	alias string,
+	read catalog.ItemRead,
+	access catalog.AccessFilter,
 	libraryID *int,
-	keyColumn string,
 	conditions *[]string,
 	args *[]any,
 	argIdx *int,
 ) bool {
-	if libraryID != nil && !narrowAccessToLibrary(access, *libraryID) {
+	if libraryID != nil && !narrowAccessToLibrary(&access, *libraryID) {
 		return false
 	}
 	if access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0 {
 		return false
 	}
-	catalog.ApplyListedLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
-	return true
-}
-
-// applyCompatItemAccess appends the conditions under which the viewer sees the
-// media_items row alias, narrowed to libraryID when it is set: library access,
-// then the maturity and media type limits. An episode is seen through its
-// series' row. It returns false when the viewer can see nothing, and the caller
-// returns an empty result. The batch loaders and visiblePlayedIDs share it, so
-// the watched list pages over exactly the rows hydration keeps.
-func applyCompatItemAccess(access catalog.AccessFilter, libraryID *int, alias string, conditions *[]string, args *[]any, argIdx *int) bool {
-	if !applyCompatLibraryAccess(&access, libraryID, alias+".content_id", conditions, args, argIdx) {
-		return false
-	}
-	catalog.ApplySectionAccessFilter(alias, access, conditions, args, argIdx)
+	// These are lists: a title in no library, such as one that only the scanner's file
+	// removal grace holds, is gone from its library pages and from here.
+	read.Listed = true
+	catalog.ApplyItemAccess(alias, read, access, conditions, args, argIdx)
 	return true
 }
 
@@ -202,7 +196,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	conditions := []string{"e.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatItemAccess(access, libraryID, "si", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("si", catalog.ItemRead{ByKey: true, Types: []string{"series"}}, access, libraryID, &conditions, &args, &argIdx) {
 		return map[string]compatEpisodeTarget{}, nil
 	}
 

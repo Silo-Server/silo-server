@@ -23,6 +23,8 @@ type SQLiteUserStore struct {
 	cleanup           *partyCleanup
 	db                *sql.DB
 	profileDefaults   settingsresolve.ServerSettings
+	// books tells which item keeps an item's place in the lists; see books.go.
+	books BookMoves
 }
 
 func (s *SQLiteUserStore) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteUserStore {
@@ -426,107 +428,180 @@ func (s *SQLiteUserStore) DeleteHomeDismissal(_ context.Context, profileID, surf
 
 // --- Not interested ---
 
-func (s *SQLiteUserStore) MarkNotInterested(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return MarkNotInterested(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) MarkNotInterested(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return MarkNotInterested(tx, profileID, stateID)
+	})
 }
 
-func (s *SQLiteUserStore) UnmarkNotInterested(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return UnmarkNotInterested(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) UnmarkNotInterested(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return UnmarkNotInterested(tx, profileID, stateID)
+	})
 }
 
-func (s *SQLiteUserStore) GetNotInterested(_ context.Context, profileID, mediaItemID string) (*userstore.NotInterestedEntry, error) {
-	return GetNotInterested(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) GetNotInterested(ctx context.Context, profileID, mediaItemID string) (*userstore.NotInterestedEntry, error) {
+	state, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := GetNotInterested(s.db, profileID, state.Of(mediaItemID))
+	if entry != nil {
+		entry.MediaItemID = mediaItemID
+	}
+	return entry, err
 }
 
-func (s *SQLiteUserStore) ListNotInterestedPage(_ context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.NotInterestedEntry, error) {
+func (s *SQLiteUserStore) ListNotInterestedPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.NotInterestedEntry, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListNotInterestedPage(s.db, profileID, after, limit)
 }
 
-func (s *SQLiteUserStore) ListNotInterestedByMediaItems(_ context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	return ListNotInterestedByMediaItems(s.db, profileID, mediaItemIDs)
+func (s *SQLiteUserStore) ListNotInterestedByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.listedOnBooks(ctx, mediaItemIDs, func(stateIDs []string) (map[string]bool, error) {
+		return ListNotInterestedByMediaItems(s.db, profileID, stateIDs)
+	})
 }
 
 // --- Favorites & Watchlist ---
 
-func (s *SQLiteUserStore) AddFavorite(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return AddFavorite(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) AddFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return AddFavorite(tx, profileID, stateID)
+	})
 }
 
-func (s *SQLiteUserStore) AddFavoriteAt(_ context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
-	return AddFavoriteAt(s.db, profileID, mediaItemID, addedAt)
+func (s *SQLiteUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return AddFavoriteAt(tx, profileID, stateID, addedAt)
+	})
 }
 
-func (s *SQLiteUserStore) RemoveFavorite(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return RemoveFavorite(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return RemoveFavorite(tx, profileID, stateID)
+	})
 }
 
-func (s *SQLiteUserStore) ListFavorites(_ context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
+func (s *SQLiteUserStore) ListFavorites(ctx context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListFavorites(s.db, profileID, limit, offset)
 }
 
-func (s *SQLiteUserStore) ListFavoritesPage(_ context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.Favorite, error) {
+func (s *SQLiteUserStore) ListFavoritesPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.Favorite, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListFavoritesPage(s.db, profileID, after, limit)
 }
 
-func (s *SQLiteUserStore) ListFavoritesByMediaItems(_ context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	return ListFavoritesByMediaItems(s.db, profileID, mediaItemIDs)
+func (s *SQLiteUserStore) ListFavoritesByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.listedOnBooks(ctx, mediaItemIDs, func(stateIDs []string) (map[string]bool, error) {
+		return ListFavoritesByMediaItems(s.db, profileID, stateIDs)
+	})
 }
 
-func (s *SQLiteUserStore) IsFavorite(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return IsFavorite(s.db, profileID, mediaItemID)
-}
-
-func (s *SQLiteUserStore) GetFavorite(_ context.Context, profileID, mediaItemID string) (*userstore.Favorite, error) {
-	return GetFavorite(s.db, profileID, mediaItemID)
-}
-
-func (s *SQLiteUserStore) GetWatchlistEntry(_ context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
-	return GetWatchlistEntry(s.db, profileID, mediaItemID)
-}
-
-func (s *SQLiteUserStore) AddToWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return AddToWatchlist(s.db, profileID, mediaItemID)
-}
-
-func (s *SQLiteUserStore) AddToWatchlistAt(_ context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
-	return AddToWatchlistAt(s.db, profileID, mediaItemID, addedAt)
-}
-
-func (s *SQLiteUserStore) AddPromotedWatchlistEntry(_ context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
-	return addWatchlistEntry(s.db, profileID, mediaItemID, addedAt, source)
-}
-
-func (s *SQLiteUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM watchlist WHERE profile_id=? AND media_item_id=? AND COALESCE(entry_version,'legacy')=?`, profileID, mediaItemID, version)
+func (s *SQLiteUserStore) IsFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	state, err := s.syncBooks(ctx, mediaItemID)
 	if err != nil {
 		return false, err
 	}
-	rows, err := result.RowsAffected()
-	return rows > 0, err
+	return IsFavorite(s.db, profileID, state.Of(mediaItemID))
 }
 
-func (s *SQLiteUserStore) RemoveFromWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) GetFavorite(ctx context.Context, profileID, mediaItemID string) (*userstore.Favorite, error) {
+	state, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := GetFavorite(s.db, profileID, state.Of(mediaItemID))
+	if entry != nil {
+		entry.MediaItemID = mediaItemID
+	}
+	return entry, err
+}
+
+func (s *SQLiteUserStore) GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
+	state, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := GetWatchlistEntry(s.db, profileID, state.Of(mediaItemID))
+	if entry != nil {
+		entry.MediaItemID = mediaItemID
+	}
+	return entry, err
+}
+
+func (s *SQLiteUserStore) AddToWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return AddToWatchlist(tx, profileID, stateID)
+	})
+}
+
+func (s *SQLiteUserStore) AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return AddToWatchlistAt(tx, profileID, stateID, addedAt)
+	})
+}
+
+func (s *SQLiteUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return addWatchlistEntry(tx, profileID, stateID, addedAt, source)
+	})
+}
+
+func (s *SQLiteUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		result, err := tx.ExecContext(ctx, `DELETE FROM watchlist WHERE profile_id=? AND media_item_id=? AND COALESCE(entry_version,'legacy')=?`, profileID, stateID, version)
+		if err != nil {
+			return false, err
+		}
+		rows, err := result.RowsAffected()
+		return rows > 0, err
+	})
+}
+
+func (s *SQLiteUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.changeOnBook(ctx, mediaItemID, func(tx preferenceSettingsExecutor, stateID string) (bool, error) {
+		return RemoveFromWatchlist(tx, profileID, stateID)
+	})
 }
 
 func (s *SQLiteUserStore) ReplaceWatchlistOrder(_ context.Context, profileID string, orderedMediaItemIDs []string) error {
 	return ReplaceWatchlistOrder(s.db, profileID, orderedMediaItemIDs)
 }
 
-func (s *SQLiteUserStore) ListWatchlist(_ context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {
+func (s *SQLiteUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListWatchlist(s.db, profileID, limit, offset)
 }
 
-func (s *SQLiteUserStore) ListWatchlistPage(_ context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.WatchlistEntry, error) {
+func (s *SQLiteUserStore) ListWatchlistPage(ctx context.Context, profileID string, after *userstore.ListKey, limit int) ([]userstore.WatchlistEntry, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListWatchlistPage(s.db, profileID, after, limit)
 }
 
-func (s *SQLiteUserStore) ListWatchlistByMediaItems(_ context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	return ListWatchlistByMediaItems(s.db, profileID, mediaItemIDs)
+func (s *SQLiteUserStore) ListWatchlistByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
+	return s.listedOnBooks(ctx, mediaItemIDs, func(stateIDs []string) (map[string]bool, error) {
+		return ListWatchlistByMediaItems(s.db, profileID, stateIDs)
+	})
 }
 
-func (s *SQLiteUserStore) InWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
-	return InWatchlist(s.db, profileID, mediaItemID)
+func (s *SQLiteUserStore) InWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	state, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return false, err
+	}
+	return InWatchlist(s.db, profileID, state.Of(mediaItemID))
 }
 
 // RemoveWatchedFromWatchlist defaults on for the embedded sqlite backend, which
@@ -557,27 +632,34 @@ func (s *SQLiteUserStore) DeleteCollection(_ context.Context, id string) error {
 	return DeleteCollection(s.db, id)
 }
 
-func (s *SQLiteUserStore) AddCollectionItem(_ context.Context, collectionID, mediaItemID string, position int) error {
-	return AddCollectionItem(s.db, collectionID, mediaItemID, position)
+func (s *SQLiteUserStore) AddCollectionItem(ctx context.Context, collectionID, mediaItemID string, position int) error {
+	return s.writeOnBooks(ctx, []string{mediaItemID}, func(tx preferenceSettingsExecutor, state userstore.BookState) error {
+		return AddCollectionItem(tx, collectionID, state.Of(mediaItemID), position)
+	})
 }
 
 var _ userstore.CollectionItemsAppender = (*SQLiteUserStore)(nil)
 
 func (s *SQLiteUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
 	var added []string
-	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
-		var err error
-		added, err = AppendCollectionItems(ctx, exec, collectionID, mediaItemIDs)
+	err := s.writeOnBooks(ctx, mediaItemIDs, func(exec preferenceSettingsExecutor, state userstore.BookState) error {
+		appended, err := AppendCollectionItems(ctx, exec, collectionID, state.All(mediaItemIDs))
+		added = state.Named(mediaItemIDs, appended)
 		return err
 	})
 	return added, err
 }
 
-func (s *SQLiteUserStore) RemoveCollectionItem(_ context.Context, collectionID, mediaItemID string) error {
-	return RemoveCollectionItem(s.db, collectionID, mediaItemID)
+func (s *SQLiteUserStore) RemoveCollectionItem(ctx context.Context, collectionID, mediaItemID string) error {
+	return s.writeOnBooks(ctx, []string{mediaItemID}, func(tx preferenceSettingsExecutor, state userstore.BookState) error {
+		return RemoveCollectionItem(tx, collectionID, state.Of(mediaItemID))
+	})
 }
 
-func (s *SQLiteUserStore) ListCollectionItems(_ context.Context, collectionID string) ([]userstore.CollectionItem, error) {
+func (s *SQLiteUserStore) ListCollectionItems(ctx context.Context, collectionID string) ([]userstore.CollectionItem, error) {
+	if _, err := s.syncBooks(ctx); err != nil {
+		return nil, err
+	}
 	return ListCollectionItems(s.db, collectionID)
 }
 

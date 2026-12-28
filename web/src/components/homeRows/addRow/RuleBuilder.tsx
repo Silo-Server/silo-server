@@ -31,6 +31,7 @@ const SCOPES: ReadonlyArray<[MediaScope, MessageKey]> = [
   ["movie", "web.home.addRow.rules.scopeMovie"],
   ["series", "web.home.addRow.rules.scopeSeries"],
   ["episode", "web.home.addRow.rules.scopeEpisode"],
+  ["book", "web.home.addRow.rules.scopeBook"],
   ["audiobook", "web.home.addRow.rules.scopeAudiobook"],
   ["ebook", "web.home.addRow.rules.scopeEbook"],
   ["manga", "web.home.addRow.rules.scopeManga"],

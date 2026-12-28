@@ -70,11 +70,9 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx,
-		`SELECT pg_advisory_xact_lock($1::integer, hashtext('personal-list-watchlist:' || $2))`,
-		s.userID, profileID,
-	); err != nil {
-		return nil, nil, fmt.Errorf("lock watchlist batch: %w", err)
+	state, err := s.lockListBatch(ctx, tx, "watchlist", profileID, slices.Concat(addIDs, removeIDs))
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var added []string
@@ -86,7 +84,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, addIDs, addedAt,
+			s.userID, profileID, state.All(addIDs), addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting watchlist batch: %w", err)
@@ -95,6 +93,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting inserted watchlist entries: %w", err)
 		}
+		added = state.Named(addIDs, added)
 	}
 
 	var removed []string
@@ -111,7 +110,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = r.media_item_id
 			)
 			SELECT media_item_id FROM removed`,
-			s.userID, profileID, removeIDs,
+			s.userID, profileID, state.All(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting watchlist batch: %w", err)
@@ -120,6 +119,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting deleted watchlist entries: %w", err)
 		}
+		removed = state.Named(removeIDs, removed)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -61,6 +61,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/blobgc"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/boxsets"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
@@ -92,7 +93,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
@@ -1583,6 +1583,7 @@ func main() {
 	// One statement a second tells every worker below whether its durable
 	// queue holds work, in place of a poll by each.
 	workQueues := workpoll.Start(appCtx, pool)
+	catalog.TrackBooksLibraries(appCtx, pool)
 	deps := api.Dependencies{
 		WorkQueues:                   workQueues,
 		DemoMode:                     demomode.New(settingsRepo),
@@ -1926,9 +1927,9 @@ func main() {
 		})
 	}
 
-	var literaryWorkService *literaryworks.Service
+	var bookWorkService *bookworks.Service
 	if deps.DB != nil {
-		literaryWorkService = literaryworks.NewService(literaryworks.NewRepository(deps.DB))
+		bookWorkService = bookworks.NewService(deps.DB)
 	}
 
 	// Step 4: Create scanner (if needed).
@@ -1945,7 +1946,7 @@ func main() {
 		configWatcher.OnChange(func(_, updated *config.Config) {
 			s.SetWorkers(updated.Scanner.Workers)
 		})
-		s.SetLiteraryWorkLinker(literaryWorkService)
+		s.SetLiteraryWorkLinker(bookWorkService)
 		s.SetEbookEnrichmentQueue(ebooks.NewEnrichmentQueue(deps.DB))
 		deps.Scanner = s
 		probeEnsurer := scanner.NewPlaybackProbeEnsurer(fileRepo, ffprobePath, cfg.Playback.FFmpegPath, 10*time.Second)
@@ -2480,6 +2481,7 @@ func main() {
 			personRepo,
 			deps.FileRepo, skippedRootRepo, staleIDRepo, rootClaimRepo,
 		)
+		metadataService.SetBookWorks(bookWorkService)
 		// Catalog merges and splits mark stale the recommendations of the
 		// profiles whose user state they moved.
 		if cfg.Recommendations.Enabled && deps.DB != nil {
@@ -2525,8 +2527,8 @@ func main() {
 			personRepo,
 			providerIDRepo,
 		)
-		audiobookEnricher.SetLiteraryWorkLinker(literaryWorkService)
-		ebookEnricher.SetLiteraryWorkLinker(literaryWorkService)
+		audiobookEnricher.SetLiteraryWorkLinker(bookWorkService)
+		ebookEnricher.SetLiteraryWorkLinker(bookWorkService)
 		mangaEnricher = manga.NewEnricher(
 			deps.DB,
 			chainRepo,
@@ -2765,6 +2767,7 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+				itemRefreshExecutor.SetBooks(itemRepo, bookWorkService)
 			}
 			if seriesQueueRepo != nil {
 				itemRefreshExecutor.SetSeriesRootWaker(seriesQueueRepo)
@@ -2799,6 +2802,7 @@ func main() {
 					return now, err
 				})
 				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+				sqlite.WithBooks(bookworks.NewService(deps.DB))
 			}
 			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
@@ -3505,7 +3509,7 @@ func main() {
 	if deps.FolderRepo != nil {
 		for _, f := range folders {
 			id := f.ID
-			if seedErr := sectionRepo.SeedDefaults(ctx, "library", &id, sections.DefaultLibrarySectionsForType(&id, f.Type)); seedErr != nil {
+			if seedErr := sectionRepo.SeedDefaults(ctx, "library", &id, sections.DefaultLibrarySectionsForType(&id, f.Type, f.BookFormats)); seedErr != nil {
 				slog.Warn("seed library section defaults", "library_id", id, "error", seedErr)
 			}
 		}
@@ -3766,6 +3770,18 @@ func main() {
 		}
 		taskMgr.Register(tasks.NewSyncCatalogSearchIndexTask(catalogSearchIndexer))
 		taskMgr.Register(tasks.NewRebuildCatalogSearchIndexTask(catalogSearchIndexer))
+		taskMgr.Register(tasks.NewLinkBookEditionsTask(deps.DB, &bookworks.Upgrade{
+			Books:  bookWorkService,
+			Search: catalogSearchIndexer,
+			Refresh: func(ctx context.Context, libraryID int) {
+				if err := eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(libraryID)}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+				if err := realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: libraryID, Reason: "book_editions_linked"}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions to clients failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+			},
+		}))
 		// Scheduled TV channels: every API server schedules the task and one
 		// runs each firing. It does nothing while tv.enabled is off.
 		tvSettingsReader := tv.NewSettingsReader(settingsRepo)
@@ -4218,6 +4234,9 @@ func main() {
 			APIKeys:        auth.NewAPIKeyRepository(deps.DB),
 			Users:          absUserRepo,
 			Stores:         userStoreProvider,
+
+			CompletionObserver: deps.WatchCompletionObserver,
+
 			LibraryWatcher: func(context.Context) bool { return configWatcher.Config().Scanner.RealtimeMonitoring },
 			Events:         deps.EventsHub,
 			People:         absPersonRepo,
@@ -4280,7 +4299,13 @@ func main() {
 		// and log are wired now; the library editor, settings writer, item
 		// editor and test email come from the router once it builds them.
 		absAdmin := abs.AdminServices{
-			Catalog:     &audiobooks.ABSAdminStore{Pool: deps.DB},
+			Catalog: &audiobooks.ABSAdminStore{Pool: deps.DB, RefreshBooks: func() {
+				go func() {
+					if err := bookWorkService.RefreshPending(appCtx); err != nil {
+						slog.WarnContext(appCtx, "refreshing books after removing issue books failed", "component", "audiobooks", "error", err)
+					}
+				}()
+			}},
 			Directories: absDirectoryBrowser{h: handlers.NewFilesystemHandler()},
 		}
 		if deps.Backups != nil {
@@ -4525,12 +4550,14 @@ func main() {
 			adminjob.NewRepository(deps.DB),
 			catalogseed.NewService(deps.DB, catalog.NewPersonRepository(deps.DB), recommendations.NewRepo(deps.DB)).
 				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel).
-				WithLibraryCreated(sectionRepo.SeedNewLibrarySections),
+				WithLibraryCreated(sectionRepo.SeedNewLibrarySections).
+				WithBooks(bookWorkService.EnsureWork),
 			artifactStore,
 			itemRefreshExecutor,
 			libraryRefreshExecutor,
 			adminjob.NewLibraryDeleteExecutor(deps.FolderRepo, sectionRepo,
-				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus),
+				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus).
+				WithBookWorks(bookWorkService),
 			adminjob.NewImageCacheCleanupExecutor(deps.Blobs.Assets),
 			templateBundleApplyExecutor,
 			deps.RealtimeHub,

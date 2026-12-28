@@ -31,7 +31,7 @@ import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/cata
 import { artworkQuery } from "@/lib/artworkWidths";
 import { usePersonSearch } from "@/hooks/queries/personSearch";
 import { useBoxSetSearch } from "@/hooks/queries/boxSets";
-import { buildBoxSetHref } from "@/lib/mediaNavigation";
+import { buildBoxSetHref, cardPlay } from "@/lib/mediaNavigation";
 import { GlobalSearchBoxSetRow } from "@/components/boxsets/GlobalSearchBoxSetRow";
 import { useSearchMediaScope } from "@/hooks/useSearchMediaScope";
 import { useRequestSearch } from "@/hooks/queries/useRequests";
@@ -115,6 +115,7 @@ function GlobalSearchResultRow({
   const { loaded, onLoad, onError } = useImageLoaded(item.poster_url);
   const thumbhashUrl = item.poster_thumbhash ? decodeThumbhash(item.poster_thumbhash) : "";
   const typeLabel = itemTypeLabel(t, item.type);
+  const play = cardPlay(item);
   const title = episodeName(t, item.episode_number, item.title);
 
   // Virtual focus: keyboard focus stays in the search input and the option is
@@ -183,16 +184,10 @@ function GlobalSearchResultRow({
         </div>
         {isSelected && <EnterKeyHint />}
       </div>
-      {item.play_content_id ? (
+      {play ? (
         <div className={`pointer-events-none absolute inset-0 ${ROW_LAYOUT_CLASSES}`}>
           <div className={ROW_POSTER_CLASSES}>
-            <CardPlayOverlay
-              contentId={item.play_content_id}
-              title={title}
-              type={item.type === "movie" ? "movie" : "episode"}
-              size="compact"
-              onPlaybackStart={onPlay}
-            />
+            <CardPlayOverlay {...play} title={title} size="compact" onPlaybackStart={onPlay} />
           </div>
         </div>
       ) : null}
@@ -382,8 +377,8 @@ export function GlobalSearch({
     open && debouncedQuery.length > 0,
     searchScope === "all" ? undefined : searchScope,
   );
-  // Box sets are movies, so an audiobook-scoped search leaves them out.
-  const boxSetsInScope = searchScope !== "audiobook";
+  // Box sets are movies, so a search for books leaves them out.
+  const boxSetsInScope = searchScope !== "book";
   const boxSetQuery = useBoxSetSearch(debouncedQuery, {
     enabled: open && boxSetsInScope,
   });

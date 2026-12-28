@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,9 +25,10 @@ const (
 
 // itemResolver maps a document's content ids to this server's catalog. A
 // content id this catalog holds is the same item (content ids are
-// deterministic); any other is matched by the provider ids the document
-// recorded, through the history import matcher. Items it cannot map are
-// recorded by title for the report.
+// deterministic). One that a book of this server gave up is that book, under
+// the id it has now, also when another book has taken the old one. Any other is
+// matched by the provider ids the document recorded, through the history import
+// matcher. Items it cannot map are recorded by title for the report.
 type itemResolver struct {
 	scope     itemScope
 	refs      map[string]ItemRef
@@ -39,7 +41,9 @@ type itemResolver struct {
 // newItemResolver checks every ID in one read, then batches provider
 // lookups for remaining refs. Both use q so a transaction never waits on
 // a second connection from the same pool.
-func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope) (*itemResolver, error) {
+//
+// writtenAt is when this server wrote the document, or zero when another did.
+func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope, writtenAt time.Time) (*itemResolver, error) {
 	r := &itemResolver{scope: scope, refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
 	ids := map[string]bool{}
@@ -53,7 +57,22 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	if len(ids) == 0 {
 		return r, nil
 	}
-	if err := r.findPresent(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+	if !writtenAt.IsZero() {
+		moved, err := catalog.BookIDsMovedSince(ctx, q, slices.Collect(maps.Keys(ids)), writtenAt)
+		if err != nil {
+			return nil, err
+		}
+		if err := r.matchMoved(ctx, q, moved); err != nil {
+			return nil, err
+		}
+		maps.DeleteFunc(ids, func(id string, _ bool) bool { return moved[id] != "" })
+	}
+	var err error
+	if r.present, err = r.held(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(ids, func(id string, _ bool) bool { return r.present[id] })
+	if err := r.followBooks(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
 		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
@@ -62,13 +81,42 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	return r, nil
 }
 
-func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string) error {
+// followBooks maps each of ids that a book or an edition of one had before to
+// the item it is now.
+func (r *itemResolver) followBooks(ctx context.Context, q queryer, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	moved, err := catalog.MovedBookIDs(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	return r.matchMoved(ctx, q, moved)
+}
+
+// matchMoved matches each id in moved to its new one, unless that book is gone since.
+func (r *itemResolver) matchMoved(ctx context.Context, q queryer, moved map[string]string) error {
+	if len(moved) == 0 {
+		return nil
+	}
+	here, err := r.held(ctx, q, slices.Collect(maps.Values(moved)))
+	if err != nil {
+		return err
+	}
+	for id, now := range moved {
+		if here[now] {
+			r.matched[id] = now
+		}
+	}
+	return nil
+}
+
+// held returns those of ids that the catalog has for the resolver's scope.
+func (r *itemResolver) held(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
 	if r.scope == listedItems {
 		// Treat a removed ID as absent before deciding which refs need a
 		// provider lookup. The target profile's limits apply to both below.
-		found, err := catalog.FilterListedContentIDs(ctx, q, ids, access.Scope{})
-		r.present = found
-		return err
+		return catalog.FilterListedContentIDs(ctx, q, ids, access.Scope{})
 	}
 	// One index lookup per id in each table: written as EXISTS per id with
 	// OR, Postgres hashes every key of a large table for each account.
@@ -77,21 +125,22 @@ func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string)
 		UNION ALL SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])
 		UNION ALL SELECT content_id FROM seasons WHERE content_id = ANY($1::text[])`, ids)
 	if err != nil {
-		return fmt.Errorf("finding items: %w", err)
+		return nil, fmt.Errorf("finding items: %w", err)
 	}
+	held := make(map[string]bool, len(found))
 	for _, id := range found {
-		r.present[id] = true
+		held[id] = true
 	}
-	return nil
+	return held, nil
 }
 
-// matchAll matches every ref the catalog does not hold by its provider
+// matchAll matches every other ref the catalog does not hold by its provider
 // ids; one without any matches nothing.
 func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	var sources []string
 	var records []historyimport.Record
 	for _, source := range slices.Sorted(maps.Keys(r.refs)) {
-		if r.present[source] {
+		if r.present[source] || r.matched[source] != "" {
 			continue
 		}
 		record, matchable := matchRecord(r.refs[source])
@@ -240,6 +289,17 @@ func (r *itemResolver) label(source string) string {
 
 // maxListedTitles bounds the titles a report lists.
 const maxListedTitles = 200
+
+// localIDs returns every item of this server that the documents name.
+func (r *itemResolver) localIDs() []string {
+	ids := slices.Collect(maps.Values(r.matched))
+	for id, here := range r.present {
+		if here {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
 
 // unmatchedTitles lists the items the resolver could not map, by title.
 func (r *itemResolver) unmatchedTitles() []string { return sortedLabels(r.unmatched) }

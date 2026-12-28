@@ -34,7 +34,7 @@ func (t *SyncAudiobookMetadataTask) Category() taskmanager.TaskCategory {
 func (t *SyncAudiobookMetadataTask) IsHidden() bool { return false }
 
 func (t *SyncAudiobookMetadataTask) ServesLibrary(libraryType string) bool {
-	return librarykind.IsAudiobook(libraryType)
+	return librarykind.IsBooks(libraryType)
 }
 
 func (t *SyncAudiobookMetadataTask) DefaultTriggers() []taskmanager.TriggerConfig {
