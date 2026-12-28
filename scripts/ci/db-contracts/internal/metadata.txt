@@ -24,6 +24,10 @@
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
+# A scheduled series refresh leaves a rescheduled episode on its old calendar date.
+./internal/metadata TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB
+# A scoped refresh overwrites the air date of an episode another library just reclaimed.
+./internal/metadata TestScopedRefreshKeepsRestoredLibraryDateDB
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
