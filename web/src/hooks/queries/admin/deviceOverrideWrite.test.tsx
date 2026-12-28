@@ -5,9 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
 import {
   useAdminUserSettings,
+  useChangeAdminDeviceSubtitles,
   useDeleteAllAdminUserDeviceSettingsForDevice,
   useUpdateAdminUserDeviceSetting,
 } from "./users";
+import { settingsCapabilitiesQuery, useSettingsCapabilities } from "../settingValues";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -153,4 +155,96 @@ it("sends one delete for the mirrored intro skip pair in a reset-all", async () 
 
   expect(deleted).toEqual(["playback.intro_skip_mode", "playback.subtitle_appearance"]);
   await waitFor(() => expect(result.current.stored.data).toEqual([]));
+});
+
+/** The stored rows and the subtitle save, over a server whose list answers once and then as told. */
+async function openSubtitles(
+  answer: (method: string, url: string) => Response | undefined,
+  relist: () => Promise<Response>,
+) {
+  const place = { ...row("", 1, "2026-11-22T00:00:00Z"), key: "player.subtitle_place" };
+  const stored = [row("small", 1, "2026-11-22T00:00:00Z"), { ...place, value: { positionY: 30 } }];
+  const sent: string[] = [];
+  let lists = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? "GET";
+      if (method !== "GET") sent.push(`${method} ${new URL(url, "http://silo.test").pathname}`);
+      const answered = answer(method, url);
+      if (answered) return answered;
+      if (url.includes("/contract/capabilities")) {
+        return json({ api_version: 1, manifest_revision: 40, supports_batched_writes: true });
+      }
+      if (!url.includes("/settings/values")) return json({ items: [], page: { has_more: false } });
+      return ++lists === 1 ? valuesPage(stored) : relist();
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(
+    () => {
+      useSettingsCapabilities();
+      return { stored: useAdminUserSettings(1), save: useChangeAdminDeviceSubtitles() };
+    },
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.stored.data).toHaveLength(2));
+  await waitFor(() =>
+    expect(client.getQueryData(settingsCapabilitiesQuery.queryKey)).toBeDefined(),
+  );
+  const pickTop = () =>
+    result.current.save.mutateAsync({
+      userId: 1,
+      profileId: "profile-a",
+      deviceId: "device-a",
+      change: { fontSize: "small", position: "top", place: {} },
+    });
+  const shown = () => result.current.stored.data.map(({ key, value }) => [key, value]);
+  return { pickTop, shown, sent, stored };
+}
+const topStyle = { fontSize: "small", position: "top" } as const;
+const TOP_ROW = ["playback.subtitle_appearance", JSON.stringify(topStyle)];
+const USER_VALUES = "/api/v2/admin/users/1/settings/values";
+const problem = (status: number) =>
+  new Response(JSON.stringify({ type: "about:blank", title: "Refused", status }), {
+    status,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+
+it("shows a preset and the move it took back, sent as one batch, before any refetch", async () => {
+  const { pickTop, shown, sent } = await openSubtitles(
+    (method) => (method === "PUT" ? new Response(null, { status: 204 }) : undefined),
+    () => new Promise(() => undefined),
+  );
+  await act(pickTop);
+  expect(sent).toEqual([`PUT ${USER_VALUES}/batch`]);
+  await waitFor(() => expect(shown()).toEqual([TOP_ROW]));
+});
+
+it("shows what a server without batches kept when only the preset got through", async () => {
+  let lists = 0;
+  const { pickTop, shown, sent, stored } = await openSubtitles(
+    (method, url) => {
+      if (url.endsWith("/batch")) return problem(501);
+      if (method === "PUT") return json({ ...row("small", 2, ""), value: topStyle });
+      return method === "DELETE" ? problem(500) : undefined;
+    },
+    // The save reads the rows back; the refetch after it never answers.
+    async () =>
+      ++lists === 1
+        ? valuesPage([{ ...stored[0], value: topStyle }, stored[1]])
+        : new Promise(() => undefined),
+  );
+  await act(() => expect(pickTop()).rejects.toThrow("still moved"));
+  expect(sent).toEqual([
+    `PUT ${USER_VALUES}/batch`,
+    `PUT ${USER_VALUES}/playback.subtitle_appearance`,
+    `DELETE ${USER_VALUES}/player.subtitle_place`,
+  ]);
+  await waitFor(() =>
+    expect(shown()).toEqual([TOP_ROW, ["player.subtitle_place", '{"positionY":30}']]),
+  );
 });

@@ -14,6 +14,8 @@ import {
 } from "./settingsServer.test-support";
 
 const v2Mock = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
 vi.mock("@/api/v2/request", async () => {
   const actual = await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
   return { ...actual, v2: v2Mock };
@@ -36,6 +38,7 @@ const XLARGE = { ...DEFAULT_SUBTITLE_APPEARANCE, fontSize: "xlarge" as const };
 describe("useSubtitleAppearanceSetting", () => {
   beforeEach(() => {
     v2Mock.mockReset();
+    toastError.mockReset();
     setAccessToken("account-token");
     setProfileId("profile-1");
   });
@@ -231,5 +234,81 @@ describe("useSubtitleAppearanceSetting", () => {
     await act(() => result.current.panel.reset());
     await act(async () => result.current.player.flush());
     await waitFor(() => expect(stored).toEqual([placeRow({ positionY: 60 })]));
+  });
+
+  it("sends nothing to the profile switched to while a preset was being saved", async () => {
+    const move = placeRow({ positionY: 30 });
+    const { stored, result } = await openEditor([move], 40);
+    answerOnce(BATCH, () => Promise.reject(v2Problem(501, "unsupported", "No batches")));
+    const store = answerOnce("PUT /api/v2/settings/values/{key}", async () => {
+      setProfileId("profile-2");
+      return store(v2Mock.mock.lastCall![1]);
+    });
+    await act(() =>
+      expect(result.current.save({ position: "top", place: UNMOVED })).rejects.toThrow(),
+    );
+    expect(stored).toEqual([move, row("profile", expect.objectContaining({ position: "top" }))]);
+    const writes = v2Mock.mock.calls.filter(([operation]) => /^(PUT|DELETE)/.test(operation));
+    expect(writes.map(([operation, options]) => [operation, options.profileContext])).toEqual([
+      [BATCH, expect.objectContaining({ profileId: "profile-1" })],
+      ["PUT /api/v2/settings/values/{key}", expect.objectContaining({ profileId: "profile-1" })],
+    ]);
+  });
+
+  describe("while the server's capabilities are not known", () => {
+    const CAPABILITIES = "GET /api/v2/settings/contract/capabilities";
+    const move = placeRow({ positionY: 30 });
+
+    /** The editor, with every capabilities read left to `answer`. */
+    async function openUnknown(answer: () => Promise<unknown>, revision = 40) {
+      const stored = fakeSettingsServer([move, row("profile", { fontSize: "small" })], revision);
+      const serve = v2Mock.getMockImplementation()!;
+      v2Mock.mockImplementation((operation: string, options: unknown) =>
+        operation === CAPABILITIES ? answer() : serve(operation, options),
+      );
+      const { wrapper } = createHarness();
+      const { result } = renderHook(() => useSubtitleAppearanceSetting(), { wrapper });
+      await waitFor(() => expect(result.current.isReady).toBe(true));
+      return { stored, result, capabilities: () => serve(CAPABILITIES) as Promise<unknown> };
+    }
+    const preset = { position: "top", place: UNMOVED } as const;
+    const placeSends = () =>
+      v2Mock.mock.calls.filter(
+        ([operation, options]) =>
+          /^(PUT|DELETE)/.test(operation) && JSON.stringify(options).includes(PLACE_KEY),
+      );
+
+    it.each([
+      [40, [row("profile", { fontSize: "small", position: "top", textOpacity: 50 })], 1],
+      [39, [move, row("profile", { fontSize: "small", position: "top", textOpacity: 50 })], 0],
+    ])(
+      "saves at once and leaves the move until revision %i answers",
+      async (revision, end, sent) => {
+        let answer!: (value: unknown) => void;
+        const answered = new Promise((resolve) => (answer = resolve));
+        const { stored, result, capabilities } = await openUnknown(() => answered, revision);
+        void result.current.save(preset).catch(() => undefined);
+        void result.current.save({ textOpacity: 50 }).catch(() => undefined);
+        const style = { fontSize: "small", position: "top", textOpacity: 50 };
+        await waitFor(() => expect(stored).toEqual([move, row("profile", style)]));
+        expect(placeSends()).toHaveLength(0);
+
+        await act(async () => answer(await capabilities()));
+        await waitFor(() => expect(stored).toEqual(end));
+        await act(() => new Promise((resolve) => setTimeout(resolve)));
+        expect(placeSends()).toHaveLength(sent);
+        expect(toastError).not.toHaveBeenCalled();
+      },
+    );
+
+    it("saves the preset and says the text may still be moved when they can't be read", async () => {
+      const { stored, result } = await openUnknown(() =>
+        Promise.reject(v2Problem(503, "unavailable", "Unavailable")),
+      );
+      await act(() => result.current.save(preset));
+      expect(stored).toEqual([move, row("profile", { fontSize: "small", position: "top" })]);
+      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+      expect(placeSends()).toHaveLength(0);
+    });
   });
 });

@@ -14,6 +14,16 @@ import type { SettingKey } from "@/lib/settingsContract";
 // reads and writes in order even if one of the editors unmounts mid-request.
 const queues = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
 
+/** Throws once the profile a change was made in is no longer the active one. */
+export function requireActiveProfile(authority: ProfileRequestContextSnapshot) {
+  if (
+    !isCapturedProfileAuthorityActive(authority) ||
+    authority.profileTokenGeneration !== getProfileTokenGeneration()
+  ) {
+    throw new StaleApiRequestContextError();
+  }
+}
+
 /** Runs one change of a setting after every earlier change this profile made to it. */
 export function queueProfileSettingChange<T>(
   client: QueryClient,
@@ -29,14 +39,7 @@ export function queueProfileSettingChange<T>(
     queues.set(client, queue);
   }
   const pending = queue;
-  const assertActive = () => {
-    if (
-      !isCapturedProfileAuthorityActive(authority) ||
-      authority.profileTokenGeneration !== getProfileTokenGeneration()
-    ) {
-      throw new StaleApiRequestContextError();
-    }
-  };
+  const assertActive = () => requireActiveProfile(authority);
   const run = () => {
     assertActive();
     return change(authority, assertActive);

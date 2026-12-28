@@ -1,17 +1,25 @@
 import { useCallback, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { captureProfileRequestContext } from "@/api/client";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  captureProfileRequestContext,
+  StaleApiRequestContextError,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import {
   isDefinitiveSettingMutationRejection,
+  knownSettingsCapabilities,
   PartialSettingChangeError,
+  profileSettingSender,
   refreshChangedSettings,
   rememberEffectiveValues,
+  sendSettingChanges,
   settingsCapabilitiesQuery,
   settingsCapabilitiesSupportKey,
-  useChangeSettingValues,
   useEffectiveSettings,
   useSettingsCapabilities,
   type SettingChange,
+  type SettingChangeSender,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
 import {
@@ -22,7 +30,9 @@ import {
 import {
   queueProfileSettingChange,
   readEffectiveSettings,
+  requireActiveProfile,
 } from "@/hooks/queries/profileSettingQueue";
+import { t } from "@/i18n";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import {
   parseSubtitleAppearance,
@@ -74,10 +84,8 @@ export function useSubtitlePlaceSupported() {
 }
 
 /** Stores a place on a device, or removes it when nothing of it is left. */
-export function subtitlePlaceWrite(
-  place: SubtitlePlace,
-): { value: SubtitlePlace } | { delete: true } {
-  return isMoved(place) ? { value: place } : { delete: true };
+function subtitlePlaceChange(place: SubtitlePlace, identity: SettingIdentity): SettingChange {
+  return { key: PLACE_KEY, identity, ...(isMoved(place) ? { value: place } : { delete: true }) };
 }
 
 /** What a change stores on one device: the whole style given, and the place. */
@@ -87,26 +95,42 @@ export function subtitleDeviceChanges(
 ): SettingChange[] {
   return [
     ...(Object.keys(style).length > 0 ? [{ key: KEY, identity, value: style }] : []),
-    ...(place ? [{ key: PLACE_KEY, identity, ...subtitlePlaceWrite(place) }] : []),
+    ...(place ? [subtitlePlaceChange(place, identity)] : []),
   ];
 }
 
+/** One device's stored subtitles: how to write, read and cache them. */
+export interface SubtitleStore extends SettingChangeSender {
+  /** What is stored now, put into the cached reads as well. */
+  read: () => Promise<{ style: unknown; place: unknown }>;
+  /** Puts changes the server took into the cached reads. */
+  remember: (changes: readonly SettingChange[]) => Promise<void>;
+  /** Refetches those reads, without waiting for them. */
+  refresh: (changes: readonly SettingChange[]) => void;
+}
+
 /**
- * Sends a change to the style, the place or both. When it may have been stored
- * although it failed (the answer was lost, or only the first part went
- * through), `read` decides: the change fails only if it is not there.
+ * Saves a change to the style, the place or both, for every editor there is.
+ * Once this settles the cached reads show what was stored, whether or not
+ * their refetch comes back. When the change may have been stored although it
+ * failed (the answer was lost, or only the first part went through), a read
+ * decides: the save fails only if the change is not there.
  */
-export async function sendSubtitleChange(
+export async function saveSubtitleChange(
+  queryClient: QueryClient,
   { place, ...style }: SubtitleChange,
-  send: () => Promise<unknown>,
-  read: () => Promise<{ style: unknown; place: unknown }>,
+  changes: readonly SettingChange[],
+  store: SubtitleStore,
 ) {
+  if (changes.length === 0) return;
   try {
-    await send();
+    await sendSettingChanges(queryClient, changes, store);
+    await store.remember(changes);
   } catch (error) {
     const partial = error instanceof PartialSettingChangeError;
+    if (error instanceof StaleApiRequestContextError) throw error;
     if (!partial && isDefinitiveSettingMutationRejection(error)) throw error;
-    const now = await read().catch(() => {
+    const now = await store.read().catch(() => {
       throw error;
     });
     const stored = storedSubtitleAppearance(now.style);
@@ -116,6 +140,91 @@ export async function sendSubtitleChange(
     const placeStored = !place || isSamePlace(parseSubtitlePlace(now.place), place);
     if (styleStored && placeStored) return;
     throw styleStored && Object.keys(style).length > 0 ? new SubtitleStillMovedError(error) : error;
+  } finally {
+    store.refresh(changes);
+  }
+}
+
+/** The subtitles of one of the account's devices, this browser unless `target` names another. */
+export function profileSubtitleStore(
+  queryClient: QueryClient,
+  context: ProfileRequestContextSnapshot,
+  target: Pick<SettingIdentity, "deviceId" | "profileId"> = {},
+): SubtitleStore {
+  const device = { profileId: target.profileId ?? context.profileId, deviceId: target.deviceId };
+  return {
+    ...profileSettingSender(context, () => requireActiveProfile(context)),
+    read: async () => {
+      const known = knownSettingsCapabilities(queryClient);
+      const keys = settingsCapabilitiesSupportKey(known, PLACE_KEY) ? [KEY, PLACE_KEY] : KEYS;
+      const now = await readEffectiveSettings(keys, context, target);
+      await rememberEffectiveValues(queryClient, device, now);
+      return { style: now[KEY].value, place: now[PLACE_KEY]?.value };
+    },
+    remember: (changes) => {
+      const stored: Parameters<typeof rememberEffectiveValues>[2] = {};
+      for (const change of changes) {
+        if ("value" in change) {
+          stored[change.key] = { value: change.value, source: change.identity.scope };
+        } else if (change.key === PLACE_KEY) {
+          stored[PLACE_KEY] = { value: null, source: "default" };
+        }
+      }
+      return rememberEffectiveValues(queryClient, device, stored);
+    },
+    refresh: (changes) => refreshChangedSettings(queryClient, changes),
+  };
+}
+
+/**
+ * Saves the given fields over the appearance in effect when the save goes out,
+ * so an edit made meanwhile to another field survives. A `place` goes out in
+ * the same batch. A server known to have no places is never sent one, and one
+ * not known yet gets the style now and the place once it has answered.
+ */
+function saveOwnSubtitles(
+  queryClient: QueryClient,
+  change: SubtitleChange,
+  authority: ProfileRequestContextSnapshot | null,
+): Promise<void> {
+  return queueProfileSettingChange(queryClient, KEY, authority, async (context) => {
+    const { place, ...patch } = change;
+    const known = knownSettingsCapabilities(queryClient);
+    const placeSupported = settingsCapabilitiesSupportKey(known, PLACE_KEY);
+    const changes: SettingChange[] = [];
+    if (Object.keys(patch).length > 0) {
+      const read = (await readEffectiveSettings(KEYS, context))[KEY];
+      // Built on the stored object as it is, which may hold a font only an
+      // Apple device can name.
+      const value = { ...storedSubtitleAppearance(read.value), ...patch };
+      changes.push({ key: KEY, identity: PROFILE_SCOPE, value });
+      if (read.source === "profile_device") {
+        changes.push({ key: KEY, identity: DEVICE_SCOPE, delete: true });
+      }
+    }
+    if (place && placeSupported) changes.push(subtitlePlaceChange(place, DEVICE_SCOPE));
+    await saveSubtitleChange(
+      queryClient,
+      placeSupported ? change : patch,
+      changes,
+      profileSubtitleStore(queryClient, context),
+    );
+    if (place && !known) void savePlaceOnceKnown(queryClient, place, context);
+  });
+}
+
+/** Its save has settled by then, so this reports its own failure. */
+async function savePlaceOnceKnown(
+  queryClient: QueryClient,
+  place: SubtitlePlace,
+  authority: ProfileRequestContextSnapshot,
+) {
+  try {
+    await queryClient.fetchQuery(settingsCapabilitiesQuery);
+    await saveOwnSubtitles(queryClient, { place }, authority);
+  } catch (error) {
+    if (error instanceof StaleApiRequestContextError) return;
+    toast.error(t("web.subtitles.move.clearFailed"), { id: "subtitles-still-moved" });
   }
 }
 
@@ -123,9 +232,7 @@ export function useSubtitleAppearanceSetting() {
   const placeSupported = useSubtitlePlaceSupported();
   const query = useEffectiveSettings({ keys: KEYS });
   const placeQuery = useEffectiveSettings({ keys: PLACE_KEYS, enabled: placeSupported });
-  const writer = useProfileDefaultWriter(undefined);
   const queryClient = useQueryClient();
-  const changeValues = useChangeSettingValues();
 
   const entry = query.data?.[KEY];
   // The manifest default is the same object DEFAULT_SUBTITLE_APPEARANCE spells,
@@ -138,61 +245,12 @@ export function useSubtitleAppearanceSetting() {
   /** Whether a stored profile or device value differs from the contract default. */
   const isCustomized = entry !== undefined && entry.source !== "default";
 
-  const { mutateAsync: send } = changeValues;
-  /**
-   * Saves the given fields over the appearance in effect when the save goes
-   * out, so an edit made meanwhile to another field survives. A `place` goes
-   * out in the same batch.
-   */
   const save = useCallback(
     (change: SubtitleChange, authority = captureProfileRequestContext()) =>
-      queueProfileSettingChange(queryClient, KEY, authority, async (context, assertActive) => {
-        const { place, ...patch } = change;
-        // A server that has no such key is never sent it, and one not known yet
-        // is asked first.
-        const withPlace =
-          place !== undefined &&
-          settingsCapabilitiesSupportKey(
-            await queryClient.ensureQueryData(settingsCapabilitiesQuery),
-            PLACE_KEY,
-          );
-        const readKeys = withPlace ? [KEY, PLACE_KEY] : KEYS;
-        const changes: SettingChange[] = [];
-        const stored: Parameters<typeof rememberEffectiveValues>[2] = {};
-        if (Object.keys(patch).length > 0) {
-          const read = (await readEffectiveSettings(KEYS, context))[KEY];
-          // Built on the stored object as it is, which may hold a font only an
-          // Apple device can name.
-          const value = { ...storedSubtitleAppearance(read.value), ...patch };
-          changes.push({ key: KEY, identity: PROFILE_SCOPE, value });
-          if (read.source === "profile_device") {
-            changes.push({ key: KEY, identity: DEVICE_SCOPE, delete: true });
-          }
-          stored[KEY] = { value, source: "profile" };
-        }
-        if (withPlace) {
-          changes.push({ key: PLACE_KEY, identity: DEVICE_SCOPE, ...subtitlePlaceWrite(place) });
-          stored[PLACE_KEY] = isMoved(place)
-            ? { value: place, source: "profile_device" }
-            : { value: null, source: "default" };
-        }
-        if (changes.length === 0) return;
-        assertActive();
-        await sendSubtitleChange(
-          withPlace ? change : patch,
-          () => send(changes),
-          async () => {
-            const now = await readEffectiveSettings(readKeys, context);
-            await rememberEffectiveValues(queryClient, context.profileId, now);
-            return { style: now[KEY].value, place: now[PLACE_KEY]?.value };
-          },
-        );
-        await rememberEffectiveValues(queryClient, context.profileId, stored);
-        refreshChangedSettings(queryClient, changes);
-      }),
-    [queryClient, send],
+      saveOwnSubtitles(queryClient, change, authority),
+    [queryClient],
   );
-  const { reset: resetKey } = writer;
+  const { reset: resetKey } = useProfileDefaultWriter(undefined);
   /** Back to the default look. Where this browser moved the text stays. */
   const reset = useCallback(
     (authority = captureProfileRequestContext()) =>
@@ -214,7 +272,6 @@ export function useSubtitleAppearanceSetting() {
     canMove: placeEntry !== undefined && entry !== undefined,
     save,
     reset,
-    isSaving: writer.isSaving || changeValues.isPending,
     isLoading: query.isLoading,
   };
 }

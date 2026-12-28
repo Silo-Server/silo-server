@@ -55,12 +55,7 @@ import {
   type AdminSettingValueRow,
 } from "./mirroredSettings";
 import {
-  sendSettingChanges,
-  settingsCapabilitiesQuery,
-  type SettingChange,
-} from "../settingValues";
-import {
-  sendSubtitleChange,
+  saveSubtitleChange,
   subtitleDeviceChanges,
   SubtitleStillMovedError,
   type SubtitleChange,
@@ -615,9 +610,7 @@ export function useChangeAdminDeviceSubtitles() {
       change,
     }: AdminDeviceSettingTarget & { change: SubtitleChange }) => {
       const identity = { scope: "profile_device", profileId, deviceId } as const;
-      const changes = subtitleDeviceChanges(change, identity);
-      const { supports_batched_writes: batched } =
-        await queryClient.ensureQueryData(settingsCapabilitiesQuery);
+      const settingsKey = adminUserSettingValuesKey(authority, userId);
       const storedValue = (rows: readonly AdminSettingValueRow[], key: SettingKey) =>
         rows.find(
           (row) =>
@@ -626,72 +619,66 @@ export function useChangeAdminDeviceSubtitles() {
             row.profile_id === profileId &&
             row.device_id === deviceId,
         )?.value;
-      await sendSubtitleChange(
-        change,
-        () =>
-          sendSettingChanges<SettingChange>(
-            changes,
-            batched === true,
-            (all) => changeAdminSettingValues(userId, all, authority),
-            ({ key, ...one }) =>
-              "delete" in one
-                ? deleteAdminSettingValueIfPresent(userId, key, identity, authority)
-                : setAdminSettingValue(userId, key, identity, one.value, authority),
-          ),
-        async () => {
+      await saveSubtitleChange(queryClient, change, subtitleDeviceChanges(change, identity), {
+        requireActive: () => requireAdminAuthority(authority),
+        sendAll: (changes) => changeAdminSettingValues(userId, changes, authority),
+        sendOne: ({ key, ...one }) =>
+          "delete" in one
+            ? deleteAdminSettingValueIfPresent(userId, key, identity, authority)
+            : setAdminSettingValue(userId, key, identity, one.value, authority),
+        read: async () => {
           const { values } = await listAdminSettingValues(userId, authority);
+          await queryClient.cancelQueries({ queryKey: settingsKey });
+          queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, values);
           return {
             style: storedValue(values, SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE),
             place: storedValue(values, SETTING_KEYS.PLAYER_SUBTITLE_PLACE),
           };
         },
-      );
-      return changes;
-    },
-    onSuccess: async (changes, { userId, profileId, deviceId }) => {
-      toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
-      // Ahead of the refetch, as for a single setting above. That read brings
-      // the rows' revisions, which nothing here uses.
-      const settingsKey = adminUserSettingValuesKey(authority, userId);
-      await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
-        rows
-          ? changes.reduce(
-              (next, change) =>
-                "delete" in change
-                  ? next
-                  : withSavedSettingRow(next, {
-                      key: change.key,
-                      scope: "profile_device",
-                      profile_id: profileId,
-                      device_id: deviceId,
-                      value: change.value,
-                      client_family: undefined,
-                      library_id: undefined,
-                      revision: 0,
-                      updated_at: new Date().toISOString(),
-                    }),
-              rows,
-            )
-          : rows,
-      );
-      await dropAdminDeviceOverrideRows(queryClient, authority, {
-        userId,
-        profileId,
-        deviceId,
-        keys: changes.filter((change) => "delete" in change).map((change) => change.key),
+        // The refetch brings the rows' revisions, which nothing here uses.
+        remember: async (changes) => {
+          await queryClient.cancelQueries({ queryKey: settingsKey });
+          queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+            rows
+              ? changes.reduce(
+                  (next, change) =>
+                    "delete" in change
+                      ? next
+                      : withSavedSettingRow(next, {
+                          key: change.key,
+                          scope: "profile_device",
+                          profile_id: profileId,
+                          device_id: deviceId,
+                          value: change.value,
+                          client_family: undefined,
+                          library_id: undefined,
+                          revision: 0,
+                          updated_at: new Date().toISOString(),
+                        }),
+                  rows,
+                )
+              : rows,
+          );
+          await dropAdminDeviceOverrideRows(queryClient, authority, {
+            userId,
+            profileId,
+            deviceId,
+            keys: changes.filter((change) => "delete" in change).map((change) => change.key),
+          });
+        },
+        refresh: () => {
+          invalidateAdminDeviceCaches(queryClient, userId, authority);
+          queryClient.invalidateQueries({ queryKey: adminKeys.deviceDetail(userId, deviceId) });
+        },
       });
     },
+    onSuccess: () => toast.success(t("web.admin.common.users.deviceOverrideUpdated")),
     onError: (err) => {
       if (err instanceof SubtitleStillMovedError) {
         toast.error(t("web.subtitles.move.clearFailed"));
       } else {
         toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
       }
-    },
-    onSettled: (_changes, _error, { userId, deviceId }) => {
-      invalidateAdminDeviceCaches(queryClient, userId, authority);
-      queryClient.invalidateQueries({ queryKey: adminKeys.deviceDetail(userId, deviceId) });
     },
   });
 }

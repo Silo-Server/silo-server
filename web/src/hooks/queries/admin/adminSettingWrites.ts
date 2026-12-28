@@ -1,8 +1,8 @@
-import { onlineManager, useMutationState } from "@tanstack/react-query";
+import { useMutationState } from "@tanstack/react-query";
 
 import * as api from "@/api/v2/adminAccountSettings";
 
-import { SettingWriteOfflineError, settingWriteOptions } from "../settingWriteOffline";
+import { refuseOffline, settingWriteOptions } from "../settingWriteOffline";
 
 /**
  * Options for an admin's writes to a user's settings. They share one mutation
@@ -50,9 +50,6 @@ export function useProfilesWithPendingDeviceSettingDelete(
 // `settingWriteOptions` checks for a connection when a write is queued. A
 // write that waited behind another checks again when it is sent, so one made
 // online is still refused unsent if the connection dropped while it waited.
-function refuseOffline() {
-  if (!onlineManager.isOnline()) throw new SettingWriteOfflineError();
-}
 
 export function setAdminSettingValue(...args: Parameters<typeof api.setAdminSettingValue>) {
   refuseOffline();

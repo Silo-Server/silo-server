@@ -53,5 +53,8 @@ export function useSubtitleAppearanceDraft(
       draft.clear(request, ({ place }) => ({ ...storedSubtitleAppearance(cleared()), place }), {
         keep: "place",
       }),
+    /** Clears the style's row and the place's, along with every edit not sent yet. */
+    clearAll: (request: () => Promise<unknown>, cleared: () => unknown) =>
+      draft.clear(request, () => draftOf(cleared(), null)),
   };
 }

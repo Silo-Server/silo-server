@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
 import { v2ErrorText } from "@/api/v2/request";
@@ -39,13 +40,13 @@ import {
   isSettingValueMissing,
   settingsCapabilitiesSupportKey,
   useSettingsCapabilities,
-  refreshChangedSettings,
-  useChangeSettingValues,
+  rememberEffectiveValues,
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
   useStoredSettingValues,
 } from "@/hooks/queries/settingValues";
+import { settingsKeys } from "@/hooks/queries/keys";
 import { useSubtitleAppearanceDraft } from "@/hooks/useSubtitleAppearanceDraft";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -53,12 +54,12 @@ import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import {
-  sendSubtitleChange,
+  profileSubtitleStore,
+  saveSubtitleChange,
   subtitleDeviceChanges,
   SubtitleStillMovedError,
   type SubtitleChange,
 } from "@/hooks/queries/subtitleAppearance";
-import { readEffectiveSettings } from "@/hooks/queries/profileSettingQueue";
 import { UNMOVED } from "@/lib/subtitlePosition";
 import { cn } from "@/lib/utils";
 
@@ -329,7 +330,6 @@ function DeviceDetail({
   const queryClient = useQueryClient();
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
-  const changeValues = useChangeSettingValues();
   const clearDevice = useClearDeviceSettings();
   const forgetDevice = useForgetDevice();
 
@@ -400,10 +400,9 @@ function DeviceDetail({
   const appearanceAuthority = useRef<ProfileRequestContextSnapshot | null>(null);
 
   function editSubtitles(patch: SubtitleChange) {
-    // A queued save goes out once the one in flight settles, and the
-    // request carries whichever profile is active then. Drop it if the
-    // person has switched profiles since, so it can't land on another
-    // one: before this edit merges into it, and again when it is sent.
+    // A queued save goes out once the one in flight settles. Drop it if the
+    // person has switched profiles since: before this edit merges into it,
+    // and again when it is sent.
     const previous = appearanceAuthority.current;
     if (previous && !isCapturedProfileAuthorityActive(previous)) {
       appearance.discardQueued();
@@ -414,36 +413,99 @@ function DeviceDetail({
       if (!authority || !isCapturedProfileAuthorityActive(authority)) {
         throw new Error("profile changed before the save was sent");
       }
-      const changes = subtitleDeviceChanges(change, identity);
       try {
-        await sendSubtitleChange(
+        await saveSubtitleChange(
+          queryClient,
           change,
-          () => changeValues.mutateAsync(changes),
-          async () => {
-            const keys = [
-              SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
-              ...(placeSupported ? [placeKey] : []),
-            ];
-            const now = await readEffectiveSettings(keys, authority, identity);
-            return {
-              style: now[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE].value,
-              place: now[placeKey]?.value,
-            };
-          },
+          subtitleDeviceChanges(change, identity),
+          profileSubtitleStore(queryClient, authority, identity),
         );
       } catch (error) {
-        toast.error(
-          error instanceof SubtitleStillMovedError
-            ? t("web.subtitles.move.clearFailed")
-            : v2ErrorText(error, t("web.settings.device.saveFailed")),
-        );
+        if (!(error instanceof StaleApiRequestContextError)) {
+          toast.error(
+            error instanceof SubtitleStillMovedError
+              ? t("web.subtitles.move.clearFailed")
+              : v2ErrorText(error, t("web.settings.device.saveFailed")),
+          );
+        }
         throw error;
-      } finally {
-        // The panel shows its own draft, so the next queued save needn't wait
-        // for the settings reads to refetch.
-        refreshChangedSettings(queryClient, changes);
       }
     });
+  }
+
+  // Every reset below goes out in order with the draft's saves: once one
+  // already sent has settled, so that save can't land after it and write back
+  // what it cleared, and ahead of edits made after it. It goes out for the
+  // profile that asked for it, as a queued save does: after a switch it is
+  // dropped. Once the device's rows are gone, the read the panel opens from
+  // answers with what the device inherits, which later edits build on.
+  function subtitleReset(request: () => Promise<unknown>) {
+    const authority = captureProfileRequestContext();
+    return async () => {
+      if (!authority || !isCapturedProfileAuthorityActive(authority)) {
+        throw new StaleApiRequestContextError();
+      }
+      await request();
+    };
+  }
+  const effectiveKey = effectiveSettingsQueryKey({
+    keys: supportedKeys,
+    deviceId: device.device_id,
+    profileId: targetProfileId,
+  });
+  const inheritedStyle = () =>
+    queryClient.getQueryData<EffectiveSettingsMap>(effectiveKey)?.[
+      SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+    ]?.value;
+
+  function resetSubtitleStyle() {
+    appearance.clear(
+      subtitleReset(async () => {
+        try {
+          await clearValue
+            .mutateAsync({ key: SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE, identity })
+            .catch((error) => {
+              // A 404 means another client cleared it first: the state asked for.
+              if (!isSettingValueMissing(error)) throw error;
+            });
+          // Queued edits build on this read, so a failed read fails the clear.
+          await queryClient.refetchQueries(
+            { queryKey: effectiveKey, exact: true },
+            { throwOnError: true },
+          );
+        } catch (error) {
+          toast.error(v2ErrorText(error, t("web.settings.device.settingResetFailed")));
+          throw error;
+        }
+      }),
+      inheritedStyle,
+    );
+  }
+
+  /** Clears everything this device stores, its subtitles included. */
+  function resetDevice(clearing: typeof clearDevice, done: string, failed: string) {
+    appearance.clearAll(
+      subtitleReset(async () => {
+        try {
+          await clearing.mutateAsync({ deviceId: device.device_id, profileId: targetProfileId });
+        } catch (error) {
+          toast.error(v2ErrorText(error, failed));
+          throw error;
+        }
+        toast.success(done);
+        await rememberEffectiveValues(
+          queryClient,
+          { profileId: targetProfileId ?? actingProfileId, deviceId: device.device_id },
+          { [placeKey]: { value: null, source: "default" } },
+        );
+        void queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
+        await queryClient.refetchQueries(
+          { queryKey: effectiveKey, exact: true },
+          { cancelRefetch: false },
+        );
+      }),
+      inheritedStyle,
+    );
   }
 
   const changedCount = device.changed_count;
@@ -556,14 +618,10 @@ function DeviceDetail({
                 ) {
                   return;
                 }
-                appearance.discardQueued();
-                clearDevice.mutate(
-                  { deviceId: device.device_id, profileId: targetProfileId },
-                  {
-                    onSuccess: () => toast.success(t("web.settings.device.resetDone")),
-                    onError: (error) =>
-                      toast.error(v2ErrorText(error, t("web.settings.device.resetFailed"))),
-                  },
+                resetDevice(
+                  clearDevice,
+                  t("web.settings.device.resetDone"),
+                  t("web.settings.device.resetFailed"),
                 );
               }}
             >
@@ -581,13 +639,10 @@ function DeviceDetail({
                 ) {
                   return;
                 }
-                forgetDevice.mutate(
-                  { deviceId: device.device_id, profileId: targetProfileId },
-                  {
-                    onSuccess: () => toast.success(t("web.settings.device.forgotten")),
-                    onError: (error) =>
-                      toast.error(v2ErrorText(error, t("web.settings.device.forgetFailed"))),
-                  },
+                resetDevice(
+                  forgetDevice,
+                  t("web.settings.device.forgotten"),
+                  t("web.settings.device.forgetFailed"),
                 );
               }}
             >
@@ -678,15 +733,24 @@ function DeviceDetail({
               },
             )
           }
-          onReset={(key: SettingKey) =>
+          onReset={(key: SettingKey) => {
+            if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
+              resetSubtitleStyle();
+              return;
+            }
+            if (key === placeKey) {
+              editSubtitles({ place: UNMOVED });
+              appearance.flush();
+              return;
+            }
             clearValue.mutate(
               { key, identity },
               {
                 onError: (error) =>
                   toast.error(v2ErrorText(error, t("web.settings.device.settingResetFailed"))),
               },
-            )
-          }
+            );
+          }}
           onOpenPanel={(key) => {
             if (key === brightnessKey && brightnessSupported && brightnessSetting) {
               setBrightnessOpen(true);
@@ -733,46 +797,7 @@ function DeviceDetail({
         canReset={appearanceSetting?.scope === "profile_device"}
         onReset={() => {
           setAppearanceOpen(false);
-          // The clear goes out once a save already sent has settled, so that
-          // save can't land after it and write the override back, and edits
-          // made after it wait for it. It goes out for the profile that asked
-          // for it, as a queued save does: after a switch it is dropped.
-          const authority = captureProfileRequestContext();
-          // The read the panel opens from. Once the override is gone it
-          // answers with what the device inherits (the profile's value, or
-          // the default), which edits made after the reset build on.
-          const effective = effectiveSettingsQueryKey({
-            keys: supportedKeys,
-            deviceId: device.device_id,
-            profileId: targetProfileId,
-          });
-          appearance.clear(
-            async () => {
-              if (authority && !isCapturedProfileAuthorityActive(authority)) {
-                throw new Error("profile changed before the reset was sent");
-              }
-              try {
-                await clearValue
-                  .mutateAsync({ key: SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE, identity })
-                  .catch((error) => {
-                    // A 404 means another client cleared it first: the state asked for.
-                    if (!isSettingValueMissing(error)) throw error;
-                  });
-                // Queued edits build on this read, so a failed read fails the clear.
-                await queryClient.refetchQueries(
-                  { queryKey: effective, exact: true },
-                  { throwOnError: true },
-                );
-              } catch (error) {
-                toast.error(v2ErrorText(error, t("web.settings.device.settingResetFailed")));
-                throw error;
-              }
-            },
-            () =>
-              queryClient.getQueryData<EffectiveSettingsMap>(effective)?.[
-                SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
-              ]?.value,
-          );
+          resetSubtitleStyle();
         }}
         resetLabel={
           forSomeoneElse

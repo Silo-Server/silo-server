@@ -27,7 +27,7 @@ function effectiveValue(key: SettingKey, rows: readonly StoredSettingRow[]) {
   const { defaultValue, resolutionOrder } = SETTING_DEFINITIONS[key];
   for (const scope of resolutionOrder) {
     const row = rows.find((stored) => stored.key === key && stored.scope === scope);
-    if (row) return { value: row.value, source: row.scope };
+    if (row) return { value: row.value, source: row.scope, scope: row.scope };
   }
   return { value: defaultValue, source: "default" };
 }

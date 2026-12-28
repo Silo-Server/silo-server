@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
-import { isProfileRequestContextCurrent, type ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type Query,
+  type QueryClient,
+} from "@tanstack/react-query";
+import {
+  getOrCreateDeviceId,
+  isProfileRequestContextCurrent,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import { v2, V2ProblemError, type V2Query, type V2Result } from "@/api/v2/request";
 import type { paths } from "@/api/v2/schema";
 import { storage } from "@/utils/storage";
@@ -17,7 +27,7 @@ import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
 import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
-import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
+import { refusedOffline, refuseOffline, settingWriteOptions } from "./settingWriteOffline";
 
 /**
  * Typed access to the canonical settings API.
@@ -216,19 +226,22 @@ export function useEffectiveSettings(options?: {
 }
 
 /**
- * Puts values just stored or read into this browser's cached reads, ahead of
- * their refresh: should that one fail, they stay in effect.
+ * Puts values just stored or read into one device's cached reads, ahead of
+ * their refresh: should that one fail, they stay in effect. This browser's own
+ * device is read both by its id and without one.
  */
 export async function rememberEffectiveValues(
-  queryClient: ReturnType<typeof useQueryClient>,
-  profileId: string,
+  queryClient: QueryClient,
+  { profileId, deviceId }: { profileId: string; deviceId?: string },
   values: Partial<Record<SettingKey, { value: unknown; source: SettingSource }>>,
 ) {
   const keys = Object.keys(values) as SettingKey[];
-  const scope = [...settingsKeys.all, "values", "effective", profileId, ""];
+  const scope = [...settingsKeys.all, "values", "effective", profileId];
+  const ownDeviceId = getOrCreateDeviceId();
   const reads = {
     predicate: ({ queryKey, state }: Pick<Query, "queryKey" | "state">) =>
       scope.every((part, i) => queryKey[i] === part) &&
+      (queryKey[scope.length] || ownDeviceId) === (deviceId || ownDeviceId) &&
       keys.some((key) => (state.data as EffectiveSettingsMap | undefined)?.[key]),
   };
   // A read already on its way may answer with the value from before.
@@ -549,10 +562,16 @@ export function invalidateAdminDefaultQueries(
 function refreshForSettingChange(queryClient: ReturnType<typeof useQueryClient>, key?: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] }),
+    refreshRowsForSetting(queryClient, key),
+  ]).then(() => undefined);
+}
+
+function refreshRowsForSetting(queryClient: ReturnType<typeof useQueryClient>, key?: string) {
+  return Promise.all([
     refreshHomeForSetting(queryClient, key),
     refreshLibrariesForSetting(queryClient, key),
     refreshLocalizedMediaForSetting(queryClient, key),
-  ]).then(() => undefined);
+  ]);
 }
 
 /**
@@ -704,17 +723,26 @@ export class PartialSettingChangeError extends Error {
   }
 }
 
+/** How to send changes on behalf of whoever asked for them. */
+export interface SettingChangeSender {
+  /** Throws once the profile that asked is no longer the active one. */
+  requireActive: () => void;
+  /** All or nothing. */
+  sendAll: (changes: readonly SettingChange[]) => Promise<unknown>;
+  sendOne: (change: SettingChange) => Promise<unknown>;
+}
+
 /**
  * Sends changes that belong together: as one all-or-nothing batch where the
- * server has one, else one after the other in the order given.
+ * server is known to have one, else one after the other in the order given.
  */
-export async function sendSettingChanges<T>(
-  changes: readonly T[],
-  batched: boolean,
-  sendAll: (changes: readonly T[]) => Promise<unknown>,
-  sendOne: (change: T) => Promise<unknown>,
+export async function sendSettingChanges(
+  queryClient: QueryClient,
+  changes: readonly SettingChange[],
+  { requireActive, sendAll, sendOne }: SettingChangeSender,
 ) {
-  if (batched && changes.length > 1) {
+  if (changes.length > 1 && knownSettingsCapabilities(queryClient)?.supports_batched_writes) {
+    requireActive();
     try {
       await sendAll(changes);
       return;
@@ -725,6 +753,8 @@ export async function sendSettingChanges<T>(
   }
   let stored = false;
   for (const change of changes) {
+    // Each one waited for the last, and the profile may have changed since.
+    requireActive();
     try {
       await sendOne(change);
     } catch (error) {
@@ -734,58 +764,50 @@ export async function sendSettingChanges<T>(
   }
 }
 
-/**
- * Store and clear values that belong together. It refreshes nothing: a caller
- * showing its own draft calls refreshChangedSettings once that has caught up.
- */
-export function useChangeSettingValues() {
-  const qc = useQueryClient();
-
-  return useMutation({
-    ...settingWriteOptions,
-    mutationFn: async (changes: readonly SettingChange[]) => {
-      const batched =
-        changes.length > 1 &&
-        (await qc.ensureQueryData(settingsCapabilitiesQuery)).supports_batched_writes === true;
-      await sendSettingChanges(
-        changes,
-        batched,
-        (all) =>
-          v2("PUT /api/v2/settings/values/batch", {
-            body: {
-              entries: all.map(({ key, identity, ...change }) => ({
-                key,
-                ...identityQuery(identity),
-                ...change,
-              })),
-            },
-          }),
-        ({ key, identity, ...change }) =>
-          "delete" in change
-            ? v2("DELETE /api/v2/settings/values/{key}", {
-                path: { key },
-                query: identityQuery(identity),
-              }).catch((error: unknown) => {
-                // Nothing to clear is the state this asks for.
-                if (!isSettingValueMissing(error)) throw error;
-              })
-            : v2("PUT /api/v2/settings/values/{key}", {
-                path: { key },
-                query: identityQuery(identity),
-                body: { value: change.value },
-              }),
-      );
+/** Sends changes to the signed-in account's settings, each bound to the profile that asked. */
+export function profileSettingSender(
+  profileContext: ProfileRequestContextSnapshot,
+  requireActive: () => void,
+): SettingChangeSender {
+  return {
+    requireActive,
+    sendAll: async (changes) => {
+      refuseOffline();
+      await v2("PUT /api/v2/settings/values/batch", {
+        body: {
+          entries: changes.map(({ key, identity, ...change }) => ({
+            key,
+            ...identityQuery(identity),
+            ...change,
+          })),
+        },
+        profileContext,
+      });
     },
-  });
+    sendOne: async ({ key, identity, ...change }) => {
+      refuseOffline();
+      const row = { path: { key }, query: identityQuery(identity), profileContext };
+      if ("value" in change) {
+        await v2("PUT /api/v2/settings/values/{key}", { ...row, body: { value: change.value } });
+        return;
+      }
+      await v2("DELETE /api/v2/settings/values/{key}", row).catch((error: unknown) => {
+        // Nothing to clear is the state this asks for.
+        if (!isSettingValueMissing(error)) throw error;
+      });
+    },
+  };
 }
 
 /** Refreshes the reads several setting changes affect, without waiting for them. */
 export function refreshChangedSettings(
-  queryClient: ReturnType<typeof useQueryClient>,
+  queryClient: QueryClient,
   changes: readonly SettingChange[],
 ) {
-  for (const { identity, key } of changes) {
-    void invalidateSettingValueQueries(queryClient, identity, key);
+  void queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
+  for (const { key } of changes) void refreshRowsForSetting(queryClient, key);
+  if (changes.some(({ identity }) => identity.scope === "profile_device")) {
+    void refreshDeviceCountsForScope(queryClient, "profile_device");
   }
 }
 
@@ -876,7 +898,7 @@ export function settingsCapabilitiesSupportAtomicShortcuts(
   );
 }
 
-/** The capabilities read, for a save that has to know them before it goes out. */
+/** The capabilities read, for code that needs them outside a component. */
 export const settingsCapabilitiesQuery = {
   queryKey: [...settingsKeys.all, "capabilities"] as const,
   queryFn: async (): Promise<SettingsCapabilities> => {
@@ -891,6 +913,11 @@ export const settingsCapabilitiesQuery = {
   },
   staleTime: 30 * 60 * 1000,
 };
+
+/** What the server is known to support so far; a save never waits to find out. */
+export function knownSettingsCapabilities(queryClient: QueryClient) {
+  return queryClient.getQueryData<SettingsCapabilities>(settingsCapabilitiesQuery.queryKey);
+}
 
 export function useSettingsCapabilities(options?: { enabled?: boolean }) {
   return useQuery({ ...settingsCapabilitiesQuery, enabled: options?.enabled ?? true });
