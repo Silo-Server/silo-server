@@ -22,6 +22,7 @@ import {
 } from "@/hooks/queries/admin/settings";
 import {
   hasPinnedJellyfinWebInstalled,
+  isInvalidAddress,
   isServerOnlyAddress,
   suggestJellyfinAddress,
 } from "@/lib/jellyfinCompat";
@@ -220,7 +221,11 @@ export default function CompatibilityProxiesSettings() {
   const installedWebAssetsPresent = Boolean(status?.installed_version);
   const pinnedJellyfinWebInstalled = hasPinnedJellyfinWebInstalled(status);
   const publicURL = form.getValue("jellyfin_compat.public_url");
-  const addressWarning = jellyfinEnabledChecked && isServerOnlyAddress(publicURL);
+  // A half-typed address isn't one yet, and the server refuses to save an
+  // invalid one, so only a saved one is called invalid.
+  const addressInvalid = !isDirty("jellyfin_compat.public_url") && isInvalidAddress(publicURL);
+  const addressWarning =
+    jellyfinEnabledChecked && (addressInvalid || isServerOnlyAddress(publicURL));
   const suggestedAddress =
     addressWarning && !form.envVar("jellyfin_compat.public_url")
       ? suggestJellyfinAddress(form.getPersistedValue("server.public_url"), status?.listen)
@@ -264,7 +269,9 @@ export default function CompatibilityProxiesSettings() {
               addressWarning ? (
                 <>
                   <SettingFieldStatus tone="warn">
-                    {t("web.admin.settings.compatibilityProxies.jellyfin.loopbackWarning")}
+                    {addressInvalid
+                      ? t("web.admin.tv.live.address.malformed")
+                      : t("web.admin.settings.compatibilityProxies.jellyfin.loopbackWarning")}
                   </SettingFieldStatus>
                   {suggestedAddress ? (
                     <Button

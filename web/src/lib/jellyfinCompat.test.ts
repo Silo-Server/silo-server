@@ -20,6 +20,7 @@ describe("suggestJellyfinAddress", () => {
     ["https://silo.example.com", ":8096", undefined],
     ["http://localhost:8080", ":8096", undefined],
     ["", ":8096", undefined],
+    ["http://192.168.1.20:8080", "127.0.0.1:8096", undefined],
     ["http://192.168.1.20:8080", "", undefined],
   ])("from %s and %s gives %s", (publicURL, listen, want) =>
     expect(suggestJellyfinAddress(publicURL, listen)).toBe(want),

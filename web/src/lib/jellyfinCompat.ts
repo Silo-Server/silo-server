@@ -47,13 +47,25 @@ export function isServerOnlyAddress(raw: string): boolean {
 }
 
 /**
+ * Whether an address can never work, such as one with an impossible port,
+ * which older servers accepted. Blank is not invalid.
+ */
+export function isInvalidAddress(raw: string): boolean {
+  if (raw.trim() === "") return false;
+  const url = parseAddress(raw);
+  return url === null || url.port === "0";
+}
+
+/**
  * The address Jellyfin apps can probably use, from the server's public URL and
  * the port the Jellyfin API listens on. Only a plain http public URL gives one:
  * https means a proxy, and nothing says which name it serves Jellyfin apps on.
+ * A listener on loopback also needs a proxy.
  */
 export function suggestJellyfinAddress(publicURL: string, listen: string | undefined) {
   const url = parseAddress(publicURL);
   const port = /:(\d+)$/.exec(listen ?? "")?.[1];
+  if (/^(127\.|localhost:|\[::1\])/i.test(listen ?? "")) return undefined;
   if (!port || url?.protocol !== "http:" || isServerOnlyAddress(publicURL)) return undefined;
   return `http://${url.hostname}:${port}`;
 }

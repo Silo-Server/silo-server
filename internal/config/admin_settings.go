@@ -1834,7 +1834,11 @@ func normalizePublicURL(key, value string) (string, error) {
 		return "", err
 	}
 	if publicurl.Classify(normalized) == publicurl.ReachUnusable {
-		return "", fmt.Errorf("%s must be an address people can open, such as https://silo.example.com, without a username, password, query or fragment", key)
+		example := "https://silo.example.com"
+		if key == JellyfinCompatPublicURLSettingKey {
+			example = "http://192.0.2.10:8096"
+		}
+		return "", fmt.Errorf("%s must be an address people can open, such as %s, without a username, password, query or fragment", key, example)
 	}
 	return normalized, nil
 }

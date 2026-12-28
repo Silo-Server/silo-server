@@ -165,3 +165,13 @@ func TestEndsKeptPublicURL(t *testing.T) {
 		}
 	}
 }
+
+// The default points at the server itself and most servers use a home network
+// address, so refusing unusable addresses must not refuse these.
+func TestNormalizeAdminSettingAcceptsLocalJellyfinAddresses(t *testing.T) {
+	for _, address := range []string{adminSettingDefaults[JellyfinCompatPublicURLSettingKey], "http://192.168.1.20:8096"} {
+		if got, err := NormalizeAdminSetting(JellyfinCompatPublicURLSettingKey, address); err != nil || got != address {
+			t.Errorf("NormalizeAdminSetting(%q) = %q, %v", address, got, err)
+		}
+	}
+}
