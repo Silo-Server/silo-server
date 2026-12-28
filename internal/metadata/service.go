@@ -7335,6 +7335,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		created bool
 		// artworkOnly is set for an episode whose still alone is written.
 		artworkOnly bool
+		// movesDate is true when the write replaces a stored air date.
+		movesDate bool
 	}
 
 	// One targeted read replaces the per-season point lookups without loading
@@ -8004,9 +8006,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// Only a canonical refresh that knows the numbering can reschedule
 		// an episode. An unreadable NFO may hold a higher-priority date.
 		refreshDates := isCanonicalWrite && structure.reviseDates && localMetadataUnreadableLevels(ctx)&localArtworkEpisode == 0
-		episodeWriteCtx := ctx
-		if refreshDates && mergeMode == MergeFillEmpty {
-			episodeWriteCtx = catalog.WithEpisodeDateScope(ctx, structure.dateFolderID, structure.dateChainCurrent())
+		// Most refreshes move no date and need none of the checks at the write.
+		episodeWriteCtx := func(writes ...preparedEpisodeWrite) context.Context {
+			if !slices.ContainsFunc(writes, func(w preparedEpisodeWrite) bool { return w.movesDate }) {
+				return ctx
+			}
+			return catalog.WithEpisodeDateScope(ctx, structure.dateFolderID, structure.dateChainCurrent())
 		}
 		prepareEpisode := func(ep EpisodeResult, forcePointRead bool) (preparedEpisodeWrite, bool) {
 			existingEpisode, err := loadEpisode(ep, forcePointRead)
@@ -8124,7 +8129,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					clearEpisodeBase(dbEp)
 				}
 			}
-			airDate := providerEpisode.AirDate
+			airDate, movesDate := providerEpisode.AirDate, false
 			if existingEpisode != nil && mergeMode == MergeFillEmpty {
 				dbEp.AirDate = existingEpisode.AirDate
 				switch {
@@ -8133,7 +8138,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				case dbEp.AirDate != nil:
 					airDate = ""
 					if refreshDates && ep.refreshAirDate != "" && ep.refreshAirDate != dbEp.AirDate.Format(time.DateOnly) {
-						airDate = ep.refreshAirDate
+						airDate, movesDate = ep.refreshAirDate, true
 					}
 				}
 			}
@@ -8158,7 +8163,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if awaitsFile(existingEpisode, dbEp) {
 				dbEp.MetadataSource = episodeSourceAwaitingFile
 			}
-			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
+			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly, movesDate: movesDate}, true
 		}
 
 		finishEpisodeSequential := func(write preparedEpisodeWrite) {
@@ -8184,7 +8189,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(episodeWriteCtx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(episodeWriteCtx(write), write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -8293,7 +8298,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(episodeWriteCtx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(episodeWriteCtx(writes...), seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",

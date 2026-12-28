@@ -473,7 +473,7 @@ func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked 
 	}
 	stale := false
 	if scope.current != nil {
-		providers, err := lockEpisodeProviders(ctx, tx, seriesID)
+		providers, err := currentEpisodeProviders(ctx, tx, seriesID)
 		if err != nil {
 			return nil, fmt.Errorf("check episode date provider: %w", err)
 		}

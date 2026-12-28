@@ -593,6 +593,29 @@ func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
 		f.service.episodeRepo = f.episodes
 		setChain(folder, primaryID)
 
+		// A library edit or split holds these rows. Waiting for them here
+		// blocks scans and deadlocks with a split, which holds the series.
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = holder.Rollback(ctx) }()
+		if _, err := holder.Exec(ctx, `SELECT 1 FROM media_folders f JOIN media_item_libraries l ON l.media_folder_id = f.id
+			WHERE l.content_id = $1 FOR NO KEY UPDATE OF f, l`, fx.series); err != nil {
+			t.Fatal(err)
+		}
+		editCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if _, err := f.service.ProcessWithProviders(editCtx, ProcessRequest{
+			ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh,
+		}, []Provider{plugin(primaryID, "2099-02-23"), second}); err != nil {
+			t.Errorf("refresh during a library edit: %v", err)
+		}
+		checkDate("2099-02-23")
+		if err := holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+
 		// A saved order selects the provider by slug. Only the series'
 		// chosen installation of it can reschedule a fileless episode.
 		if _, err := pool.Exec(ctx, `INSERT INTO series_episode_orders (series_id, provider, order_id, layout)

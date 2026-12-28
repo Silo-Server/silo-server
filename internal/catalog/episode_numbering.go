@@ -150,15 +150,10 @@ func episodeProviders(chain string) ([]EpisodeProvider, error) {
 	return candidates, nil
 }
 
-// SetChainTx locks the folder even when it replaces an empty chain. Read
-// the candidates in a new statement after any concurrent edit commits.
-func lockEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) ([]EpisodeProvider, error) {
-	if _, err := tx.Exec(ctx, `
-		SELECT f.id FROM media_item_libraries mil
-		JOIN media_folders f ON f.id = mil.media_folder_id
-		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil`, seriesID); err != nil {
-		return nil, err
-	}
+// currentEpisodeProviders takes no library lock. A chain saved after this read
+// is one saved after the refresh, and a lock would make scans, library edits
+// and splits wait on, or deadlock with, every refresh that moves a date.
+func currentEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) ([]EpisodeProvider, error) {
 	var chain string
 	if err := tx.QueryRow(ctx, episodeProviderCandidatesSQL+" SELECT "+episodeProviderChainSQL, seriesID).Scan(&chain); err != nil {
 		return nil, err
