@@ -26,7 +26,7 @@ type MediaFolder struct {
 	IntroDetectionEnabled    bool
 	// DialogueProcessingEnabled opts the library into Watch Companion: its
 	// subtitle dialogue may be sent to the server's AI provider to write
-	// recaps. Off by default.
+	// recaps and answer viewers' questions. Off by default.
 	DialogueProcessingEnabled bool
 	// TrickplayEnabled turns on seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.
@@ -814,6 +814,11 @@ type MediaItem struct {
 	// signing, set by the query that loads the card. nil when no such query
 	// loaded the item. json:"-" for the same frozen v1 responses.
 	ParentArtwork *EpisodeParentArtwork `json:"-"`
+	// PosterSeries is transient: the series whose poster an episode card shows
+	// in place of its season's, so localization picks the poster the series' own
+	// card shows the viewer. nil on every other card. json:"-" for the same
+	// frozen v1 responses.
+	PosterSeries *MediaItem `json:"-"`
 	// Banner, thumb (landscape), clear art and disc art follow the poster,
 	// backdrop and logo slots. Clear art and disc art are cut-outs and, like
 	// the logo, carry no thumbhash. json:"-" for the same frozen v1 responses.

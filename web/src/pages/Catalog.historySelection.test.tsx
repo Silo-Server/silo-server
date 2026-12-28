@@ -16,6 +16,7 @@ vi.mock("@/playback/watchPlaybackContext", async (importOriginal) => ({
   useWatchPlaybackController: () => ({ startPlayback: vi.fn() }),
 }));
 vi.mock("@/components/catalog/CatalogFiltersPanel", () => ({ default: () => null }));
+vi.mock("@/components/wrapped/WrappedLauncher", () => ({ WrappedLauncher: () => null }));
 // Shows the first title of each page it is given, and scrolls on request.
 vi.mock("@/components/ItemGrid", () => ({
   default: ({

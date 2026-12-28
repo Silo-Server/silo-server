@@ -85,14 +85,11 @@ func LockMetadataCurationItems(ctx context.Context, tx pgx.Tx, ids ...string) (m
 	return types, nil
 }
 
-// LockMetadataCurationFiles locks the files an explicit curation is about to
-// move or rename, before GuardMetadataCurationItems locks their parents. Split
-// and scanner writers lock files before parent items; taking the parents first
-// deadlocks with them. Automatic processing is unchanged.
+// LockMetadataCurationFiles locks files before their parents and playback
+// history. Even an automatic rename or rebind must fence playback stops:
+// each stop reads the file under FOR SHARE before writing its history row.
+// Run the subsequent history sweep with a fresh READ COMMITTED snapshot.
 func LockMetadataCurationFiles(ctx context.Context, tx pgx.Tx, ids ...string) error {
-	if !access.HasMetadataCurationAuthorizer(ctx) {
-		return nil
-	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_files
 		WHERE content_id = ANY($1::text[]) ORDER BY id FOR UPDATE`, ids); err != nil {
 		return fmt.Errorf("lock curation files: %w", err)
