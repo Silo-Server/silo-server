@@ -189,6 +189,11 @@ var settingRulesByPage = []struct {
 		"ai.":                    SettingPortable,
 		"subtitle_ai.":           SettingPortable,
 		"metadata_ai.":           SettingPortable,
+		// The companion's own model is this server's choice, as ai.chat_model is.
+		"watch_companion.chat_model":       SettingServerSpecific,
+		"watch_companion.reasoning_effort": SettingServerSpecific,
+		"watch_companion.service_tier":     SettingServerSpecific,
+		"watch_companion.":                 SettingPortable,
 	}},
 	{pageEmail, map[string]SettingClass{
 		"email.": SettingExternalService,
