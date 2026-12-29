@@ -19,6 +19,7 @@ type mkvProbeFile struct {
 	elements                 map[uint64]byteSpan
 	tickSeconds              float64
 	handOver                 bool // the seek is worth giving to FFprobe
+	settled                  bool // everything but the tracks' ends
 	tracks                   []mkvProbeTrack
 	scratch                  [matroska.MaxHeaderLen]byte
 }
@@ -59,11 +60,12 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 	if tailSeek != nil {
 		seek = *tailSeek
 	}
-	wantFull := tailSeek == nil && f.canFullProbe()
-	if wantFull {
+	var full *ContainerProbe
+	if tailSeek == nil && f.canFullProbe() {
+		full = &p
 		f.expectOpening()
 	}
-	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
+	verifiedEnd, ok := f.confirmTail(ctx, seek, full)
 	if f.handOver && seek > 0 {
 		return ContainerProbeResult{PacketSeek: seek}
 	}
@@ -71,15 +73,9 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 		return ContainerProbeResult{}
 	}
 	result := ContainerProbeResult{Whole: true, VerifiedFrom: seek, VerifiedEnd: verifiedEnd}
-	if !wantFull {
-		return result
+	if full != nil && f.fullProbe(ctx, full) {
+		result.Probe = full
 	}
-	for _, t := range f.tracks {
-		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end != 0 {
-			p.Start = min(p.Start, t.start)
-		}
-	}
-	result.Probe = f.fullProbe(ctx, &p)
 	return result
 }
 
@@ -139,7 +135,9 @@ func (f *mkvProbeFile) boundedPacketSeek(distance float64) bool {
 	return (distance+1)*rate <= 24000
 }
 
-func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpening bool) (float64, bool) {
+// confirmTail also reads the opening packets for a full probe. Without one,
+// full is nil.
+func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, full *ContainerProbe) (float64, bool) {
 	var video uint64
 	for _, t := range f.tracks {
 		if t.entry.Type == matroska.TrackTypeVideo {
@@ -161,20 +159,46 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	// clusters. Count the whole indexed span, including block headers.
 	const maxMatroskaTailSpan = 6 << 20
 	canSeek := f.boundedPacketSeek(seek - float64(cues[0].time)*f.tickSeconds)
-	if f.clusterEnd-first > maxMatroskaTailSpan {
-		f.handOver = canSeek
+	span := f.clusterEnd - first
+	long := span > maxMatroskaTailSpan
+	f.handOver = long && canSeek
+	// Read up to twice that when FFprobe then has nothing left to do.
+	if long && (span > 2*maxMatroskaTailSpan || full == nil || f.pictureNeedsFFprobe()) {
 		return 0, false
 	}
 	// The caller drops everything at its deadline, the seek included. Slow
-	// storage has to stop before that.
+	// storage has to stop before that, and sooner when the read is long.
+	reserve := 250 * time.Millisecond
+	if long {
+		reserve = time.Second
+	}
 	timed := &timedReader{ReaderAt: f.r}
 	if deadline, ok := ctx.Deadline(); ok {
-		timed.until = deadline.Add(-250 * time.Millisecond)
+		timed.until = deadline.Add(-reserve)
 	}
 	f.r = timed
-	end, ok := f.readTail(ctx, first, cues, seek, readOpening)
-	f.handOver = timed.expired && canSeek
+	if long {
+		f.readOpeningClusters(ctx)
+		if !f.settle(ctx, full) {
+			return 0, false
+		}
+	}
+	end, ok := f.readTail(ctx, first, cues, seek, full != nil)
+	f.handOver = !ok && canSeek && (long || timed.expired)
 	return end, ok
+}
+
+// pictureNeedsFFprobe tells from the track header, before any packet is read,
+// whether the main picture has a format only FFprobe can settle, or HDR10
+// details in its first frame.
+func (f *mkvProbeFile) pictureNeedsFFprobe() bool {
+	for _, t := range f.tracks {
+		if t.entry.Type == matroska.TrackTypeVideo {
+			v, ok := mkvVideo(t)
+			return !ok || IsPQTransfer(v.stream.ColorTransfer)
+		}
+	}
+	return true
 }
 
 func (f *mkvProbeFile) readTail(ctx context.Context, first int64, cues []mkvCue, seek float64, readOpening bool) (float64, bool) {
@@ -229,19 +253,37 @@ func (f *mkvProbeFile) readTail(ctx context.Context, first int64, cues []mkvCue,
 	return verifiedEnd, true
 }
 
-func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *ContainerProbe {
+func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) bool {
+	if !f.settled && !f.settle(ctx, p) {
+		return false
+	}
+	// A track may end early: confirmTail found it near the end, and
+	// FFprobe reports the header's duration either way.
+	for _, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.end > p.Duration+0.25 {
+			return false
+		}
+	}
+	return true
+}
+
+// settle fills p from the metadata and the opening packets.
+func (f *mkvProbeFile) settle(ctx context.Context, p *ContainerProbe) bool {
+	for _, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end != 0 {
+			p.Start = min(p.Start, t.start)
+		}
+	}
 	if math.IsInf(p.Start, 1) || !f.openingRead() || !f.readTags(p) || !f.readChapters(p) {
-		return nil
+		return false
 	}
 	for i, t := range f.tracks {
-		// A track may end early: confirmTail found it near the end, and
-		// FFprobe reports the header's duration either way.
-		if t.entry.Type != matroska.TrackTypeSubtitle && (f.startsLate(t, p.Start) || t.end > p.Duration+0.25) {
-			return nil
+		if t.entry.Type != matroska.TrackTypeSubtitle && f.startsLate(t, p.Start) {
+			return false
 		}
 		s, ok := f.stream(t)
 		if !ok {
-			return nil
+			return false
 		}
 		s.Index = i
 		p.Streams = append(p.Streams, s)
@@ -249,10 +291,8 @@ func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *Contai
 			Number: t.entry.Number, Type: t.entry.Type, CodecID: t.entry.CodecID, LanguageBCP47: t.entry.LanguageBCP47,
 		})
 	}
-	if !f.readFontAttachments(ctx, p) {
-		return nil
-	}
-	return p
+	f.settled = f.readFontAttachments(ctx, p)
+	return f.settled
 }
 
 func readMKVProbeFile(r io.ReaderAt, size int64) (mkvProbeFile, bool) {

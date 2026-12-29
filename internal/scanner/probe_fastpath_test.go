@@ -266,7 +266,7 @@ func TestMatroskaSlowStorageKeepsSeek(t *testing.T) {
 		start := time.Now()
 		ctx, cancel := context.WithTimeout(t.Context(), containerProbeTimeout)
 		defer cancel()
-		slow := &slowProbeReader{ReaderAt: bytes.NewReader(data), delay: 150 * time.Millisecond}
+		slow := &slowProbeReader{ReaderAt: bytes.NewReader(data), delay: 150 * time.Millisecond, next: 150 * time.Millisecond}
 		got := mediaprobe.ProbeContainer(ctx, slow, int64(len(data)), mediaprobe.MatroskaFormat, 4, nil)
 		if took := time.Since(start); got.PacketSeek == 0 || took >= containerProbeTimeout {
 			t.Fatalf("%+v after %v, want a seek for FFprobe before the scanner's limit", got, took)
@@ -274,13 +274,83 @@ func TestMatroskaSlowStorageKeepsSeek(t *testing.T) {
 	})
 }
 
+// Between 6 and 12 MiB, Go reads the tail only when FFprobe then has nothing
+// left to do, and gives it up early enough on slow storage.
+func TestMatroskaTailAboveSharedLimit(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	requireProbeEncoder(t, ffmpeg, "libx265")
+	dir := t.TempDir()
+	noise := []string{"-t", "8", "-af", "aresample=288000,aeval=random(0)*2-1|random(0)+random(0)-1:c=stereo", "-sample_fmt", "s32"}
+	path := filepath.Join(dir, "sdr.mkv")
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "flac", noise)
+	assertContainerProbeParity(t, ffprobe, path, true)
+
+	hdr := filepath.Join(dir, "hdr.mkv")
+	encodeProbeFixture(t, ffmpeg, hdr, "libx265", "flac", append([]string{
+		"-x265-params", "pools=1:bframes=3:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
+		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
+	}, noise...))
+
+	late := filepath.Join(dir, "late.mkv")
+	runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-itsoffset", "3", "-i", path, "-map", "0", "-map", "1:a",
+		"-c", "copy", "-c:a:1", "ac3", "-t", "8", late)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(data[len(data)-3<<20 : len(data)-2<<20]) // whole blocks near the end
+	damaged := filepath.Join(dir, "damaged.mkv")
+	if err := os.WriteFile(damaged, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{hdr, late, damaged} {
+		// FFprobe has to read these, so it checks the tail in the same start.
+		got, _, err := readProbeContainer(t.Context(), path, containerProbeFormat(path))
+		if err != nil || got.Whole || got.PacketSeek == 0 {
+			t.Fatalf("%s: %+v, %v, want a seek for FFprobe", filepath.Base(path), got, err)
+		}
+	}
+
+	// One frame of noise makes the first keyframe large.
+	keyframe := filepath.Join(dir, "keyframe.mkv")
+	runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-map", "0", "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-c:a", "copy",
+		"-vf", "scale=1280:720,noise=alls=100:enable='eq(n,0)'", keyframe)
+	assertContainerProbeParity(t, ffprobe, keyframe, true)
+
+	for _, tc := range []struct {
+		name, path  string
+		first, next time.Duration // how long the first read and each later one take
+	}{
+		{"slow to open", path, 700 * time.Millisecond, 20 * time.Millisecond},
+		{"slow throughout", keyframe, 80 * time.Millisecond, 80 * time.Millisecond},
+	} {
+		data, err := os.ReadFile(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			ctx, cancel := context.WithTimeout(t.Context(), containerProbeTimeout)
+			defer cancel()
+			slow := &slowProbeReader{ReaderAt: bytes.NewReader(data), delay: tc.first, next: tc.next}
+			got := mediaprobe.ProbeContainer(ctx, slow, int64(len(data)), mediaprobe.MatroskaFormat, truncatedTailSeconds, nil)
+			if took := time.Since(start); got.PacketSeek == 0 || took > 1100*time.Millisecond {
+				t.Fatalf("storage %s: %+v after %v, want a seek for FFprobe before the two second limit", tc.name, got, took)
+			}
+		})
+	}
+}
+
+// slowProbeReader takes delay for its first read and next for each later one.
 type slowProbeReader struct {
 	io.ReaderAt
-	delay time.Duration
+	delay, next time.Duration
 }
 
 func (r *slowProbeReader) ReadAt(p []byte, off int64) (int, error) {
 	time.Sleep(r.delay) //nolint:forbidigo // Models slow storage on synctest's clock.
+	r.delay = r.next
 	return r.ReaderAt.ReadAt(p, off)
 }
 

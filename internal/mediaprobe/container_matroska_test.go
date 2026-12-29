@@ -61,7 +61,7 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		}
 		f.tickSeconds = 0.001
 		f.tracks = []mkvProbeTrack{{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}}}
-		if _, got := f.confirmTail(t.Context(), 12, true); got != keyframe {
+		if _, got := f.confirmTail(t.Context(), 12, &ContainerProbe{}); got != keyframe {
 			t.Fatalf("confirmTail = %v, want %v for keyframe flag %#x", got, keyframe, flags)
 		}
 		if reader.reads > 32 {
@@ -82,12 +82,12 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if keyframe {
 			f.clusterEnd += 10 << 20
 			reader.reads = 0
-			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.handOver || reader.reads != 1 {
+			if _, got := f.confirmTail(t.Context(), 12, &ContainerProbe{}); got || !f.handOver || reader.reads != 1 {
 				t.Fatalf("oversized tail verified=%v with %d reads, want a combined seek after reading just the cues", got, reader.reads)
 			}
 			// A compact read from a distant keyframe can consume the
 			// entire file even when ordinary packet output would be capped.
-			if _, got := f.confirmTail(t.Context(), 180, true); got || f.handOver {
+			if _, got := f.confirmTail(t.Context(), 180, &ContainerProbe{}); got || f.handOver {
 				t.Fatal("offered a combined seek from a keyframe 168 seconds early")
 			}
 			// Two TrueHD tracks can fill the packet limit even with
@@ -97,10 +97,10 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 					Number: n, Type: matroska.TrackTypeAudio, CodecID: "A_TRUEHD",
 				}})
 			}
-			if f.confirmTail(t.Context(), 41, true); f.handOver {
+			if f.confirmTail(t.Context(), 41, &ContainerProbe{}); f.handOver {
 				t.Fatal("offered a combined seek through over 70,000 audio packets")
 			}
-			if f.confirmTail(t.Context(), 13, true); !f.handOver {
+			if f.confirmTail(t.Context(), 13, &ContainerProbe{}); !f.handOver {
 				t.Fatal("skipped a nearby cue with two TrueHD tracks")
 			}
 		}
