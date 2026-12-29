@@ -1,0 +1,341 @@
+/* ================================================================
+   First-run setup: dialogs, menus and toasts
+   ================================================================
+   Another slab of the logo in front of the same light: near-black, a
+   sharp edge lit in the step's colour, and what is chosen in white.
+   They open outside the page, so every rule starts at the root and
+   holds only while setup is open. The admin area shares the markup.
+   ================================================================ */
+
+:root:has(.setup-stage) {
+  --setup-lamp-edge: #215cff;
+  --setup-lamp-glow: 0 52 251;
+}
+:root:has(.setup-stage[data-step="media"]) {
+  --setup-lamp-edge: #ff3a5f;
+  --setup-lamp-glow: 245 11 79;
+}
+:root:has(.setup-stage[data-step="choices"]) {
+  --setup-lamp-edge: #ff8431;
+  --setup-lamp-glow: 250 118 4;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────── */
+
+:root:has(.setup) :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
+  background: rgb(3 4 8 / 0.62);
+}
+
+:root:has(.setup) :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  --setup-dialog-pad: 2rem;
+  gap: 1.5rem;
+  padding: var(--setup-dialog-pad);
+  border: 1px solid transparent;
+  border-radius: 1.125rem;
+  /* The edge is a gradient of its own: lit at one corner, dark at the other. */
+  background:
+    linear-gradient(135deg, #0e1015, #08090d 60%) padding-box,
+    linear-gradient(
+        135deg,
+        var(--setup-lamp-edge),
+        rgb(255 255 255 / 0.14) 34%,
+        rgb(255 255 255 / 0.07) 70%,
+        color-mix(in srgb, var(--setup-lamp-edge) 45%, transparent)
+      )
+      border-box;
+  box-shadow:
+    0 0 7rem -1.5rem rgb(var(--setup-lamp-glow) / 0.42),
+    0 2.5rem 5rem -1rem rgb(0 0 0 / 0.8);
+}
+
+:root:has(.setup) :is([data-slot="select-content"], [data-slot="popover-content"]) {
+  border-color: rgb(255 255 255 / 0.14);
+  border-radius: 0.75rem;
+  background: #0d0f14;
+  box-shadow: 0 1.5rem 3rem -0.75rem rgb(0 0 0 / 0.85);
+}
+
+:root:has(.setup) [data-slot="select-item"] {
+  padding-block: 0.5rem;
+  padding-inline-start: 0.625rem;
+  border-radius: 0.5rem;
+}
+
+:root:has(.setup) [data-slot="select-item"][data-highlighted] {
+  background: rgb(255 255 255 / 0.08);
+}
+
+:root:has(.setup) [data-slot="select-item"][data-state="checked"] {
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+:root:has(.setup) [data-slot="select-item"] svg {
+  color: var(--foreground);
+}
+
+:root:has(.setup) [data-sonner-toast] {
+  border-color: rgb(255 255 255 / 0.14) !important;
+  border-radius: 0.75rem !important;
+  background: #0d0f14 !important;
+  box-shadow: 0 1.5rem 3rem -0.75rem rgb(0 0 0 / 0.85) !important;
+  font-family: var(--font-ui) !important;
+}
+
+/* ── Heading and close ────────────────────────────────────────── */
+
+:root:has(.setup) :is([data-slot="dialog-header"], [data-slot="alert-dialog-header"]) {
+  gap: 0.625rem;
+  place-items: start;
+  text-align: start;
+}
+
+:root:has(.setup) [data-slot="dialog-header"] > [data-slot="dialog-title"] {
+  justify-content: flex-start;
+  padding-inline: 0 2rem;
+}
+
+:root:has(.setup) :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+  font-family: var(--font-family-display);
+  font-size: 1.625rem;
+  line-height: 1.15;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+:root:has(.setup) :is([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+  text-wrap: pretty;
+}
+
+:root:has(.setup) [data-slot="dialog-step"] {
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium, 500);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+
+:root:has(.setup) [data-slot="dialog-content"] > [data-slot="dialog-close"] {
+  display: grid;
+  place-items: center;
+  inset-block-start: 1.375rem;
+  inset-inline-end: 1.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  opacity: 0.75;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.08);
+    opacity: 1;
+  }
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+/* ── Buttons ──────────────────────────────────────────────────── */
+
+:root:has(.setup)
+  :is(
+    [data-slot="dialog-footer"],
+    [data-slot="alert-dialog-footer"],
+    [data-slot="dialog-content"] [data-slot="panel-actions"]
+  )
+  [data-slot="button"],
+:root:has(.setup) :is([data-slot="alert-dialog-action"], [data-slot="alert-dialog-cancel"]) {
+  height: auto;
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+/* Buttons in the text of a dialog, such as the sign-in link. */
+:root:has(.setup) [data-slot="dialog-content"] li [data-slot="button"] {
+  height: auto;
+  min-height: 2.5rem;
+  padding-inline: 1.125rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+:root:has(.setup) [data-slot="dialog-content"] > [data-slot="button"] {
+  height: auto;
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+/* Beside a field, so as tall as one. */
+:root:has(.setup) [data-slot="dialog-content"] [data-slot="input"] ~ [data-slot="button"],
+:root:has(.setup)
+  [data-slot="dialog-content"]
+  div:has(> [data-slot="input"])
+  + [data-slot="button"] {
+  height: 2.875rem;
+  padding-inline: 1.125rem;
+  border-radius: 0.5625rem;
+}
+
+/* ── Fields ───────────────────────────────────────────────────── */
+
+:root:has(.setup)
+  [data-slot="dialog-content"]
+  :is([data-slot="input"], [data-slot="select-trigger"]) {
+  height: 2.875rem;
+  padding-inline: 0.9375rem;
+  font-size: 0.9375rem;
+}
+
+/* A label over its field, as on the pages behind. */
+:root:has(.setup) [data-slot="dialog-content"] {
+  --settings-control-w: 100%;
+  --settings-unit-w: 0rem;
+}
+
+:root:has(.setup) [data-slot="dialog-content"] .settings-field-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding-block: 0.625rem;
+  border-bottom: 0;
+
+  > *,
+  > :last-child > *,
+  div:has(> [data-slot="input"]),
+  [data-slot="input"] {
+    width: 100%;
+    max-width: none;
+  }
+  > :last-child,
+  > :last-child div {
+    justify-content: flex-start;
+  }
+  > :last-child {
+    gap: 0;
+  }
+}
+
+/* As wide as the dialog, so nothing in it is cut at the fields' own edge. */
+.setup-dialog-scroll {
+  min-height: 0;
+  margin-inline: calc(-1 * var(--setup-dialog-pad));
+  padding-inline: var(--setup-dialog-pad);
+  padding-top: 0.25rem;
+  overflow-y: auto;
+}
+
+.setup-dialog-end {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 1.25rem;
+  background: linear-gradient(transparent, #090a0e 1rem);
+}
+
+/* ── Choices ──────────────────────────────────────────────────── */
+
+:root:has(.setup) :is([data-slot="choice-card"], [data-slot="choice-chip"]) {
+  border-color: var(--input);
+  border-radius: 0.625rem;
+  background: rgb(11 14 23 / 0.88);
+  color: var(--foreground);
+
+  &:hover {
+    background: var(--accent);
+  }
+
+  &:is([aria-checked="true"], [aria-pressed="true"]) {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+  }
+
+  &:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--ring) 60%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+:root:has(.setup) [data-slot="choice-card"] {
+  padding: 1rem;
+}
+
+:root:has(.setup) [data-slot="choice-chip"] {
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+}
+
+:root:has(.setup) [data-slot="monogram"] {
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--foreground);
+}
+
+/* ── Folders ──────────────────────────────────────────────────── */
+
+:root:has(.setup) [data-slot="folder-list"] {
+  border-color: rgb(255 255 255 / 0.12);
+  border-radius: 0.75rem;
+  background: rgb(5 7 13 / 0.6);
+}
+
+:root:has(.setup) [data-slot="folder-row"] {
+  border-radius: 0.5rem;
+  box-shadow: none;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.05);
+  }
+
+  &[data-selected] {
+    background: rgb(255 255 255 / 0.08);
+  }
+
+  > button {
+    padding-block: 0.625rem;
+    font-size: 0.9375rem;
+  }
+}
+
+:root:has(.setup) [data-slot="folder-check"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.3125rem;
+}
+
+:root:has(.setup) [data-slot="folder-row"][data-selected] [data-slot="folder-check"] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* ── Phones ───────────────────────────────────────────────────── */
+
+@media (max-width: 39.99rem) {
+  :root:has(.setup) :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    --setup-dialog-pad: 1.25rem;
+    padding-block: 1.5rem;
+    max-width: calc(100% - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+  :root:has(.setup) :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+    font-size: 1.4375rem;
+  }
+  :root:has(.setup) [data-slot="dialog-content"] > [data-slot="dialog-close"] {
+    inset-block-start: 0.875rem;
+    inset-inline-end: 0.75rem;
+  }
+}

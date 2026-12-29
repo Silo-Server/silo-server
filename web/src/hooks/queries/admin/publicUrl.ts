@@ -9,7 +9,7 @@ export type PublicUrlStatus = V2Result<"GET /api/v2/admin/settings/public-url-st
  * Asks the server who can open an unsaved address. It goes in the request
  * body: a pasted address can carry a password, and proxies log request URLs.
  */
-export function checkPublicUrl(address: string, signal?: AbortSignal) {
+function checkPublicUrl(address: string, signal?: AbortSignal) {
   return v2("POST /api/v2/admin/settings/public-url-status", { body: { address }, signal });
 }
 

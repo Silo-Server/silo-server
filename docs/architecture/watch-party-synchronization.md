@@ -158,7 +158,10 @@ do not release the request. The room's seek to it releases it, as does a newer
 command that replaced that seek before it ran, or a 5 second timeout when the
 room never runs it. A seek during an open barrier also keeps whether the room
 resumes playing, since the requester is paused by the barrier rather than by
-choice.
+choice. So does a paused seek that arrives before the latest command for the room
+or the requester runs, or within 1.5 seconds after, since the requester may have
+sent it before running that command. A seek with `is_paused: false` outside a
+barrier always resumes the room: tvOS pauses to scrub and resumes that way.
 A paused member that stays where its last correction found it cannot apply
 one in place (a transcode lands on segment boundaries) and is not corrected
 again until it moves.
