@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -81,5 +82,24 @@ func TestRunWritesAudioCreditsAndSeasonState(t *testing.T) {
 	}
 	if complete != 1 {
 		t.Fatalf("season states %+v, want one complete credits state", repo.upsertedStates)
+	}
+}
+
+// A run canceled between two credits writes stops there. The files left keep
+// their markers, and the group is not settled, so the next run analyzes it.
+func TestCanceledCreditsStopAfterTheCurrentFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	repo := &fakeIntroRepository{patchErr: func(MarkerPatch) error { cancel(); return nil }}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	season := cachedCreditsSeason(t, analyzer, repo, 4)
+
+	_, err := analyzer.analyzeCreditsGroup(ctx, newCandidateGroup(season, kindCredits), analyzeGroupOptions{persistState: true})
+	if !errors.Is(err, context.Canceled) || len(repo.patches) != 1 {
+		t.Fatalf("wrote %d files with error %v, want one and context.Canceled", len(repo.patches), err)
+	}
+	for _, state := range repo.upsertedStates {
+		if state.Status != seasonStatusAttempted {
+			t.Fatalf("season state %q stored after cancellation", state.Status)
+		}
 	}
 }

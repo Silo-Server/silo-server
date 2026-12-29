@@ -206,10 +206,12 @@ func (r replay) credits(group candidateGroup, placements []ReplayPlacement) {
 	for _, candidate := range group.Candidates {
 		placements[r.index[candidate.FileID]].Partners = partnerEpisodes(inputs.fingerprints, candidate)
 	}
-	for _, placed := range placeSeasonCredits(targets, inputs) {
-		p := &placements[r.index[placed.Candidate.FileID]]
+	matches := matchSeasonCredits(inputs)
+	for _, candidate := range targets {
+		p := &placements[r.index[candidate.FileID]]
+		placed := placeSeasonCredits(candidate, matches, inputs)
 		p.Segment, p.Placed = placed.Segment, placed.Placed
-		p.describe(placed.Candidate, placed.Evidence, true, inputs.tails[placed.Candidate.FileID] != nil)
+		p.describe(candidate, placed.Evidence, true, inputs.tails[candidate.FileID] != nil)
 		if placed.Placed {
 			p.StartFrom = creditsStartFrom(placed.UnsnappedStart, placed.Evidence)
 			if placed.Segment.Start != placed.UnsnappedStart {
