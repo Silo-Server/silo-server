@@ -745,4 +745,135 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatalf("SpannedEpisodeIDsSQL = %v, SpannedEpisodesSQL = %v, want %v", got, want, expected)
 		}
 	})
+
+	// Alternate-order multi-episode parity: S02E01-E02 displayed as S01E10-E11
+	// in absolute order must populate episode_catalog_entries via file numbering
+	// so optimized single-library Count, PreviewPage, PreviewCursorPage, and
+	// SeekCursor match QueryBuilder across positive and negative file rules,
+	// while excluding unmapped (-1) and parked colliding episodes and staying
+	// in sync when episode file numbering or unlisted state changes.
+	t.Run("alternate order catalog entry parity", func(t *testing.T) {
+		var altLib int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, prefix+"-alt-order").Scan(&altLib); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, altLib)
+		})
+
+		altOrderShow := prefix + "-abs"
+		firstID := altOrderShow + "-first"
+		nextID := altOrderShow + "-next"
+		unmappedID := altOrderShow + "-unmapped"
+		parkedID := altOrderShow + "-parked"
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Absolute Order Show','matched',ARRAY['Drama'])`, []any{altOrderShow}},
+			{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{altOrderShow, altLib}},
+			{`INSERT INTO series_episode_orders(series_id,provider,file_order,layout) VALUES($1,'tvdb','tvdb','absolute')`, []any{altOrderShow}},
+			// S02E01-E02 displayed as S01E10 and S01E11; unmapped sits at display S02E02
+			// with file (-1,-1) so display numbering would have falsely spanned it;
+			// parked is unlisted at file S02E02 colliding with listed nextID.
+			{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,unlisted,metadata_source,title,air_date)
+			  VALUES($1,$5,1,10,2,1,false,'provider','First','2026-01-01'),
+			        ($2,$5,1,11,2,2,false,'provider','Next','2026-01-02'),
+			        ($3,$5,2,2,-1,-1,false,'provider','Unmapped','2026-01-03'),
+			        ($4,$5,9,99,2,2,true,'provider','Parked','2026-01-04')`,
+				[]any{firstID, nextID, unmappedID, parkedID, altOrderShow}},
+			{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at)
+			  VALUES($1,$5,'2026-01-01 00:00:00+00'),
+			        ($2,$5,'2026-01-02 00:00:00+00'),
+			        ($3,$5,'2026-01-03 00:00:00+00'),
+			        ($4,$5,'2026-01-04 00:00:00+00')`,
+				[]any{firstID, nextID, unmappedID, parkedID, altLib}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,external_subtitles,multi_episode_start,multi_episode_end)
+			  VALUES($1,$2,$3,$4,'720p',false,2000,'[{"language":"fr"}]'::jsonb,'[{"language":"de","path":"s02e01-e02.srt"}]'::jsonb,1,2)`,
+				[]any{altOrderShow, firstID, altLib, "/" + altOrderShow + "/S02E01-E02.mkv"}},
+		} {
+			if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		checkCodes := func(epID, want string) {
+			t.Helper()
+			var got string
+			if err := pool.QueryRow(ctx, `SELECT resolution_codes::text FROM episode_catalog_entries WHERE episode_id = $1 AND media_folder_id = $2`, epID, altLib).Scan(&got); err != nil {
+				t.Fatalf("entry %s: %v", epID, err)
+			}
+			if got != want {
+				t.Fatalf("episode_catalog_entries(%s).resolution_codes = %s, want %s", epID, got, want)
+			}
+		}
+		checkCodes(firstID, "{720p}")
+		checkCodes(nextID, "{720p}")
+		checkCodes(unmappedID, "{}")
+		checkCodes(parkedID, "{}")
+
+		altAccess := AccessFilter{AllowedLibraryIDs: []int{altLib}}
+		altExec := &QueryExecutor{Pool: pool, Scope: "episode"}
+		for _, tc := range []struct {
+			name    string
+			rule    QueryRule
+			wantIDs []string
+		}{
+			{"resolution is 720p", rule("resolution", "is", "720p"), []string{firstID, nextID}},
+			{"resolution is_not 720p", rule("resolution", "is_not", "720p"), []string{unmappedID, parkedID}},
+			{"audio is fr", rule("audio_language", "is", "fr"), []string{firstID, nextID}},
+			{"audio is_not fr", rule("audio_language", "is_not", "fr"), []string{unmappedID, parkedID}},
+			{"subtitle is de", rule("subtitle_language", "is", "de"), []string{firstID, nextID}},
+			{"subtitle is_not de", rule("subtitle_language", "is_not", "de"), []string{unmappedID, parkedID}},
+			{"bitrate gt 1500", rule("bitrate", "gt", 1500), []string{firstID, nextID}},
+			{"hdr false", rule("hdr", "is", false), []string{firstID, nextID}},
+			{"dolby_vision false", rule("dolby_vision", "is", false), []string{firstID, nextID}},
+		} {
+			for _, sort := range []QuerySort{
+				{Field: "title", Order: "asc"},
+				{Field: "added_at", Order: "desc"},
+				{Field: "release_date", Order: "desc"},
+			} {
+				def := QueryDefinition{
+					MediaScope: "episode",
+					LibraryIDs: []int{altLib},
+					Match:      "all",
+					Groups:     allGroup(tc.rule),
+					Sort:       sort,
+				}
+				// Verify Count, PreviewCursorPage (total & items), and SeekCursor
+				// all use episode_catalog_entries and agree.
+				checkEpisodeCountPaths(t, altExec, def, altAccess, len(tc.wantIDs))
+				// Verify offset PreviewPage (episode_catalog_entries) returns the exact same IDs.
+				items, total, _, err := altExec.PreviewPage(ctx, def, altAccess, 20, 0, true)
+				if err != nil {
+					t.Fatalf("%s (%s) PreviewPage: %v", tc.name, sort.Field, err)
+				}
+				got := contentIDs(items)
+				slices.Sort(got)
+				want := slices.Clone(tc.wantIDs)
+				slices.Sort(want)
+				if total != len(want) || !slices.Equal(got, want) {
+					t.Fatalf("%s (%s) PreviewPage total=%d items=%v; want %d (%v)", tc.name, sort.Field, total, got, len(want), want)
+				}
+			}
+		}
+
+		// Trigger check: parking nextID (unlisted=true) removes the listed rival
+		// at S02E02, so parkedID now inherits S02E01-E02; moving nextID to file
+		// (-1,-1) drops nextID's spanned coverage; restoring nextID drops parkedID's.
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		checkCodes(parkedID, "{720p}")
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = -1, file_episode_number = -1 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		checkCodes(nextID, "{}")
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 2, file_episode_number = 2, unlisted = false WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		checkCodes(nextID, "{720p}")
+		checkCodes(parkedID, "{}")
+	})
 }
