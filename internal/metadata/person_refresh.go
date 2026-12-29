@@ -76,9 +76,10 @@ type PersonRefreshService struct {
 	pool           *pgxpool.Pool
 	pluginResolver pluginMetadataResolver
 	repo           personRefreshRepo
-	imageCacher    ImageCacher
 	imageCacheJobs ImageCacheJobEnqueuer
-	imageResolver  interface {
+	// photoCaching says, when a photo would be queued, whether caching is on.
+	photoCaching  *ImageCacheProcessor
+	imageResolver interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
 
@@ -113,12 +114,12 @@ func (s *PersonRefreshService) InvalidateProviders() {
 	s.providersGeneration++
 }
 
-func (s *PersonRefreshService) SetImageCacher(cacher ImageCacher) {
-	s.imageCacher = cacher
-}
-
-func (s *PersonRefreshService) SetImageCacheJobEnqueuer(enqueuer ImageCacheJobEnqueuer) {
-	s.imageCacheJobs = enqueuer
+// SetPhotoCaching wires the queue refreshed photos are cached through. Wire it
+// once, before the first refresh, whether caching is on or off: each refresh
+// asks the processor, which follows metadata.cache_images.
+func (s *PersonRefreshService) SetPhotoCaching(jobs ImageCacheJobEnqueuer, processor *ImageCacheProcessor) {
+	s.imageCacheJobs = jobs
+	s.photoCaching = processor
 }
 
 func (s *PersonRefreshService) SetImageResolver(resolver interface {
@@ -414,7 +415,7 @@ func (s *PersonRefreshService) recordRefreshOutcome(ctx context.Context, person 
 }
 
 func (s *PersonRefreshService) enqueuePersonPhoto(ctx context.Context, person models.Person, providerIDs map[string]string, photoProviderID string) {
-	if s == nil || s.imageCacheJobs == nil || !isRemoteImageSourcePath(person.PhotoSourcePath) {
+	if s == nil || s.imageCacheJobs == nil || !s.photoCaching.ArtworkCachingEnabled() || !isRemoteImageSourcePath(person.PhotoSourcePath) {
 		return
 	}
 	providerID := providerIDFromPluginURL(person.PhotoSourcePath)

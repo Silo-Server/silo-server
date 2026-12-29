@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 
@@ -383,6 +384,27 @@ func (p *ImageCacheProcessor) runPage(ctx context.Context, workerID string, clai
 // use it to decide whether to advertise an artwork step at all.
 func (p *ImageCacheProcessor) ArtworkCachingEnabled() bool {
 	return p != nil && p.jobs != nil && p.cacher != nil && p.enabled.Load()
+}
+
+// WireArtworkCaching connects the services that queue artwork to the queue and
+// makes them follow metadata.cache_images from its value at startup, enabled,
+// through every change onChange reports.
+func WireArtworkCaching(
+	onChange func(func(old, updated *config.Config)),
+	enabled bool,
+	service *MetadataService,
+	people *PersonRefreshService,
+	jobs ImageCacheJobEnqueuer,
+	processor *ImageCacheProcessor,
+) {
+	service.SetImageCacheJobEnqueuer(jobs)
+	people.SetPhotoCaching(jobs, processor)
+	apply := func(enabled bool) {
+		service.SetAutoCacheImages(enabled)
+		processor.SetEnabled(enabled)
+	}
+	apply(enabled)
+	onChange(func(_, updated *config.Config) { apply(updated.Metadata.CacheImages) })
 }
 
 // CacheTargetArtwork processes only the artwork queued for a manually

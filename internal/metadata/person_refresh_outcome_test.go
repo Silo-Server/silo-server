@@ -2,9 +2,12 @@ package metadata
 
 import (
 	"context"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -46,6 +49,87 @@ func TestPersonRefreshKeepsAnIDCorrectionMadeDuringTheLookup(t *testing.T) {
 	if len(repo.outcomes) != 0 {
 		t.Fatalf("recorded outcomes %v, want none", repo.outcomes)
 	}
+}
+
+// Refreshed photos follow metadata.cache_images as it changes, from either
+// value at startup, including a change made while the lookup is out.
+func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
+	const photo = "https://images.example/new.jpg"
+	for _, tc := range []struct {
+		name string
+		// startup is the setting's value when the server starts. Each refresh
+		// then saves before, when set, and during while the lookup is out.
+		startup   bool
+		refreshes []photoRefresh
+	}{
+		{name: "turned on, then off", startup: false, refreshes: []photoRefresh{
+			{person: 7},
+			{person: 7, before: new(true), queued: true},
+			{person: 8, before: new(false)},
+		}},
+		{name: "turned off, then on", startup: true, refreshes: []photoRefresh{
+			{person: 7, queued: true},
+			{person: 8, before: new(false)},
+			{person: 8, before: new(true), queued: true},
+		}},
+		{name: "changed during the lookup", startup: false, refreshes: []photoRefresh{
+			{person: 7, during: new(true), queued: true},
+			{person: 8, during: new(false)},
+		}},
+		{name: "local photo kept", startup: true, refreshes: []photoRefresh{{person: 9}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakePersonRefreshRepo(
+				models.Person{ID: 7, Name: "Seven", TmdbID: "700"},
+				models.Person{ID: 8, Name: "Eight", TmdbID: "800"},
+				models.Person{ID: 9, Name: "Nine", TmdbID: "900", PhotoPath: "local/people/9/profile", PhotoSourcePath: "file:///media/Film/nine.jpg"},
+			)
+			jobs := &recordingImageCacheJobEnqueuer{}
+			people := &PersonRefreshService{repo: repo}
+			var changed func(old, updated *config.Config)
+			WireArtworkCaching(func(fn func(old, updated *config.Config)) { changed = fn }, tc.startup,
+				&MetadataService{}, people, jobs, NewImageCacheProcessorWithTargets(&fakeImageCacheJobs{}, &fakeImageCacher{}, nil, ImageCacheProcessorTargets{}))
+			save := func(enabled *bool) {
+				if enabled != nil {
+					changed(nil, &config.Config{Metadata: config.MetadataConfig{CacheImages: *enabled}})
+				}
+			}
+
+			for i, r := range tc.refreshes {
+				jobs.inputs = nil
+				save(r.before)
+				provider := hookPersonProvider{
+					hook:   func() { save(r.during) },
+					detail: &PersonDetailResult{PhotoPath: photo},
+				}
+				if _, err := people.refreshPersonWithProviders(context.Background(), r.person, []Provider{provider}); err != nil {
+					t.Fatal(err)
+				}
+				var want []EnqueueImageCacheJobInput
+				if r.queued {
+					want = []EnqueueImageCacheJobInput{{
+						TargetType:        ImageCacheTargetPerson,
+						TargetContentID:   strconv.FormatInt(r.person, 10),
+						SourcePath:        photo,
+						ProviderID:        "tmdb",
+						ProviderContentID: repo.persons[r.person].TmdbID,
+						ContentType:       "people",
+						ImageType:         ImageCacheImageProfile,
+						RequeueSucceeded:  true,
+					}}
+				}
+				if !reflect.DeepEqual(jobs.inputs, want) {
+					t.Fatalf("refresh %d queued %+v, want %+v", i+1, jobs.inputs, want)
+				}
+			}
+		})
+	}
+}
+
+type photoRefresh struct {
+	person         int64
+	before, during *bool
+	queued         bool
 }
 
 func (s *PersonRefreshService) refreshPersonWithProviders(
