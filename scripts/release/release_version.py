@@ -5,6 +5,7 @@ Release tags are vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N. See docs/release-versioni
 
     release_version.py check VERSION        key=value lines for $GITHUB_OUTPUT
     release_version.py docker-tags VERSION  one Docker tag per line
+    release_version.py next patch|minor     the version a scheduled release takes
 
 Both read the repository's v* tags with git.
 """
@@ -98,6 +99,24 @@ def docker_tags(tags, version):
     return out
 
 
+def next_version(tags, part):
+    """The version after the newest release, for the daily and weekly releases.
+
+    The first release and the betas and release candidates are made by hand, so
+    this refuses when there is no release yet or a prerelease is the newest one.
+    """
+    existing = release_keys(tags)
+    if not existing:
+        raise ReleaseError("There is no release yet. Make the first one by hand.")
+    newest = existing[-1]
+    if not is_stable(newest):
+        raise ReleaseError(f"The newest release is v{text(newest)}, a prerelease. Release the next one by hand.")
+    major, minor, patch = newest[:3]
+    if part == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
 def git_tags():
     return subprocess.run(
         ["git", "tag", "--list", "v*"], check=True, capture_output=True, text=True
@@ -106,13 +125,17 @@ def git_tags():
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["check", "docker-tags"])
-    parser.add_argument("version")
+    parser.add_argument("command", choices=["check", "docker-tags", "next"])
+    parser.add_argument("version", help="the version, or patch or minor for next")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
             for name, value in check(git_tags(), args.version).items():
                 print(f"{name}={value}")
+        elif args.command == "next":
+            if args.version not in ("patch", "minor"):
+                raise ReleaseError(f"next takes patch or minor, got {args.version!r}.")
+            print(next_version(git_tags(), args.version))
         else:
             print("\n".join(docker_tags(git_tags(), args.version)))
     except ReleaseError as error:

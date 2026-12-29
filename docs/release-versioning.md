@@ -90,13 +90,35 @@ fixes, documentation, dependency updates, and uncategorized changes. Maintainers
 should review the generated text and add any important upgrade guidance before
 announcing a release.
 
+## Release schedule
+
+Once the first release exists, two schedules make the `0.x` releases:
+
+- **Weekly:** every Sunday at 15:00 UTC, the Release workflow publishes the next
+  minor release, for example `v0.25.0` after `v0.24.3`. It skips the week when
+  nothing merged since the previous release or a draft release is waiting.
+- **Daily:** on the other days, a maintainer's agent reads what merged since the
+  previous release and judges two things: whether it adds enough for users to
+  be worth a release, and whether any of it is risky to ship without more
+  testing, such as a migration, a playback or sign-in change, or a fix that
+  still has open review findings. Only when it's worth releasing and nothing is
+  risky does the agent run Release with **bump** `patch` and **publish** on,
+  which publishes the next patch release, for example `v0.25.1`.
+
+Both release the commit `dev` holds, so neither waits for or fails on a build
+still in progress. Neither makes the first release or a beta or release
+candidate. While a beta or release candidate is the newest release, both stop
+until the next release is made by hand.
+
 ## Publishing a release
 
-1. Wait until CI has passed on the `main` commit you want to release and the
-   **Docker Image** workflow has published it. The release reuses that image.
+1. Wait until the commit you want to release is the one `dev` holds. Release
+   always releases that commit and reuses its image. `dev` moves only after CI
+   has passed and the image is published.
 2. Open **Actions > Release > Run workflow** from the `main` branch and enter the
-   version, for example `1.0.0-beta.1` or `1.0.0-rc.1`. A version with `-beta.N`
-   or `-rc.N` is a prerelease.
+   version, for example `1.0.0-beta.1` or `1.0.0-rc.1`, or leave it empty and
+   choose a **bump** to take the next patch or minor version. A version with
+   `-beta.N` or `-rc.N` is a prerelease.
 3. Edit the draft release. Add upgrade, configuration, and compatibility notes.
    The first release has no earlier tag, so its notes are written by hand.
 4. Publish the draft. **Release published** then tags the commit's image with the
@@ -105,11 +127,14 @@ announcing a release.
    (possible only before the first release), it stays there until the next
    release.
 
+With **publish** on, Release skips the draft: it publishes the release with
+generated notes and tags the image in the same run. The first release can't be
+published this way, since its notes are written by hand.
+
 Release refuses an invalid version, a version that already exists or is older
 than the newest release, a run from a branch other than `main`, a run while
-another draft release exists, a commit with no new commits since the previous
-release, and a commit that CI hasn't passed or whose image hasn't been
-published. Generated notes start at the previous
+another draft release exists, and a commit with no new commits since the
+previous release. Generated notes start at the previous
 release for a beta or release candidate, and at the previous stable release
 otherwise, so `v1.0.0` covers everything since the last `0.x` release, or is
 written by hand when there is none. If

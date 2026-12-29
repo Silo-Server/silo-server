@@ -5,20 +5,26 @@ run-name: Tag the image for ${{ github.event.release.tag_name || inputs.tag }}
 # release version (see scripts/release/release_version.py for which tags).
 # The only change to that image is one added file, /usr/share/silo/version,
 # which the server reads to report its version. See docs/release-versioning.md.
+#
+# A release published by hand starts this workflow. One that release.yml
+# publishes doesn't, since its token starts no other workflows, so release.yml
+# calls this one instead.
 
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        description: "Published release to tag the image for, for example v0.24.0"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
         description: "Published release to tag the image for again, for example v0.24.0"
         required: true
         type: string
-
-concurrency:
-  group: release-published
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -35,6 +41,11 @@ env:
 jobs:
   tag-image:
     name: Tag the release image
+    # On the job, not the workflow, so it also holds when release.yml calls
+    # this workflow.
+    concurrency:
+      group: release-published
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -124,7 +135,7 @@ jobs:
       # change what this release is built on. The layer only copies a file, so
       # both platforms build without emulation. The version tag never moves:
       # when a re-run finds this release's image already published, the tags
-      # are pointed at it instead, since a later Docker Image run for the same
+      # are pointed at it instead, since a later docker.yml run for the same
       # commit can replace the commit's tag.
       - name: Write the version layer
         id: layer
@@ -157,7 +168,7 @@ jobs:
           esac
           digest="$(docker buildx imagetools inspect "${IMAGE}:${COMMIT}" --format '{{json .Manifest}}' | jq -r .digest)" || digest=""
           if [[ -z "$digest" || "$digest" == null ]]; then
-            echo "::error::${IMAGE}:${COMMIT} doesn't exist. The Docker Image workflow must have published this commit."
+            echo "::error::${IMAGE}:${COMMIT} doesn't exist. docker.yml must have published this commit."
             exit 1
           fi
           context="$RUNNER_TEMP/version-layer"
