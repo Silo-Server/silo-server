@@ -3,6 +3,7 @@
 package imagecache
 
 import (
+	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +23,11 @@ import (
 // images of a manual refresh.
 func TestBackgroundEncodeLeavesNoLowThread(t *testing.T) {
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="90" height="40"><rect width="90" height="40" fill="#246"/></svg>`)
-	for name, data := range map[string][]byte{"poster": makeTestJPEG(t), "svg-logo": svg} {
+	webp, err := base64.StdEncoding.DecodeString("UklGRiQAAABXRUJQVlA4TBcAAAAvWcAJAAdQoo7UrP8BICH8f69F9D/1AgA=") // 90×40, one color
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"poster": makeTestJPEG(t), "svg-logo": svg, "webp-logo": webp} {
 		t.Run(name, func(t *testing.T) {
 			// Each in a process of its own: threads an earlier image left with
 			// libvips would be reused, and hide one that starts from the
@@ -50,7 +55,7 @@ func requireNoLowThreadAfterEncoding(t *testing.T, data []byte) {
 	}
 	lowered := 0
 	procgroup.OnDiscardedThread(func() {
-		if err = procgroup.LowerThread(low); err != nil {
+		if _, err = procgroup.LowerThread(low); err != nil {
 			return
 		}
 		lowered = threadsAtNice(t, low)

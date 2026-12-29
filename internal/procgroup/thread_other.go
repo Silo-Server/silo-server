@@ -6,4 +6,4 @@ package procgroup
 func OnDiscardedThread(fn func()) { fn() }
 
 // LowerThread does nothing outside Linux.
-func LowerThread(int) error { return nil }
+func LowerThread(int) (lowered bool, err error) { return false, nil }

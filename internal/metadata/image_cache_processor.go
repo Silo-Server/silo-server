@@ -628,10 +628,9 @@ func (p *ImageCacheProcessor) startImageCachePipeline(ctx context.Context, concu
 		pipe.encoders.Go(func() {
 			// One thread for the run, which ends with it.
 			procgroup.OnDiscardedThread(func() {
-				if !interactive {
-					p.lowerEncoder(ctx)
-				}
+				lowered := !interactive && p.lowerEncoder(ctx)
 				for item := range pipe.ready {
+					item.src.req.Background = lowered
 					p.encodeFetched(ctx, item, encoder, pipe.stores)
 				}
 			})
@@ -649,13 +648,17 @@ const imageEncodeNice = 10
 
 var encoderPriorityWarning sync.Once
 
-// lowerEncoder lowers the calling thread to imageEncodeNice.
-func (p *ImageCacheProcessor) lowerEncoder(ctx context.Context) {
-	if err := procgroup.LowerThread(imageEncodeNice); err != nil {
+// lowerEncoder lowers the calling thread to imageEncodeNice, and reports whether
+// that changed its priority. Where it doesn't, as outside Linux, encodes may go
+// on using idle cores as well.
+func (p *ImageCacheProcessor) lowerEncoder(ctx context.Context) bool {
+	lowered, err := procgroup.LowerThread(imageEncodeNice)
+	if err != nil {
 		encoderPriorityWarning.Do(func() {
 			p.logger.WarnContext(ctx, "metadata image cache: could not lower the priority of background encoders", "error", err)
 		})
 	}
+	return lowered
 }
 
 // close stops the pipeline once every page using it has returned.
@@ -873,7 +876,6 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 		tally.record(p.cacheSource(jobCtx, item.job, item.src))
 		return
 	}
-	item.src.req.Background = !item.page.interactive
 	encoded, err := encoder.EncodeImageBytes(item.src.data, item.src.req)
 	item.src.data = nil
 	// The encode's native memory is freed; the budget slot goes to the next

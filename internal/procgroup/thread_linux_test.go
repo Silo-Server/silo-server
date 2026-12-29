@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 	r.onMainThread = unix.Gettid() == unix.Getpid()
 	r.before, _ = niceValue()
 	runDiscarded(func() {
-		r.err = LowerThread(r.before + 1)
+		_, r.err = LowerThread(r.before + 1)
 		r.inside, _ = niceValue()
 	})
 	r.afterward, _ = niceValue()

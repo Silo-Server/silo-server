@@ -37,11 +37,14 @@ func runDiscarded(fn func()) {
 }
 
 // LowerThread lowers the calling thread to the given nice value, for work that
-// should leave the CPU to everything else. It never raises a priority. Call it
-// inside OnDiscardedThread.
-func LowerThread(nice int) error {
+// should leave the CPU to everything else, and reports whether that changed its
+// priority. It never raises one. Call it inside OnDiscardedThread.
+func LowerThread(nice int) (lowered bool, err error) {
 	if own, err := niceValue(); err == nil && own >= nice {
-		return nil
+		return false, nil
 	}
-	return unix.Setpriority(unix.PRIO_PROCESS, 0, nice)
+	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, nice); err != nil {
+		return false, err
+	}
+	return true, nil
 }

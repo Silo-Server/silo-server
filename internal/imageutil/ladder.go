@@ -417,6 +417,30 @@ func decodeUpright(data []byte) (*vipsImage, error) {
 	return newVipsImage(ptr), nil
 }
 
+// webpUsesThreadPool reports whether libvips decodes WebP in its thread pool.
+// Before 8.19 it did not mark its WebP loader as sequential, and reads such a
+// source whole in the pool.
+func webpUsesThreadPool() bool {
+	major, minor, _ := vipsVectorState()
+	return major < 8 || major == 8 && minor < 19
+}
+
+// decodeUprightOffThread is decodeUpright on another goroutine's thread, so the
+// threads it leaves in libvips' pool do not have the caller's priority.
+func decodeUprightOffThread(data []byte) (*vipsImage, error) {
+	type result struct {
+		img *vipsImage
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		img, err := decodeUpright(data)
+		done <- result{img, err}
+	}()
+	r := <-done
+	return r.img, r.err
+}
+
 // resized returns a reference to img resized to exactly width×height: img
 // itself when it already has that size.
 func (img *vipsImage) resized(width, height int) (*vipsImage, error) {
@@ -514,10 +538,11 @@ func GenerateVariantsWithThumbhash(data []byte, widths []int) (*VariantResult, s
 
 // GenerateVariantsOnThread is GenerateVariantsWithThumbhash with its work on the
 // calling goroutine, so a caller that lowered the priority of its thread keeps
-// the work at that priority. It never uses an idle core as well, and starts no
-// thread that outlives it: libwebp may decode a WebP source with a second one,
-// which has the caller's priority too. data must be a format NeedsRasterizing
-// does not name.
+// the work at that priority, apart from the decode of a WebP source before
+// libvips 8.19 (webpUsesThreadPool). It never uses an idle core as well, and
+// starts no thread that outlives it: libwebp may decode a WebP source with a
+// second one, which has the caller's priority too. data must be a format
+// NeedsRasterizing does not name.
 func GenerateVariantsOnThread(data []byte, widths []int) (*VariantResult, string, error) {
 	return generateLadder(data, widths, true, true)
 }
@@ -623,7 +648,11 @@ func generateLadder(data []byte, widths []int, withThumbhash, oneThread bool) (*
 	activeLadders.Add(1)
 	defer activeLadders.Add(-1)
 
-	base, err := decodeUpright(data)
+	decode := decodeUpright
+	if oneThread && meta.Type == "webp" && webpUsesThreadPool() {
+		decode = decodeUprightOffThread
+	}
+	base, err := decode(data)
 	if err != nil {
 		return nil, "", err
 	}
