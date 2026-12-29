@@ -259,13 +259,16 @@ while leaving non-colliding entries host-independent. Each host-qualified
 key encodes the unqualified base digest, the host-qualified digest and any
 superseded legacy query-only digest (`loc:<base>:<host>[:<legacy>]`), so a
 source's collision history persists in `tv_channels` even across a full
-backup restore without stored locators. When adopting a corrected or
-host-disambiguated key, `sourcestore.resolveLegacyKeys` checks the previous
-encrypted locator against those identities, keeps a channel on its existing
-host-qualified key if a colliding peer is later removed, and assigns a
-host-qualified key whenever the base key has persisted collision history in
-the source. Only a confirmed match can move the existing row, including its
-favorites and overrides. Confirmed current base rows move onto their
+backup restore without stored locators. When adopting a corrected or host-disambiguated key,
+`sourcestore.resolveLegacyKeys` checks the previous encrypted locator
+against those identities, keeps a channel on its existing host-qualified
+key if a colliding peer is later removed, assigns a host-qualified key
+whenever the base key has persisted collision history in the source, and
+reconciles any stored base or legacy row whose key coexists with persisted
+collision or legacy-supersession history onto its host-qualified key (or
+retires it if unverified) before an absent host-qualified sibling can
+expire and erase that history. Only a confirmed match can move the existing
+row, including its favorites and overrides. Confirmed current base rows move onto their
 host-qualified keys before stale legacy query-only rows are reconciled,
 independent of document order. A missing or unreadable locator gives no
 evidence for a move. When a stored base or legacy query-only key is

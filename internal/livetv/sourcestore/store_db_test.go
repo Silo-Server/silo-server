@@ -2120,5 +2120,228 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 				t.Fatalf("resolveLegacyKeys on %d half-restored query-only channels took %v (want linear O(N) < 500ms)", n, elapsed)
 			}
 		})
+
+		// Persisted identity across sibling expiry: when legacy A (or an older-
+		// server base row) is reconciled while an absent host-qualified sibling
+		// B still proves a base collision, A must move onto its host-qualified
+		// key so expiring B before A does not let a later third host C steal
+		// A's ID, enabled flag, or overrides.
+		t.Run("persisted_identity_survives_host_sibling_expiry", func(t *testing.T) {
+			samplePeer := livetv.PlaylistEntry{
+				Name:    "Sample Peer",
+				GuideID: "peer-sample.example",
+				Address: livetv.NewSecret("https://peer.example/hls/sample/index.m3u8?quality=hd"),
+			}
+			sampleC := livetv.PlaylistEntry{
+				Name:    "Sample C",
+				GuideID: "sample-c.example",
+				Address: livetv.NewSecret("https://three.example/hls/sample/index.m3u8?quality=hd"),
+			}
+			otherFolderD := livetv.PlaylistEntry{
+				Name:    "Other Folder D",
+				GuideID: "other-d.example",
+				Address: livetv.NewSecret("https://other.example/hls/other/index.m3u8?quality=hd"),
+			}
+			otherUnrelated := livetv.PlaylistEntry{
+				Name:    "Other Unrelated",
+				GuideID: "other-u.example",
+				Address: livetv.NewSecret("https://other.example/hls/unrelated/index.m3u8"),
+			}
+			_, _, hostA := livetv.LocatorIdentities(sampleA.Address)
+			baseA, legacyA := livetv.LocatorKeys(sampleA.Address)
+			olderBaseA := livetv.LineupChannel{
+				Key:       baseA,
+				KeyMethod: livetv.KeyLocator,
+				LegacyKey: legacyA,
+				GuideID:   sampleA.GuideID,
+				Name:      sampleA.Name,
+				Locator:   sampleA.Address,
+			}
+
+			enableExpiry := func(t *testing.T, name string) livetv.Source {
+				t.Helper()
+				s := newSubPlaylist(t, name)
+				on := true
+				never := time.Duration(0)
+				oneDay := 1
+				return f.edit(s, livetv.SourceEdit{
+					Enabled:                 &on,
+					RefreshInterval:         &never,
+					RemoveUnlistedAfterDays: &oneDay,
+				})
+			}
+			advanceClock := func(t *testing.T, sourceID string, d time.Duration) {
+				t.Helper()
+				if _, err := f.pool.Exec(ctx, `UPDATE tv_sources SET removal_clock_at = removal_clock_at - make_interval(secs => $2) WHERE id = $1`, sourceID, d.Seconds()); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			cases := []struct {
+				name       string
+				seedA      livetv.LineupChannel
+				interloper livetv.PlaylistEntry
+			}{
+				{
+					name:       "legacy_moved_on_shared_legacy_folder_refresh",
+					seedA:      legacySampleRow,
+					interloper: otherFolderD,
+				},
+				{
+					name:       "legacy_coexisting_on_unrelated_refresh",
+					seedA:      legacySampleRow,
+					interloper: otherUnrelated,
+				},
+				{
+					name:       "base_coexisting_on_unrelated_refresh",
+					seedA:      olderBaseA,
+					interloper: otherUnrelated,
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					s := enableExpiry(t, "expiry-"+tc.name)
+					// 1. Establish persisted host-qualified collision on /hls/sample/index.m3u8?quality=hd via B + Peer.
+					bPeer, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleB, samplePeer})
+					if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: bPeer}); err != nil {
+						t.Fatal(err)
+					}
+					var siblingIDs []string
+					for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+						siblingIDs = append(siblingIDs, c.ID)
+					}
+					if len(siblingIDs) != 2 {
+						t.Fatalf("want 2 host-qualified siblings, got %d", len(siblingIDs))
+					}
+
+					// 2. Older server inserts A under legacy/base key, marking B + Peer absent at clock 0.
+					if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{tc.seedA}}); err != nil {
+						t.Fatal(err)
+					}
+					var aID string
+					for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+						if c.SourceChannelID == tc.seedA.Key {
+							aID = c.ID
+							break
+						}
+					}
+					if aID == "" {
+						t.Fatal("missing seeded row A")
+					}
+					if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Expiry A', name_overridden = true, enabled = true WHERE id = $1`, aID); err != nil {
+						t.Fatal(err)
+					}
+
+					// 3. Advance 12h and refresh a different folder: absent B + Peer still prove A's base collision,
+					// and A becomes absent 12h after B + Peer.
+					interLineup, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{tc.interloper})
+					advanceClock(t, s.ID, 12*time.Hour)
+					if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: interLineup}); err != nil {
+						t.Fatal(err)
+					}
+
+					// 4. Advance 14h (26h for B + Peer >= 1d; 14h for A < 1d) and refresh again so B + Peer expire while A stays.
+					advanceClock(t, s.ID, 14*time.Hour)
+					res, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: interLineup})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if res.Removed != 2 {
+						t.Fatalf("expected both absent host siblings to expire (Removed=2), got %+v", res)
+					}
+					var retainedA *livetv.SourceChannel
+					for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+						for _, sid := range siblingIDs {
+							if c.ID == sid {
+								t.Fatalf("sibling %s was not expired", sid)
+							}
+						}
+						if c.ID == aID {
+							cc := c
+							retainedA = &cc
+						}
+					}
+					if retainedA == nil {
+						t.Fatal("expected A to be retained when B expired")
+					}
+
+					// 5. Import C alone on the same path as A: C must not inherit A's ID, enabled state, or name override.
+					cOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleC})
+					if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: cOnly}); err != nil {
+						t.Fatal(err)
+					}
+					var sawA, sawC bool
+					for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+						switch {
+						case c.ID == aID:
+							sawA = true
+							if c.Present || !c.Enabled || c.Name != "My Expiry A" || c.SourceChannelID != hostA {
+								t.Fatalf("A was reused or lost host key after sibling expiry: %+v (want hostKey=%s)", c, hostA)
+							}
+						case c.SourceName == "Sample C":
+							sawC = true
+							if c.ID == aID || !c.Present || c.Enabled || c.Name != "Sample C" {
+								t.Fatalf("C inherited A's identity after sibling expiry: %+v", c)
+							}
+						}
+					}
+					if !sawA || !sawC {
+						t.Fatalf("expected both retained A (%t) and new C (%t)", sawA, sawC)
+					}
+
+					// 6. Returning A alone still recovers A's original ID, enabled state, and name override.
+					aOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA})
+					if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: aOnly}); err != nil {
+						t.Fatal(err)
+					}
+					var returnedA *livetv.SourceChannel
+					for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+						if c.ID == aID {
+							cc := c
+							returnedA = &cc
+							break
+						}
+					}
+					if returnedA == nil || !returnedA.Present || !returnedA.Enabled || returnedA.Name != "My Expiry A" || returnedA.SourceChannelID != hostA {
+						t.Fatalf("returning A did not preserve identity: %+v", returnedA)
+					}
+				})
+			}
+
+			// Control: without any host-qualified collision history, migrating legacy A
+			// during a different-folder refresh must keep A on its unqualified base key
+			// so an ordinary single-provider domain move still preserves A's identity.
+			t.Run("ordinary_domain_move_preserved_without_collision", func(t *testing.T) {
+				s := newSubPlaylist(t, "domain-move-after-legacy")
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{legacySampleRow}}); err != nil {
+					t.Fatal(err)
+				}
+				aID := readAll(t, f, s.ID, livetv.SourceChannelQuery{})[0].ID
+				if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Domain Move A', name_overridden = true, enabled = true WHERE id = $1`, aID); err != nil {
+					t.Fatal(err)
+				}
+				dOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{otherFolderD})
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: dOnly}); err != nil {
+					t.Fatal(err)
+				}
+				// Provider moves domain to three.example with the same stream path.
+				moved, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleC})
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: moved}); err != nil {
+					t.Fatal(err)
+				}
+				var matched *livetv.SourceChannel
+				for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+					if c.ID == aID {
+						cc := c
+						matched = &cc
+						break
+					}
+				}
+				if matched == nil || !matched.Present || !matched.Enabled || matched.Name != "My Domain Move A" || matched.SourceChannelID != baseA {
+					t.Fatalf("ordinary domain move after legacy migration did not preserve A on base key: %+v (want base=%s)", matched, baseA)
+				}
+			})
+		})
 	})
 }

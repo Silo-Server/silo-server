@@ -483,6 +483,23 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		}
 	}
 
+	// Reconcile any stored base or legacy row coexisting with a persisted
+	// host-qualified sibling while that sibling is still in tv_channels,
+	// before an unrelated refresh can expire the sibling and erase the
+	// collision history.
+	for _, baseKey := range slices.Sorted(maps.Keys(persistedBaseCollision)) {
+		if hasLocatorRow(existing, baseKey) {
+			superseded[baseKey] = true
+			addCheck(baseKey)
+		}
+	}
+	for _, legacyKey := range slices.Sorted(maps.Keys(persistedLegacySuperseded)) {
+		if hasLocatorRow(existing, legacyKey) {
+			superseded[legacyKey] = true
+			addCheck(legacyKey)
+		}
+	}
+
 	type pendingResolution struct {
 		oldKey string
 		old    importedChannel
@@ -504,7 +521,7 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 				}
 			}
 		}
-		dest, res := s.resolveStoredKey(old, existing, disambiguated)
+		dest, res := s.resolveStoredKey(old, existing, disambiguated, persistedBaseCollision)
 		switch res {
 		case keyStay:
 		case keyMoveCurrent:
@@ -582,7 +599,7 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 	return nil
 }
 
-func (s *Store) resolveStoredKey(old importedChannel, existing map[string]importedChannel, disambiguated map[string]bool) (string, keyResolution) {
+func (s *Store) resolveStoredKey(old importedChannel, existing map[string]importedChannel, disambiguated, persistedBaseCollision map[string]bool) (string, keyResolution) {
 	if old.locator == "" {
 		return "", keyUnverified
 	}
@@ -591,7 +608,7 @@ func (s *Store) resolveStoredKey(old importedChannel, existing map[string]import
 		return "", keyUnverified
 	}
 	base, legacy, host := livetv.LocatorIdentities(livetv.NewSecret(address))
-	useHost := host != "" && (disambiguated[base] || hasLocatorRow(existing, host))
+	useHost := host != "" && (disambiguated[base] || persistedBaseCollision[base] || hasLocatorRow(existing, host))
 	switch old.key {
 	case base:
 		if useHost {
