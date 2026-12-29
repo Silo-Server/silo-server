@@ -65,7 +65,7 @@ func searchFTSTerms() []queryCursorTerm {
 	for _, expression := range []string{"media_rank", "exact_title_match", "contiguous_title_match", "year_match", "phrase_rank", "title_prefix_rank", "overview_rank"} {
 		terms = append(terms, queryCursorTerm{expression: expression, kind: cursorKindNumber, descending: true, nullsLast: false})
 	}
-	return append(terms, queryCursorTerm{expression: searchLowerTitleExpression, kind: cursorKindText, nullsLast: true}, queryCursorTerm{expression: cursorContentIDColumn, kind: cursorKindText, nullsLast: true})
+	return append(terms, queryCursorTerm{expression: "title_key", kind: cursorKindText, nullsLast: true}, queryCursorTerm{expression: cursorContentIDColumn, kind: cursorKindText, nullsLast: true})
 }
 
 // searchCursorKeyColumns projects each searchFTSTerms key from the page CTE
@@ -74,11 +74,7 @@ func searchFTSTerms() []queryCursorTerm {
 func searchCursorKeyColumns() string {
 	keys := ""
 	for _, term := range searchFTSTerms() {
-		expression := "page." + term.expression
-		if term.expression == searchLowerTitleExpression {
-			expression = "LOWER(page.title)"
-		}
-		keys += ", (" + expression + ")::text"
+		keys += ", (page." + term.expression + ")::text"
 	}
 	return keys
 }
@@ -213,12 +209,12 @@ func (r *ItemRepository) searchFTSCursorRows(ctx context.Context, parsed parsedS
 		return nil, nil, 0, err
 	}
 	switch {
-	case !includeTotal:
+	case !includeTotal || pageTotal:
 	case firstPage && len(items) < limit:
 		// A first page that stops short of its limit holds every match, and the
 		// count would only repeat its candidate search to find that length.
 		total = len(items)
-	case !pageTotal:
+	default:
 		if err := tx.QueryRow(ctx, countSQL, searchPlanArgs(options.countArgs)...).Scan(&total); err != nil {
 			return nil, nil, 0, err
 		}

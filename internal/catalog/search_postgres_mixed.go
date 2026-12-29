@@ -137,7 +137,7 @@ const mediaSearchOverviewVector = `mi.search_overview_vector`
 func mixedSearchOrder(prefix string) string {
 	return fmt.Sprintf(`%[1]smedia_rank DESC, %[1]sexact_title_match DESC, %[1]scontiguous_title_match DESC, %[1]syear_match DESC,
 	%[1]sphrase_rank DESC, %[1]stitle_prefix_rank DESC, %[1]soverview_rank DESC,
-	LOWER(%[1]stitle) ASC, %[1]scontent_id ASC`, prefix)
+	%[1]stitle_key ASC, %[1]scontent_id ASC`, prefix)
 }
 
 // titleRankNormalization divides ts_rank_cd by the document length (PostgreSQL
@@ -362,7 +362,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		innerCTEs = append(innerCTEs, "media_titles AS MATERIALIZED ("+titleBranches[0]+")")
 		fullMediaPage = fmt.Sprintf("EXISTS (SELECT 1 FROM media_titles WHERE media_rank = 1 OFFSET $%d - 1)", argIdx)
 		titleBranches[0] = "SELECT * FROM media_titles"
-		titleBranches[1] += " AND NOT " + fullMediaPage
+		titleBranches[1] = "SELECT * FROM (" + titleBranches[1] + ") episodes WHERE NOT " + fullMediaPage
 	}
 	titleScoredBody := strings.Join(titleBranches, "\nUNION ALL\n")
 	var scoredBody string
@@ -387,13 +387,12 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	}
 	if firstMixedPage && includeTotal {
 		// A full media page needs only the other matches' episode IDs.
-		// Otherwise the ranked rows include every hit. Count identities,
-		// since copies of an episode can differ in title during a refresh.
+		// Otherwise the ranked rows include every hit once.
 		innerCTEs = append(innerCTEs, "hits AS MATERIALIZED ("+scoredBody+")")
 		scoredBody = `SELECT hits.*, CASE WHEN ` + fullMediaPage + `
 			THEN (SELECT COUNT(*) FROM media_titles) +
 			     (SELECT COUNT(*) FROM (` + episodeTitle.candidateIDs() + `) episodes)
-			ELSE (SELECT COUNT(*) FROM (SELECT DISTINCT media_rank, content_id FROM hits) ids)
+			ELSE (SELECT COUNT(*) FROM hits)
 		END AS total_count FROM hits`
 	}
 	if len(innerCTEs) > 0 {
@@ -784,7 +783,7 @@ func buildMixedSearchCandidateBranch(
 	lookup searchTitleLookup, yearIdx, phraseIdx int,
 	aliasArms *mixedSearchAliasArms,
 	rankOverview bool,
-	distinctRows bool,
+	distinctEpisodes bool,
 ) string {
 	exactIdx := lookup.exactIdx
 	exactArms := make([]string, 0, len(exactTitleExprs)+1)
@@ -810,15 +809,11 @@ func buildMixedSearchCandidateBranch(
 	if rankOverview {
 		overviewRankExpr = fmt.Sprintf("ts_rank_cd(%s, websearch_to_tsquery('english', $1))", overviewVector)
 	}
-	selectModifier := ""
-	if distinctRows {
-		selectModifier = "DISTINCT "
-	}
-	return fmt.Sprintf(`
-		SELECT %s
+	scored := fmt.Sprintf(`
+		SELECT
 			%s AS content_id,
 			%s AS type,
-			%s AS title,
+			LOWER(%s) AS title_key,
 			CASE WHEN %s = 'episode' THEN 0 ELSE 1 END AS media_rank,
 			CASE WHEN $%d <> '' AND (%s) THEN 1 ELSE 0 END AS exact_title_match,
 			CASE WHEN $%d <> '' THEN %s ELSE 0 END AS contiguous_title_match,
@@ -828,7 +823,7 @@ func buildMixedSearchCandidateBranch(
 			(CASE WHEN $%d <> '' THEN %s ELSE 0 END)::float8 AS phrase_rank
 		FROM %s
 		WHERE %s`,
-		selectModifier, contentIDExpr, typeExpr, titleExpr,
+		contentIDExpr, typeExpr, titleExpr,
 		typeExpr,
 		exactIdx, strings.Join(exactArms, " OR "),
 		exactIdx, positionExpr,
@@ -837,6 +832,19 @@ func buildMixedSearchCandidateBranch(
 		overviewRankExpr,
 		phraseIdx, titleRankSQL(titleVector, fmt.Sprintf("phraseto_tsquery('simple', public.normalize_search_text($%d))", phraseIdx)),
 		fromClause, strings.Join(conditions, " AND "))
+	if !distinctEpisodes {
+		return scored
+	}
+	// Copies of an episode in different libraries can have different
+	// titles during a refresh. Keep the best eligible row for each ID
+	// before the cursor can split the copies across pages. Both sorts
+	// and the cursor use the same lowercase title key.
+	floor := ""
+	if rankOverview {
+		floor = fmt.Sprintf(" WHERE overview_rank >= %g", overviewMatchFloor)
+	}
+	return "(SELECT DISTINCT ON (content_id) * FROM (" + scored + ") copies" + floor +
+		" ORDER BY content_id, " + mixedSearchOrder("") + ")"
 }
 
 // searchNamePrefixCondition matches a scored search row against the key title
