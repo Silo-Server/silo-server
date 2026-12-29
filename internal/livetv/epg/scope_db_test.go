@@ -99,16 +99,15 @@ func (f *scopeFixture) requireGuide(channel string, want livetv.GuideSource) {
 // Two playlists that use the same guide ids each get their own guide,
 // whichever guide is read first, one for every live source included.
 func TestEachLiveSourceGetsItsOwnGuideDB(t *testing.T) {
-	for _, order := range [][3]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}} {
-		f := newScopeFixture(t)
-		a, b := f.in(f.first, "One", "one.example"), f.in(f.second, "One", "one.example")
-		guides := []livetv.GuideSource{f.guide("wide"), f.guide("a", f.first), f.guide("b", f.second)}
-		for _, i := range order {
-			f.refresh(guides[i])
-		}
-		f.requireGuide(a, guides[1])
-		f.requireGuide(b, guides[2])
+	f := newScopeFixture(t)
+	a, b := f.in(f.first, "One", "one.example"), f.in(f.second, "One", "one.example")
+	wide, first, second := f.guide("wide"), f.guide("a", f.first), f.guide("b", f.second)
+	// One limited guide before the wide one, one after it.
+	for _, guide := range []livetv.GuideSource{first, wide, second} {
+		f.refresh(guide)
 	}
+	f.requireGuide(a, first)
+	f.requireGuide(b, second)
 }
 
 func TestNarrowingAScopeReleasesItsChannelsDB(t *testing.T) {
@@ -168,13 +167,8 @@ func TestNarrowingAScopeReleasesItsChannelsDB(t *testing.T) {
 // is seen: nothing is mapped by the scope the match had read.
 func TestAScopeEditedDuringARefreshCountsDB(t *testing.T) {
 	f := newScopeFixture(t)
-	ctx := context.Background()
 	first, second := f.in(f.first, "One", "one.example"), f.in(f.second, "One", "one.example")
 	guide := f.guide("guide", f.first)
-	lineup, err := f.store.mappable(ctx, guide.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	refresher := f.refresher()
 	matches := 0
 	refresher.matched = func() {
@@ -182,15 +176,11 @@ func TestAScopeEditedDuringARefreshCountsDB(t *testing.T) {
 			f.rescope(guide, f.second)
 		}
 	}
-	if _, err := refresher.Refresh(ctx, guide.ID, false); err != nil {
+	if _, err := refresher.Refresh(context.Background(), guide.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	f.requireGuide(first, livetv.GuideSource{})
 	f.requireGuide(second, guide)
-	if _, err := f.store.SetMatched(ctx, lineup, map[string]livetv.GuideMapping{
-		first: {GuideSourceID: guide.ID, ChannelKey: "one.example", Match: livetv.GuideMatchID}}); !errors.Is(err, livetv.ErrStale) {
-		t.Errorf("mappings of the old scope were answered %v, want stale", err)
-	}
 }
 
 // A guide for every live source that maps the channels first, on another

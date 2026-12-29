@@ -2927,23 +2927,24 @@ also apply to reconnects.
 **Guide suggestions.** `GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions`
 (`limit` 1 to 25, default 8) offers a live channel the guide channels that
 could be its own, best first, from the guide sources that are on, have
-been read and serve the channel's source: the one its guide id names (`reason` `guide_id`), then those with
-its very name (`same_name`), then those whose names resemble its name by the
-rules automatic matching uses (`similar`), unless all they have in common is
-one letter or a word like "up". What matching refuses is not offered:
-numbers that disagree, a generic word and nothing else in common,
-another script, a stray declaration's name, a guide channel declared for
-unrelated channels. A guide id matching would not keep the channel on comes
+been read and serve the channel's source: the one its guide id names
+(`reason` `guide_id`), then those with its very name (`same_name`), then those
+whose names resemble its name by the rules automatic matching uses
+(`similar`), unless all they have in common is one letter or a word like "up".
+What matching refuses is not offered: numbers that disagree, a generic word and
+nothing else in common, another script, a stray declaration's name, a guide
+channel declared for unrelated channels. A guide id matching would not keep the channel on comes
 last as `shared_guide_id`, shown and not offered. `partial` is true when a
 guide was too large for the server's memory bound: from it only the guide
 channel the guide id names is offered. Nothing is mapped until one is picked
 with `PUT /api/v2/admin/tv/channels/{channel_id}/guide`, which refuses
 (`422` on `guide_source_id`) a guide source that is turned off, or whose scope
 leaves the channel's source out unless the channel is an override to it
-already. A scheduled channel answers `404`. `match` `auto` forgets the choice and matches the
-channel at once, by its guide id and then by its name, from what the guide
-sources that are on and serve its source listed when they were last read, a
-limited one first; the answer says how it was matched. Its programs come with the next guide refresh.
+already. A scheduled channel answers `404`. `match` `auto` forgets the choice
+and matches the channel at once, by its guide id and then by its name, from
+what the guide sources that are on and serve its source listed when they were
+last read, a limited one first; the answer says how it was matched. Its
+programs come with the next guide refresh.
 
 **Refresh health.** A source and a guide source say how their refreshes go.
 `last_refresh_at` is the last attempt, whatever came of it, and
