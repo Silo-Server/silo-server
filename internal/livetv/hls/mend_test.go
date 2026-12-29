@@ -65,6 +65,25 @@ func shown(t *testing.T, ffmpeg string, stream []byte) []string {
 	return pictures
 }
 
+// requireNoHole fails when a browser would find a hole between two pictures of a stream,
+// and drop all from there to the next keyframe.
+func requireNoHole(t *testing.T, stream []byte) {
+	t.Helper()
+	at := append(begins(stream), len(stream)/188)
+	last := int64(-1)
+	for i := range len(at) - 1 {
+		head, es := elementary(nil, stream[at[i]*188:at[i+1]*188], 0x100)
+		decoded := decodeTime(head)
+		if took := clockDelta(last, decoded); last >= 0 && (took <= 0 || took >= 2*pcrHz/mendRate) && !bytes.Contains(es, []byte{0, 0, 1, 0x65}) {
+			t.Errorf("picture %d is decoded %.3f s after the one before", i, float64(took)/pcrHz)
+		}
+		if shownAt := pesTime(head); clockDelta(decoded, shownAt) < 0 {
+			t.Errorf("picture %d is shown before it is decoded", i)
+		}
+		last = decoded
+	}
+}
+
 // Whatever a stream was made with, one that lacks packets of a picture has a decoder
 // nothing to stop at: the last whole picture stands still until the next keyframe, and
 // each other one is there. Nothing is changed of a stream that lacks none.
@@ -110,7 +129,9 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 				t.Run(what, func(t *testing.T) {
 					lossy := slices.Concat(stream[:tc.from*188], stream[tc.to*188:])
 					m := stillMender()
-					got := shown(t, ffmpeg, mended(m, lossy))
+					whatIsLeft := mended(m, lossy)
+					requireNoHole(t, whatIsLeft)
+					got := shown(t, ffmpeg, whatIsLeft)
 					again := len(got) - len(slices.Compact(slices.Clone(got)))
 					if lost := all - len(got); lost < 0 || lost > tc.lost || again > tc.still {
 						t.Errorf("%d pictures are missing and %d repeat another, want %d and %d at most", lost, again, tc.lost, tc.still)

@@ -1171,10 +1171,10 @@ was lost. Decoders fail at those: Apple's hardware decoder at each of them, and
 Chrome's stops at some, more often the more pictures are missing.
 
 An H.264 copy is mended before FFmpeg reads it (`hls/mend.go`). The picture that
-lacks packets is left out. If no other picture refers to it, that is all. If others
-do, each picture up to the next keyframe is replaced, at its own time, by one in
-which every macroblock is skipped (`mpegts.RepeatH264`): some twenty bytes, written
-by the stream's own parameter sets, that show the last whole picture again. So the
+lacks packets is replaced, at its own time, by one in which every macroblock is
+skipped (`mpegts.RepeatH264`): some twenty bytes, written by the stream's own
+parameter sets, that show the last whole picture again. If no other picture refers to
+it, that is all. If others do, each picture up to the next keyframe is replaced. So the
 picture stands still until the next keyframe while the sound, the captions and the
 packager's run go on, for every player of the copy. No player loses any of what it
 has buffered, which matters most to one that began on parts and has a second or two.
@@ -1183,9 +1183,10 @@ has buffered, which matters most to one that began on parts and has a second or 
   has to begin with one. The picture that stands still is then that older one. A
   keyframe of which nothing arrived is noticed when it is overdue by the longest gap
   measured between two.
-- **A long loss** is bridged by a few more such pictures, where the stream counts the
-  order its pictures are shown in so shortly that a decoder could not tell how often
-  the count began anew.
+- **A picture that is missing altogether** gets one in its place too. After more than
+  twice the time from one picture to the next, Chrome drops all up to the next keyframe,
+  and the picture stops for longer than it had to. In a long hole a decoder also could
+  not tell how often the count of when pictures are shown began anew.
 - **The packets' counter** tells of a loss, but for one in sixteen that goes on by
   chance. Then the pictures' own numbers can tell, or their length. Packets missing
   from within one picture can still go unnoticed.

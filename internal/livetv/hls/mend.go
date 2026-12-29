@@ -2,6 +2,7 @@ package hls
 
 import (
 	"bytes"
+	"math"
 	"slices"
 	"time"
 
@@ -10,10 +11,10 @@ import (
 
 // A mender keeps an H.264 copy going where packets of its picture are missing.
 //
-// A picture that lacks some is left out. When no other refers to it, that is all. When
-// others do, none of them can be shown right up to the next keyframe, and decoders fail
-// at them. Each is replaced by one that shows the last whole picture again, at its own
-// time (mpegts.RepeatH264). The picture stands still, the sound goes on, and so does the
+// A picture that lacks some is replaced by one that shows the last whole picture again, at
+// its own time (mpegts.RepeatH264). When no other refers to it, that is all. When others
+// do, none of them can be shown right up to the next keyframe, and decoders fail at them,
+// so they are replaced too. The picture stands still, the sound goes on, and so does the
 // packager's run: a new one would leave out the sound as well, and a player that began
 // just now has less in hand than that. The keyframe before stands in for one that is
 // lost, since a segment has to begin with one.
@@ -197,6 +198,13 @@ func (m *mender) video(out, pkt []byte) []byte {
 	}
 	m.leaveOut = false
 	defer func() { m.ended = filled(pkt) }()
+	if !begins && lost && m.open && m.ended && !m.damaged && m.known {
+		// The one before is whole. This is of another, whose start is missing.
+		if out = m.flush(out); m.known {
+			m.lacks, m.leaveOut = true, true
+			return out
+		}
+	}
 	if !begins {
 		m.damaged = m.damaged || lost || broken
 		if (lost || broken) && !m.open {
@@ -274,7 +282,7 @@ func (m *mender) flush(out []byte) []byte {
 		m.stepped = m.step > 1
 		m.shownAt, m.decodedAt, m.orderAt, m.keyAt = -1, -1, -1, -1
 	}
-	if !damaged && at >= 0 {
+	if at >= 0 && (!damaged || ok && slice.First) {
 		defer func() {
 			if took := clockDelta(m.decodedAt, decoded); m.decodedAt >= 0 && took > 0 && (m.every == 0 || took < m.every) {
 				m.every = took
@@ -304,7 +312,8 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	case damaged && ok && slice.IDR:
 		return m.standIn(out, held, head, at, true)
-	case damaged:
+	case damaged && (!ok || !slice.First || at < 0):
+		// Nobody knows any more which it was. Its place is seen to with the next (fill).
 		m.lacks = true
 		return m.without(out, held)
 	case !ok:
@@ -313,6 +322,13 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	next := m.sequence.Next(m.number)
+	if damaged {
+		m.lacks = true
+		if !m.still && (slice.Reference > 0 || slice.Number != next || m.manyMissing(decoded)) {
+			m.still = true
+			m.repairs++
+		}
+	}
 	if !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden && m.isHole(decoded) {
 		// One loss in sixteen leaves the counter as it should be.
 		m.hidden++
@@ -322,11 +338,13 @@ func (m *mender) flush(out []byte) []byte {
 		if m.keyMissed(at) || slice.Number != next || m.manyMissing(decoded) {
 			m.still = true
 			m.repairs++
-		} else {
+		} else if !damaged {
+			// Whatever is missing, no other refers to it.
+			out, _ = m.fill(out, head, slice, at, decoded)
 			m.lacks, m.step = false, 1
 		}
 	}
-	if !m.still {
+	if !m.still && !damaged {
 		if slice.Number != next {
 			m.giveUp() // it counts in a way of its own
 		} else if slice.Reference > 0 {
@@ -340,8 +358,10 @@ func (m *mender) flush(out []byte) []byte {
 		// Two that no other refers to can't follow each other there.
 		slice.Reference = max(slice.Reference, 1)
 	}
-	if out, ok = m.bridge(out, head, slice, at, decoded); !ok || !known {
-		m.giveUp()
+	if out, ok = m.fill(out, head, slice, at, decoded); !ok || !known {
+		if m.giveUp(); damaged {
+			return m.without(out, held)
+		}
 		return m.send(out, held)
 	}
 	if m.keyMissed(at) {
@@ -366,50 +386,56 @@ func (m *mender) count(order uint32, at int64) {
 	m.order, m.orderAt = order, at
 }
 
-// bridge puts pictures into a hole that is so long that a decoder could not tell how often
-// the count of when they are shown began anew in it: it takes the nearer. It reports
-// false for one that is not to be bridged.
-func (m *mender) bridge(out, head []byte, slice mpegts.H264Slice, at, decoded int64) ([]byte, bool) {
+// fill puts a picture in each place where one is missing before this one. Browsers go by
+// the time from one picture to the next: after a longer one than twice that they drop all
+// up to the next keyframe, and the picture stops altogether. And a decoder can't tell how
+// often the count of when pictures are shown began anew in a long hole. It reports false
+// where it can't be done.
+//
+// Nobody knows when the missing ones were to be shown. Each is shown half a picture after
+// it is decoded, when no other is.
+func (m *mender) fill(out, head []byte, slice mpegts.H264Slice, at, decoded int64) ([]byte, bool) {
 	orders := m.sequence.Orders()
-	if at < 0 || m.shownAt < 0 || m.orderAt < 0 {
-		return out, orders == 0
-	}
-	if orders == 0 {
-		return out, true
-	}
-	if m.tick == 0 {
-		return out, false
-	}
-	from := m.orderAt
-	if m.keyMissed(at) {
-		from = (m.keyAt + m.gap) % pcrWrap // it counts from the keyframe that is lost
-	}
-	// Pictures of two references further on may come first.
-	steps := int64(float64(clockDelta(from, at))/m.tick) + 1
-	if from != m.orderAt {
-		return out, steps < orders/2
+	if at < 0 || m.decodedAt < 0 || m.every == 0 || orders > 0 && (m.orderAt < 0 || m.tick == 0) {
+		return out, !m.still
 	}
 	picture, ok := m.pictures[slice.Set]
 	if !ok {
 		return out, false
 	}
-	// No more of them than it takes: pictures that come later can be shown before this one.
-	each, n := max(orders/4, 1), int64(0)
-	for steps-n*each >= orders/2-1 {
-		n++
-	}
-	sent := clockDelta(m.decodedAt, decoded)
-	for i := int64(1); i <= n; i++ {
-		between := mpegts.H264Slice{Reference: 1, Set: slice.Set, Order: uint32((int64(m.order) + each) % orders)}
-		m.number = m.sequence.Next(m.number)
-		show := (m.orderAt + int64(float64(each)*m.tick)) % pcrWrap
-		// Between the two in time, and never shown before it is decoded.
-		decode := (m.decodedAt + sent*i/(n+1)) % pcrWrap
-		if clockDelta(decode, show) < 0 {
-			show = decode
+	due := int64(-1) // of a keyframe that is missing too
+	if m.still && m.keyMissed(at) {
+		due = (m.keyAt + m.gap) % pcrWrap
+		if orders > 0 && int64(float64(clockDelta(due, at))/m.tick) >= orders/2-2 {
+			return out, false // what follows counts from there
 		}
-		out = m.replaced(out, nil, timed(head, show, decode), mpegts.RepeatH264(m.sequence, picture, between, m.number))
-		m.order, m.orderAt = between.Order, show
+	}
+	took := clockDelta(m.decodedAt, decoded)
+	missing := (took+m.every/2)/m.every - 1
+	if !m.still && orders > 0 && m.tick > float64(m.every)*3/4 {
+		return out, true // it has no count to spare between two
+	}
+	for i := int64(1); i <= missing; i++ {
+		decode := (m.decodedAt + took*i/(missing+1)) % pcrWrap
+		show := (decode + m.every/2) % pcrWrap
+		if orders == 0 {
+			// Shown in the order they come.
+			show = (decode + max(0, clockDelta(m.decodedAt, m.shownAt))) % pcrWrap
+		}
+		if due >= 0 && clockDelta(due, show) >= 0 {
+			break // the keyframe that stands in is next
+		}
+		between := mpegts.H264Slice{Set: slice.Set}
+		if orders > 0 {
+			steps := int64(math.Round(float64(clockDelta(m.orderAt, show)) / m.tick))
+			between.Order = uint32(((int64(m.order)+steps)%orders + orders) % orders)
+		}
+		number := m.sequence.Next(m.number)
+		if m.still {
+			between.Reference = 1
+			m.number, m.order, m.orderAt = number, between.Order, show
+		}
+		out = m.replaced(out, nil, timed(head, show, decode), mpegts.RepeatH264(m.sequence, picture, between, number))
 	}
 	return out, true
 }
