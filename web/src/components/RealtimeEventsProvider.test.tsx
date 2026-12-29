@@ -1,4 +1,6 @@
 import { tasteSeedItemsKey } from "@/hooks/queries/tasteSeed";
+import { useToggleWatchlist } from "@/hooks/queries/watchlist";
+import type { ItemDetail } from "@/api/types";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
 import { adminStatsKey } from "@/hooks/queries/admin/stats";
@@ -519,6 +521,76 @@ describe("RealtimeEventsProvider", () => {
       expect(read).toHaveBeenCalledTimes(2);
     },
   );
+
+  it("keeps the newest watchlist choice when an earlier write's event beats its response", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const key = catalogKeys.itemDetail("episode-1");
+    const other = catalogKeys.itemDetail("episode-2");
+    const saved = () => client.getQueryData<ItemDetail>(key)!.user_state!.in_watchlist;
+    const seed = (in_watchlist: boolean) =>
+      client.setQueryData(key, { user_state: { in_watchlist } });
+    seed(false);
+    client.setQueryData(other, { user_state: { in_watchlist: false } });
+    const { rerender } = await renderProvider(client);
+    const { result } = renderHook(() => useToggleWatchlist("episode-1"), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const click = () => act(async () => result.current.mutate(saved()));
+    const event = (profile_id: string, content_id: string, in_watchlist: boolean) =>
+      act(async () => {
+        FakeWebSocket.instances.at(-1)!.emitMessage({
+          type: "event",
+          channel: "user_state",
+          event: "user_state.changed",
+          data: { profile_id, content_id, change: "watchlist", in_watchlist, is_favorite: true },
+        });
+      });
+    const ticket = vi.mocked(fetch).getMockImplementation()!;
+    const methods: string[] = [];
+    let finish!: () => void;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(input).endsWith("/api/v2/watchlist/episode-1")) return ticket(input, init);
+      methods.push(init!.method!);
+      if (methods.length === 1) await new Promise<void>((resolve) => (finish = resolve));
+      return new Response(null, { status: 204 });
+    });
+
+    await click();
+    await click();
+    expect(saved()).toBe(false);
+    await event("primary", "episode-1", true);
+    expect.soft(saved()).toBe(false);
+    expect(client.getQueryData(key)).toMatchObject({ user_state: { is_favorite: true } });
+    await event("primary", "episode-2", true);
+    expect(client.getQueryData(other)).toMatchObject({ user_state: { in_watchlist: true } });
+    await click();
+    expect(methods).toEqual(["PUT"]);
+
+    // Another profile's socket still owns its copy of this same episode.
+    const switchProfile = async (id: string) => {
+      setProfileId(id);
+      mockState.profile = { id, has_pin: false };
+      client.clear();
+      seed(true);
+      await act(async () => rerender());
+    };
+    await switchProfile("secondary");
+    await event("primary", "episode-1", false);
+    expect(saved()).toBe(true);
+    await event("secondary", "episode-1", false);
+    expect(saved()).toBe(false);
+
+    await switchProfile("primary");
+    await act(async () => finish());
+    expect(methods).toEqual(["PUT", "DELETE", "PUT"]);
+    expect(saved()).toBe(true);
+    await event("primary", "episode-1", false);
+    expect(saved()).toBe(false);
+  });
 
   it("drops a closed player's cached watch detail when progress changes elsewhere", async () => {
     const queryClient = new QueryClient();

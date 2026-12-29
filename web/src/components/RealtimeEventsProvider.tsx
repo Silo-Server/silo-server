@@ -84,6 +84,7 @@ import {
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
+import { pendingWatchlistChoice } from "@/hooks/queries/watchlist";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -547,6 +548,7 @@ function handleUserStateEvent(
   queryClient: QueryClient,
   payload: UserStatePayload,
   activeProfileID: string | null | undefined,
+  authority: ProfileRequestContextSnapshot | null,
   scheduleHomeProgress: (playbackStopped: boolean) => void,
 ) {
   if (payload.profile_id && activeProfileID && payload.profile_id !== activeProfileID) {
@@ -554,11 +556,13 @@ function handleUserStateEvent(
   }
 
   if (payload.content_id) {
+    const pendingWatchlist = pendingWatchlistChoice(queryClient, authority, payload.content_id);
     updateCatalogItemDetail(queryClient, payload.content_id, (detail) => {
       const played =
         payload.played ?? detail.user_state?.played ?? detail.user_data?.played ?? false;
       const isFavorite = payload.is_favorite ?? detail.user_state?.is_favorite ?? false;
-      const inWatchlist = payload.in_watchlist ?? detail.user_state?.in_watchlist ?? false;
+      const inWatchlist =
+        pendingWatchlist ?? payload.in_watchlist ?? detail.user_state?.in_watchlist ?? false;
       const notInterested = payload.not_interested ?? detail.user_state?.not_interested ?? false;
       if (
         played === (detail.user_data?.played ?? false) &&
@@ -1000,6 +1004,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           queryClient,
           message.data as UserStatePayload,
           activeProfileIDRef.current,
+          realtimeAuthority,
           (playbackStopped) => {
             if (!realtimeAuthority?.profileId) return;
             const pending = homeProgressRefreshRef.current;

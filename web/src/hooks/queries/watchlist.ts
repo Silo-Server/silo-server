@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import {
   captureProfileRequestContext,
   isProfileRequestContextCurrent,
+  type ProfileRequestContextSnapshot,
   StaleApiRequestContextError,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
@@ -26,10 +27,27 @@ type UpdateMenu = (saved: boolean) => void;
 interface WatchlistQueue {
   tail: Promise<void>;
   confirmed: boolean;
+  desired: boolean;
   menus: Set<UpdateMenu>;
 }
 
 const queues = new WeakMap<QueryClient, Map<string, WatchlistQueue>>();
+
+function queueKey(authority: ProfileRequestContextSnapshot, itemId: string) {
+  return JSON.stringify([authority.authContextVersion, authority.profileId, itemId]);
+}
+
+// The server can announce an earlier write before its HTTP response arrives.
+// Keep the viewer's latest choice visible until the queue settles.
+export function pendingWatchlistChoice(
+  client: QueryClient,
+  authority: ProfileRequestContextSnapshot | null,
+  itemId: string,
+) {
+  const pending = queues.get(client);
+  if (!authority || !pending?.size) return;
+  return pending.get(queueKey(authority, itemId))?.desired;
+}
 
 function queueToggle(client: QueryClient, itemId: string, saved: boolean, updateMenu?: UpdateMenu) {
   const authority = captureProfileRequestContext();
@@ -38,15 +56,16 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
     return Promise.reject(new StaleApiRequestContextError());
   }
 
-  const key = JSON.stringify([authority.authContextVersion, authority.profileId, itemId]);
+  const key = queueKey(authority, itemId);
   const pending = queues.get(client) ?? new Map<string, WatchlistQueue>();
   queues.set(client, pending);
-  const queue = pending.get(key) ?? {
-    tail: Promise.resolve(),
-    confirmed: saved,
-    menus: new Set<UpdateMenu>(),
-  };
-  pending.set(key, queue);
+  let queue = pending.get(key);
+  if (queue) {
+    queue.desired = !saved;
+  } else {
+    queue = { tail: Promise.resolve(), confirmed: saved, desired: !saved, menus: new Set() };
+    pending.set(key, queue);
+  }
   if (updateMenu) queue.menus.add(updateMenu);
 
   // Re-entering a PIN changes the request token but keeps the profile's cache.
@@ -69,7 +88,7 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
 
   // Start the optimistic update now, even when an earlier request is pending.
   const optimistic = cancelItemDetailQueries(client, itemId).then(() => {
-    if (current()) show(!saved);
+    if (current()) show(queue.desired);
   });
 
   const send = async () => {
