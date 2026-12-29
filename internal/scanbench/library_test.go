@@ -1,8 +1,11 @@
 package scanbench
 
 import (
+	"errors"
 	"fmt"
 	"hash/fnv"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -79,5 +82,29 @@ func TestLibraryFillsEveryRootFolder(t *testing.T) {
 		if len(files) > 0 {
 			t.Errorf("%s: files outside the root folders: %v", kind, files)
 		}
+	}
+}
+
+// Every run shares the kept library, so one that replaced a file must leave the
+// original behind for the next.
+func TestLibraryBringsReplacedFilesBack(t *testing.T) {
+	l := &Library{Root: filepath.Join(t.TempDir(), kindMovies)}
+	old, better := libraryFile{Path: "Film/old.mkv", Data: []byte("old")}, libraryFile{Path: "Film/better.mkv", Data: []byte("better")}
+	if err := l.write([]libraryFile{old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(l.takeAway(old), l.addFiles(libraryTitle{}, []libraryFile{better})); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.removeAdded(); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(filepath.Join(l.Root, "Film"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(l.Root, "Film", "old.mkv"))
+	if err != nil || string(data) != "old" || len(files) != 1 {
+		t.Errorf("the folder holds %v with %q in the old file (%v), want only the old file", files, data, err)
 	}
 }

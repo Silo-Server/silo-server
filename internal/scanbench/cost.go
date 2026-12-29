@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -27,12 +28,15 @@ type PassCost struct {
 	ProbeCPUMS    float64 `json:"subprocess_cpu_ms"`
 	PluginCPUMS   float64 `json:"plugin_cpu_ms"`
 	PostgresCPUMS float64 `json:"postgres_cpu_ms,omitempty"`
-	StartRSSBytes int64   `json:"start_rss_bytes,omitempty"`
-	PeakRSSBytes  int64   `json:"peak_rss_bytes,omitempty"` // with a second server, the larger of both
-	WALBytes      int64   `json:"wal_bytes"`
-	Commits       int64   `json:"commits"`
-	RowsRead      int64   `json:"rows_read"`
-	Buffers       int64   `json:"buffers"`
+	// PostgresPeakBytes is the most memory PostgreSQL's processes held at once:
+	// their own, and what they share counted once.
+	PostgresPeakBytes int64 `json:"postgres_peak_bytes,omitempty"`
+	StartRSSBytes     int64 `json:"start_rss_bytes,omitempty"`
+	PeakRSSBytes      int64 `json:"peak_rss_bytes,omitempty"` // with a second server, the larger of both
+	WALBytes          int64 `json:"wal_bytes"`
+	Commits           int64 `json:"commits"`
+	RowsRead          int64 `json:"rows_read"`
+	Buffers           int64 `json:"buffers"`
 	// StatementPages is Buffers without autovacuum, checkpoints and the harness:
 	// only what Silo's statements read. Zero without pg_stat_statements.
 	StatementPages int64 `json:"statement_pages,omitempty"`
@@ -143,6 +147,25 @@ func cgroupCPUMS(path string) (float64, error) {
 		}
 	}
 	return 0, fmt.Errorf("%s has no usage_usec", path)
+}
+
+// cgroupMemory adds up the memory of the control group whose cpu.stat file path
+// names, without the files the kernel caches for it. It returns 0 where the
+// group's memory isn't counted.
+func cgroupMemory(path string) int64 {
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "memory.stat"))
+	if err != nil {
+		return 0
+	}
+	var held int64
+	for line := range strings.Lines(string(data)) {
+		name, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if name == "anon" || name == "shmem" {
+			n, _ := strconv.ParseInt(value, 10, 64)
+			held += n
+		}
+	}
+	return held
 }
 
 // storageSettle lets the program behind -storage-counters write a line that

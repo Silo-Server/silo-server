@@ -33,6 +33,7 @@ type PoolCost struct {
 const (
 	poolSampleEvery = 5 * time.Millisecond
 	lockSampleEvery = 20 * time.Millisecond
+	memoryEvery     = 100 * time.Millisecond
 	pageEvery       = 100 * time.Millisecond
 	phaseBrowse     = "browse" // the tracer leaves these statements out
 )
@@ -48,6 +49,7 @@ type poolWatch struct {
 	waited        time.Duration
 	samples, full int
 	lockWait      time.Duration // of all sessions
+	postgresPeak  int64
 	cost          PoolCost
 	errs          [3]error
 }
@@ -66,6 +68,9 @@ func (b *bench) watchPool(ctx context.Context, folderID int) (*poolWatch, error)
 	}
 	ctx, w.cancel = context.WithCancel(ctx)
 	w.wg.Go(func() { w.sample(ctx) })
+	if b.cfg.PostgresCPUStat != "" {
+		w.wg.Go(func() { w.samplePostgres(ctx, b.cfg.PostgresCPUStat) })
+	}
 	if b.second != nil {
 		w.wg.Go(func() { w.lockWait, w.errs[2] = sampleLocks(ctx, b.control) })
 	}
@@ -98,6 +103,18 @@ func (w *poolWatch) sample(ctx context.Context) {
 			if used >= w.cost.Connections {
 				w.full++
 			}
+		}
+	}
+}
+
+// samplePostgres keeps the most memory PostgreSQL held at any look.
+func (w *poolWatch) samplePostgres(ctx context.Context, cpuStat string) {
+	for {
+		w.scanning.RLock()
+		w.postgresPeak = max(w.postgresPeak, cgroupMemory(cpuStat))
+		w.scanning.RUnlock()
+		if sleepContext(ctx, memoryEvery) != nil {
+			return
 		}
 	}
 }

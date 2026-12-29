@@ -94,8 +94,9 @@ type Library struct {
 	clips  *clipSet
 	// base is how many titles the initial library has. Titles from base up
 	// are the ones later passes add.
-	base  int
-	added []addedFiles
+	base     int
+	added    []addedFiles
+	replaced map[string]bool // paths whose file a later pass took away
 }
 
 // addedFiles is what one operation of a later pass put into the tree.
@@ -557,7 +558,10 @@ func waitForLock(ctx context.Context, f *os.File, how int, limit time.Duration) 
 	}
 }
 
-func (l *Library) addedPath() string { return l.Root + ".added" }
+// addedPath lists the files later passes added. replacedPath holds those they
+// took away, and exists only beside the other.
+func (l *Library) addedPath() string    { return l.Root + ".added" }
+func (l *Library) replacedPath() string { return l.Root + ".replaced" }
 
 // removeAdded restores the initial library after an earlier run.
 func (l *Library) removeAdded() error {
@@ -566,6 +570,9 @@ func (l *Library) removeAdded() error {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	if err := l.bringBack(); err != nil {
 		return err
 	}
 	root, err := os.OpenRoot(l.Root) // Nothing outside it can be removed.
@@ -586,6 +593,24 @@ func (l *Library) removeAdded() error {
 		}
 	}
 	return os.Remove(l.addedPath())
+}
+
+// bringBack returns the files takeAway moved out.
+func (l *Library) bringBack() error {
+	err := filepath.WalkDir(l.replacedPath(), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		within, err := filepath.Rel(l.replacedPath(), path)
+		if err != nil {
+			return err
+		}
+		return os.Rename(path, filepath.Join(l.Root, within)) //nolint:gosec // Nobody else writes to the generated library.
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(l.replacedPath())
 }
 
 func (l *Library) recordAdded(files []libraryFile) error {
@@ -647,6 +672,60 @@ func (l *Library) addNewFiles(count int) ([]string, error) {
 		episode := t.Seasons[season-1]
 		return l.episodeFiles(t.stubTitle, clipOpenChapters, season, episode, episode, false, false)
 	})
+}
+
+// upgradeFiles replaces the file of count titles by a better one with a name of
+// its own, as Radarr and Sonarr do. It returns the folders.
+func (l *Library) upgradeFiles(count int) ([]string, error) {
+	r := titleRand(l.Config.Seed, "upgrade")
+	touched := make(map[string]bool)
+	var scopes []string
+	for tries := 0; len(scopes) < count; tries++ {
+		if tries > 200*count {
+			return nil, fmt.Errorf("the library has too few titles for %d upgrades", count)
+		}
+		var t libraryTitle
+		if l.Kind == kindMovies {
+			t = l.movie(r.IntN(l.base))
+		} else {
+			t = l.series(r.IntN(l.base), 0)
+		}
+		videos := slices.DeleteFunc(slices.Clone(t.Files), func(f libraryFile) bool { return !f.Catalog })
+		// Only its limit tells what the last generated show holds, see extendShows.
+		if !t.Known || t.Tie || t.Folder == "" || touched[t.Folder] || (l.Kind == kindMovies && len(videos) > 1) || t.TVDB == 300_000+l.base-1 {
+			continue
+		}
+		touched[t.Folder] = true
+		old := videos[r.IntN(len(videos))]
+		better := old
+		better.Clip = clipOpenChapters
+		better.Path = strings.TrimSuffix(old.Path, old.Clip.ext()) + " WEBDL-2160p" + clipOpenChapters.ext()
+		if err := l.takeAway(old); err != nil {
+			return nil, err
+		}
+		if err := l.addFiles(t, []libraryFile{better}); err != nil {
+			return nil, err
+		}
+		scopes = append(scopes, filepath.Dir(filepath.Join(l.View, filepath.FromSlash(better.Path))))
+	}
+	return scopes, nil
+}
+
+// takeAway moves a file out of the library until removeAdded brings it back.
+func (l *Library) takeAway(f libraryFile) error {
+	if err := l.recordAdded(nil); err != nil {
+		return err
+	}
+	path := filepath.FromSlash(f.Path)
+	kept := filepath.Join(l.replacedPath(), path)
+	if err := os.MkdirAll(filepath.Dir(kept), 0o750); err != nil {
+		return err
+	}
+	if l.replaced == nil {
+		l.replaced = make(map[string]bool)
+	}
+	l.replaced[f.Path] = true
+	return os.Rename(filepath.Join(l.Root, path), kept)
 }
 
 // addNewSeasons gives count existing shows their next season.
@@ -849,7 +928,7 @@ func (l *Library) expected() (map[string]expectedFile, error) {
 			id = strconv.Itoa(t.TMDB)
 		}
 		for _, f := range list {
-			if f.Catalog {
+			if f.Catalog && !l.replaced[f.Path] {
 				files[filepath.Join(l.View, filepath.FromSlash(f.Path))] = expectedFile{
 					title: cmp.Or(t.Folder, f.Path), provider: id, anyMatch: t.Tie || (!t.Known && t.Named), season: f.Season, episode: f.Episode, last: f.Last,
 				}

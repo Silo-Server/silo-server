@@ -26,14 +26,16 @@ import (
 // The passes a pipeline run can measure, in the order it runs them.
 const (
 	passFirst     = "first"      // the first scan of an empty library
-	passNoop      = "noop"       // a full scan with nothing changed
+	passNoop      = "noop"       // the first full scan after that one, or after an update, with nothing changed
+	passNoopAgain = "noop_again" // the ones that follow, which can skip what that one settled
 	passSubtree   = "subtree"    // one unchanged title folder
+	passUpgrade   = "upgrade"    // one title folder whose file a better one has replaced
 	passNewFile   = "new_file"   // one new movie, or one new episode of a known show
 	passNewSeason = "new_season" // the next season of a known show
 )
 
 // PipelinePasses lists them in that order.
-var PipelinePasses = []string{passFirst, passNoop, passSubtree, passNewFile, passNewSeason}
+var PipelinePasses = []string{passFirst, passNoop, passNoopAgain, passSubtree, passUpgrade, passNewFile, passNewSeason}
 
 // Workload is a library size with how often each pass repeats. Short passes
 // repeat because a single one is too short to time.
@@ -47,15 +49,15 @@ type Workload struct {
 // Workloads are the named sizes of scanbench pipeline -workload.
 var Workloads = map[string]Workload{
 	"tiny": {Library: LibraryConfig{Movies: 60, Episodes: 120, Seed: 1, LargeTails: true}, Profiles: 3, Plays: 200,
-		Repeat: map[string]int{passNoop: 2, passSubtree: 2, passNewFile: 2, passNewSeason: 1}},
+		Repeat: map[string]int{passSubtree: 2, passUpgrade: 2, passNewFile: 2, passNewSeason: 1}},
 	"small": {Library: LibraryConfig{Movies: 500, Episodes: 500, Seed: 1, LargeTails: true}, Profiles: 5, Plays: 5_000,
-		Repeat: map[string]int{passNoop: 5, passSubtree: 10, passNewFile: 5, passNewSeason: 4}},
+		Repeat: map[string]int{passNoopAgain: 4, passSubtree: 10, passUpgrade: 5, passNewFile: 5, passNewSeason: 4}},
 	"medium": {Library: LibraryConfig{Movies: 24_000, Episodes: 100_000, Seed: 1}, Profiles: 30, Plays: 200_000,
-		Repeat: map[string]int{passNoop: 2, passSubtree: 10, passNewFile: 10, passNewSeason: 5}},
+		Repeat: map[string]int{passSubtree: 10, passUpgrade: 10, passNewFile: 10, passNewSeason: 5}},
 	// Local artwork is most of a first scan's work on disk, so few titles of
 	// the largest library have any.
 	"full": {Library: LibraryConfig{Movies: 200_000, Episodes: 1_000_000, Seed: 1, LocalPercent: 1}, Profiles: 60, Plays: 1_000_000,
-		Repeat: map[string]int{passSubtree: 10, passNewFile: 10, passNewSeason: 5}},
+		Repeat: map[string]int{passSubtree: 10, passUpgrade: 10, passNewFile: 10, passNewSeason: 5}},
 }
 
 // PipelineConfig controls the in-process PostgreSQL scan+match benchmark.
@@ -471,7 +473,7 @@ func RunPipelineBenchmark(ctx context.Context, cfg PipelineConfig) (_ *PipelineR
 	if err != nil {
 		return nil, err
 	}
-	reads := !slices.Contains(passes, passNewFile) && !slices.Contains(passes, passNewSeason)
+	reads := !slices.ContainsFunc(passes, func(pass string) bool { return pass == passUpgrade || pass == passNewFile || pass == passNewSeason })
 	lock, err := lockLibrary(ctx, libraryDir, reads)
 	if err != nil {
 		return nil, err
@@ -645,6 +647,8 @@ func (l *Library) checkPrepared(ctx context.Context, conn *pgx.Conn, folderID in
 // operations scans, empty for the whole library.
 func (l *Library) passScopes(pass string, operations int) ([]string, error) {
 	switch pass {
+	case passUpgrade:
+		return l.upgradeFiles(operations)
 	case passNewFile:
 		return l.addNewFiles(operations)
 	case passNewSeason:
@@ -766,6 +770,7 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 		return res, err
 	}
 	meter.cost.LockWaitMS = watch.lockWait.Seconds() * 1000
+	meter.cost.PostgresPeakBytes = watch.postgresPeak
 	if err := meter.stop(ctx, &res); err != nil {
 		return res, fmt.Errorf("stop measuring: %w", err)
 	}

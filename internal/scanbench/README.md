@@ -91,8 +91,10 @@ password to create the administrator.
 | Pass | What it scans |
 |---|---|
 | `first` | the full library into an empty catalog |
-| `noop` | everything, unchanged |
+| `noop` | everything, unchanged, for the first time after `first` (or after an update with `-from-db`) |
+| `noop_again` | the same again; reported separately because later scans can skip work the first settled |
 | `subtree` | one unchanged title folder |
+| `upgrade` | one title folder where a better file with a new name replaced the old one, as Radarr and Sonarr do |
 | `new_file` | one new movie, or one new episode of a known show |
 | `new_season` | the next season of a known show (TV only) |
 
@@ -108,27 +110,30 @@ updates that finish after the scan returns.
   collation.
 - `-provider-delay 150ms` sets the median provider delay, with varied waits per
   request. The same request always waits the same time across runs.
-  `-provider-rate 40` adds the per-provider rate limit of the real TMDB plugin.
+  `-provider-rate 40` sets TMDB's requests per second and gives TVDB a quarter
+  of that, matching both real plugins (40 for TMDB, 10 for TVDB).
   Like the real TMDB and TVDB plugins, the stub plugins cache title details and
   episode lists for five minutes up to a size limit, but never searches,
   lookups by another provider's ID, or season artwork. Every scan starts with an
   empty cache, because on a real server the next scan usually comes hours later.
 - `-library-dir` keeps the generated files for reuse. Runs that add no files
-  (`-passes` without `new_file` and `new_season`) can share it. `-prepare`
-  generates the files in `-library-dir` and migrates the template database
-  without running a benchmark. The clips are copied by the kernel, so a file
-  system that can share blocks between files, such as XFS or Btrfs, stores the
-  `full` workload's 1.2 million clips in about 15 GB. Creating that many files
-  is heavy: do it on a machine that nobody else needs. A third of the titles
-  have NFO files and artwork next to them, but only 1% in `full`.
+  (`-passes` without `upgrade`, `new_file`, and `new_season`) can share it.
+  `-prepare` generates the files in `-library-dir` and migrates the template
+  database without running a benchmark. The clips are copied by the kernel, so a
+  file system that can share blocks between files, such as XFS or Btrfs, stores
+  the `full` workload's 1.2 million clips in about 15 GB. Creating that many
+  files is heavy: do it on a machine that nobody else needs. A third of the
+  titles have NFO files and artwork next to them, but only 1% in `full`.
 - `-from-db` copies a catalog that an earlier run made with
   `-passes first -keep-db`, instead of scanning everything first. Titles in it
   that wait for another match attempt are held back for a day, so that every run
   does the same work.
 - `-settled` runs `VACUUM ANALYZE` between passes. Without it, passes see the
   statistics a server has right after a large import.
-- `-pg-cpu-stat` adds PostgreSQL CPU time, and `-storage-counters` adds storage
-  call counts. See [storage.bt](storage.bt) for `-storage-counters`.
+- `-pg-cpu-stat` takes PostgreSQL's cgroup `cpu.stat` file and adds PostgreSQL
+  CPU time, plus peak memory from the `memory.stat` file beside it (process
+  memory plus shared memory counted once, without the kernel's file cache).
+  `-storage-counters` adds storage call counts; see [storage.bt](storage.bt).
 - `-pass-profiles` writes a Go CPU profile of each pass into a folder (under a
   `-label` subfolder when `-label` is set).
 - The JSON report lists what PostgreSQL spent on each statement when

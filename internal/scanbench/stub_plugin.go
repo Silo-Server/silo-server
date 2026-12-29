@@ -57,8 +57,9 @@ type ProviderTiming struct {
 	Median time.Duration `json:"median"`
 	// Spread is the distribution's sigma. Zero makes every wait equal.
 	Spread float64 `json:"spread"`
-	// Rate limits upstream requests a second, as the real plugins do. Zero is
-	// unlimited.
+	// Rate is how many upstream requests TMDB's plugin sends a second at most,
+	// 40 in the real one. TVDB's sends a quarter of that, also as the real one
+	// does. Zero is unlimited.
 	Rate float64 `json:"rate,omitempty"`
 }
 
@@ -152,8 +153,11 @@ func (s *stubServer) configure(_ context.Context, entries []*pluginv1.ConfigEntr
 		}
 	}
 	s.limiter = rate.NewLimiter(rate.Inf, 1)
-	if s.cfg.Timing.Rate > 0 {
-		s.limiter = rate.NewLimiter(rate.Limit(s.cfg.Timing.Rate), int(max(s.cfg.Timing.Rate, 1)))
+	if limit := s.cfg.Timing.Rate; limit > 0 {
+		if s.slug == providerTVDB {
+			limit /= 4
+		}
+		s.limiter = rate.NewLimiter(rate.Limit(limit), int(max(limit, 1)))
 	}
 	s.forget()
 	s.counts = make(map[string]*atomic.Int64)

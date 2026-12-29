@@ -105,6 +105,12 @@ var passMetrics = []passMetric{
 		}
 		return float64(s.Cost.PeakRSSBytes) / megabyte, true
 	}},
+	{name: "PostgreSQL peak memory", noisy: true, unit: "MB", value: func(s *PipelineScenarioResult) (float64, bool) {
+		if s.Cost == nil || s.Cost.PostgresPeakBytes == 0 {
+			return 0, false
+		}
+		return float64(s.Cost.PostgresPeakBytes) / megabyte, true
+	}},
 	{name: "statements", value: perOperation(func(s *PipelineScenarioResult) float64 { return float64(s.DBStatementsTotal) })},
 	{name: "waits for a connection", noisy: true, value: func(s *PipelineScenarioResult) (float64, bool) {
 		waits, ok := poolMetric(func(p *PoolCost) float64 { return float64(p.Waits) })(s)
