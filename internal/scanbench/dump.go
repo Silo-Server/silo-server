@@ -100,9 +100,9 @@ type catalogLabels struct {
 	content                map[string]string
 	local                  map[string]bool // path-based IDs the catalog still has
 	// What isRacing looks up: films with several files, the folders and groups
-	// such a film may claim because files of it are there, matched files that are
-	// still queued, folders with a skipped place right below them, and removals
-	// followed by an addition.
+	// such a film may claim because files of it are there, or were if all of them
+	// are gone, matched files that are still queued, folders with a skipped place
+	// right below them, and removals followed by an addition.
 	several, claims, matched, above, takenBack map[string]bool
 	// below counts the files below each folder, named by library ID and path.
 	below map[string]int
@@ -296,9 +296,10 @@ func loadCatalogLabels(ctx context.Context, conn *pgx.Conn) (*catalogLabels, err
 	l.local = set(`SELECT content_id, '' FROM media_items WHERE content_id LIKE 'local-%'
 		UNION ALL SELECT content_id, '' FROM media_extras WHERE content_id LIKE 'local-%'`)
 	l.several = set(`SELECT content_id, '' FROM media_files WHERE content_id LIKE 'movie-%' GROUP BY 1 HAVING count(*) > 1`)
-	l.claims = set(`SELECT concat_ws(' ', media_folder_id, content_id, kind, claim), '' FROM media_files,
+	l.claims = set(`SELECT concat_ws(' ', media_folder_id, content_id, kind, claim), '' FROM (
+			SELECT *, bool_and(missing_since IS NOT NULL) OVER (PARTITION BY content_id) AS gone FROM media_files WHERE content_id LIKE 'movie-%') files,
 		LATERAL (VALUES ('root', canonical_root_path), ('root', observed_root_path), ('group', content_group_key)) places (kind, claim)
-		WHERE content_id LIKE 'movie-%' AND missing_since IS NULL AND claim <> ''`)
+		WHERE (missing_since IS NULL OR gone) AND claim <> ''`)
 	l.matched = set(`SELECT f.id::text, '' FROM movie_match_queue q JOIN media_files f ON f.id = q.media_file_id JOIN media_items i ON i.content_id = f.content_id
 		WHERE lower(trim(i.status)) NOT IN ('pending', 'unmatched', 'ambiguous')`)
 	l.above = set(`SELECT DISTINCT media_folder_id || ' ' || regexp_replace(root_path, '/[^/]*$', ''), '' FROM skipped_media_roots WHERE reason = '` + missingFolderIDs + `'`)
