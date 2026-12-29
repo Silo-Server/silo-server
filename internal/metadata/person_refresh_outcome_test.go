@@ -52,15 +52,19 @@ func TestPersonRefreshKeepsAnIDCorrectionMadeDuringTheLookup(t *testing.T) {
 }
 
 // Refreshed photos follow metadata.cache_images as it changes, from either
-// value at startup, including a change made while the lookup is out.
+// value at startup, including a change made while the server is still starting
+// or while the lookup is out.
 func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
 	const photo = "https://images.example/new.jpg"
 	for _, tc := range []struct {
 		name string
-		// startup is the setting's value when the server starts. Each refresh
-		// then saves before, when set, and during while the lookup is out.
-		startup   bool
-		refreshes []photoRefresh
+		// startup is the setting's value when the server starts, and
+		// unreported a change loaded before the wiring registers its callback.
+		// Each refresh then saves before, when set, and during while the
+		// lookup is out.
+		startup    bool
+		unreported *bool
+		refreshes  []photoRefresh
 	}{
 		{name: "turned on, then off", startup: false, refreshes: []photoRefresh{
 			{person: 7},
@@ -76,6 +80,8 @@ func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
 			{person: 7, during: new(true), queued: true},
 			{person: 8, during: new(false)},
 		}},
+		{name: "turned on during startup", startup: false, unreported: new(true), refreshes: []photoRefresh{{person: 7, queued: true}}},
+		{name: "turned off during startup", startup: true, unreported: new(false), refreshes: []photoRefresh{{person: 7}}},
 		{name: "local photo kept", startup: true, refreshes: []photoRefresh{{person: 9}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,14 +92,24 @@ func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
 			)
 			jobs := &recordingImageCacheJobEnqueuer{}
 			people := &PersonRefreshService{repo: repo}
+			live := &config.Config{Metadata: config.MetadataConfig{CacheImages: tc.startup}}
 			var changed func(old, updated *config.Config)
-			WireArtworkCaching(func(fn func(old, updated *config.Config)) { changed = fn }, tc.startup,
-				&MetadataService{}, people, jobs, NewImageCacheProcessorWithTargets(&fakeImageCacheJobs{}, &fakeImageCacher{}, nil, ImageCacheProcessorTargets{}))
 			save := func(enabled *bool) {
-				if enabled != nil {
-					changed(nil, &config.Config{Metadata: config.MetadataConfig{CacheImages: *enabled}})
+				if enabled == nil {
+					return
+				}
+				old := live
+				live = &config.Config{Metadata: config.MetadataConfig{CacheImages: *enabled}}
+				if changed != nil {
+					changed(old, live)
 				}
 			}
+			onChange := func(fn func(old, updated *config.Config)) {
+				save(tc.unreported)
+				changed = fn
+			}
+			WireArtworkCaching(onChange, func() *config.Config { return live },
+				&MetadataService{}, people, jobs, NewImageCacheProcessorWithTargets(&fakeImageCacheJobs{}, &fakeImageCacher{}, nil, ImageCacheProcessorTargets{}))
 
 			for i, r := range tc.refreshes {
 				jobs.inputs = nil

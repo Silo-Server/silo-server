@@ -2587,7 +2587,7 @@ func main() {
 			// The admin image picker previews and applies the same local files,
 			// under the same confinement.
 			metadataService.SetLibraryRootResolver(deps.FolderRepo)
-			metadata.WireArtworkCaching(configWatcher.OnChange, cfg.Metadata.CacheImages,
+			metadata.WireArtworkCaching(configWatcher.OnChange, configWatcher.Config,
 				metadataService, personRefreshService, imageCacheJobs, metadataImageCacheProcessor)
 			if deps.Scanner != nil {
 				deps.Scanner.SetImageCacher(imageCacher)

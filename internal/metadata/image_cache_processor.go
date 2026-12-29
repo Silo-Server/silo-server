@@ -387,11 +387,11 @@ func (p *ImageCacheProcessor) ArtworkCachingEnabled() bool {
 }
 
 // WireArtworkCaching connects the services that queue artwork to the queue and
-// makes them follow metadata.cache_images from its value at startup, enabled,
-// through every change onChange reports.
+// makes them follow metadata.cache_images. current returns the live config,
+// which must already hold a change when onChange reports it.
 func WireArtworkCaching(
 	onChange func(func(old, updated *config.Config)),
-	enabled bool,
+	current func() *config.Config,
 	service *MetadataService,
 	people *PersonRefreshService,
 	jobs ImageCacheJobEnqueuer,
@@ -399,12 +399,19 @@ func WireArtworkCaching(
 ) {
 	service.SetImageCacheJobEnqueuer(jobs)
 	people.SetPhotoCaching(jobs, processor)
-	apply := func(enabled bool) {
+	// The lock spans the read, so the first apply can't put an older value
+	// back over a change reported while it runs.
+	var mu sync.Mutex
+	apply := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		enabled := current().Metadata.CacheImages
 		service.SetAutoCacheImages(enabled)
 		processor.SetEnabled(enabled)
 	}
-	apply(enabled)
-	onChange(func(_, updated *config.Config) { apply(updated.Metadata.CacheImages) })
+	onChange(func(_, _ *config.Config) { apply() })
+	// After registering, so a change saved during startup isn't missed.
+	apply()
 }
 
 // CacheTargetArtwork processes only the artwork queued for a manually
