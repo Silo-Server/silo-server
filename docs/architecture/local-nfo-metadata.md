@@ -973,12 +973,17 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   sidecar files it read, in the transaction that marks the item matched, and
   records the seasons and episodes it created once their write succeeded.
   A film that was already matched (such as one whose library was removed and
-  added again) gets that record too when it has none in that library, because
+  added again) gets a marked record when it has none in that library, because
   the match may have run before the scan saved the film's folder and so missed
   its files, and the next check applies files only when there is a record to
-  compare against. An already matched series gets none, since a show record
-  without records for its seasons and episodes would make the check apply their
-  files as well. If
+  compare against. A check that finds the mark applies the folder's files but
+  keeps the film's identity whatever ID the NFO declares (an NFO that names
+  another film applies nothing), and when another library also holds the film
+  or an admin chose it with Identify, the NFO fills only empty fields while
+  local artwork still applies; after that check the mark is gone and a later
+  edit counts as an edit again. An already matched series gets none, since a
+  show record without records for its seasons and episodes would make the
+  check apply their files as well. If
   the initial file check or the lookup of declared IDs fails, the match
   stores no record, even if only one episode was unreadable. The next scan
   establishes a baseline and can miss an edit made before that scan.
