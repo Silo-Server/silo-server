@@ -1,2 +1,3 @@
 # The migration that counts source removals does not rewrite every channel.
 ./internal/database TestTVSourceRemovalMigrationRewritesNoChannelDB
+./internal/database TestBusyEpisodeSortStartupDB

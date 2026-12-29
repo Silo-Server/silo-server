@@ -7,19 +7,25 @@ SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 -- lock. Drain writes to all four trigger sources before locking the entries
 -- so the backfill sees their commits. Scans touch the sources in different
 -- orders. On contention the exception block releases the whole partial set
--- before retrying, with the migration deadline bounding the loop.
+-- before retrying. Report only lock acquisition failures as SL723 so
+-- startup can leave the optimization pending without hiding DDL errors.
 -- +goose StatementBegin
 DO $$
 DECLARE
     previous_timeout text := current_setting('lock_timeout');
+    deadline timestamptz := clock_timestamp() + interval '1 second';
 BEGIN
     LOOP
         BEGIN
             SET LOCAL lock_timeout = '100ms';
-            LOCK TABLE public.media_files, public.episodes, public.episode_libraries, public.media_items IN SHARE MODE;
+            LOCK TABLE public.media_files, public.episodes, public.media_items IN SHARE MODE;
+            LOCK TABLE public.episode_libraries IN SHARE ROW EXCLUSIVE MODE;
             LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE;
             EXIT;
         EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE EXCEPTION 'episode catalog tables are busy' USING ERRCODE = 'SL723';
+            END IF;
             PERFORM pg_sleep(0.05);
         END;
     END LOOP;

@@ -1133,6 +1133,7 @@ func main() {
 	}
 
 	if *migrateOnly {
+		startupMigrations.RequireAll = true
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
@@ -1150,7 +1151,7 @@ func main() {
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
-		slog.Info("database migrations applied")
+		slog.Info("database startup checks complete")
 	} else if bc.Mode == "frontend" {
 		// Frontends serve catalog requests but leave migrations to the primary.
 		if err := catalog.CheckRuleFunctions(ctx, pool); err != nil {
