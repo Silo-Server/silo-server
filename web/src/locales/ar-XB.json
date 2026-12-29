@@ -111664,13 +111664,13 @@
   "web.admin.tv.live.guide.scope.none": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis guide serves no source, so it provides no listings. The sources it was limited to were deleted. Select other sources or choose “All sources”.\u202C"
+      "value": "\u200F\u202EThis guide serves no source, so it matches no channels. The sources it was limited to were deleted. Select other sources or choose “All sources”.\u202C"
     }
   ],
   "web.admin.tv.live.guide.scope.noneShort": [
     {
       "type": 0,
-      "value": "\u200F\u202EServes no source, so it provides no listings\u202C"
+      "value": "\u200F\u202EServes no source, so it matches no channels\u202C"
     }
   ],
   "web.admin.tv.live.guide.scope.required": [

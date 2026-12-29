@@ -106308,13 +106308,13 @@
   "web.admin.tv.live.guide.scope.none": [
     {
       "type": 0,
-      "value": "This guide serves no source, so it provides no listings. The sources it was limited to were deleted. Select other sources or choose “All sources”."
+      "value": "This guide serves no source, so it matches no channels. The sources it was limited to were deleted. Select other sources or choose “All sources”."
     }
   ],
   "web.admin.tv.live.guide.scope.noneShort": [
     {
       "type": 0,
-      "value": "Serves no source, so it provides no listings"
+      "value": "Serves no source, so it matches no channels"
     }
   ],
   "web.admin.tv.live.guide.scope.required": [

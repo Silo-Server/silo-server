@@ -106,7 +106,7 @@ describe("the sources a guide serves, on its page", () => {
       [PATCH_GUIDE]: () => limited([], { name: "Renamed", etag: '"g2"' }),
     });
     expect(
-      screen.getByText(/^This guide serves no source, so it provides no listings/),
+      screen.getByText(/^This guide serves no source, so it matches no channels/),
     ).toBeVisible();
     expect(screen.queryByText(/provides program listings for mapped channels/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
@@ -222,7 +222,7 @@ it("says in the list which sources each guide serves", async () => {
   expect(await row("Everywhere")).toContain("40 programs · All sources");
   expect(await row("Two")).toContain("40 programs · Alpha, Beta");
   expect(await row("Three")).toContain("40 programs · 3 sources");
-  expect(await row("None")).toContain("Serves no source, so it provides no listings");
+  expect(await row("None")).toContain("Serves no source, so it matches no channels");
   expect(await row("Older server")).toContain("40 programs · All sources");
 });
 

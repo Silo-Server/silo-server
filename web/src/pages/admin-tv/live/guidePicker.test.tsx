@@ -307,7 +307,7 @@ describe("a channel's guide cell", () => {
     const sources = [guideSource(), guideSource({ id: "g2", etag: '"g2"', name: "Second guide" })];
     const picker = (list: typeof sources) => (
       <QueryClientProvider client={client}>
-        <GuidePicker channel={channel(2)} guideSources={list} onPicked={() => {}}>
+        <GuidePicker channel={channel(2)} sourceId="s1" guideSources={list} onPicked={() => {}}>
           Channel 2
         </GuidePicker>
       </QueryClientProvider>

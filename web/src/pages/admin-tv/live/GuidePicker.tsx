@@ -69,8 +69,8 @@ export function GuidePicker({
   children,
 }: {
   channel: AdminTvSourceChannel;
-  /** The channel's source; without it, guides that do not serve the channel are offered too. */
-  sourceId?: string;
+  /** The channel's source: guides that do not serve it are not offered. */
+  sourceId: string;
   guideSources: readonly AdminTvGuideSource[];
   /** After a pick, or after a pick found the channel changed: read the list again. */
   onPicked: (written?: AdminTvSourceChannel) => void;
