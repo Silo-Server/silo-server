@@ -143,8 +143,12 @@ jobs:
               echo "::error::Give a version, or a bump of patch or minor."
               exit 1
             fi
-            if ! VERSION="$(python3 scripts/release/release_version.py next "$BUMP" 2> "$RUNNER_TEMP/next.err")"; then
-              if [[ "$SCHEDULED" == true ]]; then
+            # next exits 3 when the next release is made by hand. Any other
+            # failure fails the run, scheduled or not.
+            status=0
+            VERSION="$(python3 scripts/release/release_version.py next "$BUMP" 2> "$RUNNER_TEMP/next.err")" || status=$?
+            if (( status != 0 )); then
+              if [[ "$SCHEDULED" == true && "$status" -eq 3 ]]; then
                 echo "::notice::No weekly release. $(sed 's/^::error:://' "$RUNNER_TEMP/next.err")"
                 echo "skip=true" >> "$GITHUB_OUTPUT"
                 exit 0
@@ -160,7 +164,11 @@ jobs:
           # nothing new, such as a second beta on the same commit. A stable
           # release's range starts at the previous stable one, so promoting a
           # beta's or candidate's commit still passes.
-          if [[ -n "$previous_tag" && "$(git rev-list --count "${previous_tag}..${COMMIT}")" -eq 0 ]]; then
+          new_commits=1
+          if [[ -n "$previous_tag" ]]; then
+            new_commits="$(git rev-list --count "${previous_tag}..${COMMIT}")"
+          fi
+          if [[ "$new_commits" -eq 0 ]]; then
             if [[ "$SCHEDULED" == true ]]; then
               echo "::notice::No weekly release: nothing merged since ${previous_tag}."
               echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -171,7 +179,7 @@ jobs:
           fi
           # Generated notes need an earlier release to start from.
           if [[ -z "$previous_tag" && "$PUBLISH" == true ]]; then
-            echo "::error::The first release's notes are written by hand, so draft it without publish."
+            echo "::error::v${VERSION#v} has no earlier release to start its notes from, so they are written by hand. Draft it without publish."
             exit 1
           fi
 
@@ -186,6 +194,19 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}:${COMMIT}"
           if ! docker buildx imagetools inspect "$image" > /dev/null; then
             echo "::error::$image isn't published."
+            exit 1
+          fi
+
+      # Release published runs one at a time, and GitHub drops a waiting run
+      # when another one queues behind it, which leaves that release without
+      # its image tags. Refusing to release again until the previous release
+      # has its image keeps that from going unnoticed.
+      - name: Require the previous release's image
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        run: |
+          previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          if [[ -n "$previous" ]] && ! docker buildx imagetools inspect "ghcr.io/${GITHUB_REPOSITORY,,}:${previous#v}" > /dev/null; then
+            echo "::error::${previous} has no image yet. Run Release published for ${previous} first."
             exit 1
           fi
 
@@ -204,8 +225,10 @@ jobs:
           )
           echo "ASSET_DIR=$asset_dir" >> "$GITHUB_ENV"
 
-      # The first release has no earlier tag, so generated notes would list
-      # every pull request ever merged; its notes are written by hand.
+      # A release with no earlier release to start from (the first one, or a
+      # stable release after only betas and release candidates) would get
+      # notes listing every pull request ever merged, so they are written by
+      # hand.
       - name: Create the release
         if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         id: create
@@ -226,7 +249,7 @@ jobs:
           if [[ -n "$PREVIOUS_TAG" ]]; then
             args+=(--generate-notes --notes-start-tag "$PREVIOUS_TAG")
           else
-            args+=(--notes "First release: replace this line with release notes.")
+            args+=(--notes "There is no earlier release to start the notes from: replace this line with release notes.")
           fi
           gh release create "$TAG" "${args[@]}" \
             "$ASSET_DIR/openapi.json" "$ASSET_DIR/openapi.json.sha256"

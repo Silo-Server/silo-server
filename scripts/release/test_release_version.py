@@ -104,14 +104,12 @@ class NextVersionTest(unittest.TestCase):
         self.assertEqual("0.25.3", release.next_version(tags, "patch"))
         self.assertEqual("0.26.0", release.next_version(tags, "minor"))
 
-    # The scheduled releases must never cut the first release or move past a
-    # beta or release candidate on their own.
+    # The scheduled releases must never cut the first release, move past a beta
+    # or release candidate, or go past 1.0 on their own.
     def test_refuses_without_a_release_or_after_a_prerelease(self):
-        with self.assertRaises(release.ReleaseError):
-            release.next_version([], "minor")
-        with self.assertRaises(release.ReleaseError):
-            release.next_version(["v0.30.0", "v1.0.0-rc.1"], "patch")
-        self.assertEqual("1.1.0", release.next_version(["v1.0.0-rc.2", "v1.0.0"], "minor"))
+        for tags in ([], ["v0.30.0", "v1.0.0-rc.1"], ["v1.0.0-rc.2", "v1.0.0"]):
+            with self.assertRaises(release.NotScheduled):
+                release.next_version(tags, "minor")
 
 
 if __name__ == "__main__":

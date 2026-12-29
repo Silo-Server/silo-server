@@ -21,7 +21,7 @@ sort before the release. `beta.10` sorts after `beta.9`.
 
 For releases below `v1.0.0`, a minor release may include breaking changes. Every
 release note must call out upgrade, configuration, and compatibility impact when
-applicable.
+applicable; for a scheduled release, maintainers add it after publishing.
 
 ## Backups and rollback
 
@@ -67,7 +67,7 @@ PostgreSQL, Redis, and Meilisearch; see [Omnibus image](architecture/omnibus-ima
 | `dev` | every successful `main` build | The newest build. Follow it to get every change as it merges. |
 | `build-N` | never | One `main` build. A larger number is newer; gaps from unsuccessful runs are expected. |
 | Full commit SHA | never | The exact source of one `main` build. |
-| `latest` | each release | The newest release: `0.x` releases, the `v1.0.0` betas and release candidates, then `v1.0.0` and later releases. Until the first release it follows every `main` build. |
+| `latest` | each release | The newest release: `0.x` releases, the `v1.0.0` betas and release candidates, then `v1.0.0` and later releases. Until a release takes it, it follows every `main` build. |
 | `X.Y.Z`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | never | One release, for example `0.24.0`, `1.0.0-beta.1` or `1.0.0-rc.1`. |
 | `X.Y` | each release in that line | The newest `X.Y.Z` release, for example `0.24`. Betas and release candidates never move it. |
 | `X` | each release in that major version, from 1 on | The newest `X.Y.Z` release, for example `1`. There is no `0` tag. |
@@ -92,7 +92,8 @@ announcing a release.
 
 ## Release schedule
 
-Once the first release exists, two schedules make the `0.x` releases:
+Once the first release exists, two schedules make the `0.x` releases until
+`v1.0.0`:
 
 - **Weekly:** every Sunday at 15:00 UTC, the Release workflow publishes the next
   minor release, for example `v0.25.0` after `v0.24.3`. It skips the week when
@@ -108,9 +109,15 @@ Once the first release exists, two schedules make the `0.x` releases:
   instead of shipping a build the agent didn't read.
 
 Both release the commit `dev` holds, so neither waits for or fails on a build
-still in progress. Neither makes the first release or a beta or release
-candidate. While a beta or release candidate is the newest release, both stop
-until the next release is made by hand.
+still in progress. Neither makes the first release, a beta or release
+candidate, or any release from `v1.0.0` on. While a beta or release candidate is
+the newest release, both stop until the next release is made by hand.
+
+Scheduled releases are published with generated notes only, and `latest` moves
+to them straight away. Maintainers add upgrade, configuration, and
+compatibility notes to the published release afterwards when a change needs
+them. A release that needs those notes before anyone upgrades, such as one with
+a breaking change, is better made by hand as a draft.
 
 ## Publishing a release
 
@@ -130,13 +137,14 @@ until the next release is made by hand.
    release.
 
 With **publish** on, Release skips the draft: it publishes the release with
-generated notes and tags the image in the same run. The first release can't be
-published this way, since its notes are written by hand.
+generated notes and tags the image in the same run. A release with no earlier
+release to start its notes from, such as the first one, can't be published this
+way, since its notes are written by hand.
 
 Release refuses an invalid version, a version that already exists or is older
 than the newest release, a run from a branch other than `main`, a run while
-another draft release exists, and a commit with no new commits since the
-previous release. Generated notes start at the previous
+another draft release exists, a commit with no new commits since the
+previous release, and a run while the previous release still has no image. Generated notes start at the previous
 release for a beta or release candidate, and at the previous stable release
 otherwise, so `v1.0.0` covers everything since the last `0.x` release, or is
 written by hand when there is none. If

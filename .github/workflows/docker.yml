@@ -698,36 +698,50 @@ jobs:
           BUILD_NUMBER: ${{ needs.identity.outputs.build_number }}
         run: |
           tags=(-t "$IMAGE:build-$BUILD_NUMBER" -t "$IMAGE:$GITHUB_SHA")
-          # Prints the newest build number a tag holds: 0 when the tag doesn't
-          # exist yet, nothing when the registry can't be read.
-          held_build() {
+          # Reads a tag's org.opencontainers.image.version labels into
+          # $held: build-N for a main build, the version for a release image.
+          # Empty when the tag doesn't exist yet; fails when the registry
+          # can't be read.
+          read_held() {
             local image
+            held=""
             if image="$(docker buildx imagetools inspect "$IMAGE:$1" --format '{{json .Image}}' 2>"$RUNNER_TEMP/inspect.err")"; then
-              jq -r '[.[].config.Labels["org.opencontainers.image.version"] // "" | ltrimstr("build-") | tonumber? // 0] | max // 0' <<< "$image"
-            elif grep -q 'not found' "$RUNNER_TEMP/inspect.err"; then
-              echo 0
+              held="$(jq -r '[.[].config.Labels["org.opencontainers.image.version"] // ""] | unique | join(" ")' <<< "$image")"
+            elif ! grep -q 'not found' "$RUNNER_TEMP/inspect.err"; then
+              echo "::warning::Couldn't read $1, so it stays where it is."
+              return 1
             fi
           }
           # Re-running an old build must not move a tag back to it.
           move_forward() {
-            local held
-            held="$(held_build "$1")"
-            if [[ -z "$held" ]]; then
-              echo "::warning::Couldn't read $1, so it stays where it is."
-            elif (( BUILD_NUMBER >= held )); then
+            local newest=0 label
+            for label in $held; do
+              if [[ "$label" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] > newest )); then
+                newest="${BASH_REMATCH[1]}"
+              fi
+            done
+            if (( BUILD_NUMBER >= newest )); then
               tags+=(-t "$IMAGE:$1")
             else
-              echo "::warning::$1 is already build-$held, so it stays there."
+              echo "::warning::$1 is already build-$newest, so it stays there."
             fi
           }
-          move_forward dev
-          # latest follows main only until the first release. After that,
-          # release-published.yml moves it. A failed lookup leaves latest alone
-          # rather than reading as "no release yet".
-          if ! release_tags="$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/v[0-9]*')"; then
-            echo "::warning::Couldn't list release tags, so latest stays where it is."
-          elif [[ -z "$release_tags" ]]; then
-            move_forward latest
+          if read_held dev; then
+            move_forward dev
+          fi
+          # latest follows main builds only until a release takes it, after
+          # which release-published.yml moves it. A release image's version
+          # label is its version, not build-N.
+          if read_held latest; then
+            release=""
+            for label in $held; do
+              [[ "$label" =~ ^build-[0-9]+$ ]] || release="$label"
+            done
+            if [[ -z "$release" ]]; then
+              move_forward latest
+            else
+              echo "::notice::latest holds release ${release}, so it stays there."
+            fi
           fi
           docker buildx imagetools create "${tags[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
           docker buildx imagetools inspect "$IMAGE:build-$BUILD_NUMBER"

@@ -25,6 +25,14 @@ class ReleaseError(Exception):
     pass
 
 
+class NotScheduled(ReleaseError):
+    """The next release is made by hand, so a scheduled release has nothing to do."""
+
+
+# next exits with this when a scheduled release should skip, and 1 on any other error.
+NOT_SCHEDULED = 3
+
+
 def parse(name):
     """Return a sortable key (major, minor, patch, stage, number) for a release tag, else None.
 
@@ -100,18 +108,21 @@ def docker_tags(tags, version):
 
 
 def next_version(tags, part):
-    """The version after the newest release, for the daily and weekly releases.
+    """The version after the newest release, for the daily and weekly 0.x releases.
 
-    The first release and the betas and release candidates are made by hand, so
-    this refuses when there is no release yet or a prerelease is the newest one.
+    The first release, betas, release candidates, and 1.0 and later are made by
+    hand, so this refuses when there is no release yet, a prerelease is the
+    newest one, or 1.0 has shipped.
     """
     existing = release_keys(tags)
     if not existing:
-        raise ReleaseError("There is no release yet. Make the first one by hand.")
+        raise NotScheduled("There is no release yet. Make the first one by hand.")
     newest = existing[-1]
     if not is_stable(newest):
-        raise ReleaseError(f"The newest release is v{text(newest)}, a prerelease. Release the next one by hand.")
+        raise NotScheduled(f"The newest release is v{text(newest)}, a prerelease. Release the next one by hand.")
     major, minor, patch = newest[:3]
+    if major >= 1:
+        raise NotScheduled(f"The newest release is v{text(newest)}. Scheduled releases stop at 1.0.")
     if part == "minor":
         return f"{major}.{minor + 1}.0"
     return f"{major}.{minor}.{patch + 1}"
@@ -140,7 +151,7 @@ def main(argv):
             print("\n".join(docker_tags(git_tags(), args.version)))
     except ReleaseError as error:
         print(f"::error::{error}", file=sys.stderr)
-        return 1
+        return NOT_SCHEDULED if isinstance(error, NotScheduled) else 1
     return 0
 
 

@@ -41,6 +41,7 @@ env:
 jobs:
   tag-image:
     name: Tag the release image
+    if: github.repository == 'Silo-Server/silo-server'
     # On the job, not the workflow, so it also holds when release.yml calls
     # this workflow.
     concurrency:
