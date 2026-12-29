@@ -223,6 +223,21 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	limit int,
 	attemptBefore time.Time,
 ) ([]models.MovieMatchJob, error) {
+	return r.claimByFolder(ctx, folderID, pathPrefix, movieQueuePathCond, limit, attemptBefore)
+}
+
+// ClaimByLibraryPath is ClaimByFolderAndPathPrefix for the path that holds the
+// whole library. It checks the path file by file. Tested directly, the path
+// makes Postgres expect few matches when it doesn't know the value, so it would
+// not keep a plan and plan every claim.
+func (r *MovieMatchQueueRepository) ClaimByLibraryPath(ctx context.Context, folderID int, path string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
+	return r.claimByFolder(ctx, folderID, path, `(SELECT `+movieQueuePathCond+`)`, limit, attemptBefore)
+}
+
+// movieQueuePathCond limits a claim to one directory.
+const movieQueuePathCond = `(mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')`
+
+func (r *MovieMatchQueueRepository) claimByFolder(ctx context.Context, folderID int, pathPrefix, pathCond string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
 	if err := requirePositiveID("folder id", folderID); err != nil {
 		return nil, err
 	}
@@ -232,19 +247,21 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	pathPrefix = filepath.Clean(pathPrefix)
 	return r.claim(ctx, limit, `
 			  AND q.media_folder_id = $1
-			  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+			  AND `+pathCond+`
 			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
 		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
 }
 
 // claim leases the next limit due rows that also satisfy scope, a condition on
 // q and mf whose placeholders are numbered from $1 to match scopeArgs.
+//
+// The limit is part of the text. For a limit that Postgres doesn't know, a kept
+// plan would read the whole backlog, so it would plan every claim.
 func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.MovieMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
 	}
 	leaseToken := uuid.NewString()
-	n := len(scopeArgs)
 
 	rows, err := r.pool.Query(ctx, `
 		WITH candidates AS (
@@ -252,12 +269,12 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
 				eligible.extras_only`+movieQueueDue+scope+`
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
-			LIMIT $`+strconv.Itoa(n+1)+`
+			LIMIT `+strconv.Itoa(limit)+`
 			FOR UPDATE OF q SKIP LOCKED
 		),
 		updated AS (
 			UPDATE movie_match_queue q
-			SET `+r.leaseSQL(n+2)+`
+			SET `+r.leaseSQL(len(scopeArgs)+1)+`
 			FROM candidates c
 			WHERE q.media_file_id = c.media_file_id
 			RETURNING q.media_file_id
@@ -266,7 +283,7 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 		FROM candidates c
 		JOIN updated u ON u.media_file_id = c.media_file_id
 		ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
-	`, append(scopeArgs, limit, leaseToken)...)
+	`, append(scopeArgs, leaseToken)...)
 	if err != nil {
 		return nil, fmt.Errorf("claiming movie queue rows: %w", err)
 	}

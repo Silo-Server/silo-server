@@ -168,6 +168,10 @@ func (r *fakeMovieQueueRepo) ClaimByFolderAndPathPrefix(_ context.Context, folde
 	return r.claim(limit, folderID, pathPrefix, attemptBefore)
 }
 
+func (r *fakeMovieQueueRepo) ClaimByLibraryPath(ctx context.Context, folderID int, path string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
+	return r.ClaimByFolderAndPathPrefix(ctx, folderID, path, limit, attemptBefore)
+}
+
 func (r *fakeMovieQueueRepo) claim(limit int, folderID int, pathPrefix string, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
 	out := make([]models.MovieMatchJob, 0, len(r.files))
 	for _, file := range r.files {

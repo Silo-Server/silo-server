@@ -75,6 +75,8 @@ type MatchSuppressionChecker interface {
 type MovieFileClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error)
 	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error)
+	// ClaimByLibraryPath does the same for the path that holds the whole library.
+	ClaimByLibraryPath(ctx context.Context, folderID int, path string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error)
 	Delete(ctx context.Context, mediaFileID int, leaseToken string) error
 	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
@@ -591,10 +593,14 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 		return processed, nil
 	}
 	if useMovieQueue {
+		var claimMovies movieClaim
+		if useMovieQueue {
+			claimMovies = w.scopedMovieClaim(ctx, folderID, pathPrefix, attemptBefore)
+		}
 		claimed := 0
 		for claimed < w.claimBatchSize() {
 			claimLimit := min(w.queueClaimSize(), w.claimBatchSize()-claimed)
-			jobs, err := w.movieClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, claimLimit, attemptBefore)
+			jobs, err := claimMovies(ctx, claimLimit)
 			if err != nil {
 				return processed, err
 			}
@@ -629,6 +635,10 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 	if err != nil {
 		return 0, err
 	}
+	var claimMovies movieClaim
+	if useMovieQueue {
+		claimMovies = w.scopedMovieClaim(ctx, folderID, pathPrefix, attemptBefore)
+	}
 	slog.InfoContext(ctx, "metadata: scoped matcher selected", "component", "metadata",
 		"folder_id", folderID,
 		"path_prefix", pathPrefix,
@@ -655,7 +665,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 			}
 		}
 		if useMovieQueue {
-			jobs, err := w.movieClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, w.queueClaimSize(), attemptBefore)
+			jobs, err := claimMovies(ctx, w.queueClaimSize())
 			if err != nil {
 				return processed, err
 			}
@@ -1860,6 +1870,20 @@ func (w *MatchWorker) queueUsageForFolder(ctx context.Context, folderID int) (us
 	useMovieQueue = w.movieClaimer != nil &&
 		(librarykind.IsMovie(folderType) || librarykind.IsMixed(folderType))
 	return useSeriesQueue, useMovieQueue, nil
+}
+
+// movieClaim leases up to limit movies.
+type movieClaim func(ctx context.Context, limit int) ([]models.MovieMatchJob, error)
+
+// scopedMovieClaim claims movies of one subtree of a library.
+func (w *MatchWorker) scopedMovieClaim(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) movieClaim {
+	claim := w.movieClaimer.ClaimByFolderAndPathPrefix
+	if paths := w.matchFolderConfig(ctx, folderID, nil).paths; len(paths) == 1 && filepath.Clean(paths[0]) == filepath.Clean(pathPrefix) {
+		claim = w.movieClaimer.ClaimByLibraryPath
+	}
+	return func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
+		return claim(ctx, folderID, pathPrefix, limit, attemptBefore)
+	}
 }
 
 func (w *MatchWorker) claimBackgroundFiles(ctx context.Context) ([]*models.MediaFile, error) {

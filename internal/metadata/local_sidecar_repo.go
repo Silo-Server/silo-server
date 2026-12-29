@@ -356,14 +356,21 @@ func storeRecords(ctx context.Context, tx pgx.Tx, records []localSidecarRecord, 
 	if err != nil {
 		return err
 	}
+	rows := `unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])`
+	args := []any{c.folderIDs, c.targetTypes, c.contentIDs, c.itemIDs, c.fingerprints, c.folderDigests, c.providerIDs}
+	if len(records) == 1 {
+		// Every match stores one. Postgres keeps the plan of a row, but not of an
+		// array, which it expects to hold ten.
+		rows = `(VALUES ($1::int, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text))`
+		args = []any{c.folderIDs[0], c.targetTypes[0], c.contentIDs[0], c.itemIDs[0], c.fingerprints[0], c.folderDigests[0], c.providerIDs[0]}
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO local_sidecar_fingerprints (media_folder_id, target_type, content_id, item_id, fingerprint, folder_digest, provider_ids, checked_at)
 		SELECT t.media_folder_id, t.target_type, t.content_id, t.item_id, t.fingerprint, t.folder_digest, t.provider_ids::jsonb, now()
-		FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])
+		FROM `+rows+`
 			AS t(media_folder_id, target_type, content_id, item_id, fingerprint, folder_digest, provider_ids)
 		JOIN media_items mi ON mi.content_id = t.item_id
-		ON CONFLICT (content_id, target_type, media_folder_id) `+onConflict,
-		c.folderIDs, c.targetTypes, c.contentIDs, c.itemIDs, c.fingerprints, c.folderDigests, c.providerIDs)
+		ON CONFLICT (content_id, target_type, media_folder_id) `+onConflict, args...)
 	if err != nil {
 		return fmt.Errorf("storing local sidecar fingerprints: %w", err)
 	}

@@ -1074,7 +1074,9 @@ func (r *ItemRepository) GetByExternalID(ctx context.Context, tmdbID, imdbID, tv
 		if check.val == "" {
 			continue
 		}
-		query := fmt.Sprintf("SELECT %s FROM media_items WHERE %s = $1", itemColumns, check.col)
+		// The indexes leave out empty IDs. Without the condition only a plan made
+		// for this ID can use them, so Postgres plans every call.
+		query := fmt.Sprintf("SELECT %[1]s FROM media_items WHERE %[2]s = $1 AND %[2]s <> ''", itemColumns, check.col)
 		args := []any{check.val}
 		if itemType != "" {
 			query += " AND type = $2"

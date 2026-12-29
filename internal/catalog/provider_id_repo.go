@@ -496,18 +496,18 @@ func (r *ProviderIDRepository) FindContentIDByProviderIDs(
 		return "", nil
 	}
 
-	providers := make([]string, len(entries))
-	values := make([]string, len(entries))
-	ordinals := make([]int32, len(entries))
+	// VALUES tells Postgres how many IDs there are, so it can keep the plan. It
+	// expects ten rows of an array it doesn't know, and plans every call instead.
+	args := []any{strings.TrimSpace(itemType), strings.TrimSpace(excludeContentID)}
+	requested := make([]string, len(entries))
 	for i, entry := range entries {
-		providers[i] = entry.Provider
-		values[i] = entry.ProviderID
-		ordinals[i] = int32(i)
+		requested[i] = fmt.Sprintf("($%d::text, $%d::text, %d)", len(args)+1, len(args)+2, i)
+		args = append(args, entry.Provider, entry.ProviderID)
 	}
 
 	query := `
 		WITH requested(provider, provider_id, ord) AS (
-			SELECT * FROM unnest($1::text[], $2::text[], $3::int[])
+			VALUES ` + strings.Join(requested, ", ") + `
 		)
 		SELECT mi.content_id
 		FROM requested r
@@ -516,8 +516,8 @@ func (r *ProviderIDRepository) FindContentIDByProviderIDs(
 		 AND mip.provider_id = r.provider_id
 		JOIN media_items mi
 		  ON mi.content_id = mip.content_id
-		WHERE ($4 = '' OR mip.item_type = $4)
-		  AND ($5 = '' OR mi.content_id <> $5)
+		WHERE ($1 = '' OR mip.item_type = $1)
+		  AND ($2 = '' OR mi.content_id <> $2)
 		ORDER BY
 			r.ord ASC,
 			CASE lower(trim(mi.status))
@@ -531,7 +531,7 @@ func (r *ProviderIDRepository) FindContentIDByProviderIDs(
 		LIMIT 1`
 
 	var contentID string
-	err := r.pool.QueryRow(ctx, query, providers, values, ordinals, strings.TrimSpace(itemType), strings.TrimSpace(excludeContentID)).Scan(&contentID)
+	err := r.pool.QueryRow(ctx, query, args...).Scan(&contentID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil

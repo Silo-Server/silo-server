@@ -2419,11 +2419,16 @@ func (r *FileRepository) GetByIDs(ctx context.Context, ids []int) ([]*models.Med
 		return nil, nil
 	}
 
+	condition, arg := `id = ANY($1::bigint[])`, any(ids)
+	if len(ids) == 1 {
+		// Postgres keeps this plan. It expects ten IDs in an array it doesn't
+		// know, and plans every call for one instead.
+		condition, arg = `id = $1`, ids[0]
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+fileColumns+`
 		FROM media_files
-		WHERE id = ANY($1::bigint[])
-	`, ids)
+		WHERE `+condition, arg)
 	if err != nil {
 		return nil, fmt.Errorf("querying media files by ids: %w", err)
 	}
