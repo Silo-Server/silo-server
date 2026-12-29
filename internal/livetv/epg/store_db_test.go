@@ -186,6 +186,14 @@ func TestListingGuideSourcesCostsTheSameForAnyNumberDB(t *testing.T) {
 	if err != nil || len(sources) != 6 || sources[0].ID != first.ID || sources[0].AddressFile != "" || sources[1].AddressFile != "more.xml" {
 		t.Errorf("with one unreadable address: %+v, %v", sources, err)
 	}
+	address := livetv.NewSecret("https://guide.example.test/web.xml")
+	web, err := store.CreateGuideSource(t.Context(), livetv.GuideSourceEdit{Name: new("web"), Config: &livetv.GuideSourceConfig{Location: livetv.Location{URL: address}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, err := store.GuideSourceAt(t.Context(), address); err != nil || found != web.ID {
+		t.Errorf("the address of %q is found at %q, %v", web.ID, found, err)
+	}
 }
 
 // TestGuideSourceEditsAreBoundedDB pins the edits a guide source refuses,

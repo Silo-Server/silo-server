@@ -67,17 +67,14 @@ func (s *Store) AllGuideChannels(ctx context.Context, id string) ([]livetv.Guide
 // GuideSourceAt answers the id of the guide source read from a web address,
 // or "" when none is.
 func (s *Store) GuideSourceAt(ctx context.Context, address livetv.Secret) (string, error) {
-	sources, err := s.ListGuideSources(ctx)
+	stored, err := s.sealedConfigs(ctx)
 	if err != nil {
 		return "", err
 	}
-	configs, err := s.configs(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, source := range sources {
-		if config, ok := configs[source.ID]; ok && livetv.SameAddress(config.Location.URL, address) {
-			return source.ID, nil
+	for _, row := range stored {
+		// One that cannot be opened is not known to be it.
+		if config, err := s.openConfig(row.ID, row.Ciphertext); err == nil && livetv.SameAddress(config.Location.URL, address) {
+			return row.ID, nil
 		}
 	}
 	return "", nil

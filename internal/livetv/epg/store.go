@@ -98,9 +98,16 @@ func (s *Store) ListGuideSources(ctx context.Context) ([]livetv.GuideSource, err
 	if err != nil {
 		return nil, storeError(err)
 	}
-	configs, err := s.configs(ctx)
+	stored, err := s.sealedConfigs(ctx)
 	if err != nil {
 		return sources, nil //nolint:nilerr // they are listed without their addresses
+	}
+	configs := make(map[string]livetv.GuideSourceConfig, len(stored))
+	for _, row := range stored {
+		// One that cannot be opened is listed without its address.
+		if config, err := s.openConfig(row.ID, row.Ciphertext); err == nil {
+			configs[row.ID] = config
+		}
 	}
 	for i := range sources {
 		if config, ok := configs[sources[i].ID]; ok {
@@ -110,24 +117,18 @@ func (s *Store) ListGuideSources(ctx context.Context) ([]livetv.GuideSource, err
 	return sources, nil
 }
 
-// configs reads the config of every guide source that has one, by source.
-// One that cannot be opened is left out.
-func (s *Store) configs(ctx context.Context) (map[string]livetv.GuideSourceConfig, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, config_ciphertext FROM tv_epg_sources WHERE config_ciphertext <> ''`)
+// sealedConfig is a guide source's config as it is stored.
+type sealedConfig struct{ ID, Ciphertext string }
+
+// sealedConfigs reads the config of every guide source that has one, in the
+// order they are listed.
+func (s *Store) sealedConfigs(ctx context.Context) ([]sealedConfig, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, config_ciphertext FROM tv_epg_sources WHERE config_ciphertext <> '' ORDER BY created_at, id`)
 	if err != nil {
 		return nil, storeError(err)
 	}
-	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Ciphertext string }])
-	if err != nil {
-		return nil, storeError(err)
-	}
-	out := make(map[string]livetv.GuideSourceConfig, len(stored))
-	for _, row := range stored {
-		if config, err := s.openConfig(row.ID, row.Ciphertext); err == nil {
-			out[row.ID] = config
-		}
-	}
-	return out, nil
+	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sealedConfig])
+	return stored, storeError(err)
 }
 
 func (s *Store) GetGuideSource(ctx context.Context, id string) (livetv.GuideSource, error) {
