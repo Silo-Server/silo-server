@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -104,5 +105,75 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 				t.Fatalf("claimed %d roots, want %d: %v", len(jobs), len(tc.want), err)
 			}
 		})
+	}
+}
+
+// TestSeriesRootSyncInScopePrunesWithoutReadingLibraryDB covers the rows a scoped
+// sync removes: matched shows with a file in scope and shows without files. Adding
+// one season must also not read every file while many shows wait in the queue.
+func TestSeriesRootSyncInScopePrunesWithoutReadingLibraryDB(t *testing.T) {
+	shared := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	// One connection, so its own flush publishes everything the sync read.
+	cfg := shared.Config()
+	cfg.MaxConns, cfg.MinConns = 1, 0
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("open single connection pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	const waiting, filesPerShow = 1000, 10
+	folderID := insertTestFolder(t, pool, "series")
+	base := fmt.Sprintf("/series-root-prune-%d", time.Now().UnixNano())
+	item := fmt.Sprintf("series-root-prune-%d", time.Now().UnixNano())
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'series', 'Prune', 'matched')`, item); err != nil {
+		t.Fatalf("seed item: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = shared.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id)
+		SELECT $1, root || '/Season 01/e' || e || '.mkv', root, 1, owner
+		FROM (SELECT $2 || '/Waiting ' || n AS root, NULL AS owner FROM generate_series(1, $3::int) n
+			UNION ALL SELECT $2 || '/' || name, $5 FROM unnest(ARRAY['In scope', 'Elsewhere']) name) shows,
+			generate_series(1, $4::int) e`, folderID, base, waiting, filesPerShow, item); err != nil {
+		t.Fatalf("seed files: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO series_root_match_queue (media_folder_id, observed_root_path)
+		SELECT DISTINCT media_folder_id, observed_root_path FROM media_files WHERE media_folder_id = $1
+		UNION ALL SELECT $1, $2 || '/Gone'`, folderID, base); err != nil {
+		t.Fatalf("seed queue: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `ANALYZE media_files, series_root_match_queue`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+
+	rowsRead := func() (n int) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+			t.Fatalf("flush statistics: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT seq_tup_read + COALESCE(idx_tup_fetch, 0)
+			FROM pg_stat_user_tables WHERE relname = 'media_files'`).Scan(&n); err != nil {
+			t.Fatalf("read statistics: %v", err)
+		}
+		return n
+	}
+	before := rowsRead()
+	if err := NewSeriesRootMatchQueueRepository(pool).SyncInScope(ctx, folderID, base+"/In scope/Season 01"); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	// The check for shows without files may read one row of each queued show.
+	if read := rowsRead() - before; read > waiting+20*filesPerShow {
+		t.Errorf("syncing one season read %d of %d file rows", read, (waiting+2)*filesPerShow)
+	}
+	var queued, others int
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE observed_root_path = $2 || '/Elsewhere')
+		FROM series_root_match_queue WHERE media_folder_id = $1`, folderID, base).Scan(&queued, &others); err != nil {
+		t.Fatalf("read queue: %v", err)
+	}
+	if queued != waiting+1 || others != 1 {
+		t.Errorf("%d shows stay queued, %d of them the matched one outside the scope; want %d and 1", queued, others, waiting+1)
 	}
 }
