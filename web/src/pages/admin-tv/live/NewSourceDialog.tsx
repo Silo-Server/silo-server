@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Link } from "react-router";
 
-import { tvFieldErrors, tvSourceLimit } from "@/api/v2/adminTv";
+import { TV_SOURCE_LIMITS_MOST, tvFieldErrors, tvSourceLimit } from "@/api/v2/adminTv";
 import {
   createAdminTvGuideSource,
   createAdminTvSource,
@@ -61,7 +61,7 @@ interface SourceLimitRefusal {
   text: string;
 }
 
-/** Says which limit was reached, and links to where it is raised. */
+/** Says which limit was reached, and links to where it is raised, if it can be. */
 function SourceLimitText({ refusal: { limit, most, text } }: { refusal: SourceLimitRefusal }) {
   const t = useT();
   // A tab of its own: what is typed here is not added yet.
@@ -80,6 +80,13 @@ function SourceLimitText({ refusal: { limit, most, text } }: { refusal: SourceLi
       <>
         {text} {link(t("web.admin.tv.live.steps.on.settings"))}
       </>
+    );
+  if (most >= TV_SOURCE_LIMITS_MOST[limit])
+    return t(
+      limit === "guide"
+        ? "web.admin.tv.live.new.limit.guidesMost"
+        : "web.admin.tv.live.new.limit.sourcesMost",
+      counted(most),
     );
   return t(
     limit === "guide"

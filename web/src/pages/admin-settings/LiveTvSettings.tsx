@@ -8,6 +8,7 @@ import {
   adminTvScope,
   getAdminTvSettings,
   isTvEditConflict,
+  TV_SOURCE_LIMITS_MOST,
   type AdminTvSettings,
   type Guarded,
 } from "@/api/v2/adminTv";
@@ -49,13 +50,13 @@ const MAX_REWIND_MINUTES = 60;
 const SOURCE_LIMITS = [
   {
     field: "max_live_sources",
-    max: 200,
+    max: TV_SOURCE_LIMITS_MOST.live,
     label: "web.admin.tv.settings.maxSources",
     description: "web.admin.tv.settings.maxSourcesDescription",
   },
   {
     field: "max_guide_sources",
-    max: 400,
+    max: TV_SOURCE_LIMITS_MOST.guide,
     label: "web.admin.tv.settings.maxGuides",
     description: "web.admin.tv.settings.maxGuidesDescription",
   },

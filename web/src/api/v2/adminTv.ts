@@ -42,6 +42,9 @@ export const TV_BULK_CREATE_LIMIT = 50;
 /** What a server lets one bulk edit carry. */
 export const TV_BULK_EDIT_LIMIT = 200;
 
+/** The highest each limit on sources goes. */
+export const TV_SOURCE_LIMITS_MOST = { live: 200, guide: 400 } as const;
+
 export const captureAdminTvAuthority = captureAdminAuthority;
 export const adminTvScope = adminAuthorityScope;
 

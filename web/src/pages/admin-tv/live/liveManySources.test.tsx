@@ -145,6 +145,41 @@ it("says a guide's limit in the server's words when the settings cannot be read"
   expect(within(said).getByRole("link", { name: "Open settings" })).toBeVisible();
 });
 
+it.each([
+  ["channel sources", 199, 200],
+  ["guide sources", 399, 400],
+])("at the most %s Silo takes, does not say to raise the limit", async (what, below, most) => {
+  const guide = what === "guide sources";
+  let limit = below;
+  const refuse = () => {
+    throw full(guide ? "guide_source_limit" : "live_source_limit", "The server's own words.");
+  };
+  serve({
+    [SETTINGS]: () => ({
+      enabled: true,
+      live_enabled: true,
+      [guide ? "max_guide_sources" : "max_live_sources"]: limit,
+      etag: '"s"',
+    }),
+    [CREATE_SOURCE]: refuse,
+    [CREATE_GUIDE]: refuse,
+  });
+  open(guide ? "/admin/live/sources?tab=guides" : "/admin/live/sources");
+  const dialog = await (guide ? fillGuide() : fillPlaylist());
+  const add = within(dialog).getByRole("button", { name: "Add" });
+  fireEvent.click(add);
+  expect(
+    await within(dialog).findByRole("link", { name: "Raise the limit in settings" }),
+  ).toBeVisible();
+
+  limit = most;
+  fireEvent.click(add);
+  const said = await within(dialog).findByText(
+    `Your server allows ${most} ${what}, the most Silo supports. Remove one to add another.`,
+  );
+  expect(within(said).queryByRole("link")).toBeNull();
+});
+
 const pending = (guides: ReturnType<typeof guidesNamed>, extra: Parameters<typeof serve>[0]) =>
   serve({
     [GET_SOURCE]: () => source({ channel_count: 1, unmapped_count: 1 }),
