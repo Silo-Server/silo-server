@@ -1113,6 +1113,9 @@ func (s *Scanner) scanPaths(
 	if err := s.ensureFolderEnabled(ctx, folder.ID); err != nil {
 		return nil, err
 	}
+	if err := s.releaseRemovedPathHolds(ctx, folder, compactScanRoots(reconcileRoots)); err != nil {
+		return nil, err
+	}
 	if allowEmptyRootGuard {
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
 	}
@@ -1916,21 +1919,26 @@ func (s *Scanner) scanFolderByRoots(
 
 	// Reconcile after the old paths stop supplying playable files. The
 	// membership triggers keep the date added on linked rows during grace.
-	retired, err := s.fileRepo.retireOutsideRoots(ctx, folder.ID, staleOutsideRoots, roots, folder.Paths, s.fileRemovalGrace)
+	retired, err := s.fileRepo.retireOutsideRoots(ctx, folder.ID, staleOutsideRoots, roots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("retiring files outside configured roots for folder %d: %w", folder.ID, err)
 	}
 	result.FilesDeleted += retired.Deleted
 	result.Missing += retired.Missing
-	deletedContentIDs = append(deletedContentIDs, retired.DeletedContentIDs...)
 	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
-	if s.emptyTrashAfterScan {
-		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots, inventoryAt)
+	// Removed paths are not trash to keep. Without the folder-wide sweep,
+	// their files still go once the grace has passed.
+	var sweepIDs []int
+	if !s.emptyTrashAfterScan {
+		sweepIDs = staleOutsideRoots
+	}
+	if s.emptyTrashAfterScan || len(sweepIDs) > 0 {
+		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, sweepIDs, s.fileRemovalGrace, protectedRoots, inventoryAt)
 		if err != nil {
 			return nil, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
 		}
@@ -3162,6 +3170,10 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			return err
 		}
 		return s.syncVanishedVideoQueues(ctx, folder.ID, cleanFile)
+	}
+
+	if err := s.releaseRemovedPathHolds(ctx, folder, []string{cleanFile}); err != nil {
+		return err
 	}
 
 	// Look up only this specific file instead of loading the entire folder.

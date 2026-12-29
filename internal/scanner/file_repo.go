@@ -3196,16 +3196,17 @@ func (r *FileRepository) markMissing(ctx context.Context, folderID, id int, file
 // completes it.
 // Returns the number of rows deleted.
 func (r *FileRepository) DeleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string) (int, error) {
-	return deleteMissingFiles(ctx, r.pool, folderID, gracePeriod, protectedRoots, time.Time{}, nil)
+	return deleteMissingFiles(ctx, r.pool, folderID, nil, gracePeriod, protectedRoots, time.Time{}, nil)
 }
 
-func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time) (int, error) {
-	return deleteMissingFiles(ctx, r.pool, folderID, gracePeriod, protectedRoots, inventoryAt, nil)
+func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int, ids []int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time) (int, error) {
+	return deleteMissingFiles(ctx, r.pool, folderID, ids, gracePeriod, protectedRoots, inventoryAt, nil)
 }
 
-// deleteMissingFiles deletes the folder's trashed rows. A book scope replaces
-// protectedRoots with its own and limits the sweep to the paths it covers.
-func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time, scope *catalog.BookCleanupScope) (int, error) {
+// deleteMissingFiles deletes the folder's trashed rows, or only those in ids
+// when it is not nil. A book scope replaces protectedRoots with its own and
+// limits the sweep to the paths it covers.
+func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, ids []int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time, scope *catalog.BookCleanupScope) (int, error) {
 	cutoff := time.Now().UTC().Add(-gracePeriod)
 	query := `WITH deleted AS (
 		DELETE FROM media_files mf
@@ -3227,6 +3228,10 @@ func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, grace
 	} else {
 		query += " AND (NOT (mf.identity_json ? 'pending_move') OR mf.updated_at < $3)"
 		args = append(args, inventoryAt)
+	}
+	if ids != nil {
+		args = append(args, ids)
+		query += fmt.Sprintf(" AND mf.id = ANY($%d)", len(args))
 	}
 	if scope != nil {
 		eligible, eligibleArgs := scope.EligibleFilesSQL(len(args) + 1)
@@ -3412,11 +3417,12 @@ func (r *FileRepository) listIDsOutsideRoots(ctx context.Context, folderID int, 
 	return ids, nil
 }
 
-// retireOutsideRoots transfers, hides or deletes the rows listIDsOutsideRoots returned.
+// retireOutsideRoots transfers the rows listIDsOutsideRoots returned, or marks
+// them missing. It deletes only rows linked to no title.
 // It repeats the listing's conditions, because by now an edit may
 // have added the path that holds a row, or a scan may have moved the row to a
 // file inside roots.
-func (r *FileRepository) retireOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string, grace time.Duration) (catalog.LibraryFileRemoval, error) {
+func (r *FileRepository) retireOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string) (catalog.LibraryFileRemoval, error) {
 	if len(ids) == 0 {
 		return catalog.LibraryFileRemoval{}, nil
 	}
@@ -3425,7 +3431,7 @@ func (r *FileRepository) retireOutsideRoots(ctx context.Context, folderID int, i
 		return catalog.LibraryFileRemoval{}, err
 	}
 	filter += ` AND NOT (identity_json ? 'pending_departure')`
-	return catalog.RemoveLibraryFiles(ctx, r.pool, folderID, ids, grace, filter, args...)
+	return catalog.RemoveLibraryFiles(ctx, r.pool, folderID, ids, new(time.Now().UTC()), filter, args...)
 }
 
 // GetByFolderAndPathPrefix returns all files for a folder that live under a

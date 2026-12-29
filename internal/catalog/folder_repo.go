@@ -1049,7 +1049,7 @@ func (r *FolderRepository) removeFolderFiles(ctx context.Context, folderID int, 
 		if err != nil {
 			return err
 		}
-		removed, err := RemoveLibraryFiles(ctx, r.pool, folderID, ids, 0, "")
+		removed, err := RemoveLibraryFiles(ctx, r.pool, folderID, ids, nil, "")
 		if err != nil {
 			return err
 		}

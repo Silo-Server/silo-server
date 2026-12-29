@@ -452,6 +452,83 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("interrupted_scan_does_not_strand_expired_title", func(t *testing.T) {
+		ctx := t.Context()
+		aRoot, bRoot, _ := roots()
+		snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot)
+		hidden, _ := seedRelinkItem(t, pool, folder.Type, strconv.FormatInt(time.Now().UnixNano(), 10))
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, missing_since)
+			VALUES ($1, $2, $3, now() - interval '2 days')`, folder.ID, filepath.Join(bRoot, "Hidden.mkv"), hidden); err != nil {
+			t.Fatal(err)
+		}
+		// Reconciliation fails once, as on a restart or a lost connection.
+		outage := fmt.Sprintf("reconcile_outage_%d", folder.ID)
+		restore := func() {
+			_, _ = pool.Exec(context.Background(), fmt.Sprintf(`DROP TRIGGER IF EXISTS %[1]s ON media_items; DROP FUNCTION IF EXISTS %[1]s()`, outage))
+		}
+		t.Cleanup(restore)
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE FUNCTION %[1]s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outage'; END $$;
+			CREATE TRIGGER %[1]s BEFORE DELETE ON media_items FOR EACH ROW
+				WHEN (OLD.content_id = '%[2]s') EXECUTE FUNCTION %[1]s()`, outage, hidden)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := scan.ScanFolder(ctx, folder); err == nil {
+			t.Fatal("scan succeeded during the outage")
+		}
+		restore()
+		snapshotReconcileScan(t, scan, folder)
+		var items, files int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM media_items WHERE content_id = $1),
+			(SELECT count(*) FROM media_files WHERE content_id = $1)`, hidden).Scan(&items, &files); err != nil {
+			t.Fatal(err)
+		}
+		if items != 0 || files != 0 {
+			t.Fatalf("expired title left %d items and %d file rows after the retry, want none", items, files)
+		}
+	})
+
+	for _, tc := range []struct {
+		name, libraryType string
+		keep              bool
+	}{{"series", "series", false}, {"movies", "movies", true}} {
+		t.Run("removed_path_added_to_other_library/"+tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			aRoot, bRoot, _ := roots()
+			snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+			path := filepath.Join(bRoot, "Harbor Lights", "Season 01", "Harbor Lights S01E01.mkv")
+			writeRelinkTestMedia(t, path, 2)
+			pool, movies, scan := snapshotReconcileLibrary(t, aRoot, bRoot)
+			snapshotReconcileScan(t, scan, movies)
+			fileID := snapshotReconcileFileIDs(t, scan, movies.ID, bRoot, 1)[0]
+			item, _ := seedRelinkItem(t, pool, movies.Type, strconv.FormatInt(time.Now().UnixNano(), 10))
+			if err := scan.fileRepo.UpdateContentID(ctx, fileID, path, item); err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.libraryRepo.UpsertForMovieFile(ctx, item, movies.ID, fileID); err != nil {
+				t.Fatal(err)
+			}
+			snapshotReconcileSetPaths(t, pool, movies, []string{aRoot})
+			snapshotReconcileScan(t, scan, movies)
+
+			other := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, tc.libraryType, "Other"), Type: tc.libraryType}
+			snapshotReconcileSetPaths(t, pool, other, []string{bRoot})
+			snapshotReconcileScan(t, scan, other)
+			file, err := scan.fileRepo.GetByPath(ctx, path)
+			if err != nil || file.MediaFolderID != other.ID || file.MissingSince != nil {
+				t.Fatalf("file after the new library's scan = %+v, %v, want it present in library %d", file, err, other.ID)
+			}
+			var exists bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items WHERE content_id = $1)`, item).Scan(&exists); err != nil {
+				t.Fatal(err)
+			}
+			if linked := file.ContentID == item; linked != tc.keep || exists != tc.keep {
+				t.Errorf("movie match kept = %t and title kept = %t in a %s library, want %t", linked, exists, tc.libraryType, tc.keep)
+			}
+		})
+	}
+
 	t.Run("removed_path_still_covered_by_parent_library", func(t *testing.T) {
 		ctx := t.Context()
 		parentRoot, otherRoot, _ := roots()
@@ -624,7 +701,7 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 		// The edit commits after the scan listed the files, before it deletes them.
 		snapshotReconcileSetPaths(t, pool, folder, []string{aRoot, bRoot})
-		retired, err := scan.fileRepo.retireOutsideRoots(t.Context(), folder.ID, listed, loaded, loaded, scan.fileRemovalGrace)
+		retired, err := scan.fileRepo.retireOutsideRoots(t.Context(), folder.ID, listed, loaded, loaded)
 		if err != nil || retired.Deleted != 0 || retired.Missing != 0 {
 			t.Fatalf("retired = %+v, %v, want no deleted or missing files", retired, err)
 		}

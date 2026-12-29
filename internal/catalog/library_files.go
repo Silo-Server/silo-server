@@ -103,37 +103,32 @@ var (
 	errFileRowsBusy         = errors.New("overlapping library files were locked during cleanup")
 )
 
-// LibraryFileRemoval counts newly missing files and actual deletes. A deleted
-// missing file may be the last link to a title hidden in an earlier scan.
+// LibraryFileRemoval counts newly missing files and actual deletes.
 type LibraryFileRemoval struct {
-	Deleted, Missing  int
-	DeletedContentIDs []string
+	Deleted, Missing int
 }
 
-// RemoveLibraryFiles transfers shared files in place. A removed path gives
-// linked files the usual removal grace. Deleting a whole library passes zero.
+// RemoveLibraryFiles transfers shared files in place and deletes the rest.
+// With missingAt, files linked to a title are marked missing instead: a scan
+// finds hidden titles through those rows, so the caller deletes them only
+// after reconciling memberships. Deleting a whole library passes nil.
 // guard further limits the source rows, e.g. to paths removed from a library.
 // Its arguments start at $2 after folderID.
-func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, grace time.Duration, guard string, args ...any) (LibraryFileRemoval, error) {
+func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, missingAt *time.Time, guard string, args ...any) (LibraryFileRemoval, error) {
 	filter := "media_folder_id = $1" + guard + fmt.Sprintf(" AND id = ANY($%d)", len(args)+2)
-	var cutoff *time.Time
-	if grace > 0 {
-		cutoff = new(time.Now().UTC().Add(-grace))
-	}
 	var total LibraryFileRemoval
 	for batch := range slices.Chunk(ids, folderChildDeleteBatch) {
-		result, err := removeLibraryFileBatch(ctx, pool, folderID, batch, cutoff, filter, args)
+		result, err := removeLibraryFileBatch(ctx, pool, folderID, batch, missingAt, filter, args)
 		if err != nil {
 			return total, err
 		}
 		total.Deleted += result.Deleted
 		total.Missing += result.Missing
-		total.DeletedContentIDs = append(total.DeletedContentIDs, result.DeletedContentIDs...)
 	}
 	return total, nil
 }
 
-func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, cutoff *time.Time, filter string, args []any) (LibraryFileRemoval, error) {
+func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, missingAt *time.Time, filter string, args []any) (LibraryFileRemoval, error) {
 	lockArgs := append([]any{folderID}, args...)
 	lockArgs = append(lockArgs, ids)
 	sourceRemains := len(args) != 0
@@ -170,18 +165,17 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 				// missing row that holds its title and date added, without
 				// restarting the clock on subsequent scans.
 				return tx.QueryRow(ctx, `WITH held AS (
-					UPDATE media_files SET missing_since = NOW(), updated_at = GREATEST(updated_at, NOW())
+					UPDATE media_files SET missing_since = $3, updated_at = GREATEST(updated_at, NOW())
 					WHERE media_folder_id = $1 AND id = ANY($2) AND $3::timestamptz IS NOT NULL
 					  AND (content_id IS NOT NULL OR episode_id IS NOT NULL) AND missing_since IS NULL
 					RETURNING id
 				), deleted AS (
 					DELETE FROM media_files WHERE media_folder_id = $1 AND id = ANY($2)
-					  AND ($3 IS NULL OR (content_id IS NULL AND episode_id IS NULL) OR missing_since < $3)
-					RETURNING id, extra_id, content_id, missing_since
+					  AND ($3 IS NULL OR (content_id IS NULL AND episode_id IS NULL))
+					RETURNING id, extra_id
 				)`+ClearEmptiedExtraStillsCTE+`
-				SELECT count(*), (SELECT count(*) FROM held), array_agg(DISTINCT content_id)
-					FILTER (WHERE missing_since IS NOT NULL AND content_id IS NOT NULL)
-				FROM deleted`, folderID, locked, cutoff).Scan(&result.Deleted, &result.Missing, &result.DeletedContentIDs)
+				SELECT count(*), (SELECT count(*) FROM held)
+				FROM deleted`, folderID, locked, missingAt).Scan(&result.Deleted, &result.Missing)
 			})
 			if !isLockNotAvailable(err) {
 				return err

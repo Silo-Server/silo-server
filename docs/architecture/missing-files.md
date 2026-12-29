@@ -107,6 +107,17 @@ unlisted item is held by the removal grace or under an unreachable root and
 needs its missing rows for the next orphan check. Movies and series retained
 for playback history still go through normal missing-file cleanup.
 
+A path removed from a library is treated the same way. The next full scan first
+hands files another library still covers to that library
+(`catalog.RemoveLibraryFiles`), then marks the rest missing, so their titles
+leave the library in that scan and keep the removal grace. Rows linked to no
+title are deleted at once. The others are deleted only after reconciliation,
+which finds a hidden title through them, and even when the trash is not emptied
+after scans. If a video library of another kind takes the path over during the
+grace, its scan ends the hold first (`Scanner.releaseRemovedPathHolds`), so the
+files get a new match instead of a title of the wrong kind. A library of the
+same kind keeps the match.
+
 A scan never marks files missing where its walk failed: an entry it could not
 read or resolve (permission or I/O error, dangling symlink) protects what is
 cataloged at or under it, and an unreachable or suspect-empty library root
