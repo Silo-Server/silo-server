@@ -7,9 +7,9 @@
 -- it matches anything. Files with an admin's override, or whose title an admin
 -- ignored, keep their links. So does every file whose name leaves a doubt, as
 -- nothing would bring a right link back:
---   * A file on a film must have an episode number or an air date in its name.
---     The scanner takes a film in "Specials" for an episode, and an older server
---     may have matched it right.
+--   * A file on a film must have an episode number in its name, or an air date
+--     outside "Specials". The scanner takes a film in there for an episode, and an
+--     older server may have matched it right.
 --   * A video on a show must name another title than its folder, with a provider
 --     ID the folder doesn't have or with another year. The folder's title with
 --     another year counts only when nothing follows it. A link to an episode or
@@ -26,7 +26,7 @@ WITH unlinked AS (
     AND mi.match_ignored_at IS NULL
     AND (((mf.base_type, mi.type) = ('series', 'movie') AND (
       mf.identity_json->>'has_episode_pattern' = 'true'
-      OR mf.file_path ~ '[0-9]{4}[-. _][0-9]{2}[-. _][0-9]{2}([^0-9/][^/]*)?$'
+      OR (mf.file_path ~ '[0-9]{4}[-. _][0-9]{2}[-. _][0-9]{2}([^0-9/][^/]*)?$' AND mf.file_path !~* '/(specials?|season 0+)/')
     )) OR ((mf.base_type, mi.type) = ('movie', 'series')
       AND mf.episode_id IS NULL
       AND mf.identity_json->>'has_episode_shape' = 'false'
@@ -34,8 +34,8 @@ WITH unlinked AS (
       AND mf.identity_json->>'stem_title' <> ''
       AND EXISTS (
         SELECT 1 FROM (SELECT
-          regexp_replace(lower(mf.identity_json->>'stem_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]*\([0-9]{4}-([0-9]{4})?\)|[[:space:][:punct:]]+', '', 'g') AS own,
-          regexp_replace(lower(mf.identity_json->>'parent_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]*\([0-9]{4}-([0-9]{4})?\)|[[:space:][:punct:]]+', '', 'g') AS folder
+          regexp_replace(lower(mf.identity_json->>'stem_title'), '(\m(the|a|an|and)\M|[[:space:][:punct:]])+', '', 'g') AS own,
+          regexp_replace(regexp_replace(lower(mf.identity_json->>'parent_title'), '[[({][^])}]*[])}]$', ''), '(\m(the|a|an|and)\M|[[:space:][:punct:]])+', '', 'g') AS folder
         ) AS title
         WHERE (title.own <> title.folder AND EXISTS (
           SELECT 1 FROM regexp_match(mf.file_path,
