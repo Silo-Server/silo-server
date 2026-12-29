@@ -242,7 +242,8 @@ func TestRealFFmpegASlowPictureHoldsNothingUp(t *testing.T) {
 		for block := range slices.Chunk(stream, 188) {
 			out = append(out, m.pass(block)...)
 		}
-		return m.repairs, m.flush(out)
+		out = m.flush(out)
+		return m.repairs, out
 	}
 	if repairs, out := slow(stream); repairs != 0 || !bytes.Equal(out, stream) {
 		t.Error("a slow stream that lacks nothing was changed")
@@ -504,7 +505,8 @@ func TestRealFFmpegAKeyframeThatIsLongInComing(t *testing.T) {
 			at = at.Add(each)
 			out = append(out, m.pass(pkt)...)
 		}
-		return m, m.flush(out)
+		out = m.flush(out)
+		return m, out
 	}
 	if m, out := evenly(stream); m.repairs != 0 || !bytes.Equal(out, stream) {
 		t.Fatal("a stream that lacks nothing was changed")
