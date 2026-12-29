@@ -157,9 +157,13 @@ func pipelineFlags(fs *flag.FlagSet, cfg *scanbench.PipelineConfig) (finish func
 // quietLogs drops Silo's own log lines, which would be a large part of a small
 // scan's output and none of its result.
 func quietLogs(verbose bool) {
-	if !verbose {
-		slog.SetDefault(slog.New(slog.DiscardHandler))
+	handler := slog.DiscardHandler
+	if verbose {
+		// Not the default one: countWarnings wraps it, and it would then wait for
+		// itself with the first line.
+		handler = slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
 	}
+	slog.SetDefault(slog.New(handler))
 }
 
 func splitList(value string) []string {

@@ -815,8 +815,9 @@ func (d *DumpDiff) countRacing(table, dump string, base, head int) {
 }
 
 // addSharedKeys moves the racing rows of a table to its other rows where the
-// other side has a row with the same key, racing or not, or the same row if the
-// table has no key.
+// other side has a row with the same key, racing or not. A table without keys
+// can hold the same row twice, a removal that was taken back and one that
+// lasts, so there only racing rows are compared with racing ones.
 func addSharedKeys(base, head map[string]map[string]int, table string) {
 	keyOf := func(line string) string {
 		if key, _, _ := strings.Cut(line, "\t"); key != "{}" {
@@ -826,9 +827,12 @@ func addSharedKeys(base, head map[string]map[string]int, table string) {
 	}
 	keysOf := func(side map[string]map[string]int) map[string]bool {
 		keys := make(map[string]bool)
-		for _, name := range []string{table, racingPrefix + table} {
-			for line := range side[name] {
-				keys[keyOf(line)] = true
+		for line := range side[racingPrefix+table] {
+			keys[keyOf(line)] = true
+		}
+		for line := range side[table] {
+			if key := keyOf(line); key != line {
+				keys[key] = true
 			}
 		}
 		return keys

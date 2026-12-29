@@ -144,6 +144,7 @@ func TestDiffComparesRacingRowsBothSidesHave(t *testing.T) {
 	removal := func(film string) string {
 		return "racing " + changeQueueTable + "\t{}\t{\"film\":\"" + film + "\"}\n"
 	}
+	lasting := func(film string) string { return strings.TrimPrefix(removal(film), racingPrefix) }
 	for _, tc := range []struct {
 		name, table, base, head string
 		same                    bool
@@ -155,6 +156,8 @@ func TestDiffComparesRacingRowsBothSidesHave(t *testing.T) {
 		{"such a claim that names another film", "media_item_roots", claim("a", "m1"), settled("a", "m2"), false, 1, 0},
 		{"a settled claim that is missing", "media_item_roots", claim("a", "m1") + settled("b", "m2"), claim("a", "m1"), false, 1, 1},
 		{"removals without a key", changeQueueTable, removal("m1") + removal("m2"), removal("m2") + removal("m3") + removal("m4"), true, 2, 3},
+		{"a removal taken back beside one that lasts", changeQueueTable, removal("m1") + lasting("m1"), lasting("m1"), true, 1, 0},
+		{"a removal that lasts on one side", changeQueueTable, removal("m1"), lasting("m1"), false, 1, 0},
 	} {
 		d := diff(tc.table, tc.base, tc.head)
 		if d.Same() != tc.same {
