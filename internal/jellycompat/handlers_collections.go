@@ -1255,9 +1255,9 @@ func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, 
 
 // visibleEpisodeMembers reports which of ids are episodes the viewer can
 // play as collection members: those whose series they can see, under the
-// same library, rating and type limits as the BoxSet's children, with a file
-// in a library they may access. Without a database pool it checks the file
-// alone, as visibleEpisodeIDs does.
+// same library, rating and type limits as the BoxSet's children, with a
+// present file, as visibleEpisodeIDs requires. Without a database pool it
+// checks the file alone.
 func (h *ItemsHandler) visibleEpisodeMembers(ctx context.Context, session *Session, ids []string) (map[string]bool, error) {
 	pool := h.compatPool()
 	if pool == nil {
@@ -1267,13 +1267,13 @@ func (h *ItemsHandler) visibleEpisodeMembers(ctx context.Context, session *Sessi
 	if err != nil {
 		return nil, err
 	}
-	visible := make(map[string]bool, len(members))
+	episodeIDs := make([]string, 0, len(members))
 	for _, member := range members {
 		if member.Type == compatEpisodeType {
-			visible[member.ContentID] = true
+			episodeIDs = append(episodeIDs, member.ContentID)
 		}
 	}
-	return visible, nil
+	return h.visibleEpisodeIDs(ctx, session, episodeIDs)
 }
 
 // collectionSeriesEpisodeIDs lists the visible episode IDs of each series

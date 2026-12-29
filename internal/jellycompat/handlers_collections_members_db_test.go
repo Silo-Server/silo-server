@@ -124,6 +124,20 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	checkSeasonMemberWatchState(t, h, parentID, episode, prefix+"-s1e3")
 	checkSeasonPlaysInOrder(t, pool, h, series, season, tv, hidden)
+
+	// Playback can mark a file missing before a scan removes the episode's
+	// library row. Play all then leaves the episode out, as a member and as
+	// part of its season.
+	jellyfin12Exec(t, pool, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, episode)
+	left := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+"&Recursive=true&Filters=IsNotFolder")
+	for _, item := range left.Items {
+		if item.Name == "Two" {
+			t.Error("play all includes an episode whose only file is missing")
+		}
+	}
+	if len(left.Items) == 0 || left.TotalRecordCount != len(left.Items) {
+		t.Errorf("play all beside a missing file = %d items (total %d), want the season's other episodes", len(left.Items), left.TotalRecordCount)
+	}
 }
 
 // checkSeasonMemberWatchState: a season member is played once the viewer
