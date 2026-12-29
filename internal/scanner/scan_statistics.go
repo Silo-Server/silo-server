@@ -123,7 +123,8 @@ func (s *ImportStatistics) refresh(ctx context.Context) {
 }
 
 // analyzeChanged analyzes the import tables that changed enough. It reports
-// false when another server is doing that.
+// false when another server is doing that, or when the time ran out before the
+// last table.
 func (s *ImportStatistics) analyzeChanged(ctx context.Context) (bool, error) {
 	if tables, err := s.changedTables(ctx); err != nil || len(tables) == 0 {
 		return true, err
@@ -142,8 +143,7 @@ func (s *ImportStatistics) analyzeChanged(ctx context.Context) (bool, error) {
 	var failed error
 	for _, table := range tables {
 		if ctx.Err() != nil {
-			// The time is up. The tables left are due in the next refresh.
-			break
+			return false, failed
 		}
 		// The lock ANALYZE takes stops no read or write, and a table another
 		// session vacuums or analyzes is skipped.

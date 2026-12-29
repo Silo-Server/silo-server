@@ -118,8 +118,10 @@ func TestImportStatisticsFollowChangesDB(t *testing.T) {
 	})
 	limited, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	if _, err := statistics.analyzeChanged(limited); err == nil {
+	if checked, err := statistics.analyzeChanged(limited); err == nil {
 		t.Fatal("the refresh after a canceled one did not try, or finished in time")
+	} else if checked {
+		t.Error("a refresh that ran out of time counts as complete, so the tables left wait for more files")
 	}
 	slow("0")
 	refresh(true, before, "right after the time limit")
