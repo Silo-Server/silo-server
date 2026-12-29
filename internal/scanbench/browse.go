@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +42,7 @@ type poolWatch struct {
 	pool          *pgxpool.Pool
 	own           *pgxpool.Pool // nil without viewers
 	cancel        context.CancelFunc
-	paused        atomic.Bool // between two scans of a pass
+	scanning      sync.RWMutex // held to read a page or take a sample
 	wg            sync.WaitGroup
 	waits         int64
 	waited        time.Duration
@@ -91,10 +90,9 @@ func (w *poolWatch) sample(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if w.paused.Load() {
-				continue
-			}
+			w.scanning.RLock()
 			used := w.pool.Stat().AcquiredConns()
+			w.scanning.RUnlock()
 			w.samples++
 			w.cost.Busiest = max(w.cost.Busiest, used)
 			if used >= w.cost.Connections {
@@ -102,6 +100,14 @@ func (w *poolWatch) sample(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// between runs what happens between two scans of a pass. It starts when no page
+// is being read any more, and nothing is read or sampled until it ends.
+func (w *poolWatch) between(run func() error) error {
+	w.scanning.Lock()
+	defer w.scanning.Unlock()
+	return run()
 }
 
 func (w *poolWatch) stop() (*PoolCost, error) {
@@ -146,13 +152,15 @@ func (w *poolWatch) readPages(ctx context.Context, pool *pgxpool.Pool, folderID 
 	browse, items := catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)
 	var took []float64
 	for {
-		if !w.paused.Load() {
-			start := time.Now()
-			if err := readPage(ctx, browse, items, folderID); err != nil {
-				return took, cmp.Or(ctx.Err(), err)
-			}
-			took = append(took, float64(time.Since(start).Microseconds())/1000)
+		w.scanning.RLock()
+		start := time.Now()
+		err := readPage(ctx, browse, items, folderID)
+		elapsed := time.Since(start)
+		w.scanning.RUnlock()
+		if err != nil {
+			return took, cmp.Or(ctx.Err(), err)
 		}
+		took = append(took, float64(elapsed.Microseconds())/1000)
 		if err := sleepContext(ctx, pageEvery); err != nil {
 			return took, err
 		}

@@ -3,6 +3,8 @@ package scanbench
 import (
 	"maps"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestVerdict(t *testing.T) {
@@ -67,5 +69,24 @@ func TestForwardedFlag(t *testing.T) {
 	}
 	if got, found := forwardedFlag([]string{"-from-db", "catalog", "-label"}, "db"); found {
 		t.Errorf("found %q without -db", got)
+	}
+}
+
+// The server's pool would work on the operator's own database, while the
+// harness measures the one it created.
+func TestWithDatabase(t *testing.T) {
+	for _, dsn := range []string{
+		"postgres://bench@127.0.0.1/mine?sslmode=disable",
+		"postgres://bench@127.0.0.1/?dbname=mine&sslmode=disable",
+		"postgres://bench@127.0.0.1/?database=mine&sslmode=disable",
+		"host=127.0.0.1 user=bench dbname=mine sslmode=disable",
+	} {
+		cfg, err := pgx.ParseConfig(withDatabase(dsn, "scanbench_1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Database != "scanbench_1" || cfg.User != "bench" || cfg.TLSConfig != nil {
+			t.Errorf("%s: database %q, user %q, TLS %v", dsn, cfg.Database, cfg.User, cfg.TLSConfig != nil)
+		}
 	}
 }

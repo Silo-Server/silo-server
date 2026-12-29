@@ -469,6 +469,11 @@ func openServerPool(ctx context.Context, dsn, name string, tracer *benchTracer) 
 func withDatabase(dsn, name string) string {
 	if u, err := url.Parse(dsn); err == nil && u.Scheme != "" {
 		u.Path = "/" + name
+		// A name among the parameters would win over the path.
+		params := u.Query()
+		params.Del("dbname")
+		params.Del("database")
+		u.RawQuery = params.Encode()
 		return u.String()
 	}
 	return dsn + " dbname=" + name

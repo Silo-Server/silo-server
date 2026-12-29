@@ -532,10 +532,11 @@ func (l *catalogLabels) relabel(value any) any {
 
 // DumpDiff lists what differs between two sets of dumps.
 type DumpDiff struct {
-	Dumps  int // pairs compared
-	Rows   int // rows compared on the base side
-	Notes  []string
-	Tables []TableDiff
+	Base, Head string // the directories compared
+	Dumps      int    // pairs compared
+	Rows       int    // rows compared on the base side
+	Notes      []string
+	Tables     []TableDiff
 	// OneSided counts the rows, or values, of each table and column that only
 	// one side has. Nothing says whether they are right.
 	OneSided map[string]int
@@ -612,7 +613,7 @@ func DiffDumpDirs(base, head string) (*DumpDiff, error) {
 			names[filepath.Base(path)] |= 1 << i
 		}
 	}
-	diff := &DumpDiff{OneSided: make(map[string]int), Racing: make(map[string]*RacingRows)}
+	diff := &DumpDiff{Base: base, Head: head, OneSided: make(map[string]int), Racing: make(map[string]*RacingRows)}
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		if names[name] != 3 {
 			return nil, fmt.Errorf("only one side has %s", name)

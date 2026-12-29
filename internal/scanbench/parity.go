@@ -244,8 +244,8 @@ type ParityConfig struct {
 
 // RunDiff compares the catalogs of several runs of two builds.
 type RunDiff struct {
-	// Diff compares the first run of each build. Later runs can agree even when
-	// it has differences.
+	// Diff compares the first base run with the first head run, or with the one
+	// that decided the outcome. Later runs can agree even when it has differences.
 	Diff *DumpDiff
 	Same bool // head runs gave exactly what some base run gave: one of them, or all, as the caller asked
 	// Matched of the head's Runs gave exactly what some base run gave.
@@ -285,6 +285,9 @@ func (d *RunDiff) Format(examples int) string {
 	}
 	if d.Pieced > 0 {
 		head += fmt.Sprintf("%d of %d head runs match the base table by table, each table after each round with one of the base runs, but none of them throughout.\n", d.Pieced, d.Runs)
+	}
+	if !d.Same {
+		head += fmt.Sprintf("The rows below are from %s and %s.\n", filepath.Base(d.Diff.Base), filepath.Base(d.Diff.Head))
 	}
 	notes := d.Diff.formatNotes()
 	switch {
@@ -421,13 +424,12 @@ func (cfg ParityConfig) compareSeed(ctx context.Context, seed uint64) (*ParityRe
 	result := &ParityResult{Seed: seed}
 	var base, head []string
 	defer func() {
-		// Catalogs are large. Only the first two of a seed that didn't pass are
-		// worth keeping: the report shows how they differ. All logs stay.
-		for _, runs := range [][]string{base, head} {
-			for i, dumps := range runs {
-				if i > 0 || result.Same {
-					_ = os.RemoveAll(dumps)
-				}
+		// Catalogs are large. Only the two whose rows the report of a seed that
+		// didn't pass shows are worth keeping. All logs stay.
+		for _, dumps := range slices.Concat(base, head) {
+			reported := result.Diff == nil || dumps == result.Diff.Base || dumps == result.Diff.Head
+			if result.Same || !reported {
+				_ = os.RemoveAll(dumps)
 			}
 		}
 	}()

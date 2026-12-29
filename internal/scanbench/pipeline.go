@@ -738,11 +738,9 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 	defer func() { _ = stopProfile() }()
 	for i := range scopes {
 		if i > 0 {
-			watch.paused.Store(true)
-			if err := prepare(); err != nil {
+			if err := watch.between(prepare); err != nil {
 				return res, err
 			}
-			watch.paused.Store(false)
 		}
 		start := time.Now()
 		ingested, returned, err := b.scanTogether(ctx, kinds, scopes[i])
