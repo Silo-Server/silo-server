@@ -233,6 +233,15 @@ function TrackerDestinationNote({
   const t = useT();
   if (saved === undefined) return null;
   const isSaved = connection.id === saved;
+  // The server refuses a disabled tracker as a new choice; only the saved one
+  // can stay chosen while it is off.
+  if (!isSaved && !connection.enabled) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {t("web.admin.issues.trackers.notDestinationOff")}
+      </p>
+    );
+  }
   if (!isSaved && connection.id !== staged) {
     return (
       <p className="text-muted-foreground text-xs">
