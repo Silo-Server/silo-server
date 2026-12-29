@@ -11,6 +11,13 @@ type editionHintCase struct {
 	wantSource  string
 }
 
+func TestMixedLibraryEpisodeParts(t *testing.T) {
+	got := ParseVariantHints("/r/Show.S01E02.cd1.mkv", "mixed", "/r")
+	if got.PresentationKind != "split_episode" || got.PresentationPartIndex != 1 {
+		t.Fatalf("expected the first part of a split episode, got %+v", got)
+	}
+}
+
 func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
 		{
@@ -72,6 +79,13 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	})
 }
 
+func TestLongestEditionLabel(t *testing.T) {
+	got := ParseVariantHints("/movies/Film (2002) IMAX Enhanced.mkv", "movies", "/movies")
+	if got.EditionRaw != "IMAX Enhanced" {
+		t.Fatalf("edition label = %q, want IMAX Enhanced", got.EditionRaw)
+	}
+}
+
 func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
 	tag := func(name, fileName, wantKey, wantSource string) editionHintCase {
 		return editionHintCase{
@@ -84,6 +98,7 @@ func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
 		}
 	}
 	runEditionHintCases(t, []editionHintCase{
+		tag("provider tag inside an edition word", "Alien (1979) Remas(tmdb-1)tered", "remastered", "heuristic_file"),
 		tag("square brackets", "Alien (1979) [edition-4K Remux]", "4k_remux", "plex_tag_file"),
 		tag("parentheses", "Alien (1979) (Edition-4K Remux) (1080p)", "4k_remux", "plex_tag_file"),
 		tag("parentheses inside a parenthesized tag", "Alien (1979) (edition-Fan Edit (2007))", "fan_edit_(2007)", "plex_tag_file"),

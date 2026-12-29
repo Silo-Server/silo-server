@@ -1,8 +1,9 @@
 {
-  "revision": "6ce4c026c7b31d0ca0c3ac3b3deb0f6e7a8d3064ec7afb342c6c16e6742d5a2a",
+  "revision": "42053843b84b8929c98397a44550e4e0167360c0d3e5e2fe9eb40478c5bfb295",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
+  "realtime_monitoring_check": true,
   "trickplay": true,
   "trickplay_sidecars": true,
   "trickplay_supported": false,

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,7 +21,7 @@ import (
 // and media_group_locations) are reconciled by directory scans and seeded by
 // single-file scans. A file scan takes the three folder locks in one
 // transaction, in group, location and group-location order. A directory scan
-// takes one table's folder lock per batch, upserts changed rows and, for a
+// takes one table's folder lock per transaction, upserts changed rows and, for a
 // pruning call, deletes the stored rows of one scope that the scan did not see.
 // A full scan also sweeps them with DeleteOutsideRoots, which takes the same
 // folder lock and deletes the rows outside every library path that no file
@@ -29,16 +31,16 @@ import (
 // renderer builds every statement from it, so a column cannot be added to the
 // insert and missed in a compare.
 
-// snapshotPlanPerRunSQL makes the rest of the batch's implicit transaction plan
-// each statement for its own values. The prune's anti-join plans well only for
+// snapshotPlanPerRunSQL makes the rest of the transaction plan each statement for
+// its own values. The prune's anti-join plans well only for
 // its own arrays: a cached generic plan scans the whole key array for every
 // stored row, which times out on a full library root. The third argument keeps
-// the setting to the batch, so the connection returns to its own mode.
+// the setting to the transaction, so the connection returns to its own mode.
 const snapshotPlanPerRunSQL = `SELECT set_config('plan_cache_mode', 'force_custom_plan', true)`
 
 // snapshotFolderLockSQL returns the statement that takes the folder lock of one
-// snapshot table until the end of the batch's transaction. Every writer of the
-// table runs it as the first statement of its batch, so a scan that finds a row
+// snapshot table until the end of the transaction. Every writer of the table runs
+// it as the first statement of its transaction, so a scan that finds a row
 // unchanged cannot lose it to another scan's prune that commits just after.
 // $1 is the folder ID as text.
 func snapshotFolderLockSQL(table string) string {
@@ -237,8 +239,8 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 }
 
 // renderSnapshotInsert is shared by file and directory scans.
-// $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
-// use statement_timestamp() so every new row gets the same first and last sighting.
+// $1 is the folder ID and $2... the column arrays, keys first. The last parameter
+// is the time of both sightings of a new row, the statement's own when it is NULL.
 func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec, singleFile bool) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
@@ -247,8 +249,9 @@ func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec, singl
 	if singleFile && table != "media_group_locations" {
 		seed, incoming = fileSnapshotSeed(table, keys)
 	}
+	seenAt := "COALESCE($" + strconv.Itoa(2+len(all)) + "::timestamptz, statement_timestamp())"
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
-		"SELECT $1, " + snapshotJoin(all, ", ", incoming) + ", statement_timestamp(), statement_timestamp()\n" +
+		"SELECT $1, " + snapshotJoin(all, ", ", incoming) + ", " + seenAt + ", " + seenAt + "\n" +
 		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" + seed
 }
 
@@ -302,7 +305,7 @@ func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) strin
 		"\t      IS NOT DISTINCT FROM (" + snapshotJoin(values, ", ", snapshotColumnSpec.incoming) + "))\n" +
 		"ON CONFLICT (media_folder_id, " + snapshotJoin(keys, ", ", name) + ") DO UPDATE SET\n" +
 		"\t" + snapshotJoin(values, ",\n\t", func(c snapshotColumnSpec) string { return c.name + " = EXCLUDED." + c.name }) + ",\n" +
-		"\tlast_seen_at = statement_timestamp()\n" +
+		"\tlast_seen_at = EXCLUDED.last_seen_at\n" +
 		"WHERE (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "t." + c.name }) + ")\n" +
 		"      IS DISTINCT FROM (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "EXCLUDED." + c.name }) + ")"
 }
@@ -321,9 +324,10 @@ func renderSnapshotDelete(table, scopeColumn string, keys []snapshotColumnSpec) 
 		"                  WHERE " + snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "i." + c.name + " = t." + c.name }) + ")"
 }
 
-// upsertArgs are the parameters of upsertSQL.
-func (tb snapshotTable[T]) upsertArgs(folderID int, rows []T) []any {
-	args := make([]any, 0, 1+len(tb.keys)+len(tb.values))
+// upsertArgs are the parameters of upsertSQL. A nil seenAt leaves the time of the
+// sighting to the statement.
+func (tb snapshotTable[T]) upsertArgs(folderID int, rows []T, seenAt *time.Time) []any {
+	args := make([]any, 0, 2+len(tb.keys)+len(tb.values))
 	args = append(args, folderID)
 	for _, column := range tb.keys {
 		args = append(args, column.array(rows))
@@ -331,7 +335,7 @@ func (tb snapshotTable[T]) upsertArgs(folderID int, rows []T) []any {
 	for _, column := range tb.values {
 		args = append(args, column.array(rows))
 	}
-	return args
+	return append(args, seenAt)
 }
 
 // deleteArgs are the parameters of deleteSQL for one scope. scope must be clean.
@@ -351,30 +355,63 @@ func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, row
 		return
 	}
 	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
-	batch.Queue(tb.fileSQL, tb.upsertArgs(folderID, rows)...)
+	batch.Queue(tb.fileSQL, tb.upsertArgs(folderID, rows, nil)...)
 }
 
-// reconcile makes the stored rows of folderID match rows in one batch, which
-// runs as one implicit transaction: the folder lock, the upsert of the rows that
-// differ and, when pruneScope is not empty, the plan
-// setting and the delete of the stored rows at or under pruneScope that rows
-// does not hold. An empty pruneScope deletes nothing. rows may include rows
-// outside pruneScope: they are written, and the delete never reaches them.
+// snapshotBatchRows is how many rows reconcile upserts in one statement. The
+// driver holds a statement's encoded parameters until the database has read them,
+// so one upsert for a large library would copy its whole snapshot. The delete
+// needs the keys of all rows at once. It is a variable so tests can split a small
+// snapshot.
+var snapshotBatchRows = 2000
+
+// reconcile makes the stored rows of folderID match rows in one transaction: the
+// folder lock, the upsert of the rows that differ and, when pruneScope is not
+// empty, the plan setting and the delete of the stored rows at or under
+// pruneScope that rows does not hold. An empty pruneScope deletes nothing. rows
+// may include rows outside pruneScope: they are written, and the delete never
+// reaches them. Up to snapshotBatchRows rows go in one batch, whose implicit
+// transaction saves the round trips of an explicit one.
 func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, folderID int, rows []T, pruneScope string) error {
-	prune := pruneScope != ""
-	if len(rows) == 0 && !prune {
+	prune := func(batch *pgx.Batch) {
+		if pruneScope != "" {
+			batch.Queue(snapshotPlanPerRunSQL)
+			batch.Queue(tb.deleteSQL, tb.deleteArgs(folderID, filepath.Clean(pruneScope), rows)...)
+		}
+	}
+	if len(rows) == 0 && pruneScope == "" {
 		return nil
 	}
-	batch := &pgx.Batch{}
-	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
-	if len(rows) > 0 {
-		batch.Queue(tb.upsertSQL, tb.upsertArgs(folderID, rows)...)
+	var err error
+	if len(rows) <= snapshotBatchRows {
+		batch := &pgx.Batch{}
+		batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
+		if len(rows) > 0 {
+			batch.Queue(tb.upsertSQL, tb.upsertArgs(folderID, rows, nil)...)
+		}
+		prune(batch)
+		err = sendSnapshotBatch(ctx, pool, batch)
+	} else {
+		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID)); err != nil {
+				return err
+			}
+			// One time for all parts: lists and tie-breaks compare it.
+			var seenAt time.Time
+			if err := tx.QueryRow(ctx, `SELECT statement_timestamp()`).Scan(&seenAt); err != nil {
+				return err
+			}
+			for part := range slices.Chunk(rows, snapshotBatchRows) {
+				if _, err := tx.Exec(ctx, tb.upsertSQL, tb.upsertArgs(folderID, part, &seenAt)...); err != nil {
+					return err
+				}
+			}
+			batch := &pgx.Batch{}
+			prune(batch)
+			return sendSnapshotBatch(ctx, tx, batch)
+		})
 	}
-	if prune {
-		batch.Queue(snapshotPlanPerRunSQL)
-		batch.Queue(tb.deleteSQL, tb.deleteArgs(folderID, filepath.Clean(pruneScope), rows)...)
-	}
-	if err := sendSnapshotBatch(ctx, pool, batch); err != nil {
+	if err != nil {
 		return fmt.Errorf("reconciling %s: %w", tb.name, err)
 	}
 	return nil
@@ -431,10 +468,15 @@ func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool
 	return nil
 }
 
+// snapshotSender is a pool or a transaction.
+type snapshotSender interface {
+	SendBatch(ctx context.Context, batch *pgx.Batch) pgx.BatchResults
+}
+
 // sendSnapshotBatch sends batch, reads every statement's result and closes it;
 // an error from any statement fails the call.
-func sendSnapshotBatch(ctx context.Context, pool *pgxpool.Pool, batch *pgx.Batch) error {
-	results := pool.SendBatch(ctx, batch)
+func sendSnapshotBatch(ctx context.Context, db snapshotSender, batch *pgx.Batch) error {
+	results := db.SendBatch(ctx, batch)
 	for range batch.Len() {
 		if _, err := results.Exec(); err != nil {
 			_ = results.Close()

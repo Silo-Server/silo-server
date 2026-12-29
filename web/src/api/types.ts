@@ -3343,7 +3343,7 @@ export interface Library {
   trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
-  /** Send the library's subtitle text to the server's AI text provider for Watch Companion recaps. Absent from servers without recaps. */
+  /** Send the library's subtitle text to the server's AI text provider for Understory. Absent from servers without recaps. */
   dialogue_processing_enabled?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
   box_sets_enabled?: boolean;
@@ -4221,7 +4221,7 @@ export interface NodePathMapping {
 
 /** A node's build identity as reported on its health response. */
 export interface NodeBuildInfo {
-  /** Short revision, `+dirty` when built from a modified tree, or "unavailable". */
+  /** Release version on a release image, otherwise the short revision; `+dirty` when built from a modified tree, or "unavailable". */
   display?: string;
   revision?: string;
   dirty?: boolean;
@@ -4999,6 +4999,8 @@ export interface AdminServerStatus {
 export interface AdminArtworkStorageStatus {
   backend?: string;
   locked: boolean;
+  /** False when the lock state could not be read; then `locked: false` permits nothing. */
+  status_known?: boolean;
   private_locked?: boolean;
 }
 

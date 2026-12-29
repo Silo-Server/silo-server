@@ -97,7 +97,7 @@ type CreateFolderInput struct {
 	// RealtimeMonitoring is the library's real-time monitoring switch; nil
 	// means on.
 	RealtimeMonitoring *bool
-	// DialogueProcessingEnabled opts the library into Watch Companion; off
+	// DialogueProcessingEnabled opts the library into Understory; off
 	// unless set.
 	DialogueProcessingEnabled bool
 
@@ -145,7 +145,7 @@ type UpdateFolderInput struct {
 	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
 	// order; nil leaves it unchanged.
 	EpisodeOrderProvider *string
-	// DialogueProcessingEnabled is the Watch Companion opt-in; nil leaves it
+	// DialogueProcessingEnabled is the Understory opt-in; nil leaves it
 	// unchanged.
 	DialogueProcessingEnabled *bool
 }

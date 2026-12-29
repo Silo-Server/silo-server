@@ -2,6 +2,10 @@
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
+./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
+./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres
+./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
@@ -55,6 +59,3 @@
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB
 ./internal/catalog TestUpsertTitlesForIdentityDB
-./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres
-./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
-./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres
