@@ -137,9 +137,10 @@ type Handler struct {
 
 	warned atomic.Int64
 
-	mu       sync.Mutex
-	inFlight map[string]int // segment fetches by session id
-	held     map[string]int // playlist requests that wait for more, by session id
+	inFlight perSession // segment fetches
+	held     perSession // playlist requests that wait for more
+
+	mu sync.Mutex
 	// shown is the oldest segment of the last media playlists each session
 	// was given (shownPlaylist).
 	shown     map[playlistOf]shownPlaylist
@@ -212,11 +213,7 @@ func (h *Handler) wasShown(session livetv.Session, epoch int64, sound bool, name
 func firstSegment(body []byte) (int64, bool) {
 	for line := range bytes.Lines(body) {
 		if line = bytes.TrimSpace(line); len(line) > 0 && line[0] != '#' {
-			name := string(line)
-			if picture, sound := livetv.SoundOf(name); sound {
-				name = picture
-			}
-			return segmentSequence(name)
+			return segmentSequence(string(line))
 		}
 	}
 	return 0, false
@@ -252,53 +249,36 @@ func segmentSequence(name string) (int64, bool) {
 	return n, err == nil
 }
 
-// enter takes one of a session's segment fetches, or reports that all of
-// them are taken.
-func (h *Handler) enter(sessionID string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.inFlight[sessionID] >= MaxSegmentFetches {
+// perSession counts the requests of one kind that each session has in flight.
+type perSession struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+// take counts one more of a session's, or reports that it has as many as it may.
+func (p *perSession) take(sessionID string, most int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.n[sessionID] >= most {
 		return false
 	}
-	if h.inFlight == nil {
-		h.inFlight = map[string]int{}
+	if p.n == nil {
+		p.n = map[string]int{}
 	}
-	h.inFlight[sessionID]++
+	p.n[sessionID]++
 	return true
 }
 
-func (h *Handler) leave(sessionID string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.inFlight[sessionID]--; h.inFlight[sessionID] <= 0 {
-		delete(h.inFlight, sessionID)
+func (p *perSession) give(sessionID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.n[sessionID]--; p.n[sessionID] <= 0 {
+		delete(p.n, sessionID)
 	}
 }
 
-// hold takes one of the playlist requests that a session may have waiting for more
-// (maxHeld), or reports that all of them are taken: another is answered at once.
-func (h *Handler) hold(sessionID string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.held[sessionID] >= maxHeld {
-		return false
-	}
-	if h.held == nil {
-		h.held = map[string]int{}
-	}
-	h.held[sessionID]++
-	return true
-}
-
-func (h *Handler) release(sessionID string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.held[sessionID]--; h.held[sessionID] <= 0 {
-		delete(h.held, sessionID)
-	}
-}
-
-// maxHeld is more than a player has: one for its picture and one for its sound, and
+// maxHeld is how many playlist requests a session may have waiting for more; another is
+// answered at once. It is more than a player has: one for its picture and one for its sound, and
 // those of a connection it has just left.
 const maxHeld = 4
 
@@ -457,9 +437,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var rendition livetv.Rendition
 	var refusal answer
 	var refused bool
-	if req.master && session.Quick && h.hold(session.ID) {
+	if req.master && session.Quick && h.held.take(session.ID, maxHeld) {
 		awaitBegun(r.Context(), hub, session)
-		h.release(session.ID)
+		h.held.give(session.ID)
 		session, rendition, refusal, refused = h.afterHold(r.Context(), hub, session, nil)
 	} else {
 		rendition, refusal, refused = h.renditionOf(r.Context(), hub, session, req.master)
@@ -585,8 +565,8 @@ func (h *Handler) master(w http.ResponseWriter, r *http.Request, rendition livet
 func (h *Handler) media(w http.ResponseWriter, r *http.Request, hub livetv.Hub, rendition livetv.Rendition, req request, session livetv.Session) {
 	at := livetv.AwaitOf(r.URL.Query())
 	if at.Set {
-		if h.hold(session.ID) {
-			defer h.release(session.ID)
+		if h.held.take(session.ID, maxHeld) {
+			defer h.held.give(session.ID)
 		} else {
 			at = livetv.Await{}
 		}
@@ -616,11 +596,11 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, hub livetv.Hub, 
 }
 
 func (h *Handler) segment(w http.ResponseWriter, r *http.Request, hub livetv.Hub, rendition livetv.Rendition, req request, session livetv.Session) {
-	if !h.enter(session.ID) {
+	if !h.inFlight.take(session.ID, MaxSegmentFetches) {
 		h.refuse(w, r, answerBusy)
 		return
 	}
-	defer h.leave(session.ID)
+	defer h.inFlight.give(session.ID)
 	playlist, err := session.Listing(r.Context(), rendition, req.epoch)
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {
 		h.refuse(w, r, answer)

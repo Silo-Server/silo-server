@@ -192,8 +192,6 @@ type epochState struct {
 	shorts, tails int64
 	// whole is once it had a segment that ended at a keyframe, which tells how long they are.
 	whole bool
-	// wentOn is a run that went on in the epoch before it from its first part.
-	wentOn bool
 	// broken is an epoch no other run can go on with: players have parts of a
 	// segment that never came to be.
 	broken bool
@@ -248,11 +246,8 @@ type rendition struct {
 	ready, opened       chan struct{}
 	done                chan struct{}
 
-	// quickAt is when a player that takes parts was last given a playlist. The cutter
-	// reads it without the lock.
-	quickAt atomic.Pointer[time.Time]
-
 	mu         sync.Mutex
+	quickAt    time.Time    // when a player that takes parts was last given a playlist
 	cur        *epochState  // served
 	pending    *epochState  // running, no segment yet
 	dirs       []*runDir    // on disk
@@ -1040,11 +1035,7 @@ func (r *rendition) watchEpoch(ep *epochState, cut *cutting, exited <-chan error
 				return epochResult{out: outOf(err), err: err}
 			}
 		case <-ticker.C:
-			grew, err := r.poll(ep)
-			if enc := r.currentEncoder(); grew && enc.hardware() {
-				r.p.hardwareWorked(enc)
-			}
-			if err != nil {
+			if err := r.look(ep, &stallFrom); err != nil {
 				return epochResult{out: outOf(err), err: err}
 			}
 			now := time.Now()
@@ -1068,9 +1059,8 @@ func (r *rendition) watchEpoch(ep *epochState, cut *cutting, exited <-chan error
 			writing := writeStart.Load()
 			blocked := writing != 0 && now.Sub(time.Unix(0, writing)) > idleInput
 			idle := now.Sub(time.Unix(0, lastInput.Load())) > idleInput && !blocked
-			if grew || idle {
+			if idle {
 				stallFrom = now
-				continue
 			}
 			if now.Sub(stallFrom) > firstSegmentTimeout {
 				return stalled()
@@ -1267,10 +1257,6 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 			return res
 		}
 	}
-	mended := 0
-	if r.mend != nil {
-		mended = r.mend.repairs
-	}
 	var pictured time.Time // when a picture last began
 	pictures := 0
 	for {
@@ -1284,7 +1270,7 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 			return feedResult{out: outLapped}
 		case errors.Is(err, io.EOF):
 			if r.mend != nil {
-				if res, done := write(gate.pass(r.mend.flush(nil))); done {
+				if res, done := write(r.mend.flush(nil)); done {
 					return res
 				}
 			}
@@ -1293,10 +1279,9 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 			return feedResult{out: outReadFailed, err: err}
 		}
 		if r.mend != nil {
-			block = r.mend.pass(block)
-			if r.mend.repairs != mended {
-				mended = r.mend.repairs
-				r.logger.InfoContext(r.ctx, "live channel's video lacks packets; its picture stands still until the next keyframe", "times", mended)
+			mended := r.mend.repairs
+			if block = r.mend.pass(block); r.mend.repairs != mended {
+				r.logger.InfoContext(r.ctx, "live channel's video lacks packets; its picture stands still until the next keyframe", "times", r.mend.repairs)
 			}
 		}
 		if gate.overdue(time.Now()) {
@@ -1344,7 +1329,8 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 	if r.cur != nil {
 		served = r.cur.tracks
 	}
-	wentOn := ep.wentOn && last == 0 && r.req.Plan.VideoCopy // a conversion cuts as it is told
+	// It went on in the epoch before it from its first part. A conversion cuts as it is told.
+	wentOn := ep.last > 0 && last == 0 && r.req.Plan.VideoCopy
 	r.mu.Unlock()
 	starting := true // no player of whole segments has begun
 	select {
@@ -1352,7 +1338,7 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 		starting = false
 	default:
 	}
-	learned, leaves := 0, false
+	leaves := false
 	var format segmentFormat
 	var fresh []segment
 	var exceeded error
@@ -1384,7 +1370,6 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 				first = max(first, keys.cut()) // it was cut early (openingCut)
 			}
 			target = max(least, cmp.Or(r.servedTarget(ep, format, s), learnCopyTarget(first, keys)))
-			learned = target
 		}
 		if s.rounded() > target {
 			target = r.roomier(ep, target, max(s.rounded(), keys.room()))
@@ -1400,10 +1385,7 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 			// (goOnLocked). It is the first of the next instead, as it is when nobody
 			// takes parts.
 			target = learnCopyTarget(s.duration, keys)
-			learned, leaves = target, true
-		}
-		if learned > 0 {
-			learned = target
+			leaves = true
 		}
 		if s.rounded() > target {
 			exceeded = fmt.Errorf("%w: %.3f s against %d s", errTargetExceeded, s.duration, target)
@@ -1450,10 +1432,7 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 	if leaves {
 		r.nextEpochLocked(ep)
 	}
-	if learned > 0 {
-		ep.target = learned
-	}
-	ep.read = last
+	ep.target, ep.read = target, last
 	if r.pending == ep {
 		// The run has a segment: what it writes is served from now on, as
 		// more of the epoch before it or as the next.
@@ -1462,7 +1441,7 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 		switch {
 		case old == nil:
 			ep.n = r.firstEpoch
-		case ep.goesOn(old):
+		case ep.goesOn(old, ep.segmentFormat):
 			ep.takeOver(old)
 		default:
 			ep.n = old.n + 1
@@ -1532,8 +1511,8 @@ func (r *rendition) roomier(ep *epochState, target, needed int) int {
 // goesOn reports whether a run's segments can follow old's in one playlist:
 // what a player set up for them fits, and they keep to the target duration,
 // which a playlist may never change.
-func (e *epochState) goesOn(old *epochState) bool {
-	return !old.broken && e.plays(old.segmentFormat) && (!old.told || e.target <= old.target)
+func (e *epochState) goesOn(old *epochState, format segmentFormat) bool {
+	return !old.broken && format.plays(old.segmentFormat) && (!old.told || e.target <= old.target)
 }
 
 // servedTarget is the target duration of the epoch served now, for a copy's
@@ -2047,8 +2026,8 @@ func (r *rendition) OpenSegment(_ context.Context, epoch int64, name string) (li
 	if err != nil {
 		return livetv.Segment{}, err
 	}
-	if quickName.MatchString(name) {
-		return r.openQuickLocked(ep, name)
+	if seq, i, ok := partOf(name); ok {
+		return r.openQuickLocked(ep, seq, i)
 	}
 	picture, track := trackOf(name)
 	run, file, as, known := ep.locate(picture)

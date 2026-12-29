@@ -1,5 +1,7 @@
 package mpegts
 
+import "math/bits"
+
 // A picture that shows the one before it again, for a stream that lost some: a P picture
 // in which every macroblock is skipped. It is some twenty bytes, needs no encoder, and is
 // written by the stream's own parameter sets, so that a decoder is told nothing new.
@@ -8,9 +10,8 @@ package mpegts
 type H264Sequence struct {
 	id                    uint32
 	frameNumBits, pocBits int
-	pocType               uint32
 	macroblocks           int
-	frames, monochrome    bool
+	monochrome            bool
 	gaps                  bool // frame_num may skip values, so a skip says nothing
 }
 
@@ -33,6 +34,9 @@ type H264Slice struct {
 	Number uint32
 	// Order is when it is shown, counted on in so many bits (H264Sequence.Orders).
 	Order uint32
+	// KeptForGood is a keyframe that is a long-term reference picture. It stays where
+	// RepeatH264's pictures need room, until one says that it goes.
+	KeptForGood bool
 }
 
 // ParseH264Sequence reads a sequence parameter set after its unit header. ok is false for
@@ -58,7 +62,7 @@ func ParseH264Sequence(payload []byte) (s H264Sequence, ok bool) {
 		return s, false
 	}
 	s.frameNumBits = int(r.ue()) + 4
-	switch s.pocType = r.ue(); s.pocType {
+	switch r.ue() {
 	case 0:
 		s.pocBits = int(r.ue()) + 4
 	case 2:
@@ -70,8 +74,8 @@ func ParseH264Sequence(payload []byte) (s H264Sequence, ok bool) {
 	}
 	s.gaps = r.Bit() == 1
 	width, height := r.ue()+1, r.ue()+1
-	s.frames = r.Bit() == 1
-	if r.err != nil || !s.frames || s.frameNumBits > 16 || s.pocBits > 16 || width > 1024 || height > 1024 {
+	fields := r.Bit() == 0
+	if r.err != nil || fields || s.frameNumBits > 16 || s.pocBits > 16 || width > 1024 || height > 1024 {
 		return s, false
 	}
 	s.macroblocks = int(width * height)
@@ -86,7 +90,7 @@ func (s H264Sequence) Next(n uint32) uint32 { return (n + 1) & (1<<s.frameNumBit
 
 // Orders is how far H264Slice.Order counts before it begins anew, 0 where it says nothing.
 func (s H264Sequence) Orders() int64 {
-	if s.pocType != 0 {
+	if s.pocBits == 0 {
 		return 0
 	}
 	return 1 << s.pocBits
@@ -120,8 +124,9 @@ func ParseH264Picture(payload []byte) (id uint32, p H264Picture, ok bool) {
 	return id, p, r.err == nil
 }
 
-// ParseH264Slice reads the start of a slice from its unit header on.
-func ParseH264Slice(unit []byte, s H264Sequence) (h H264Slice, ok bool) {
+// ParseH264Slice reads the start of a slice from its unit header on. pictures are the
+// parameter sets it can go by.
+func ParseH264Slice(unit []byte, s H264Sequence, pictures map[uint32]H264Picture) (h H264Slice, ok bool) {
 	if len(unit) < 2 {
 		return h, false
 	}
@@ -135,29 +140,19 @@ func ParseH264Slice(unit []byte, s H264Sequence) (h H264Slice, ok bool) {
 		r.ue()
 	}
 	h.Order = r.Bits(s.pocBits)
-	return h, r.err == nil
-}
-
-// KeptForGood reports a keyframe that is a long-term reference picture, from its first
-// slice. It stays where RepeatH264's pictures need room, until one says that it goes.
-func KeptForGood(unit []byte, s H264Sequence, p H264Picture) bool {
-	r := &BitReader{b: Unescape(unit[1:min(len(unit), 64)])}
-	r.ue()
-	r.ue()
-	r.ue()
-	r.Bits(s.frameNumBits)
-	r.ue()
-	if s.pocType == 0 {
-		r.Bits(s.pocBits)
-		if p.bottomField {
+	ok = r.err == nil
+	if h.IDR {
+		p := pictures[h.Set]
+		if s.pocBits > 0 && p.bottomField {
 			r.se()
 		}
+		if p.redundant {
+			r.ue()
+		}
+		r.Bit() // what is still to be shown
+		h.KeptForGood = r.Bit() == 1
 	}
-	if p.redundant {
-		r.ue()
-	}
-	r.Bit() // what is still to be shown
-	return r.Bit() == 1
+	return h, ok
 }
 
 // RepeatH264 is a picture in the place of another, shown when that was to be and referred
@@ -168,7 +163,7 @@ func RepeatH264(s H264Sequence, p H264Picture, instead H264Slice, number uint32)
 	w.ue(0) // a P slice
 	w.ue(instead.Set)
 	w.bits(number, s.frameNumBits)
-	if s.pocType == 0 {
+	if s.pocBits > 0 {
 		w.bits(instead.Order, s.pocBits)
 		if p.bottomField {
 			w.ue(0)
@@ -238,7 +233,7 @@ func skippedMacroblocks(n, quantizer int) []byte {
 	}
 	e := &arithmeticCoder{span: 510, first: true}
 	for i := range n {
-		e.code(&c, 1)
+		e.code(&c)
 		e.end(i == n-1)
 	}
 	return e.w.b
@@ -279,14 +274,15 @@ func (e *arithmeticCoder) renormalize() {
 	}
 }
 
-func (e *arithmeticCoder) code(c *context, bin int) {
+// code codes a macroblock that is skipped.
+func (e *arithmeticCoder) code(c *context) {
 	unlikely := uint32(unlikelySpan[c.state][e.span>>6&3])
 	e.span -= unlikely
 	switch {
-	case bin != c.likely:
+	case c.likely == 0:
 		e.low, e.span = e.low+e.span, unlikely
 		if c.state == 0 {
-			c.likely = 1 - c.likely
+			c.likely = 1
 		}
 		c.state = int(afterUnlikely[c.state])
 	case c.state < 62:
@@ -325,10 +321,7 @@ func (w *bitWriter) bits(v uint32, n int) {
 }
 
 func (w *bitWriter) ue(v uint32) {
-	n := 0
-	for x := v + 1; x > 1; x >>= 1 {
-		n++
-	}
+	n := bits.Len32(v+1) - 1
 	w.bits(0, n)
 	w.bits(v+1, n+1)
 }

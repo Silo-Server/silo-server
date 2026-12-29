@@ -128,7 +128,7 @@ func quickCopyOf(t *testing.T) (*rendition, *passedPictures) {
 	t.Helper()
 	ffmpeg := useFakeFFmpeg(t, "through")
 	p, _ := testPackager(t, ffmpeg.path, 0)
-	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(4000, 80, stampHz), at: 2 * 188}
+	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(4000, 80, pcrHz), at: 2 * 188}
 	return startRendition(t, p, from.ring, copyPlan(), time.Hour), from
 }
 
@@ -242,19 +242,6 @@ func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
 	r, from := quickCopyOf(t)
 	from.pass(18)
 	<-r.Opened()
-	read := func(name string) []byte {
-		t.Helper()
-		seg, err := r.OpenSegment(t.Context(), 1, name)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		defer func() { _ = seg.Close() }()
-		b, err := io.ReadAll(seg)
-		if err != nil || int64(len(b)) != seg.Size {
-			t.Fatalf("%s: %d bytes of %d, %v", name, len(b), seg.Size, err)
-		}
-		return b
-	}
 	var parts, whole bytes.Buffer
 	seen := map[string]bool{}
 	for range 100 { // ten seconds, a player that looks now and then
@@ -266,9 +253,9 @@ func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
 				seen[key] = true
 			}
 			if e.part >= 0 {
-				parts.Write(read(e.name))
+				parts.Write(readAll(t, r, e.name))
 			} else {
-				whole.Write(read(e.name))
+				whole.Write(readAll(t, r, e.name))
 			}
 		}
 	}
@@ -283,7 +270,7 @@ func TestPartsAndSegmentsAreTheSameStream(t *testing.T) {
 	}
 	var plain bytes.Buffer
 	for _, name := range segmentsOf(t, pl.Body) {
-		plain.Write(read(name))
+		plain.Write(readAll(t, r, name))
 	}
 	if !bytes.HasPrefix(parts.Bytes(), plain.Bytes()) || bytes.Contains(pl.Body, []byte("PART")) || !bytes.Contains(pl.Body, []byte("#EXT-X-MEDIA-SEQUENCE:1\n")) {
 		t.Errorf("the playlist of a player that takes no parts:\n%s", pl.Body)
@@ -358,22 +345,13 @@ func TestWhatWasGivenInPartsStaysWhenARunEnds(t *testing.T) {
 		last = got[len(got)-1]
 		return strings.HasPrefix(last.name, "part_000002_") && last.part >= 2
 	})
-	read := func() []byte {
-		seg, err := r.OpenSegment(t.Context(), 1, last.name)
-		if err != nil {
-			t.Fatalf("a part that was given is gone: %v", err)
-		}
-		defer func() { _ = seg.Close() }()
-		b, _ := io.ReadAll(seg)
-		return b
-	}
-	given := read()
+	given := readAll(t, r, last.name)
 	from.lose()
 	from.pass(4 * 80)
 	waitFor(t, "a segment of the next run", func() bool {
 		return bytes.Contains(quickPlaylist(t, r, livetv.Await{}).Body, []byte("#EXT-X-DISCONTINUITY\n"))
 	})
-	if !bytes.Equal(read(), given) {
+	if !bytes.Equal(readAll(t, r, last.name), given) {
 		t.Error("a part that was given is another now")
 	}
 	r.mu.Lock()
@@ -515,7 +493,7 @@ func TestARunNobodySawIsNoDiscontinuity(t *testing.T) {
 // segments are, and they would have to begin again.
 func TestPiecesOfRunsThatEndedAreNothingToBeginOn(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1200, stampHz, func(i int) bool { return i%160 == 0 })
+	from.all = picturesKeyed(1200, pcrHz, func(i int) bool { return i%160 == 0 })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(38)
@@ -556,7 +534,7 @@ func TestAnEncoderThatFailsAfterItsFirstPartHasFailed(t *testing.T) {
 	ffmpeg := useFakeFFmpeg(t, "through")
 	p, _ := testPackager(t, ffmpeg.path, 0)
 	p.cfg.Encoder = func(context.Context) (Encoder, func()) { return Encoder{Backend: BackendNVENC, Device: "0"}, func() {} }
-	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(4000, 80, stampHz), at: 2 * 188}
+	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(4000, 80, pcrHz), at: 2 * 188}
 	r := startRendition(t, p, from.ring, convertedPlan(), time.Hour)
 	from.pass(18)
 	<-r.Opened()
@@ -606,18 +584,7 @@ func TestAPartThatWasHintedAtStaysWhenARunEnds(t *testing.T) {
 	if !<-came {
 		t.Fatal("the part did not come")
 	}
-	read := func() ([]byte, error) {
-		seg, err := r.OpenSegment(t.Context(), 1, next)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = seg.Close() }()
-		return io.ReadAll(seg)
-	}
-	given, err := read()
-	if err != nil {
-		t.Fatal(err)
-	}
+	given := readAll(t, r, next)
 	from.lose()
 	from.pass(4 * 80)
 	waitFor(t, "segments of the next run", func() bool {
@@ -625,8 +592,8 @@ func TestAPartThatWasHintedAtStaysWhenARunEnds(t *testing.T) {
 		defer r.mu.Unlock()
 		return r.cur.number == 2 && r.cur.last >= 4
 	})
-	if now, err := read(); err != nil || !bytes.Equal(now, given) {
-		t.Errorf("a part of %d bytes is one of %d now, %v", len(given), len(now), err)
+	if now := readAll(t, r, next); !bytes.Equal(now, given) {
+		t.Errorf("a part of %d bytes is one of %d now", len(given), len(now))
 	}
 }
 
@@ -668,7 +635,7 @@ func TestTheTargetHasRoomForWhatIsKnownWhenAChannelIsReady(t *testing.T) {
 // parts, and the run goes on.
 func TestARunThatDoesNotFitAfterAllBeginsTheNextEpoch(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1200, stampHz, func(i int) bool { return i <= 240 && i%80 == 0 || i > 240 && i%120 == 0 })
+	from.all = picturesKeyed(1200, pcrHz, func(i int) bool { return i <= 240 && i%80 == 0 || i > 240 && i%120 == 0 })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(262)
@@ -712,7 +679,7 @@ func TestARunThatDoesNotFitAfterAllBeginsTheNextEpoch(t *testing.T) {
 // A conversion that has a segment longer than it was told to make begins again, as ever.
 func TestAConversionThatDoesNotFitBeginsNoEpoch(t *testing.T) {
 	c, root := cutStream(t, picturesKeyed(130, 0, func(i int) bool { return i%120 == 0 }), nil)
-	ep := &epochState{runDir: &runDir{number: 2, root: root}, n: 1, target: 2, told: true, whole: true, wentOn: true, cut: c}
+	ep := &epochState{runDir: &runDir{number: 2, root: root}, n: 1, target: 2, told: true, whole: true, last: 1, cut: c}
 	r := &rendition{req: livetv.PackageRequest{Plan: convertedPlan(), Window: time.Hour}, ctx: t.Context(), logger: slog.New(slog.DiscardHandler), cur: ep,
 		changed: make(chan struct{}), opened: make(chan struct{}), ready: make(chan struct{})}
 	if _, err := r.poll(ep); !errors.Is(err, errTargetExceeded) || ep.n != 1 || ep.target != 2 {
@@ -749,7 +716,7 @@ func TestAReplacementRunLearnsFromAllItHas(t *testing.T) {
 // Nor when the segment came to be too long to list: the next run is another epoch.
 func TestPartsOfASegmentTooLongToListAreNotReplaced(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1100, stampHz, func(i int) bool {
+	from.all = picturesKeyed(1100, pcrHz, func(i int) bool {
 		// The first segment is as long as any may be, and the one from 480 on longer.
 		return i == 0 || i%80 == 0 && i >= 240 && (i <= 480 || i >= 780)
 	})
@@ -791,7 +758,7 @@ func TestPartsOfASegmentTooLongToListAreNotReplaced(t *testing.T) {
 // Until that one has a segment, players still have what they were given.
 func TestPartsOfASegmentTooLongToListStayUntilTheNextEpoch(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1100, stampHz, func(i int) bool { return i%80 == 0 && (i <= 160 || i >= 560) })
+	from.all = picturesKeyed(1100, pcrHz, func(i int) bool { return i%80 == 0 && (i <= 160 || i >= 560) })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(160 + 320) // two segments of two seconds, and eight seconds of the next
@@ -856,7 +823,7 @@ func testWhatARunLeaves(t *testing.T, left int, keyed func(i int) bool) {
 	var alone string
 	for _, byParts := range []bool{false, true} {
 		r, from := quickCopyOf(t)
-		from.all = picturesKeyed(2400, stampHz, keyed)
+		from.all = picturesKeyed(2400, pcrHz, keyed)
 		from.pass(18)
 		<-r.Opened()
 		from.pass(160 + left) // two segments of two seconds, and what is left of the next
@@ -969,7 +936,7 @@ func TestAWindowIsOfWhatIsListed(t *testing.T) {
 func TestAFullDiskEndsARun(t *testing.T) {
 	ffmpeg := useFakeFFmpeg(t, "through")
 	p, _ := testPackager(t, ffmpeg.path, 0)
-	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(400, 80, stampHz), at: 2 * 188}
+	from := &passedPictures{ring: newBoundedRing(1 << 20), all: stampedPictures(400, 80, pcrHz), at: 2 * 188}
 	from.pass(200)
 	r := newRendition(t.Context(), p, livetv.PackageRequest{IngestID: "ingest1", Plan: copyPlan(), Input: from.ring.Reader})
 	run, err := r.newEpoch()
@@ -995,7 +962,7 @@ func TestAFullDiskIsWhatARunEndsFor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cut.to.Write(stampedPictures(10, 80, stampHz)); err != nil {
+		if _, err := cut.to.Write(stampedPictures(10, 80, pcrHz)); err != nil {
 			t.Fatal(err)
 		}
 		cut.started() // the process has ended: what it wrote is all there is
@@ -1109,7 +1076,7 @@ func TestALongRestHasNobodyBeginFurtherBack(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, from := quickCopyOf(t)
-			from.all = picturesKeyed(1200, stampHz, tc.keyed)
+			from.all = picturesKeyed(1200, pcrHz, tc.keyed)
 			from.pass(18)
 			<-r.Opened()
 			from.pass(tc.before)
@@ -1200,7 +1167,7 @@ func TestASegmentDoesNotGoOnForGood(t *testing.T) {
 	firstSegmentTimeout, idleInput = 3*time.Second, 50*time.Millisecond
 	t.Cleanup(func() { firstSegmentTimeout, idleInput = oldFirst, oldIdle })
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1200, stampHz, func(i int) bool { return i%80 == 0 && i <= 160 })
+	from.all = picturesKeyed(1200, pcrHz, func(i int) bool { return i%80 == 0 && i <= 160 })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(160)
@@ -1278,8 +1245,9 @@ func TestPartsAreListedFurtherBackThanASegmentCanLast(t *testing.T) {
 
 // leftForGood has the players that take parts have left a while ago.
 func leftForGood(r *rendition) {
-	long := time.Now().Add(-time.Minute)
-	r.quickAt.Store(&long)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.quickAt = time.Now().Add(-time.Minute)
 }
 
 // lasting are the segments of the epoch served now, in seconds.
@@ -1324,7 +1292,7 @@ func TestAKeyframeRightBehindAnotherIsNobodyElsesConcern(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, by parts too %t", name, byParts), func(t *testing.T) {
 				r, from := quickCopyOf(t)
 				last := c.keyframes[len(c.keyframes)-1]
-				from.all = picturesApart(stampHz/c.rate, last+20, stampHz, func(i int) bool { return slices.Contains(c.keyframes, i) })
+				from.all = picturesApart(pcrHz/c.rate, last+20, pcrHz, func(i int) bool { return slices.Contains(c.keyframes, i) })
 				from.pass(18)
 				<-r.Opened()
 				if byParts {
@@ -1350,7 +1318,7 @@ func TestAKeyframeRightBehindAnotherIsNobodyElsesConcern(t *testing.T) {
 // next: hls.js goes by parts no more after a segment as short.
 func TestWhatIsTooShortForAPartIsGivenWithTheNext(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(6000, stampHz, func(i int) bool { return i == 0 || i == 158 || i >= 163 && (i-163)%160 == 0 })
+	from.all = picturesKeyed(6000, pcrHz, func(i int) bool { return i == 0 || i == 158 || i >= 163 && (i-163)%160 == 0 })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(150)
@@ -1441,7 +1409,7 @@ func requireSameNumbers(t *testing.T, r *rendition) {
 // The segment that begins with one can be the last of its run.
 func TestARunThatEndsAfterWhatWasTooShortLeavesBoth(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesKeyed(1200, stampHz, func(i int) bool { return i == 0 || i == 158 || i >= 163 && (i-163)%160 == 0 })
+	from.all = picturesKeyed(1200, pcrHz, func(i int) bool { return i == 0 || i == 158 || i >= 163 && (i-163)%160 == 0 })
 	from.pass(18)
 	<-r.Opened()
 	from.pass(180)
@@ -1520,7 +1488,7 @@ func TestAChannelOfPartsAloneHasNoWholePlaylist(t *testing.T) {
 // radio programme is one a second. The playlist says so.
 func TestAPlaylistNamesItsLongestPart(t *testing.T) {
 	r, from := quickCopyOf(t)
-	from.all = picturesApart(stampHz, 60, stampHz, func(i int) bool { return i%2 == 0 })
+	from.all = picturesApart(pcrHz, 60, pcrHz, func(i int) bool { return i%2 == 0 })
 	from.pass(4)
 	<-r.Opened()
 	if body := quickPlaylist(t, r, livetv.Await{}).Body; !bytes.Contains(body, []byte("#EXT-X-PART-INF:PART-TARGET=1.0\n")) || !bytes.Contains(body, []byte("DURATION=1.000000")) {
@@ -1532,8 +1500,8 @@ func TestAPlaylistNamesItsLongestPart(t *testing.T) {
 // longer. No part may be longer than the playlist says parts are.
 func TestNoPartIsLongerThanTheLongest(t *testing.T) {
 	for ticks, want := range map[float64]float64{36000: 0.5, 45000: 0.5, 45001: 0.6, 54000: 0.6, 54001: 0.7} {
-		if got := longestPart([]segment{{parts: []part{{seconds: ticks / stampHz}}}}, growing{}); got != want {
-			t.Errorf("%.6f s: the longest is %.1f s, want %.1f", ticks/stampHz, got, want)
+		if got := longestPart([]segment{{parts: []part{{seconds: ticks / pcrHz}}}}, growing{}); got != want {
+			t.Errorf("%.6f s: the longest is %.1f s, want %.1f", ticks/pcrHz, got, want)
 		}
 	}
 }
@@ -1545,7 +1513,7 @@ func TestALongerSegmentKeepsTheEpochOfThoseWhoTakeParts(t *testing.T) {
 	for name, others := range map[string]bool{"nobody else": false, "beside another player": true} {
 		t.Run(name, func(t *testing.T) {
 			r, from := quickCopyOf(t)
-			from.all = picturesKeyed(1700, stampHz, func(i int) bool { return i%80 == 0 && (i <= 240 || i >= 440) })
+			from.all = picturesKeyed(1700, pcrHz, func(i int) bool { return i%80 == 0 && (i <= 240 || i >= 440) })
 			from.pass(18)
 			<-r.Opened()
 			from.pass(240)
@@ -1608,7 +1576,7 @@ func TestARunThatEndsLeavesOthersWhatItAlwaysDid(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, from := quickCopyOf(t)
-			from.all = picturesKeyed(12000, stampHz, tc.keyed)
+			from.all = picturesKeyed(12000, pcrHz, tc.keyed)
 			from.pass(tc.lost)
 			waitFor(t, "the first part", func() bool {
 				select {

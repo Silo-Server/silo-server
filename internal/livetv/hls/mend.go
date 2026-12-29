@@ -3,6 +3,7 @@ package hls
 import (
 	"bytes"
 	"math"
+	"math/bits"
 	"slices"
 	"time"
 
@@ -100,6 +101,9 @@ const shortestPicture = pcrHz / 240
 
 // maxFilled is how many pictures are put into a hole at most: five seconds of sixty.
 const maxFilled = 300
+
+// seenGap is how far the counter goes on where the watcher is to see a loss.
+const seenGap = 5
 
 // maxHidden is how many losses are believed that only the numbers tell of. A stream that
 // has more numbers its pictures in a way of its own.
@@ -251,34 +255,29 @@ func (m *mender) video(out, pkt []byte) []byte {
 	if !begins {
 		m.damaged = m.damaged || lost || broken
 		if m.damaged && m.passed {
-			if m.known {
-				m.step = 5 // the watcher is to see it right here
-			}
 			m.held, m.open, m.passed, m.damaged = m.held[:0], false, false, false
-			m.known, m.still, m.lacks = false, false, true
+			m.lose() // the watcher is to see it right here
 			return out
 		}
 		if (lost || broken) && !m.open {
-			m.lacks = true
-			m.giveUp()
+			m.lose()
 		}
 		return out
 	}
+	whole := false
 	if lost {
 		// The end of the picture before is missing, or whole ones are, or none: a source put
 		// together from segments may count anew at each. The pictures' numbers tell.
 		m.damaged = m.damaged || !m.ended
 		if !m.open {
-			m.lacks = true
-			m.giveUp()
+			m.lose()
 		}
-		whole := m.open && !m.damaged
-		out = m.flush(out)
-		if m.lacks = m.lacks || whole; whole && !m.known {
-			m.lacks = false
-		}
+		whole = m.open && !m.damaged
 	}
 	out = m.flush(out)
+	if whole {
+		m.lacks = m.known
+	}
 	m.open, m.damaged, m.since = true, broken, m.now()
 	return out
 }
@@ -290,9 +289,15 @@ func (m *mender) giveUp() {
 		return
 	}
 	if m.lacks {
-		m.step = 5
+		m.step = seenGap
 	}
 	m.known, m.still = false, false
+}
+
+// lose is giveUp for a loss that can't be mended.
+func (m *mender) lose() {
+	m.lacks = true
+	m.giveUp()
 }
 
 // flush judges the picture that is held.
@@ -308,8 +313,7 @@ func (m *mender) flush(out []byte) []byte {
 	m.held, m.open, m.damaged, m.passed = m.held[:0], false, false, false
 	if passed {
 		if held = nil; damaged {
-			m.lacks = true
-			m.giveUp()
+			m.lose()
 			return out
 		}
 	}
@@ -317,7 +321,7 @@ func (m *mender) flush(out []byte) []byte {
 	if damaged {
 		m.recent |= 1
 	}
-	if m.given = m.given || tooMany(m.recent); m.given {
+	if m.given = m.given || bits.OnesCount64(m.recent) > maxDamaged; m.given {
 		m.giveUp()
 		m.lacks = false
 		return m.send(out, held)
@@ -371,7 +375,7 @@ func (m *mender) flush(out []byte) []byte {
 		if m.steady++; !m.known {
 			m.steady = 0
 		}
-		m.known, m.number, m.lacks, m.still = !m.sequence.Gaps() && !m.keptForGood(es), 0, false, false
+		m.known, m.number, m.lacks, m.still = !m.sequence.Gaps() && !slice.KeptForGood, 0, false, false
 		m.order, m.orderAt = slice.Order, at
 		return m.send(out, held)
 	case !m.known:
@@ -389,20 +393,14 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	next := m.sequence.Next(m.number)
-	if damaged {
-		m.lacks = true
-		if !m.still && (slice.Reference > 0 || slice.Number != next || m.manyMissing(decoded)) {
-			m.still = true
-			m.repairs++
-		}
-	}
+	m.lacks = m.lacks || damaged
 	if !passed && !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden && m.isHole(decoded) {
 		// One loss in sixteen leaves the counter as it should be.
 		m.hidden++
 		m.lacks = true
 	}
 	if m.lacks && !m.still {
-		if m.keyMissed(at) || slice.Number != next || m.manyMissing(decoded) {
+		if damaged && slice.Reference > 0 || m.keyMissed(at) || slice.Number != next || m.manyMissing(decoded) {
 			m.still = true
 			m.repairs++
 		} else if !damaged {
@@ -519,14 +517,6 @@ func (m *mender) fill(out, head []byte, picture mpegts.H264Picture, at, decoded 
 	return out, true
 }
 
-func tooMany(recent uint64) bool {
-	n := 0
-	for ; recent != 0; recent &= recent - 1 {
-		n++
-	}
-	return n > maxDamaged
-}
-
 // manyMissing reports a hole in which so many pictures are missing that their numbers can
 // have begun anew.
 func (m *mender) manyMissing(decoded int64) bool {
@@ -550,29 +540,18 @@ func hasPicture(es []byte) bool {
 	return false
 }
 
-func (m *mender) keptForGood(es []byte) bool {
-	for unit := range units(es) {
-		if unit[0]&0x1F == 5 {
-			slice, _ := mpegts.ParseH264Slice(unit, m.sequence)
-			return mpegts.KeptForGood(unit, m.sequence, m.pictures[slice.Set])
-		}
-	}
-	return false
-}
-
 // isOne reports that what a PES packet has is one picture, whole.
 func isOne(es []byte, sequence mpegts.H264Sequence) bool {
-	pictures, begun := 0, false
+	pictures := 0
 	for unit := range units(es) {
 		if kind := unit[0] & 0x1F; kind != 1 && kind != 5 {
 			continue
 		}
-		slice, _ := mpegts.ParseH264Slice(unit, sequence)
+		slice, _ := mpegts.ParseH264Slice(unit, sequence, nil)
 		if slice.First {
 			pictures++
 		}
-		begun = begun || slice.First
-		if !begun {
+		if pictures != 1 {
 			return false
 		}
 	}
@@ -665,7 +644,7 @@ func (m *mender) read(es []byte, damaged bool) (slice mpegts.H264Slice, ok bool)
 			if m.sequence == (mpegts.H264Sequence{}) {
 				return slice, false
 			}
-			return mpegts.ParseH264Slice(unit, m.sequence)
+			return mpegts.ParseH264Slice(unit, m.sequence, m.pictures)
 		case 2, 3, 4:
 			return slice, false
 		}
@@ -818,7 +797,7 @@ func (m *mender) sendBroken(out, held []byte) []byte {
 	}
 	m.shift, m.step, m.stepped = m.sent-m.counter, 0, false
 	if seen < 2 {
-		m.step = 5
+		m.step = seenGap
 	}
 	return out
 }

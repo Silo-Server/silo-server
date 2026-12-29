@@ -74,9 +74,7 @@ type viewer struct {
 	// replace is the session its join replaces, "" once it was answered.
 	replace  string
 	answered bool
-	// quick is a player that takes parts of segments.
-	quick bool
-	on    *output // nil until the stream is known, and for a direct viewer
+	on       *output // nil until the stream is known, and for a direct viewer
 	// direct is a viewer who reads the ring over a connection of their own. The
 	// ingest runs for them as for any other, and no output does.
 	direct bool
@@ -422,9 +420,9 @@ func (o *output) reopenLocked() {
 
 // watchedLocked reports whether somebody was let in on an output already, which a
 // player that takes parts is before the channel is ready.
-func (h *Hub) watchedLocked(in *ingest, o *output) bool {
+func (in *ingest) watchedLocked(o *output) bool {
 	for id := range o.viewers {
-		if v := in.viewers[id]; v != nil && v.answered {
+		if in.viewers[id].answered {
 			return true
 		}
 	}
@@ -439,14 +437,13 @@ func (o *output) startedLocked() {
 	}
 }
 
-// begunLocked reports whether a viewer of an output has nothing to wait for any
+// begunLocked reports whether a viewer who is on an output has nothing to wait for any
 // more. One whose player takes no more than so many bits a second is not given the
 // H.265 copy before it is known how many that has: what it had the last time can differ.
-func (h *Hub) begunLocked(in *ingest, v *viewer, o *output) bool {
-	if o.startClosed || !v.quick || !o.openClosed {
-		return o.startClosed
-	}
-	return v.answered || o.kind != livetv.OutputHEVC || v.caps.MaxBitrate == 0
+func (v *viewer) begunLocked() bool {
+	o := v.on
+	return o.startClosed || v.caps.QuickStart && o.openClosed &&
+		(v.answered || o.kind != livetv.OutputHEVC || v.caps.MaxBitrate == 0)
 }
 
 // dropLocked ends an output, and its ingest too when nobody watches another.

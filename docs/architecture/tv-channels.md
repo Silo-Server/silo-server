@@ -586,11 +586,9 @@ fails before the first segment, the packager retries in software.
 
 `hls.Planner` sets video bitrate ceilings of 2.5 Mbit/s through 576 lines,
 5 Mbit/s through 720 lines and 8 Mbit/s above that or with size unknown.
-The probe reads up to 16 MiB for the sequence header, for at most eight seconds.
-On an initial start for a player that waits for two whole segments, it caps that
-search at 1 MiB for non-HEVC streams (H.264, MPEG-1 and MPEG-2): with keyframes
-further apart, an H.264 conversion is ready sooner than a copy, and MPEG video
-is converted anyway. If the header does not appear within that limit, the video
+The probe reads up to 16 MiB of H.264 or HEVC for the sequence header, H.264 for at
+most six seconds, and 1 MiB of other video, which is converted anyway. If the header
+does not appear within that limit, the video
 is converted and FFmpeg scales using the decoded dimensions. The master playlist
 reports the size read from the epoch's first output segment.
 

@@ -38,7 +38,7 @@ type cutter struct {
 	rest    []byte
 	tables  mpegts.Tables
 	counts  packetCounts
-	clock   stampClock
+	clock   int64 // the last time stamp, which runs on where they begin again
 	file    *os.File
 	written int64
 	// shown and decoded are when the run's first picture is, and sound when its first
@@ -88,7 +88,7 @@ func (g growing) seconds() (total float64) {
 		total += p.seconds
 	}
 	// Added up, fifteen parts of 0.3 seconds are a hair less than the 4.5 a playlist lists.
-	return float64(inTicks(total)) / stampHz
+	return float64(inTicks(total)) / pcrHz
 }
 
 // span is where the segment being written stands, its times in ticks.
@@ -102,11 +102,19 @@ type span struct {
 	ahead int64
 	bytes int64 // where the part begins in the file
 	keyed bool
-	first bool // it is the run's first part
-	// marks are the pictures it, and the parts after it, can end in front of. marked is
-	// when the newest that is not early is decoded, or the part's first without one.
-	marks  []mark
-	marked int64
+	// marks are the pictures it, and the parts after it, can end in front of.
+	marks []mark
+}
+
+// marked is when the newest mark that is not early is decoded, or the part's first
+// picture without one.
+func (s *span) marked() int64 {
+	for _, m := range slices.Backward(s.marks) {
+		if !m.early {
+			return m.decoded
+		}
+	}
+	return s.from
 }
 
 // ending is the mark the part ends at, or -1: the first that is not early, or the early
@@ -142,9 +150,6 @@ const (
 	shortestPiece = 0.2
 	// frameSlack is what is allowed for pictures that do not come evenly.
 	frameSlack = 0.02
-
-	stampHz   = 90000
-	stampWrap = int64(1) << 33
 )
 
 // newCutter makes a cutter whose packets are counted on from what players were
@@ -173,25 +178,6 @@ func (c packetCounts) number(packets []byte) {
 		pkt[3] = pkt[3]&0xF0 | next
 		c[pid] = (next + 1) & 0x0F
 	}
-}
-
-// stampClock makes time stamps run on, which begin again every 26 hours.
-type stampClock struct {
-	set  bool
-	last int64
-}
-
-func (c *stampClock) read(stamp int64) int64 {
-	if !c.set {
-		c.set, c.last = true, stamp
-		return stamp
-	}
-	step := (stamp - c.last) & (stampWrap - 1)
-	if step >= stampWrap/2 {
-		step -= stampWrap
-	}
-	c.last += step
-	return c.last
 }
 
 // errNotCuttable is output of the packager that is no transport stream.
@@ -225,7 +211,7 @@ func (c *cutter) run(from io.Reader) error {
 func (c *cutter) write(b []byte) error {
 	b = append(c.rest, b...)
 	whole := len(b) - len(b)%188
-	defer func(left []byte) { c.rest = slices.Clone(left) }(b[whole:])
+	c.rest = slices.Clone(b[whole:])
 	passed := 0
 	for off := 0; off < whole; off += 188 {
 		pkt := b[off : off+188]
@@ -253,7 +239,7 @@ func (c *cutter) write(b []byte) error {
 					return err
 				}
 			} else {
-				c.mark(mark{decoded: decoded, bytes: c.written, keyed: keyed, counts: maps.Clone(c.counts), early: early})
+				c.at.marks = append(c.at.marks, mark{decoded: decoded, bytes: c.written, keyed: keyed, counts: maps.Clone(c.counts), early: early})
 			}
 			if err := c.pass(slices.Clone(c.tables.Head())); err != nil {
 				return err
@@ -268,15 +254,11 @@ func (c *cutter) write(b []byte) error {
 // picture's packet unit, and whether a decoder can begin there.
 func (c *cutter) packet(pkt []byte) (keyed bool, unit []byte) {
 	pid := uint16(pkt[1]&0x1F)<<8 | uint16(pkt[2])
-	begins := pkt[1]&0x40 != 0
-	payload := 4
-	if pkt[3]&0x20 != 0 {
-		payload = 5 + int(pkt[4])
-		keyed = pkt[4] > 0 && pkt[5]&0x40 != 0
-	}
-	if pkt[3]&0x10 == 0 || payload >= 188 {
+	begins, payload := pkt[1]&0x40 != 0, payloadStart(pkt)
+	if payload >= 188 {
 		return false, nil
 	}
+	keyed = pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x40 != 0
 	if c.tables.Read(pid, begins, pkt, pkt[payload:]) || !begins || c.tables.Current.Number == 0 {
 		return false, nil
 	}
@@ -294,19 +276,13 @@ func (c *cutter) packet(pkt []byte) (keyed bool, unit []byte) {
 // stamps are when the picture, or the sound, that begins with a packet unit is shown and
 // when it is decoded.
 func (c *cutter) stamps(unit []byte) (shown, decoded int64, ok bool) {
-	if len(unit) < 14 || unit[0] != 0 || unit[1] != 0 || unit[2] != 1 || unit[7]&0x80 == 0 {
+	pts := pesTime(unit)
+	if pts < 0 {
 		return 0, 0, false
 	}
-	read := func(b []byte) int64 {
-		return int64(b[0]>>1&7)<<30 | int64(b[1])<<22 | int64(b[2]>>1)<<15 | int64(b[3])<<7 | int64(b[4]>>1)
-	}
-	pts := read(unit[9:])
-	dts := pts
-	if unit[7]&0x40 != 0 && len(unit) >= 19 {
-		dts = read(unit[14:])
-	}
-	decoded = c.clock.read(dts)
-	return decoded + (pts-dts)&(stampWrap-1), decoded, true
+	dts := decodeTime(unit)
+	c.clock += clockDelta(c.clock%pcrWrap, dts)
+	return c.clock + (pts-dts)&(pcrWrap-1), c.clock, true
 }
 
 // canEnd reports whether a part can end in front of a picture decoded at decoded, and
@@ -316,10 +292,10 @@ func (c *cutter) canEnd(decoded int64) (ends, early bool) {
 		return false, false
 	}
 	least := partSeconds
-	if c.at.first {
+	if c.at.n == 1 && c.at.bytes == 0 { // the run's first
 		least = firstPartSeconds
 	}
-	since := decoded - c.at.marked
+	since := decoded - c.at.marked()
 	if since >= inTicks(least-frameSlack/2) {
 		return true, false
 	}
@@ -328,13 +304,6 @@ func (c *cutter) canEnd(decoded int64) (ends, early bool) {
 	}
 	n := len(c.at.marks)
 	return n == 0 || !c.at.marks[n-1].early, true
-}
-
-func (c *cutter) mark(m mark) {
-	c.at.marks = append(c.at.marks, m)
-	if !m.early {
-		c.at.marked = m.decoded
-	}
 }
 
 // endParts ends the parts that can end by a picture decoded at decoded. The next
@@ -369,7 +338,7 @@ func (c *cutter) counted() int64 {
 // due is from when on a keyframe ends the segment.
 func (c *cutter) due() int64 { return c.counted() + inTicks(c.every)*c.at.n }
 
-func inTicks(seconds float64) int64 { return int64(math.Round(seconds * stampHz)) }
+func inTicks(seconds float64) int64 { return int64(math.Round(seconds * pcrHz)) }
 
 // nextSegment ends the segment, if there is one, at a keyframe, and begins the next.
 func (c *cutter) nextSegment(shown, decoded int64) error {
@@ -409,9 +378,9 @@ func (c *cutter) passOn(shown, decoded, lasts int64) error {
 	if c.written, err = io.Copy(c.file, from); err != nil {
 		return err
 	}
-	c.at.from, c.at.marked, c.at.ahead = short.from, short.from, short.ahead
+	c.at.from, c.at.ahead = short.from, short.ahead
 	c.mu.Lock()
-	c.growing.lead = lead{bytes: c.written, seconds: led + float64(lasts)/stampHz}
+	c.growing.lead = lead{bytes: c.written, seconds: led + float64(lasts)/pcrHz}
 	c.mu.Unlock()
 	return nil
 }
@@ -435,7 +404,7 @@ func (c *cutter) openSegment(shown, decoded int64) error {
 		return err
 	}
 	c.file, c.written = file, 0
-	c.at = span{n: n, begins: shown, from: decoded, marked: decoded, ahead: shown - decoded, keyed: true, first: n == 1}
+	c.at = span{n: n, begins: shown, from: decoded, ahead: shown - decoded, keyed: true}
 	c.mu.Lock()
 	c.growing = growing{n: n}
 	c.mu.Unlock()
@@ -451,17 +420,10 @@ func (c *cutter) endPart(m mark) {
 }
 
 func (c *cutter) endPartLocked(m mark) {
-	p := part{seconds: float64(m.decoded-c.at.from) / stampHz, from: c.at.bytes, to: m.bytes, keyed: c.at.keyed}
-	c.at.from, c.at.bytes, c.at.keyed, c.at.first = m.decoded, m.bytes, m.keyed, false
+	p := part{seconds: float64(m.decoded-c.at.from) / pcrHz, from: c.at.bytes, to: m.bytes, keyed: c.at.keyed}
+	c.at.from, c.at.bytes, c.at.keyed = m.decoded, m.bytes, m.keyed
 	c.at.marks = slices.DeleteFunc(c.at.marks, func(next mark) bool { return next.decoded < m.decoded+inTicks(shortestPiece) })
-	c.at.marked = m.decoded
-	for _, next := range c.at.marks {
-		if !next.early {
-			c.at.marked = next.decoded
-		}
-	}
-	// A reader may hold the slice as it was.
-	c.growing.parts, c.growing.counts = append(slices.Clip(c.growing.parts), p), m.counts
+	c.growing.parts, c.growing.counts = append(c.growing.parts, p), m.counts
 	c.came.took(p.seconds, time.Now())
 }
 
@@ -479,7 +441,7 @@ func (c *cutter) endSegment(decoded, lasts int64) error {
 	c.mu.Lock()
 	c.endPartLocked(mark{decoded: decoded, bytes: c.written, counts: maps.Clone(c.counts)})
 	last := &c.growing.parts[len(c.growing.parts)-1]
-	last.seconds = max(last.seconds+c.growing.lead.seconds+float64(lasts)/stampHz-c.growing.seconds(), 0.001)
+	last.seconds = max(last.seconds+c.growing.lead.seconds+float64(lasts)/pcrHz-c.growing.seconds(), 0.001)
 	c.finishLocked(lasts)
 	c.mu.Unlock()
 	c.tell()
@@ -489,7 +451,7 @@ func (c *cutter) endSegment(decoded, lasts int64) error {
 // finishLocked has the segment taken in, with the parts it has.
 func (c *cutter) finishLocked(lasts int64) {
 	g := c.growing
-	c.finished = append(c.finished, segment{seq: g.n, name: c.name(g.n), duration: float64(lasts) / stampHz, parts: g.parts, counts: g.counts, lead: g.lead})
+	c.finished = append(c.finished, segment{seq: g.n, name: c.name(g.n), duration: float64(lasts) / pcrHz, parts: g.parts, counts: g.counts, lead: g.lead})
 	c.growing = growing{}
 }
 
@@ -539,7 +501,9 @@ func (c *cutter) grown(n int64) growing {
 	if c.growing.n != n+1 {
 		return growing{}
 	}
-	return c.growing
+	g := c.growing
+	g.parts = slices.Clip(g.parts) // more are added to them
+	return g
 }
 
 // gap is the most the lead of the parts fell, in seconds, and falls how often it

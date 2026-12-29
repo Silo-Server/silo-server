@@ -55,7 +55,7 @@ func (h *Hub) unwatchedLocked(frees func(*ingest) bool) *ingest {
 // unwatchedSince is when the ingest lost its last viewer: the start of its
 // grace period, or its claim for one whose start nobody waits for.
 func (in *ingest) unwatchedSince() time.Time {
-	if !in.openLocked() {
+	if !in.startClosed {
 		return in.claimedAt
 	}
 	return in.graceSince

@@ -109,12 +109,10 @@ func (r *rendition) goOnLocked(ep *epochState) {
 		return
 	}
 	ep.opening = r.openingFormat(ep, g)
-	if ep.segmentFormat = ep.opening; !ep.goesOn(old) {
-		ep.segmentFormat = segmentFormat{}
+	if !ep.goesOn(old, ep.opening) {
 		return
 	}
 	ep.takeOver(old)
-	ep.wentOn = true
 	ep.segmentFormat = old.segmentFormat // the same, and it knows the frame rate
 	r.cur, r.pending = ep, nil
 }
@@ -287,8 +285,7 @@ func (r *rendition) quickPlaylistLocked(ep *epochState, window time.Duration) li
 	if window > 0 && r.capWindow > 0 {
 		window = min(window, r.capWindow)
 	}
-	now := time.Now()
-	r.quickAt.Store(&now)
+	r.quickAt = time.Now()
 	g := ep.grownParts()
 	if len(g.parts) > 0 {
 		ep.given = ep.last + 1
@@ -480,28 +477,21 @@ func (e *epochState) hasPart(seq int64, i int) bool {
 	return ok && i < len(s.parts)
 }
 
-// openQuickLocked opens what a quick playlist named, if the epoch still has it.
-func (r *rendition) openQuickLocked(ep *epochState, name string) (livetv.Segment, error) {
-	seq, i, ok := partOf(name)
-	if !ok {
-		return livetv.Segment{}, livetv.ErrNotFound
-	}
-	run, file, parts := ep.runDir, "", []part(nil)
+// openQuickLocked opens a part of a segment, or all of it for -1, if the epoch still has it.
+func (r *rendition) openQuickLocked(ep *epochState, seq int64, i int) (livetv.Segment, error) {
 	s, whole := ep.find(fmt.Sprintf(segmentPattern, seq) + ".ts")
-	switch g := ep.grownParts(); {
-	case whole && i < 0:
+	if whole && i < 0 {
 		return openBytes(s.run.root, s.file, 0, s.onDisk())
-	case whole:
-		run, file, parts = s.run, s.file, s.parts
-	case i >= 0 && seq == ep.last+1 && len(g.parts) > 0:
-		file, parts = ep.cut.name(g.n), g.parts
+	}
+	if g := ep.grownParts(); !whole && i >= 0 && seq == ep.last+1 && len(g.parts) > 0 {
+		s = segment{run: ep.runDir, file: ep.cut.name(g.n), parts: g.parts}
 		// One that was hinted at is had before a playlist lists it.
 		ep.given = seq
 	}
-	if i < 0 || i >= len(parts) {
+	if i < 0 || i >= len(s.parts) {
 		return livetv.Segment{}, livetv.ErrNotFound
 	}
-	return openBytes(run.root, file, parts[i].from, parts[i].to)
+	return openBytes(s.run.root, s.file, s.parts[i].from, s.parts[i].to)
 }
 
 // openBytes opens the bytes of a segment's file from from to to.
@@ -521,10 +511,7 @@ const partsAskedFor = 15 * time.Second
 // givesParts reports whether there are players that take parts. What they were given
 // last does not say: one with enough in hand comes for whole segments, and may come when
 // there is no part of the next one.
-func (r *rendition) givesParts() bool {
-	asked := r.quickAt.Load()
-	return asked != nil && time.Since(*asked) < partsAskedFor
-}
+func (r *rendition) givesParts() bool { return time.Since(r.quickAt) < partsAskedFor }
 
 func (e *epochState) grownParts() growing {
 	if e.cut == nil {

@@ -138,7 +138,7 @@ func requireParts(t *testing.T, s segment, size int64) {
 		if p.seconds > partTarget+0.001 {
 			t.Errorf("part %d of segment %d lasts %.3f s, more than the %.1f that are said", i, s.seq, p.seconds, partTarget)
 		}
-		if p.keyed != (i == 0) && i == 0 {
+		if i == 0 && !p.keyed {
 			t.Errorf("segment %d does not begin with a keyframe", s.seq)
 		}
 		at, total = p.to, total+p.seconds
@@ -155,7 +155,7 @@ func stampedPictures(n, every int, from int64) []byte {
 }
 
 func picturesKeyed(n int, from int64, keyed func(i int) bool) []byte {
-	return picturesApart(stampHz/40, n, from, keyed)
+	return picturesApart(pcrHz/40, n, from, keyed)
 }
 
 func picturesApart(ticks int64, n int, from int64, keyed func(i int) bool) []byte {
@@ -177,7 +177,7 @@ func reorderedPictures(n int, picture func(i int) (shown, decoded int64, keyed b
 		if keyed {
 			af[0] = 0x40
 		}
-		b.Write(tsPacket(testVideoPID, true, af, pesHeader(shown&(stampWrap-1), decoded&(stampWrap-1))))
+		b.Write(tsPacket(testVideoPID, true, af, pesHeader(shown&(pcrWrap-1), decoded&(pcrWrap-1))))
 		b.Write(tsPacket(testVideoPID, false, nil, []byte{byte(i)}))
 	}
 	return b.Bytes()
@@ -222,8 +222,8 @@ func TestNoPartIsTooShort(t *testing.T) {
 		}
 	}
 	for name, stream := range map[string][]byte{
-		"two seconds but for a picture": picturesApart(stampHz/50, 1200, 0, func(i int) bool { return i%99 == 0 }),
-		"two seconds but for a tick":    picturesAt(800, func(i int) int64 { return int64(i)*stampHz/40 - int64(i/80) }, func(i int) bool { return i%80 == 0 }),
+		"two seconds but for a picture": picturesApart(pcrHz/50, 1200, 0, func(i int) bool { return i%99 == 0 }),
+		"two seconds but for a tick":    picturesAt(800, func(i int) int64 { return int64(i)*pcrHz/40 - int64(i/80) }, func(i int) bool { return i%80 == 0 }),
 	} {
 		c, _ := cutStream(t, stream, nil)
 		for _, s := range c.after(0) {
@@ -245,7 +245,7 @@ func TestNoPartIsTooShortWhereThePicturesAreReordered(t *testing.T) {
 				n := max(int(rate)*15, 4*group)
 				order := codingOrder(n, group, open)
 				c, root := cutStream(t, reorderedPictures(n, func(i int) (shown, decoded int64, keyed bool) {
-					return int64(order[i]) * stampHz / rate, (int64(i) - 2) * stampHz / rate, order[i]%group == 0
+					return int64(order[i]) * pcrHz / rate, (int64(i) - 2) * pcrHz / rate, order[i]%group == 0
 				}), nil)
 				cut := c.after(0)
 				if len(cut) < 2 {
@@ -333,7 +333,7 @@ func TestAKeyframeRightBehindAnotherLeavesNoShortPart(t *testing.T) {
 // frame that goes on when the first picture is shown. A keyframe that comes sooner than it
 // is due by less than that still ends its segment.
 func TestCutsAreCountedFromTheFirstSound(t *testing.T) {
-	const picture, tick = stampHz / 50, stampHz / 1000
+	const picture, tick = pcrHz / 50, pcrHz / 1000
 	for name, tc := range map[string]struct {
 		keyframes []int // pictures, 50 a second
 		sound     int64 // when the first is heard, from the first picture
@@ -357,7 +357,7 @@ func TestCutsAreCountedFromTheFirstSound(t *testing.T) {
 				at += 4 * 188
 			}
 			sound := tsPacket(testAudioPID, true, nil, pesHeader(from+tc.sound, from+tc.sound))
-			later := tsPacket(testAudioPID, true, nil, pesHeader(from+tc.sound+stampHz, from+tc.sound+stampHz))
+			later := tsPacket(testAudioPID, true, nil, pesHeader(from+tc.sound+pcrHz, from+tc.sound+pcrHz))
 			c, _ := cutStream(t, slices.Concat(stream[:at], sound, later, stream[at:]), nil)
 			var got []float64
 			for _, s := range c.after(0) {
@@ -374,9 +374,9 @@ func TestCutsAreCountedFromTheFirstSound(t *testing.T) {
 // or are few. The part then ends in front of an earlier one, if it can.
 func TestNoPartIsTooLongWhereAPictureComesLate(t *testing.T) {
 	for name, shown := range map[string]func(i int) int64{
-		"four of fifty left out": func(i int) int64 { return int64(i+4*((i+37)/46)) * stampHz / 25 },
-		"three a second":         func(i int) int64 { return int64(i) * stampHz / 3 },
-		"four a second":          func(i int) int64 { return int64(i) * stampHz / 4 },
+		"four of fifty left out": func(i int) int64 { return int64(i+4*((i+37)/46)) * pcrHz / 25 },
+		"three a second":         func(i int) int64 { return int64(i) * pcrHz / 3 },
+		"four a second":          func(i int) int64 { return int64(i) * pcrHz / 4 },
 	} {
 		c, root := cutStream(t, picturesAt(400, shown, func(i int) bool { return i%46 == 0 }), nil)
 		cut := c.after(0)
@@ -408,7 +408,7 @@ func TestTheLastPartsAreThereUntilTheirSegmentIs(t *testing.T) {
 
 // Time stamps begin again at zero every 26 hours, and a channel runs longer.
 func TestSegmentsGoOnWhereTimeStampsBeginAgain(t *testing.T) {
-	c, _ := cutStream(t, stampedPictures(401, 80, stampWrap-3*stampHz), nil)
+	c, _ := cutStream(t, stampedPictures(401, 80, pcrWrap-3*pcrHz), nil)
 	got := c.after(0)
 	if len(got) != 5 {
 		t.Fatalf("%d segments of ten seconds, want 5", len(got))

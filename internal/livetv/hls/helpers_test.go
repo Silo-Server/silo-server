@@ -435,12 +435,12 @@ func (s *fakeStream) segment(input []byte, seconds float64) error {
 	}
 	var b bytes.Buffer
 	if s.shown == 0 {
-		s.shown = stampHz
+		s.shown = pcrHz
 		b.Write(s.tables)
 		b.Write(fakeKeyframe(s.shown))
 	}
 	b.Write(input[:len(input)-len(input)%188])
-	s.shown += int64(seconds * stampHz)
+	s.shown += int64(seconds * pcrHz)
 	b.Write(s.tables)
 	b.Write(fakeKeyframe(s.shown))
 	_, err := s.to.Write(b.Bytes())
@@ -455,7 +455,7 @@ func fakeKeyframe(shown int64) []byte {
 // pesHeader begins a picture's packet unit.
 func pesHeader(shown, decoded int64) []byte {
 	stamp := func(mark byte, t int64) []byte {
-		t &= stampWrap - 1
+		t &= pcrWrap - 1
 		return []byte{mark<<4 | byte(t>>29)&0x0E | 1, byte(t >> 22), byte(t>>14) | 1, byte(t >> 7), byte(t<<1) | 1}
 	}
 	return slices.Concat([]byte{0, 0, 1, 0xE0, 0, 0, 0x80, 0xC0, 10}, stamp(3, shown), stamp(1, decoded))

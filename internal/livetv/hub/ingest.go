@@ -428,7 +428,7 @@ func (r *runner) startRendition(ctx context.Context, timeout <-chan time.Time) e
 	if left = left && len(o.viewers) == 0 && len(in.viewers) > 0; left {
 		h.endOutputLocked(in, o, nil)
 	}
-	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit || h.watchedLocked(in, o)
+	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit || in.watchedLocked(o)
 	opening := !in.packaged && (in.info == (livetv.StreamInfo{}) || info == in.info)
 	h.mu.Unlock()
 	h.tell(context.Background(), refused)
@@ -804,7 +804,7 @@ func (h *Hub) finish(in *ingest, feed *feedRun) {
 // watches.
 func (h *Hub) endUnwatched(in *ingest) {
 	h.mu.Lock()
-	ended := !in.ended && in.openLocked() && len(in.viewers) == 0
+	ended := !in.ended && in.startClosed && len(in.viewers) == 0
 	if ended {
 		h.endLocked(in, nil)
 	}
