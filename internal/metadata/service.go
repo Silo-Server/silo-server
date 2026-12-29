@@ -1326,11 +1326,13 @@ func (s *MetadataService) buildLocalProviderContext(ctx context.Context, content
 	if err != nil {
 		return localProviderContext{}, fmt.Errorf("loading files of %s: %w", contentID, err)
 	}
-	// When several versions bring an NFO or artwork, the first path decides, not
-	// the order in which a scan happened to save the files.
-	files = slices.SortedStableFunc(slices.Values(files), func(a, b *models.MediaFile) int { return strings.Compare(a.FilePath, b.FilePath) })
 	if len(files) == 0 {
 		return localProviderContext{}, nil
+	}
+	// When several versions of a movie bring the same kind of NFO or artwork,
+	// the first path decides, not the order in which a scan saved the files.
+	if !slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file == nil || file.BaseType != matchContentTypeMovie }) {
+		files = slices.SortedFunc(slices.Values(files), func(a, b *models.MediaFile) int { return strings.Compare(a.FilePath, b.FilePath) })
 	}
 	if folderID > 0 {
 		filtered := files[:0]

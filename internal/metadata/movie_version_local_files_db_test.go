@@ -18,8 +18,9 @@ import (
 
 // versionProvider knows one movie, with keywords and a backdrop, once it is up.
 type versionProvider struct {
-	id string
-	up bool
+	id       string
+	up       bool
+	noImages bool
 }
 
 func (p *versionProvider) Slug() string { return "tmdb" }
@@ -42,6 +43,9 @@ func (p *versionProvider) GetMetadata(_ context.Context, req metadata.MetadataRe
 }
 
 func (p *versionProvider) GetImages(context.Context, metadata.ImageRequest) ([]metadata.RemoteImage, error) {
+	if p.noImages {
+		return nil, nil
+	}
 	return []metadata.RemoteImage{{ProviderID: "tmdb", URL: "https://image.example/backdrop.jpg", Type: metadata.ImageBackdrop, Width: 3840, Height: 2160, Rating: 9}}, nil
 }
 
@@ -251,6 +255,69 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 			want := min(version, "B")
 			m.expect(t, "with version "+version, "NFO of "+want, "local "+want, "https:")
 		}
+	})
+
+	t.Run("a version matched while a check waits", func(t *testing.T) {
+		m := newMovieVersions(t, dsn)
+		m.provider.noImages = true // Choosing artwork waits for the check.
+		name := func(suffix string) string {
+			return filepath.Join(m.folder.Paths[0], "Two Versions (2001) {tmdb-"+m.provider.id+"}", "Two Versions (2001) - "+suffix)
+		}
+		matchAll := func() { m.match(t, m.folder.Paths[0]) }
+		m.write(t, name("2160p.mkv"), "")
+		m.write(t, name("2160p.nfo"), nfoFor("2160p"))
+		m.scanThen(t, matchAll)
+		m.expect(t, "with one version", "NFO of 2160p", "local 2160p", "")
+
+		// This check saw both NFO files, but only the version it had.
+		m.write(t, name("1080p.mkv"), "")
+		m.write(t, name("1080p.nfo"), nfoFor("1080p"))
+		m.write(t, name("2160p.nfo"), nfoFor("2160p, edited"))
+		unlock, locked, err := metadata.NewLocalSidecarRepository(m.pool).LockItem(t.Context(), m.contentID)
+		if err != nil || !locked {
+			t.Fatalf("locking the movie: %t, %v", locked, err)
+		}
+		result, err := m.scan.ScanFolder(t.Context(), m.folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked := make(chan error, 1)
+		go func() {
+			_, err := m.service.CheckLocalSidecars(t.Context(), m.folder.ID, m.folder.Paths[0], result.Sidecars)
+			checked <- err
+		}()
+		for waiting := false; !waiting && t.Context().Err() == nil; {
+			if err := m.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+				WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted)`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+		}
+		matchAll()
+		unlock()
+		if err := <-checked; err != nil {
+			t.Fatal(err)
+		}
+		m.expect(t, "after that check", "NFO of 1080p", "local 1080p", "")
+	})
+
+	t.Run("text from another library", func(t *testing.T) {
+		m := newMovieVersions(t, dsn)
+		folder, err := m.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "More " + m.provider.id, Type: "movies", Paths: []string{t.TempDir()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = m.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID) })
+		other := *m
+		other.folder = folder
+		for _, library := range []*movieVersions{m, &other} {
+			library.write(t, library.path("B", ".mkv"), "")
+			library.write(t, library.path("B", ".nfo"), nfoFor("B"))
+			library.scanThen(t, func() { library.match(t, library.folder.Paths[0]) })
+		}
+		m.exec(t, `UPDATE media_items SET title = 'Other library' WHERE content_id = $1`, m.contentID)
+		m.write(t, m.path("A", ".mkv"), "")
+		m.scanThen(t, func() { m.match(t, m.folder.Paths[0]) })
+		m.expect(t, "with another version", "Other library", "local B provider", "https:")
 	})
 
 	t.Run("a movie an admin identified", func(t *testing.T) {

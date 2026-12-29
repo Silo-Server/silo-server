@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -30,6 +31,16 @@ import (
 // it without applying, and it is not a SHA-256 hex string, so it never equals a
 // computed fingerprint.
 const unsettledSidecarFingerprint = "unsettled"
+
+// sidecarRecheckMark precedes the mark recheckJoinedMovie adds to a movie's
+// stored fingerprint. No computed fingerprint contains it.
+const sidecarRecheckMark = "+"
+
+// appliedFingerprint is the stored fingerprint without a mark.
+func (r localSidecarRecord) appliedFingerprint() string {
+	fingerprint, _, _ := strings.Cut(r.Fingerprint, sidecarRecheckMark)
+	return fingerprint
+}
 
 // matchSidecarStage names a point of a match's sidecar record, for a test hook.
 type matchSidecarStage int

@@ -363,23 +363,29 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 // the files even if they are the same ones. The match read only its own
 // version's files, so it can have added the providers' lists to those of an NFO
 // beside another version, or replaced that version's artwork. An admin's
-// Identify can have chosen other text over the same files, so for such a movie
-// only changed files apply. A movie without local files has none to apply.
+// Identify or the files of another library can have chosen other text over the
+// same files, so for such a movie only changed files apply.
 //
-// Every mark differs, so a check that is applying the files does not take a
-// second one for the one it read (storeLockedItemRecord).
+// The mark is part of the fingerprint and differs each time, so a check that
+// read the record before the version joined does not replace it.
 func recheckJoinedMovie(ctx context.Context, db interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }, folderID int, contentID string, matched bool) error {
 	_, err := db.Exec(ctx, `
 		UPDATE local_sidecar_fingerprints l SET
 			folder_digest = '',
-			fingerprint = CASE WHEN $3 AND l.fingerprint NOT IN ('', $4) AND mi.identity_chosen_at IS NULL
-				THEN $5 || ':' || gen_random_uuid() ELSE l.fingerprint END
+			fingerprint = CASE
+				WHEN $3 AND split_part(l.fingerprint, $6, 1) <> $4 AND mi.identity_chosen_at IS NULL AND NOT EXISTS (
+					SELECT 1 FROM local_sidecar_fingerprints o
+					WHERE o.content_id = l.content_id AND o.target_type = 'item' AND o.media_folder_id <> l.media_folder_id
+					  AND split_part(o.fingerprint, $6, 1) NOT IN ('', $4)
+				) THEN $5
+				ELSE split_part(l.fingerprint, $6, 1)
+			END || $6 || gen_random_uuid()
 		FROM media_items mi
-		WHERE mi.content_id = l.content_id
+		WHERE mi.content_id = l.content_id AND l.fingerprint <> ''
 		  AND l.content_id = $1 AND l.target_type = 'item' AND l.media_folder_id = $2`,
-		contentID, folderID, matched, emptySidecarFingerprint, unsettledSidecarFingerprint)
+		contentID, folderID, matched, emptySidecarFingerprint, unsettledSidecarFingerprint, sidecarRecheckMark)
 	if err != nil {
 		return fmt.Errorf("marking the local files of %s for a check: %w", contentID, err)
 	}

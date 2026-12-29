@@ -805,7 +805,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		record.Fingerprint = ""
 		return record, localReapplyNone, nil
 	}
-	req, imageReq, err := s.localItemRequests(ctx, item, folderID)
+	req, _, err := s.localItemRequests(ctx, item, folderID)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
@@ -820,12 +820,12 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// A record made while this level had no local provider: the first
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
-		return s.reapplyChangedLocalItem(ctx, item, sources, req, imageReq, record)
-	case previous.Fingerprint == record.Fingerprint:
+		return s.reapplyChangedLocalItem(ctx, item, sources, record)
+	case previous.appliedFingerprint() == record.Fingerprint:
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	return s.reapplyChangedLocalItem(ctx, item, sources, req, imageReq, record)
+	return s.reapplyChangedLocalItem(ctx, item, sources, record)
 }
 
 // reapplyChangedLocalItem re-applies an item whose sidecars changed and stores
@@ -836,8 +836,6 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	ctx context.Context,
 	item *models.MediaItem,
 	sources localSources,
-	req MetadataRequest,
-	imageReq ImageRequest,
 	record localSidecarRecord,
 ) (localSidecarRecord, localReapplyOutcome, error) {
 	unlock, locked, err := s.localSidecars.LockItem(ctx, item.ContentID)
@@ -854,22 +852,27 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	if err != nil {
 		return record, localReapplyNone, err
 	}
+	previous, ok := stored[item.ContentID]
+	if !ok {
+		exists, err := s.itemExists(ctx, item.ContentID)
+		if err != nil {
+			return record, localReapplyNone, err
+		}
+		if !exists {
+			// Another check re-anchored or removed the item while this one
+			// waited for the lock; it stored what it applied.
+			return record, localReapplyNone, errLocalSidecarBusy
+		}
+	}
+	// Read after the record, so a version that marked it is among the files.
+	req, imageReq, err := s.localItemRequests(ctx, item, record.FolderID)
+	if err != nil {
+		return record, localReapplyNone, err
+	}
 	if record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req); err != nil {
 		return record, localReapplyNone, err
 	}
-	previous, ok := stored[item.ContentID]
 	if !ok || previous.Fingerprint == "" {
-		if !ok {
-			exists, err := s.itemExists(ctx, item.ContentID)
-			if err != nil {
-				return record, localReapplyNone, err
-			}
-			if !exists {
-				// Another check re-anchored or removed the item while this
-				// one waited for the lock; it stored what it applied.
-				return record, localReapplyNone, errLocalSidecarBusy
-			}
-		}
 		// The record went away meanwhile (its library row was replaced), or
 		// was made while this level had no local provider: record a
 		// baseline, as on first sight.
@@ -878,7 +881,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
-	if previous.Fingerprint == record.Fingerprint {
+	if previous.appliedFingerprint() == record.Fingerprint {
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
@@ -915,7 +918,7 @@ func (s *MetadataService) storeLockedItemRecord(ctx context.Context, item *model
 	if outcome != localReapplyRefreshed && strings.EqualFold(item.Type, matchContentTypeSeries) {
 		record.FolderDigest = childBaselinePrefix(previous.FolderDigest, record.FolderDigest)
 	}
-	if outcome != localReapplyRefreshed && previous.ContentID != "" {
+	if previous.ContentID != "" && previous.ContentID == record.ContentID {
 		// A match can add a version to a movie without this lock. The record
 		// it marked (recheckJoinedMovie) stays for the next check.
 		record.ifFingerprint = &previous.Fingerprint

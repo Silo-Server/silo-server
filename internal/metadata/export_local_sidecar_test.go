@@ -177,7 +177,7 @@ func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID i
 	defer f.mu.Unlock()
 	key := localSidecarRecordKey(folderID, RefreshTargetItem, contentID)
 	if record, ok := f.records[key]; ok {
-		record.FolderDigest = ""
+		record.FolderDigest, record.Fingerprint = "", record.appliedFingerprint()+sidecarRecheckMark+"joined"
 		f.records[key] = record
 	}
 	return nil
