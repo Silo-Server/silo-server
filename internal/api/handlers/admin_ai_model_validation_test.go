@@ -23,10 +23,10 @@ func (signedOutChatGPTStore) UpdateValueAtomic(context.Context, string, func(str
 }
 
 // Both settings writes validate through prepareAIModelValidation, so a key it
-// ignores would save a companion model the ChatGPT account cannot run.
-func TestWatchCompanionModelChangesAreCheckedAgainstTheChatGPTAccount(t *testing.T) {
+// ignores would save an Understory model the ChatGPT account cannot run.
+func TestUnderstoryModelChangesAreCheckedAgainstTheChatGPTAccount(t *testing.T) {
 	h := &AdminHandler{ChatGPT: chatgpt.NewService(signedOutChatGPTStore{})}
-	for _, key := range []string{config.WatchCompanionChatModelSettingKey, config.WatchCompanionReasoningEffortSettingKey} {
+	for _, key := range []string{config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey} {
 		if _, err := h.prepareAIModelValidation(t.Context(), map[string]string{key: "low"}); err == nil {
 			t.Errorf("change %s passed without a ChatGPT account to check it against", key)
 		}

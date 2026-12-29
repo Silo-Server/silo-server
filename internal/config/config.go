@@ -289,9 +289,9 @@ type MetadataAIConfig struct {
 	OnView string
 }
 
-// WatchCompanionConfig holds the Watch Companion's server switch.
-type WatchCompanionConfig struct {
-	// Enabled offers the Watch Companion to viewers. Sending subtitle text to
+// UnderstoryConfig holds Understory's server switch.
+type UnderstoryConfig struct {
+	// Enabled offers Understory to viewers. Sending subtitle text to
 	// the AI provider also needs the library's own opt-in.
 	Enabled bool
 }
@@ -393,7 +393,7 @@ type Config struct {
 	AI                   AIConfig
 	SubtitleAI           SubtitleAIConfig
 	MetadataAI           MetadataAIConfig
-	WatchCompanion       WatchCompanionConfig
+	Understory           UnderstoryConfig
 	Download             DownloadConfig
 	Policy               PolicyConfig
 	ClientIP             ClientIPConfig

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 )
@@ -74,6 +75,11 @@ func (p *ImageCacheProcessor) CopyLocalArtwork(ctx context.Context, inputs []Enq
 		// The caller queues the artwork instead; a drain copies it once
 		// caching is on.
 		return errLocalArtworkCachingOff
+	}
+	if p.storageHeld(ctx) {
+		// Queued without a discovery hold, so the drain after the restart
+		// copies it at once.
+		return blobstore.ErrLocationPending
 	}
 	store, ok := p.jobs.(localArtworkJobStore)
 	if !ok {

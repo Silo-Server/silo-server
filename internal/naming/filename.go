@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
@@ -69,16 +70,13 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 
 	ctx := &PathContext{LibraryRootPath: libraryRoot}
 
-	parsedAirDate := ""
 	allowNumericSeason := normalizedLibraryType == seriesContentType && (libraryRoot == "" || len(directories) > 1)
 	episode, hasEpisode := parseEpisodeToken(nameNoExt, directories, libraryRoot != "", allowNumericSeason, normalizedLibraryType == seriesContentType)
 	ctx.HasEpisodePattern = hasEpisode
-	if airDate, ok := parseAirDate(nameNoExt); ok {
-		parsedAirDate = airDate
-	}
 
 	allowNumericSeasonDirs := ctx.HasEpisodePattern || normalizedLibraryType == "series"
-	ctx.HasSeasonStructure, _ = detectSeasonStructure(directories, nameNoExt, episode.seriesTitle, allowNumericSeasonDirs, libraryRoot != "")
+	hasStructure, seasonNum, numbered := scanSeasonStructure(directories, nameNoExt, episode.seriesTitle, allowNumericSeasonDirs, libraryRoot != "")
+	ctx.HasSeasonStructure = hasStructure
 	ctx.HasMovieFolderEvidence = filepath.Clean(parentDir) != libraryRoot && detectInferMovieFolderEvidence(parentBase, nameNoExt, ctx.HasSeasonStructure)
 
 	switch normalizedLibraryType {
@@ -101,10 +99,9 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 
 	if ctx.Type == "series" {
 		rootSeason, rootSeasonKnown := 0, false
-		if parsedAirDate != "" {
-			ctx.AirDate = parsedAirDate
-			ctx.HasAirDatePattern = true
-		}
+		var titleEnd int
+		ctx.AirDate, titleEnd = parseAirDate(nameNoExt)
+		ctx.HasAirDatePattern = ctx.AirDate != ""
 
 		if root, ok := deriveSeriesRoot(normalized, episode.seriesTitle, ctx.HasEpisodePattern, normalizedLibraryType == "series", libraryRoot); ok {
 			ctx.RootPath = root.RootPath
@@ -130,14 +127,12 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 				ctx.SeasonNum, ctx.SeasonKnown = rootSeason, true
 			}
 			applyFilenameSeriesIdentity(normalized, episode.seriesTitle, libraryRoot, ctx)
-		} else if seasonNum, ok := firstSeasonNumber(directories, nameNoExt, allowNumericSeasonDirs, libraryRoot != ""); ok {
+		} else if numbered {
 			ctx.SeasonNum = seasonNum
 			ctx.SeasonKnown = true
 		}
 		if ctx.HasAirDatePattern && !ctx.HasEpisodePattern {
-			if location := findAirDate(nameNoExt); location != nil {
-				applyFilenameSeriesIdentity(normalized, cleanEpisodeSeriesTitle(nameNoExt[:location[0]]), libraryRoot, ctx)
-			}
+			applyFilenameSeriesIdentity(normalized, cleanEpisodeSeriesTitle(nameNoExt[:titleEnd]), libraryRoot, ctx)
 		}
 
 		if ctx.RootPath == libraryRoot && ParseFolderIDs(nameNoExt) != nil {
@@ -278,33 +273,29 @@ func normalizeLibraryType(value string) string {
 	}
 }
 
-func parseAirDate(name string) (string, bool) {
-	if !mayHaveAirDate(name) {
-		return "", false
+// parseAirDate returns a valid date and the end of the preceding title.
+func parseAirDate(name string) (string, int) {
+	i := airDateOffset(name)
+	if i < 0 {
+		return "", -1
 	}
-	m := airDateRe.FindStringSubmatch(name)
-	if m == nil {
-		return "", false
+	candidate := name[i : i+10]
+	if candidate[4] != '-' || candidate[7] != '-' {
+		candidate = candidate[:4] + "-" + candidate[5:7] + "-" + candidate[8:]
 	}
-	candidate := m[1] + "-" + m[2] + "-" + m[3]
-	if _, err := time.Parse("2006-01-02", candidate); err != nil {
-		return "", false
+	if _, err := time.Parse(time.DateOnly, candidate); err != nil {
+		return "", -1
 	}
-	return candidate, true
+	// The date pattern consumes the preceding non-digit rune, if any.
+	_, width := utf8.DecodeLastRuneInString(name[:i])
+	return candidate, i - width
 }
 
-// detectSeasonStructure walks parts from the file upward. configuredRoot
+// scanSeasonStructure walks parts from the file upward. configuredRoot
 // reports that parts start directly in a configured library folder; fileStem
 // is the file name without extension and fileTitle the series title parsed
-// from it, if any.
-func detectSeasonStructure(parts []string, fileStem, fileTitle string, allowNumeric, configuredRoot bool) (bool, int) {
-	found, number, _ := scanSeasonStructure(parts, fileStem, fileTitle, allowNumeric, configuredRoot)
-	return found, number
-}
-
-// scanSeasonStructure is detectSeasonStructure that also reports whether the
-// match carries a season number. numbered is false when the match is a bare
-// season folder such as "Season": that folder counts as season structure but
+// from it, if any. numbered is false for a bare season folder such as
+// "Season": that folder counts as season structure but
 // has no number. A bare folder only counts as the file's immediate parent, the
 // same place deriveSeriesRoot accepts it, and a numbered season folder above
 // it takes precedence.
@@ -327,23 +318,23 @@ func scanSeasonStructure(parts []string, fileStem, fileTitle string, allowNumeri
 	return bare, 0, false
 }
 
-func firstSeasonNumber(parts []string, fileStem string, allowNumeric, configuredRoot bool) (int, bool) {
-	_, seasonNum, numbered := scanSeasonStructure(parts, fileStem, "", allowNumeric, configuredRoot)
-	return seasonNum, numbered
-}
-
 func hasExplicitFolderIDs(name string) bool {
 	return ParseStructuredFolderIDs(name) != nil
 }
 
 func parseTitleYearCandidate(name string) (string, int) {
+	title, year, _ := parseTitleYearSuffix(name)
+	return title, year
+}
+
+func parseTitleYearSuffix(name string) (string, int, string) {
 	candidate := normalizeNameSeparators(strings.TrimSpace(stripFolderTags(name)))
 	if loc, ok := matchTitleYear(candidate, true); ok {
-		return strings.TrimSpace(candidate[:loc.titleEnd]), loc.year(candidate)
+		return strings.TrimSpace(candidate[:loc.titleEnd]), loc.year(candidate), candidate[loc.end:]
 	}
 	// Series names can end in a number (Space 1999). A bare number in a
 	// folder title is not enough evidence to remove it as a release year.
-	return candidate, 0
+	return candidate, 0, ""
 }
 
 func normalizeComparableTitle(name string) string {
@@ -375,12 +366,13 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 			break
 		}
 		segment := path.Base(current)
-		inLibraryFolder := libraryRoot != "" && filepath.Clean(path.Dir(current)) == libraryRoot
+		parent := path.Dir(current)
+		inLibraryFolder := libraryRoot != "" && filepath.Clean(parent) == libraryRoot
 		allowNumeric := (hasEpisodePattern || forceParent) && !inLibraryFolder
 		topLevel := inLibraryFolder && mayBeShowFolder(segment, fileStem)
 		// A library folder's provider IDs do not make every titled release
 		// folder in it a season; a matching title still does.
-		_, isSeason := seasonDirectoryNumberUnder(segment, path.Base(path.Dir(current)), allowNumeric, topLevel, !inLibraryFolder)
+		number, isSeason := seasonDirectoryNumberUnder(segment, path.Base(parent), allowNumeric, topLevel, !inLibraryFolder)
 		// A bare "Season" folder only marks the season level when it holds the
 		// file directly. Higher up it is more likely a category folder or a
 		// show that happens to be named Season. A file whose own title is the
@@ -391,10 +383,10 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 			continue
 		}
 		if isSeason {
-			rootPath := path.Dir(current)
+			rootPath := parent
 			// Specials or Extras inside a season folder belong to the same show
 			// as the episodes beside them.
-			if isSpecialsDir(strings.TrimSpace(segment)) &&
+			if number == 0 && isSpecialsDir(strings.TrimSpace(segment)) &&
 				(libraryRoot == "" || filepath.Clean(path.Dir(rootPath)) != libraryRoot) &&
 				specialsInSeasonFolder(path.Base(rootPath), path.Base(path.Dir(rootPath)), fileTitle,
 					current == parentDir && (hasEpisodePattern || forceParent)) {

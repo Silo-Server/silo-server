@@ -322,6 +322,8 @@ type PlaybackHandler struct {
 	PlaybackConfig func() config.PlaybackConfig
 	FFmpegLogSink  playback.FFmpegLogSink
 	copySeekAnchor copySeekAnchorResolver
+	// plannedCopySeconds is a test seam; nil uses playback.PlannedCopySeconds.
+	plannedCopySeconds func(context.Context, playback.TranscodeOpts) float64
 	// transcodeStart is a test seam; nil uses playback.ResolveTranscodeStart.
 	transcodeStart transcodeStartResolver
 	// autoTranscodePipelineV3 is a test seam for the hw_accel=auto fallback

@@ -3023,6 +3023,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 
 func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *MatchCandidate, matched bool, providerErrors []error) *MatchDecision {
 	decision := &MatchDecision{CandidateCount: len(candidates), Threshold: automaticMatchAcceptanceFloor}
+	scored := rankMatchCandidates(hints, candidates)
 	switch {
 	case matched && winner != nil:
 		decision.Outcome = MatchOutcomeMatched
@@ -3040,22 +3041,14 @@ func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *
 		// and the fallbacks after selection (episode or title-alias validation)
 		// only accept, so selecting again names the rule that rejected them.
 		// Outcomes a caller reclassifies afterwards drop the rule when bounded.
-		if _, ok, rejection := selectInitialMatch(hints, candidates, nil); !ok {
+		if _, ok, rejection := selectFromScored(hints, scored, nil); !ok {
 			decision.Rejection = rejection.rule
 			decision.RequiredScore = rejection.requiredScore
 		}
 	}
 
-	scored := make([]MatchCandidate, len(candidates))
-	copy(scored, candidates)
-	for i := range scored {
-		annotateCandidateMatch(&scored[i], hints)
-	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].MatchScore > scored[j].MatchScore })
-	if len(scored) > 3 {
-		scored = scored[:3]
-	}
-	for _, candidate := range scored {
+	for _, item := range scored[:min(3, len(scored))] {
+		candidate := item.candidate
 		reasons := append([]string(nil), candidate.MatchReasons...)
 		if matched && winner != nil && sameMatchCandidate(candidate, *winner) {
 			for _, reason := range winner.MatchReasons {
@@ -9936,7 +9929,7 @@ func scannedGroupIdentityChanged(group *models.ScannedMediaGroup, file *models.M
 			map[string]string{"tmdb": group.TmdbID, "imdb": group.ImdbID, "tvdb": group.TvdbID},
 			map[string]string{"tmdb": currentIDs.TmdbID, "imdb": currentIDs.ImdbID, "tvdb": currentIDs.TvdbID},
 		)
-		return len(conflicts) > 0
+		return conflicts
 	}
 	// Some callers rely entirely on the scanned group and supply no parsed
 	// identity. Punctuation differences are not identity changes.

@@ -133,9 +133,9 @@ func TestValidateAdminSettingsRejectsImpossibleHardPlaybackRoute(t *testing.T) {
 	}
 }
 
-func TestNormalizeWatchCompanionModelTrimsSpaces(t *testing.T) {
+func TestNormalizeUnderstoryModelTrimsSpaces(t *testing.T) {
 	for raw, want := range map[string]string{" gpt-6-luna ": "gpt-6-luna", "  ": ""} {
-		if got, err := NormalizeAdminSetting(WatchCompanionChatModelSettingKey, raw); err != nil || got != want {
+		if got, err := NormalizeAdminSetting(UnderstoryChatModelSettingKey, raw); err != nil || got != want {
 			t.Errorf("normalize %q = %q, %v; want %q, so a blank model still means the shared one", raw, got, err, want)
 		}
 	}

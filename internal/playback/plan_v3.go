@@ -120,6 +120,9 @@ type PlannerInputV3 struct {
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
 	SubtitleTrackFacts SubtitleTrackFactsV3
+	// IgnoreClientCache plans as if the client did not list
+	// hls_client_cache_v1, for a fallback from a refused optional route.
+	IgnoreClientCache bool
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
 	LocalNetwork bool
@@ -248,6 +251,16 @@ type PlannerResultV3 struct {
 	// (4K transcoding, tone mapping). A caller that could not load the settings
 	// planned without them, so it reports such a refusal as temporary.
 	SettingsDependentRefusal bool
+	// ClientCacheCopy marks an HLS copy chosen over a direct route only so
+	// the client can keep its segments (cacheableHLSCopyV3). The direct route
+	// still plays, so a server that cannot run the copy plans again without it.
+	ClientCacheCopy bool
+}
+
+// OptionalRoute reports a plan that improves on a route the client can
+// already play, so its refusal must not fail playback.
+func (r PlannerResultV3) OptionalRoute() bool {
+	return r.Plan != nil && (r.ClientCacheCopy || IsSurroundBitstreamConversionV3(r.Plan))
 }
 
 // hlsToneMapCapabilities resolves the lazy pooled inventory when present and

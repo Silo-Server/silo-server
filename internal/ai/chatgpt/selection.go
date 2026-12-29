@@ -32,10 +32,10 @@ var ErrUsageLimited = errors.New("ChatGPT plan usage is paused; use Test text mo
 // selectionKeys are read in one snapshot so a text request's authentication
 // mode, registration, and API-key provider always belong together.
 var selectionKeys = []string{CredentialsKey, authModeSetting, chatModelSetting, legacyChatModelSetting, reasoningEffortSetting, config.AIServiceTierSettingKey, config.AIProvidersSettingKey, config.AITextProviderSettingKey,
-	config.WatchCompanionChatModelSettingKey, config.WatchCompanionReasoningEffortSettingKey, config.WatchCompanionServiceTierSettingKey}
+	config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey, config.UnderstoryServiceTierSettingKey}
 
 // reconciledKeys are the model settings an account activation may change.
-var reconciledKeys = []string{chatModelSetting, reasoningEffortSetting, config.WatchCompanionChatModelSettingKey, config.WatchCompanionReasoningEffortSettingKey}
+var reconciledKeys = []string{chatModelSetting, reasoningEffortSetting, config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey}
 
 type selectionReader interface {
 	GetMany(context.Context, ...string) (map[string]string, error)
@@ -145,12 +145,12 @@ func reconcileModel(values map[string]string, models []Model) error {
 	if reasoning.Validate(model, effective[reasoningEffortSetting]) != nil {
 		values[reasoningEffortSetting] = ""
 	}
-	// The Watch Companion falls back to the shared model when this account does
+	// Understory falls back to the shared model when this account does
 	// not offer its own.
-	companion := effective[config.WatchCompanionChatModelSettingKey]
-	if companion != "" && !offersModel(models, companion) {
-		values[config.WatchCompanionChatModelSettingKey] = ""
-		values[config.WatchCompanionReasoningEffortSettingKey] = ""
+	understory := effective[config.UnderstoryChatModelSettingKey]
+	if understory != "" && !offersModel(models, understory) {
+		values[config.UnderstoryChatModelSettingKey] = ""
+		values[config.UnderstoryReasoningEffortSettingKey] = ""
 	}
 	return nil
 }
@@ -192,10 +192,10 @@ func (s *Service) TextConfig(ctx context.Context) (llm.Config, error) {
 	return s.textConfig(ctx, false, false)
 }
 
-// WatchCompanionTextConfig is TextConfig with the Watch Companion's own model,
+// UnderstoryTextConfig is TextConfig with Understory's own model,
 // reasoning effort and service tier while an administrator has set its model.
 // They come from the same snapshot as the provider they are asked at.
-func (s *Service) WatchCompanionTextConfig(ctx context.Context) (llm.Config, error) {
+func (s *Service) UnderstoryTextConfig(ctx context.Context) (llm.Config, error) {
 	return s.textConfig(ctx, false, true)
 }
 
@@ -205,7 +205,7 @@ func (s *Service) CheckTextConfig(ctx context.Context) (llm.Config, error) {
 	return s.textConfig(ctx, true, false)
 }
 
-func (s *Service) textConfig(ctx context.Context, recheckUsage, watchCompanion bool) (llm.Config, error) {
+func (s *Service) textConfig(ctx context.Context, recheckUsage, understory bool) (llm.Config, error) {
 	store, ok := s.store.(selectionReader)
 	if !ok {
 		return llm.Config{}, errors.New("text provider settings require atomic reads")
@@ -218,10 +218,10 @@ func (s *Service) textConfig(ctx context.Context, recheckUsage, watchCompanion b
 	baseURL, apiKey := config.ResolveAIEndpoint(effective, config.AITextProviderSettingKey, config.AICapabilityChat)
 	cfg := llm.Config{AuthMode: effective[authModeSetting], ProviderID: strings.TrimSpace(effective[config.AITextProviderSettingKey]), BaseURL: baseURL, APIKey: apiKey, ChatModel: effective[chatModelSetting], ReasoningEffort: effective[reasoningEffortSetting]}
 	cfg.ServiceTier = config.ResolveAIServiceTier(effective)
-	if model := effective[config.WatchCompanionChatModelSettingKey]; watchCompanion && model != "" {
+	if model := effective[config.UnderstoryChatModelSettingKey]; understory && model != "" {
 		cfg.ChatModel = model
-		cfg.ReasoningEffort = effective[config.WatchCompanionReasoningEffortSettingKey]
-		cfg.ServiceTier = config.ResolveWatchCompanionServiceTier(effective)
+		cfg.ReasoningEffort = effective[config.UnderstoryReasoningEffortSettingKey]
+		cfg.ServiceTier = config.ResolveUnderstoryServiceTier(effective)
 	}
 	if recheckUsage {
 		cfg.AuthMode = authModeChatGPT
@@ -305,8 +305,8 @@ func (v *ModelValidation) Check(stored, prospective map[string]string) error {
 	if i < 0 || c.Accounts[i].NeedsLogin || c.Accounts[i].RefreshToken == "" {
 		return ErrSignInRequired
 	}
-	companion := effective[config.WatchCompanionChatModelSettingKey]
-	if !offersModel(v.models, effective[chatModelSetting]) || (companion != "" && !offersModel(v.models, companion)) {
+	understory := effective[config.UnderstoryChatModelSettingKey]
+	if !offersModel(v.models, effective[chatModelSetting]) || (understory != "" && !offersModel(v.models, understory)) {
 		return ErrModelUnavailable
 	}
 	return nil
