@@ -130,6 +130,14 @@ export const FEATURE_PLAN_INVALIDATED_V3 = "plan_invalidated_v1";
  */
 export const FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 = "progressive_range_refusal_v1";
 
+/**
+ * `hls` delivery feature: the client keeps the segments it downloads
+ * (`DiskBuffer`). The server then lists a copied title from its beginning
+ * wherever playback starts, and prefers an unconverted HLS copy over the
+ * original file, whose bytes the media element does not share.
+ */
+export const FEATURE_HLS_CLIENT_CACHE_V3 = "hls_client_cache_v1";
+
 /** This delivery can copy only 8-bit H.264, even if another decoder accepts High 10. */
 export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
 
