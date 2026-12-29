@@ -265,9 +265,13 @@ against those identities, keeps a channel on its existing host-qualified
 key if a colliding peer is later removed, assigns a host-qualified key
 whenever the base key has persisted collision history in the source, and
 reconciles any stored base or legacy row whose key coexists with persisted
-collision or legacy-supersession history onto its host-qualified key (or
-retires it if unverified) before an absent host-qualified sibling can
-expire and erase that history. Only a confirmed match can move the existing
+collision or legacy-supersession history before an absent host-qualified
+sibling can expire and erase that history. A verified legacy row moves
+to its base key unless that base has a current or recorded collision
+or the matching host-qualified row already exists. Sharing a legacy
+query-only key with another folder alone does not require host
+qualification. Unverified superseded rows are retired.
+Only a confirmed match can move the existing
 row, including its favorites and overrides. Confirmed current base rows move onto their
 host-qualified keys before stale legacy query-only rows are reconciled,
 independent of document order. A missing or unreadable locator gives no
