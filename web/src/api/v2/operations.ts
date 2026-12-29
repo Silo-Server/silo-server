@@ -615,6 +615,7 @@ export const v2Operations = {
   "GET /api/v2/libraries/metadata-match-queue": "listMetadataMatchQueues",
   "GET /api/v2/libraries/provider-defaults": "getLibraryProviderDefaults",
   "GET /api/v2/libraries/realtime-monitoring": "getLibraryRealtimeMonitoring",
+  "GET /api/v2/libraries/realtime-monitoring/check": "checkRealtimeMonitoringFolder",
   "GET /api/v2/libraries/roots": "listLibraryRoots",
   "GET /api/v2/libraries/skipped-roots": "listSkippedRoots",
   "GET /api/v2/libraries/stale-ids": "listStaleIds",

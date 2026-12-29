@@ -1183,6 +1183,109 @@ describe("usePlaybackSession version switches", () => {
 });
 
 describe("usePlaybackSession replans", () => {
+  it("returns to the original audio track when picked before the first change lands", async () => {
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const picks: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      sessionFetch(async (init) => {
+        const { selected_tracks } = JSON.parse(String(init?.body)) as {
+          selected_tracks: { audio: { index: number } };
+        };
+        const { index } = selected_tracks.audio;
+        picks.push(index);
+        if (picks.length === 1) await first;
+        const plan = fixturePlanV3({
+          plan_id: `plan:audio-${index}`,
+          selected_tracks: { audio: { id: `file:7:audio:${index}`, index } },
+        });
+        return jsonResponse(playable("session-1", plan));
+      }),
+    );
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+    act(() => result.current.switchAudioTrack(1, 30));
+    await waitFor(() => expect(picks).toEqual([1]));
+    act(() => {
+      result.current.switchAudioTrack(0, 31);
+      release();
+    });
+    await waitFor(() => expect(result.current.plan?.plan_id).toBe("plan:audio-0"));
+    expect(picks).toEqual([1, 0]);
+    expect(result.current.audioTrackIndex).toBe(0);
+    unmount();
+  });
+
+  it.each([
+    ["in flight", false],
+    ["queued", true],
+  ])("sends an audio pick on a new version while the old version's is %s", async (_, queued) => {
+    let startNew!: () => void;
+    const newStart = new Promise<void>((resolve) => {
+      startNew = resolve;
+    });
+    let failOld!: () => void;
+    const oldReplan = new Promise<void>((resolve) => {
+      failOld = resolve;
+    });
+    const replans: string[] = [];
+    let starts = 0;
+    const plan = (session: string, file: number, index: number) =>
+      fixturePlanV3({
+        plan_id: `plan:${session}:audio-${index}`,
+        session_id: session,
+        requested_media_file_id: file,
+        effective_media_file_id: file,
+        selected_tracks: { audio: { id: `file:${file}:audio:${index}`, index } },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/playback/start")) {
+          starts += 1;
+          if (starts === 1) return jsonResponse(playable("session-1", plan("session-1", 7, 0)));
+          await newStart;
+          return jsonResponse(playable("session-2", plan("session-2", 99, 0)));
+        }
+        if (url.endsWith("/replan")) {
+          const session = url.includes("session-2") ? "session-2" : "session-1";
+          replans.push(session);
+          if (session === "session-2") {
+            return jsonResponse(playable("session-2", plan("session-2", 99, 1)));
+          }
+          await oldReplan;
+          return jsonResponse({ error: "temporary failure" }, { status: 503 });
+        }
+        if (url.endsWith("/playback/route-events")) return new Response(null, { status: 202 });
+        if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.sessionId).toBe("session-1"));
+
+    // An open quality change makes the old version's pick wait behind it.
+    if (queued) act(() => result.current.changeQuality("720p", 30));
+    act(() => result.current.switchVersion(99, 30));
+    await waitFor(() => expect(starts).toBe(2));
+    act(() => result.current.switchAudioTrack(1, 30));
+    await waitFor(() => expect(replans).toEqual(["session-1"]));
+    await act(async () => startNew());
+    await waitFor(() => expect(result.current.sessionId).toBe("session-2"));
+
+    act(() => {
+      result.current.switchAudioTrack(1, 31);
+      failOld();
+    });
+    await waitFor(() => expect(result.current.plan?.plan_id).toBe("plan:session-2:audio-1"));
+    expect(replans).toEqual(["session-1", "session-2"]);
+    unmount();
+  });
+
   it("coalesces reanchor seeks behind an in-flight replan and keeps the latest position", async () => {
     const initialPlan = fixturePlanV3();
     const firstReplannedPlan = fixturePlanV3({
