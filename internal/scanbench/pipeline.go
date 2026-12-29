@@ -712,12 +712,14 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 	if b.cfg.TurnFile != "" && res.Operations > 1 {
 		return res, errors.New("-turn-file needs -repeat 1: between two scans of a pass others would use the machine")
 	}
+	turn := turnFile(b.cfg.TurnFile)
+	defer turn.drop()
 	// Neither the wait nor others' turns belong to the first scan's cost.
 	prepare := func() error {
 		if err := sleepContext(ctx, b.cfg.Idle); err != nil {
 			return err
 		}
-		return turnFile(b.cfg.TurnFile).take(ctx)
+		return turn.take(ctx)
 	}
 	if err := prepare(); err != nil {
 		return res, err
@@ -767,7 +769,7 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 	if err := meter.stop(ctx, &res); err != nil {
 		return res, fmt.Errorf("stop measuring: %w", err)
 	}
-	if err := turnFile(b.cfg.TurnFile).give(ctx); err != nil {
+	if err := turn.give(ctx); err != nil {
 		return res, err
 	}
 	if res.FilesTotal > 0 && res.WallMS > 0 {

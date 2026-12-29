@@ -26,6 +26,14 @@ func (t turnFile) take(ctx context.Context) error {
 	return t.waitFor(ctx, true)
 }
 
+// drop takes back a request that give has not ended, so that a run that stops
+// early doesn't hold up the others.
+func (t turnFile) drop() {
+	if t != "" {
+		_ = os.Remove(string(t) + ".want")
+	}
+}
+
 func (t turnFile) give(ctx context.Context) error {
 	if t == "" {
 		return nil
