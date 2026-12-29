@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -339,4 +340,94 @@ func TestScanSubtreeReconcilesOnlyTheScannedPodcastShow(t *testing.T) {
 	requireCounts(t, "restored Show B", f.scanSubtree(t, showB), 0, 1, 0, 0)
 	f.requireEpisodeOf(t, removedB, showB, "Show B")
 	f.requireOnlyPodcastItems(t)
+}
+
+// An unchanged show must not start FFprobe again, and one damaged episode
+// must not hide the rest of its show. It takes a few seconds: each case needs
+// its own scans against a migrated database.
+func TestPodcastRescanProbesOnlyChangedShowsDB(t *testing.T) {
+	f := newPodcastSubtreeFixture(t)
+	probes := filepath.Join(filepath.Dir(f.root), "probes")
+	writeFakeTool(t, f.ffprobePath, "#!/bin/sh\nfor last; do :; done\necho probe >> '"+probes+"'\n"+
+		"if grep -q damaged \"$last\"; then echo 'Invalid data found' >&2; exit 1; fi\ncat \"$last\"\n")
+	probed := func() int {
+		t.Helper()
+		log, err := os.ReadFile(probes)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		_ = os.Remove(probes)
+		return bytes.Count(log, []byte("\n"))
+	}
+
+	kept := f.addEpisode(t, "Show A", "Episode 1.mp3", "Show A", "One", "1")
+	f.addEpisode(t, "Show A", "Episode 2.mp3", "Show A", "Two", "2")
+	f.addEpisode(t, "Show B", "Episode 1.mp3", "Show B", "One", "1")
+	f.scanFolder(t)
+	if n := probed(); n != 3 {
+		t.Fatalf("first scan probed %d times, want 3", n)
+	}
+
+	requireCounts(t, "unchanged library", f.scanFolder(t), 0, 0, 3, 0)
+	if n := probed(); n != 0 {
+		t.Fatalf("unchanged rescan probed %d times, want 0", n)
+	}
+
+	damaged := filepath.Join(f.root, "Show A", "Episode 3.mp3")
+	if err := os.WriteFile(damaged, []byte("damaged"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	added := f.addEpisode(t, "Show A", "Episode 4.mp3", "Show A", "Four", "4")
+	requireCounts(t, "show with a damaged episode", f.scanFolder(t), 1, 0, 3, 0)
+	if n := probed(); n != 4 {
+		t.Fatalf("rescan of the changed show probed %d times, want its 4 files", n)
+	}
+	showA := filepath.Join(f.root, "Show A")
+	f.requireEpisodeOf(t, kept, showA, "Show A")
+	f.requireEpisodeOf(t, added, showA, "Show A")
+
+	episode := func(path string) (number int, title string) {
+		t.Helper()
+		if err := f.pool.QueryRow(context.Background(), `SELECT e.episode_number, e.title FROM media_files mf
+			JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.file_path = $1 AND mf.missing_since IS NULL`, path).Scan(&number, &title); err != nil {
+			t.Fatal(err)
+		}
+		return number, title
+	}
+	// A file without a track tag is numbered by its place in the folder. Behind
+	// a new damaged file that number would not last, so the show waits.
+	two := f.addEpisode(t, "Show C", "02.mp3", "Show C", "Two", "")
+	three := f.addEpisode(t, "Show C", "03.mp3", "Show C", "Three", "")
+	f.scanFolder(t)
+	ids := [2]string{f.fileRow(t, two).episodeID, f.fileRow(t, three).episodeID}
+	for _, show := range []string{"Show C", "Show D"} {
+		f.addEpisode(t, show, "04.mp3", show, "Four", "")
+		if err := os.WriteFile(filepath.Join(f.root, show, "01.mp3"), []byte("damaged"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.scanFolder(t)
+	if now := [2]string{f.fileRow(t, two).episodeID, f.fileRow(t, three).episodeID}; now != ids {
+		t.Fatalf("untagged episodes moved from %v to %v", ids, now)
+	}
+	var early int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM media_files WHERE file_path = ANY($1)`,
+		[]string{filepath.Join(f.root, "Show C", "04.mp3"), filepath.Join(f.root, "Show D", "04.mp3")}).Scan(&early); err != nil {
+		t.Fatal(err)
+	}
+	if early != 0 {
+		t.Fatalf("%d untagged episodes were numbered from behind a damaged file", early)
+	}
+
+	// An indexed episode that breaks later keeps its row and its episode,
+	// even when a new file claims its number.
+	if err := os.WriteFile(kept, []byte("damaged"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.addEpisode(t, "Show A", "Episode 0.mp3", "Show A", "Zero", "1")
+	f.scanFolder(t)
+	if _, title := episode(kept); title != "One" {
+		t.Fatalf("damaged file's episode is now %q, want One", title)
+	}
 }

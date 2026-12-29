@@ -21,6 +21,9 @@ type parsedPodcastShow struct {
 	Author   string
 	Year     int
 	Episodes []parsedPodcastEpisode
+	// Rejected are the files FFprobe refused. The rest is what the folder
+	// would give without them.
+	Rejected []string
 }
 
 type parsedPodcastEpisode struct {
@@ -53,7 +56,7 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 	}
 
 	show := &parsedPodcastShow{}
-	var changing error
+	var skipped error
 	for idx, path := range audioFiles {
 		probed, info, err := probeStablePodcastFile(ctx, ffprobePath, path)
 		if errors.Is(err, errPodcastFileChanging) {
@@ -63,7 +66,15 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 			slog.WarnContext(ctx, "podcast scan: episode still changing; skipping it until the next scan", "component", "scanner",
 				"path", path,
 			)
-			changing = err
+			skipped = err
+			continue
+		}
+		if IsProbeRejection(ctx, path, err) {
+			slog.WarnContext(ctx, "podcast scan: ffprobe rejected an episode", "component", "scanner",
+				"path", path, "error", err,
+			)
+			show.Rejected = append(show.Rejected, path)
+			skipped = err
 			continue
 		}
 		if err != nil {
@@ -81,11 +92,14 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 		}
 		stem := filepath.Base(path)
 		stem = stem[:len(stem)-len(filepath.Ext(stem))]
-		track := idx + 1
-		if t := tags["track"]; t != "" {
-			if parsed := parseTrackNumber(t); parsed > 0 {
-				track = parsed
+		track := parseTrackNumber(tags["track"])
+		if track <= 0 {
+			// An episode's ID, and with it playback progress, goes by its
+			// number. This one would change once the rejected file is gone.
+			if len(show.Rejected) > 0 {
+				return nil, fmt.Errorf("%s has no track number and follows an episode ffprobe rejected", path)
 			}
+			track = idx + 1
 		}
 		show.Episodes = append(show.Episodes, parsedPodcastEpisode{
 			Path:    path,
@@ -96,8 +110,8 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 			ModTime: normalizeFileModifiedAt(info.ModTime()),
 		})
 	}
-	if len(show.Episodes) == 0 && changing != nil {
-		return nil, changing
+	if len(show.Episodes) == 0 && skipped != nil {
+		return nil, skipped
 	}
 	return show, nil
 }
