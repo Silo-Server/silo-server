@@ -8263,6 +8263,7 @@ export type MessageKey =
   | "web.admin.settings.playback.hwAccel.detectedOnDevice"
   | "web.admin.settings.playback.hwAccel.detectedOnDeviceNode"
   | "web.admin.settings.playback.hwAccel.detecting"
+  | "web.admin.settings.playback.hwAccel.fromNode"
   | "web.admin.settings.playback.hwAccel.label"
   | "web.admin.settings.playback.hwAccel.needsNativeMac"
   | "web.admin.settings.playback.hwAccel.needsNativeMacNode"

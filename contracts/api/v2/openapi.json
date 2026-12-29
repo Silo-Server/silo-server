@@ -13276,6 +13276,13 @@
           "capability_hash": {
             "type": "string"
           },
+          "checked_settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Saved playback.hw_accel, playback.hw_device and playback.ffmpeg_path values, present only when this API server answered and its check ran with exactly those; absent for a transcode node or while the running configuration differs",
+            "type": "object"
+          },
           "detected_backends": {
             "items": {
               "$ref": "#/components/schemas/DetectedBackend"

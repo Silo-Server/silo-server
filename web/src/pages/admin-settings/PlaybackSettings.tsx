@@ -64,9 +64,10 @@ import {
   WATCH_KEYS,
 } from "./playbackSettings.keys";
 
-/** What to say while there is no check of the settings on screen. */
+/** What to say while no check has verified the settings on screen. */
 const HW_CHECK_NOTES: Partial<Record<HardwareCheckState, MessageKey>> = {
   draft: "web.admin.settings.playback.hwAccel.checkAfterSave",
+  node: "web.admin.settings.playback.hwAccel.fromNode",
   checking: "web.admin.settings.playback.hwAccel.detecting",
 };
 
@@ -178,7 +179,7 @@ export default function PlaybackSettings() {
   // which renders only when it applies.
   const transcodingAdvancedCount = TRANSCODING_ADVANCED_KEYS.length - (showDevicePicker ? 0 : 1);
 
-  const detection = hwCheck === "current" ? hwDetection.data : undefined;
+  const detection = hwCheck === "current" || hwCheck === "node" ? hwDetection.data : undefined;
   const detectedLabel = describeDetection(detection);
 
   // Everything the hardware-acceleration field has to say about itself, in its
@@ -189,10 +190,14 @@ export default function PlaybackSettings() {
       ? []
       : [
           detectedLabel ? (
-            <SettingFieldStatus key="detected" tone={hardwareVerified(detection) ? "ok" : "warn"}>
+            <SettingFieldStatus
+              key="detected"
+              tone={hwCheck === "node" ? "muted" : hardwareVerified(detection) ? "ok" : "warn"}
+            >
               {detectedLabel}
             </SettingFieldStatus>
-          ) : HW_CHECK_NOTES[hwCheck] ? (
+          ) : null,
+          HW_CHECK_NOTES[hwCheck] ? (
             <SettingFieldStatus key="unchecked" tone="muted">
               {t(HW_CHECK_NOTES[hwCheck])}
             </SettingFieldStatus>

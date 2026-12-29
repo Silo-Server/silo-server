@@ -34,6 +34,7 @@ type AdminHardwareAcceleration struct {
 	CapabilityHash            string                           `json:"capability_hash,omitempty"`
 	ProbeRequestTimeoutMillis int64                            `json:"probe_request_timeout_ms,omitempty"`
 	Nodes                     []NodeHWAccel                    `json:"nodes,omitempty"`
+	CheckedSettings           map[string]string                `json:"checked_settings,omitempty" doc:"Saved playback.hw_accel, playback.hw_device and playback.ffmpeg_path values, present only when this API server answered and its check ran with exactly those; absent for a transcode node or while the running configuration differs"`
 }
 type AdminHardwareAccelerationOutput struct{ Body AdminHardwareAcceleration }
 type AdminHardwareAccelerationInput struct {
@@ -61,7 +62,7 @@ func registerAdminHardwareAcceleration(reg *Registry) {
 			nodes[i] = NodeHWAccel(node)
 		}
 		v := inventory.HWAccelInfo
-		body := AdminHardwareAcceleration{Resolved: v.Resolved, RenderDevices: append([]string{}, v.RenderDevices...), RenderDeviceDetails: append([]playback.RenderDeviceInfo{}, v.RenderDeviceDetails...), IntelDetected: v.IntelDetected, DetectedBackends: v.DetectedBackends, Source: v.Source, NodeURL: v.NodeURL, Transformations: v.Transformations, TransportFeatures: v.TransportFeatures, BootID: v.BootID, NVIDIAGPUUUIDs: v.NVIDIAGPUUUIDs, HostGPUs: v.HostGPUs, CapabilityHash: v.CapabilityHash, ProbeRequestTimeoutMillis: v.ProbeRequestTimeoutMillis, Nodes: nodes}
+		body := AdminHardwareAcceleration{Resolved: v.Resolved, RenderDevices: append([]string{}, v.RenderDevices...), RenderDeviceDetails: append([]playback.RenderDeviceInfo{}, v.RenderDeviceDetails...), IntelDetected: v.IntelDetected, DetectedBackends: v.DetectedBackends, Source: v.Source, NodeURL: v.NodeURL, Transformations: v.Transformations, TransportFeatures: v.TransportFeatures, BootID: v.BootID, NVIDIAGPUUUIDs: v.NVIDIAGPUUUIDs, HostGPUs: v.HostGPUs, CapabilityHash: v.CapabilityHash, ProbeRequestTimeoutMillis: v.ProbeRequestTimeoutMillis, Nodes: nodes, CheckedSettings: inventory.CheckedSettings}
 		for _, capability := range v.ToneMapCapabilities {
 			body.ToneMapCapabilities = append(body.ToneMapCapabilities, AdminHardwareToneMapCapability(capability))
 		}

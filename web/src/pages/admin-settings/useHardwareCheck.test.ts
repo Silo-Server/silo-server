@@ -11,6 +11,8 @@ import { useHardwareCheck } from "./useHardwareCheck";
 const ACCEL = "playback.hw_accel";
 
 let saved: Record<string, string>;
+/** The settings the API server runs with. */
+let running: Record<string, string>;
 let draft: Record<string, string>;
 let resolved: string;
 let source: string;
@@ -18,6 +20,7 @@ let fail: boolean;
 
 const form = {
   isLoading: false,
+  loadError: false,
   getValue: (key: string) => draft[key] ?? saved[key] ?? "",
   getPersistedValue: (key: string) => saved[key] ?? "",
   isDirty: (key: string) => key in draft,
@@ -31,7 +34,9 @@ beforeEach(() => {
   setRefreshToken(null);
   setProfileId("profile-a");
   setProfileToken("pin-a");
-  saved = { [ACCEL]: "auto" };
+  saved = { [ACCEL]: "auto", "playback.hw_device": "", "playback.ffmpeg_path": "" };
+  running = saved;
+  form.loadError = false;
   draft = {};
   resolved = "qsv";
   source = "local";
@@ -49,6 +54,10 @@ beforeEach(() => {
       const body = {
         resolved,
         source,
+        // As the server does: only its own check, and only of what is saved.
+        ...(source === "local" && JSON.stringify(running) === JSON.stringify(saved)
+          ? { checked_settings: saved }
+          : {}),
         intel_detected: true,
         render_devices: ["/dev/dri/renderD128"],
         detected_backends: [{ backend: resolved, verified: true }],
@@ -66,13 +75,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function openPage() {
+async function openPage(state = "current") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, children);
   const page = renderHook(() => useHardwareCheck(form), { wrapper });
-  await waitFor(() => expect(page.result.current.state).toBe("current"));
-  return { ...page, client, reopen: () => renderHook(() => useHardwareCheck(form), { wrapper }) };
+  await waitFor(() => expect(page.result.current.state).toBe(state));
+  return { ...page, client };
 }
 
 it.each([
@@ -94,45 +103,34 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 // Only playback for Jellyfin apps waits for a restart. The check doesn't, so a
 // restart nobody gets to must not hide its answer.
-it("shows the check of a saved change without a restart", async () => {
+it("waits until the server runs a saved change, not for a restart", async () => {
   const { result, rerender } = await openPage();
-  saved = { [ACCEL]: "nvenc" };
-  resolved = "nvenc";
+  saved = { ...saved, "playback.hw_device": "/dev/dri/renderD129" };
   rerender();
+  await pass(60_000);
   expect(result.current.state).toBe("checking");
-  await pass(5_000);
+  running = saved;
+  await pass(6_000);
   expect(result.current.state).toBe("current");
-  expect(result.current.detection.data?.resolved).toBe("nvenc");
 });
 
-// Nodes poll for their settings, so one can answer for the old ones after a save.
-it("waits for a transcode node to load a saved change", async () => {
+// A node can miss a reload, or have its own device under the same backend, and
+// its answer says neither. No wait makes it proof.
+it("never takes a transcode node's answer as a check of these settings", async () => {
   source = "transcode_node";
-  saved = { [ACCEL]: "nvenc" };
-  resolved = "nvenc";
-  const { rerender, unmount, reopen } = await openPage();
-  saved = { [ACCEL]: "auto" };
+  saved = { ...saved, [ACCEL]: "qsv" };
+  const { result, rerender } = await openPage("node");
+  saved = { ...saved, "playback.hw_device": "/dev/dri/renderD129" };
   rerender();
-  await pass(10_000);
-  // Leaving the page and coming back does not skip the wait.
-  unmount();
-  const { result } = reopen();
-  await pass(10_000);
-  expect(result.current.detection.isPlaceholderData).toBe(false);
-  expect(result.current.state).toBe("checking");
-  resolved = "qsv";
-  await pass(20_000);
-  expect(result.current.state).toBe("current");
+  await pass(120_000);
+  expect(result.current.state).toBe("node");
   expect(result.current.detection.data?.resolved).toBe("qsv");
 });
 
-it("does not vouch for a chosen backend with a node that runs another one", async () => {
-  source = "transcode_node";
+it("does not vouch for settings that could not be read", async () => {
   const { result, rerender } = await openPage();
-  saved = { [ACCEL]: "nvenc" };
+  form.loadError = true;
   rerender();
-  await pass(40_000);
-  expect(result.current.detection.data?.resolved).toBe("qsv");
   expect(result.current.state).toBe("unknown");
 });
 
@@ -149,7 +147,7 @@ it("has nothing to check once hardware acceleration is off", async () => {
   draft = { [ACCEL]: "none" };
   rerender();
   expect(result.current.state).toBe("unknown");
-  saved = draft;
+  saved = { ...saved, ...draft };
   draft = {};
   rerender();
   await pass(5_000);

@@ -83240,6 +83240,12 @@
       "value": "\u200F\u202EDetecting hardware…\u202C"
     }
   ],
+  "web.admin.settings.playback.hwAccel.fromNode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReported by a transcode node, which can use other settings than these.\u202C"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.label": [
     {
       "type": 0,

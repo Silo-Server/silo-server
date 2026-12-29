@@ -23943,6 +23943,10 @@ export interface components {
     AdminHardwareAcceleration: {
       boot_id?: string;
       capability_hash?: string;
+      /** @description Saved playback.hw_accel, playback.hw_device and playback.ffmpeg_path values, present only when this API server answered and its check ran with exactly those; absent for a transcode node or while the running configuration differs */
+      checked_settings?: {
+        [key: string]: string;
+      };
       detected_backends?: components["schemas"]["DetectedBackend"][];
       /** @description Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden */
       host_gpus?: components["schemas"]["HostGPU"][];

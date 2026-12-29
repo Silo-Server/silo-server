@@ -79108,6 +79108,12 @@
       "value": "Detecting hardware…"
     }
   ],
+  "web.admin.settings.playback.hwAccel.fromNode": [
+    {
+      "type": 0,
+      "value": "Reported by a transcode node, which can use other settings than these."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.label": [
     {
       "type": 0,
