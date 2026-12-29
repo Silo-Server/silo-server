@@ -194844,6 +194844,44 @@
       "value": "תכונות AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "הגיבוי מתבצע בשעה 04:00 לפי אזור הזמן של השרת, נשמרים 7 עותקים, ולפני שדרוגים מתבצע גיבוי נוסף."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "הגיבוי של Silo כולל את מסד הנתונים ואת האיורים, תמונות הפרופיל והכתוביות שהועלו, אבל לא את קובצי המדיה שלך. אפשר לשנות את לוח הזמנים מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הגדרות הגיבוי של השרת."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "נעשה שימוש ב-bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "גיבוי שוטף של השרת"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -194896,6 +194934,12 @@
       "value": "לא ניתן היה לטעון את ההגדרות של השרת."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "יש להזין כתובת מלאה, כמו http://192.168.1.20:8080, בלי נתיב."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -194923,7 +194967,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "כדי להגיע לאפליקציות iOS ו-Android, Silo שולח בקשה דרך שירות ממסר ההתראות של פרויקט Silo, ומשם ל-Apple או ל-Google. שירות הממסר אף פעם לא מקבל שמות של פריטים, טקסט של הודעות או שמות של אנשים. האפליקציה מקבלת את התוכן מהשרת שלך."
+      "value": "באמצעות השירות Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -194935,7 +194979,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "לאפשר התראות בטלפון ובטאבלט?"
+      "value": "הפעלת התראות Push"
     }
   ],
   "web.setup.choices.reload": [
@@ -195386,10 +195430,40 @@
       "value": "הספריות שלך"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "כותרות ותמונות"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "אילו ספקים Silo שואל ובאיזה סדר, והאם לקרוא קבצים שנשמרו לצד המדיה שלך."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "ספרייה חדשה"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "אין אפשרות לעקוב אחר שינויים"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "תצוגות מקדימות וזיהוי קטעים לדילוג"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "תמונות ממוזערות לפרקים, תצוגות מקדימות בזמן מעבר בסרגל ההתקדמות ואיתור קטעים לדילוג. הפעולות האלה רצות ברקע במעבד."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -195464,6 +195538,12 @@
     {
       "type": 0,
       "value": "הוספת המדיה שלך"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "מתבצע מעקב אחר שינויים"
     }
   ],
   "web.setup.media.addFailed": [
@@ -195570,6 +195650,18 @@
     {
       "type": 0,
       "value": "לא נמצאה תיקיית מדיה"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "שפות אחרות"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "שפה חלופית כשחסר שם של פריט, ושפות נוספות לשמירה במהלך הסריקה הראשונה."
     }
   ],
   "web.setup.media.overlaps": [
@@ -196120,6 +196212,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "גיבויים"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -196312,6 +196410,24 @@
     {
       "type": 0,
       "value": "מתבצע חיפוש של הפריטים שלך…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "הגדרת Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "אפשרות ל-Sonarr, ל-Radarr ולאפליקציות אחרות לעדכן את Silo כשמגיעים קבצים חדשים"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "אישור מפתח הגיבוי"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -197140,6 +197256,176 @@
     {
       "type": 0,
       "value": "אפשר להשאיר ריק כדי להשאיר את שם המשתמש שנשמר."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה אם Silo יכול לעקוב אחר התיקיות האלה…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "כשמוסיפים, משנים שם או מסירים קבצים, Silo מעדכן את הספרייה הזו תוך שניות."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "ל-Silo אין אפשרות לעקוב אחר התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "הסריקה הלילית עדיין תמצא קבצים חדשים. כדי לזהות אותם מהר יותר, אפשר להגדיר Autoscan אחרי סיום ההגדרה, כך ש-Sonarr, Radarr ואפליקציות אחרות יעדכנו את Silo כשמגיעים קבצים."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "השרת הזה הגיע למגבלת התיקיות שאפשר לעקוב אחריהן, ולכן ל-Silo אין אפשרות לעקוב אחר התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " נמצאת בכונן רשת ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") שלא מדווח ל-Silo על שינויים, ולכן ל-Silo אין אפשרות לעקוב אחריה."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "עברה דקה ו-Silo לא זיהה שום שינוי בתיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "רק הסריקה הלילית, Autoscan או ”סריקה עכשיו” ימצאו קבצים חדשים."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "השרת הזה מאפשר ל-Silo לעקוב אחר התיקיות האלה. כדי לוודא שהשינויים מגיעים, כדאי לבדוק את המעקב."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "מעקב אחר שינויים"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "בדיקת המעקב"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "בדיקה חוזרת"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "כל שינוי ישירות בתיקייה הזו נחשב. Silo ימתין דקה אחת ויעדכן כאן ברגע שיזהה שינוי."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להריץ את הבדיקה."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "יש ליצור תיקייה חדשה בתוך התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " נמצאת בכונן מאוחד או משותף ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). ייתכן ששינויים שנעשים מחוץ לנקודת העגינה הזו לא יגיעו ל-Silo, ולכן כדאי לבדוק את המעקב."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "השינוי בתיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " זוהה ב-Silo, כלומר המעקב עובד. אם יצרת תיקיית בדיקה, אפשר למחוק אותה עכשיו."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

@@ -62,3 +62,8 @@ func (avatarStorageSettings) Set(context.Context, string, string) error   { retu
 func (avatarStorageSettings) SetIfAbsent(context.Context, string, string) (bool, error) {
 	return true, nil
 }
+
+func (avatarStorageSettings) UpdateAtomic(_ context.Context, update func(map[string]string) (map[string]string, error)) error {
+	_, err := update(nil)
+	return err
+}
