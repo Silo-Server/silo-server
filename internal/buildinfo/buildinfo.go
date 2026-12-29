@@ -30,7 +30,8 @@ const versionFile = "/usr/share/silo/version"
 var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$`)
 
 // Info describes the running Silo build from Go VCS metadata and CI-injected
-// container identity. Display is the release version for a release build and
+// container identity. Display is the release version when the build has one
+// (the release image's version file or the versionOverride build flag) and
 // the short revision otherwise.
 type Info struct {
 	Display     string `json:"display"`

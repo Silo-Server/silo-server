@@ -134,7 +134,10 @@ a breaking change, is better made by hand as a draft.
    version and the tags above, including `latest`. `latest` never moves to an
    older commit: if a `main` build after the release commit already holds it
    (possible only before the first release), it stays there until the next
-   release.
+   release. The release commit must be on `main`. If `main`'s history was
+   rewritten and `latest` holds a commit that is no longer on it, `latest`
+   follows the new history, so check that the release can run on a database
+   the old commit already migrated.
 
 With **publish** on, Release skips the draft: it publishes the release with
 generated notes and tags the image in the same run. A release with no earlier

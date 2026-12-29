@@ -54,9 +54,13 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - name: Check out the release
+      # The release scripts come from main, not from the release's commit, and
+      # the release commit must be on main. A release published by hand can
+      # point at any commit.
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0 # every tag
           persist-credentials: false
 
@@ -91,6 +95,10 @@ jobs:
             exit 1
           fi
           commit="$(git rev-list -n 1 "refs/tags/${TAG}")"
+          if ! git merge-base --is-ancestor "$commit" HEAD; then
+            echo "::error::${TAG} points at ${commit::9}, which isn't on main. Only main commits are released."
+            exit 1
+          fi
           version="${TAG#v}"
           image="${REGISTRY}/${IMAGE_NAME,,}"
           python3 scripts/release/release_version.py docker-tags "$TAG" > "$RUNNER_TEMP/tags.txt"
