@@ -132,7 +132,7 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 		})
 	}
 	stopProgress := run.logProgress(ctx)
-	stopStatistics := s.refreshImportStatistics(ctx, run)
+	stopStatistics := NewImportStatistics(s.fileRepo.pool, run.newCount.Load).Watch(ctx)
 
 	var loadErr error
 	for paths := range slices.Chunk(primaryPaths, s.fullScanBatchSize()) {

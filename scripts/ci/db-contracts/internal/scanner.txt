@@ -55,3 +55,7 @@
 
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
+
+# The scan after an import reads a whole index per file while Postgres plans with
+# the numbers from before it, and one server at a time corrects them.
+./internal/scanner TestImportStatisticsFollowChangesDB

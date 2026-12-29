@@ -39,3 +39,6 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+
+# Titles matched after a scan ended stay unknown to the planner of the next one.
+./internal/metadata TestMatchingRefreshesStatisticsDB

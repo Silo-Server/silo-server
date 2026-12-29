@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	scannerrepo "github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -111,5 +113,59 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A scan ends before its titles are matched. Nothing but matching can then
+// tell Postgres about them, and the next scan joins them.
+func TestMatchingRefreshesStatisticsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("match-statistics-%d-", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, prefix)
+	})
+	var before int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_items`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ANALYZE media_items`); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := before + 500
+	_, err = conn.Exec(ctx, `INSERT INTO media_items (content_id, type, title) SELECT $1 || n, 'movie', 'Title' FROM generate_series(1, $2::int) n`, prefix, titles)
+	if err == nil {
+		_, err = conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`)
+	}
+	conn.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A disabled library's files need no provider, and count all the same.
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, false) RETURNING id`, prefix).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID) })
+	files := make([]*models.MediaFile, 200)
+	for i := range files {
+		files[i] = &models.MediaFile{ID: i + 1, MediaFolderID: folderID}
+	}
+	worker := NewMatchWorker(&MetadataService{dbPool: pool, folderRepo: catalog.NewFolderRepository(pool)}, nil, 4, len(files), 0)
+	worker.SetMovieFileClaimer(newFakeMovieQueueRepo(files...))
+	if _, err := worker.ProcessBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var counted int
+	if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'media_items'::regclass`).Scan(&counted); err != nil {
+		t.Fatal(err)
+	}
+	if counted < titles {
+		t.Errorf("Postgres counts %d titles after matching, want at least %d", counted, titles)
 	}
 }
