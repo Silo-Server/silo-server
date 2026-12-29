@@ -183,6 +183,7 @@ export default function IssuesSettings() {
           error={connectionsQuery.isError && !connectionsQuery.data}
           kinds={kindsQuery.data ?? []}
           kindsLoading={kindsQuery.isLoading}
+          reportingEnabled={base?.enabled === true}
           savedDestination={base?.destination}
           stagedDestination={draft?.destination}
         />
@@ -272,6 +273,7 @@ function TrackerConnectionsGroup({
   error,
   kinds,
   kindsLoading,
+  reportingEnabled,
   savedDestination,
   stagedDestination,
 }: {
@@ -280,6 +282,7 @@ function TrackerConnectionsGroup({
   error: boolean;
   kinds: IssueTrackerKind[];
   kindsLoading: boolean;
+  reportingEnabled: boolean;
   /** The connection new issues go to: "" for Silo only, undefined while unknown. */
   savedDestination: string | undefined;
   /** The picker's current choice, saved or not. */
@@ -351,7 +354,7 @@ function TrackerConnectionsGroup({
                     <span className="truncate text-sm font-medium" dir="auto">
                       {connection.name}
                     </span>
-                    {connection.id === savedDestination ? (
+                    {reportingEnabled && connection.id === savedDestination ? (
                       <Badge>{t("web.admin.issues.trackers.active")}</Badge>
                     ) : null}
                     {!connection.enabled ? (
