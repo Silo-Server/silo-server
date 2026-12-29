@@ -97,10 +97,9 @@ func (qb *QueryBuilder) episodeParents() []episodeParent {
 	return parents
 }
 
-// episodePlaysJoin counts the plays of each series (or season) for
-// playsSortPlan: the sum of its episodes' plays, so three episodes watched
-// once are three plays. An episode's plays are counted as playsSortPlan counts a title's: its visible
-// finished history rows, or one for a finished progress row without any.
+// episodePlaysJoin counts each series' or season's plays for playsSortPlan:
+// the sum of its episodes' plays, each counted as a title's are (visible
+// finished history rows, or one for a finished progress row without any).
 // userstore.SeriesEpisodeRollupStore's SeriesPlayCounts and SeasonPlayCounts
 // must count the same plays, since a card shows its number.
 //

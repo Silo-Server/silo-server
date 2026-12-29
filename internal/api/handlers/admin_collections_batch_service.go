@@ -125,11 +125,10 @@ func dedupeTrimmed(in []string) []string {
 	return out
 }
 
-// findContentIDs reads which direct content IDs a reference may name. Nil
-// accepts any: a removal may name a stored member that has since left the
-// library, just as in RemoveAdminCollectionItem. External IDs always resolve in
-// the collection's libraries. For removals, added contains the resolved
-// additions in the same patch. Check overlap before compacting unmatched references so errors name the input index.
+// findContentIDs finds the direct content IDs a reference may name. Nil accepts
+// any, since a removal may name a member that has left the library. For
+// removals, added holds the same patch's additions. Check overlap before
+// compacting unmatched references so errors name the input index.
 func resolveCollectionRefs(
 	ctx context.Context,
 	lookup catalog.ManualItemLookup,
