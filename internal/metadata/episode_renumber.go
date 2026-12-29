@@ -456,11 +456,19 @@ func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*m
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the
 // numbers targets give them (planEpisodeRenumber, applyEpisodeRenumber), in
-// one transaction.
+// one transaction. A scan recording the same episodes' availability can
+// deadlock with it, and a failed renumber waits for the next refresh, so it is
+// retried.
 func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
 	if s.dbPool == nil {
 		return nil
 	}
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return s.renumberSeriesEpisodesOnce(ctx, seriesID, seasons, targets, structureKey)
+	})
+}
+
+func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
 	tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	if err != nil {
 		return fmt.Errorf("renumber: begin: %w", err)
