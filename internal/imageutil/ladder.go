@@ -311,8 +311,11 @@ static silo_blob silo_ladder_rgba(VipsImage *in) {
 		goto done;
 	}
 	count = VIPS_IMAGE_N_PELS(pixels);
+	if (!(out.data = g_try_malloc(4 * count))) {
+		vips_error("silo_ladder_rgba", "out of memory for %zu pixels", count);
+		goto done;
+	}
 	out.len = 4 * count;
-	out.data = g_malloc(out.len);
 	from = VIPS_IMAGE_ADDR(pixels, 0, 0);
 	to = out.data;
 	// vips_bandjoin_const1 would use the thread pool (silo_to_memory).
