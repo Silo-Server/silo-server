@@ -1,12 +1,12 @@
 package scanbench
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -123,7 +123,7 @@ func RunRandomLibrary(ctx context.Context, cfg RandomRunConfig) (err error) {
 		returning := ""
 		if round > 0 && !last {
 			if library.chance(0.5) {
-				if err := library.rematch(ctx, conn, titleRand(cfg.Seed, "rematch", round), round); err != nil {
+				if err := library.rematch(ctx, conn, cfg.Seed, round); err != nil {
 					return fmt.Errorf("round %d: %w", round, err)
 				}
 			}
@@ -180,12 +180,12 @@ func (b *bench) recreateFolder(ctx context.Context, kind string, paths []string)
 
 // rematch gives the videos of one film with extras to another film, and leaves
 // the extras behind. The next scan has to notice although no file changed. The
-// choice depends on the catalog, so it has a random source of its own: builds
-// that disagree here still see the same changes later.
-func (l *randomLibrary) rematch(ctx context.Context, conn *pgx.Conn, r *rand.Rand, round int) error {
-	rows, err := conn.Query(ctx, `SELECT DISTINCT e.parent_id COLLATE "C" AS id FROM media_extras e
+// choice depends on the catalog, so it leaves the library's random source
+// alone: builds that disagree here still see the same changes later.
+func (l *randomLibrary) rematch(ctx context.Context, conn *pgx.Conn, seed uint64, round int) error {
+	rows, err := conn.Query(ctx, `SELECT DISTINCT e.parent_id FROM media_extras e
 		JOIN media_items i ON i.content_id = e.parent_id AND i.type = 'movie' AND i.status = 'matched'
-		WHERE i.content_id LIKE 'movie-%' ORDER BY id`)
+		WHERE i.content_id LIKE 'movie-%'`)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,12 @@ func (l *randomLibrary) rematch(ctx context.Context, conn *pgx.Conn, r *rand.Ran
 	if err != nil || len(owners) == 0 {
 		return err
 	}
-	from, to := pickOne(r, owners), fmt.Sprintf("movie-tmdb-%d", 9_800_000+round)
+	// The lowest number wins, so another film with extras changes the choice only
+	// if it wins itself.
+	from := slices.MinFunc(owners, func(a, b string) int {
+		return cmp.Compare(titleRand(seed, "rematch "+a, round).Uint64(), titleRand(seed, "rematch "+b, round).Uint64())
+	})
+	to := fmt.Sprintf("movie-tmdb-%d", 9_800_000+round)
 	l.log = append(l.log, "rematched: the files of "+from+" now belong to "+to)
 	for _, sql := range []string{
 		`INSERT INTO media_items (content_id, type, title, status, tmdb_id) SELECT $2::text, 'movie', 'Rematched from ' || $1::text, 'matched', substr($2::text, 12)`,

@@ -30,28 +30,35 @@ func seedUsers(ctx context.Context, conn *pgx.Conn, profiles, plays int) error {
 	})
 }
 
-// seedLibraryHistory makes the profiles watch every watchedth and favorite
-// every favoriteth of the titles the first scans cataloged.
+// seedLibraryHistory makes the profiles watch about every watchedth and favorite
+// about every favoriteth of the titles the first scans cataloged. Who watched
+// what, and when, follows from the title's ID alone. Picked by position, one
+// title more or less would give all others another history, and history decides
+// which of them outlive their library.
 func seedLibraryHistory(ctx context.Context, conn *pgx.Conn, profiles, watched, favorite int) error {
 	if profiles <= 0 {
 		return nil
 	}
-	// Generated IDs sort differently every time, which would give two runs
-	// different histories. Those made from a provider's ID don't.
-	const titles = `
-		SELECT id, row_number() OVER (ORDER BY id COLLATE "C") AS n FROM (
-			SELECT content_id AS id FROM media_items WHERE type = 'movie' AND content_id LIKE 'movie-%'
-			UNION ALL SELECT content_id FROM episodes WHERE content_id LIKE 'episode-%'
-		) titles`
+	// Generated IDs are new in every run. Those made from a provider's ID stay.
+	const (
+		playable = `SELECT content_id AS id FROM media_items WHERE type = 'movie' AND content_id LIKE 'movie-%'
+			UNION ALL SELECT content_id FROM episodes WHERE content_id LIKE 'episode-%'`
+		listed = `SELECT content_id AS id FROM media_items WHERE content_id ~ '^(movie|series)-'`
+	)
+	// picked keeps one in $2 of the titles and numbers them by their hash.
+	picked := func(titles string) string {
+		return `(SELECT id, hash / $2 AS n
+			FROM (SELECT id, ('x' || left(md5(id), 7))::bit(28)::int AS hash FROM (` + titles + `) t) hashed
+			WHERE hash % $2 = 0) picked`
+	}
 	return execAll(ctx, conn, []seedStatement{
 		{`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds, completed)
-			SELECT 'bench-new-' || n, (n % $1 + 3) / 3, 'bench-profile-' || n % $1 + 1, id, timestamptz '2026-01-01' + n * interval '1 second', 2700, true
-			FROM (` + titles + `) t WHERE n % $2 = 0`, []any{profiles, watched}},
+			SELECT 'bench-new-' || id, (n % $1 + 3) / 3, 'bench-profile-' || n % $1 + 1, id, timestamptz '2026-01-01' + n % 1000000 * interval '1 second', 2700, true
+			FROM ` + picked(playable), []any{profiles, watched}},
 		{`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
 			SELECT user_id, profile_id, media_item_id, 0, 2700, true, watched_at FROM user_watch_history WHERE id LIKE 'bench-new-%'`, nil},
 		{`INSERT INTO user_favorites (user_id, profile_id, media_item_id)
-			SELECT (n % $1 + 3) / 3, 'bench-profile-' || n % $1 + 1, content_id
-			FROM (SELECT content_id, row_number() OVER (ORDER BY content_id COLLATE "C") AS n FROM media_items WHERE content_id ~ '^(movie|series)-') t WHERE n % $2 = 0`, []any{profiles, favorite}},
+			SELECT (n % $1 + 3) / 3, 'bench-profile-' || n % $1 + 1, id FROM ` + picked(listed), []any{profiles, favorite}},
 	})
 }
 
