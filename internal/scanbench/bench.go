@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/multitracer"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -25,6 +27,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -88,7 +92,7 @@ func newBench(ctx context.Context, cfg PipelineConfig, workDir, catalogPath stri
 	if b.dbCfg, b.dropDB, err = createBenchDB(ctx, cfg); err != nil {
 		return nil, err
 	}
-	setup, err := openBenchPool(ctx, b.dbCfg, nil)
+	setup, err := openBenchPool(ctx, b.dbCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +126,7 @@ func newBench(ctx context.Context, cfg PipelineConfig, workDir, catalogPath stri
 			return nil, err
 		}
 	}
-	if b.pool, err = openBenchPool(ctx, b.dbCfg, b.tracer); err != nil {
+	if b.pool, err = openServerPool(ctx, cfg.DatabaseURL, b.dbCfg.ConnConfig.Database, b.tracer); err != nil {
 		return nil, err
 	}
 	if b.executor, err = b.wire(ffprobe); err != nil {
@@ -446,7 +450,32 @@ func (p *stubPlugins) stop() {
 	_ = p.host.Shutdown(ctx)
 }
 
-func openBenchPool(ctx context.Context, cfg *pgxpool.Config, tracer *benchTracer) (*pgxpool.Pool, error) {
+// openServerPool opens the pool a server opens, with the harness's tracer beside
+// the server's, which can also decide who gets a connection.
+func openServerPool(ctx context.Context, dsn, name string, tracer *benchTracer) (*pgxpool.Pool, error) {
+	server, err := database.NewPool(ctx, config.DatabaseConfig{URL: withDatabase(dsn, name), MaxConnections: serverMaxConns})
+	if err != nil {
+		return nil, err
+	}
+	defer server.Close()
+	cfg := server.Config()
+	// The server's comes last: it expects its own context back when a wait for a
+	// connection ends.
+	cfg.ConnConfig.Tracer = multitracer.New(tracer, cfg.ConnConfig.Tracer)
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
+// withDatabase points a connection string at another database.
+func withDatabase(dsn, name string) string {
+	if u, err := url.Parse(dsn); err == nil && u.Scheme != "" {
+		u.Path = "/" + name
+		return u.String()
+	}
+	return dsn + " dbname=" + name
+}
+
+// openBenchPool opens a pool for the harness itself.
+func openBenchPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg = cfg.Copy()
 	cfg.ConnConfig.RuntimeParams["jit"] = "off"
 	cfg.ConnConfig.Tracer = nil
@@ -454,9 +483,6 @@ func openBenchPool(ctx context.Context, cfg *pgxpool.Config, tracer *benchTracer
 	cfg.MaxConns = serverMaxConns
 	cfg.MaxConnIdleTime = serverConnIdleTime
 	cfg.HealthCheckPeriod = serverConnIdleTime
-	if tracer != nil {
-		cfg.ConnConfig.Tracer = tracer
-	}
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
@@ -474,7 +500,7 @@ func openMaintenance(ctx context.Context, baseDSN string) (*pgxpool.Config, *pgx
 	}
 	cfg := base.Copy()
 	cfg.ConnConfig.Database = pgMaintenanceDB
-	admin, err := openBenchPool(ctx, cfg, nil)
+	admin, err := openBenchPool(ctx, cfg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect maintenance database: %w", err)
 	}

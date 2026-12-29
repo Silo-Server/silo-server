@@ -476,8 +476,13 @@ func (l *Library) generate() error {
 	}
 	var writers errgroup.Group
 	writers.SetLimit(min(16, 2*runtime.NumCPU()))
+	const atOnce = 2_000
+	files := 0
 	err := l.eachTitle(func(t libraryTitle) error {
-		waitForWriteback()
+		if files += len(t.Files); files >= atOnce {
+			waitForWriteback()
+			files = 0
+		}
 		writers.Go(func() error { return l.write(t.Files) })
 		return nil
 	})
@@ -489,7 +494,8 @@ func (l *Library) generate() error {
 
 // waitForWriteback lets the disk catch up. A million new files leave as many
 // entries to write back, and until then nobody on the machine can unmount
-// anything or remove a container. It gives up on data others keep writing.
+// anything or remove a container. It doesn't wait long for data that others
+// keep writing.
 func waitForWriteback() {
 	const (
 		enough  = 200 << 20

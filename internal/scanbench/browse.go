@@ -59,7 +59,7 @@ func (b *bench) watchPool(ctx context.Context, folderID int) (*poolWatch, error)
 		cfg := b.dbCfg.Copy()
 		cfg.MaxConns = 2
 		var err error
-		if w.own, err = openBenchPool(ctx, cfg, nil); err != nil {
+		if w.own, err = openBenchPool(ctx, cfg); err != nil {
 			return nil, err
 		}
 	}

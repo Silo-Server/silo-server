@@ -243,7 +243,7 @@ func copyDatabase(ctx context.Context, admin *pgxpool.Pool, name, template strin
 }
 
 func migrateBenchDB(ctx context.Context, cfg *pgxpool.Config, files fs.FS) error {
-	pool, err := openBenchPool(ctx, cfg, nil)
+	pool, err := openBenchPool(ctx, cfg)
 	if err != nil {
 		return err
 	}
