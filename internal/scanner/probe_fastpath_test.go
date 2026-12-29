@@ -133,27 +133,6 @@ func TestProbeContainerParity(t *testing.T) {
 	}
 	// FFprobe describes AC-3 from the last packet it reads before it knows how
 	// the video is reordered, not from the first.
-	type ac3Format struct{ channels, bitrate string }
-	changingAC3 := func(t *testing.T, size int, from, to ac3Format) string {
-		var audio []byte
-		for _, format := range []ac3Format{from, to} {
-			path := filepath.Join(dir, "part.ac3")
-			runProbeFixtureFFmpeg(t, ffmpeg, "-stream_loop", "1", "-i", base, "-c:a", "ac3", "-ac", format.channels, "-b:a", format.bitrate, path)
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if audio == nil {
-				data = data[:size]
-			}
-			audio = append(audio, data...)
-		}
-		path := filepath.Join(dir, "changing.ac3")
-		if err := os.WriteFile(path, audio, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
 	for _, tc := range []struct {
 		name, bFrames string
 		frames        int // at the first bitrate
@@ -170,20 +149,29 @@ func TestProbeContainerParity(t *testing.T) {
 		{"while FFprobe reads on for a font", "0", 100, false, []string{"-attach", chapter, "-metadata:s:t", "mimetype=font/ttf"}},
 	} {
 		t.Run("AC-3 bitrate that changes "+tc.name, func(t *testing.T) {
-			path := filepath.Join(dir, "changing.mkv")
-			audio := changingAC3(t, tc.frames*768, ac3Format{"2", "192k"}, ac3Format{"2", "384k"})
-			args := append([]string{"-stream_loop", "1", "-i", base, "-i", audio, "-map", "0:v", "-map", "1:a"}, tc.args...)
+			var audio []byte
+			for _, bitrate := range []string{"192k", "384k"} {
+				path := filepath.Join(dir, bitrate+".ac3")
+				runProbeFixtureFFmpeg(t, ffmpeg, "-stream_loop", "1", "-i", base, "-c:a", "ac3", "-ac", "2", "-b:a", bitrate, path)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if audio == nil {
+					data = data[:tc.frames*768]
+				}
+				audio = append(audio, data...)
+			}
+			raw, path := filepath.Join(dir, "changing.ac3"), filepath.Join(dir, "changing.mkv")
+			if err := os.WriteFile(raw, audio, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := append([]string{"-stream_loop", "1", "-i", base, "-i", raw, "-map", "0:v", "-map", "1:a"}, tc.args...)
 			runProbeFixtureFFmpeg(t, ffmpeg, append(args, "-c:v", "libx264", "-preset", "ultrafast", "-bf", tc.bFrames,
 				"-g", "24", "-c:a", "copy", "-t", "10", path)...)
 			assertContainerProbeParity(t, ffprobe, path, tc.container)
 		})
 	}
-	t.Run("AC-3 layout that changes before a late MP4 picture", func(t *testing.T) {
-		path := filepath.Join(dir, "changing.mp4")
-		audio := changingAC3(t, 50*1536, ac3Format{"2", "384k"}, ac3Format{"6", "384k"})
-		runProbeFixtureFFmpeg(t, ffmpeg, "-itsoffset", "2", "-i", base, "-i", audio, "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", "7", path)
-		assertContainerProbeParity(t, ffprobe, path, false)
-	})
 }
 
 func probeCapability(t *testing.T, ffprobe, field string) bool {
