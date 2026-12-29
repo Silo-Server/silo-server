@@ -2878,8 +2878,8 @@ three applied refreshes over a day without it. A limited guide whose refreshes
 fail keeps its channels, also once their listings have run out, until it is
 turned off or deleted, or its scope changes. Turning it off lets the other
 guides that serve its live sources take its channels, by guide id or name,
-where they have programs ahead; turning it on takes them back from a guide
-with scope `all`, but not from another limited one, which is its equal.
+where they have programs ahead; turned on, it goes before a guide with scope
+`all` again, but not before another limited one, which is its equal.
 Channels an edit leaves out that the guide held automatically lose it at once:
 the program on air ends and later ones go. A mapping chosen by hand stays.
 After an edit of the scope, or one that turns a limited guide on or off, the

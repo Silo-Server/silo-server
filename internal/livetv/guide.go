@@ -450,7 +450,8 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 //     Turning a limited guide source off undoes that: any other that serves
 //     the channel's live source takes what it holds, by guide id or by name,
 //     if it has programs ahead. While it is off, a refresh of it takes no
-//     channel another guide source has matched. Turned on, it goes first again.
+//     channel another guide source has matched. Turned on, it goes before
+//     those that serve every live source again.
 //  3. Otherwise the channel's guide id, if a guide channel has exactly that
 //     key, or the same key without regard to case when exactly one does.
 //     Several channels may share one guide channel: each gets its programs,
