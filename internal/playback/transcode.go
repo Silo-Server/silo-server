@@ -4587,7 +4587,7 @@ func prepareSubtitleFromSource(ctx context.Context, opts *TranscodeOpts, movie *
 	// inheriting FFmpeg's -format_whitelist or -protocol_whitelist. Verify the
 	// movie itself probes as an admitted container before handing it to libass.
 	var statErr error
-	if movie == nil {
+	if movie.File() == nil {
 		_, statErr = fspath.Stat(opts.InputPath)
 	}
 	if statErr == nil {

@@ -28,8 +28,8 @@ var errIndexReadBusy = errors.New("embeddedsub: index read limit reached")
 // in the kernel after their callers have received the load deadline.
 var indexReads = make(chan struct{}, maxIndexReads)
 
-// Cache keeps recently read indexes in memory, keyed by path, size and
-// modification time, so a file that changes gets a fresh index. It holds
+// Cache keeps recently read indexes in memory, keyed by path and either a
+// verified revision or the file's size and modification time. It holds
 // up to a byte budget, evicting the least recently used, and drops an index
 // nothing has used for indexIdleTime. Concurrent misses for one file share a
 // single read. It is safe for concurrent use.
@@ -93,16 +93,18 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 	})
 }
 
-// IndexFile reads a caller's verified movie without reopening its path.
-// Keep these entries separate from path reads, even for equal size and
-// modification time. A descriptor number alone can be reused after close.
+// IndexFile shares only reads of the same revision. Use the caller's open
+// when available, otherwise check the movie opened by path on a cache miss.
 func (c *Cache) IndexFile(ctx context.Context, movie *VerifiedFile) (*Index, error) {
 	if movie.Revision() == "" {
 		return nil, ErrFileChanged
 	}
-	file := movie.File()
-	key := cacheKey{path: file.Name(), revision: movie.Revision()}
+	key := cacheKey{path: movie.path, revision: movie.Revision()}
 	return c.index(ctx, key, movie, func(ctx context.Context) (*Index, error) {
+		file := movie.File()
+		if file == nil {
+			return readPathIndex(ctx, key.path, key.revision)
+		}
 		start := time.Now()
 		info, err := file.Stat()
 		if err != nil {

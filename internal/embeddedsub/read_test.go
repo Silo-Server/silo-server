@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
@@ -276,6 +277,50 @@ func TestVerifiedSubtitleFileSurvivesPathReplacement(t *testing.T) {
 	}
 	if _, err := file.Stat(); err != nil {
 		t.Fatalf("reader closed the caller's file: %v", err)
+	}
+}
+
+func TestVerifiedPathChecksEachOpen(t *testing.T) {
+	ctx := t.Context()
+	path, _ := readFixture(t, libraryFixture(t))
+	rev, err := fspath.CurrentFileRevision(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rev == "" {
+		t.Skip("no file revision on this host")
+	}
+	cache := NewCache(1 << 20)
+	movie := NewVerifiedPath(path, rev)
+	idx, err := cache.IndexFile(ctx, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, idx.ModTime, idx.ModTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPackets(ctx, path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{Source: movie}); !errors.Is(err, ErrFileChanged) {
+		t.Fatalf("accepted replacement packets for an earlier revision: %v", err)
+	}
+	if _, err := NewCache(1<<20).IndexFile(ctx, movie); !errors.Is(err, ErrFileChanged) {
+		t.Fatalf("indexed a replacement under an earlier revision: %v", err)
+	}
+	newRev, err := fspath.CurrentFileRevision(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := cache.IndexFile(ctx, NewVerifiedPath(path, newRev)); err != nil || next == idx {
+		t.Fatalf("expected a fresh index for the replacement: %v", err)
 	}
 }
 

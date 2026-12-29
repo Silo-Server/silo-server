@@ -92,8 +92,13 @@ type stagedBurnInSubtitle struct {
 // cannot identify the track and fonts that will survive a seek.
 func prepareLaunchSubtitles(ctx context.Context, opts *TranscodeOpts, input *sessionAudioSource, optional, recovered bool, budget *time.Duration) error {
 	if !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || NeedsBurnIn(opts.SubtitleCodec) ||
-		input.revision == "" || !audioSourceFD() {
+		input.revision == "" {
 		return prepareSubtitleFilterInput(ctx, opts)
+	}
+	// Even when FFmpeg must open the path, keep staged headers and
+	// shared packet reads separate from earlier revisions of that path.
+	if !audioSourceFD() {
+		return prepareSubtitleFromSource(ctx, opts, embeddedsub.NewVerifiedPath(opts.InputPath, input.revision))
 	}
 	optional = optional && !fillsShortAudio(*opts) && !inheritedAudioOutput(opts.OutputDir)
 	started := time.Now()
@@ -113,7 +118,7 @@ func prepareLaunchSubtitles(ctx context.Context, opts *TranscodeOpts, input *ses
 			// Keep the fresh, unpadded path fallback unverified even if
 			// the descriptor pool recovers before the encoder starts.
 			input.unboundLocal = true
-			return prepareSubtitleFilterInput(ctx, opts)
+			return prepareSubtitleFromSource(ctx, opts, embeddedsub.NewVerifiedPath(opts.InputPath, input.revision))
 		}
 		return fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
 	}
@@ -209,8 +214,7 @@ func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embe
 // when the start that began it gives up, so the starts that joined it, or a
 // retry of the same start, still get its packets.
 func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64, movie *embeddedsub.VerifiedFile) ([]embeddedsub.Packet, error) {
-	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", path, movie.Revision(), idx.Size, idx.ModTime.UnixNano(), number)
-	return shareStagedSubtitlePackets(ctx, key, movie, func(ctx context.Context) ([]embeddedsub.Packet, error) {
+	return shareStagedSubtitlePackets(ctx, path, idx, number, movie, func(ctx context.Context) ([]embeddedsub.Packet, error) {
 		for {
 			res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
 				embeddedsub.ReadOptions{Source: movie, MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
@@ -229,7 +233,8 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 	})
 }
 
-func shareStagedSubtitlePackets(ctx context.Context, key string, movie *embeddedsub.VerifiedFile, load func(context.Context) ([]embeddedsub.Packet, error)) ([]embeddedsub.Packet, error) {
+func shareStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64, movie *embeddedsub.VerifiedFile, load func(context.Context) ([]embeddedsub.Packet, error)) ([]embeddedsub.Packet, error) {
+	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", path, movie.Revision(), idx.Size, idx.ModTime.UnixNano(), number)
 	read := &stagedPacketRead{done: make(chan struct{})}
 	if other, loaded := stagedSubtitleReads.LoadOrStore(key, read); loaded {
 		var ok bool

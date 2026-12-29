@@ -593,14 +593,19 @@ func checkReboundEnd(ctx context.Context, t *testing.T, s *TranscodeSession) {
 }
 
 func TestShortAudioUnboundSubtitle(t *testing.T) {
+	runSubtitleSourceModes(t, checkUnboundSubtitle)
+}
+
+func runSubtitleSourceModes(t *testing.T, check func(*testing.T)) {
+	t.Helper()
 	if audioSourceFD() {
-		t.Run("with procfs", checkUnboundSubtitle)
+		t.Run("with procfs", check)
 	}
 	t.Run("without procfs", func(t *testing.T) {
 		original := audioSourceFD
 		audioSourceFD = func() bool { return false }
 		t.Cleanup(func() { audioSourceFD = original })
-		checkUnboundSubtitle(t)
+		check(t)
 	})
 }
 

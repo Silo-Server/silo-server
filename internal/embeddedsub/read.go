@@ -319,7 +319,7 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		f = file
 		info, err = file.Stat()
 	} else {
-		file, stat, openErr := openFile(ctx, path)
+		file, stat, openErr := openFile(ctx, path, opts.Source.Revision())
 		if openErr != nil {
 			return nil, openErr
 		}

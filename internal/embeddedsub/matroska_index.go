@@ -61,8 +61,12 @@ var errBadElement = fmt.Errorf("%w: bad element", ErrMalformed)
 // CompletenessNone. A file of another kind returns ErrNotSupportedContainer;
 // a failed read returns the read's error.
 func ReadIndex(ctx context.Context, path string) (*Index, error) {
+	return readPathIndex(ctx, path, "")
+}
+
+func readPathIndex(ctx context.Context, path, revision string) (*Index, error) {
 	start := time.Now()
-	f, info, err := openFile(ctx, path)
+	f, info, err := openFile(ctx, path, revision)
 	if err != nil {
 		return nil, err
 	}

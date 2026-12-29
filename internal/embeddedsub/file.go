@@ -13,9 +13,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
-// VerifiedFile owns a movie opened specifically for subtitle staging.
-// A shared index or packet read can outlive the start that supplied it.
+// VerifiedFile identifies a movie revision for subtitle staging. It either
+// owns a dedicated open or checks the revision on each open by path.
 type VerifiedFile struct {
+	path     string
 	file     *os.File
 	revision string
 	refs     atomic.Int32
@@ -26,9 +27,15 @@ type VerifiedFile struct {
 // POSIX_FADV_RANDOM applies to the open file description.
 func NewVerifiedFile(file *os.File, revision string) *VerifiedFile {
 	adviseRandom(file)
-	f := &VerifiedFile{file: file, revision: revision}
+	f := &VerifiedFile{path: file.Name(), file: file, revision: revision}
 	f.refs.Store(1)
 	return f
+}
+
+// NewVerifiedPath is for staging without an inherited file descriptor.
+// It owns no open file, so shared reads can retain it without cleanup.
+func NewVerifiedPath(path, revision string) *VerifiedFile {
+	return &VerifiedFile{path: path, revision: revision}
 }
 
 // A nil source uses the ordinary path or relay.
@@ -49,13 +56,13 @@ func (f *VerifiedFile) Revision() string {
 // Retain must run while the caller still owns a reference, before it
 // starts the goroutine that will release this one.
 func (f *VerifiedFile) Retain() {
-	if f != nil {
+	if f.File() != nil {
 		f.refs.Add(1)
 	}
 }
 
 func (f *VerifiedFile) Release() {
-	if f != nil && f.refs.Add(-1) == 0 {
+	if f.File() != nil && f.refs.Add(-1) == 0 {
 		_ = f.file.Close()
 	}
 }
@@ -73,7 +80,7 @@ var (
 // after the caller has gone. path is a library path or a relayed input (a
 // transcode node reading through the core), which fspath.OpenReader opens
 // alike; ctx bounds a relayed reader's reads.
-func openFile(ctx context.Context, path string) (fspath.Reader, os.FileInfo, error) {
+func openFile(ctx context.Context, path, revision string) (fspath.Reader, os.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +125,7 @@ func openFile(ctx context.Context, path string) (fspath.Reader, os.FileInfo, err
 	go func() {
 		defer finish()
 		defer func() { <-sourceOpens }()
-		f, info, err := openFileSync(ctx, path)
+		f, info, err := openFileSync(ctx, path, revision)
 		select {
 		case done <- opened{f, info, err}:
 		case <-ctx.Done():
@@ -144,7 +151,7 @@ func openFile(ctx context.Context, path string) (fspath.Reader, os.FileInfo, err
 // openFileSync opens path for reading and advises the kernel that reads of
 // a file are random, so it doesn't read ahead around each one: CephFS
 // otherwise turns every small read into a fetch of the whole 4 MiB object.
-func openFileSync(ctx context.Context, path string) (fspath.Reader, os.FileInfo, error) {
+func openFileSync(ctx context.Context, path, revision string) (fspath.Reader, os.FileInfo, error) {
 	f, err := fspath.OpenReader(ctx, path)
 	if err != nil {
 		return nil, nil, err
@@ -154,7 +161,16 @@ func openFileSync(ctx context.Context, path string) (fspath.Reader, os.FileInfo,
 		_ = f.Close()
 		return nil, nil, err
 	}
-	if file, ok := f.(*os.File); ok {
+	file, _ := f.(*os.File)
+	if revision != "" {
+		// Check the actual open before publishing a header or cues under
+		// this revision. A separate stat of the path can see another file.
+		if got, _, ok := fspath.FileRevision(file, info); !ok || got != revision {
+			_ = f.Close()
+			return nil, nil, ErrFileChanged
+		}
+	}
+	if file != nil {
 		adviseRandom(file)
 	}
 	return f, info, nil

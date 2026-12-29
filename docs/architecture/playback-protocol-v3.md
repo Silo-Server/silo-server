@@ -1388,10 +1388,16 @@ advice applies to this staging file. The encoder opens the movie separately
 and verifies the same revision again. Replacing the directory only during
 staging cannot change the track or fonts retained for a seek. When libass
 needs the whole movie, the format probe checks the verified file and the
-filter uses the same inherited descriptor as the video input. Without
-procfs, the server rechecks the path at launch, before serving segments
-and before recording the result. A swap restored between checks can escape
-detection on those hosts.
+filter uses the same inherited descriptor as the video input.
+
+When staging by path with a known revision, the server includes that
+revision in both the subtitle index and the shared packet read keys. It
+checks each file it opens for those reads before using any data. A
+replacement with the same size and modification time can have different
+subtitle styles or cues. Without procfs, the server still rechecks the
+path at launch, before serving segments and before recording the result.
+A swap restored between checks can escape detection when FFmpeg opens
+the path itself.
 
 The audio probe and the optional Linux descriptor opens share two seconds.
 Reading a text track and its fonts uses a separate deadline.

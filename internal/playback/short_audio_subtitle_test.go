@@ -24,12 +24,13 @@ func TestStagedPacketReadOutlivesFirstStart(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		movie := embeddedsub.NewVerifiedFile(file, "original")
-		ctx, cancel := context.WithCancel(t.Context())
+		idx := &embeddedsub.Index{}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		resume := make(chan struct{})
 		first := make(chan error, 1)
 		go func() {
-			_, err := shareStagedSubtitlePackets(ctx, file.Name(), movie, func(context.Context) ([]embeddedsub.Packet, error) {
+			_, err := shareStagedSubtitlePackets(ctx, file.Name(), idx, 1, movie, func(context.Context) ([]embeddedsub.Packet, error) {
 				<-resume // Another consumer still occupies the packet window.
 				_, err := file.Stat()
 				return []embeddedsub.Packet{{Data: []byte("cue")}}, err
@@ -38,9 +39,16 @@ func TestStagedPacketReadOutlivesFirstStart(t *testing.T) {
 			first <- err
 		}()
 		synctest.Wait()
+		// A different revision must attempt its own read (here the index
+		// has no tracks), even while the original is still in flight.
+		other := embeddedsub.NewVerifiedPath(file.Name(), "replacement")
+		if _, err := readStagedSubtitlePackets(ctx, file.Name(), idx, 1, other); !errors.Is(err, embeddedsub.ErrTrackNotFound) {
+			t.Errorf("replacement joined the original read: %v", err)
+		}
 		survivor := make(chan error, 1)
 		go func() {
-			packets, err := shareStagedSubtitlePackets(t.Context(), file.Name(), nil, func(context.Context) ([]embeddedsub.Packet, error) {
+			same := embeddedsub.NewVerifiedPath(file.Name(), "original")
+			packets, err := shareStagedSubtitlePackets(t.Context(), file.Name(), idx, 1, same, func(context.Context) ([]embeddedsub.Packet, error) {
 				return nil, errors.New("second start did not join the shared read")
 			})
 			if err == nil && (len(packets) != 1 || string(packets[0].Data) != "cue") {
@@ -62,6 +70,110 @@ func TestStagedPacketReadOutlivesFirstStart(t *testing.T) {
 			t.Errorf("packet read left the file open: %v", err)
 		}
 	})
+}
+
+func TestShortAudioRebuildSameMetadata(t *testing.T) {
+	runSubtitleSourceModes(t, checkRebuiltSubtitleStyle)
+}
+
+func checkRebuiltSubtitleStyle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	bin, _ := realFFmpeg(t)
+	opts := burnInTestOpts(t, bin, relayedTestSource(t, bin))
+	opts.TotalDuration, opts.SegmentDuration = 12, 2
+	stat := currentAudioRevision
+	oldRev, err := stat(ctx, opts.InputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Populate the ordinary path cache before reconstruction can identify
+	// the movie. Only the ASS header changes, leaving cue offsets intact.
+	currentAudioRevision = func(context.Context, string) (string, error) { return "", context.DeadlineExceeded }
+	first, err := StartTranscode(ctx, opts)
+	currentAudioRevision = stat
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.CloseProcess() }()
+	original := burnedFrameHash(ctx, t, first)
+	checkStagedLine(t, first, "DejaVu Sans,28,")
+	controlPath := replaceSubtitleStyle(t, opts.InputPath)
+	newRev, err := stat(ctx, opts.InputPath)
+	if err != nil || oldRev == newRev {
+		t.Fatalf("expected a new revision: %v", err)
+	}
+	if err := first.Restart(ctx, 0, 0); !errors.Is(err, errAudioSourceUnavailable) {
+		t.Fatalf("expected unverified restart to fail: %v", err)
+	}
+	if err := first.CloseProcess(); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := opts
+	fresh.OutputDir, fresh.InputPath = t.TempDir(), controlPath
+	control, err := StartTranscode(ctx, fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Close() }()
+	want := burnedFrameHash(ctx, t, control)
+	checkStagedLine(t, control, "DejaVu Sans,52,")
+	if original == want {
+		t.Fatal("replacement style did not change the burned frames")
+	}
+
+	opts.Reconstructed = true
+	next, err := StartReconstructTranscode(ctx, &AutoTranscodePipeline{base: opts}, TranscodeStartup{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = next.Close() }()
+	got := burnedFrameHash(ctx, t, next)
+	if next.audioSource().revision != newRev {
+		t.Fatal("reconstruction did not verify the new revision")
+	}
+	if err := next.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	seek := burnedFrameHash(ctx, t, next)
+	if got != want || seek != want {
+		t.Errorf("burned frames after reconstruction %x, seek %x, original %x, replacement %x", got[:4], seek[:4], original[:4], want[:4])
+	}
+	checkStagedLine(t, next, "DejaVu Sans,52,")
+}
+
+// replaceSubtitleStyle returns an uncached copy of the replacement for
+// comparison against the movie rebuilt at the original path.
+func replaceSubtitleStyle(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := bytes.Replace(data, []byte("DejaVu Sans,28,"), []byte("DejaVu Sans,52,"), 1)
+	if bytes.Equal(newer, data) {
+		t.Fatal("missing ASS style")
+	}
+	control := filepath.Join(t.TempDir(), "control.mkv")
+	if err := os.WriteFile(control, newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := path + ".new"
+	if err := os.WriteFile(other, newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(other, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(other, path); err != nil {
+		t.Fatal(err)
+	}
+	return control
 }
 
 func TestShortAudioStagingClosesSource(t *testing.T) {
