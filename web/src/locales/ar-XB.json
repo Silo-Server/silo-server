@@ -29511,7 +29511,7 @@
   "web.admin.common.libraryEditor.metadata.episodeOrderHelp": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhich provider's seasons and episode numbers this library's shows follow. File names are read in this order.\u202C"
+      "value": "\u200F\u202EWhich provider's seasons and episode numbers this library's shows follow. File names are read in this order. A show in several libraries follows the first enabled one in the library list that has an order chosen.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.metadata.episodeOrderNoFallback": [
@@ -29546,6 +29546,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EMetadata Language\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageAndOrderChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaving refreshes this whole library for the new language and episode order. Locked fields stay as they are.\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaving refreshes this library to fetch titles, summaries, and artwork in the new language. Locked fields stay as they are.\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageChangeTranslate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing translations may use your AI provider.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.metadata.languageHelp": [
@@ -59736,7 +59754,7 @@
   "web.admin.libraries.deleteDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EDelete library \"\u202C"
+      "value": "\u200F\u202EDeletes \"\u202C"
     },
     {
       "type": 1,
@@ -59744,7 +59762,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E\"? This action cannot be undone.\u202C"
+      "value": "\u202E\" with its sections, profile access, match corrections, and any collections that use only this library. Adding it again won't bring them back. Your media files stay on disk. To change folders, edit the library instead.\u202C"
     }
   ],
   "web.admin.libraries.deleteDialog.title": [
@@ -79023,7 +79041,7 @@
   "web.admin.settings.libraryMetadata.scanning.matcherBatch.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EHow many items each matcher worker takes at a time.\u202C"
+      "value": "\u200F\u202EThe most items Silo takes from a matching queue per round, shared by all matcher workers.\u202C"
     }
   ],
   "web.admin.settings.libraryMetadata.scanning.matcherBatch.label": [
@@ -84223,7 +84241,7 @@
   "web.admin.settings.providers.mdblist.clearDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearching and browsing MDBList will stop working. Lists already imported by URL aren’t affected.\u202C"
+      "value": "\u200F\u202ESearching and browsing MDBList will stop working. Server collections that need this key, such as those from private lists, will stop syncing.\u202C"
     }
   ],
   "web.admin.settings.providers.mdblist.clearTitle": [
