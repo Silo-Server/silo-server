@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProvidersSettings from "./ProvidersSettings";
 import { fakeSettingsForm } from "./settingsForm.test-support";
 
-const mocks = vi.hoisted(() => ({ updateProvider: vi.fn() }));
+const mocks = vi.hoisted(() => ({ updateProvider: vi.fn(), updateSettings: vi.fn() }));
 
 function render(ui: React.ReactElement) {
   return renderDOM(<MemoryRouter>{ui}</MemoryRouter>);
@@ -30,7 +30,11 @@ vi.mock("@/hooks/queries/admin/plugins", () => ({
 }));
 
 vi.mock("@/hooks/useSettingsForm", () => ({
-  useSettingsForm: () => fakeSettingsForm({}, { sensitiveConfigured: ["mdblist.api_key"] }),
+  useSettingsForm: () =>
+    fakeSettingsForm(
+      { "markers.share_by_default": "true" },
+      { sensitiveConfigured: ["mdblist.api_key"] },
+    ),
 }));
 
 vi.mock("@/hooks/useRestartKeys", () => ({
@@ -38,7 +42,11 @@ vi.mock("@/hooks/useRestartKeys", () => ({
 }));
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
-  useUpdateServerSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateServerSettings: () => ({
+    mutate: mocks.updateSettings,
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useCheckAdminSettingsConnection: () => ({
     mutateAsync: vi.fn(),
     isPending: false,
@@ -145,5 +153,18 @@ describe("ProvidersSettings", () => {
     await waitFor(() => expect(within(panel).getByRole("button", { name: "Save" })).toBeEnabled());
     expect(within(panel).getByLabelText("API key")).toHaveValue("");
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  // Saving "false" clears sharing choices that turning it back on can't restore.
+  it("asks before turning off marker sharing by default", async () => {
+    const user = userEvent.setup();
+    render(<ProvidersSettings />);
+    const toggle = screen.getByRole("switch", { name: "Let new marker plugins share by default" });
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(mocks.updateSettings.mock.calls).toEqual([[{ "markers.share_by_default": "false" }]]);
   });
 });

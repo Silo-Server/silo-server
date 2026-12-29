@@ -701,6 +701,7 @@ export const ADMIN_SETTINGS_NAV: AdminSettingsSearchItem[] = [
       "web.admin.settings.search.providers.setting.allowSharingWithThisProvider",
       "web.admin.settings.search.providers.setting.automaticallyShareDetectedIntrosAndCredits",
       "web.admin.settings.search.providers.setting.minimumConfidenceForAutomaticSharing",
+      "web.admin.settings.search.providers.setting.shareByDefault",
     ],
     icon: Blocks,
   }),

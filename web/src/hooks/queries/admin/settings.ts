@@ -298,6 +298,12 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           }),
         );
       }
+      if (keys.includes("markers.share_by_default")) {
+        // Turning it off also stops sharing at installed providers.
+        invalidations.push(
+          queryClient.invalidateQueries({ queryKey: adminKeys.markerProviders() }),
+        );
+      }
       if (keys.some((key) => key.startsWith("jellyfin_compat."))) {
         invalidations.push(
           queryClient.invalidateQueries({ queryKey: adminKeys.jellyfinCompatStatus() }),
