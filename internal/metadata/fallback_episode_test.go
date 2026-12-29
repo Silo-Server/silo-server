@@ -326,6 +326,9 @@ func (r *fakeSeasonRepo) applyUpsertLocked(s *models.Season) {
 		s.ContentID = existing.ContentID
 	}
 	cp := *s
+	if ok && cp.AirDate == nil {
+		cp.AirDate = existing.AirDate
+	}
 	cp.WriteBackdrop, cp.BackdropFillOnly = false, false
 	// Like SeasonRepository, only a write marked WriteBackdrop changes the
 	// stored backdrop.

@@ -396,3 +396,143 @@ func TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock(t *testing.T)
 		t.Errorf("episode 1 still = %q from %q, want the still the images lock holds", episode.StillPath, episode.StillSourcePath)
 	}
 }
+
+type interceptSeasonBulkUpsertRepo struct {
+	*catalog.SeasonRepository
+	beforeBulk func()
+}
+
+func (r interceptSeasonBulkUpsertRepo) BulkUpsert(ctx context.Context, seasons []*models.Season) error {
+	if r.beforeBulk != nil {
+		r.beforeBulk()
+	}
+	return r.SeasonRepository.BulkUpsert(ctx, seasons)
+}
+
+// Episode-only writes preserve an unlocked season air date atomically without
+// overwriting a concurrent admin clear, and secondary-language season writes
+// preserve supplied date corrections while respecting release-date locks.
+func TestEpisodeWriteKeepsConcurrentSeasonClearDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	fixture := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	nonce := time.Now().UnixNano() % 100_000_000
+	seriesID, tvdbID, _ := insertRenumberTestSeries(t, pool, 727_500_000+nonce, "Season air date show")
+	seasonID, err := deriveSeasonContentID(seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initialDate := time.Date(2020, 1, 15, 0, 0, 0, 0, time.UTC)
+	if err := fixture.seasons.Upsert(ctx, &models.Season{
+		ContentID:               seasonID,
+		SeriesID:                seriesID,
+		SeasonNumber:            1,
+		Title:                   "Season 1",
+		DefaultMetadataLanguage: "en",
+		MetadataSource:          "provider",
+		AirDate:                 &initialDate,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	item := &models.MediaItem{ContentID: seriesID, Type: "series", TvdbID: tvdbID}
+	providerIDs := map[string]string{"tvdb": tvdbID}
+
+	// 1. Episode-only write keeps the unlocked season air date in Postgres.
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "en", nil,
+		[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Overview: "Updated plot"}}, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err := fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate == nil || !season.AirDate.Equal(initialDate) {
+		t.Fatalf("episode-only write lost season air_date: got %v, want %s", season.AirDate, initialDate.Format(time.DateOnly))
+	}
+
+	// 2. Concurrent admin clear committed after the episode refresh reads
+	// existingSeason must stay cleared when the episode-only upsert lands.
+	clearedOnce := false
+	fixture.service.seasonRepo = interceptSeasonBulkUpsertRepo{fixture.seasons, func() {
+		if clearedOnce {
+			return
+		}
+		clearedOnce = true
+		if err := fixture.seasons.UpdateMetadata(ctx, seasonID, &catalog.MetadataUpdate{Clear: []string{"air_date"}}); err != nil {
+			t.Fatal(err)
+		}
+		cleared, err := fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+		if err != nil || cleared.AirDate != nil {
+			t.Fatalf("season clear did not land before the episode upsert: %v, %v", cleared, err)
+		}
+	}}
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "en", nil,
+		[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Overview: "Second plot edit"}}, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err = fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate != nil {
+		t.Fatalf("episode-only write restored concurrently cleared season air_date %s", season.AirDate.Format(time.DateOnly))
+	}
+	fixture.service.seasonRepo = fixture.seasons
+
+	// 3. Secondary-language provider fills empty air_date, applies a later date
+	// correction, and keeps the stored date when a subsequent pass omits it.
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "fr",
+		[]SeasonResult{{SeasonNumber: 1, Title: "Saison 1", AirDate: "2020-01-15"}}, nil, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err = fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate == nil || !season.AirDate.Equal(initialDate) {
+		t.Fatalf("secondary-language fill = %v, want %s", season.AirDate, initialDate.Format(time.DateOnly))
+	}
+
+	correctedDate := time.Date(2020, 2, 1, 0, 0, 0, 0, time.UTC)
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "fr",
+		[]SeasonResult{{SeasonNumber: 1, Title: "Saison 1", AirDate: "2020-02-01"}}, nil, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err = fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate == nil || !season.AirDate.Equal(correctedDate) {
+		t.Fatalf("secondary-language correction = %v, want %s", season.AirDate, correctedDate.Format(time.DateOnly))
+	}
+
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "fr",
+		[]SeasonResult{{SeasonNumber: 1, Title: "Saison 1"}}, nil, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err = fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate == nil || !season.AirDate.Equal(correctedDate) {
+		t.Fatalf("secondary-language empty date cleared air_date: got %v, want %s", season.AirDate, correctedDate.Format(time.DateOnly))
+	}
+
+	// 4. Release-date lock still prevents an explicit season write from changing air_date.
+	locks := []int{int(FieldReleaseDates)}
+	if err := fixture.seasons.UpdateMetadata(ctx, seasonID, &catalog.MetadataUpdate{LockedFields: &locks}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := fixture.service.persistSeasonAndEpisodeRows(ctx, item, providerIDs, "en", "en",
+		[]SeasonResult{{SeasonNumber: 1, Title: "Season 1", AirDate: "2021-06-01"}}, nil, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	season, err = fixture.seasons.GetBySeriesAndNumber(ctx, seriesID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if season.AirDate == nil || !season.AirDate.Equal(correctedDate) {
+		t.Fatalf("locked season air_date changed to %v, want %s", season.AirDate, correctedDate.Format(time.DateOnly))
+	}
+}

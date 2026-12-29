@@ -142,7 +142,14 @@ func scanSeasons(rows pgx.Rows) ([]*models.Season, error) {
 var seasonConflictUpdate = func() string {
 	var list []childConflictAssignment
 	for _, c := range seasonLockedColumns {
-		list = append(list, childConflictAssignment{c.column, lockedExpression(seasonsTable, c)})
+		expr := lockedExpression(seasonsTable, c)
+		if c.column == columnAirDate {
+			// A refresh or implicit-season write carrying no air date keeps
+			// the live stored value (including a concurrent clear) atomically.
+			expr = fmt.Sprintf("CASE WHEN %d = ANY(%s.locked_fields) THEN %s.air_date ELSE COALESCE(EXCLUDED.air_date, %s.air_date) END",
+				c.field, seasonsTable, seasonsTable, seasonsTable)
+		}
+		list = append(list, childConflictAssignment{c.column, expr})
 	}
 	list = append(list, childConflictAssignment{"default_metadata_language", "COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), seasons.default_metadata_language)"})
 	locked := childSlotLockedSQL(seasonsTable, fieldPosterLocked)
