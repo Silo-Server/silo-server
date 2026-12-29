@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
@@ -161,6 +163,51 @@ func (r badMiddleReader) ReadAt(p []byte, off int64) (int, error) {
 	}
 	clear(p)
 	return len(p), nil
+}
+
+// Beside AC-3 the opening pass looks at up to 40 video packets, and the scanner
+// gives a file two seconds.
+func TestMatroskaOpeningIsQuick(t *testing.T) {
+	audio := ebmlElement(matroska.IDSimpleBlock, []byte{0x82, 0, 0, 0x80, 1})
+	video := ebmlElement(matroska.IDSimpleBlock, append([]byte{0x81, 0, 0, 0x80}, make([]byte, 20<<10)...))
+	file := ebmlElement(matroska.IDCluster, ebmlUintElement(matroska.IDClusterTimestamp, 0), audio, bytes.Repeat(video, 40))
+	for _, tt := range []struct {
+		name           string
+		packets        int
+		readable       int
+		perRead, perKB time.Duration
+		want           time.Duration
+	}{
+		{"distant storage", 40, len(file), 10 * time.Millisecond, 0, 80 * time.Millisecond},
+		{"slow storage", 40, len(file), 0, time.Millisecond, 200 * time.Millisecond},
+		{"damage after the last packet needed", 4, 100 << 10, 10 * time.Millisecond, 0, 160 * time.Millisecond},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			f := mkvProbeFile{
+				r:          slowReader{bytes.NewReader(file[:tt.readable]), tt.perRead, tt.perKB},
+				clusterEnd: int64(len(file)), tickSeconds: 0.001,
+				tracks: []mkvProbeTrack{
+					{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}, needPackets: tt.packets},
+					{entry: matroska.TrackEntry{Number: 2, Type: matroska.TrackTypeAudio, CodecID: codecAC3}},
+				},
+			}
+			f.readOpeningClusters(t.Context())
+			if took := time.Since(start); !f.openingRead() || took > tt.want {
+				t.Errorf("%s: opening read = %v after %v, want at most %v", tt.name, f.openingRead(), took, tt.want)
+			}
+		})
+	}
+}
+
+type slowReader struct {
+	io.ReaderAt
+	perRead, perKB time.Duration
+}
+
+func (r slowReader) ReadAt(p []byte, off int64) (int, error) {
+	time.Sleep(r.perRead + time.Duration(len(p))*r.perKB/1000) //nolint:forbidigo // Models storage on synctest's clock.
+	return r.ReaderAt.ReadAt(p, off)
 }
 
 func TestAC3LeavesOtherServicesToFFprobe(t *testing.T) {
