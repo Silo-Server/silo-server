@@ -46,6 +46,8 @@ import { ChannelsOffConfirm } from "./LiveNotices";
 import {
   daysUntilRemoved,
   followJob,
+  inPool,
+  JobStillRunning,
   SOURCE_CHANNEL_STATES,
   sourceChannelQuery,
   switchEdits,
@@ -69,6 +71,8 @@ const PAGE_SIZE = 50;
 const ALL_GROUPS = "\u0000all";
 /** How long typing pauses before the server is asked. */
 const SEARCH_WAIT_MS = 300;
+/** How many guide refreshes are started and followed at once: the server runs one at a time. */
+const GUIDES_AT_ONCE = 4;
 
 const STATE_TEXT: Record<SourceChannelState, MessageKey> = {
   all: "web.admin.tv.live.channels.state.all",
@@ -255,21 +259,27 @@ export function SourceChannelsPanel({
       const controller = new AbortController();
       leaving.current = controller;
       const authority = captureAdminTvAuthority();
-      const ended = await Promise.allSettled(
-        refreshable.map(async (guide) =>
-          followJob(
-            await refreshAdminTvGuideSource(guide.id, authority),
-            (id, signal) => getAdminTvJob(id, authority, signal),
-            { signal: controller.signal },
-          ),
-        ),
-      );
+      const ended = await inPool(refreshable, GUIDES_AT_ONCE, async (guide) => {
+        // Once the page is left, no further refresh is started.
+        controller.signal.throwIfAborted();
+        return followJob(
+          await refreshAdminTvGuideSource(guide.id, authority),
+          (id, signal) => getAdminTvJob(id, authority, signal),
+          { signal: controller.signal },
+        );
+      });
       if (controller.signal.aborted) return;
-      const jobs = ended.map((result) => (result.status === "fulfilled" ? result.value : null));
+      const running = (result: PromiseSettledResult<unknown>) =>
+        result.status === "rejected" && result.reason instanceof JobStillRunning;
+      const stillRunning = ended.some(running);
+      const jobs = ended
+        .filter((result) => !running(result))
+        .map((result) => (result.status === "fulfilled" ? result.value : null));
       // A held refresh succeeds as a job and publishes nothing: the guide is as it was.
       const held = jobs.flatMap((job) => job?.held ?? []);
       if (jobs.some((job) => job?.state !== "succeeded"))
         toast.error(t("web.admin.tv.live.channels.guideRefreshFailed"));
+      else if (stillRunning) toast.info(t("web.admin.tv.live.channels.guideRefreshRunning"));
       else if (held.length === 0) {
         setGuideDue(false);
         toast.success(t("web.admin.tv.live.channels.guideRefreshed"));

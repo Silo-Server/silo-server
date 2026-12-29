@@ -14,12 +14,14 @@ import { readableErrorText } from "@/api/v2/request";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAdminTvSettings, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useT } from "@/i18n";
+import { formatLocale } from "@/lib/appLocale";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 import { TabCount } from "@/pages/admin-downloads/controls";
@@ -349,6 +351,9 @@ function SourceState({ source }: { source: AnySource }) {
   );
 }
 
+/** A list longer than this has a field to filter it by name. */
+const FILTER_ABOVE = 10;
+
 interface Row {
   id: string;
   href: string;
@@ -371,6 +376,7 @@ function SourceRows<T>({
   disabled: boolean;
 }) {
   const t = useT();
+  const [typed, setTyped] = useState("");
   // A failed read keeps the rows of the one before it.
   const failure = query.isError ? (
     <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm sm:p-5">
@@ -388,18 +394,39 @@ function SourceRows<T>({
         </p>
       )
     );
+  const filtered = query.data.length > FILTER_ABOVE;
+  const lower = (text: string) => text.toLocaleLowerCase(formatLocale());
+  const needle = filtered ? lower(typed.trim()) : "";
+  const rows = query.data.map(row).filter((item) => lower(item.name).includes(needle));
   return (
     <>
       {failure}
+      {filtered ? (
+        <div className="px-4 pt-4 sm:px-5">
+          <Input
+            type="search"
+            autoComplete="off"
+            className="max-w-sm"
+            value={typed}
+            aria-label={t("web.admin.tv.live.sources.filterByName")}
+            placeholder={t("web.admin.tv.live.sources.filterByName")}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </div>
+      ) : null}
       {query.data.length === 0 ? (
         <div className="p-6 text-center">
           {empty.icon}
           <h3 className="mt-2 text-sm font-semibold">{empty.title}</h3>
           <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm">{empty.body}</p>
         </div>
+      ) : rows.length === 0 ? (
+        <p role="status" className="text-muted-foreground p-4 text-sm sm:p-5">
+          {t("web.admin.tv.access.picker.none")}
+        </p>
       ) : (
         <ul className="divide-border/70 divide-y">
-          {query.data.map(row).map((item) => (
+          {rows.map((item) => (
             <li key={item.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
               <span
                 aria-hidden="true"

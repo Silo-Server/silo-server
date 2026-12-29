@@ -301,6 +301,32 @@ describe("a channel's guide cell", () => {
     });
   });
 
+  it("searches one guide at a time with more than twenty on: the first, or the one last chosen", async () => {
+    const guides = Array.from({ length: 22 }, (_, i) =>
+      guideSource({ id: `g${i + 1}`, name: `Guide ${i + 1}`, enabled: i > 0 }),
+    );
+    serveGuide({ [GUIDE_SOURCES]: () => page(guides), [SUGGESTIONS]: suggestions([]) });
+    open("/admin/live/sources/s1");
+    const picker = await openPicker("Channel 2");
+    const where = within(picker).getByRole("combobox");
+    expect(where).toHaveTextContent("Guide 2");
+    const search = within(picker).getByRole("searchbox", { name: "Search guide channels" });
+    fireEvent.change(search, { target: { value: "uno" } });
+    await waitFor(() => expect(calls(GUIDE_CHANNELS)).toHaveLength(1));
+    expect(calls(GUIDE_CHANNELS)[0]!.path).toEqual({ guide_source_id: "g2" });
+
+    fireEvent.click(where);
+    expect(screen.queryByRole("option", { name: "All guides" })).toBeNull();
+    fireEvent.click(await screen.findByRole("option", { name: "Guide 5" }));
+    await waitFor(() => expect(calls(GUIDE_CHANNELS)).toHaveLength(2));
+    expect(calls(GUIDE_CHANNELS)[1]!.path).toEqual({ guide_source_id: "g5" });
+    cleanup();
+
+    open("/admin/live/sources/s1");
+    const again = await openPicker("Channel 2");
+    expect(within(again).getByRole("combobox")).toHaveTextContent("Guide 5");
+  });
+
   it("searches a guide source that is still on when the chosen one is turned off", async () => {
     serveGuide({ [SUGGESTIONS]: suggestions([]) });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

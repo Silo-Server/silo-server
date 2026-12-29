@@ -60,6 +60,17 @@ export const isTvEditConflict = (error: unknown) =>
 export const isTvLimitReached = (error: unknown) =>
   error instanceof V2ProblemError && error.status === 409;
 
+/** Which limit on sources refused a new one: "guide", or "live" for a tuner or a playlist. */
+export function tvSourceLimit(error: unknown): "live" | "guide" | undefined {
+  if (!(error instanceof V2ProblemError) || error.status !== 409) return undefined;
+  const code = error.problem.errors?.[0]?.code;
+  return code === "live_source_limit"
+    ? "live"
+    : code === "guide_source_limit"
+      ? "guide"
+      : undefined;
+}
+
 /**
  * Why a switch of a whole selection was refused, with nothing switched: it
  * holds another number of channels than was shown, or another switch is
