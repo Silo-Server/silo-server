@@ -190,6 +190,20 @@ is ignored. `state` is the first that applies:
 | `not_reporting` | No node has a fresh report; no node can see the library's folders. |
 | node report | The best state any node reported: `monitoring`, then `starting`, `limit_reached`, `root_unavailable`, `unsupported_filesystem`, `unsupported_platform`, `error`. |
 
+`GET /api/v2/libraries/realtime-monitoring/check`
+(`checkRealtimeMonitoringFolder`, administrators only) checks one folder
+before a library uses it. `path` is an absolute folder path. The body's `state`
+is what monitoring the folder would report, one of the node-report states above
+except `starting`; `monitoring` means the kernel accepted a watch on the
+folder. Folders below it are not visited, so a watch limit they exceed shows
+only in the library's own status. `filesystem` names a filesystem monitoring
+treats specially (such as `NFS` or `FUSE`), and `outside_changes_missed` is set
+when it can hide changes made outside the mount. With `wait_seconds` (0 to 25),
+the response is held until something changes directly in the folder, then
+answers with `changed: true`; only that proves changes reach the server. The
+check runs on the server that answers. It answers `503` while eight checks run.
+Detect it with `realtime_monitoring_check` in the capabilities below.
+
 `GET /api/v2/libraries/capabilities` (`getLibraryCapabilities`, administrators
 only) is the feature-detection document for these library features; it answers
 `realtime_monitoring: true`, `trickplay: true`, `trickplay_sidecars: true`, and

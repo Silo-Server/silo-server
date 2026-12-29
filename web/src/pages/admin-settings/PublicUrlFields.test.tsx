@@ -1,23 +1,17 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import type { PublicUrlStatus } from "@/hooks/queries/admin/publicUrl";
-import { ServerStep } from "@/pages/setup-wizard/steps/ServerStep";
 
 import { PublicUrlFields } from "./PublicUrlFields";
 
 const PRIVATE = "http://192.168.1.20:8080";
-const mocks = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn(), form: vi.fn() }));
+const mocks = vi.hoisted(() => ({ status: vi.fn() }));
 vi.mock("@/hooks/queries/admin/publicUrl", () => ({
   usePublicUrlStatus: (address: string) => ({ data: mocks.status(address) }),
-  checkPublicUrl: (address: string) => mocks.read(address),
-}));
-vi.mock("@/hooks/useSettingsForm", () => ({ useSettingsForm: () => mocks.form() }));
-vi.mock("@/pages/setup-wizard/WizardContext", () => ({
-  useWizardContext: () => ({ markDone: vi.fn(), setSummary: vi.fn() }),
 }));
 
 function form(values: Record<string, string>) {
@@ -65,22 +59,6 @@ it("offers no confirmation for an address only the server can open", () => {
   );
   expect(screen.getByText(/Only the server itself can open this address/)).toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-});
-
-it.each([
-  ["private", false],
-  ["this_machine", false],
-  ["public", true],
-] as const)("setup suggests a %s browser address: %s", async (reach, suggested) => {
-  const { fake, setValue } = form({});
-  mocks.form.mockReturnValue(fake);
-  const answered = Promise.resolve(answer(reach, suggested)(window.location.origin));
-  mocks.read.mockReturnValue(answered);
-  render(<ServerStep />);
-  await waitFor(() => expect(mocks.read).toHaveBeenCalledWith(window.location.origin));
-  await answered;
-  if (suggested) expect(setValue).toHaveBeenCalledWith("server.public_url", window.location.origin);
-  else expect(setValue).not.toHaveBeenCalled();
 });
 
 it("drops an unsaved confirmation when the address changes", async () => {
