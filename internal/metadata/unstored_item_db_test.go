@@ -766,15 +766,18 @@ func TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB(t *testing.T) {
 			path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Meanwhile Charlie (1999)"), "Meanwhile Charlie (1999).mkv")
 			written := make(chan error, 1)
 			tmdb.meanwhile = func() {
-				var fileID int
 				tx, err := h.pool.Begin(context.Background())
-				if err == nil {
-					err = tx.QueryRow(context.Background(), `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID)
+				if err != nil {
+					written <- err
+					return
 				}
+				var fileID int
+				err = tx.QueryRow(context.Background(), `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID)
 				if err == nil {
 					_, err = tx.Exec(context.Background(), tc.meanwhile, fileID, folder.ID)
 				}
 				if err != nil {
+					_ = tx.Rollback(context.Background())
 					written <- err
 					return
 				}
