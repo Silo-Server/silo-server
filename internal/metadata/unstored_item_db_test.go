@@ -63,15 +63,20 @@ func (h *ingestHarness) hold(t *testing.T, lock string, args ...any) (release fu
 
 // waitForBlocked returns once that many sessions wait for a lock.
 func (h *ingestHarness) waitForBlocked(t *testing.T, sessions int) {
+	h.eventually(t, `SELECT COUNT(*) >= $1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`, sessions)
+}
+
+// eventually reports whether the condition came true.
+func (h *ingestHarness) eventually(t *testing.T, condition string, args ...any) bool {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	for blocked := 0; blocked < sessions; {
-		if err := h.pool.QueryRow(ctx, `SELECT COUNT(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&blocked); err != nil {
-			t.Errorf("waiting for %d blocked sessions: %v", sessions, err)
-			return
+	for met := false; !met; {
+		if err := h.pool.QueryRow(ctx, condition, args...).Scan(&met); err != nil {
+			t.Errorf("waiting for %s: %v", condition, err)
+			return false
 		}
 	}
+	return true
 }
 
 const libraryMembersSQL = `SELECT COUNT(*) FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`
@@ -342,6 +347,52 @@ func TestSecondServerJoinsANewMovieAtOnceDB(t *testing.T) {
 	}
 }
 
+// TestNewVersionOutlivesTheMovieItJoinsDB covers a library clean-up that
+// removes a movie, its membership first, while a match links a new version to
+// it. The version becomes the movie at once.
+func TestNewVersionOutlivesTheMovieItJoinsDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490015", imdb: "tt9490015", title: "Closing Juliet", year: 2015}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
+	h.ingest(t, folder)
+	contentID := h.expectMatched(t, hd, movie).contentID
+	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
+
+	removed := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		tx, err := h.pool.Begin(context.Background())
+		if err == nil {
+			_, err = tx.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE content_id = $1`, contentID)
+		}
+		if err != nil {
+			removed <- err
+			return
+		}
+		go func() {
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			h.waitForBlocked(t, 1)
+			_, err := tx.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+			if err == nil {
+				err = tx.Commit(context.Background())
+			}
+			removed <- err
+		}()
+	}
+	h.ingest(t, folder)
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-removed; err != nil {
+		t.Fatal(err)
+	}
+	h.expectMatched(t, uhd, movie)
+	if n := h.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE last_error <> ''`); n != 0 {
+		t.Error("the version had to be matched again")
+	}
+}
+
 // TestNewVersionMovesWithTheMovieItJoinsDB covers a new version that joins a
 // movie while an admin's Identify gives that movie another ID. A version left on
 // the old ID would be in no library, and no match looks at it again.
@@ -375,6 +426,11 @@ func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 			}()
 			h.waitForBlocked(t, 2)
 			membership()
+			// Until its session wakes up, the match still counts as waiting for
+			// the first lock.
+			if !h.eventually(t, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND content_id = $2)`, uhd, wrong) {
+				return
+			}
 			h.waitForBlocked(t, 2)
 		}()
 	}

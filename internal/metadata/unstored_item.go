@@ -300,18 +300,24 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 			if err := lockUnstoredFile(ctx, tx, u, contentID); err != nil {
 				return err
 			}
-			// Until this lock the item can still be renamed, as by an Identify,
-			// or deleted. The file would stay on an ID without an item, which
-			// no match looks at again.
+			err := linkUnstoredFile(ctx, tx, u, contentID)
+			if isPgConstraintViolation(err, "23503", "media_item_libraries_content_id_fkey") {
+				return errUnstoredIDChanged
+			}
+			if err != nil {
+				return err
+			}
+			// A library that already has the item adds no membership, so nothing
+			// has looked at the item yet. It can have been renamed, as by an
+			// Identify, or deleted, and the file would stay on an ID without an
+			// item, which no match looks at again. The library clean-up locks the
+			// membership first too.
 			tag, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR KEY SHARE`, contentID)
 			if err != nil {
 				return fmt.Errorf("locking the item: %w", err)
 			}
 			if tag.RowsAffected() == 0 {
 				return errUnstoredIDChanged
-			}
-			if err := linkUnstoredFile(ctx, tx, u, contentID); err != nil {
-				return err
 			}
 			return catalog.EnqueueSearchIndexUpserts(ctx, tx, []string{contentID})
 		})
