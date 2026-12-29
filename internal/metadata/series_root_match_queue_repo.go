@@ -262,6 +262,11 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 	return jobs, nil
 }
 
+// Release makes one unfinished job due again.
+func (r *SeriesRootMatchQueueRepository) Release(ctx context.Context, folderID int, observedRootPath, leaseToken string) (int, error) {
+	return r.releaseLease(ctx, leaseToken, ` AND media_folder_id = $2 AND observed_root_path = $3`, folderID, filepath.Clean(observedRootPath))
+}
+
 func (r *SeriesRootMatchQueueRepository) Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return err

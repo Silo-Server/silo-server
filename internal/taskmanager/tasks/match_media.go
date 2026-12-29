@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
@@ -12,8 +13,14 @@ import (
 type BatchMatcher interface {
 	// HasWork reports whether a batch could claim anything.
 	HasWork(ctx context.Context) (bool, error)
-	ProcessBatch(ctx context.Context) (processed int, err error)
+	// ProcessBatch also reports whether to run the next batch at once.
+	ProcessBatch(ctx context.Context) (processed int, more bool, err error)
 }
+
+// matchMediaMaxRuntime ends a run that still finds work, so that it shows up
+// in the task history and a changed schedule applies. The next one follows
+// after the usual interval.
+const matchMediaMaxRuntime = 10 * time.Minute
 
 // MatchMediaTask processes unmatched media files against metadata providers.
 type MatchMediaTask struct {
@@ -47,9 +54,21 @@ func (t *MatchMediaTask) ShouldRun(ctx context.Context) (bool, error) {
 func (t *MatchMediaTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Processing unmatched files")
 
-	processed, err := t.matcher.ProcessBatch(database.WithBackgroundShare(ctx))
-	if err != nil {
-		return fmt.Errorf("processing unmatched files: %w", err)
+	ctx = database.WithBackgroundShare(ctx)
+	start := time.Now()
+	processed := 0
+	for {
+		batch, more, err := t.matcher.ProcessBatch(ctx)
+		processed += batch
+		if err != nil {
+			return fmt.Errorf("processing unmatched files: %w", err)
+		}
+		// Waiting out the interval after every batch would leave a long queue
+		// idle for hours.
+		if !more || time.Since(start) >= matchMediaMaxRuntime {
+			break
+		}
+		progress.Report(0, fmt.Sprintf("Processed %d files", processed))
 	}
 
 	progress.Report(100, fmt.Sprintf("Processed %d files", processed))

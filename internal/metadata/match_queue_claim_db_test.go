@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/models"
 	scannerrepo "github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -29,23 +30,36 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 	movies := NewMovieMatchQueueRepository(pool, scannerrepo.NewFileRepository(pool))
 	series := NewSeriesRootMatchQueueRepository(pool)
 
+	var movie models.MovieMatchJob
+	var show models.SeriesRootMatchJob
 	for _, queue := range []struct {
 		folderType, baseType, table, enqueue string
 		claim                                func(folderID int, path string) (int, error)
+		release                              func() (int, error) // one job of the last claim
 	}{
 		{"movies", "movie", "movie_match_queue",
 			`INSERT INTO movie_match_queue (media_file_id, media_folder_id)
 				SELECT id, media_folder_id FROM media_files WHERE media_folder_id = $1`,
 			func(folderID int, path string) (int, error) {
 				jobs, err := movies.ClaimByFolderAndPathPrefix(ctx, folderID, path, limit, time.Now().Add(time.Minute))
+				if len(jobs) > 0 {
+					movie = jobs[0]
+				}
 				return len(jobs), err
-			}},
+			},
+			func() (int, error) { return movies.Release(ctx, movie.File.ID, movie.LeaseToken) }},
 		{"series", "series", "series_root_match_queue",
 			`INSERT INTO series_root_match_queue (media_folder_id, observed_root_path)
 				SELECT media_folder_id, observed_root_path FROM media_files WHERE media_folder_id = $1`,
 			func(folderID int, path string) (int, error) {
 				jobs, err := series.ClaimByFolderAndPathPrefix(ctx, folderID, path, limit, time.Now().Add(time.Minute))
+				if len(jobs) > 0 {
+					show = jobs[0]
+				}
 				return len(jobs), err
+			},
+			func() (int, error) {
+				return series.Release(ctx, show.MediaFolderID, show.ObservedRootPath, show.LeaseToken)
 			}},
 	} {
 		t.Run(queue.folderType, func(t *testing.T) {
@@ -108,6 +122,14 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 				}
 				if read := rowsRead() - before; read > 20*limit {
 					t.Errorf("claiming %d of %d titles read %d rows", scope.want, backlog, read)
+				}
+				// Every title that fails to match is released.
+				before = rowsRead()
+				if released, err := queue.release(); err != nil || released != 1 {
+					t.Fatalf("released %d jobs: %v", released, err)
+				}
+				if read := rowsRead() - before; read > 20 {
+					t.Errorf("releasing one of %d titles read %d rows", backlog, read)
 				}
 			}
 		})

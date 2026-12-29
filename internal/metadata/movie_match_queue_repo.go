@@ -297,6 +297,10 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 			})
 		}
 	}
+	if len(jobs) == 0 && len(claimed) > 0 {
+		// Every claimed file was just removed. No job must mean no work.
+		return r.claim(ctx, limit, scope, scopeArgs...)
+	}
 	return jobs, nil
 }
 
@@ -324,6 +328,11 @@ func (r *MovieMatchQueueRepository) loadClaimedFiles(ctx context.Context, ids []
 		}
 	}
 	return files, nil
+}
+
+// Release makes one unfinished job due again.
+func (r *MovieMatchQueueRepository) Release(ctx context.Context, mediaFileID int, leaseToken string) (int, error) {
+	return r.releaseLease(ctx, leaseToken, ` AND media_file_id = $2`, mediaFileID)
 }
 
 func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int, leaseToken string) error {

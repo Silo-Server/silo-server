@@ -199,10 +199,11 @@ func (q matchQueue) leaseSQL(token int) string {
 				updated_at = NOW()`
 }
 
-// ReleaseLease makes any unfinished rows from one batch immediately claimable.
+// releaseLease makes the unfinished rows of a claim immediately claimable.
 // Rows completed, failed, expired, or explicitly retried no longer carry this
-// token and are therefore untouched.
-func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, error) {
+// token and are therefore untouched. key narrows them to one job, whose
+// placeholders number from $2; without it Postgres reads the whole queue.
+func (q matchQueue) releaseLease(ctx context.Context, leaseToken, key string, keyArgs ...any) (int, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return 0, err
 	}
@@ -210,15 +211,14 @@ func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, e
 		UPDATE `+q.table+`
 		SET rerun_requested = rerun_requested OR lease_forced_rerun,
 			attempt_count = GREATEST(attempt_count - 1, 0), `+matchQueueHandBackSQL+`
-		WHERE lease_token = $1 AND state = 'pending'
-	`, leaseToken)
+		WHERE lease_token = $1 AND state = 'pending'`+key, append([]any{leaseToken}, keyArgs...)...)
 }
 
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.
 func (q matchQueue) releaseClaimAfterError(ctx context.Context, leaseToken string, claimErr error) error {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, releaseErr := q.ReleaseLease(releaseCtx, leaseToken)
+	_, releaseErr := q.releaseLease(releaseCtx, leaseToken, "")
 	return errors.Join(claimErr, releaseErr)
 }
 
