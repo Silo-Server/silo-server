@@ -1747,9 +1747,9 @@ const personNeverLookedUp = `metadata_refresh_attempted_at IS NULL
 // A scan can bring new people faster than they are looked up for as long as it
 // runs. So each group that would wait behind them gets a fifth of the batch
 // first, longest waiting first: people due again, attempts without an outcome,
-// and the oldest never looked up. Whoever has n people of their group ahead of
-// them is claimed within n/(limit/5)+1 batches, whatever else arrives. These
-// lead the batch, because a provider's rate limit can end it early.
+// and the oldest never looked up. How long someone waits then depends on how
+// many of their own group are ahead of them, not on how many new people arrive.
+// These lead the batch, because a provider's rate limit can end it early.
 //
 // Claiming stamps a PersonRefreshAttemptLease due time in the same statement
 // that selects the rows, skipping rows another node holds, so API nodes
