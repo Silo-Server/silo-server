@@ -6,6 +6,8 @@
 # A books library shown in one format shows a book without it, or calls one missing that it
 # has in the other format.
 ./internal/sections TestBooksHomeInOneFormatDB
+# A books library that gets its second format shows nothing of it on its own page.
+./internal/sections TestLibraryRowsFollowItsFormatsDB
 # A book someone listens to and reads shows in both Continue rows, in the wrong one,
 # or with the title of an edition the viewer may not see.
 ./internal/sections TestContinueRowsShowEachBookOnceDB

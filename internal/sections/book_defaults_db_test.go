@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -94,6 +95,57 @@ func TestStoredHomeGetsContinueRowsOfBooksDB(t *testing.T) {
 		}
 		if got, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(got, step.want) {
 			t.Fatalf("after a library with %ss, Home is %q, %v; want %q", step.format, got, err, step.want)
+		}
+	}
+}
+
+// The page of a library that gets its second format shows that one too, and one that
+// loses a format is named after the other again. What an admin made of a row stays.
+// Skips unless SILO_TEST_DATABASE_URL is set.
+func TestLibraryRowsFollowItsFormatsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	library := seedScopeLibrary(t, pool, "row-formats-", "books")
+	r := NewRepository(pool)
+	audiobooks, both, ebooks := []string{"audiobook"}, []string{"audiobook", "ebook"}, []string{"ebook"}
+	if err := r.SeedDefaults(t.Context(), "library", &library, DefaultLibrarySectionsForType(&library, "books", audiobooks)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE page_sections SET title = 'New to hear' WHERE library_id = $1 AND section_type = 'recently_released'`, library); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		was, is []string
+		want    []string
+	}{
+		{audiobooks, both, []string{"Continue Listening", "Continue Reading", "Next in Your Series", "Recently Added Books", "New to hear (no key)", "Recommended for You", "Random Picks"}},
+		{both, both, []string{"Continue Listening", "Continue Reading", "Next in Your Series", "Recently Added Books", "New to hear (no key)", "Recommended for You", "Random Picks"}},
+		{both, ebooks, []string{"Continue Listening", "Continue Reading", "Next in Your Series", "Recently Added Ebooks", "New to hear (no key)", "Recommended for You", "Random Picks"}},
+	} {
+		if err := r.FollowBookFormats(t.Context(), library, step.was, step.is); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := r.ListByScope(t.Context(), "library", &library)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rowTitles(rows); !slices.Equal(got, step.want) {
+			t.Errorf("from %v to %v, the rows are %q, want %q", step.was, step.is, got, step.want)
+		}
+		scopes := map[SectionType]string{}
+		for _, row := range rows {
+			scopes[row.SectionType] = ParseConfigFilters(row.Config).MediaScope
+		}
+		scope := map[int]string{1: step.is[0], 2: ""}[len(step.is)]
+		if scopes[SectionRandom] != scope || scopes[SectionRecentlyAdded] != scope || scopes[SectionRecentlyReleased] != "audiobook" {
+			t.Errorf("from %v to %v, the rows keep to %v, want %q but for the one an admin renamed", step.was, step.is, scopes, scope)
 		}
 	}
 }

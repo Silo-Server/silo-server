@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -498,6 +499,71 @@ func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, 
 		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
 	}
 	return errors.Join(errs...)
+}
+
+// FollowBookFormats fits the rows on the page of a books library to the formats that it
+// holds now instead of was. A row that is still as the library came with takes the name and
+// scope that it has for the new formats, and a new format gets its Continue row. What an
+// admin changed or removed stays, and so does the Continue row of a format that is gone,
+// which shows nothing.
+func (r *Repository) FollowBookFormats(ctx context.Context, libraryID int, was, is []string) error {
+	if len(was) == 0 || len(is) == 0 {
+		return nil // It was no books library, or is none now.
+	}
+	kindOf := func(s *PageSection) string {
+		if s.SectionType == SectionContinueWatching {
+			return string(ContinueTypeFromConfig(s.Config))
+		}
+		return string(s.SectionType)
+	}
+	before := make(map[string]*PageSection)
+	for _, s := range defaultBooksLibrarySections(&libraryID, was) {
+		before[kindOf(s)] = s
+	}
+	return r.mutate(ctx, scopeMutation("library", &libraryID), func(ctx context.Context) error {
+		rows, err := r.ListByScopeAll(ctx, "library", &libraryID)
+		if err != nil || len(rows) == 0 {
+			return err // Without rows, the page has the defaults of its formats.
+		}
+		continues := 0
+		for continues < len(rows) && rows[continues].SectionType == SectionContinueWatching {
+			continues++
+		}
+		for _, now := range DefaultLibrarySectionsForType(&libraryID, librarykind.TypeBooks, is) {
+			kind := kindOf(now)
+			if old := before[kind]; old != nil {
+				for _, row := range rows {
+					if kindOf(row) != kind || row.Title != old.Title || !sameJSON(row.Config, old.Config) {
+						continue
+					}
+					if _, err := r.query(ctx).Exec(ctx, `UPDATE page_sections SET title = $2, title_key = $3, config = $4, updated_at = NOW() WHERE id = $1`,
+						row.ID, now.Title, now.TitleKey, now.Config); err != nil {
+						return fmt.Errorf("fitting the row %q to the formats of its library: %w", row.Title, err)
+					}
+				}
+				continue
+			}
+			if slices.ContainsFunc(rows, func(row *PageSection) bool { return kindOf(row) == kind }) {
+				continue
+			}
+			now.Position, now.Featured = len(rows), false
+			if continues < len(rows) {
+				now.Position = rows[continues].Position
+				if _, err := r.query(ctx).Exec(ctx, `UPDATE page_sections SET position = position + 1, updated_at = NOW() WHERE scope = 'library' AND library_id = $1 AND position >= $2`, libraryID, now.Position); err != nil {
+					return fmt.Errorf("making room for the row %q: %w", now.Title, err)
+				}
+			}
+			if _, err := r.create(ctx, now); err != nil {
+				return fmt.Errorf("adding the row %q: %w", now.Title, err)
+			}
+		}
+		return nil
+	})
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var left, right any
+	return json.Unmarshal(a, &left) == nil && json.Unmarshal(b, &right) == nil && reflect.DeepEqual(left, right)
 }
 
 func (r *Repository) CreateGeneratedHomeLibraryRecentSections(ctx context.Context, libraryID int, name, kind string) (out []*PageSection, err error) {

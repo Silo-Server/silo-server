@@ -518,6 +518,9 @@ func (h *LibraryHandler) afterBookFormatsChanged(ctx context.Context, before, af
 		if err := h.SectionRepo.EnsureHomeContinueSections(ctx, levels); err != nil {
 			slog.WarnContext(ctx, "ensure home continue sections", "component", "api", "library_id", after.ID, "error", err)
 		}
+		if err := h.SectionRepo.FollowBookFormats(ctx, after.ID, was, is); err != nil {
+			slog.WarnContext(ctx, "fitting the rows of a books library to its formats", "component", "api", "library_id", after.ID, "error", err)
+		}
 	}
 	h.publishBookFormatsChanged(ctx, after.ID)
 	if h.BookWorks != nil {
