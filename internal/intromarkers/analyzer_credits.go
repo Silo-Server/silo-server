@@ -183,16 +183,7 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 		}
 	}
 
-	var targets []Candidate
-	for _, candidate := range group.Candidates {
-		if !shouldPatchGroupFile(candidate.FileID, opts.patchFileIDs) {
-			continue
-		}
-		if _, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false); ok {
-			continue
-		}
-		targets = append(targets, candidate)
-	}
+	targets := creditsTargets(group.Candidates, opts.patchFileIDs)
 	inputs, err := a.ensureCreditsInputs(ctx, group.Candidates, creditsInputOptions{
 		fingerprints: state.EpisodeCount >= 2,
 		tails:        opts.creditsTail,
@@ -225,44 +216,20 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 		return summary, err
 	}
 
-	var matches map[int]seasonMatch
-	if distinctFingerprintEpisodeCount(inputs.fingerprints) >= 2 {
-		for i := range inputs.fingerprints {
-			if tail := inputs.tails[inputs.fingerprints[i].Candidate.FileID]; tail != nil {
-				inputs.fingerprints[i].Silences = tail.Silences
-			}
-		}
-		matches = matchSeason(inputs.fingerprints, creditsProfile())
-	}
-	profile := creditsProfile()
-	limits := creditsLimitsFor(false)
 	errorsBefore := len(summary.Errors)
 	found := 0
 	written := 0
-	for _, candidate := range targets {
+	for _, placement := range placeSeasonCredits(targets, inputs) {
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		evidence := creditsEvidence{}
-		if match, ok := matches[candidate.FileID]; ok {
-			audio := creditsAudioFor(match, profile)
-			evidence.Audio = &audio
-		}
-		if tail := inputs.tails[candidate.FileID]; tail != nil {
-			evidence.Keyframes = classifyKeyframes(tail.Frames, true)
-			evidence.Silences = tail.Silences
-		}
-		if evidence.Audio == nil && len(evidence.Keyframes) == 0 {
-			continue
-		}
-		segment, ok := combineCredits(candidate, evidence, limits)
-		if !ok {
-			if evidence.Audio != nil {
+		if !placement.Placed {
+			if placement.Evidence.Audio != nil {
 				summary.CreditsRejected++
 			}
 			continue
 		}
-		segment = snapCreditsStartToChapter(segment, candidate, limits)
+		candidate, segment := placement.Candidate, placement.Segment
 		found++
 		if !a.patchCredits(ctx, candidate, segment, &summary) {
 			continue
@@ -292,6 +259,77 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 		return summary, persist(seasonStatusFailed)
 	}
 	return summary, persist(seasonStatusComplete)
+}
+
+// creditsTargets returns the candidates tail evidence places credits on: those
+// in patchFileIDs (every one when nil) without chapter credits of their own.
+func creditsTargets(candidates []Candidate, patchFileIDs map[int]struct{}) []Candidate {
+	var targets []Candidate
+	for _, candidate := range candidates {
+		if !shouldPatchGroupFile(candidate.FileID, patchFileIDs) {
+			continue
+		}
+		if _, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false); ok {
+			continue
+		}
+		targets = append(targets, candidate)
+	}
+	return targets
+}
+
+// creditsPlacement is what a season group's tail evidence says about the
+// credits of one file.
+type creditsPlacement struct {
+	Candidate Candidate
+	Evidence  creditsEvidence
+	// Segment holds the credits when Placed is set.
+	Segment Segment
+	Placed  bool
+	// UnsnappedStart is the start before snapCreditsStartToChapter.
+	UnsnappedStart float64
+}
+
+// placeSeasonCredits places the credits of targets from the tail evidence of
+// their season group: the fingerprints compared across episodes, and each
+// file's keyframes and silences. It returns one placement per target, in
+// order, and reads nothing but its arguments, so markerbench replays it over
+// exported evidence.
+func placeSeasonCredits(targets []Candidate, inputs creditsInputs) []creditsPlacement {
+	profile := creditsProfile()
+	limits := creditsLimitsFor(false)
+	var matches map[int]seasonMatch
+	if distinctFingerprintEpisodeCount(inputs.fingerprints) >= 2 {
+		for i := range inputs.fingerprints {
+			if tail := inputs.tails[inputs.fingerprints[i].Candidate.FileID]; tail != nil {
+				inputs.fingerprints[i].Silences = tail.Silences
+			}
+		}
+		matches = matchSeason(inputs.fingerprints, profile)
+	}
+	placements := make([]creditsPlacement, len(targets))
+	for i, candidate := range targets {
+		placement := &placements[i]
+		placement.Candidate = candidate
+		if match, ok := matches[candidate.FileID]; ok {
+			audio := creditsAudioFor(match, profile)
+			placement.Evidence.Audio = &audio
+		}
+		if tail := inputs.tails[candidate.FileID]; tail != nil {
+			placement.Evidence.Keyframes = classifyKeyframes(tail.Frames, true)
+			placement.Evidence.Silences = tail.Silences
+		}
+		if placement.Evidence.Audio == nil && len(placement.Evidence.Keyframes) == 0 {
+			continue
+		}
+		segment, ok := combineCredits(candidate, placement.Evidence, limits)
+		if !ok {
+			continue
+		}
+		placement.UnsnappedStart = segment.Start
+		placement.Segment = snapCreditsStartToChapter(segment, candidate, limits)
+		placement.Placed = true
+	}
+	return placements
 }
 
 // patchCredits writes a credits segment onto the candidate's file unless its

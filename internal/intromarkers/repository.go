@@ -811,12 +811,19 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 	if err != nil {
 		return nil, err
 	}
+	return introFingerprint(artifact, candidate, cfg), nil
+}
+
+// introFingerprint interprets a candidate's stored intro artifact, which may
+// be nil: the fingerprint, or nil when it is not a usable one of the
+// candidate's current file and analysis window.
+func introFingerprint(artifact *mediaartifact.Artifact, candidate Candidate, cfg Config) *Fingerprint {
 	if artifact.State(introFingerprintIdentity(candidate, cfg), "", time.Time{}) != mediaartifact.Ready {
-		return nil, nil
+		return nil
 	}
 	points, silences := decodeFingerprintPayload(artifact.PayloadFormat, artifact.Payload, artifact.WindowStartSeconds)
 	if len(points) == 0 {
-		return nil, nil
+		return nil
 	}
 	return &Fingerprint{
 		MediaFileID:           artifact.MediaFileID,
@@ -831,7 +838,7 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 		SampleDurationSeconds: artifact.SampleDurationSeconds,
 		Points:                points,
 		Silences:              silences,
-	}, nil
+	}
 }
 
 // UpsertFingerprint stores a computed intro fingerprint as a complete
