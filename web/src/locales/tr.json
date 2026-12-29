@@ -179171,7 +179171,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Silo, iOS ve Android uygulamalarına ulaşmak için önce Silo projesinin anlık bildirim aktarıcısı, ardından Apple veya Google üzerinden bir istek gönderir. Aktarıcı hiçbir zaman içerik adlarını, mesaj metinlerini veya kişi adlarını almaz. Uygulama içeriği kendi sunucunuzdan alır."
+      "value": "Varsayılan olarak açıktır; kapatırsanız iOS ve Android’de bildirimler durur. İstekler Silo projesinin anlık bildirim aktarıcısını, ardından Apple veya Google’ı kullanır. Aktarıcı hiçbir içerik adı, mesaj metni veya kişi adı almaz; uygulama içeriği sunucunuzdan alır."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -179183,7 +179183,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Telefon ve tablet bildirimlerine izin verilsin mi?"
+      "value": "Telefon ve tablet bildirimlerine izin ver"
     }
   ],
   "web.setup.choices.reload": [

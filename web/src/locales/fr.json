@@ -195710,7 +195710,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Pour joindre les applications iOS et Android, Silo envoie une demande via le relais push du projet Silo, puis via Apple ou Google. Le relais ne reçoit jamais de titres, de texte de message ni de noms. L’application récupère le contenu depuis votre propre serveur."
+      "value": "Activé par défaut ; si vous le désactivez, elles ne sont plus envoyées sur iOS et Android. Les demandes passent par le relais push du projet Silo, puis par Apple ou Google. Le relais ne reçoit ni titres, ni texte de message, ni noms ; l’application récupère le contenu depuis votre serveur."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -195722,7 +195722,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Autoriser les notifications sur téléphone et tablette ?"
+      "value": "Autoriser les notifications sur téléphone et tablette"
     }
   ],
   "web.setup.choices.reload": [

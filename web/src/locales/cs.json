@@ -212501,7 +212501,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aby se oznámení dostala do aplikací pro iOS a Android, posílá Silo požadavek přes přenosovou službu projektu Silo a poté přes Apple nebo Google. Přenosová služba nikdy nedostane názvy titulů, text zpráv ani jména. Obsah si aplikace načte přímo z vašeho serveru."
+      "value": "Ve výchozím stavu zapnuto; po vypnutí přestanou oznámení chodit do zařízení s iOS a Androidem. Požadavky procházejí přenosovou službou projektu Silo a poté službami Apple nebo Google. Přenosová služba nedostává názvy titulů, text zpráv ani jména; obsah si aplikace načítá z vašeho serveru."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212513,7 +212513,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Povolit oznámení na telefonu a tabletu?"
+      "value": "Povolit oznámení na telefonu a tabletu"
     }
   ],
   "web.setup.choices.reload": [

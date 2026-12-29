@@ -212747,7 +212747,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aby dotrzeć do aplikacji na iOS i Androida, Silo wysyła żądanie przez przekaźnik powiadomień push projektu Silo, a następnie przez usługi Apple lub Google. Przekaźnik nigdy nie otrzymuje tytułów, treści wiadomości ani nazw. Aplikacja pobiera treść z twojego własnego serwera."
+      "value": "Domyślnie włączone; po wyłączeniu powiadomienia przestają docierać na iOS i Androida. Żądania przechodzą przez przekaźnik push projektu Silo, a następnie przez usługi Apple lub Google. Przekaźnik nie otrzymuje tytułów, treści wiadomości ani nazw; aplikacja pobiera treść z twojego serwera."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212759,7 +212759,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Zezwolić na powiadomienia na telefonie i tablecie?"
+      "value": "Zezwalaj na powiadomienia na telefonie i tablecie"
     }
   ],
   "web.setup.choices.reload": [

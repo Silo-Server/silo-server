@@ -166224,7 +166224,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Untuk menjangkau aplikasi iOS dan Android, Silo mengirim permintaan melalui relay push proyek Silo, lalu melalui Apple atau Google. Relay tidak pernah menerima judul, teks pesan, atau nama. Aplikasi mengambil konten dari server Anda sendiri."
+      "value": "Aktif secara default; menonaktifkannya akan menghentikan notifikasi di iOS dan Android. Permintaan menggunakan relay push proyek Silo, lalu Apple atau Google. Relay tidak menerima judul, teks pesan, atau nama; aplikasi mengambil konten dari server Anda."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -166236,7 +166236,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Izinkan notifikasi ponsel dan tablet?"
+      "value": "Izinkan notifikasi ponsel dan tablet"
     }
   ],
   "web.setup.choices.reload": [

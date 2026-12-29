@@ -196132,7 +196132,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Para chegar aos apps de iOS e Android, o Silo envia uma solicitação pelo serviço de retransmissão de push do projeto Silo e, depois, pela Apple ou pelo Google. O serviço de retransmissão nunca recebe títulos, textos de mensagens nem nomes. O app busca o conteúdo no seu próprio servidor."
+      "value": "Ativado por padrão; desativar interrompe as notificações no iOS e no Android. As solicitações passam pelo serviço de retransmissão de push do projeto Silo e, depois, pela Apple ou pelo Google. O serviço de retransmissão não recebe títulos, textos de mensagens nem nomes; o app busca o conteúdo no seu servidor."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196144,7 +196144,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permitir notificações no celular e no tablet?"
+      "value": "Permitir notificações no celular e no tablet"
     }
   ],
   "web.setup.choices.reload": [

@@ -181043,7 +181043,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "For at nå iOS- og Android-apps sender Silo en forespørgsel via Silo-projektets push-relæ og derefter via Apple eller Google. Relæet modtager aldrig titler, beskedtekst eller navne. Appen henter indholdet fra din egen server."
+      "value": "Til som standard; slår du det fra, stopper notifikationerne på iOS og Android. Forespørgsler går via Silo-projektets push-relæ og derefter via Apple eller Google. Relæet modtager ingen titler, beskedtekst eller navne; appen henter indholdet fra din server."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181055,7 +181055,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Vil du tillade notifikationer på telefon og tablet?"
+      "value": "Tillad notifikationer på telefon og tablet"
     }
   ],
   "web.setup.choices.reload": [

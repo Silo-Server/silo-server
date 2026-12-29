@@ -181201,7 +181201,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "For å nå iOS- og Android-appene sender Silo en forespørsel gjennom Silo-prosjektets push-relé og deretter via Apple eller Google. Reléet mottar aldri titler, meldingstekst eller navn. Appen henter innholdet fra din egen server."
+      "value": "På som standard; slår du det av, stopper varslene på iOS og Android. Forespørsler går via Silo-prosjektets push-relé og deretter Apple eller Google. Reléet får ingen titler, meldingstekst eller navn; appen henter innholdet fra serveren din."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181213,7 +181213,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Vil du tillate varsler på telefon og nettbrett?"
+      "value": "Tillat varsler på telefon og nettbrett"
     }
   ],
   "web.setup.choices.reload": [

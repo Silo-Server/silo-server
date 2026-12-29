@@ -182515,7 +182515,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOS-i ja Androidi rakendusteni jõudmiseks saadab Silo päringu Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa kunagi pealkirju, sõnumite teksti ega nimesid. Rakendus laadib sisu teie enda serverist."
+      "value": "Vaikimisi sees; kui selle välja lülitate, ei saadeta teavitusi enam iOS-i ja Androidi seadmetesse. Päringud liiguvad Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa pealkirju, sõnumite teksti ega nimesid; rakendus laadib sisu teie serverist."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -182527,7 +182527,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Kas lubada telefoni ja tahvelarvuti teavitused?"
+      "value": "Telefoni ja tahvelarvuti teavituste lubamine"
     }
   ],
   "web.setup.choices.reload": [

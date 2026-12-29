@@ -180689,7 +180689,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Az iOS- és Android-alkalmazások eléréséhez a Silo kérést küld a Silo projekt push-továbbítóján, majd az Apple vagy a Google szolgáltatásán keresztül. A továbbító soha nem kap címeket, üzenetszöveget vagy neveket. Az alkalmazás a saját szerveréről kéri le a tartalmat."
+      "value": "Alapértelmezés szerint be van kapcsolva; ha kikapcsolja, iOS-en és Androidon nem érkeznek értesítések. A kérések a Silo projekt push-továbbítóján, majd az Apple vagy a Google szolgáltatásán keresztül haladnak. A továbbító nem kap címeket, üzenetszöveget vagy neveket; az alkalmazás a saját szerveréről tölti le a tartalmat."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180701,7 +180701,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Engedélyezi a telefonos és táblagépes értesítéseket?"
+      "value": "Telefonos és táblagépes értesítések engedélyezése"
     }
   ],
   "web.setup.choices.reload": [

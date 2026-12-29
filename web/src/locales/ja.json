@@ -165608,7 +165608,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOSとAndroidのアプリに届けるため、SiloはSiloプロジェクトのプッシュリレーを経由し、AppleまたはGoogleを通じてリクエストを送信します。リレーがタイトル、メッセージ本文、名前を受け取ることはありません。アプリはコンテンツをご自身のサーバーから取得します。"
+      "value": "デフォルトでオンです。オフにすると、iOSとAndroidで通知が届かなくなります。リクエストはSiloプロジェクトのプッシュリレーを経由し、AppleまたはGoogleを通じて送信されます。リレーがタイトル、メッセージ本文、名前を受け取ることはありません。アプリはコンテンツをご自身のサーバーから取得します。"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -165620,7 +165620,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "スマートフォンとタブレットの通知を許可しますか？"
+      "value": "スマートフォンとタブレットの通知を許可"
     }
   ],
   "web.setup.choices.reload": [

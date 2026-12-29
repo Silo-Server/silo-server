@@ -181767,7 +181767,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Để gửi thông báo đến ứng dụng iOS và Android, Silo gửi yêu cầu qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi qua Apple hoặc Google. Dịch vụ chuyển tiếp không bao giờ nhận tựa phim, nội dung tin nhắn hay tên. Ứng dụng lấy nội dung từ chính máy chủ của bạn."
+      "value": "Bật theo mặc định; nếu tắt, thông báo sẽ dừng trên iOS và Android. Yêu cầu đi qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi đến Apple hoặc Google. Dịch vụ chuyển tiếp không nhận tựa đề, nội dung tin nhắn hay tên; ứng dụng lấy nội dung từ máy chủ của bạn."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181779,7 +181779,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Cho phép thông báo trên điện thoại và máy tính bảng?"
+      "value": "Cho phép thông báo trên điện thoại và máy tính bảng"
     }
   ],
   "web.setup.choices.reload": [

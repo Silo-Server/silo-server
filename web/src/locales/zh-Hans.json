@@ -167428,7 +167428,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "为了将通知送达iOS和Android应用，Silo会通过Silo项目的推送中继服务发送请求，再经由Apple或Google送达。中继服务绝不会收到作品名称、消息文本或人名。应用会从你自己的服务器获取内容。"
+      "value": "默认开启；关闭后，iOS和Android上将不再收到这些通知。请求会经由Silo项目的推送中继服务，再发送到Apple或Google。中继服务不会收到作品名称、消息文本或人名；应用会从你的服务器获取内容。"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167440,7 +167440,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "允许手机和平板电脑通知？"
+      "value": "允许手机和平板电脑通知"
     }
   ],
   "web.setup.choices.reload": [

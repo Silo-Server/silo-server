@@ -167082,7 +167082,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOS 및 Android 앱에 알림을 보내기 위해 Silo에서 Silo 프로젝트의 푸시 릴레이를 거쳐 Apple 또는 Google로 요청을 보내요. 릴레이에는 작품 제목, 메시지 내용, 이름이 전달되지 않아요. 앱은 콘텐츠를 직접 운영하는 서버에서 가져와요."
+      "value": "기본적으로 켜져 있어요. 끄면 iOS 및 Android에서 알림을 받을 수 없어요. 요청은 Silo 프로젝트의 푸시 릴레이를 거쳐 Apple 또는 Google로 전달돼요. 릴레이에는 작품 제목, 메시지 내용, 이름이 전달되지 않아요. 앱은 콘텐츠를 직접 운영하는 서버에서 가져와요."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167094,7 +167094,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "휴대폰 및 태블릿 알림을 허용할까요?"
+      "value": "휴대폰 및 태블릿 알림 허용"
     }
   ],
   "web.setup.choices.reload": [

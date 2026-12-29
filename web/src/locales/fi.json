@@ -181681,7 +181681,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Tavoittaakseen iOS- ja Android-sovellukset Silo lähettää pyynnön Silo-projektin push-välityspalvelun kautta ja sieltä Applelle tai Googlelle. Välityspalvelu ei koskaan saa nimikkeitä, viestien tekstiä tai nimiä. Sovellus hakee sisällön omalta palvelimeltasi."
+      "value": "Päällä oletuksena; jos poistat sen käytöstä, ilmoitukset lakkaavat tulemasta iOS- ja Android-laitteisiin. Pyynnöt kulkevat Silo-projektin push-välityspalvelun kautta ja sieltä Applelle tai Googlelle. Välityspalvelu ei saa nimikkeitä, viestien tekstiä tai nimiä; sovellus hakee sisällön palvelimeltasi."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181693,7 +181693,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Sallitaanko ilmoitukset puhelimissa ja tableteissa?"
+      "value": "Ilmoitukset puhelimissa ja tableteissa"
     }
   ],
   "web.setup.choices.reload": [

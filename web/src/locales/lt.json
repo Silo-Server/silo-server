@@ -214498,7 +214498,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Kad pasiektų „iOS“ ir „Android“ programas, „Silo“ siunčia užklausą per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga niekada negauna kūrinių pavadinimų, pranešimų teksto ar vardų. Programa turinį gauna iš jūsų serverio."
+      "value": "Numatytasis nustatymas – įjungta; išjungus pranešimai nebegaunami „iOS“ ir „Android“ įrenginiuose. Užklausos siunčiamos per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga negauna kūrinių pavadinimų, pranešimų teksto ar vardų; programa turinį gauna iš jūsų serverio."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -214510,7 +214510,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Leisti pranešimus telefone ir planšetėje?"
+      "value": "Leisti pranešimus telefone ir planšetėje"
     }
   ],
   "web.setup.choices.reload": [

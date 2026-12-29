@@ -166062,7 +166062,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Untuk sampai ke apl iOS dan Android, Silo menghantar permintaan melalui geganti tolak projek Silo, kemudian melalui Apple atau Google. Geganti itu tidak pernah menerima tajuk, teks mesej atau nama. Apl mengambil kandungan daripada pelayan anda sendiri."
+      "value": "Hidup secara lalai; mematikannya akan menghentikan pemberitahuan pada iOS dan Android. Permintaan menggunakan geganti tolak projek Silo, kemudian Apple atau Google. Geganti itu tidak menerima tajuk, teks mesej atau nama; apl mengambil kandungan daripada pelayan anda."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -166074,7 +166074,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Benarkan pemberitahuan telefon dan tablet?"
+      "value": "Benarkan pemberitahuan telefon dan tablet"
     }
   ],
   "web.setup.choices.reload": [

@@ -196347,7 +196347,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Para llegar a las apps de iOS y Android, Silo envía una solicitud a través del relé de notificaciones push del proyecto Silo y, después, de Apple o Google. El relé nunca recibe títulos, texto de mensajes ni nombres. La app obtiene el contenido de tu propio servidor."
+      "value": "Activado de forma predeterminada; si lo desactivas, dejan de llegar en iOS y Android. Las solicitudes pasan por el relé de notificaciones push del proyecto Silo y, después, por Apple o Google. El relé no recibe títulos, texto de mensajes ni nombres; la app obtiene el contenido de tu servidor."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196359,7 +196359,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "¿Permitir notificaciones en teléfonos y tabletas?"
+      "value": "Permitir notificaciones en teléfonos y tabletas"
     }
   ],
   "web.setup.choices.reload": [

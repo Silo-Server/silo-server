@@ -180558,7 +180558,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Um die iOS- und Android-Apps zu erreichen, sendet Silo eine Anfrage über das Push-Relay des Silo-Projekts und dann über Apple oder Google. Das Relay erhält nie Titel, Nachrichtentexte oder Namen. Die App ruft die Inhalte von deinem eigenen Server ab."
+      "value": "Standardmäßig ein; ausgeschaltet gibt es unter iOS und Android keine Benachrichtigungen mehr. Anfragen laufen über das Push-Relay des Silo-Projekts und dann über Apple oder Google. Das Relay erhält keine Titel, Nachrichtentexte oder Namen; die App ruft die Inhalte von deinem Server ab."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180570,7 +180570,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Benachrichtigungen auf Smartphone und Tablet erlauben?"
+      "value": "Benachrichtigungen auf Smartphone und Tablet erlauben"
     }
   ],
   "web.setup.choices.reload": [

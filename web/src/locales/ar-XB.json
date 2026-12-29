@@ -190025,7 +190025,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ETo reach the iOS and Android apps, Silo sends a request through the Silo project’s push relay, then Apple or Google. The relay never receives titles, message text or names. The app fetches the content from your own server.\u202C"
+      "value": "\u200F\u202EOn by default; turning it off stops them on iOS and Android. Requests use the Silo project’s push relay, then Apple or Google. The relay gets no titles, message text or names; the app fetches content from your server.\u202C"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -190037,7 +190037,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EAllow phone and tablet notifications?\u202C"
+      "value": "\u200F\u202EAllow phone and tablet notifications\u202C"
     }
   ],
   "web.setup.choices.reload": [
