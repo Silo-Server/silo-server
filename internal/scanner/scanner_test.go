@@ -13,18 +13,30 @@ func TestSeasonFoldersInsideShowExtras(t *testing.T) {
 
 	roots := []string{filepath.FromSlash("/tv")}
 	show := filepath.Join(roots[0], "Show")
-	episode := filepath.Join(show, "Season 01", "Show S01E01.mkv")
+	paths := []string{
+		filepath.Join(show, "Season 01", "Show S01E01.mkv"),
+		// A loose episode makes a category look like an extras owner.
+		filepath.Join(roots[0], "Kids", "Other Show S01E01.mkv"),
+	}
 	for _, tc := range []struct {
-		name      string
+		path      string
 		wantExtra bool
 	}{
-		{"Season 01 - Behind the Scenes.mkv", true},
-		{"Season 01 - Extra 5.mkv", true},
-		{"Extras S01E01.mkv", false},
-		{"E02.mkv", false},
+		{"Show/Extras/Season 01/Season 01 - Behind the Scenes.mkv", true},
+		{"Show/Extras/Season 01/Season 01 - Extra 5.mkv", true},
+		{"Show/Extras/Season 01/100 - Anniversary Special.mkv", true},
+		{"Show/Extras/Season 01/S01E123456.mkv", true},
+		{"Show/Extras/Season 21/301.mkv", true},
+		{"Show/Extras/Season 21/301-E302junk.mkv", true},
+		{"Show/Extras/Season 01/Extras S01E01.mkv", false},
+		{"Show/Extras/Season 01/E02.mkv", false},
+		{"Kids/Shorts/Season 01/1-02.mkv", false},
+		{"Kids/Shorts/Season 01/102.mkv", false},
+		{"Kids/Shorts/Season 01/Shorts - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/301-E302.mkv", false},
 	} {
-		path := filepath.Join(show, "Extras", "Season 01", tc.name)
-		classifier := newExtrasClassifier("series", roots, roots, []string{episode, path})
+		path := filepath.Join(roots[0], tc.path)
+		classifier := newExtrasClassifier("series", roots, roots, append(paths, path))
 		extra, ok := classifier.classify(path)
 		if ok != tc.wantExtra {
 			t.Errorf("%s: classified as extra = %v, want %v", path, ok, tc.wantExtra)
