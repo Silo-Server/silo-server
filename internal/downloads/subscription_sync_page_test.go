@@ -14,6 +14,14 @@ type syncEpisodePager struct {
 	calls, limit int
 }
 
+func (p *syncEpisodePager) ListSeasons(context.Context, string) ([]catalog.SeasonSummary, error) {
+	var seasons []catalog.SeasonSummary
+	for _, ep := range p.rows {
+		seasons = append(seasons, catalog.SeasonSummary{SeasonNumber: ep.SeasonNumber})
+	}
+	return seasons, nil
+}
+
 func (p *syncEpisodePager) ListDownloadEpisodesPage(_ context.Context, _ string, _ *int, _ *catalog.EpisodePagePosition, limit int) ([]*models.Episode, bool, error) {
 	p.calls++
 	p.limit = limit
