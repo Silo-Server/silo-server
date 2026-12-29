@@ -32,7 +32,7 @@ var importTables = []string{
 	"media_files", "media_items", "media_item_libraries", "media_item_provider_ids",
 	"movie_match_queue", "series_root_match_queue", "skipped_media_roots",
 	"scanned_media_groups", "seasons", "episodes", "episode_libraries",
-	"episode_catalog_entries", "metadata_refresh_debt",
+	"episode_catalog_entries", "people", "metadata_refresh_debt",
 }
 
 // ImportStatistics analyzes the tables an import fills while it fills them.
