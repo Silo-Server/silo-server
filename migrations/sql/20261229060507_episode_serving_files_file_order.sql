@@ -389,25 +389,24 @@ BEGIN
 
     IF TG_OP = 'INSERT' THEN
         PERFORM public.refresh_episode_catalog_entries_for_episode(NEW.content_id);
-        -- Uses idx_episodes_parked_file_place; ordinary series with no parked
-        -- rows pay one empty index probe.
+        -- BulkUpsert locks the parent for its air-date refresh after this
+        -- insert. A series edit already owns the parent before it refreshes
+        -- parked entries, so defer the sibling refresh as for a relist.
         IF NOT NEW.unlisted THEN
             new_file_season := COALESCE(NEW.file_season_number, NEW.season_number);
             new_file_episode := COALESCE(NEW.file_episode_number, NEW.episode_number);
-            FOR rec IN
-                SELECT DISTINCT el.episode_id, el.media_folder_id
-                FROM public.episodes e
-                JOIN public.episode_libraries el ON el.episode_id = e.content_id
-                WHERE e.series_id = NEW.series_id
-                  AND e.content_id <> NEW.content_id
-                  AND e.unlisted
-                  AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
-                  AND COALESCE(e.file_season_number, e.season_number) = new_file_season
-                  AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
-                ORDER BY el.episode_id, el.media_folder_id
-            LOOP
-                PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
-            END LOOP;
+            INSERT INTO public.episode_catalog_span_reconcile (
+                media_folder_id, series_id, file_season, span_start, span_end
+            )
+            SELECT DISTINCT el.media_folder_id, NEW.series_id, new_file_season,
+                   new_file_episode, new_file_episode
+            FROM public.episodes e
+            JOIN public.episode_libraries el ON el.episode_id = e.content_id
+            WHERE e.series_id = NEW.series_id
+              AND e.unlisted
+              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+              AND COALESCE(e.file_season_number, e.season_number) = new_file_season
+              AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode;
         END IF;
         RETURN NEW;
     END IF;
@@ -451,8 +450,9 @@ BEGIN
         -- Relisting must not lock entries before RefreshSeriesAirDates locks
         -- the parent. Mark just this file position in each affected folder.
         -- A concurrent file restore can have its own marker consumed before
-        -- this change commits, even if no file is visible here. Coverage is
-        -- determined by the anchor episode, independent of media_files.content_id.
+        -- this change commits. Keep collisions even without a visible file,
+        -- and possible spans even without a visible rival. Probe the anchor
+        -- including missing files, independent of media_files.content_id.
         INSERT INTO public.episode_catalog_span_reconcile (
             media_folder_id, series_id, file_season, span_start, span_end
         )
@@ -462,6 +462,23 @@ BEGIN
             SELECT el.media_folder_id
             FROM public.episode_libraries el
             WHERE el.episode_id = NEW.content_id
+              AND (EXISTS (
+                  SELECT 1 FROM public.episodes rival
+                  WHERE rival.series_id = NEW.series_id
+                    AND rival.content_id <> NEW.content_id
+                    AND COALESCE(rival.file_season_number, rival.season_number) = new_file_season
+                    AND COALESCE(rival.file_episode_number, rival.episode_number) = new_file_episode
+              ) OR EXISTS (
+                  SELECT 1 FROM public.episodes anchor
+                  JOIN public.media_files mf ON mf.episode_id = anchor.content_id
+                  WHERE anchor.series_id = NEW.series_id
+                    AND COALESCE(anchor.file_season_number, anchor.season_number) = new_file_season
+                    AND COALESCE(anchor.file_episode_number, anchor.episode_number)
+                        BETWEEN new_file_episode - 10 AND new_file_episode - 1
+                    AND mf.media_folder_id = el.media_folder_id
+                    AND mf.multi_episode_end > mf.multi_episode_start
+                    AND new_file_episode BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+              ))
             UNION ALL
             SELECT el.media_folder_id
             FROM public.episodes e

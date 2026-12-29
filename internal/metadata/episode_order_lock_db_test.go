@@ -5,7 +5,129 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// The series and file writers visit entries in ID order, A before Z. A
+// listed insert must not take the parked entry Z before its air-date refresh
+// locks the series. File numbering can also visit Z first in display order.
+func TestEpisodePlacementConcurrentCatalogRefreshDB(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		insert bool
+		shared bool
+	}{
+		{"listed insert and series year", true, false},
+		{"file numbers and series year", false, false},
+		{"file numbers and shared bitrate", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := chainBuiltinTestPool(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			series, _, _ := insertRenumberTestSeries(t, pool, 685_000_000, tc.name)
+			var folder int
+			if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled)
+				VALUES ('series',$1,true) RETURNING id`, series).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder); err != nil {
+					t.Error(err)
+				}
+			})
+			if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, series, folder); err != nil {
+				t.Fatal(err)
+			}
+			a, z := series+"-a", series+"-z"
+			if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,
+				file_season_number,file_episode_number,unlisted,metadata_source,title) VALUES
+				($1,$3,1,1,1,2,$4,'provider','Z'), ($2,$3,1,3,1,1,false,'provider','A')`, z, a, series, tc.insert); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id)
+				VALUES ($1,$3),($2,$3)`, z, a, folder); err != nil {
+				t.Fatal(err)
+			}
+			if tc.shared || tc.insert {
+				if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,
+					file_path,bitrate,multi_episode_start,multi_episode_end) VALUES ($1,$2,$3,$4,2000,1,2)`,
+					series, a, folder, "/"+series+".mkv"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkParked := func(served bool) {
+				t.Helper()
+				exec := &catalog.QueryExecutor{Pool: pool, Scope: "episode"}
+				def := catalog.QueryDefinition{MediaScope: "episode", LibraryIDs: []int{folder}, Sort: catalog.QuerySort{Field: "bitrate", Order: "desc"}}
+				items, _, _, err := exec.PreviewPage(ctx, def, catalog.AccessFilter{AllowedLibraryIDs: []int{folder}}, 2, 0, false)
+				if err != nil || len(items) != 2 {
+					t.Fatalf("preview returned %d episodes, want 2, err = %v", len(items), err)
+				}
+				var hasBitrate bool
+				if err := pool.QueryRow(ctx, `SELECT max_bitrate IS NOT NULL FROM episode_catalog_entries
+					WHERE episode_id = $1 AND media_folder_id = $2`, z, folder).Scan(&hasBitrate); err != nil {
+					t.Fatal(err)
+				}
+				if hasBitrate != served {
+					t.Fatalf("parked episode has bitrate = %t, want %t", hasBitrate, served)
+				}
+			}
+			if tc.insert {
+				checkParked(true) // Drain setup markers before the listed insert.
+			}
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			lock := "SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE"
+			edit := "UPDATE media_items SET year = 2026 WHERE content_id = $1"
+			if tc.shared {
+				lock = "SELECT 1 FROM media_files WHERE content_id = $1 FOR NO KEY UPDATE"
+				edit = "UPDATE media_files SET bitrate = 3000 WHERE content_id = $1"
+			}
+			if _, err := tx.Exec(ctx, lock, series); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.insert {
+				// Pause the competing refresh at A before it reaches Z.
+				if _, err := tx.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id = $1 FOR NO KEY UPDATE`, a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				if tc.insert {
+					done <- catalog.NewEpisodeRepository(pool).BulkUpsert(ctx, series, []*models.Episode{{
+						ContentID: series + "-listed", SeriesID: series, SeasonNumber: 1, EpisodeNumber: 2, Title: "Listed",
+					}})
+					return
+				}
+				svc := &MetadataService{dbPool: pool}
+				done <- svc.storeEpisodeFileNumbers(ctx, series, []EpisodeResult{
+					{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 2, FileEpisodeNumber: 2},
+					{SeasonNumber: 1, EpisodeNumber: 3, FileNumbered: true, FileSeasonNumber: 2, FileEpisodeNumber: 1},
+				}, false)
+			}()
+			waitAnyPIDBlockedBy(t, ctx, pool, int(tx.Conn().PgConn().PID()), tc.name, done)
+			if _, err := tx.Exec(ctx, edit, series); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if tc.insert {
+				checkParked(false)
+			}
+		})
+	}
+}
 
 // Regression for #7274: markDefaultListedEpisodes must not broadly pre-lock
 // unrelated episode_catalog_entries before reconcileDefaultOrderListing calls

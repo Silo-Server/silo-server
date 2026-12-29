@@ -1762,16 +1762,23 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		if _, err := pool.Exec(ctx, `UPDATE media_files SET hdr = true WHERE episode_id = $1`, firstID); err != nil {
 			t.Fatal(err)
 		}
+		// Toggling a position with no other occupant and no spanning file
+		// should not build a backlog for the first sorted page.
+		for range 2 {
+			if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = NOT unlisted WHERE content_id = $1`, unmappedID); err != nil {
+				t.Fatal(err)
+			}
+		}
 		var ordinaryMarkers int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1`, altLib).Scan(&ordinaryMarkers); err != nil {
 			t.Fatal(err)
 		}
 		if ordinaryMarkers != 0 {
-			t.Fatalf("expected 0 markers after ordinary metadata_source and hdr updates, got %d", ordinaryMarkers)
+			t.Fatalf("expected 0 markers after ordinary metadata, hdr and listing updates, got %d", ordinaryMarkers)
 		}
 
 		// Multi-batch reconcile drain and cancellation check: enqueue 250
-		// clean markers (> batch size 200), verify a cancelled context fails
+		// clean markers (> batch size 100), verify a cancelled context fails
 		// cleanly, and verify a live preview drains all 250 markers to 0.
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO public.episode_catalog_span_reconcile (media_folder_id, series_id, file_season, span_start, span_end)

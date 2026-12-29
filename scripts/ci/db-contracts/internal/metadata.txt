@@ -1,6 +1,8 @@
 # Parking renumbered episodes in display order while a concurrent multi-episode
 # media_files update runs must not deadlock on episode_catalog_entries.
 ./internal/metadata TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB
+# A listed insert or file-number update can deadlock a series or shared file edit.
+./internal/metadata TestEpisodePlacementConcurrentCatalogRefreshDB
 # Merging duplicate provider IDs brings a removed play back into the profile's recap.
 ./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres
 # Merging two books keeps the work id the moved files name over the one a

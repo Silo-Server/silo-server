@@ -631,7 +631,10 @@ func (s *MetadataService) episodesOfCurrentNumbering(ctx context.Context, series
 }
 
 // storeEpisodeFileNumbers is writeEpisodeFileNumbers in a transaction of its
-// own. With relink (the refresh created episode rows after the renumber
+// own. Even without relinking, writes in display order can refresh catalog
+// entries in the opposite order from a series or shared-file edit. Serialize
+// with both writers before touching the episodes.
+// With relink (the refresh created episode rows after the renumber
 // relinked the series' files), it then relinks them again under the series
 // lock the renumber takes: a file whose episode is one of the new rows stayed
 // where it was, since that relink found no row at its numbers.
@@ -640,10 +643,8 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 		return nil
 	}
 	return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
-		if relink {
-			if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
-				return err
-			}
+		if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+			return err
 		}
 		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
 			return err
