@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -48,4 +48,18 @@ it("says nothing on an older server or after a failed read", async () => {
   expect(screen.queryByText(/counts as/)).toBeNull();
   await waitFor(() => expect(failed.getQueryState(CONNECTION_QUERY_KEY)?.status).toBe("error"));
   expect(screen.queryByText(/counts as/)).toBeNull();
+});
+
+it("drops the answer from the network left until the new one arrives", async () => {
+  read.mockResolvedValue({ connection: "local", stream_location: "local" });
+  const client = show();
+  await screen.findByText(/counts as local/);
+
+  // The probe schedule invalidates the query on a network change.
+  let answer = (_: object) => {};
+  read.mockReturnValue(new Promise<object>((resolve) => (answer = resolve)));
+  act(() => void client.invalidateQueries({ queryKey: CONNECTION_QUERY_KEY }));
+  await waitFor(() => expect(screen.queryByText(/counts as/)).toBeNull());
+  answer({ connection: "remote", stream_location: "remote" });
+  expect(await screen.findByText(/counts as remote/)).toBeTruthy();
 });

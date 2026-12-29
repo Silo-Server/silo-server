@@ -8,17 +8,18 @@ import { CONNECTION_QUERY_KEY, readPlaybackConnection } from "@/player/bandwidth
 
 /**
  * Says, beside a remote and a local bitrate limit, which of the two the server
- * would apply to the browser reading the page. Shows nothing until the server
- * answers on this visit, on an error, and on a server that doesn't say.
+ * would apply to the browser reading the page. Shows nothing while a read is
+ * out, since a kept answer can be from another visit or the network left, on an
+ * error, and on a server that doesn't say.
  */
 export function ThisConnectionNotice({ className }: { className?: string }) {
   const t = useT();
-  const { data, isSuccess, isFetchedAfterMount } = useQuery({
+  const { data, isSuccess, fetchStatus } = useQuery({
     queryKey: CONNECTION_QUERY_KEY,
     queryFn: ({ signal }) => readPlaybackConnection(signal),
     staleTime: 0,
   });
-  const location = isSuccess && isFetchedAfterMount ? data.stream_location : undefined;
+  const location = isSuccess && fetchStatus === "idle" ? data.stream_location : undefined;
   if (location !== "local" && location !== "remote") return null;
   return (
     <p className={cn("text-muted-foreground flex items-start gap-2 text-xs", className)}>
