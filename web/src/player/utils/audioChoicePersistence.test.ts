@@ -18,6 +18,21 @@ describe("audioPickIndexOn", () => {
       1,
     ],
     [
+      "matches two spellings of one language",
+      [english, english],
+      [
+        { language: "eng", codec: "aac" },
+        { language: "eng", codec: "aac" },
+      ],
+      1,
+    ],
+    [
+      "follows a moved track marked und to one with no tag",
+      [english, { language: "und", codec: "aac" }],
+      [untagged, english],
+      0,
+    ],
+    [
       "leaves a tagged track that moved to the server",
       [spanish, english],
       [english, spanish],

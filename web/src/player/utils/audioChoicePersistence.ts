@@ -1,4 +1,8 @@
-import { canonicalLanguageWireValue, normalizeLanguageCode } from "@/lib/languageTags";
+import {
+  canonicalLanguageWireValue,
+  languageIdentity,
+  normalizeLanguageCode,
+} from "@/lib/languageTags";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { playerV2, type PlayerV2Body } from "../player-v2";
 import type { PlayerAudioTrack, PlayerFileVersion } from "../types";
@@ -37,9 +41,16 @@ function audioTrackSignature(track: PlayerAudioTrack) {
   };
 }
 
-/** The server's track comparison, which ignores case. */
+/**
+ * Equal for tracks with the same details. Ignores case and the spelling of the
+ * language, as the server does. MP4 files say "und" where others have no tag.
+ */
 function audioTrackKey(track: PlayerAudioTrack): string {
-  return JSON.stringify(audioTrackSignature(track)).toLowerCase();
+  const language = languageIdentity(track.language ?? "");
+  return JSON.stringify({
+    ...audioTrackSignature(track),
+    language: language === "und" ? "" : language,
+  }).toLowerCase();
 }
 
 function hasKnownCodec(track: PlayerAudioTrack): boolean {

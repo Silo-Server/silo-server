@@ -292,10 +292,12 @@ function buildInitialSubtitleTrackIndexes({
     audioFileId !== undefined && audioTrackIndex !== undefined
       ? { fileId: audioFileId, index: audioTrackIndex }
       : null;
-  const pickedAudioLanguage = resolveVersionAudioLanguage(
-    item.versions.find((version) => version.file_id === audioFileId),
-    audioTrackIndex,
-  );
+  const pickedAudioTrack =
+    audioPick &&
+    item.versions.find((version) => version.file_id === audioPick.fileId)?.audio_tracks?.[
+      audioPick.index
+    ];
+  const pickedAudioLanguage = pickedAudioTrack?.language ?? null;
 
   for (const version of item.versions) {
     // Playback v3 assigns dense combined ordinals with sidecars first and
