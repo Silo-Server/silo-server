@@ -653,14 +653,20 @@ export function useRetryLibraryMetadataMatchQueue() {
   });
 }
 
+export function fetchLibraryProviders(
+  libraryId: number,
+  signal?: AbortSignal,
+): Promise<LibraryProviderChainResponse> {
+  return v2("GET /api/v2/libraries/{id}/providers", {
+    path: { id: String(libraryId) },
+    signal,
+  }).then((d) => providerChainFromV2(d.levels));
+}
+
 export function useLibraryProviders(libraryId: number | null) {
   return useQuery({
     queryKey: adminKeys.libraryProviders(libraryId ?? 0),
-    queryFn: ({ signal }: { signal: AbortSignal }): Promise<LibraryProviderChainResponse> =>
-      v2("GET /api/v2/libraries/{id}/providers", {
-        path: { id: String(libraryId) },
-        signal,
-      }).then((d) => providerChainFromV2(d.levels)),
+    queryFn: ({ signal }) => fetchLibraryProviders(libraryId ?? 0, signal),
     enabled: libraryId !== null,
     staleTime: ADMIN_STALE_TIME,
   });

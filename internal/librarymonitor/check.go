@@ -20,6 +20,9 @@ const (
 // ErrFolderCheckBusy reports that too many folder checks are running.
 var ErrFolderCheckBusy = errors.New("too many folder checks are running")
 
+// errWatchLost reports that the folder went away while a check waited.
+var errWatchLost = errors.New("the folder is no longer watched")
+
 var folderChecks = make(chan struct{}, maxFolderChecks)
 
 // FolderCheck is what this process can say about watching a folder that need
@@ -65,6 +68,9 @@ func CheckFolder(ctx context.Context, path string, wait time.Duration) (FolderCh
 		var err error
 		if wait > 0 {
 			check.Changed, err = watch.changed(ctx, wait)
+			if errors.Is(err, errWatchLost) {
+				check.State, err = StateRootUnavailable, nil
+			}
 		}
 		done <- result{check, err}
 	}()

@@ -534,9 +534,14 @@ export function MetadataFields({
     <div className="space-y-5">
       {withLanguage ? (
         <div className="space-y-1.5">
-          <Label>{t("web.admin.common.libraryEditor.metadata.language")}</Label>
+          <Label id="metadata-language-label">
+            {t("web.admin.common.libraryEditor.metadata.language")}
+          </Label>
           <Select value={form.metadataLanguage} onValueChange={form.setMetadataLanguage}>
-            <SelectTrigger className="w-full data-[size=default]:h-11 sm:w-64 sm:data-[size=default]:h-9">
+            <SelectTrigger
+              aria-labelledby="metadata-language-label"
+              className="w-full data-[size=default]:h-11 sm:w-64 sm:data-[size=default]:h-9"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

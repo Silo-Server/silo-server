@@ -7,6 +7,7 @@ import {
   changedSettings,
   foldersOverlap,
   metadataLanguageFor,
+  missingSettings,
   parentFolder,
 } from "./mediaFolders";
 
@@ -45,6 +46,26 @@ describe("editing a library's settings", () => {
         chapter_thumbnails_enabled: true,
       }),
     ).toEqual({ realtime_monitoring: false, chapter_thumbnails_enabled: true });
+  });
+});
+
+describe("a library an earlier try already added", () => {
+  it("gets what was changed since, back to a default too", () => {
+    const added = {
+      realtime_monitoring: true,
+      trickplay_enabled: true,
+      trickplay_generate: true,
+      dialogue_processing_enabled: false,
+      box_sets_enabled: false,
+      box_set_min_movies: 2,
+      box_sets_in_search: true,
+    } as unknown as Library;
+    // Seek previews were switched off again, which a create leaves out.
+    expect(missingSettings(added, { realtime_monitoring: false })).toEqual({
+      realtime_monitoring: false,
+      trickplay_enabled: false,
+    });
+    expect(missingSettings(added, { trickplay_enabled: true })).toEqual({});
   });
 });
 

@@ -1,4 +1,5 @@
 import type { CreateLibraryRequest, Library } from "@/api/types";
+import { NEW_LIBRARY_DEFAULTS } from "@/components/admin/libraries/useLibrarySettings";
 
 /**
  * Where media is usually mounted, in the order to look. The first is where the
@@ -56,6 +57,14 @@ export function metadataLanguageFor(appLanguage: string, offered: readonly strin
   const base = appLanguage.split("-")[0]?.toLowerCase() ?? "";
   const code = base === "nb" ? "no" : base;
   return offered.includes(code) ? code : "en";
+}
+
+/** The settings a library has otherwise than `body` asks for. */
+export function missingSettings(
+  library: Library,
+  body: Partial<CreateLibraryRequest>,
+): Partial<CreateLibraryRequest> {
+  return changedSettings(library, { ...NEW_LIBRARY_DEFAULTS, ...body });
 }
 
 /**

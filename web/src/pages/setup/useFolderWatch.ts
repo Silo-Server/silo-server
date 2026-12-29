@@ -11,7 +11,9 @@ import { folderWatchResult, type FolderWatchResult } from "./watchResult";
 const TRY_MS = 60_000;
 // The server's longest wait is 25 seconds; a shorter one ends well within a proxy's limit.
 const WAIT_SECONDS = 20;
+// A new library is reported within seconds. Past a minute the usual slower reads go on.
 const SETTLE_MS = 4_000;
+const SETTLE_TRIES = 15;
 
 type Check = V2Result<"GET /api/v2/libraries/realtime-monitoring/check">;
 
@@ -69,8 +71,9 @@ export function useFolderTry() {
         const left = Math.ceil((until - Date.now()) / 1000);
         const check = await checkFolder(path, Math.min(WAIT_SECONDS, left), controller.signal);
         if (check.changed) state = "works";
-        // One it can't watch answers at once.
-        if (check.changed || check.state !== "monitoring") break;
+        // The folder went away, or was never watched: that isn't a silent minute.
+        else if (check.state !== "monitoring") state = "failed";
+        if (state !== "no_change") break;
       }
     } catch {
       state = "failed";
@@ -85,18 +88,25 @@ export function useFolderTry() {
 export function useWatchedLibraries(libraries: Library[]): Map<number, boolean> {
   const { data, refetch } = useLibraryRealtimeMonitoring();
   const watched = new Map<number, boolean>();
-  let settling = false;
+  const settling: number[] = [];
   for (const { id } of libraries) {
     const state = data?.libraries.find((entry) => entry.library_id === id)?.state;
     if (state === "monitoring") watched.set(id, true);
     else if (state === undefined || state === "starting" || state === "not_reporting") {
-      settling = true;
+      settling.push(id);
     } else if (state !== "monitoring_off" && state !== "library_disabled") watched.set(id, false);
   }
+  // Starts over only for another library, so one no server can see isn't asked about forever.
+  const waitingFor = settling.join();
   useEffect(() => {
-    if (!settling) return;
-    const timer = window.setInterval(() => void refetch(), SETTLE_MS);
+    if (!waitingFor) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      if (++tries > SETTLE_TRIES) window.clearInterval(timer);
+      else void refetch();
+    }, SETTLE_MS);
     return () => window.clearInterval(timer);
-  }, [settling, refetch]);
+  }, [waitingFor, refetch]);
   return watched;
 }

@@ -54,6 +54,26 @@ func TestCheckFolderSeesOnlyARealChange(t *testing.T) {
 	}
 }
 
+// A folder that goes away ends its watch with an event of its own, which must
+// not read as proof that watching works.
+func TestCheckFolderRemovedWhileWaiting(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	watch, err := newFolderWatch(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.close()
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := watch.changed(t.Context(), time.Minute); changed || !errors.Is(err, errWatchLost) {
+		t.Fatalf("changed() = %v, %v; want errWatchLost", changed, err)
+	}
+}
+
 func TestCheckFolderEnds(t *testing.T) {
 	missing, err := CheckFolder(t.Context(), filepath.Join(t.TempDir(), "gone"), time.Minute)
 	if err != nil || missing.State != StateRootUnavailable {

@@ -36,6 +36,7 @@ import {
   createLibrary,
   fetchAdminLibraries,
   fetchFilesystemBrowse,
+  fetchLibraryProviders,
   libraryProviderDefaultsQuery,
   useAdminLibraries,
   useDeleteLibrary,
@@ -54,6 +55,7 @@ import {
   changedSettings,
   foldersOverlap,
   metadataLanguageFor,
+  missingSettings,
   parentFolder,
   sameFolders,
 } from "./mediaFolders";
@@ -163,7 +165,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   const settings = useLibrarySettings({
     library: draft?.was ?? null,
     type: draft?.type ?? "",
-    edit: isNew ? { metadataLanguage: language, ...draft.settings } : (draft?.settings ?? {}),
+    edit: isNew ? { ...draft.settings, metadataLanguage: language } : (draft?.settings ?? {}),
     onEdit: (edit) => change({ settings: edit }),
   });
   const setProviders = useSetLibraryProviders();
@@ -238,6 +240,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     return Object.fromEntries(problems.filter((problem) => problem !== null));
   }
 
+  async function saveSettings(id: number, body: Partial<CreateLibraryRequest>) {
+    if (Object.keys(body).length > 0) await updateLibrary.mutateAsync({ id, body });
+    if (!settings.providersBody) return;
+    const now = await fetchLibraryProviders(id);
+    await setProviders.mutateAsync({ id, body: settings.providersBodyOver(now) });
+  }
+
   /**
    * Adds or changes the library, going by the libraries there are now: another
    * admin may have changed them since this page read them. Resolves to what
@@ -266,8 +275,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
       entry.type === request.type &&
       entry.metadata_language === request.metadata_language &&
       sameFolders(entry.paths, request.paths);
-    // Added by an earlier try whose answer was lost.
-    if (!library.was && now.some(isOurs)) return null;
+    // Added by an earlier try whose answer was lost. What was changed since
+    // still has to be saved.
+    const recovered = library.was ? undefined : now.find(isOurs);
+    if (recovered) {
+      await saveSettings(recovered.id, missingSettings(recovered, settings.settingsBody()));
+      return null;
+    }
 
     const paths =
       library.was && before
@@ -296,12 +310,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
         ...(sameFolders(paths, before.paths) ? {} : { paths }),
         ...changedSettings(library.was, settings.settingsBody()),
       };
-      if (Object.keys(body).length > 0) {
-        await updateLibrary.mutateAsync({ id: before.id, body });
-      }
-      if (settings.providersBody) {
-        await setProviders.mutateAsync({ id: before.id, body: settings.providersBody });
-      }
+      await saveSettings(before.id, body);
       return null;
     }
     try {
@@ -465,7 +474,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
               change(
                 patch.type === undefined
                   ? patch
-                  : { ...patch, settings: { ...draft.settings, levelChains: undefined } },
+                  : {
+                      ...patch,
+                      settings: {
+                        ...draft.settings,
+                        levelChains: undefined,
+                        localMetadata: undefined,
+                      },
+                    },
               );
               setErrors((prev) => ({
                 ...prev,

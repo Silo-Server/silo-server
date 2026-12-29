@@ -77,7 +77,7 @@ export function useLibraryForm({ library, onClose, onSaved }: UseLibraryFormOpti
       // Drop any local chain edits: the new type's defaults come from the
       // server, and with a clean chain the create flow lets the server-seeded
       // chain stand instead of writing one back.
-      setEdit((current) => ({ ...current, levelChains: undefined }));
+      setEdit((current) => ({ ...current, levelChains: undefined, localMetadata: undefined }));
     }
   }
 

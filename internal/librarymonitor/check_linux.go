@@ -4,6 +4,7 @@ package librarymonitor
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"time"
@@ -46,8 +47,9 @@ func watchError(op string, err error) error {
 
 func (w *folderWatch) close() { _ = unix.Close(w.fd) }
 
-// changed waits for an event. Every event in the mask is a change, so its
-// content does not matter.
+// changed waits for a change in the directory. It returns errWatchLost when
+// the kernel dropped the watch instead, because the directory was removed or
+// its filesystem unmounted.
 func (w *folderWatch) changed(ctx context.Context, wait time.Duration) (bool, error) {
 	deadline := time.Now().Add(wait)
 	for {
@@ -63,8 +65,37 @@ func (w *folderWatch) changed(ctx context.Context, wait time.Duration) (bool, er
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return false, fmt.Errorf("poll inotify: %w", err)
 		}
-		if n > 0 {
+		if n == 0 {
+			continue
+		}
+		mask, err := w.read()
+		if err != nil {
+			return false, err
+		}
+		if mask&(unix.IN_IGNORED|unix.IN_UNMOUNT) != 0 {
+			return false, errWatchLost
+		}
+		if mask != 0 {
 			return true, nil
 		}
 	}
+}
+
+// read returns the masks of the waiting events together, or 0 without any.
+func (w *folderWatch) read() (uint32, error) {
+	var buf [16 * (unix.SizeofInotifyEvent + unix.NAME_MAX + 1)]byte
+	n, err := unix.Read(w.fd, buf[:])
+	if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EINTR) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read inotify: %w", err)
+	}
+	var mask uint32
+	for at := 0; at+unix.SizeofInotifyEvent <= n; {
+		event := buf[at:]
+		mask |= binary.NativeEndian.Uint32(event[4:])
+		at += unix.SizeofInotifyEvent + int(binary.NativeEndian.Uint32(event[12:]))
+	}
+	return mask, nil
 }

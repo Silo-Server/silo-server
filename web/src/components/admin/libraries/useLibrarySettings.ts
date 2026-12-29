@@ -158,6 +158,16 @@ function buildProviderChainBody(activeLevelChains: Record<string, LevelChainItem
   };
 }
 
+/** What a new library gets for the settings settingsBody leaves out. */
+export const NEW_LIBRARY_DEFAULTS = {
+  trickplay_enabled: false,
+  trickplay_generate: true,
+  dialogue_processing_enabled: false,
+  box_sets_enabled: false,
+  box_set_min_movies: DEFAULT_BOX_SET_MIN_MOVIES,
+  box_sets_in_search: true,
+} satisfies Partial<CreateLibraryRequest>;
+
 /** What someone changed in a library's settings; a missing member is as saved, or the default. */
 export interface LibrarySettingsEdit {
   metadataLanguage?: string;
@@ -173,7 +183,10 @@ export interface LibrarySettingsEdit {
   trailerKinds?: string[];
   realtimeMonitoring?: boolean;
   episodeOrderProvider?: string;
+  /** Only the levels that were changed. */
   levelChains?: Record<string, LevelChainItem[]>;
+  /** Whether every level reads local metadata. */
+  localMetadata?: boolean;
 }
 
 /**
@@ -237,13 +250,19 @@ export function useLibrarySettings({
     if (currentChain === undefined) return {};
     return mergeChainWithDefaults(levelChainsFromResponse(currentChain), defaultLevelChains, type);
   }, [currentChain, defaultLevelChains, library, type]);
-  const activeLevelChains = edit.levelChains ?? resolvedLevelChains;
+  const chainEdited = edit.levelChains !== undefined || edit.localMetadata !== undefined;
+  const withEdit = (chains: Record<string, LevelChainItem[]>) => {
+    const edited = { ...chains, ...edit.levelChains };
+    return edit.localMetadata === undefined
+      ? edited
+      : setLocalMetadataEnabled(edited, edit.localMetadata);
+  };
+  const activeLevelChains = withEdit(resolvedLevelChains);
   // The chain editor has nothing truthful to show until the server chain (for
   // an existing library) and the type's defaults have arrived; local edits
   // always render immediately.
   const chainLoading =
-    edit.levelChains === undefined &&
-    (defaultsLoading || (library !== null && currentChain === undefined));
+    !chainEdited && (defaultsLoading || (library !== null && currentChain === undefined));
 
   function toggleTrailerKind(kind: string) {
     set("trailerKinds")(
@@ -257,7 +276,7 @@ export function useLibrarySettings({
   // the local metadata entry stays first and follows its own switch.
   function reorderLevel(level: string, remote: LevelChainItem[]) {
     const items = activeLevelChains[level] ?? [];
-    set("levelChains")({ ...activeLevelChains, [level]: withLocalFirst(items, remote) });
+    set("levelChains")({ ...edit.levelChains, [level]: withLocalFirst(items, remote) });
   }
 
   function toggleLevelProvider(level: string, remoteIndex: number) {
@@ -271,7 +290,10 @@ export function useLibrarySettings({
     .flat()
     .filter((item) => item.local);
 
-  /** The settings' part of a create or update request. */
+  /**
+   * The settings' part of a create or update request. One left out is as saved,
+   * or for a new library as in NEW_LIBRARY_DEFAULTS.
+   */
   function settingsBody(): Partial<CreateLibraryRequest> {
     const body: Partial<CreateLibraryRequest> = {
       metadata_language: metadataLanguage,
@@ -362,13 +384,20 @@ export function useLibrarySettings({
     hasLocalMetadata: localMetadataEntries.length > 0,
     // On when any level reads local files; the switch sets every level.
     localMetadataEnabled: localMetadataEntries.some((item) => item.enabled),
-    toggleLocalMetadata: (enabled: boolean) =>
-      set("levelChains")(setLocalMetadataEnabled(activeLevelChains, enabled)),
+    toggleLocalMetadata: set("localMetadata"),
     hasMetadataProviders: hasChainProviders(activeLevelChains),
     hasRemoteProviders: hasChainProviders(remoteChains),
     settingsBody,
     /** The provider order to save, or undefined while it is the server's own. */
-    providersBody: edit.levelChains && buildProviderChainBody(edit.levelChains),
+    providersBody: chainEdited ? buildProviderChainBody(activeLevelChains) : undefined,
+    /**
+     * The same over the chain a library has now. Saving replaces every level, so
+     * the ones not changed here must be the current ones.
+     */
+    providersBodyOver: (chain: LibraryProviderChainResponse) =>
+      buildProviderChainBody(
+        withEdit(mergeChainWithDefaults(levelChainsFromResponse(chain), defaultLevelChains, type)),
+      ),
   };
 }
 
