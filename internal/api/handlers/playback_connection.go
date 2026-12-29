@@ -369,7 +369,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			return base, req, audio
 		}
 		candidate = h.ensurePlaybackProbe(checkCtx, candidate)
-		if multipartSeekPastEnd(candidate, req.StartPosition) || !fillsSlotV3(req, edition, candidate) || p.cannotReplaceConversion(candidate, req.StartPosition) {
+		if !fillsSlotV3(req, edition, candidate) {
 			continue
 		}
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)
@@ -399,7 +399,12 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	var sameAudio, otherAudio *alternateCandidateV3
 	for _, version := range fitting {
 		candidate := version.file
-		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, p.desired)
+		aligned := req
+		alignEndV3(&aligned, base, candidate)
+		if multipartSeekPastEnd(candidate, aligned.StartPosition) || p.cannotReplaceConversion(candidate, aligned.StartPosition) {
+			continue
+		}
+		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, aligned, base, candidate, audio, p.desired)
 		if !ok {
 			continue
 		}
@@ -409,7 +414,6 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 				continue
 			}
 		}
-		alignEndV3(&next, base, candidate)
 		if err := preflightPlaybackFile(checkCtx, candidate, h.MissingMarker, h.EventsHub); err != nil {
 			continue
 		}

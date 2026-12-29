@@ -31,6 +31,10 @@ import (
 func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 	runDirectVersionCasesV3(t, []directVersionCaseV3{
 		{name: "video conversion"},
+		{name: "TV starts in the final two seconds", wantPosition: 3595, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			v.source.Duration, v.sibling.Duration = 3600, 3597
+			req.Origin, req.StartPosition = playback.PlayOriginTVV3, new(3598.0)
+		}},
 		{name: "TV keeps the scheduled end", wantPosition: 1797, change: func(req *playback.StartRequestV3, v versionPairV3) {
 			v.source.Duration, v.sibling.Duration = 3600, 3597
 			req.Origin, req.StartPosition = playback.PlayOriginTVV3, new(1800.0)
@@ -486,6 +490,26 @@ func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
 				t.Fatalf("planned file %d by %s, want direct play %v", planned.file.ID, planned.result.PlayMethod, tc.direct)
 			}
 		})
+	}
+}
+
+func TestBufferedRetryAlignsScheduledEndV3(t *testing.T) {
+	source, sibling := videoConversionVersionsV3(t)
+	source.Duration, sibling.Duration = 3600, 3597
+	h, req := videoConversionStartV3(t, source, sibling)
+	req.StartPosition, req.BandwidthCapKbps = new(3598.0), new(12000)
+	p := videoConversionPlanningV3(source)
+	req.AllowAlternateVersions = new(false)
+	planned := planVideoConversionStartV3(t, t.Context(), h, req, source)
+	p.sameTracksAs = &planned
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	if file, _, _ := h.lowerBufferedVersion(r, req, source, source, 0, &p); file.ID != source.ID {
+		t.Fatal("library retry selected a version past its end")
+	}
+	req.Origin = playback.PlayOriginTVV3
+	file, next, _ := h.lowerBufferedVersion(r, req, source, source, 0, &p)
+	if file.ID != sibling.ID || next.StartPosition == nil || *next.StartPosition != 3595 {
+		t.Fatalf("scheduled retry chose file %d at %v, want sibling %d at 3595", file.ID, next.StartPosition, sibling.ID)
 	}
 }
 

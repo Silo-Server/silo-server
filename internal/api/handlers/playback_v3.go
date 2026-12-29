@@ -2387,7 +2387,6 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		descriptor := playback.SourceDescriptorFromFileV3(file, 0)
 		return source.PresentationPartIndex != file.PresentationPartIndex || source.PresentationPartTotal != file.PresentationPartTotal ||
 			min(source.Duration, file.Duration) <= 0 || !fillsSlotV3(planned.request, source, file) ||
-			planned.request.StartPosition != nil && *planned.request.StartPosition >= float64(file.Duration) ||
 			max(source.Duration, file.Duration)-min(source.Duration, file.Duration) > catalog.EditionRuntimeToleranceSeconds ||
 			h.ProbeEnsurer != nil && scanner.NeedsCriticalProbeRepair(file) ||
 			!playback.MatchesConversionQualityV3(planned.result.Plan, descriptor) ||
@@ -2406,6 +2405,9 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 	for _, file := range reachableVersionsV3(checkCtx, alternates) {
 		candidate := alternateCandidateV3{file: file, request: planned.request, audioIndex: remapAudioIndexV3(source, file, planned.audioIndex)}
 		alignEndV3(&candidate.request, source, file)
+		if start := candidate.request.StartPosition; start != nil && *start >= float64(file.Duration) {
+			continue
+		}
 		if !selectSameSubtitleV3(source, file, &candidate.request) {
 			continue
 		}
