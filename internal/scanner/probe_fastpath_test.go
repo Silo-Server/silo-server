@@ -143,14 +143,24 @@ func TestProbeContainerParity(t *testing.T) {
 			}
 		})
 	}
-	t.Run("MP4 audio that starts after five seconds", func(t *testing.T) {
-		path := filepath.Join(dir, "late-aac.mp4")
-		runProbeFixtureFFmpeg(t, ffmpeg, "-itsoffset", "6", "-stream_loop", "1", "-i", base, "-stream_loop", "1", "-i", base,
-			"-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-t", "10", "-movflags", "+faststart", path)
-		if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioTracks[0].Profile != "" {
-			t.Fatalf("audio = %+v, want no profile", got.AudioTracks[0])
-		}
-	})
+	for _, tc := range []struct {
+		name, delay string
+		args        []string
+	}{
+		{"five seconds", "6", nil},
+		// Noise fills them in less than half a second.
+		{"5 MB", "0.4", []string{"-filter:v", "scale=1280:720,noise=alls=100:allf=t:enable=lt(t\\,0.4)", "-qp", "6"}},
+	} {
+		t.Run("MP4 audio that starts after "+tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, "late-aac.mp4")
+			args := []string{"-itsoffset", tc.delay, "-stream_loop", "1", "-i", base, "-stream_loop", "1", "-i", base, "-map", "1:v", "-map", "0:a"}
+			runProbeFixtureFFmpeg(t, ffmpeg, append(append(args, tc.args...),
+				"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-t", "10", "-movflags", "+faststart", path)...)
+			if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioTracks[0].Profile != "" {
+				t.Fatalf("audio = %+v, want no profile", got.AudioTracks[0])
+			}
+		})
+	}
 	// FFprobe describes AC-3 from the last packet it reads before it knows how
 	// the video is reordered, not from the first.
 	for _, tc := range []struct {
@@ -163,14 +173,16 @@ func TestProbeContainerParity(t *testing.T) {
 		// Small keyframes keep both videos in the first cluster.
 		{"beside two videos with B-frames", "2", 1, false, []string{"-map", "0:v", "-crf", "45"}},
 		{"beside video without reordering", "0", 8, false, nil},
+		// Those packets are in the first two clusters.
 		{"after FFprobe stops reading", "0", 100, true, nil},
+		{"while FFprobe reads on at 5 frames per second", "2", 100, false, []string{"-r", "5"}},
 		{"while FFprobe reads on for a font", "0", 100, false, []string{"-attach", chapter, "-metadata:s:t", "mimetype=font/ttf"}},
 	} {
 		t.Run("AC-3 bitrate that changes "+tc.name, func(t *testing.T) {
 			var audio []byte
 			for _, bitrate := range []string{"192k", "384k"} {
 				path := filepath.Join(dir, bitrate+".ac3")
-				runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c:a", "ac3", "-ac", "2", "-b:a", bitrate, path)
+				runProbeFixtureFFmpeg(t, ffmpeg, "-stream_loop", "1", "-i", base, "-c:a", "ac3", "-ac", "2", "-b:a", bitrate, path)
 				data, err := os.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
@@ -184,9 +196,9 @@ func TestProbeContainerParity(t *testing.T) {
 			if err := os.WriteFile(raw, audio, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			args := append([]string{"-i", base, "-i", raw, "-map", "0:v", "-map", "1:a"}, tc.args...)
+			args := append([]string{"-stream_loop", "1", "-i", base, "-i", raw, "-map", "0:v", "-map", "1:a"}, tc.args...)
 			runProbeFixtureFFmpeg(t, ffmpeg, append(args, "-c:v", "libx264", "-preset", "ultrafast", "-bf", tc.bFrames,
-				"-g", "24", "-c:a", "copy", "-t", "5", path)...)
+				"-g", "24", "-c:a", "copy", "-t", "10", path)...)
 			assertContainerProbeParity(t, ffprobe, path, tc.container)
 		})
 	}

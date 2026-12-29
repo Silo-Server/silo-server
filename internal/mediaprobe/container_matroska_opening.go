@@ -13,7 +13,8 @@ const (
 )
 
 // hasAC3 reports audio FFmpeg describes from more than its first packet. It
-// takes AC-3 from the last one it read, and the service of E-AC-3 too.
+// takes AC-3 from the last one it read, and the sample rate and service of
+// E-AC-3 too.
 func (f *mkvProbeFile) hasAC3() bool {
 	return slices.ContainsFunc(f.tracks, func(t mkvProbeTrack) bool {
 		return t.entry.CodecID == codecAC3 || t.entry.CodecID == codecEAC3
@@ -47,24 +48,24 @@ func (f *mkvProbeFile) expectOpening() {
 
 // readOpeningClusters reads the packets FFprobe describes the tracks from. The
 // first cluster can end before that: FFmpeg starts a new one at a keyframe.
-func (f *mkvProbeFile) readOpeningClusters(ctx context.Context) bool {
+// When it can't, openingRead stays false and FFprobe describes the tracks.
+func (f *mkvProbeFile) readOpeningClusters(ctx context.Context) {
 	at := f.clusterStart
 	for range 4 {
 		if f.openingRead() || at >= f.clusterEnd {
-			break
+			return
 		}
 		id, body, ok := f.readSpan(at, f.clusterEnd)
 		if !ok || id == matroska.IDCluster && !f.readCluster(ctx, body, nil, true, nil) {
-			return false
+			return
 		}
 		at = body.end
 	}
-	return true
 }
 
 // readOpening notes one block of the opening pass. The first frame of a laced
-// block is only a part of its payload.
-func (f *mkvProbeFile) readOpening(t *mkvProbeTrack, first, payload byteSpan, ts float64) {
+// block is only a part of its payload. duration is the block's own, or 0.
+func (f *mkvProbeFile) readOpening(t *mkvProbeTrack, first, payload byteSpan, ts, duration float64) {
 	if f.openingRead() {
 		return
 	}
@@ -72,10 +73,18 @@ func (f *mkvProbeFile) readOpening(t *mkvProbeTrack, first, payload byteSpan, ts
 	if isFirst {
 		t.first, t.start = first, ts
 		for _, other := range f.tracks {
-			t.readBefore = max(t.readBefore, float64(other.packets)*float64(other.entry.DefaultDuration)/1e9)
+			if other.entry.Type != matroska.TrackTypeSubtitle {
+				t.countedBefore = max(t.countedBefore, other.counted)
+			}
 		}
 	}
 	t.packets++
+	frames := 1
+	var laced [1]byte
+	if first != payload && readAt(f.r, laced[:], payload.start) {
+		frames += int(laced[0])
+	}
+	t.counted += max(duration, float64(frames)*float64(t.entry.DefaultDuration)/1e9)
 	switch t.entry.CodecID {
 	case codecAC3, codecEAC3:
 		if isFirst || t.ac3.CodecName != "" {
@@ -97,7 +106,7 @@ func (f *mkvProbeFile) openingRead() bool {
 
 // readAC3Block returns the track's description so far when every frame of the
 // block agrees with it, or an empty one. E-AC-3 keeps the layout and bitrate
-// of its first frame, so its later frames only have to be the main service.
+// of its first frame.
 func (f *mkvProbeFile) readAC3Block(t *mkvProbeTrack, first, payload byteSpan) Stream {
 	parse := ac3Sample
 	if t.entry.CodecID == codecEAC3 {
@@ -116,8 +125,8 @@ func (f *mkvProbeFile) readAC3Block(t *mkvProbeTrack, first, payload byteSpan) S
 		if want.CodecName == "" {
 			want = s
 		}
-		if t.entry.CodecID == codecAC3 &&
-			(s.ChannelLayout != want.ChannelLayout || s.BitRate != want.BitRate || s.SampleRate != want.SampleRate) {
+		if s.SampleRate != want.SampleRate ||
+			t.entry.CodecID == codecAC3 && (s.ChannelLayout != want.ChannelLayout || s.BitRate != want.BitRate) {
 			return Stream{}
 		}
 	}
@@ -125,13 +134,12 @@ func (f *mkvProbeFile) readAC3Block(t *mkvProbeTrack, first, payload byteSpan) S
 }
 
 // startsLate reports a track FFprobe may not reach. It stops after five
-// seconds of a track, also when only the header's packet duration says so, or
-// 5 MB of packets, and then leaves out an AAC profile or an AC-3 layout and
-// bitrate. The limits here leave a margin. Opus and FLAC headers describe the
-// track.
+// seconds of a track, also when only the packet durations say so, or 5 MB of
+// packets, and then leaves out an AAC profile or an AC-3 layout and bitrate.
+// The limits here leave a margin. Opus and FLAC headers describe the track.
 func (f *mkvProbeFile) startsLate(t mkvProbeTrack, start float64) bool {
 	if t.entry.CodecID == "A_OPUS" || t.entry.CodecID == "A_FLAC" {
 		return false
 	}
-	return max(t.start-start, t.readBefore) > 4.5 || t.first.end-f.clusterStart > 4_500_000
+	return max(t.start-start, t.countedBefore) > 4.5 || t.first.end-f.clusterStart > 4_500_000
 }
