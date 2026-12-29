@@ -287,13 +287,9 @@ export default function Home({
   // route import can then fill every HTTP/1.1 connection with its dependencies.
   // On Now rows start reading as they approach the viewport. On those pages
   // leave prefetching to the links the viewer interacts with.
+  const initialRowsSettled = data !== undefined && !isFetching && rowsSettled && !onNowPending;
   const canPrefetch =
-    layout.length > 0 &&
-    !isFetching &&
-    !isError &&
-    rowsSettled &&
-    !onNowPending &&
-    onNowItems.length === 0;
+    initialRowsSettled && layout.length > 0 && !isError && onNowItems.length === 0;
   useEffect(() => {
     if (canPrefetch && routesToPrefetch) return prefetchHomeRoutes(routesToPrefetch, queryClient);
   }, [canPrefetch, queryClient, routesToPrefetch]);
@@ -317,8 +313,9 @@ export default function Home({
       .some((row) => row.state === "ready") ||
     (data !== undefined && rowsSettled);
   useEffect(() => {
-    if (hasFirstContent) markCriticalContentLoaded();
-  }, [hasFirstContent]);
+    if (isError || initialRowsSettled) markCriticalContentLoaded("rows-settled");
+    else if (hasFirstContent) markCriticalContentLoaded();
+  }, [hasFirstContent, initialRowsSettled, isError]);
 
   // Refetches one section in place through the regular loader, keeping its
   // current items on screen; the Featured hero uses it while an on-view

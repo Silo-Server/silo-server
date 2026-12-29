@@ -1034,8 +1034,9 @@ function AdminRealtimeEventChannels() {
   useEventChannel("settings");
   useEventChannel("download_preparations");
   useEventChannel("downloads");
-  const contentLoaded = useCriticalContentLoaded();
-  if (!contentLoaded) return null;
+  // Subscribe immediately. Only the optional list and its timers can wait.
+  const rowsSettled = useCriticalContentLoaded("rows-settled");
+  if (!rowsSettled) return null;
   // A background helper on every page: if its chunk fails to load, go without
   // it rather than take the page down.
   return (

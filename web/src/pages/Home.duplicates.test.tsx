@@ -4,12 +4,13 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { waitFor } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "./Home";
 import type { HomeSectionItemsResponse } from "@/api/types";
 import { sectionKeys } from "@/hooks/queries/keys";
+import { beginHomeLoad, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { ROUTE_CHUNK_IDLE_TIMEOUT_MS, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import {
   CATALOG_INVALIDATION_WINDOW_MS,
@@ -127,6 +128,25 @@ describe("Home rows", () => {
       "top-picks": "Top Pick Only",
       recent: "Shared",
     });
+  });
+
+  it("releases badges on the first cards but holds admin downloads through the last batch", async () => {
+    vi.useFakeTimers();
+    beginHomeLoad();
+    const { result } = renderHook(() => ({
+      badges: useCriticalContentLoaded(),
+      activity: useCriticalContentLoaded("rows-settled"),
+    }));
+    showLayout(Array.from({ length: 6 }, (_, i) => homeLayout(`row-${i}`)));
+    const requests = deferSectionRequests();
+    await renderHome(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+
+    await act(async () => requests.slice(0, 5).forEach((request) => request.resolve("ready")));
+    expect(requests).toHaveLength(6);
+    expect(result.current).toEqual({ badges: true, activity: false });
+
+    await act(async () => requests[5]!.reject(new Error("row unavailable")));
+    expect(result.current.activity).toBe(true);
   });
 
   it("leaves idle time to Home until the last row settles, even when the first is visible", async () => {
