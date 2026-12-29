@@ -1,2 +1,5 @@
+# Paging through watch history shows every play once, in order.
+./internal/userstore/pgstore TestListHistoryPageWalksEveryVisiblePlayDB
+
 # A deleted profile leaves no live TV viewing history.
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesItsLiveHistory
