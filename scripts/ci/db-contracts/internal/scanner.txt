@@ -56,5 +56,4 @@
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
 # A film in a show's folder is taken for one of the show's videos, or the other way round.
-./internal/scanner TestOwnFilmsAndStrayVideosDB
-./internal/scanner TestShowOfStrayVideosAndExtrasDB
+./internal/scanner TestOwnFilmsInShowFolderDB

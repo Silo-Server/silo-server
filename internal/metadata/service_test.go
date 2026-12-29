@@ -690,8 +690,8 @@ func (r *fakeFileRepo) ListByGroupKey(_ context.Context, folderID int, groupKeyV
 	return out, nil
 }
 
-func (r *fakeFileRepo) ShowOfStrayVideo(context.Context, int) (string, error) {
-	return "", nil
+func (r *fakeFileRepo) IsStrayVideo(context.Context, int) (bool, error) {
+	return false, nil
 }
 
 func (r *fakeFileRepo) ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error) {

@@ -588,10 +588,8 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 		showTrailer = show + "-trailer.mkv"
 		featurette  = "Featurettes/Making Of.mkv"
 		filmTrailer = "Another Film (2001) {tmdb-ID}-trailer.mkv"
-		noTrailer   = "Another Film (2001)-trailer.mkv"
-		noExtra     = "Another Film (2001) - Making Of-featurette.mkv"
 	)
-	others := []string{numbers, skipped, "003.mkv", film, showTrailer, featurette, filmTrailer, noTrailer, noExtra}
+	others := []string{numbers, skipped, "003.mkv", film, showTrailer, featurette, filmTrailer}
 	nonce := time.Now().UnixNano() % 100_000_000
 	for i, tc := range []struct {
 		name, tag string
@@ -603,7 +601,7 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 		{"untagged, found together", "", [][]string{slices.Concat([]string{first, sample}, others)}},
 		{"untagged, strays first", "", [][]string{slices.Concat([]string{sample}, others), {first}}},
 		// Then no scan queues the show again.
-		{"untagged, one by one", "", [][]string{{first}, {numbers}, {skipped}, {"003.mkv"}, {film}, {showTrailer, featurette, filmTrailer, noTrailer, noExtra}}},
+		{"untagged, one by one", "", [][]string{{first}, {numbers}, {skipped}, {"003.mkv"}, {film}, {showTrailer, featurette, filmTrailer}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -650,8 +648,6 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 				want[filepath.Base(withID(name))] = seriesID
 			}
 			want[withID(film)], want[withID(filmTrailer)] = movieID, movieID
-			delete(want, noTrailer) // these name the film, but not its file
-			delete(want, noExtra)
 			if tc.tag == "" { // then a sample's own folder is no part of the show
 				delete(got, filepath.Base(sample))
 				delete(want, filepath.Base(sample))

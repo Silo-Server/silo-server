@@ -948,9 +948,8 @@ type extraParentLookup struct {
 func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraParent, error) {
 	candidate := l.candidate
 	dir := extraParentLookupDir(candidate)
-	stem := ""
 	if candidate.SupplementalDir == "" {
-		stem = extraParentStem(candidate.Path)
+		stem := extraParentStem(candidate.Path)
 		if stem != "" {
 			parent, err := findExtraParentForStem(ctx, db, l.folderID, dir, stem, candidate.Path, l.excludePaths)
 			if err != nil {
@@ -971,7 +970,7 @@ func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraPa
 	if err != nil || parent.id != "" || !l.mixed {
 		return parent, err
 	}
-	show, err := findShowOfFolder(ctx, db, l.folderID, dir, stem, l.excludePaths)
+	show, err := findShowOfFolder(ctx, db, l.folderID, dir, l.excludePaths)
 	if show != "" {
 		parent = extraParent{id: show}
 	}

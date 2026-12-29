@@ -44,8 +44,8 @@ type FileContentUpdater interface {
 	ListByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error)
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
+	IsStrayVideo(ctx context.Context, fileID int) (bool, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
-	ShowOfStrayVideo(ctx context.Context, fileID int) (string, error)
 }
 
 // EpisodeLinker extends FileContentUpdater with episode linking.
@@ -10190,23 +10190,6 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		movieFileID = file.ID
 	}
 
-	// Dedup 0: a stray video in a show's folder, such as a sample or an episode
-	// that reads as a film, follows the show. The show's own match collects the
-	// strays it finds, but none runs for one that is added later.
-	if libraryTypeNorm == "mixed" && res.Type == matchContentTypeMovie && !splitPinned {
-		showID, err := s.fileRepo.ShowOfStrayVideo(ctx, file.ID)
-		if err != nil {
-			return nil, err
-		}
-		if showID != "" {
-			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, showID); linkErr != nil {
-				return nil, fmt.Errorf("linking stray video to its show: %w", linkErr)
-			}
-			res.ContentID = showID
-			return res, nil
-		}
-	}
-
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -10232,7 +10215,11 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			return nil, fmt.Errorf("loading claimed root path: %w", err)
 		}
 		if claimedRoot != nil {
-			if existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID, res.Type); ok {
+			existing, ok, err := s.claimedItem(ctx, file, claimedRoot.ContentID, res.Type)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
 				s.claimRoot(ctx, folderID, contentRootPath, existing.ContentID)
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)
@@ -10744,6 +10731,23 @@ func isProvisionalOwnershipStatus(status string) bool {
 
 func isConfirmedOwnershipStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "matched")
+}
+
+// claimedItem is confirmedOwnershipItem for a claim on a file's folder. A video
+// that only looks like a film, such as a sample, follows the show that claimed it.
+func (s *MetadataService) claimedItem(ctx context.Context, file *models.MediaFile, contentID, itemType string) (*models.MediaItem, bool, error) {
+	if item, ok := s.confirmedOwnershipItem(ctx, contentID, itemType); ok || itemType != matchContentTypeMovie {
+		return item, ok, nil
+	}
+	show, ok := s.confirmedOwnershipItem(ctx, contentID, matchContentTypeSeries)
+	if !ok {
+		return nil, false, nil
+	}
+	stray, err := s.fileRepo.IsStrayVideo(ctx, file.ID)
+	if err != nil || !stray {
+		return nil, false, err
+	}
+	return show, true, nil
 }
 
 // confirmedOwnershipItem returns the item at contentID if it is matched and has
