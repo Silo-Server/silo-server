@@ -227,7 +227,7 @@ function TaskRow({
               {schedule ? (
                 <span>
                   {schedule}
-                  <TaskScheduleZone triggers={task.triggers} />
+                  <TaskScheduleZone triggers={task.triggers} inline />
                 </span>
               ) : (
                 <span>
