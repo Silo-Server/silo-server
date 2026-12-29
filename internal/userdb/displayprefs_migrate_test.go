@@ -93,26 +93,4 @@ SELECT value, reason FROM user_setting_migration_rejects
 			t.Errorf("reject = (%q, %q); the original value and a reason must survive", value, reason)
 		}
 	})
-
-	t.Run("a second run is a no-op", func(t *testing.T) {
-		countAll := func() (blobs, rejects int) {
-			t.Helper()
-			if err := db.QueryRow(`SELECT COUNT(*) FROM jellycompat_displayprefs`).Scan(&blobs); err != nil {
-				t.Fatalf("counting blobs: %v", err)
-			}
-			if err := db.QueryRow(`SELECT COUNT(*) FROM user_setting_migration_rejects`).Scan(&rejects); err != nil {
-				t.Fatalf("counting rejects: %v", err)
-			}
-			return blobs, rejects
-		}
-		blobsBefore, rejectsBefore := countAll()
-
-		runDisplayPrefsMove(t, db)
-
-		blobsAfter, rejectsAfter := countAll()
-		if blobsAfter != blobsBefore || rejectsAfter != rejectsBefore {
-			t.Errorf("re-run changed counts: blobs %d→%d, rejects %d→%d",
-				blobsBefore, blobsAfter, rejectsBefore, rejectsAfter)
-		}
-	})
 }

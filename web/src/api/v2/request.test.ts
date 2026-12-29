@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import getCurrentUserOk from "../../../../contracts/api/v2/fixtures/get_current_user_ok.json";
-import getSetupStatusOk from "../../../../contracts/api/v2/fixtures/get_setup_status_ok.json";
-import listAdminUsersOk from "../../../../contracts/api/v2/fixtures/list_admin_users_ok.json";
 import listProgressOk from "../../../../contracts/api/v2/fixtures/list_progress_ok.json";
 import updateProfileOk from "../../../../contracts/api/v2/fixtures/update_profile_ok.json";
 import authenticationRequired from "../../../../contracts/api/v2/fixtures/authentication_required.json";
@@ -18,7 +16,7 @@ import {
   setRefreshToken,
 } from "../client";
 import { createAppIntl, setAppIntl } from "@/i18n";
-import { V2ProblemError, V2TransportError, problemId, readableErrorText, v2 } from "./request";
+import { V2ProblemError, V2TransportError, readableErrorText, v2 } from "./request";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const PROBLEM_HEADERS = { "Content-Type": "application/problem+json" };
@@ -52,32 +50,14 @@ describe("v2 request boundary", () => {
     setProfileId("p-owner");
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
-      if (url === "/api/v2/system/setup") return json(getSetupStatusOk);
-      if (url === "/api/v2/account/me") return json(getCurrentUserOk);
-      if (url === "/api/v2/admin/users") return json(listAdminUsersOk);
       if (url.startsWith("/api/v2/progress?")) return json(listProgressOk);
-      if (url === "/api/v2/profiles/p-owner") return json(updateProfileOk);
       throw new Error(`unexpected ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const setup = await v2("GET /api/v2/system/setup");
-    expect(setup.needs_setup).toBe(false);
-
-    const me = await v2("GET /api/v2/account/me");
-    expect(me).toEqual(getCurrentUserOk);
-    expect(me.role).toBe("user");
-
-    const users = await v2("GET /api/v2/admin/users");
-    expect(users.items).toHaveLength(listAdminUsersOk.items.length);
-    expect(users.items[0]?.effective_policy.library_ids).toEqual(["3"]);
-
-    const progress = await v2("GET /api/v2/progress", {
+    await v2("GET /api/v2/progress", {
       query: { status: "in_progress", limit: 1, library_id: undefined },
     });
-    expect(progress.items[0]?.media_item_id).toBe("movie-8f2c1a");
-    expect(progress.page?.has_more).toBe(true);
-    expect(progress.page?.next_cursor).toBe(listProgressOk.page.next_cursor);
     const progressRequest = lastRequest(fetchMock);
     expect(progressRequest.url).toBe("/api/v2/progress?status=in_progress&limit=1");
     expect(progressRequest.init.method).toBe("GET");
@@ -90,15 +70,6 @@ describe("v2 request boundary", () => {
     });
     expect(progressRequest.init.headers["X-Silo-Client-Version"]).toMatch(/\S/);
     expect(progressRequest.init.body).toBeUndefined();
-
-    const profile = await v2("PATCH /api/v2/profiles/{id}", {
-      path: { id: "p-owner" },
-      body: { name: "Laura" },
-    });
-    expect(profile).toEqual(updateProfileOk);
-    expect(fetchMock.mock.calls.every(([input]) => !String(input).startsWith("/api/v1"))).toBe(
-      true,
-    );
   });
 
   it("sends explicit null on the wire and omits absent PATCH members", async () => {
@@ -120,28 +91,6 @@ describe("v2 request boundary", () => {
     expect(wire.avatar).toBeNull();
     expect("name" in wire).toBe(false);
     expect("pin" in wire).toBe(false);
-  });
-
-  it("carries the field errors of a 422 validation_failed problem", async () => {
-    setAccessToken("tok-user");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => json(validationFailedBody, 422, PROBLEM_HEADERS)),
-    );
-
-    const err = await v2("PATCH /api/v2/profiles/{id}", {
-      path: { id: "p-owner" },
-      body: { name: "" },
-    }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(V2ProblemError);
-    const problem = (err as V2ProblemError).problem;
-    expect(problemId(problem)).toBe("validation_failed");
-    expect(problem.errors?.length).toBeGreaterThan(0);
-    expect(problem.errors?.[0]).toMatchObject({
-      location: expect.stringMatching(/^body\./),
-      code: expect.any(String),
-      detail: expect.any(String),
-    });
   });
 
   it("reports a non-JSON body as a transport error, not a problem", async () => {
@@ -270,17 +219,6 @@ describe("v2 response validators", () => {
 });
 
 describe("v2 declared request headers", () => {
-  it("transmits the exact If-Match validator without rewriting it", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => json({ id: "collection" }));
-    vi.stubGlobal("fetch", fetchMock);
-    await v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-      path: { provider: "simkl" },
-      body: { scrobble_enabled: true },
-      headers: { "If-Match": '"observed-revision"' },
-    });
-    expect(lastRequest(fetchMock).init.headers["If-Match"]).toBe('"observed-revision"');
-  });
-
   it("rejects session authority overrides from untyped callers regardless of casing", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);

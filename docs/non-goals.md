@@ -8,49 +8,81 @@ These are product-direction decisions, not "not yet" or "needs a better design."
 proposal or a working PR does not change the answer. Please read this before opening an issue or
 writing code in these areas, so nobody's time is wasted.
 
-## Live TV, OTA tuners, IPTV, and remote stream shortcuts
+## TV channels: what is in scope, and what stays closed
 
-**Out of scope permanently.** This covers, at minimum:
+Silo has a channel guide. Three kinds of channel are in scope, and
+[TV channels](architecture/tv-channels.md) is the design:
 
-- Live TV of any kind, including OTA tuners (HDHomeRun and equivalents) and DVB devices.
-- IPTV: M3U/M3U8 playlist ingestion, provider portals, Xtream-style APIs, stream relays.
-- EPG/guide ingestion, XMLTV import, guide-provider sync, and channel lineup management.
-- DVR: scheduled recordings, series rules, tuner arbitration.
-- `.strm` files and any equivalent shortcut format whose contents are a remote media URL to be
-  fetched, proxied, redirected to, or transcoded by the server.
+- **Scheduled library channels**: the server schedules files already in the
+  library on a timeline. Nothing outside the library is played.
+- **Tuners with guide data the operator supplies**: a network tuner on the
+  operator's own network (the HDHomeRun HTTP interface), and an XMLTV document
+  the operator provides for the guide.
+- **Playlist sources an administrator configures**: added in the web admin
+  only. A source has no bound on how many channels it lists; the document
+  it reads is bounded in size.
+
+The list below is permanently closed. Working code for any of it does not
+change the answer.
+
+- **Recordings.** No DVR: no scheduled recordings, series rules, or saving a
+  live stream to a library. The rolling timeshift buffer of a channel someone
+  is watching is scratch data the server deletes; it is not a recording.
+- **Offline downloads of a live channel.**
+- **Provider portal protocols**: Xtream-style APIs, portal and
+  MAC-address logins, and anything else that signs in to a provider on the
+  viewer's behalf. A playlist source is a document of channels and nothing
+  more.
+- **`.strm` files and any equivalent shortcut** whose contents are a remote
+  media URL for the server to fetch, proxy, redirect to, or transcode. Libraries
+  hold files on disk.
+- **Channel or tuner sources from a plugin.** The plugin SDK gets no hook for
+  them.
+- **Source setup in a client.** The Apple, Android, and Roku apps show the
+  guide and play channels. They have no screen for adding a tuner, a playlist,
+  or guide data, and no field that takes a stream address.
+- **Bundled playlists, provider directories, or channel lists.** Silo ships
+  with no channels and recommends no source.
+- **Guide data or logos fetched through a Silo-operated service.** Each server
+  fetches what its operator supplied, directly.
+- **Live TV on the Jellyfin-compatible API.** That surface keeps reporting that
+  it has none.
 
 ### Why
 
-**App store distribution risk.** Silo's first-party clients ship on the Apple and Google stores.
-Review of media apps in these categories is strict, and an app whose server plays arbitrary
-remote stream URLs or IPTV playlists is read as a conduit for unlicensed content no matter what
-the intended use is. The exposure is not scoped to the feature — a rejection or a takedown lands
-on the entire client suite, for every user, including those who only ever play files they own.
-No single feature is worth that trade.
+**Recordings would make Silo write to libraries.** Silo only reads media. The
+shipped Compose file mounts libraries read-only, and
+[Deleting or managing media files](#deleting-or-managing-media-files) explains
+why that holds: a server that can write to a library can also destroy it. A
+recording is a new media file, so a DVR needs a writable library, a recording
+lifecycle, and cleanup rules, all of which that non-goal rules out. An
+operator who wants recordings runs a DVR beside Silo and points a library at
+its output folder; Silo's scanner picks the files up like any others.
 
-**Product scope.** Silo indexes and plays media that exists on disk in a library the operator
-controls. Live TV is a different product with its own always-on reliability burden: tuner
-allocation, guide-provider contracts and merge semantics, schedule conflict resolution, and
-recording lifecycle. Building it competes directly with making the core playback path fast and
-correct, which is the stated priority.
+**A server must not become a general remote-stream player.** Each permitted
+source is something the operator set up deliberately, in one place: a tuner
+they own, or a list an administrator entered, read within a size limit. Portal
+protocols, `.strm` shortcuts, plugin sources, and client-side setup each take
+that decision away from the operator. They turn "the channels this administrator configured"
+into "any stream address anyone supplies". `.strm` is worth naming because its
+diff is small: it is the capability without the label.
 
-**`.strm` is the same feature with a smaller diff.** A `.strm` file is a text file containing a
-remote URL. Supporting it turns the server into a fetcher/transcoder/redirector for arbitrary
-remote streams. The small change footprint is exactly what makes it worth naming explicitly here:
-it is the capability without the label.
+**The clients stay viewers.** Silo's first-party apps are distributed through
+the Apple, Google, and Roku stores. An app that plays what its server's
+administrator configured is a media client. An app with a field for a stream
+address is a different product, and Silo does not ship it.
 
 ### Not available as a plugin either
 
-The plugin runtime is not an escape hatch for this. Anything in this list needs first-party
-client UI to be usable, which puts it back in the app store listings and reproduces the exact
-problem above. Not in core, not in a plugin, not in a client.
+The plugin runtime is not a way around this list. A plugin that supplied
+channels, recorded them, or resolved remote URLs would bring back the same
+capability under another name. Not in core, not in a plugin, not in a client.
 
 ### What to do instead
 
-Silo does not assume it is the only media server on the box. Run Jellyfin, Plex, or a dedicated
-tuner/IPTV backend alongside it for live TV, and use Silo for the on-disk library. That
-separation also keeps the risk where it belongs, on software whose distribution model can absorb
-it.
+Run a DVR, or another media server, beside Silo for recordings and for sources
+Silo does not take. Silo does not assume it is the only media software on the
+machine.
 
 ## Deleting or managing media files
 

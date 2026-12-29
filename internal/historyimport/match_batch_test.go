@@ -72,6 +72,9 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 		($1, $2, 2, 3, 2, 2, false, 'Default 2x2'), ($3, $2, 2, 2, 2, 3, false, 'Default 2x3'), ($4, $2, 2, 7, 2, 7, true, 'Parked')`,
 		id("ep-2x2"), id("series"), id("ep-2x3"), id("ep-parked"))
 
+	exec(`WITH folder AS (INSERT INTO media_folders(type,name) VALUES('mixed',$1) RETURNING id)
+		INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT unnest($2::text[]),id FROM folder`,
+		id("folder"), []string{id("movie"), id("twin-a"), id("twin-b"), id("series")})
 	records := []Record{
 		{Kind: KindMovie, TMDBID: id("tmdb-1")},
 		{Kind: KindMovie, TMDBID: id("missing"), IMDbID: id("tt-1")},
@@ -122,6 +125,28 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 			t.Errorf("record %d (%+v): fixture expects a match only where one row has its id, got %+v", i, r, want)
 		}
 	}
+	// Removed candidates must not create an ambiguity or authorize imports.
+	exec(`DELETE FROM media_item_libraries WHERE content_id=ANY($1)`, []string{id("movie"), id("twin-b"), id("series")})
+	removed := records[:8]
+	found, err := MatchAllOn(ctx, tx, removed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, record := range removed {
+		single, _, err := one.Match(ctx, record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, got := range []*Match{single, found[i]} {
+			if i == 2 {
+				if got == nil || got.MediaItemID != id("twin-a") {
+					t.Errorf("listed twin: got %+v", got)
+				}
+			} else if got != nil {
+				t.Errorf("removed record %d matched %+v", i, got)
+			}
+		}
+	}
 }
 
 // A batch can use one statement and still read the entire series per play.
@@ -149,6 +174,8 @@ func TestMatchAllEpisodeReadBudget(t *testing.T) {
 		SET LOCAL enable_bitmapscan = off;
 		INSERT INTO media_items (content_id, type, title, tvdb_id, status)
 		VALUES ('budget-series', 'series', 'Long series', 'budget-tvdb', 'matched');
+		WITH folder AS (INSERT INTO media_folders(type,name) VALUES ('series','budget-series') RETURNING id)
+		INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT 'budget-series',id FROM folder;
 		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
 		SELECT 'budget-' || n, 'budget-series', 1, n, 'Episode'
 		FROM generate_series(1, 2000) n;

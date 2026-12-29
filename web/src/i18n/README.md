@@ -256,7 +256,7 @@ ICU parser is aliased away in `vite.config.ts`.
 Catalogs split into three parts in `vite.config.ts` (`catalogParts`), so the
 launch bundle carries only what Home and sign-in need:
 
-- Non-launch namespaces (`?part=extra`, such as settings, collections, player,
+- Non-launch namespaces (`?part=extra`, such as settings, collections, player, Live TV,
   watch party, setup, reader, and curator dialogs) load with the lazy routes and
   dialogs that show them: create those with `lazyWithExtraMessages`, which
   loads the chunk and the part together. The build fails when the launch bundle

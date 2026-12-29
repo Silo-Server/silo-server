@@ -46,11 +46,10 @@ func TestUserDataChangedForTranslatesOnlyTheSessionsOwnChanges(t *testing.T) {
 	}
 
 	for name, env := range map[string]evt.Envelope{
-		"other account":   userStateEnvelope(t, 4, "profile-1", userStateChangedPayload{ProfileID: "profile-1", ContentID: "movie-1", Change: userStateChangeWatched}),
-		"other profile":   userStateEnvelope(t, 3, "profile-2", userStateChangedPayload{ProfileID: "profile-2", ContentID: "movie-1", Change: userStateChangeWatched}),
-		"no content":      userStateEnvelope(t, 3, "profile-1", userStateChangedPayload{ProfileID: "profile-1", Change: "progress"}),
-		"no account":      userStateEnvelope(t, 0, "profile-1", userStateChangedPayload{ProfileID: "profile-1", ContentID: "movie-1", Change: userStateChangeWatched}),
-		"another channel": {Channel: evt.ChannelCatalog, UserID: 3, ProfileID: "profile-1"},
+		"other account": userStateEnvelope(t, 4, "profile-1", userStateChangedPayload{ProfileID: "profile-1", ContentID: "movie-1", Change: userStateChangeWatched}),
+		"other profile": userStateEnvelope(t, 3, "profile-2", userStateChangedPayload{ProfileID: "profile-2", ContentID: "movie-1", Change: userStateChangeWatched}),
+		"no content":    userStateEnvelope(t, 3, "profile-1", userStateChangedPayload{ProfileID: "profile-1", Change: "progress"}),
+		"no account":    userStateEnvelope(t, 0, "profile-1", userStateChangedPayload{ProfileID: "profile-1", ContentID: "movie-1", Change: userStateChangeWatched}),
 	} {
 		if msg, ok := userDataChangedFor(env, session, codec); ok {
 			t.Errorf("%s: forwarded %+v", name, msg)

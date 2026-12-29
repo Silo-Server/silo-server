@@ -14,8 +14,11 @@
  */
 
 import {
+  CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3,
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
+  CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3,
   FEATURE_H264_8BIT_ONLY_V3,
+  FEATURE_HLS_CLIENT_CACHE_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
   PROTOCOL_V3,
   type ClientCodecCapabilitiesV3,
@@ -29,7 +32,7 @@ import {
 import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-probe";
 import { detectFormFactor } from "./form-factor";
 import { isSafariBrowserV3, selectHLSEngineV3 } from "./utils/hlsEngine";
-import { isChromiumUserAgent } from "./utils/browser";
+import { isChromiumUserAgent, playsMP4DefaultAudioTrack } from "./utils/browser";
 import type { EngineCapabilities } from "./engine/capabilities";
 
 /** App version reported to the server for diagnostics. */
@@ -226,6 +229,7 @@ function engineOriginalOverrides(
     video_codecs: union(probe.codecsVideo, engine.videoCodecs),
     audio_decode_codecs: union(probe.codecsAudio, engine.audioCodecs),
     validated_claims: [
+      ...(original.validated_claims ?? []),
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
       ...(probe.h264High10 && !engine.hdrVideoCodecs.includes("h264")
         ? ["native_only_h264_high10_v1"]
@@ -234,10 +238,35 @@ function engineOriginalOverrides(
         ? ["native_only_hevc_v1"]
         : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
-        ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
+        ? engine.hdrVideoCodecs.map(
+            (codec) => `${CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3}${codec}_v1`,
+          )
         : []),
     ],
   };
+}
+
+/**
+ * Whether an SDR file could play differently between two serialized capability
+ * reports. How the display shows HDR and how it scales the page differ between
+ * a viewer's displays, and neither changes how the file itself is planned. An
+ * HDR version of the title may suit the new display better; the next replan
+ * finds it.
+ */
+export function mayChangeSDRPlan(before: string, after: string): boolean {
+  const relevant = (report: string) =>
+    JSON.stringify(
+      JSON.parse(report, (key, value) => {
+        if (key === "hdr" || key === "hdr_details" || key === "device_pixel_ratio") {
+          return undefined;
+        }
+        if (key !== "validated_claims") return value;
+        return (value as string[]).filter(
+          (claim) => !claim.startsWith(CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3),
+        );
+      }),
+    );
+  return relevant(before) !== relevant(after);
 }
 
 /** Opt-ins that depend on how the calling player recovers, not on the browser. */
@@ -249,6 +278,8 @@ export interface DeliveryRecoveryV3 {
    * treat the refusal as a failed route.
    */
   reopensProgressiveAtPosition?: boolean;
+  /** The player keeps HLS segments on disk (`DiskBuffer`). */
+  buffersOnDisk?: boolean;
 }
 
 /**
@@ -291,7 +322,14 @@ export function buildDeliveriesV3(
   const hlsAudioCodecs = useNativeHLS
     ? probe.progressiveCodecsAudio.filter((codec) => codec !== "mp3")
     : (probe.mseCodecsAudio ?? probe.codecsAudio);
-  const original: Partial<DeliveryCapabilityV3> = { hdr_details: nonProgressiveHDRDetails };
+  const original: Partial<DeliveryCapabilityV3> = {
+    hdr_details: nonProgressiveHDRDetails,
+    validated_claims: playsMP4DefaultAudioTrack(userAgent)
+      ? [CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3]
+      : [],
+  };
+  // Only hls.js lets the disk buffer supply segments.
+  const cachesHLS = recovery.buffersOnDisk === true && !useNativeHLS;
   return {
     original_http: buildDeliveryCapability(
       probe,
@@ -318,7 +356,11 @@ export function buildDeliveriesV3(
         containers: ["hls"],
         video_codecs: hlsVideoCodecs,
         audio_decode_codecs: hlsAudioCodecs,
-        features: useNativeHLS ? ["native_hls_playback_v1"] : [],
+        features: useNativeHLS
+          ? ["native_hls_playback_v1"]
+          : cachesHLS
+            ? [FEATURE_HLS_CLIENT_CACHE_V3]
+            : [],
         hdr_details: hlsHDRDetails,
       },
       useNativeHLS ? probe.h264High10 : probe.mseH264High10,

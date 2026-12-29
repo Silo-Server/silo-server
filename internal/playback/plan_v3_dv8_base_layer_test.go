@@ -111,8 +111,6 @@ func TestPlanPlaybackV3DV10BaseLayerClaim(t *testing.T) {
 		name     string
 		file     *models.MediaFile
 		claims   []string
-		profile  int
-		dv8IDs   []int
 		wantBase bool
 	}{
 		{name: "profile 10.1 plays original as HDR10", file: dv10BaseLayerFixtureV3(1), claims: []string{ClaimClientDV10BaseLayerFallbackV3}, wantBase: true},
@@ -123,13 +121,7 @@ func TestPlanPlaybackV3DV10BaseLayerClaim(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.profile != 0 {
-				tc.file.VideoTracks[0].DVProfile = tc.profile
-			}
 			req := dv10BaseLayerRequestV3(tc.claims...)
-			direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-			direct.DV8BaseLayerCompatibilityIDs = tc.dv8IDs
-			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
 			req.Capabilities.VideoDecode = append(req.Capabilities.VideoDecode, hevcMain10DecodeV3()...)
 			result := planDV8V3(t, tc.file, req)
 			gotBase := result.Plan != nil && result.Plan.Delivery == DeliveryOriginalHTTPV3 &&

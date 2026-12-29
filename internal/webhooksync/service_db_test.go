@@ -99,6 +99,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, mediaItemID)
 	})
+	folder := seedWebhookLibrary(t, pool, suffix)
 	connectionID := uuid.NewString()
 	for _, stmt := range []struct {
 		sql  string
@@ -106,6 +107,7 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 	}{
 		{`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, []any{profileID, userID}},
 		{`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$2)`, []any{mediaItemID, tmdbID}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ($1,$2)`, []any{mediaItemID, folder}},
 		{`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, []any{connectionID, userID, ProviderJellyfin, suffix}},
 		{`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, []any{connectionID, profileID}},
 	} {
@@ -154,5 +156,37 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 	// Rows are grouped per item, so one play is a PlayCount of 1.
 	if err != nil || len(history) != 1 || history[0].PlayCount != 1 {
 		t.Errorf("completed history after the redelivery: %+v, err %v; want one play", history, err)
+	}
+}
+
+// A few seconds of playback on the other server, or a stop at its very start,
+// leaves the profile's resume point and watch history alone.
+func TestShortWebhookStopKeepsResumePointDB(t *testing.T) {
+	f := newOrderFixture(t, 1)
+	svc := f.node(t, f.pool, nil)
+	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
+	for i, stop := range []struct {
+		seconds int
+		want    string
+	}{
+		{3600, OutcomeApplied},
+		{5, OutcomeSkipped},
+		{0, OutcomeSkipped},
+	} {
+		result, err := f.deliver(t.Context(), svc, f.stop(0, at.Add(time.Duration(i)*time.Hour), stop.seconds))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Outcome != stop.want {
+			t.Errorf("stop at %d seconds: outcome %q (%s), want %q", stop.seconds, result.Outcome, result.Summary, stop.want)
+		}
+		f.requireState(t, 0, "3600", at)
+	}
+	var plays int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_history WHERE user_id = $1 AND media_item_id = $2`, f.userID, f.item(0)).Scan(&plays); err != nil {
+		t.Fatal(err)
+	}
+	if plays != 1 {
+		t.Errorf("watch history has %d plays, want only the stop at 3600 seconds", plays)
 	}
 }

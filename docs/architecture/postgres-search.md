@@ -3,8 +3,18 @@
 The PostgreSQL provider in `internal/catalog` combines media items, provider
 aliases, and episode catalog entries. Title words use normalized `simple`
 vectors; overview fallback uses English stemming. Completed title words are
-ANDed and the final word uses a prefix. Short inputs retain the exact-title or
-leading-title admission rules in `search_query.go`.
+ANDed and the final word uses a prefix. Short inputs follow the admission rules
+in `search_query.go`. Lengths are counted after normalization, so "six" counts
+as "6":
+
+- One or two letters match whole titles only.
+- Three letters match as a complete word of a title or alias, without a prefix
+  or overview fallback, so "bts" finds "BTS Break the Silence".
+- Common three-letter articles (`commonShortWords`: "the", "der", "les", ...)
+  match whole titles only. "The" can match a quarter of a catalog, and ranking
+  those rows came close to the three-second search deadline.
+- Several words with a final word under four letters match titles that start
+  with the query.
 
 ## Documents and maintenance
 
@@ -66,12 +76,16 @@ each repeat of a query word, so it ranked "From Star Wars to Star Wars" above
 the films and an alias "The Godfather & the Lady" above "The Godfather 2". The
 episode exact tier computes the same rank for its constant prefix score. A
 media title also counts as exact when it is the query followed by the item's
-own year, as providers title remakes and reboots ("Castle (2009)"); short
+own year, as providers title remakes and reboots ("Castle (2009)");
 whole-title admission accepts that form too. Episode titles have no year of
 their own and do not use this rule. Access filtering precedes results, and any
 accessible title or alias match suppresses the entire overview family.
 Overview matches must meet the existing rank floor. This gate applies to the
 complete family, including on later cursor pages.
+
+When a query matches a complete three-letter word, position and length count
+only variants that contain that word. If "BTSX" has the alias "Another Road
+to BTS", only the alias earns a score for "BTS".
 
 Ranks are `float8`. A cursor carries each key as text and seeks with it cast
 to `numeric`; PostgreSQL compares that with a `real` rank as `float8`, so a

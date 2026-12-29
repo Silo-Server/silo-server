@@ -111,16 +111,19 @@ func seasonDirectoryNumber(segment, parent string, allowNumeric, topLevel bool) 
 // show, so with parentMayBeShow false only a matching title counts.
 func seasonDirectoryNumberUnder(segment, parent string, allowNumeric, topLevel, parentMayBeShow bool) (int, bool) {
 	segment = strings.TrimSpace(segment)
-	if isSpecialsDir(segment) {
-		return 0, true
+	firstDigit := strings.IndexAny(segment, "0123456789")
+	if firstDigit < 0 {
+		return 0, isSpecialsDir(segment)
 	}
-	if allowNumeric && isShortDigits(segment) {
-		number, _ := strconv.Atoi(segment)
-		return number, true
-	}
-	if !hasASCIIDigit(segment) {
-		// Every numbered form below needs a digit.
-		return 0, false
+	// A label followed by just the season number has no title to compare
+	// with the parent and no trailing text to disqualify a top-level Series.
+	if digits := segment[firstDigit:]; isShortDigits(digits) {
+		label := strings.TrimRight(segment[:firstDigit], " ._-")
+		if (firstDigit == 0 && allowNumeric) || strings.EqualFold(label, "s") || strings.EqualFold(label, "season") ||
+			bareSeasonDirectoryRe.MatchString(label) || wordSeasonDirectoryLabelRe.MatchString(label) {
+			number, _ := strconv.Atoi(digits)
+			return number, true
+		}
 	}
 	if match := findReversedSeasonDirectory(segment); match != nil {
 		label := segment[match[6]:match[7]]

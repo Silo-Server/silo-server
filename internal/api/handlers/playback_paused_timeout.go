@@ -85,7 +85,7 @@ func (h *PlaybackHandler) pausedSessionTimeout(ctx context.Context) (timeout tim
 // the change reached it.
 func (h *PlaybackHandler) sweepPausedTimeouts(ctx context.Context, pool *pgxpool.Pool) {
 	heldIDs := h.heldNativeSessionIDs()
-	h.dropCopiesPausedOutElsewhere(ctx, pool, heldIDs)
+	h.dropCopiesPausedOutElsewhere(ctx, pool, append(h.controlOnlyIDs(), heldIDs...))
 	timeout, ok := h.pausedSessionTimeout(ctx)
 	if !ok || timeout <= 0 {
 		return
@@ -172,6 +172,7 @@ func (h *PlaybackHandler) dropCopiesPausedOutElsewhere(ctx context.Context, pool
 		return
 	}
 	for _, s := range stops {
+		h.dropControlOnly(s.sessionID)
 		if s.stopID != pausedTimeoutStopID(s.sessionID) {
 			continue // other ends reach this copy through their own paths
 		}

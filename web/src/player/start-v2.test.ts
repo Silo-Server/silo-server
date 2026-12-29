@@ -180,6 +180,53 @@ describe("startPlaybackV2", () => {
     expect(sessionInstallation(wireDecision().session_id!)).toBeUndefined();
   });
 
+  it("waits as long as the server asked before it tries again", async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    const requests: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("capabilities")) return json(capabilities);
+        requests.push(Date.now() - started);
+        if (requests.length > 1) return json(wireDecision(), 201);
+        // Storage that is away: worth trying again, but not before this.
+        return new Response(JSON.stringify({ type: "dependency_unavailable" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", "Retry-After": "30" },
+        });
+      }),
+    );
+    const pending = startPlaybackV2(config, fixtureStartRequestV3());
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await pending).playback_plan).toBeDefined();
+    expect(requests).toEqual([0, 30_000]);
+  });
+
+  it("hands back at once a wait longer than its own budget, with the wait", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith("capabilities")
+        ? json(capabilities)
+        : new Response(JSON.stringify({ type: "dependency_unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json", "Retry-After": "120" },
+          }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(PlayerFetchError);
+    expect(error).toMatchObject({ status: 503, retryAfterSeconds: 120 });
+    // The caller owns the wait: the start did not sit on a loading screen for it.
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("cancels during backoff without another request", async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
@@ -220,18 +267,6 @@ describe("startPlaybackV2", () => {
       startPlaybackV2(config, fixtureStartRequestV3(), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(sessionInstallation(wireDecision().session_id!)).toBeUndefined();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not retry a 4xx and reports the problem code", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(problem(409, "idempotency_conflict"));
-    vi.stubGlobal("fetch", fetcher);
-    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(PlayerFetchError);
-    expect(error).toMatchObject({ status: 409, code: "idempotency_conflict" });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

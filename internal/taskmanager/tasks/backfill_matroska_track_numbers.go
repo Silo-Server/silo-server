@@ -26,7 +26,7 @@ type MatroskaTrackBackfiller interface {
 // them from the stream they direct play and tell SDH tracks apart. Scans record
 // both themselves; this task covers files no scan has reprobed since.
 //
-// It runs at startup. It reads MKV files with a text or unrecognized-codec
+// It runs at startup. It reads MKV files with a text, PGS, or unrecognized-codec
 // subtitle track lacking a track number, and those probed before scans recorded
 // hearing_impaired with a track not marked so. It reads each file once until
 // the file or its stored tracks change. Every API process runs the task

@@ -45,9 +45,12 @@ func TestMeilisearchCursorInitialTimeoutAndCancellation(t *testing.T) {
 				<-r.Context().Done()
 			}))
 			defer server.Close()
-			timeout := 50 * time.Millisecond
-			if tc.callerCancels {
-				timeout = 5 * time.Second
+			// Only the settings timeout waits this out. In the other cases the
+			// server or the caller ends the request, so a short timeout would
+			// race them on a busy machine.
+			timeout := 5 * time.Second
+			if !tc.searchFails && !tc.callerCancels {
+				timeout = 50 * time.Millisecond
 			}
 			provider, err := NewMeilisearchSearchProvider(nil, nil, nil, MeilisearchProviderConfig{
 				URL: server.URL, Timeout: timeout, IndexTypes: []string{"movie"},

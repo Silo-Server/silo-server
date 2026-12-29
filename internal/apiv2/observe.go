@@ -117,7 +117,11 @@ type observation struct {
 	pathPattern string
 	errorCode   string
 	authClass   string
-	userID      *int
+	// quiet writes the access line at debug level (RawOperation.QuietLog).
+	quiet  bool
+	userID *int
+	// playbackSessionID correlates request logs only. It is never a metric label.
+	playbackSessionID string
 	// untimed keeps the request out of requestDuration (metaUntimed).
 	untimed bool
 	// clientNamedByGate marks a request whose client name the origin gate set
@@ -362,8 +366,15 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 	if o.userID != nil {
 		attrs = append(attrs, "user_id", *o.userID)
 	}
+	if o.playbackSessionID != "" {
+		attrs = append(attrs, "playback_session_id", o.playbackSessionID)
+	}
 	attrs = append(attrs, o.db.LogAttrs()...)
-	slog.InfoContext(r.Context(), "apiv2 request", attrs...)
+	level := slog.LevelInfo
+	if o.quiet && status != http.StatusTooManyRequests && (status < http.StatusInternalServerError || status == http.StatusServiceUnavailable) {
+		level = slog.LevelDebug
+	}
+	slog.Log(r.Context(), level, "apiv2 request", attrs...)
 }
 
 // methodLabel folds the request method into a bounded label. The observe
@@ -439,6 +450,7 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic
 		}
+		o.quiet, _ = op.Metadata[metaQuietLog].(bool)
 	}
 	next(ctx)
 }
@@ -467,6 +479,17 @@ func authClassFor(claims *auth.Claims) string {
 		return "session"
 	default:
 		return labelOther
+	}
+}
+
+// notePlaybackSession records the path ID after the service has verified
+// ownership. A terminal replan can omit the session ID from its response.
+func notePlaybackSession(ctx context.Context, sessionID ID) {
+	if lc := activitylog.GetPlaybackLogContext(ctx); lc != nil {
+		lc.PlaybackSessionID = string(sessionID)
+	}
+	if o := observationFrom(ctx); o != nil {
+		o.playbackSessionID = string(sessionID)
 	}
 }
 

@@ -52,11 +52,12 @@ const authExchangeOperations = new Set<V2OperationKey>([
   "POST /api/v2/auth/device/poll",
 ]);
 
-// Reads sent as POST because their input is a JSON document. They wait for
-// the server only as long as a GET does.
+// Read operations sent as POST use the same deadline as GET.
 const readOnlyPostOperations = new Set<V2OperationKey>([
   "POST /api/v2/catalog/query",
+  "POST /api/v2/tv/channels/{channel_id}/tune",
   "POST /api/v2/admin/sections/preview",
+  "POST /api/v2/admin/tv/sources/{source_id}/groups/lookup",
   "POST /api/v2/direct-download/links",
   // The link's token goes in the body to stay out of the URL.
   "POST /api/v2/password-resets/lookup",

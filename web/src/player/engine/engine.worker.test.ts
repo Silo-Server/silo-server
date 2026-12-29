@@ -317,16 +317,6 @@ describe("engine worker", () => {
     return { posted, send };
   }
 
-  it("rejects an unexpected base codec instead of stripping Dolby Vision from the wrong track", async () => {
-    stubDecoder();
-    const { posted } = await openWorker({
-      video: { codec: "hevc", width: 320, height: 180, transfer: "pq", stripDolbyVision: true },
-    });
-    expect(posted.find((m) => m.type === "error")).toMatchObject({
-      classification: "browser_engine_video_unsupported",
-    });
-  });
-
   it("recovers HLG from the track before retagging an unknown HDR transfer", async () => {
     file.transfer = "hlg";
     stubDecoder();

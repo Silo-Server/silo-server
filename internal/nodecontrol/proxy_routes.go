@@ -25,6 +25,8 @@ type ProxyOptions struct {
 	Artifacts ProxyArtifactAuthority
 	// Budget leases POST self/proxy/download-budget.
 	Budget ProxyBudgetAuthority
+	// Transfers answers POST self/proxy/download-transfers.
+	Transfers ProxyTransferAuthority
 }
 
 // ProxyGrantAuthority decides whether a viewer may play a session on proxy
@@ -54,6 +56,11 @@ type ProxyArtifactAuthority interface {
 // ProxyBudgetAuthority leases proxy proxyID download bytes.
 type ProxyBudgetAuthority interface {
 	LeaseDownloadBudget(ctx context.Context, proxyID int, req DownloadBudgetRequest) (*DownloadBudgetResponse, error)
+}
+
+// ProxyTransferAuthority holds the slot of a download proxy proxyID sends.
+type ProxyTransferAuthority interface {
+	HoldDownloadTransfer(ctx context.Context, proxyID int, req DownloadTransferRequest) (*DownloadTransferResponse, error)
 }
 
 // ProxyRouteError is the error an authority returns to refuse a request

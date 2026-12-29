@@ -43,12 +43,13 @@ const (
 
 // matroskaBackfillTrackCodecs are the subtitle codecs, as FFmpeg names them,
 // of the tracks a read can give an ID to: the two a client plays from the
-// stream by Matroska track number (today Android, which renders these two),
-// and none, a CodecID FFprobe doesn't recognize, which the match turns into
-// a track the server reads through the index (matroska.IndexOnlySubtitleCodec).
-// A file whose tracks without an ID are all other codecs, such as PGS, is read
-// only for hearing_impaired.
-var matroskaBackfillTrackCodecs = []string{ffmpegCodecSubRip, ffmpegCodecASS, ""}
+// stream by Matroska track number (today Android, which renders these two);
+// PGS, which the server reads through the index (keptsub) instead of
+// demuxing the source for every subtitle window; and none, a CodecID FFprobe
+// doesn't recognize, which the match turns into a track the server reads
+// through the index (matroska.IndexOnlySubtitleCodec). Files with other codecs
+// may still need a read for hearing_impaired.
+var matroskaBackfillTrackCodecs = []string{ffmpegCodecSubRip, ffmpegCodecASS, ffmpegCodecPGS, ""}
 
 // SQL shared by the statements that record a check. matroskaTrackProbeMD5
 // hashes every column the match reads from the row: the video and audio

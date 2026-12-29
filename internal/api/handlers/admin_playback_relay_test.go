@@ -39,17 +39,23 @@ type relayTestOwners struct {
 	mu     sync.Mutex
 	owners map[string]string
 	at     map[string]time.Time
+	ready  map[string]bool
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current != owner && o.at[sessionID].After(connectedAt) {
-		return nil
+		return false, nil
 	}
 	o.owners[sessionID] = owner
 	o.at[sessionID] = connectedAt
-	return nil
+	if o.ready == nil {
+		o.ready = map[string]bool{}
+	}
+	changed := o.ready[sessionID] != ready
+	o.ready[sessionID] = ready
+	return changed, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {
@@ -57,6 +63,7 @@ func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) er
 	defer o.mu.Unlock()
 	if o.owners[sessionID] == owner {
 		delete(o.owners, sessionID)
+		delete(o.ready, sessionID)
 	}
 	return nil
 }
@@ -65,6 +72,18 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.owners[sessionID], nil
+}
+
+func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[string]bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ready := map[string]bool{}
+	for _, id := range sessionIDs {
+		if recorded, ok := o.ready[id]; ok {
+			ready[id] = recorded
+		}
+	}
+	return ready, nil
 }
 
 // relayTestConn is a lane connection safe to read while the owner writes.
@@ -137,7 +156,8 @@ func newRelayTestCluster(t *testing.T) *relayTestCluster {
 		t.Fatal("register lane")
 	}
 	t.Cleanup(func() { ownerHub.Unregister(registration) })
-	if !c.owner.playback.setRealtimeConnectionState(c.session.ID, true) {
+	ownerHub.MarkReady(registration)
+	if !c.owner.playback.followControlConnection(c.session.ID) {
 		t.Fatal("mark the session connected")
 	}
 	deadline := time.Now().Add(2 * time.Second)

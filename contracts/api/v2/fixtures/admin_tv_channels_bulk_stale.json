@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/precondition_failed",
+  "title": "Precondition failed",
+  "status": 412,
+  "detail": "A channel changed since it was read; nothing was changed. Read it again and retry.",
+  "instance": "urn:silo:request:00000000000000000000039c",
+  "errors": [
+    {
+      "location": "body.items[0].etag",
+      "code": "invalid",
+      "detail": "the channel has changed; its etag is now \"1fbc639d50ff3e410b0783aa.2d7chh7nzayru\""
+    }
+  ]
+}

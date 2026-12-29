@@ -168,6 +168,85 @@ func (h *PlaybackHandler) FinishOtherEnd(ctx context.Context, claim nativeEndCla
 	claim.finish(ctx, sessionID, historyID)
 }
 
+// finishStop runs the winning stop's writers from the live session or,
+// when no copy is held here, one reconstructed from the attempt.
+func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) (string, error) {
+	if receipt.Unplayed {
+		return "", h.discardPartyPreparation(ctx, sessionID)
+	}
+	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
+		h.releaseLocalPreparation(sessionID)
+	}
+	reason := endReasonForStop(sessionID, receipt.StopID)
+	accepted := receipt.Accepted
+	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
+	h.StreamDeny.Deny(ctx, sessionID)
+	position, paused := 0.0, false
+	if accepted != nil {
+		position, paused = accepted.Position, accepted.IsPaused
+	}
+	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
+		if err == nil {
+			return result.HistoryID, result.WatchStateErr
+		}
+		if !errors.Is(err, playback.ErrSessionNotFound) {
+			return "", err
+		}
+		// Lost the race with another stop of the live session; fall through to
+		// the row-synthesized writer so the final sample is still recorded.
+	}
+	h.dropControlOnly(sessionID)
+	// No copy here to finalize: the copy on another replica, if any, finds
+	// the attempt stopped and is dropped without history, so the admin log
+	// is written from the attempt row and the live row that copy synced.
+	// Re-read the attempt after StopAttempt sealed it: another replica may have
+	// committed a replan between ownedAttemptV2 and StopAttempt, and stop
+	// finalization must record the final committed plan rather than the earlier
+	// snapshot.
+	if h.PlanStoreV3 != nil {
+		if latest, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && latest != nil {
+			record = latest
+		}
+	}
+	if accepted == nil {
+		position = playback.PositionUnknown
+	}
+	session, err := h.attemptSessionV2(ctx, record, position, paused)
+	if err != nil {
+		// Retried like a failed history write.
+		return "", err
+	}
+	carried := endWatch(ctx)
+	session.Watch = carried
+	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
+	fromRemovedCopy := carried.Measured && session.Watch.Until.Equal(carried.Until)
+	if accepted != nil && (accepted.Sequence > record.LastSequence || !fromRemovedCopy) {
+		// The latest accepted sample: the stop's own, or, when the
+		// measurement was restored from the last save rather than handed
+		// over by the copy this end removed, progress accepted since that
+		// save. Progress does not trigger a save, so the saved measurement
+		// can predate it. A sample it already holds credits nothing.
+		observeEndSample(session, time.Now())
+	}
+	if record.CurrentPlanID != "" {
+		// The attempt holds the plan and frozen recipe the last replan
+		// committed. The live row can be gone after a restart, leaving only
+		// where the play started.
+		applyAttemptPlanFacts(session, record, fromLiveRow)
+	}
+	result := h.recordStopHistory(ctx, session, reason)
+	if result.WatchStateErr != nil {
+		return "", result.WatchStateErr
+	}
+	// The copy on another replica is dropped without telling providers, so
+	// the end recorded here does, unless its caller tells them itself.
+	if !leaveProviderNotice(ctx, result) {
+		h.notifyStoppedSession(ctx, session, result, reason)
+	}
+	return result.HistoryID, nil
+}
+
 // applyAccepted moves a session snapshot to the final sample its attempt
 // accepted, which can be newer than the snapshot.
 func (c nativeEndClaim) applyAccepted(session *playback.Session) {

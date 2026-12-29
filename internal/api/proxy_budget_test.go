@@ -50,11 +50,12 @@ func TestProxyControlRoutesSitOnTheirBudgets(t *testing.T) {
 		reflect.ValueOf(reference.LimitNodeRegistration).Pointer():    "registration",
 	}
 	want := map[string]string{
-		nodecontrol.PathProxyAuthorize:       "authorize",
-		nodecontrol.PathProxySync:            "sync",
-		nodecontrol.PathProxyRelayPermits:    "playback",
-		nodecontrol.PathProxyDownloadBudget:  "download budget",
-		nodecontrol.PathProxyArtifactMissing: "background",
+		nodecontrol.PathProxyAuthorize:         "authorize",
+		nodecontrol.PathProxySync:              "sync",
+		nodecontrol.PathProxyRelayPermits:      "playback",
+		nodecontrol.PathProxyDownloadBudget:    "download budget",
+		nodecontrol.PathProxyDownloadTransfers: "download budget",
+		nodecontrol.PathProxyArtifactMissing:   "background",
 	}
 	got := map[string][]string{}
 	err = chi.Walk(router, func(method, route string, _ http.Handler, middlewares ...func(http.Handler) http.Handler) error {

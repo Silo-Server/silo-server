@@ -120,7 +120,7 @@ func TestProviderConfigDefaultSharingDB(t *testing.T) {
 
 // A provider whose manifest asks for sharing starts with it on only when
 // markers.share_by_default is true. A new server whose admin never saved the
-// setup wizard's choice has no value stored and starts it off.
+// setting has no value stored and starts it off.
 func TestProviderConfigEnsureDefaultSharingDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {

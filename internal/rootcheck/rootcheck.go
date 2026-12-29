@@ -185,7 +185,8 @@ func (c *DirectoryProbeCache) probe(ctx context.Context, path string, observed o
 // FileAbsence checks that the old path is missing beneath a listable
 // directory within root. If an ancestor below root is empty, its file info
 // is returned so the caller can use its mtime to rule out a lost mount.
-// An empty root or an empty or dangling symlink target is inconclusive.
+// An empty root or an empty or dangling symlink target is inconclusive. For
+// the empty target, missing is false and emptyAncestor is set.
 func (c *DirectoryProbeCache) FileAbsence(ctx context.Context, path, root string) (missing bool, emptyAncestor os.FileInfo) {
 	ancestor := fileAncestorProbes.probe(ctx, path, DefaultProbeTimeout, DefaultProbeTimeout,
 		func(path string, _ func()) fileAncestor { return nearestFileAncestor(path) },
@@ -205,11 +206,11 @@ func (c *DirectoryProbeCache) FileAbsence(ctx context.Context, path, root string
 	} else {
 		dir = c.probe(ctx, ancestor.path, ancestor.info)
 	}
-	if !dir.result.Reachable || (dir.result.Empty && (rel == "." || symlink || dir.info == nil)) {
+	if !dir.result.Reachable || (dir.result.Empty && (rel == "." || dir.info == nil)) {
 		return false, nil
 	}
 	if dir.result.Empty {
-		return true, dir.info
+		return !symlink, dir.info
 	}
 	return true, nil
 }

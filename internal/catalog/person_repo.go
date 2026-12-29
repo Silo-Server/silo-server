@@ -938,9 +938,9 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	// Episode access follows the parent series, while scope and excluded
 	// media types describe the credited item itself.
 	if scope.Listed {
-		appendListedLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		ApplyListedLibraryAccessFilter("access_item.content_id", filter, &conditions, args, argIdx)
 	} else {
-		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		appendDetailLibraryAccess("access_item", filter, &conditions, args, argIdx)
 	}
 	applyAccessFilter("access_item", AccessFilter{MaturityLimits: filter.MaturityLimits}, &conditions, args, argIdx)
 	applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, args, argIdx)

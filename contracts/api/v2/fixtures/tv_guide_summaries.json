@@ -1,0 +1,178 @@
+{
+  "items": [
+    {
+      "channel": {
+        "id": "ch-000",
+        "number": "1",
+        "name": "Movies",
+        "mode": "scheduled",
+        "tags": [],
+        "color": "indigo",
+        "logo_url": "/api/v2/artwork/tv-channel-images/ch-000/logo/w300.9b8e4c57a1d2e3f4.webp?exp=1767380645&sig=c2lnbmVk",
+        "favorite": true,
+        "listed": true
+      },
+      "cells": [
+        {
+          "start_at": "2026-01-02T18:04:05.000Z",
+          "end_at": "2026-01-02T19:22:00.000Z",
+          "status": "program",
+          "program": {
+            "id": "prog-1",
+            "channel_id": "ch-000",
+            "start_at": "2026-01-02T17:30:00.000Z",
+            "end_at": "2026-01-02T19:22:00.000Z",
+            "title": "The Glass Horizon",
+            "kind": "movie",
+            "categories": [
+              "Science Fiction"
+            ],
+            "rating": "PG-13",
+            "is_live": false,
+            "is_new": false,
+            "media_item_id": "movie:the-glass-horizon"
+          }
+        },
+        {
+          "start_at": "2026-01-02T19:22:00.000Z",
+          "end_at": "2026-01-02T20:14:00.000Z",
+          "status": "program",
+          "program": {
+            "id": "prog-2",
+            "channel_id": "ch-000",
+            "start_at": "2026-01-02T19:22:00.000Z",
+            "end_at": "2026-01-02T20:14:00.000Z",
+            "title": "The Long Voyage",
+            "kind": "series",
+            "subtitle": "Landfall",
+            "season_number": 2,
+            "episode_number": 5,
+            "categories": [
+              "Drama"
+            ],
+            "rating": "TV-14",
+            "is_live": false,
+            "is_new": false,
+            "media_item_id": "episode:the-long-voyage-s02e05"
+          }
+        },
+        {
+          "start_at": "2026-01-02T20:14:00.000Z",
+          "end_at": "2026-01-02T21:04:05.000Z",
+          "status": "unavailable",
+          "reason": "no_program"
+        }
+      ]
+    },
+    {
+      "channel": {
+        "id": "ch-001",
+        "number": "2",
+        "name": "Comedy",
+        "mode": "scheduled",
+        "tags": [],
+        "color": "amber",
+        "favorite": false,
+        "listed": true
+      },
+      "cells": [
+        {
+          "start_at": "2026-01-02T18:04:05.000Z",
+          "end_at": "2026-01-02T19:30:00.000Z",
+          "status": "unavailable",
+          "reason": "no_program"
+        },
+        {
+          "start_at": "2026-01-02T19:30:00.000Z",
+          "end_at": "2026-01-02T20:22:00.000Z",
+          "status": "program",
+          "program": {
+            "id": "prog-3",
+            "channel_id": "ch-001",
+            "start_at": "2026-01-02T19:30:00.000Z",
+            "end_at": "2026-01-02T20:22:00.000Z",
+            "title": "The Long Voyage",
+            "kind": "series",
+            "subtitle": "Landfall",
+            "season_number": 2,
+            "episode_number": 5,
+            "categories": [
+              "Drama"
+            ],
+            "rating": "TV-14",
+            "is_live": false,
+            "is_new": false,
+            "media_item_id": "episode:the-long-voyage-s02e05"
+          }
+        },
+        {
+          "start_at": "2026-01-02T20:22:00.000Z",
+          "end_at": "2026-01-02T21:04:05.000Z",
+          "status": "unavailable",
+          "reason": "no_program"
+        }
+      ]
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7Im8iOjIsInIiOiIzZjZjMWQwYTliOGU0YzU3YTFkMmUzZjQwNTE2MjczOCIsInMiOjE3NjczNzcwNDUwMDAsImUiOjE3NjczODc4NDUwMDB9fQ.Af_q1DgQZRn6iUURDPEhrB2ULjDg1mURfztVEAhQir0",
+    "has_more": true
+  },
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "start": "2026-01-02T18:04:05.000Z",
+  "end": "2026-01-02T21:04:05.000Z",
+  "server_time": "2026-01-02T18:04:05.000Z",
+  "timezone": "Europe/Berlin",
+  "summaries": {
+    "episode:the-long-voyage-s02e05": {
+      "media_item_id": "episode:the-long-voyage-s02e05",
+      "type": "episode",
+      "title": "Landfall",
+      "series_id": "series:the-long-voyage",
+      "series_title": "The Long Voyage",
+      "season_number": 2,
+      "episode_number": 5,
+      "year": 2021,
+      "runtime": 52,
+      "content_rating": "TV-14",
+      "genres": [
+        "Drama"
+      ],
+      "overview": "The crew sights land after ninety days at sea.",
+      "backdrop_url": "/api/v2/artwork/metadata/items/episode:the-long-voyage-s02e05/backdrop/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "backdrop_thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j3A",
+      "backdrop_is_episode_still": true,
+      "poster_url": "/api/v2/artwork/metadata/items/episode:the-long-voyage-s02e05/poster/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "poster_thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+      "logo_url": "/api/v2/artwork/metadata/items/episode:the-long-voyage-s02e05/logo/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "movie:the-glass-horizon": {
+      "media_item_id": "movie:the-glass-horizon",
+      "type": "movie",
+      "title": "The Glass Horizon",
+      "year": 2024,
+      "runtime": 112,
+      "content_rating": "PG-13",
+      "genres": [
+        "Science Fiction",
+        "Thriller"
+      ],
+      "overview": "When an orbital weather array begins recording echoes from the future, a climatologist races to prevent a coastal catastrophe.",
+      "backdrop_url": "/api/v2/artwork/metadata/items/movie:the-glass-horizon/backdrop/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "backdrop_thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j3A",
+      "poster_url": "/api/v2/artwork/metadata/items/movie:the-glass-horizon/poster/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "poster_thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+      "logo_url": "/api/v2/artwork/metadata/items/movie:the-glass-horizon/logo/w780.3f6c1d0a9b8e4c57.webp?exp=1767380645&sig=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "utc_offsets": [
+    {
+      "from": "2026-01-02T17:30:00.000Z",
+      "utc_offset_seconds": 3600
+    }
+  ],
+  "position": {
+    "offset": 0,
+    "total": 3
+  }
+}

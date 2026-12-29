@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 38,
+  "revision": 39,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1772,6 +1772,83 @@
       "description": "Direct only still uses the local network connection when one is available.",
       "recommended_control": "select",
       "notes": "Contract-known local: the device chooses how its media reaches it, so the value does not roam. A client sends it as connection_path when it enrolls the device for direct connections (POST /api/v2/direct-connections/enrollment). Automatic lets the server fall back to the regular connection when no direct path is live; direct_only never plays over the regular connection except on a local-network route the client already holds."
+    },
+    {
+      "key": "tv.timezone",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 64,
+        "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$"
+      },
+      "default_value": "UTC",
+      "category": "tv",
+      "label": "TV time zone",
+      "description": "The time zone the guide shows times in.",
+      "recommended_control": "select",
+      "notes": "An IANA time zone name such as Europe/Berlin. The pattern only bounds the shape: the server accepts exactly the Zone and Link names of the IANA time zone database release it was built with, spelled as the database spells them, the same on every host. It refuses Factory, Local, and anything else that is not such a name, so every accepted value is one Intl.DateTimeFormat renders in; a client offers names from its own database and treats a refusal as a name the server does not know yet. The guide (GET /api/v2/tv/guide) carries every instant in UTC and returns this value as timezone for the client to render in; a stored name the server no longer accepts is returned as UTC. The default is UTC, so an unset value reads as UTC: a client that prefers the device's zone until the viewer chooses one tells the two apart by the value's source. The label and description are provisional until the feature's interface name is chosen."
+    },
+    {
+      "key": "tv.live_buffer_seconds",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": ["profile", "profile_device"],
+      "resolution_order": ["profile_device", "profile", "default"],
+      "value_schema": {
+        "type": "enum",
+        "values": [
+          { "value": 0, "label": "Automatic" },
+          { "value": 5, "label": "5 seconds extra" },
+          { "value": 10, "label": "10 seconds extra" }
+        ]
+      },
+      "default_value": 0,
+      "admin_default": true,
+      "category": "tv",
+      "label": "Live TV buffer",
+      "description": "Add extra buffer so playback stalls less on unstable channels. Channels take longer to open and play further behind live.",
+      "recommended_control": "select",
+      "notes": "Seconds a live channel starts further behind live than the server would have it start by itself. The server measures how evenly each channel arrives and picks that distance; this comes on top of it, for every channel. 0 is Automatic: the server's own distance and nothing more. A later revision may offer other amounts, so a client shows a number it does not know as it is. The server applies the value when a live session starts (POST /api/v2/tv/channels/{channel_id}/session), in the playlist's start position, its hold-back and live_offset_seconds, so a client neither sends it nor computes a position from it, and a change takes effect from the next channel start. It does not apply to scheduled channels. An administrator sets the server-wide default (admin_default); a profile without rewind is held to the live edge and may get less."
+    },
+    {
+      "key": "tv.on_screen_logos",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": [
+        "profile",
+        "profile_device"
+      ],
+      "resolution_order": [
+        "profile_device",
+        "profile",
+        "default"
+      ],
+      "value_schema": {
+        "type": "boolean"
+      },
+      "default_value": true,
+      "category": "tv",
+      "label": "Channel logos on screen",
+      "description": "Show a channel's logo in the corner of the picture. Turn it off if you are worried about screen burn-in.",
+      "recommended_control": "switch",
+      "notes": "Whether the player draws the logo a scheduled channel is set to show (on_screen_logo of GET /api/v2/tv/channels). The client draws the logo itself, so it also applies this itself, at once and to every channel. An administrator cannot override it: burn-in is a risk to the viewer's own screen."
+    },
+    {
+      "key": "tv.last_channel",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": ["profile_device"],
+      "resolution_order": ["profile_device", "default"],
+      "value_schema": { "type": "string", "min_length": 1, "max_length": 64, "nullable": true },
+      "default_value": null,
+      "category": "tv",
+      "label": "Last channel",
+      "description": "The channel this device tuned last.",
+      "notes": "A channel id as the TV routes return it, written by the client when it tunes and read to restore the channel on the next visit; it has no control of its own. The server stores it without checking it: reading the channel (GET /api/v2/tv/channels/{channel_id}) and tuning it decide access each time, so an id the profile can no longer see answers 404 and the client falls back to its first listed channel. The label and description are provisional until the feature's interface name is chosen."
     }
   ]
 }

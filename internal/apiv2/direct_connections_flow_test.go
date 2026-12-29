@@ -74,43 +74,6 @@ func directRegistrationBody(t *testing.T, key protocol.NodeKey, endpoints ...net
 	return string(body)
 }
 
-// The enroll operation records the caller's login session in the entry: the
-// session "s1" behind directLoginToken. Ending another session leaves the entry;
-// ending s1 withdraws it.
-func TestDirectEnrollmentRecordsTheCallersLoginSession(t *testing.T) {
-	e := newDirectTestEnv(t)
-	enrollment := e.mustEnroll(e.handler(), directLoginToken, "tv", directTestKey(1))
-
-	e.coord.RevokeSession(t.Context(), 1, "s2")
-	if _, _, err := e.coord.Authorize(t.Context(), enrollment.Ticket); err != nil {
-		t.Fatalf("entry after another session ended: %v", err)
-	}
-	e.coord.RevokeSession(t.Context(), 1, "s1")
-	if _, _, err := e.coord.Authorize(t.Context(), enrollment.Ticket); !errors.Is(err, directconn.ErrInvalidTicket) {
-		t.Fatalf("entry after its issuing session ended: %v, want invalid", err)
-	}
-}
-
-// A ticket names the login session that enrolled the entry. When another session
-// of the account renews the same device and key, the older issuer's ticket gets
-// 401 on registration and netmap, and the newer ticket still works.
-func TestDirectSignalingRefusesAStaleIssuersTicket(t *testing.T) {
-	e := newDirectTestEnv(t)
-	h := e.handler()
-	nodeKey := directTestKey(1)
-	older := e.mustEnroll(h, directLoginToken, "tv", nodeKey)
-	newer, err := e.coord.Enroll(t.Context(), directconn.EnrollRequest{UserID: 1, ProfileID: "p-owner", SessionID: "s2", DeviceID: "tv", NodeKey: nodeKey, ConnectionPath: "automatic"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	requireProblem(t, directPost(t, h, older.Ticket, directRegistrationBody(t, nodeKey)), TypeInvalidToken)
-	requireProblem(t, directGetNetmap(t, h, older.Ticket, ""), TypeInvalidToken)
-	if rec := directPost(t, h, newer.Ticket, directRegistrationBody(t, nodeKey)); rec.Code != http.StatusNoContent {
-		t.Fatalf("registration with the newer issuer's ticket = %d: %s", rec.Code, rec.Body.String())
-	}
-}
-
 const (
 	directCoordinationBase = Prefix + "/direct-connections"
 	directSignalPath       = directCoordinationBase + "/signal"

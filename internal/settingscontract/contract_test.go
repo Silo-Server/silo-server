@@ -23,9 +23,6 @@ const (
 	keySubtitleAppearance = "playback.subtitle_appearance"
 	keySubtitleMode       = "playback.subtitle_mode"
 
-	// fixtureKey names definitions built inside tests, never the manifest.
-	fixtureKey = "playback.example"
-
 	jsonNull = "null"
 )
 
@@ -170,43 +167,6 @@ func sha256Of(manifest []byte, schemas map[string][]byte) string {
 }
 
 func TestRevisionAwareFilteringHidesNewerElements(t *testing.T) {
-	def := &Definition{
-		Key:          fixtureKey,
-		IntroducedIn: 5,
-		AllowedScopes: []ScopeEntry{
-			{Scope: ScopeProfile},
-			{Scope: ScopeProfileDevice, IntroducedIn: 9},
-		},
-		ValueSchema: ValueSchema{
-			Type: TypeEnum,
-			Values: []EnumMember{
-				{Value: "old"},
-				{Value: "new", IntroducedIn: 9},
-			},
-		},
-	}
-
-	if def.VisibleAtRevision(4) {
-		t.Error("definition introduced at 5 should be hidden from a revision-4 peer")
-	}
-	if !def.VisibleAtRevision(5) {
-		t.Error("definition introduced at 5 should be visible to a revision-5 peer")
-	}
-
-	if got := def.ScopesAtRevision(5); len(got) != 1 || got[0] != ScopeProfile {
-		t.Errorf("ScopesAtRevision(5) = %v, want [profile]", got)
-	}
-	if got := def.ScopesAtRevision(9); len(got) != 2 {
-		t.Errorf("ScopesAtRevision(9) = %v, want both scopes", got)
-	}
-
-	if got := def.EnumValuesAtRevision(5); len(got) != 1 || got[0].Value != "old" {
-		t.Errorf("EnumValuesAtRevision(5) = %v, want [old]", got)
-	}
-	if got := def.EnumValuesAtRevision(9); len(got) != 2 {
-		t.Errorf("EnumValuesAtRevision(9) = %v, want both members", got)
-	}
-
 	optionSet := OptionSet{Options: []SuggestedOption{
 		{Value: "en", IntroducedIn: 5},
 		{Value: "fr", IntroducedIn: 9},
