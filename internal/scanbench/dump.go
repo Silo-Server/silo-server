@@ -104,6 +104,8 @@ type catalogLabels struct {
 	// still queued, folders with a skipped place right below them, and removals
 	// followed by an addition.
 	several, claims, matched, above, takenBack map[string]bool
+	// below counts the files below each folder, named by library ID and path.
+	below map[string]int
 	// Every generated ID was made between these two moments.
 	oldest, newest time.Time
 }
@@ -300,6 +302,12 @@ func loadCatalogLabels(ctx context.Context, conn *pgx.Conn) (*catalogLabels, err
 	l.matched = set(`SELECT f.id::text, '' FROM movie_match_queue q JOIN media_files f ON f.id = q.media_file_id JOIN media_items i ON i.content_id = f.content_id
 		WHERE lower(trim(i.status)) NOT IN ('pending', 'unmatched', 'ambiguous')`)
 	l.above = set(`SELECT DISTINCT media_folder_id || ' ' || regexp_replace(root_path, '/[^/]*$', ''), '' FROM skipped_media_roots WHERE reason = '` + missingFolderIDs + `'`)
+	l.below = make(map[string]int)
+	for _, place := range load(`SELECT id::text, media_folder_id || ' ' || file_path FROM media_files WHERE missing_since IS NULL`) {
+		for i := strings.LastIndexByte(place, '/'); i > 0; i = strings.LastIndexByte(place[:i], '/') {
+			l.below[place[:i]]++
+		}
+	}
 	l.takenBack = set(`SELECT e.id::text, '' FROM catalog_item_change_events e
 		WHERE e.change = 'removed' AND EXISTS (SELECT 1 FROM catalog_item_change_events later
 			WHERE later.content_id = e.content_id AND later.library_id = e.library_id AND later.change = 'added' AND later.id > e.id)`)
@@ -331,6 +339,9 @@ func (l *catalogLabels) dumpRows(ctx context.Context, conn *pgx.Conn, t dumpTabl
 		if l.isRacing(table, row) {
 			table = racingPrefix + table
 		}
+		if t.name == "skipped_media_roots" {
+			l.settleSkipped(row)
+		}
 		labels, gone := l, l.ofGoneLibrary(t, row)
 		if gone {
 			// An unmatched title that came back with its library has its old ID
@@ -357,10 +368,6 @@ func (l *catalogLabels) dumpRows(ctx context.Context, conn *pgx.Conn, t dumpTabl
 		if isTemporary(t.name, row) {
 			return nil
 		}
-		if sample, ok := row["sample_file_path"].(string); ok && t.name == "skipped_media_roots" && strings.HasPrefix(sample, fmt.Sprint(row["root_path"])) {
-			// Whichever file a worker reached first.
-			row["sample_file_path"] = "a file in the folder"
-		}
 		line, err := formatDumpLine(table, key, row)
 		lines = append(lines, line)
 		return err
@@ -370,6 +377,21 @@ func (l *catalogLabels) dumpRows(ctx context.Context, conn *pgx.Conn, t dumpTabl
 		lines = slices.Compact(lines)
 	}
 	return lines, err
+}
+
+// settleSkipped replaces what depends on who wrote a skipped folder's row last.
+func (l *catalogLabels) settleSkipped(row map[string]any) {
+	root := fmt.Sprint(row["root_path"])
+	// Whichever file a worker reached first.
+	if sample, ok := row["sample_file_path"].(string); ok && strings.HasPrefix(sample, root) {
+		row["sample_file_path"] = "a file in the folder"
+	}
+	// A match worker counts every file below the folder, the scan only those it
+	// takes for the title's.
+	count, err := strconv.Atoi(fmt.Sprint(row["file_count"]))
+	if err == nil && count > 0 && count <= l.below[fmt.Sprintf("%v %s", row["media_folder_id"], root)] {
+		row["file_count"] = "some or all of its files"
+	}
 }
 
 // ofGoneLibrary reports a row left over from a deleted library.
