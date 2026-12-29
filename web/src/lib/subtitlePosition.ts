@@ -149,6 +149,32 @@ export function drawnSubtitle(pane: SubtitlePane, top: number, stackHeight: numb
   return { height: Math.round(height), travels: true };
 }
 
+/** The exact height at which a preset draws a block this tall: `drawnSubtitle` without rounding. */
+export function presetHeight(
+  positionStyle: CSSProperties,
+  pane: SubtitlePane,
+  stackHeight: number,
+): number {
+  const travel = pane.height - stackHeight;
+  if (travel <= 0) return 0;
+  const bottom = parseFloat(String(positionStyle.bottom));
+  return Number.isNaN(bottom)
+    ? 100 - (parseFloat(String(positionStyle.top)) / travel) * 100
+    : (bottom / travel) * 100;
+}
+
+/**
+ * Where a preview draws text at `height`, when it draws the preset at `inPreview`
+ * and the player at `inPlayer`. The preset stays put, so a step from it never
+ * jumps, and 0 and 100 stay on the edges.
+ */
+export function previewHeight(height: number, inPlayer: number, inPreview: number): number {
+  if (Math.min(inPlayer, inPreview) <= 0 || Math.max(inPlayer, inPreview) >= 100) return height;
+  return height <= inPlayer
+    ? (height * inPreview) / inPlayer
+    : 100 - ((100 - height) * (100 - inPreview)) / (100 - inPlayer);
+}
+
 /** The side shift that puts the text's centre at `centre` px of the player. */
 export function subtitleShiftFromCentre(frame: SubtitleFrame, centre: number) {
   if (frame.width <= 0) return 0;

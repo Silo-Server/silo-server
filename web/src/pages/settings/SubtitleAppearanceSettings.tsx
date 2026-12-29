@@ -357,6 +357,7 @@ function ProfileSubtitleAppearanceSettings() {
           <SubtitlePreviewText
             settings={settings}
             place={place}
+            presetInPlayer={drawn.height}
             lines={previewLines}
             filter={
               brightnessSetting.isSupported

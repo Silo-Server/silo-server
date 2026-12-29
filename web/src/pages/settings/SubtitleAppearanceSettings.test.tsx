@@ -182,6 +182,13 @@ function layOut(width: number, height: number) {
   });
 }
 
+/** Top of the text in the 640 by 360 preview, where two Large lines are 108 px high. */
+function previewTop() {
+  const stack = screen.getAllByTestId("subtitle-preview-stack")[0]!;
+  const moved = /calc\(([\d.e-]+) \*/.exec(stack.style.transform);
+  return moved ? Number(moved[1]) * (360 - 108) : stack.offsetTop;
+}
+
 // Two lines of Large text in a fullscreen player held sideways, and where the preset draws them.
 it.each([
   { screen: [390, 844], position: "top", block: 66.75, top: 27.3 },
@@ -189,6 +196,8 @@ it.each([
   { screen: [390, 844], position: "bottom", block: 66.75, top: 295.95 },
   { screen: [844, 390], position: "bottom", block: 66.75, top: 295.95 },
   { screen: [768, 1024], position: "top", block: 91.5, top: 136.3 },
+  { screen: [768, 1024], position: "lower-third", block: 91.5, top: 511.4 },
+  { screen: [768, 1024], position: "bottom", block: 91.5, top: 622.7 },
   { screen: [1440, 900], position: "top", block: 119, top: 102 },
   { screen: [1440, 900], position: "lower-third", block: 119, top: 639 },
   { screen: [1440, 900], position: "bottom", block: 119, top: 718 },
@@ -204,7 +213,12 @@ it.each([
       ["Move down", 1],
     ] as const) {
       const stored = openPage(styleRow({ position }));
-      fireEvent.click(await screen.findByRole("button", { name: button }));
+      const step = await screen.findByRole("button", { name: button });
+      const before = previewTop();
+      fireEvent.click(step);
+      const previewSteps = ((previewTop() - before) / (360 - 108)) * 100 * sign;
+      expect(previewSteps).toBeGreaterThan(0.2);
+      expect(previewSteps).toBeLessThan(2);
       await saveChanges();
       const { positionY } = stored.find((row) => row.key === PLACE_KEY)!.value as {
         positionY: number;

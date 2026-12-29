@@ -5,6 +5,7 @@ import {
   NO_SAFE_AREA,
   nudgeSubtitlePlace,
   parseSubtitlePlace,
+  previewHeight,
   subtitleBlockStyle,
   subtitleFrame,
   subtitleLineWidth,
@@ -194,4 +195,24 @@ describe("where a place is drawn", () => {
       }
     }
   });
+});
+
+it.each([
+  [0, 0],
+  [40, 45],
+  [80, 90],
+  [81, 90.5],
+  [90, 95],
+  [100, 100],
+])("previews height %d at %d when the preset is at 80, and at 90 in the preview", (y, shown) => {
+  expect(previewHeight(y, 80, 90)).toBeCloseTo(shown);
+});
+
+it.each([
+  [0, 90],
+  [100, 90],
+  [80, 0],
+  [80, 100],
+])("previews a height as it is with the preset at %d, and at %d in the preview", (p, q) => {
+  expect(previewHeight(40, p, q)).toBe(40);
 });
