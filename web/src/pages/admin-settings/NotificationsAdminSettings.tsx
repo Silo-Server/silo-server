@@ -62,13 +62,25 @@ import { FieldGroup } from "./FieldGroup";
 import { SaveBar } from "@/components/SaveBar";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import ServerNotificationChannels from "./ServerNotificationChannels";
-import { formatLocale } from "@/lib/appLocale";
+import type { ServerNotificationChannel } from "@/api/types";
+import { isPrivateHost } from "@/lib/addMacAddresses";
+import { formatLocale, joinList } from "@/lib/appLocale";
 import { useT, type Translate } from "@/i18n";
 
-/** Personal webhook limits and the SSRF escape hatch; all advanced. */
+/** Personal webhook limits; all advanced. */
 const WEBHOOK_ADVANCED_KEYS = [
   "notifications.webhooks.max_per_profile",
   "notifications.webhooks.deliveries_per_minute_per_profile",
+];
+
+/**
+ * Settings more than one channel reads, whatever their key names say: Discord
+ * DMs, Discord webhooks, server channels and plugin destinations share the
+ * poster mode; personal webhooks and server channels share the private-address
+ * switch.
+ */
+const SHARED_DELIVERY_KEYS = [
+  "notifications.discord.poster_mode",
   "notifications.webhooks.allow_private_destinations",
 ];
 
@@ -90,10 +102,7 @@ const PUSH_RELAY_ADVANCED_KEYS = [
 
 const EMAIL_CHANNEL_ADVANCED_KEYS = ["notifications.email.digest_hour"];
 
-const DISCORD_ADVANCED_KEYS = [
-  "notifications.discord.poster_mode",
-  "notifications.discord.digest_hour",
-];
+const DISCORD_ADVANCED_KEYS = ["notifications.discord.digest_hour"];
 
 const SERVER_CHANNELS_ADVANCED_KEYS = [
   "notifications.server_channels.batch_seconds",
@@ -127,6 +136,7 @@ const KEYS = [
   "notifications.push_relay_key_prefix",
   "notifications.push_relay_reregistration_required",
   ...WEBHOOK_ADVANCED_KEYS,
+  ...SHARED_DELIVERY_KEYS,
   "notifications.email_enabled",
   "notifications.email.allow_per_episode",
   ...EMAIL_CHANNEL_ADVANCED_KEYS,
@@ -175,6 +185,45 @@ function Chip({
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * Names the server channels that stop when webhooks to private addresses are
+ * turned off. Only the host is known here, and looking a name up would say
+ * what this browser resolves, not the server, so a host name gets the
+ * conditional line.
+ */
+function PrivateOffWarning({ channels }: { channels: ServerNotificationChannel[] | undefined }) {
+  const t = useT();
+  // Discord channels post to discord.com, which this switch doesn't affect.
+  const custom = channels?.filter((channel) => channel.type !== "discord");
+  if (custom?.length === 0) return null;
+  const names = (list: ServerNotificationChannel[]) => joinList(list.map(({ name }) => name));
+  // A .local or .ts.net name usually has a private address, but not always.
+  const surelyPrivate = ({ url_host }: ServerNotificationChannel) =>
+    isPrivateHost(url_host) && !/\.(local|ts\.net)$/i.test(url_host);
+  const stops = custom?.filter(surelyPrivate) ?? [];
+  const mayStop = custom?.filter((channel) => !surelyPrivate(channel)) ?? [];
+  return (
+    <div role="status" className="flex items-start gap-2 py-3 text-xs text-amber-500">
+      <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
+      <div className="space-y-1">
+        {!custom && <p>{t("web.admin.settings.notifications.shared.privateOffUnknown")}</p>}
+        {stops.length > 0 && (
+          <p>
+            {t("web.admin.settings.notifications.shared.privateOffStops", { names: names(stops) })}
+          </p>
+        )}
+        {mayStop.length > 0 && (
+          <p>
+            {t("web.admin.settings.notifications.shared.privateOffMayStop", {
+              names: names(mayStop),
+            })}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -908,6 +957,15 @@ export default function NotificationsAdminSettings() {
   const allowPrivate =
     form.getValue("notifications.webhooks.allow_private_destinations") === "true";
 
+  // Turning the switch off only matters to channels that post now.
+  const privateTurnedOff =
+    serverChannelsOn &&
+    !allowPrivate &&
+    form.getPersistedValue("notifications.webhooks.allow_private_destinations") === "true";
+  const postingChannels = serverChannels?.filter(
+    (channel) => channel.enabled && !channel.disabled_reason,
+  );
+
   // Mail readiness mirrors the server's rule (shared with the Dashboard's
   // attention notice): the outbound switch, a server, AND a sender address —
   // legacy rows and single-key writes can store enabled-without-sender, which
@@ -1155,28 +1213,6 @@ export default function NotificationsAdminSettings() {
                 forceOpen={anyDirty(DISCORD_ADVANCED_KEYS)}
               >
                 <SettingField
-                  label={t("web.admin.settings.notifications.discord.artwork")}
-                  description={t("web.admin.settings.notifications.discord.artworkDescription")}
-                  type="select"
-                  value={form.getValue("notifications.discord.poster_mode") || "provider"}
-                  options={[
-                    {
-                      value: "provider",
-                      label: t("web.admin.settings.notifications.discord.artworkProvider"),
-                    },
-                    {
-                      value: "server",
-                      label: t("web.admin.settings.notifications.discord.artworkServer"),
-                    },
-                    {
-                      value: "off",
-                      label: t("web.admin.settings.notifications.discord.artworkOff"),
-                    },
-                  ]}
-                  onChange={(v) => form.setValue("notifications.discord.poster_mode", v)}
-                  restartRequired={needsRestart("notifications.discord.poster_mode")}
-                />
-                <SettingField
                   label={t("web.admin.settings.notifications.digestHour")}
                   description={t("web.admin.settings.notifications.digestHourDescription")}
                   unit={t("web.admin.common.units.hourRange")}
@@ -1203,6 +1239,9 @@ export default function NotificationsAdminSettings() {
               ) : undefined
             }
           >
+            <p className="text-muted-foreground py-3 text-xs">
+              {t("web.admin.settings.notifications.webhooks.privateHint")}
+            </p>
             <AdvancedSection
               id="notifications.webhooks"
               count={WEBHOOK_ADVANCED_KEYS.length}
@@ -1231,22 +1270,6 @@ export default function NotificationsAdminSettings() {
                   "notifications.webhooks.deliveries_per_minute_per_profile",
                 )}
               />
-              <SettingField
-                label={t("web.admin.settings.notifications.webhooks.allowPrivate")}
-                description={t("web.admin.settings.notifications.webhooks.allowPrivateDescription")}
-                type="toggle"
-                value={form.getValue("notifications.webhooks.allow_private_destinations")}
-                onChange={(v) =>
-                  form.setValue("notifications.webhooks.allow_private_destinations", v)
-                }
-                restartRequired={needsRestart("notifications.webhooks.allow_private_destinations")}
-              />
-              {allowPrivate && (
-                <div className="flex items-start gap-2 py-3 text-xs text-amber-500">
-                  <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <p>{t("web.admin.settings.notifications.webhooks.allowPrivateWarning")}</p>
-                </div>
-              )}
             </AdvancedSection>
           </ChannelCard>
 
@@ -1312,6 +1335,50 @@ export default function NotificationsAdminSettings() {
               </AdvancedSection>
             </div>
           </ChannelCard>
+        </FieldGroup>
+
+        {/* ── Settings several channels share ── */}
+        <FieldGroup
+          label={t("web.admin.settings.notifications.shared.title")}
+          description={t("web.admin.settings.notifications.shared.description")}
+        >
+          <SettingField
+            label={t("web.admin.settings.notifications.webhooks.allowPrivate")}
+            description={t("web.admin.settings.notifications.webhooks.allowPrivateDescription")}
+            type="toggle"
+            value={form.getValue("notifications.webhooks.allow_private_destinations")}
+            onChange={(v) => form.setValue("notifications.webhooks.allow_private_destinations", v)}
+            restartRequired={needsRestart("notifications.webhooks.allow_private_destinations")}
+          />
+          {privateTurnedOff && <PrivateOffWarning channels={postingChannels} />}
+          {allowPrivate && (
+            <div className="flex items-start gap-2 py-3 text-xs text-amber-500">
+              <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <p>{t("web.admin.settings.notifications.webhooks.allowPrivateWarning")}</p>
+            </div>
+          )}
+          <SettingField
+            label={t("web.admin.settings.notifications.discord.artwork")}
+            description={t("web.admin.settings.notifications.discord.artworkDescription")}
+            type="select"
+            value={form.getValue("notifications.discord.poster_mode") || "provider"}
+            options={[
+              {
+                value: "provider",
+                label: t("web.admin.settings.notifications.discord.artworkProvider"),
+              },
+              {
+                value: "server",
+                label: t("web.admin.settings.notifications.discord.artworkServer"),
+              },
+              {
+                value: "off",
+                label: t("web.admin.settings.notifications.discord.artworkOff"),
+              },
+            ]}
+            onChange={(v) => form.setValue("notifications.discord.poster_mode", v)}
+            restartRequired={needsRestart("notifications.discord.poster_mode")}
+          />
         </FieldGroup>
       </div>
 

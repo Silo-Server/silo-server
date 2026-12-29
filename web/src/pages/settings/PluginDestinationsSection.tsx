@@ -153,6 +153,9 @@ function ReasonToggles({
                   {t("web.settings.notifications.webhooks.disabledInProfile")}
                 </span>
               )}
+              {field.helpKey && (
+                <p className="text-muted-foreground mt-0.5 text-xs">{t(field.helpKey)}</p>
+              )}
             </div>
             <Switch
               checked={reasons[field.key]}

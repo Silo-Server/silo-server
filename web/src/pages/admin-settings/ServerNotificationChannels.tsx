@@ -247,7 +247,11 @@ function ChannelFormDialog({
                   : DISCORD_WEBHOOK_PLACEHOLDER
               }
               onChange={(event) => setUrl(event.target.value)}
+              aria-describedby="server-channel-url-hint"
             />
+            <p id="server-channel-url-hint" className="text-muted-foreground text-xs">
+              {t("web.admin.settings.notifications.webhooks.privateHint")}
+            </p>
           </div>
           {EVENT_SECTIONS.map((section) => (
             <div key={section.label} className="space-y-2">
