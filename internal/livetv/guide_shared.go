@@ -142,7 +142,9 @@ type parsedName struct {
 	// order, run together: the name itself, so that "Channel 7" is
 	// "Channel 7" though both of its words are weak, and "Zap TV" is
 	// "ZapTV".
-	core       string
+	core string
+	// coreTokens starts the backing array for all four lists. Its full
+	// capacity spans them all, including any overlap (see internName).
 	coreTokens []string
 	// scripts are the scripts its words are written in.
 	scripts scriptSet
@@ -188,6 +190,11 @@ func foldName(name string) string {
 // parseName reads a name.
 func parseName(name string) parsedName {
 	s := dropBracketed(dropRegionPrefix(foldName(name)))
+	// A channel number by itself is a common second display name.
+	if isNumber(s) {
+		n := []string{s}
+		return parsedName{numbers: n, coreTokens: n, core: s}
+	}
 	// A short token before a colon or a bar that no list knows ("qqq: tv
 	// one") is most likely a region, though it may be a brand: the core is
 	// read without it, its words keep it, and its bare reading has none of
@@ -198,7 +205,8 @@ func parseName(name string) parsedName {
 			prefixed = true
 		}
 	}
-	tokens := tokensOf(s)
+	var buf [8]string
+	tokens := appendTokens(buf[:0], s)
 	p := readTokens(tokens, prefixed)
 	if prefixed {
 		bare := readTokens(tokens[1:], false)
@@ -209,8 +217,11 @@ func parseName(name string) parsedName {
 
 // tokensOf splits a folded name into its tokens.
 func tokensOf(s string) []string {
-	var tokens []string
-	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	return appendTokens(nil, s)
+}
+
+func appendTokens(tokens []string, s string) []string {
+	for w := range strings.FieldsFuncSeq(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		w, glued := unglue(w)
 		if n, ok := spelledNumbers[w]; ok {
 			w = n
@@ -226,27 +237,60 @@ func tokensOf(s string) []string {
 // readTokens reads a name's tokens, the first left out of its core when
 // it is a code before the name.
 func readTokens(tokens []string, coded bool) parsedName {
-	var p parsedName
+	var buf [4][8]string
+	words, numbers, raw, core := buf[0][:0], buf[1][:0], buf[2][:0], buf[3][:0]
+	var scripts scriptSet
 	for i, w := range tokens {
-		script := scriptOf(w)
-		if (!coded || i > 0) && !guideTagWords[w] {
-			p.coreTokens = append(p.coreTokens, w)
+		if guideTagWords[w] {
+			continue
 		}
-		switch {
-		case guideTagWords[w]:
-		case isNumber(w):
-			if !slices.Contains(p.numbers, w) {
-				p.numbers = append(p.numbers, w)
+		if !coded || i > 0 {
+			core = append(core, w)
+		}
+		if isNumber(w) {
+			if !slices.Contains(numbers, w) {
+				numbers = append(numbers, w)
 			}
-		default:
-			p.raw = append(p.raw, w)
-			if one := singular(w); !guideFillerWords[w] && !slices.Contains(p.words, one) {
-				p.words = append(p.words, one)
-				p.scripts |= script
+		} else {
+			raw = append(raw, w)
+			if one := singular(w); !guideFillerWords[w] && !slices.Contains(words, one) {
+				words = append(words, one)
+				scripts |= scriptOf(w)
 			}
 		}
 	}
-	p.core = strings.Join(p.coreTokens, "")
+	return packName(words, numbers, raw, core, scripts)
+}
+
+// packName copies the parser's temporary lists into one backing array.
+func packName(words, numbers, raw, core []string, scripts scriptSet) parsedName {
+	p := parsedName{scripts: scripts, core: strings.Join(core, "")}
+	// In "The Alpha TV Network 7", raw and numbers split the core.
+	// When the words are unchanged, they can share raw too.
+	r := len(raw)
+	if r+len(numbers) == len(core) && slices.Equal(raw, core[:r]) && slices.Equal(numbers, core[r:]) {
+		if slices.Equal(words, raw) {
+			p.coreTokens = make([]string, len(core))
+			p.words = p.coreTokens[:r:r]
+		} else {
+			all := make([]string, len(core)+len(words))
+			p.coreTokens, p.words = all[:len(core)], all[len(core):]
+			copy(p.words, words)
+		}
+		copy(p.coreTokens, core)
+		p.raw, p.numbers = p.coreTokens[:r:r], p.coreTokens[r:len(core):len(core)]
+		return p
+	}
+	// Otherwise pack the other lists behind it in the same allocation.
+	all := make([]string, 0, len(core)+len(words)+len(numbers)+len(raw))
+	all = append(all, core...)
+	p.coreTokens = all
+	take := func(list []string) []string {
+		start := len(all)
+		all = append(all, list...)
+		return all[start:len(all):len(all)]
+	}
+	p.words, p.numbers, p.raw = take(words), take(numbers), take(raw)
 	return p
 }
 
@@ -275,6 +319,9 @@ func dropRegionPrefix(s string) string {
 
 // dropBracketed drops what brackets enclose: "(backup)", "[East]".
 func dropBracketed(s string) string {
+	if !strings.ContainsAny(s, "()[]{}") {
+		return s
+	}
 	var b strings.Builder
 	depth := 0
 	for _, r := range s {
@@ -452,8 +499,7 @@ func resembleAs(a, b parsedName, byCore bool) (sameScript, similar bool) {
 // Network"), or, in scripts written without spaces, one holding more than
 // half of the other.
 func spelledAlike(a, b parsedName) bool {
-	ja, jb := strings.Join(a.words, ""), strings.Join(b.words, "")
-	if ja == jb && (hasDistinctive(a) || hasDistinctive(b)) {
+	if sameSpelling(a.words, b.words) && (hasDistinctive(a) || hasDistinctive(b)) {
 		return true
 	}
 	if initialsOf(a, b) || initialsOf(b, a) {
@@ -462,12 +508,34 @@ func spelledAlike(a, b parsedName) bool {
 	if !onlyUnspaced(a) || !onlyUnspaced(b) {
 		return false
 	}
-	short, long := ja, jb
+	short, long := strings.Join(a.words, ""), strings.Join(b.words, "")
 	if utf8.RuneCountInString(short) > utf8.RuneCountInString(long) {
 		short, long = long, short
 	}
 	n := utf8.RuneCountInString(short)
 	return n >= 2 && 2*n > utf8.RuneCountInString(long) && strings.Contains(long, short)
+}
+
+// sameSpelling compares the words run together without building either
+// string. Word boundaries need not line up ("Toon Town", "ToonTown").
+func sameSpelling(a, b []string) bool {
+	var x, y string
+	for {
+		if x == "" && len(a) > 0 {
+			x, a = a[0], a[1:]
+		}
+		if y == "" && len(b) > 0 {
+			y, b = b[0], b[1:]
+		}
+		if x == "" || y == "" {
+			return x == y
+		}
+		n := min(len(x), len(y))
+		if x[:n] != y[:n] {
+			return false
+		}
+		x, y = x[n:], y[n:]
+	}
 }
 
 // extends reports a name whose core is a shorter name's core with words
@@ -505,7 +573,7 @@ func initialsOf(short, long parsedName) bool {
 	}
 	w, rest := short.raw[0], short.raw[1:]
 	n := len(w)
-	if n < 2 || n > 5 || !isASCIILetters(w) || (len(rest) == 0 && len(short.words) != 1) {
+	if n < 2 || n > 5 || (len(rest) == 0 && len(short.words) != 1) {
 		return false
 	}
 	lead := len(long.raw) - n
@@ -520,7 +588,7 @@ func initialsOf(short, long parsedName) bool {
 			return false
 		}
 	}
-	return true
+	return isASCIILetters(w)
 }
 
 // sameRaw reports whether a name with no words is the same as another:
@@ -554,6 +622,8 @@ func sorted(s []string) []string {
 //
 // stray marks the offers that are a stray declaration's name (declarations).
 func guideOffers(g GuideChannel, d declarations) (out []parsedName, stray []bool) {
+	out = make([]parsedName, 0, len(g.DisplayNames))
+	stray = make([]bool, 0, len(g.DisplayNames))
 	words := false
 	for _, name := range g.DisplayNames {
 		p := parseName(name)

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -138,93 +137,44 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	baseName := path.Base(cleanPath)
 	baseNoExt := strings.TrimSuffix(baseName, path.Ext(baseName))
 
-	seriesLibrary := normalizeLibraryType(libraryType) == seriesContentType
-	libraryRoot := deepestContainingLibraryRoot(cleanPath, libraryRoots)
-	directories := directorySegmentsWithinRoot(cleanPath, libraryRoot)
-
-	// Scope folder edition checks to directories below the containing library
-	// root. When no containing root is known, check only the immediate parent
-	// directory so ancestor mount paths cannot stamp editions onto items.
-	var editionDirs []string
-	if libraryRoot != "" {
-		editionDirs = directories
-	} else if parent := path.Dir(cleanPath); parent != "." && parent != "/" {
-		editionDirs = []string{path.Base(parent)}
-	}
-	itemFolder, seasonFolder := editionItemFolder(baseNoExt, editionDirs, seriesLibrary, libraryRoot != "")
-
 	if raw, key := parseEditionTag(baseNoExt); key != "" {
-		hints.EditionRaw = raw
-		hints.EditionKey = key
-		hints.EditionSource = "plex_tag_file"
-		hints.EditionConfidence = floatPtr(1.0)
-	}
-	if hints.EditionKey == "" {
-		for i := len(editionDirs) - 1; i >= 0; i-- {
-			if raw, key := parseEditionTag(editionDirs[i]); key != "" {
-				hints.EditionRaw = raw
-				hints.EditionKey = key
-				hints.EditionSource = "plex_tag_folder"
-				hints.EditionConfidence = floatPtr(1.0)
-				break
-			}
-		}
-	}
-	var folderTitle string
-	var folderYear int
-	if hints.EditionKey == "" {
-		folderTitle, folderYear, _ = parseInferFolderTitleYear(itemFolder)
-		if raw, key := parseEditionHeuristic(baseNoExt, folderTitle, folderYear); key != "" {
-			hints.EditionRaw = raw
-			hints.EditionKey = key
-			hints.EditionSource = "heuristic_file"
-			hints.EditionConfidence = floatPtr(0.7)
-		}
-	}
-	// The movie stem only drops text from the name, so a comparison-safe
-	// suffix needs its word in the name itself.
-	if hints.EditionKey == "" && mayHaveComparisonSafeSuffix(baseNoExt) {
-		if stem := parseInferMovieStem(baseNoExt, folderTitle, folderYear); stem.Title != "" {
-			if _, raw, key, ok := comparisonSafeEditionSuffix(stem.Title); ok {
-				hints.EditionRaw = raw
-				hints.EditionKey = key
-				hints.EditionSource = "heuristic_file"
-				hints.EditionConfidence = floatPtr(0.7)
-			}
-		}
-	}
-	// Limit folder heuristics to the item's own folders (a season folder, then
-	// the movie or show folder) so grouping folders inside a library (such as
-	// "Film Noir") do not label unrelated items.
-	for _, folder := range []string{seasonFolder, itemFolder} {
-		if hints.EditionKey != "" || folder == "" {
-			continue
-		}
-		if raw, key := parseEditionHeuristic(folder, "", 0); key != "" {
-			hints.EditionRaw = raw
-			hints.EditionKey = key
-			hints.EditionSource = "heuristic_folder"
-			hints.EditionConfidence = floatPtr(0.7)
-		}
+		hints.setEdition(raw, key, "plex_tag_file", 1.0)
 	}
 
-	allowNumericSeason := seriesLibrary && (libraryRoot == "" || len(directories) > 1)
-	if token, ok := parseEpisodeToken(baseNoExt, directories, libraryRoot != "", allowNumericSeason, seriesLibrary); ok && token.episodeEnd > token.episode {
-		hints.PresentationKind = "multi_episode"
-		hints.PresentationGroupKey = normalizePresentationGroup(baseNoExt, baseNoExt[token.start:token.end])
-		hints.MultiEpisodeStart = token.episode
-		hints.MultiEpisodeEnd = token.episodeEnd
-		return hints
+	// Only editions and episode ranges need the directory layout.
+	checkEdition := hints.EditionKey == "" && mayHavePathEdition(cleanPath)
+	checkRange := mayHaveEpisodeRange(baseNoExt)
+	kind := normalizeLibraryType(libraryType)
+	if checkEdition || checkRange {
+		libraryRoot := deepestContainingLibraryRoot(cleanPath, libraryRoots)
+		directories := directorySegmentsWithinRoot(cleanPath, libraryRoot)
+		seriesLibrary := kind == seriesContentType
+		if checkEdition {
+			parseVariantEdition(hints, cleanPath, baseNoExt, directories, seriesLibrary, libraryRoot != "")
+		}
+		if checkRange {
+			allowNumericSeason := seriesLibrary && (libraryRoot == "" || len(directories) > 1)
+			if token, ok := parseEpisodeToken(baseNoExt, directories, libraryRoot != "", allowNumericSeason, seriesLibrary); ok && token.episodeEnd > token.episode {
+				hints.PresentationKind = "multi_episode"
+				hints.PresentationGroupKey = normalizePresentationGroup(baseNoExt, baseNoExt[token.start:token.end])
+				hints.MultiEpisodeStart = token.episode
+				hints.MultiEpisodeEnd = token.episodeEnd
+				return hints
+			}
+		}
 	}
 
 	if !mayHavePresentationPart(baseNoExt) {
 		return hints
 	}
-	if match := presentationPartRe.FindStringSubmatch(" " + baseNoExt + " "); match != nil {
+	if match := presentationPartRe.FindStringSubmatch(baseNoExt); match != nil {
 		partIndex, _ := strconv.Atoi(match[2])
-		ctx := ResolvePathContext(cleanPath, libraryType, libraryRoots...)
+		// A declared movie or series library already fixes the context type.
+		if kind == "" {
+			kind = ResolvePathContext(cleanPath, libraryType, libraryRoots...).Type
+		}
 		hints.PresentationKind = "multipart_movie"
-		if ctx != nil && ctx.Type == "series" {
+		if kind == seriesContentType {
 			hints.PresentationKind = "split_episode"
 		}
 		hints.PresentationPartIndex = partIndex
@@ -232,6 +182,86 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 	}
 
 	return hints
+}
+
+func (hints *VariantHints) setEdition(raw, key, source string, confidence float64) {
+	hints.EditionRaw = raw
+	hints.EditionKey = key
+	hints.EditionSource = source
+	hints.EditionConfidence = &confidence
+}
+
+// Check the file and all possible edition folders at once. Removing a
+// provider tag can join an edition word, as in "Remas{tmdb-1}tered".
+// The literal check also admits non-ASCII letters that fold to ASCII.
+func mayHavePathEdition(name string) bool {
+	if mayHaveEditionTag(name) || editionLiterals.mayMatch(name) {
+		return true
+	}
+	for i := 1; i < len(name); i++ {
+		if strings.IndexByte("]})", name[i-1]) >= 0 && isASCIILetter(name[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseVariantEdition(hints *VariantHints, cleanPath, baseNoExt string, directories []string, seriesLibrary, rootRelative bool) {
+	// Scope folder edition checks to directories below the containing library
+	// root. When no containing root is known, check only the immediate parent
+	// directory so ancestor mount paths cannot stamp editions onto items.
+	var editionDirs []string
+	if rootRelative {
+		editionDirs = directories
+	} else if parent := path.Dir(cleanPath); parent != "." && parent != "/" {
+		editionDirs = []string{path.Base(parent)}
+	}
+	for i := len(editionDirs) - 1; i >= 0; i-- {
+		if raw, key := parseEditionTag(editionDirs[i]); key != "" {
+			hints.setEdition(raw, key, "plex_tag_folder", 1.0)
+			return
+		}
+	}
+
+	itemFolder, seasonFolder := editionItemFolder(baseNoExt, editionDirs, seriesLibrary, rootRelative)
+	folderTitle, folderYear, _ := parseInferFolderTitleYear(itemFolder)
+	if raw, key := parseEditionHeuristic(baseNoExt, folderTitle, folderYear); key != "" {
+		hints.setEdition(raw, key, "heuristic_file", 0.7)
+		return
+	}
+	// The movie stem only drops text from the name, so a comparison-safe
+	// suffix needs its word in the name itself.
+	if comparisonSafeLiterals.mayMatch(baseNoExt) {
+		stem := parseInferMovieStem(baseNoExt, folderTitle, folderYear)
+		if _, raw, key, ok := comparisonSafeEditionSuffix(stem.Title); ok {
+			hints.setEdition(raw, key, "heuristic_file", 0.7)
+			return
+		}
+	}
+	// Limit folder heuristics to the item's own folders (a season folder, then
+	// the movie or show folder) so grouping folders inside a library (such as
+	// "Film Noir") do not label unrelated items.
+	for _, folder := range []string{seasonFolder, itemFolder} {
+		if folder == "" {
+			continue
+		}
+		if raw, key := parseEditionHeuristic(folder, "", 0); key != "" {
+			hints.setEdition(raw, key, "heuristic_folder", 0.7)
+			return
+		}
+	}
+}
+
+// A range needs an earlier episode number and another number after one
+// of the markers accepted by nextEpisodeInRange. Let parseEpisodeToken
+// distinguish these from dates, season numbers and release details.
+func mayHaveEpisodeRange(name string) bool {
+	for i := 1; i < len(name); i++ {
+		if isASCIIDigit(name[i]) && strings.IndexByte("sSeExX-", name[i-1]) >= 0 && hasASCIIDigit(name[:i-1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseEditionTag returns the first {edition-...}, [edition-...], or
@@ -279,8 +309,7 @@ func editionItemFolder(baseNoExt string, dirs []string, seriesLibrary, rootRelat
 	return dirs[len(dirs)-1], ""
 }
 
-func editionHeuristicSurface(baseNoExt string, folderTitle string, folderYear int) string {
-	surface := stripFolderTags(baseNoExt)
+func editionHeuristicSurface(surface string, folderTitle string, folderYear int) string {
 	surface = stripVariantReleaseGroup(surface)
 	if mayHaveEditionTag(surface) {
 		surface = editionTagRe.ReplaceAllString(surface, " ")
@@ -317,7 +346,8 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 	// editionHeuristicSurface only removes text, or replaces it with spaces,
 	// after stripping provider tags, so it cannot form an edition word the
 	// tag-free name lacks.
-	if tagFree := stripFolderTags(surface); isASCIIText(tagFree) && !mayNameEdition(tagFree) {
+	surface = stripFolderTags(surface)
+	if !editionLiterals.mayMatch(surface) {
 		return "", ""
 	}
 	candidate := editionHeuristicSurface(surface, folderTitle, folderYear)
@@ -329,13 +359,7 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 	case "holiday special", "christmas edition":
 		return "", ""
 	}
-	type match struct {
-		start int
-		end   int
-		raw   string
-		rule  editionRule
-	}
-	var matches []match
+	var matches [][]int
 	tokenSet := make(map[string]struct{})
 	asciiCandidate := isASCIIText(candidate)
 	for i, rule := range editionRules {
@@ -343,41 +367,35 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 			continue
 		}
 		indices := rule.re.FindAllStringIndex(candidate, -1)
-		for _, idx := range indices {
-			raw := collapseWhitespace(candidate[idx[0]:idx[1]])
-			if raw == "" {
-				continue
-			}
-			matches = append(matches, match{
-				start: idx[0],
-				end:   idx[1],
-				raw:   raw,
-				rule:  rule,
-			})
-			for _, token := range rule.tokens {
-				tokenSet[token] = struct{}{}
-			}
+		if len(indices) == 0 {
+			continue
+		}
+		matches = append(matches, indices...)
+		for _, token := range rule.tokens {
+			tokenSet[token] = struct{}{}
 		}
 	}
 	if len(matches) == 0 {
 		return "", ""
 	}
 
-	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].start == matches[j].start {
-			return (matches[i].end - matches[i].start) > (matches[j].end - matches[j].start)
+	// Keep the longest label at a shared start. Overlapping rules still
+	// contribute their tokens to the canonical key.
+	slices.SortFunc(matches, func(a, b []int) int {
+		if a[0] == b[0] {
+			return b[1] - a[1]
 		}
-		return matches[i].start < matches[j].start
+		return a[0] - b[0]
 	})
 
 	rawParts := make([]string, 0, len(matches))
 	lastEnd := -1
 	for _, match := range matches {
-		if match.start < lastEnd {
+		if match[0] < lastEnd {
 			continue
 		}
-		rawParts = append(rawParts, match.raw)
-		lastEnd = match.end
+		rawParts = append(rawParts, candidate[match[0]:match[1]])
+		lastEnd = match[1]
 	}
 
 	orderedTokens := make([]string, 0, len(tokenSet))
@@ -393,7 +411,7 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 }
 
 func comparisonSafeEditionSuffix(surface string) (prefix string, raw string, key string, ok bool) {
-	if !mayHaveComparisonSafeSuffix(surface) {
+	if !comparisonSafeLiterals.mayMatch(surface) {
 		return "", "", "", false
 	}
 	cleaned := collapseWhitespace(dotUnderscoreToSpace.Replace(strings.TrimSpace(surface)))
@@ -546,50 +564,25 @@ func normalizePresentationGroup(baseNoExt string, matched string) string {
 	return strings.TrimSpace(group)
 }
 
-func floatPtr(value float64) *float64 {
-	return &value
-}
+var editionLiterals = indexLiterals(editionRuleNeedles)
 
-// mayNameEdition reports whether ASCII text contains any edition rule's needle.
-func mayNameEdition(text string) bool {
-	return containsAnyFoldASCII(text, editionNeedles)
-}
-
-// mayHaveComparisonSafeSuffix reports whether text can hold a
-// comparison-safe edition suffix: non-ASCII text, or ASCII text containing
-// the needle of a rule that allows one.
-func mayHaveComparisonSafeSuffix(text string) bool {
-	return !isASCIIText(text) || containsAnyFoldASCII(text, comparisonSafeNeedles)
-}
-
-var comparisonSafeNeedles = func() []string {
+var comparisonSafeLiterals = func() *literalIndex {
 	var needles []string
 	for i, rule := range editionRules {
-		if needle := editionRuleNeedles[i]; rule.comparisonSafeSuffix && !slices.Contains(needles, needle) {
-			needles = append(needles, needle)
+		if rule.comparisonSafeSuffix {
+			needles = append(needles, editionRuleNeedles[i])
 		}
 	}
-	return needles
+	return indexLiterals(needles)
 }()
 
 // editionRuleNeedles holds, for each editionRules entry, a lowercase literal
-// every match contains. It proves absence only for ASCII text (see
-// fastmatch.go).
+// every match contains. A plain search for it proves absence only for ASCII
+// text; literalIndex also allows for the non-ASCII runes that fold to ASCII.
 var editionRuleNeedles = func() []string {
 	needles := make([]string, len(editionRules))
 	for i, rule := range editionRules {
 		needles[i] = requiredLiteral(rule.re)
-	}
-	return needles
-}()
-
-// editionNeedles lists each distinct editionRules needle once.
-var editionNeedles = func() []string {
-	needles := make([]string, 0, len(editionRules))
-	for i := range editionRules {
-		if needle := editionRuleNeedles[i]; !slices.Contains(needles, needle) {
-			needles = append(needles, needle)
-		}
 	}
 	return needles
 }()
