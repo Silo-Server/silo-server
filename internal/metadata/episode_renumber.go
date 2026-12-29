@@ -928,9 +928,10 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 // uploaded poster, a description of their own): switching back to an order
 // that has it would not bring that work back. With keepPicked, so does a season
 // a manual collection holds, since the delete would drop it from there for
-// good; a synced collection adds it again at its next sync. A season kept for
-// a pick loses its air date until an order has it again: with one, it reads as
-// an aired season whose episodes failed to load
+// good; a synced collection gets it back at its next sync after an order has it
+// again, which takes a schedule or a manual sync and, where used, the MDBList
+// key. A season kept for a pick loses its air date until an order has it again:
+// with one, it reads as an aired season whose episodes failed to load
 // (catalog.ItemRepository.EpisodeMetadataIncomplete) and as a premiere on the
 // calendar.
 func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep []int32, keepPicked bool) (int64, error) {

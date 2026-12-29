@@ -30,7 +30,10 @@ contract is in
   it.
 - An episode order change that empties a season keeps the season's row while a
   manual collection holds it, so switching back restores the pick. Season lists
-  and the collection leave the empty season out until then.
+  and the collection leave the empty season out until then. A synced
+  collection loses the season and gets it back at its next sync after the
+  switch, which needs a sync schedule or a manual sync and, for a list read
+  with it, the MDBList key.
 - A unique index on `(collection_id, media_item_id)` stays beside the primary
   key for servers of the previous release during a rolling upgrade: their
   title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
@@ -39,6 +42,9 @@ contract is in
   seasons, but only an upgraded server creates one, by a sync, a restore, or
   adding one item to a manual collection (`addAdminCollectionItem`).
   `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
+- Those servers also delete a season that a new episode order empties, even
+  when a manual collection holds it, and the pick goes with it. Don't add
+  seasons to manual collections until every server is upgraded.
 - Those servers also replace a collection's members by deleting every row
   whose `media_item_id` their list leaves out, which would empty an episode
   collection they sync. The trigger `library_collection_items_guard_member_delete`
