@@ -48,6 +48,9 @@
 # A renamed audiobook keeps its item and progress; a copy of it is another book.
 ./internal/scanner TestMovedAudiobookKeepsItsItemDB
 
+# Replacing a multi-episode file must not put an old show back in Recently Added.
+./internal/scanner TestMultiEpisodeReplacementKeepsAddedDatesDB
+
 # An edit made without a lock survives an info file written again with the same content.
 ./internal/scanner TestBookFilesChangeOnlyWhatTheySayDB
 

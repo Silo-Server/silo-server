@@ -85,8 +85,12 @@ same file returning, within the grace restores the title as it was:
   reader state attached to the old file does not move.
 - **Added date.** Deleting a membership holds its `first_seen_at` (and an
   episode's `first_seen_scan_run_id`) on the title's missing file rows in that
-  library (`media_files.held_*`). Inserting the membership again, or moving
-  one onto the title (metadata matching rebinds a replacement file's
+  library (`media_files.held_*`). For a multi-episode file, these columns
+  hold the first episode's date and scan ID. Each later episode has its own entry in
+  `spanned_episode_holds`, tied to the missing file. Splitting the release
+  or replacing it in stages preserves each episode's date and scan.
+  Inserting the membership again, or moving one onto the title
+  (metadata matching rebinds a replacement file's
   provisional item this way), takes the earlier of the held and new values;
   the held ones are cleared once the row is written. Triggers on both
   membership tables do this, so every write path is covered. They check
