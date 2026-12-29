@@ -886,7 +886,11 @@ func (e *ItemRefreshExecutor) resolveCompleteRefreshTargets(ctx context.Context,
 		return "", "", unlinked, errNoRebuiltContent
 	case 1:
 	default:
-		return "", "", unlinked, errors.New("multiple rebuilt content IDs found in refresh scope")
+		// A movie's folder can hold other movies, which are rebuilt with it.
+		if _, rebuilt := distinctContentIDs[req.RequestedContentID]; !rebuilt || req.RequestedType != "movie" {
+			return "", "", unlinked, errors.New("multiple rebuilt content IDs found in refresh scope")
+		}
+		return req.RequestedContentID, req.RequestedContentID, unlinked, nil
 	}
 
 	refreshContentID := ""

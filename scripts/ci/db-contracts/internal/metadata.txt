@@ -3,6 +3,9 @@
 # Merging two books keeps the work id the moved files name over the one a
 # provider gave the surviving book.
 ./internal/metadata TestMergeKeepsFileWorkIDDB
+# A Complete Refresh of a movie turns another movie in its folder into one of its
+# versions, or fails because the folder holds two.
+./internal/metadata TestCompleteRefreshKeepsOtherMovieInFolderDB
 # A TV file whose first match moves it to another ID and then fails to save
 # gets no episode, and one that joined a matched show stays hidden.
 ./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
@@ -26,6 +29,9 @@
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
+# A movie tagged as itself plays as a version of another movie, because it is in
+# that movie's folder.
+./internal/metadata TestScanKeepsTaggedMovieOutOfAnotherMoviesFolderDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

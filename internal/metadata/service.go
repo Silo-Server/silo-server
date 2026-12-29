@@ -9846,14 +9846,18 @@ func trustedStructuredIDsForSkeleton(filePath, observedRootPath, contentRootPath
 	if folderIDs == nil && contentRootPath != "" && contentRootPath != observedRootPath {
 		folderIDs = naming.ParseStructuredFolderIDs(skeletonFolderAnchorName(contentRootPath, libraryRoots))
 	}
-	fileIDs := naming.ParseStructuredFolderIDs(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)))
-	merged := mergeFolderIDHints(fileIDs, folderIDs)
+	merged := mergeFolderIDHints(fileNameTags(filePath), folderIDs)
 	if merged != nil && merged.ImdbID != "" && (override == nil || override.ForcedImdbID == "") {
 		if folder := naming.ParseFolderIDs(observedAnchor); folder != nil && folder.ImdbID != "" {
 			merged.ImdbID = folder.ImdbID
 		}
 	}
 	return merged
+}
+
+// fileNameTags reads the explicit provider tags in a file's own name, or nil.
+func fileNameTags(filePath string) *naming.FolderIDHints {
+	return naming.ParseStructuredFolderIDs(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)))
 }
 
 // seriesContentIDForGroup returns the series item already linked to another
@@ -10207,13 +10211,23 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	}
 
 	// Dedup 2: confirmed root ownership also wins for both movies and series.
+	// A folder can hold other movies than the one that claimed it, so a file
+	// tagged as another one goes by its tags below, unless an admin has arranged
+	// that movie or named the file's.
 	if contentRootPath != "" && s.rootClaimRepo != nil && !splitPinned {
 		claimedRoot, err := s.rootClaimRepo.Get(ctx, folderID, contentRootPath)
 		if err != nil {
 			return nil, fmt.Errorf("loading claimed root path: %w", err)
 		}
 		if claimedRoot != nil {
-			if existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID); ok {
+			existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID)
+			if ok && res.Type == matchContentTypeMovie && groupOverride == nil && taggedAsAnotherMovie(file) {
+				ok, err = s.arrangedByAdmin(ctx, existing)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if ok {
 				s.claimRoot(ctx, folderID, contentRootPath, existing.ContentID)
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)

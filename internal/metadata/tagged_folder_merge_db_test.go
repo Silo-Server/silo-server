@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/filesplit"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -19,7 +20,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
 
 // catalogMovie is one title the stub TMDB knows.
@@ -446,4 +449,91 @@ func TestScanKeepsTaggedMovieApartFromTitleWithItsTaggedIDDB(t *testing.T) {
 		t.Errorf("Batman is on %+v, want matched movie-tmdb-%s", got, batman.tmdb)
 	}
 	h.expectMatched(t, bataanFile, wrongBataan)
+}
+
+// TestScanKeepsTaggedMovieOutOfAnotherMoviesFolderDB covers a movie added to
+// the folder of another one. Once a second copy of the first movie has claimed
+// the folder, a file tagged and named as a different movie must still get its
+// own item. Any other file joins the movie the folder belongs to, and so does
+// every file of a folder that an admin has arranged.
+func TestScanKeepsTaggedMovieOutOfAnotherMoviesFolderDB(t *testing.T) {
+	remake := catalogMovie{tmdb: "268", imdb: "tt0096895", title: "Batman", year: 1989}
+	gaslight := catalogMovie{tmdb: "13528", imdb: "tt0036855", title: "Gaslight", year: 1944}
+	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, bataan, remake, monk, gaslight}})
+	movies := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	folderOf := func(movie catalogMovie) string {
+		return filepath.Join(movies.Paths[0], fmt.Sprintf("%s (%d)", movie.title, movie.year))
+	}
+	// add puts a file into owner's folder and expects it to become a version of want.
+	add := func(owner catalogMovie, name string, want catalogMovie) {
+		t.Helper()
+		path := writeMovieFile(t, folderOf(owner), name)
+		h.ingest(t, movies)
+		h.expectMatched(t, path, want)
+	}
+	claim := func(movie catalogMovie) {
+		t.Helper()
+		add(movie, taggedName(movie)+".mkv", movie)
+		add(movie, taggedName(movie)+" - 2160p.mkv", movie)
+	}
+
+	claim(batman)
+	add(batman, taggedName(bataan)+".mkv", bataan)
+	add(batman, taggedName(remake)+".mkv", remake)
+	add(batman, "Batman (1950) - 1080p.mkv", batman)
+	claim(bataan)
+	add(bataan, "Bataan (1943) [tmdb-1] - 720p.mkv", bataan)
+
+	// An admin has merged Bataan into Batman. A new copy that still has its tag
+	// must not bring it back.
+	if err := h.service.MergeItems(t.Context(), "movie-tmdb-"+bataan.tmdb, "movie-tmdb-"+batman.tmdb); err != nil {
+		t.Fatal(err)
+	}
+	add(batman, taggedName(bataan)+" - 1080p.mkv", batman)
+
+	// An admin has chosen what the movie in this folder is.
+	claim(gaslight)
+	if err := catalog.NewItemRepository(h.pool).MarkIdentityChosen(t.Context(), "movie-tmdb-"+gaslight.tmdb); err != nil {
+		t.Fatal(err)
+	}
+	add(gaslight, taggedName(monk)+".mkv", gaslight)
+
+	// An admin has said that the files grouped as Monk are the remake.
+	claim(remake)
+	if err := scanner.NewMediaGroupOverrideRepository(h.pool).Upsert(t.Context(), models.MediaGroupOverride{
+		MediaFolderID: movies.ID, GroupKeyVersion: naming.ContentGroupKeyVersion, ContentGroupKey: "v1|movie|anchor|tmdb-" + monk.tmdb, ForcedTmdbID: remake.tmdb,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	add(remake, taggedName(monk)+" - 1080p.mkv", remake)
+}
+
+// TestCompleteRefreshKeepsOtherMovieInFolderDB covers a Complete Refresh of a
+// movie whose folder also holds another tagged movie. It matches both again
+// and must neither join them nor fail because it found two.
+func TestCompleteRefreshKeepsOtherMovieInFolderDB(t *testing.T) {
+	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{monk, batman}})
+	movies := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	dir := filepath.Join(movies.Paths[0], "Monk (1968)")
+	monkFile := writeMovieFile(t, dir, taggedName(monk)+".mkv")
+	batmanFile := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+	h.ingest(t, movies)
+
+	files, items := scanner.NewFileRepository(h.pool), catalog.NewItemRepository(h.pool)
+	seasons, episodes := catalog.NewSeasonRepository(h.pool), catalog.NewEpisodeRepository(h.pool)
+	monkID := h.expectMatched(t, monkFile, monk).contentID
+	req, err := adminjob.NewItemRefreshResolver(items, seasons, episodes, h.folders, files).ResolveScope(t.Context(), monkID, movies.ID, adminjob.ItemRefreshModeComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := adminjob.NewItemRefreshExecutor(h.folders, files, catalog.NewRootClaimRepository(h.pool), catalog.NewGroupClaimRepository(h.pool),
+		metadata.NewSkippedRootRepository(h.pool), seasons, episodes, h.executor, scanqueue.NewRepository(h.pool), &recordedRefresh{}, nil, nil).Execute(t.Context(), *req, nil)
+	if err != nil {
+		t.Fatalf("complete refresh: %v", err)
+	}
+	if result.DetailContentID != monkID {
+		t.Errorf("complete refresh rebuilt %q, want %q", result.DetailContentID, monkID)
+	}
+	h.expectMatched(t, monkFile, monk)
+	h.expectMatched(t, batmanFile, batman)
 }
