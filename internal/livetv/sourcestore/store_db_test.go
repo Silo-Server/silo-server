@@ -1627,4 +1627,144 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 			t.Fatalf("Control E missing original query-only row %s", xIntactID)
 		}
 	})
+
+	// 11. When both a current folder base row and a stale legacy query-only row
+	// exist for A, refreshing [X, Y, B, A] where X/Y collide on the root
+	// query-only key must still award A its confirmed current base row
+	// independent of document order.
+	t.Run("current_base_wins_over_stale_legacy_any_order", func(t *testing.T) {
+		queryOnlyY := livetv.PlaylistEntry{
+			Name:    "Station Y",
+			GuideID: "station-y.example",
+			Address: livetv.NewSecret("https://second.example/index.m3u8?quality=hd"),
+		}
+		for _, tc := range []struct {
+			name    string
+			entries []livetv.PlaylistEntry
+		}{
+			{name: "xy_before_ba", entries: []livetv.PlaylistEntry{queryOnlyX, queryOnlyY, sampleB, sampleA}},
+			{name: "ab_before_xy", entries: []livetv.PlaylistEntry{sampleA, sampleB, queryOnlyX, queryOnlyY}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := f.playlist("base-over-legacy-" + tc.name)
+				aOnly, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA})
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: aOnly}); err != nil {
+					t.Fatal(err)
+				}
+				baseID := readAll(t, f, s.ID, livetv.SourceChannelQuery{})[0].ID
+				if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Current Base A', name_overridden = true, enabled = true WHERE id = $1`, baseID); err != nil {
+					t.Fatal(err)
+				}
+				// Older server reinserts A under the legacy query-only key.
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: append(slices.Clone(aOnly), legacySampleRow)}); err != nil {
+					t.Fatal(err)
+				}
+				var staleLegacyID string
+				for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+					if c.SourceChannelID == legacySampleRow.Key {
+						staleLegacyID = c.ID
+						break
+					}
+				}
+				if staleLegacyID == "" || staleLegacyID == baseID {
+					t.Fatalf("missing distinct stale legacy row: base=%s legacy=%s", baseID, staleLegacyID)
+				}
+				if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Stale Legacy A', name_overridden = true, enabled = true WHERE id = $1`, staleLegacyID); err != nil {
+					t.Fatal(err)
+				}
+				mixed, _ := livetv.ChannelKeys(tc.entries)
+				if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: mixed}); err != nil {
+					t.Fatal(err)
+				}
+				presentByName := map[string]livetv.SourceChannel{}
+				var sawBase, sawLegacy bool
+				for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+					if c.Present {
+						presentByName[c.SourceName] = c
+					}
+					switch c.ID {
+					case baseID:
+						sawBase = true
+						if !c.Present || !c.Enabled || c.Name != "My Current Base A" || c.SourceName != "Sample A" {
+							t.Fatalf("current base row did not stay with Sample A: %+v", c)
+						}
+					case staleLegacyID:
+						sawLegacy = true
+						if c.Present || !c.Enabled || c.Name != "My Stale Legacy A" {
+							t.Fatalf("stale legacy row was not retired absent: %+v", c)
+						}
+					}
+				}
+				if !sawBase || !sawLegacy || len(presentByName) != 4 {
+					t.Fatalf("unexpected channel set: sawBase=%t sawLegacy=%t present=%+v", sawBase, sawLegacy, presentByName)
+				}
+				if presentByName["Sample A"].ID != baseID {
+					t.Fatalf("Sample A got %s instead of current base %s", presentByName["Sample A"].ID, baseID)
+				}
+				for _, name := range []string{"Sample B", "Station X", "Station Y"} {
+					c, ok := presentByName[name]
+					if !ok || c.ID == baseID || c.ID == staleLegacyID || c.Enabled {
+						t.Fatalf("%s got unexpected row: %+v", name, c)
+					}
+				}
+			})
+		}
+	})
+
+	// 12. If an older server (without BaseKey/HostKey) reinserts A under its
+	// unqualified base key beside an existing host-qualified row for A, a later
+	// single-host refresh for C must not inherit that base row's ID or overrides.
+	t.Run("older_server_base_duplicate_not_reused_by_third_host", func(t *testing.T) {
+		s := f.playlist("older-server-base-dup")
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: both}); err != nil {
+			t.Fatal(err)
+		}
+		// Simulate an older server (5508fa163) applying A alone without BaseKey/HostKey.
+		aBaseKey, aLegacyKey := livetv.LocatorKeys(one("acct2", "tok2").Address)
+		olderServerA := livetv.LineupChannel{
+			Key:       aBaseKey,
+			KeyMethod: livetv.KeyLocator,
+			LegacyKey: aLegacyKey,
+			GuideID:   "one.example",
+			Name:      "Station One",
+			Locator:   one("acct2", "tok2").Address,
+		}
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{olderServerA}}); err != nil {
+			t.Fatal(err)
+		}
+		var olderBaseID string
+		for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+			if c.SourceChannelID == aBaseKey {
+				olderBaseID = c.ID
+				break
+			}
+		}
+		if olderBaseID == "" {
+			t.Fatal("missing older-server base row")
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Older Base A', name_overridden = true, enabled = true WHERE id = $1`, olderBaseID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: thirdOnly}); err != nil {
+			t.Fatal(err)
+		}
+		var sawOlderBase, sawThree bool
+		for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+			switch {
+			case c.ID == olderBaseID:
+				sawOlderBase = true
+				if c.Present || !c.Enabled || c.Name != "My Older Base A" {
+					t.Fatalf("older-server base row was reused by C: %+v", c)
+				}
+			case c.SourceName == "Station Three":
+				sawThree = true
+				if c.ID == olderBaseID || !c.Present || c.Enabled || c.Name != "Station Three" {
+					t.Fatalf("Station Three inherited older-server base row: %+v", c)
+				}
+			}
+		}
+		if !sawOlderBase || !sawThree {
+			t.Fatalf("expected both retired older-server base row (%t) and new Station Three (%t)", sawOlderBase, sawThree)
+		}
+	})
 }

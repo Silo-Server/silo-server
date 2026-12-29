@@ -260,19 +260,22 @@ corrected or host-disambiguated key, `sourcestore.resolveLegacyKeys` checks
 the previous encrypted locator against those identities, and keeps a channel
 on its existing host-qualified key if a colliding peer is later removed. Only
 a confirmed match can move the existing row, including its favorites and
-overrides. A missing or unreadable locator gives no evidence for a move. When
-a stored base or legacy query-only key is superseded by a channel in the
+overrides. Confirmed current base rows move onto their host-qualified keys
+before stale legacy query-only rows are reconciled, independent of document
+order. A missing or unreadable locator gives no evidence for a move. When a
+stored base or legacy query-only key is superseded by a channel in the
 refresh (because the base key is host-disambiguated or a folder-scoped
-channel shares the legacy query-only key) and the existing row cannot be
-moved onto an unoccupied destination — because its locator is missing after
-a restore, unreadable, or its destination is already occupied —
+channel shares the legacy query-only key) or a stored base row's locator
+belongs to a host that already has a host-qualified row, and the existing
+row cannot be moved onto an unoccupied destination — because its locator is
+missing after a restore, unreadable, or its destination is already occupied —
 `resolveLegacyKeys` retires that row's key to an unmatchable key so it goes
 absent and neither this nor a later refresh can reuse its ID, enabled state
 or overrides for another station. A genuinely query-only row keeps its key
 when its intact locator confirms it or when no folder-scoped channel
 supersedes that key. An occupied destination keeps its row, and conflicting
-reuse of an occupied legacy key by another station in the same refresh fails
-the refresh. Reconciliation runs before the hold decision.
+reuse of an occupied legacy query-only key by another station in the same
+refresh fails the refresh. Reconciliation runs before the hold decision.
 
 `BoundKey` caps both lineup keys and XMLTV IDs at 512 bytes by substituting
 a digest and keeping a short method prefix. Matching applies it to both
