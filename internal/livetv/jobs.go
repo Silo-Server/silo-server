@@ -25,7 +25,8 @@ type JobOutcome struct {
 // and the guide part start their jobs here, and the one job route reads
 // here, so neither part has to know the other's jobs.
 type Jobs interface {
-	// Start runs work in the background and answers its job at once. While
+	// Start runs work in the background and answers its job at once; a job
+	// past how many of its kind run at once (jobSlots) stays queued. While
 	// a job of the same kind and target is queued or running, it answers
 	// that job and starts nothing. work returns its outcome, or an error:
 	// a *RefreshError gives the failure code an administrator is shown, and
@@ -51,11 +52,22 @@ type RefreshError struct{ Code string }
 
 func (e *RefreshError) Error() string { return "livetv: refresh failed: " + e.Code }
 
+// jobSlots is how many jobs of a kind run at once; the others stay queued.
+//
+// A source refresh holds its document while it reads it, up to
+// MaxPlaylistBytes. A guide refresh holds the programs of the guide channels
+// the lineup maps until it publishes them, up to about half a gibibyte for a
+// document at the bounds.
+var jobSlots = map[JobKind]int{JobSourceRefresh: 20, JobGuideRefresh: 1}
+
 // MemoryJobs is Jobs in process memory: the one implementation, used on a
 // single server and on several alike, since a job is read from the server
 // that runs it (the admin interface polls the job it was just answered).
 type MemoryJobs struct {
 	now func() time.Time
+
+	// slots has a place for each job of a kind that runs.
+	slots map[JobKind]chan struct{}
 
 	mu     sync.Mutex
 	jobs   map[string]*Job
@@ -70,7 +82,11 @@ type MemoryJobs struct {
 // NewMemoryJobs returns a Jobs whose work runs until ctx ends or Close.
 func NewMemoryJobs(ctx context.Context) *MemoryJobs {
 	ctx, cancel := context.WithCancel(ctx)
-	return &MemoryJobs{now: time.Now, jobs: map[string]*Job{}, ctx: ctx, cancel: cancel}
+	slots := make(map[JobKind]chan struct{}, len(jobSlots))
+	for kind, n := range jobSlots {
+		slots[kind] = make(chan struct{}, n)
+	}
+	return &MemoryJobs{now: time.Now, slots: slots, jobs: map[string]*Job{}, ctx: ctx, cancel: cancel}
 }
 
 func (j *MemoryJobs) Start(kind JobKind, targetID string, work func(context.Context) (JobOutcome, error)) Job {
@@ -108,8 +124,7 @@ func (j *MemoryJobs) start(kind JobKind, target SourceRef, forced bool, work fun
 	}
 	j.jobs[job.ID] = job
 	j.wg.Go(func() {
-		j.set(job.ID, func(job *Job) { job.State = JobRunning })
-		outcome, err := work(j.ctx)
+		outcome, err := j.run(job.ID, kind, work)
 		j.set(job.ID, func(job *Job) {
 			finished := j.now()
 			job.FinishedAt = &finished
@@ -124,6 +139,24 @@ func (j *MemoryJobs) start(kind JobKind, target SourceRef, forced bool, work fun
 		})
 	})
 	return *job
+}
+
+// run runs work once a slot of its kind is free, or fails when it waits for
+// one and the server stops. The job is running only from then on: a queued job has read
+// nothing yet, which GuideRequests relies on.
+func (j *MemoryJobs) run(id string, kind JobKind, work func(context.Context) (JobOutcome, error)) (JobOutcome, error) {
+	select {
+	case j.slots[kind] <- struct{}{}:
+	default:
+		select {
+		case j.slots[kind] <- struct{}{}:
+		case <-j.ctx.Done():
+			return JobOutcome{}, j.ctx.Err()
+		}
+	}
+	defer func() { <-j.slots[kind] }()
+	j.set(id, func(job *Job) { job.State = JobRunning })
+	return work(j.ctx)
 }
 
 func (j *MemoryJobs) set(id string, change func(*Job)) {

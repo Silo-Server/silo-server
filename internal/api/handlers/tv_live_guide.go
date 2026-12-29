@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -37,10 +36,6 @@ type TVLiveGuide struct {
 
 	// names keeps the guide sources' names suggestions read.
 	names livetv.GuideNamesCache
-
-	// turn lets one refresh run at a time (refreshWork).
-	turnOnce sync.Once
-	turn     chan struct{}
 }
 
 var _ livetv.GuideAdmin = (*TVLiveGuide)(nil)
@@ -154,24 +149,12 @@ func (g *TVLiveGuide) ForceRefreshGuideSource(ctx context.Context, id string) (l
 	return g.Jobs.StartForced(livetv.JobGuideRefresh, id, g.refreshWork(id, true)), nil
 }
 
-// refreshWork is one refresh as a job runs it.
-//
-// One refresh runs at a time, whatever source it is for, and the others
-// wait their turn as running jobs: a refresh holds the programs of the
-// guide channels the lineup maps until it publishes them, up to about half
-// a gibibyte for a document at the bounds, and refreshes of several
-// sources at once would hold that each.
+// refreshWork is one refresh as a job runs it. The job runner runs one at a
+// time, whatever source it is for.
 //
 // force publishes what it reads past the shrink gate, for this read only.
 func (g *TVLiveGuide) refreshWork(id string, force bool) func(context.Context) (livetv.JobOutcome, error) {
-	g.turnOnce.Do(func() { g.turn = make(chan struct{}, 1) })
 	return func(ctx context.Context) (livetv.JobOutcome, error) {
-		select {
-		case g.turn <- struct{}{}:
-		case <-ctx.Done():
-			return livetv.JobOutcome{}, ctx.Err()
-		}
-		defer func() { <-g.turn }()
 		result, err := g.Refresher.Refresh(ctx, id, force)
 		if held, ok := errors.AsType[*livetv.HeldError](err); ok {
 			// Nothing was published: the source's status says what the
