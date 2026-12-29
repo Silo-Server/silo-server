@@ -519,7 +519,57 @@ func TestRealFFmpegAKeyframeThatIsLongInComing(t *testing.T) {
 		}
 		shown(t, ffmpeg, out)
 	}
+	// A loss in one keyframe doesn't make the next that is lost be waited for longer.
+	inKey := begin[100] + (begin[101]-begin[100])*3/4
+	twice := slices.Concat(stream[:inKey*188], stream[(inKey+1)*188:begin[150]*188], stream[begin[151]*188:])
+	if m, _ := evenly(twice); m.gap != mendGroup*pcrHz/mendRate {
+		t.Errorf("keyframes are taken to be %.2f s apart", float64(m.gap)/pcrHz)
+	}
 	if _, out := evenly(slices.Concat(stream[:(begin[100]+(begin[101]-begin[100])*3/4)*188], stream[(begin[100]+(begin[101]-begin[100])*3/4+1)*188:])); losses(out) != 1 {
 		t.Error("the watcher doesn't find a loss in the rest of a keyframe")
+	}
+}
+
+// Where whole pictures come so far apart that each is passed on before the next, a loss is
+// found once, and never not at all.
+func TestRealFFmpegALossBetweenPicturesThatArePassedOn(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-t", "8", "-vf", "noise=alls=8:allf=t", "-c:v", "libx264", "-preset", "veryfast",
+		"-b:v", "2M", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	begin := begins(stream)
+	of := func(from, to int) (n int) { // packets of the picture
+		for i := from; i < to; i++ {
+			if pkt := stream[i*188:]; isOf(pkt, 0x100) && payloadStart(pkt) < 188 {
+				n++
+			}
+		}
+		return n
+	}
+	sixteens := 0
+	for ; of(begin[110], begin[112]+sixteens)%16 != 0; sixteens++ {
+	}
+	into := begin[121] + 4
+	for of(begin[120]+4, into)%16 == 0 { // what nobody can see
+		into++
+	}
+	for name, cut := range map[string][2]int{
+		"from one into the next": {begin[120] + 4, into},
+		"by sixteens":            {begin[110], begin[112] + sixteens},
+	} {
+		m, at := newMender(), time.Now()
+		m.now = func() time.Time { return at }
+		var out []byte
+		lossy := slices.Concat(stream[:cut[0]*188], stream[cut[1]*188:])
+		all := append(begins(lossy), len(lossy)/188)
+		out = append(out, m.pass(lossy[:all[0]*188])...)
+		for i := range len(all) - 1 {
+			out = append(out, m.pass(lossy[all[i]*188:all[i+1]*188])...)
+			at = at.Add(maxHeldFor + 1)
+			out = append(out, m.pass(nil)...)
+		}
+		out = m.flush(out)
+		if n := losses(slices.Clone(out)); m.repairs+n != 1 {
+			t.Errorf("%s, %d packets: %d repairs, and the watcher finds %d", name, of(cut[0], cut[1]), m.repairs, n)
+		}
 	}
 }

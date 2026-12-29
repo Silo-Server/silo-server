@@ -1207,7 +1207,9 @@ copy then takes it as it comes. A conversion decodes what comes and needs none o
 
 A copy passes each picture on, and the sound that came with it, once the next one
 begins, or after a quarter of a second: a large keyframe takes that long on a channel
-that is sent evenly. A loss in the rest of such a picture starts a new run.
+that is sent evenly. Behind a loss it can be a second, until it is clear what a picture
+is. A loss in the rest of a picture that was passed on starts a new run, and on a channel
+with few pictures a second many losses do.
 
 A run of an H.264 copy begins with its picture. FFmpeg starts at the first keyframe,
 but would pass through sound before it, up to a whole group of pictures. hls.js takes

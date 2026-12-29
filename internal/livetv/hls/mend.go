@@ -179,11 +179,10 @@ func (m *mender) letGo(out []byte) []byte {
 	slice, ok := m.read(es, true)
 	switch {
 	case m.damaged:
-		m.lacks = true
-		m.giveUp()
+		m.known, m.still, m.lacks = false, false, true
 		held := m.held
 		m.held, m.open, m.damaged = m.held[:0], false, false
-		return m.send(out, held)
+		return m.sendBroken(out, held)
 	case m.known && m.lacks && ok && !slice.IDR:
 		// When it is one of those that are replaced, what follows of it goes too.
 		m.early = true
@@ -191,7 +190,9 @@ func (m *mender) letGo(out []byte) []byte {
 		m.early, m.leaveOut = false, m.still
 		return out
 	case m.lacks && ok && slice.IDR:
-		m.step, m.lacks, m.still = 1, false, false // all begins anew here
+		// All begins anew here. With a loss between two keyframes nobody knows how far apart
+		// they are.
+		m.step, m.lacks, m.still, m.keyAt = 1, false, false, -1
 	case m.lacks && m.known:
 		if m.now().Sub(m.since) <= 4*maxHeldFor {
 			return out // nobody knows yet what it is
@@ -247,7 +248,7 @@ func (m *mender) video(out, pkt []byte) []byte {
 	if !begins {
 		m.damaged = m.damaged || lost || broken
 		if m.damaged && m.passed {
-			// The watcher sees it too, right here.
+			m.step = 5 // the watcher is to see it right here
 			m.held, m.open, m.passed, m.damaged = m.held[:0], false, false, false
 			m.known, m.still, m.lacks = false, false, true
 			return out
@@ -409,7 +410,9 @@ func (m *mender) flush(out []byte) []byte {
 	}
 	if !m.still && !damaged {
 		if slice.Number != next {
-			m.giveUp() // it counts in a way of its own
+			// It counts in a way of its own, or went on before what was missing showed.
+			m.lacks = m.lacks || passed && m.isHole(decoded)
+			m.giveUp()
 		} else if slice.Reference > 0 {
 			m.number = next
 			m.count(slice.Order, at)
@@ -640,7 +643,7 @@ func (m *mender) read(es []byte, damaged bool) (slice mpegts.H264Slice, ok bool)
 			}
 			sequence, ok := mpegts.ParseH264Sequence(unit[1:])
 			if !ok {
-				m.known = false
+				m.known, m.still = false, false
 				return slice, false
 			}
 			m.sequence = sequence
@@ -784,6 +787,33 @@ func (m *mender) send(out, packets []byte) []byte {
 		if m.sent >= 0 {
 			pkt[3] = pkt[3]&0xF0 | byte(m.sent) //nolint:gosec // G115: four bits
 		}
+	}
+	return out
+}
+
+// sendBroken passes on a picture that lacks packets, with one gap for the watcher to see.
+// The one there is can be such that the counter says the same twice, as for a packet that
+// is sent twice.
+func (m *mender) sendBroken(out, held []byte) []byte {
+	from, seen := len(out), 0
+	out = append(out, held...)
+	for off := from; off < len(out); off += 188 {
+		pkt := out[off : off+188]
+		if !isOf(pkt, m.pid) {
+			continue
+		}
+		if payloadStart(pkt) < 188 {
+			next := m.sent + 1
+			if seen++; seen == 2 {
+				next += 4
+			}
+			m.sent = next & 0xF
+		}
+		pkt[3] = pkt[3]&0xF0 | byte(max(m.sent, 0)) //nolint:gosec // G115: four bits
+	}
+	m.shift, m.step, m.stepped = m.sent-m.counter, 0, false
+	if seen < 2 {
+		m.step = 5
 	}
 	return out
 }
