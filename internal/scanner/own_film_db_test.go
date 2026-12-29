@@ -44,14 +44,18 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		{kind: "mixed", path: "Law & Show (2005)/The Law and Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show/Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "The Show (2005-2010)/Show (2005) - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "Show (US) (2005)/Show (US) (2005) - Pilot.mkv", want: shows},
 
 		// A folder with neither year nor ID gives its files no title.
 		{kind: "mixed", path: "Downloads/Heat.mkv", want: film},
 		{kind: "mixed", path: "It/The Italian Job.mkv", want: film},
+		{kind: "mixed", path: "Show/The Last Show.mkv", want: film},
 		{kind: "mixed", path: "The_Show/The_Show.skip.mkv", want: shows},
 		{kind: "mixed", path: "Show/[Group] Show - 01.mkv", want: shows},
+		{kind: "mixed", path: "[Show]/[Show] - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "One Show/One Show - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show (US)/Show - Pilot.mkv", want: shows},
-		{kind: "mixed", path: "Law & Show's/Law and Show's - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "Law & Show's/Law and Shows - Pilot.mkv", want: shows},
 
 		{kind: "mixed", path: "Show (2005) [tt0123456]/Show (2005) {imdb-tt0123456}.skip.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Extra {tmdb-0}.mkv", want: shows},
@@ -123,6 +127,7 @@ func TestShowOfStrayVideosAndExtrasDB(t *testing.T) {
 	add("Show (2005)/Season 01/Show - S01E01.mkv", "stray-show")
 	add("Show (2005)/Show (1996).mkv", "stray-film")
 	add("Show (2005)/(500) Nights {tmdb-949}.mkv", "stray-film")
+	add("Show (2005)/[Run] {tmdb-950}.mkv", "stray-film")
 	add("Two (2005)/Season 01/Two - S01E01.mkv", "stray-show")
 	add("Two (2005)/Season 02/Two - S02E01.mkv", "stray-pending")
 	add("Pending (2005)/Season 01/Pending - S01E01.mkv", "stray-pending")
@@ -150,6 +155,7 @@ func TestShowOfStrayVideosAndExtrasDB(t *testing.T) {
 		"Show - Making Of":                "", // the show's or the film's
 		"(500) nights - Making Of":        "",
 		"(500) nights (2009) - Making Of": "",
+		"[Run] - Making Of":               "",
 		"Behind the Scenes":               "stray-show",
 	} {
 		if got, err := findShowOfFolder(t.Context(), pool, folder, library+"/Show (2005)", stem, nil); err != nil || got != want {

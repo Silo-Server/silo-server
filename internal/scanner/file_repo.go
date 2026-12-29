@@ -3497,10 +3497,10 @@ const groupOverrideSQL = `
 // title and year. The folder's own title and year count only when nothing
 // follows them, as "Show (2005) - Pilot" is the show's. A folder with neither
 // year nor ID, such as "Downloads", isn't the canonical root of the videos in it:
-// there, a name counts unless its title in the group key, which has no apostrophes,
-// has the folder's in it, as "[Group] Show - 01" has. A stray video (a sample, a
-// number, an episode code or air date beside a film-like name) stays with the show.
-// The migration 20261229061008 has a stricter copy of this rule.
+// there, a name counts unless it begins with the folder's title, as
+// "[Group] Show - 01" does. A stray video (a sample, a number, an episode code or
+// air date beside a film-like name) stays with the show. The migration
+// 20261229061008 has a stricter copy of this rule.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 	mf.identity_json ? 'identity_override'
 	OR EXISTS (` + groupOverrideSQL + `)
@@ -3512,23 +3512,30 @@ const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 			WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]'
 				|| CASE WHEN tag[2] ILIKE 'tt%' THEN '(imdb(id)?[-=])?' ELSE tag[1] || '(id)?[-=]' END || tag[2] || '[])}]')
 		)
-		OR (mf.identity_json->>'stem_title' <> '' AND mf.identity_json->>'stem_year' <> '0' AND (
-			mf.identity_json->>'stem_remainder' = ''
-			OR regexp_replace(lower(mf.identity_json->>'stem_title'), ` + titleNoiseSQL + `, '', 'g')
-				<> regexp_replace(` + folderTitleSQL + `, ` + titleNoiseSQL + `, '', 'g')
-			OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
-		))
-		OR (mf.canonical_root_path <> mf.observed_root_path AND position(
-			' ' || btrim(regexp_replace(replace(` + folderTitleSQL + `, '''', ''), ` + titleNoiseSQL + `, ' ', 'g')) || ' '
-			IN ' ' || btrim(regexp_replace(split_part(mf.content_group_key, '|', 3), ` + titleNoiseSQL + `, ' ', 'g')) || ' ') = 0)
+		OR EXISTS (
+			SELECT 1 FROM (SELECT
+				regexp_replace(lower(mf.identity_json->>'stem_title'), ` + titleSuffixSQL + `, '') AS own,
+				regexp_replace(lower(mf.identity_json->>'parent_title'), ` + titleSuffixSQL + `, '') AS folder,
+				lower(regexp_replace(mf.file_path, '^.*/(\[[^]]*\][[:space:]]*(?=\w))?', '')) AS name
+			) AS title
+			WHERE (mf.identity_json->>'stem_title' <> '' AND mf.identity_json->>'stem_year' <> '0' AND (
+				mf.identity_json->>'stem_remainder' = ''
+				OR regexp_replace(title.own, ` + titleNoiseSQL + `, '', 'g') <> regexp_replace(title.folder, ` + titleNoiseSQL + `, '', 'g')
+				OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
+			)) OR (mf.canonical_root_path <> mf.observed_root_path AND NOT starts_with(
+				ltrim(regexp_replace(translate(title.name, '_''', ' '), ` + titleNoiseSQL + `, ' ', 'g')),
+				btrim(regexp_replace(translate(title.folder, '_''', ' '), ` + titleNoiseSQL + `, ' ', 'g')) || ' '
+			))
+		)
 	)), false))`
 
 // titleNoiseSQL matches what may differ between two spellings of a title, such as
 // "Law & Order: Miami" and "Law and Order - Miami".
 const titleNoiseSQL = `'(\m(the|a|an|and)\M|[[:space:][:punct:]])+'`
 
-// folderTitleSQL is the title in a folder's name, without a "(US)" or "(2005-2010)".
-const folderTitleSQL = `regexp_replace(lower(mf.identity_json->>'parent_title'), '[[({][^])}]*[])}]$', '')`
+// titleSuffixSQL matches a "(US)" or "(2005-2010)" after a title, but not a title
+// that is all in brackets.
+const titleSuffixSQL = `'\M\W*[[({][^])}]*[])}]$'`
 
 // ShowOfStrayVideo returns the show whose folder a mixed library's stray video
 // (see ownFilmSQL) lies in, or "" if that isn't one matched show or for any other
@@ -3854,7 +3861,7 @@ func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir, st
 			AND NOT COALESCE(bool_or(show.content_id IS NULL AND $4 <> '' AND (
 				starts_with(mf.file_path, $2 || '/' || $4)
 				OR (starts_with(lower($4), lower(COALESCE(NULLIF(mf.identity_json->>'stem_title', ''),
-						regexp_replace(mf.file_path, '^.*/|([[:space:]]*[[({][^])}]*[])}])*\.[^.]*$', '', 'g'))))
+						regexp_replace(mf.file_path, '^.*/|\M(\W*[[({][^])}]*[])}])*\W*\.[^.]*$', '', 'g'))))
 					AND mf.identity_json->>'stem_year' IN ('0', COALESCE(substring($4 FROM '\(([0-9]{4})\)'), mf.identity_json->>'stem_year')))
 			)), false)
 			THEN min(show.content_id) ELSE '' END
