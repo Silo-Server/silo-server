@@ -495,17 +495,62 @@ func TestOverlappingLibraryKeepsFileItsOwnerIgnoresDB(t *testing.T) {
 				t.Fatalf("library %d owns the shared file, want the parent %d", before.MediaFolderID, parent.ID)
 			}
 
-			if err := os.WriteFile(filepath.Join(root, ".siloignore"), []byte("Kids\n"), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(root, ".siloignore"), []byte("Kids\nKids-away\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Remove(gone); err != nil {
-				t.Fatal(err)
-			}
-			if tc.emptied {
+			confirmCleanup := func() {
+				t.Helper()
+				if !tc.emptied {
+					return
+				}
 				if _, err := pool.Exec(ctx, `UPDATE media_folders SET allow_empty_cleanup_once = true WHERE id = $1`, parent.ID); err != nil {
 					t.Fatal(err)
 				}
 			}
+			unchanged := func(step string) {
+				t.Helper()
+				file, err := repo.GetByPath(ctx, shared)
+				if err != nil {
+					t.Fatalf("%s: %v", step, err)
+				}
+				if file.ID != before.ID || file.MediaFolderID != parent.ID || file.MissingSince != nil {
+					t.Fatalf("%s: library %d holds the file, missing since %v, want present in %d", step, file.MediaFolderID, file.MissingSince, parent.ID)
+				}
+			}
+
+			// The row moved after a scan listed it at another path.
+			if held, err := catalog.HandOffSharedFiles(ctx, pool, parent.ID, map[int]string{before.ID: gone}, nil); err != nil || len(held) != 0 {
+				t.Fatalf("hand off a moved row: held %v, %v", held, err)
+			}
+			unchanged("moved row")
+
+			// A folder that cannot be read, here a link to itself, proves nothing.
+			if err := os.Rename(kidsRoot, kidsRoot+"-away"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(kidsRoot, kidsRoot); err != nil {
+				t.Fatal(err)
+			}
+			confirmCleanup()
+			unreadableScan := scanner.ScanFolder
+			if tc.itemType == "ebook" {
+				unreadableScan = scanner.ScanEbookFolder
+			}
+			if _, err := unreadableScan(ctx, parent); err != nil {
+				t.Fatal(err)
+			}
+			unchanged("unreadable folder")
+			if err := os.Remove(kidsRoot); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(kidsRoot+"-away", kidsRoot); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+			confirmCleanup()
 			scan(parent)
 
 			after, err := repo.GetByPath(ctx, shared)

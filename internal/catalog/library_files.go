@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -221,40 +223,56 @@ func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, i
 	return deleted, nil
 }
 
-// HandOffSharedFiles gives the files among ids that are still on disk to another
-// library that lists their title and admits them. A scan of library folderID
-// calls it before it retires files its walk did not see: a new ignore rule there
-// says nothing about the libraries that share the file. Rows written at or after
-// before, when set, are left to the scan that wrote them. A file nobody takes
-// stays as it is. On error it returns the files on disk, which the caller must not
-// retire.
-func HandOffSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, before *time.Time) ([]int, error) {
+// HandOffSharedFiles gives the files that are still on disk to another library
+// that lists their title and admits them. files maps the IDs that a scan of
+// library folderID did not see to the paths it listed them at. The scan calls this
+// before it retires them: a new ignore rule there says nothing about the
+// libraries that share the file. Rows written at or after before, when set, and
+// rows that moved to another path are left alone. A file nobody takes stays as it
+// is. It returns the files the caller must not retire, because they could not be
+// checked or handed over, with the reason.
+func HandOffSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, files map[int]string, before *time.Time) ([]int, error) {
 	const filter = `media_folder_id = $1 AND shared_library_ids <> '{}' AND missing_since IS NULL
 		AND ($2::timestamptz IS NULL OR updated_at < $2)
-		AND NOT (identity_json ?| ARRAY['pending_move', 'pending_departure']) AND id = ANY($3)`
-	rows, err := pool.Query(ctx, "SELECT id, file_path FROM media_files WHERE "+filter+" ORDER BY id", folderID, before, ids)
-	if err != nil {
-		return nil, fmt.Errorf("listing unseen shared files: %w", err)
+		AND NOT (identity_json ?| ARRAY['pending_move', 'pending_departure'])
+		AND (id, file_path) IN (SELECT * FROM unnest($3::bigint[], $4::text[])) AND id = ANY($5)`
+	ids := slices.Sorted(maps.Keys(files))
+	args := func(ids []int) []any {
+		paths := make([]string, len(ids))
+		for i, id := range ids {
+			paths[i] = files[id]
+		}
+		return []any{before, ids, paths}
 	}
-	shared, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (f fileLibrary, err error) {
-		err = row.Scan(&f.id, &f.path)
-		return f, err
-	})
+	rows, err := pool.Query(ctx, "SELECT id FROM media_files WHERE "+filter+" ORDER BY id", append(append([]any{folderID}, args(ids)...), ids)...)
 	if err != nil {
-		return nil, fmt.Errorf("listing unseen shared files: %w", err)
+		return ids, fmt.Errorf("listing unseen shared files: %w", err)
 	}
-	var present []int
-	for _, f := range shared {
-		if _, err := fspath.StatContext(ctx, f.path); err == nil {
-			present = append(present, f.id)
+	shared, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return ids, fmt.Errorf("listing unseen shared files: %w", err)
+	}
+	var present, unknown []int
+	var unknownErr error
+	for _, id := range shared {
+		_, err := fspath.StatContext(ctx, files[id])
+		if ctx.Err() != nil {
+			return ids, ctx.Err()
+		}
+		switch {
+		case err == nil:
+			present = append(present, id)
+		case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR):
+			unknown = append(unknown, id)
+			unknownErr = fmt.Errorf("checking unseen shared files: %w", err)
 		}
 	}
 	for batch := range slices.Chunk(present, folderChildDeleteBatch) {
-		if _, err := removeLibraryFileBatch(ctx, pool, folderID, batch, filter, []any{before}, true); err != nil {
-			return present, fmt.Errorf("handing off shared files: %w", err)
+		if _, err := removeLibraryFileBatch(ctx, pool, folderID, batch, filter, args(batch), true); err != nil {
+			return append(unknown, present...), fmt.Errorf("handing off shared files: %w", err)
 		}
 	}
-	return nil, nil
+	return unknown, unknownErr
 }
 
 // removeLibraryFileBatch transfers the shared files of one batch and, unless

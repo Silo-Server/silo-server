@@ -2459,19 +2459,19 @@ func (s *Scanner) markMissingExcludingProtected(
 
 // handOffUnseenFiles gives the files a walk did not see, but that are still on
 // disk, to a library that shares and admits them. A scan calls it before it
-// retires unseen files. When the transfer fails it returns the files the scan
-// must leave alone; the next scan tries again.
+// retires unseen files. It returns the files the scan must leave alone because
+// they could not be checked or transferred; the next scan tries again.
 func (s *Scanner) handOffUnseenFiles(ctx context.Context, folderID int, existing []scanPresence, seenPaths map[string]bool, protectedRoots []string, before *time.Time) map[int]bool {
-	var ids []int
+	files := make(map[int]string)
 	for _, file := range existing {
 		if file.MissingSince == nil && !seenPaths[file.FilePath] && !pathWithinAnyRoot(file.FilePath, protectedRoots) {
-			ids = append(ids, file.ID)
+			files[file.ID] = file.FilePath
 		}
 	}
-	if len(ids) == 0 {
+	if len(files) == 0 {
 		return nil
 	}
-	left, err := catalog.HandOffSharedFiles(ctx, s.fileRepo.Pool(), folderID, ids, before)
+	left, err := catalog.HandOffSharedFiles(ctx, s.fileRepo.Pool(), folderID, files, before)
 	if err != nil {
 		slog.ErrorContext(ctx, "scanner: handing files to an overlapping library failed", "component", "scanner",
 			"folder_id", folderID, "files", len(left), "error", err)
