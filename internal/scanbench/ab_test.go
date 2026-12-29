@@ -55,3 +55,17 @@ func TestParseCounters(t *testing.T) {
 		t.Errorf("a file without a complete line gave %v", got)
 	}
 }
+
+// The template of the wrong server would be prepared if one of these forms were
+// missed, because the runs themselves accept all of them.
+func TestForwardedFlag(t *testing.T) {
+	const dsn = "postgres://bench@127.0.0.1/bench?sslmode=disable"
+	for _, args := range [][]string{{"-db", dsn}, {"--db", dsn}, {"-db=" + dsn}, {"-db", "other", "--db=" + dsn, "-seed", "1"}} {
+		if got, _ := forwardedFlag(args, "db"); got != dsn {
+			t.Errorf("%q: got %q", args, got)
+		}
+	}
+	if got, found := forwardedFlag([]string{"-from-db", "catalog", "-label"}, "db"); found {
+		t.Errorf("found %q without -db", got)
+	}
+}

@@ -94,10 +94,8 @@ func prepareBuilds(ctx context.Context, base, head, dir string, args []string) (
 		return nil, err
 	}
 	var db []string
-	for i, arg := range args {
-		if (arg == "-db" || arg == "--db") && i+1 < len(args) {
-			db = args[i : i+2]
-		}
+	if dsn, ok := forwardedFlag(args, "db"); ok {
+		db = []string{"-db", dsn}
 	}
 	for _, binary := range []string{base, head} {
 		args := append([]string{"template", "-shared-migrations", builds.shared}, db...)
@@ -106,6 +104,23 @@ func prepareBuilds(ctx context.Context, base, head, dir string, args []string) (
 		}
 	}
 	return builds, nil
+}
+
+// forwardedFlag finds a flag in the arguments for the runs, in any form package
+// flag accepts for one with a value. The last one counts, as it does there.
+func forwardedFlag(args []string, name string) (value string, found bool) {
+	for i, arg := range args {
+		given, inline, hasInline := strings.Cut(arg, "=")
+		if given != "-"+name && given != "--"+name {
+			continue
+		}
+		if hasInline {
+			value, found = inline, true
+		} else if i+1 < len(args) {
+			value, found = args[i+1], true
+		}
+	}
+	return value, found
 }
 
 // sharedMigrations names the files both builds have with the same content.

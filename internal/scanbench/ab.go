@@ -194,6 +194,9 @@ type ABConfig struct {
 // PrepareAB does what a comparison needs that takes time and isn't measured:
 // the generated files, and both databases to copy.
 func PrepareAB(ctx context.Context, cfg ABConfig) error {
+	if err := cfg.checkArgs(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(cfg.OutDir, 0o750); err != nil {
 		return err
 	}
@@ -208,15 +211,27 @@ func PrepareAB(ctx context.Context, cfg ABConfig) error {
 	return nil
 }
 
+// checkArgs refuses flags that ab sets itself, and runs without a common
+// library: the paths in their catalogs would differ.
+func (cfg *ABConfig) checkArgs() error {
+	for _, name := range []string{"out", "label", "dump-dir"} {
+		if _, ok := forwardedFlag(cfg.Args, name); ok {
+			return fmt.Errorf("-%s is set by scanbench ab", name)
+		}
+	}
+	if dir, _ := forwardedFlag(cfg.Args, "library-dir"); dir == "" {
+		return errors.New("-library-dir is required after the --, so that all runs scan the same files")
+	}
+	return nil
+}
+
 // RunAB alternates the two binaries and returns the comparison. The order
 // flips every round, so a machine that slows down or a cache that warms up
 // favors neither side. Processes that run at the same time need consecutive
 // first rounds for that.
 func RunAB(ctx context.Context, cfg ABConfig) (*ABResult, error) {
-	for _, arg := range cfg.Args {
-		if name := strings.TrimLeft(strings.SplitN(arg, "=", 2)[0], "-"); strings.HasPrefix(arg, "-") && slices.Contains([]string{"out", "label", "dump-dir"}, name) {
-			return nil, fmt.Errorf("-%s is set by scanbench ab", name)
-		}
+	if err := cfg.checkArgs(); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(cfg.OutDir, 0o750); err != nil {
 		return nil, err
