@@ -1,4 +1,8 @@
 -- +goose Up
+-- Take a fresh snapshot for the backfill after draining writers, even
+-- when the database default would keep the lock loop's first snapshot.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
 -- A trigger can be inside the old refresh before it takes its first entry
 -- lock. Drain writes to all four trigger sources before locking the entries
 -- so the backfill sees their commits. Scans touch the sources in different
@@ -52,9 +56,7 @@ BEGIN
     -- Each pass locks the entry, then reads every input and writes. Each
     -- write to an input (episode, series, file, or membership) refreshes this
     -- entry in its own transaction, so the lock makes a refresh wait for one
-    -- in flight and then read what it committed. A missing entry has no row to
-    -- lock: when another session inserts it first, the INSERT below conflicts
-    -- and the pass starts over with the lock.
+    -- in flight and then read what it committed.
     LOOP
         PERFORM 1
         FROM public.episode_catalog_entries
@@ -62,6 +64,26 @@ BEGIN
           AND episode_id = p_episode_id
         FOR NO KEY UPDATE;
         locked := FOUND;
+
+        IF NOT locked THEN
+            -- A file edit cannot see an uncommitted membership. Serialize
+            -- first refreshes on the episode until the entry exists.
+            PERFORM 1 FROM public.episodes
+            WHERE content_id = p_episode_id FOR NO KEY UPDATE;
+            IF EXISTS (SELECT 1 FROM public.episode_catalog_entries
+                       WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id) THEN
+                CONTINUE;
+            END IF;
+
+            -- A series edit enumerates only committed memberships. Take the
+            -- same parent lock as the membership writer's denorm update
+            -- before reading the new row's inputs, never on ordinary refresh.
+            PERFORM 1 FROM public.episode_libraries el
+            JOIN public.episodes e ON e.content_id = el.episode_id
+            JOIN public.media_items si ON si.content_id = e.series_id
+            WHERE el.episode_id = p_episode_id AND el.media_folder_id = p_media_folder_id
+            FOR NO KEY UPDATE OF si;
+        END IF;
 
         SELECT
             e.series_id,
@@ -345,6 +367,26 @@ END;
 $$;
 -- +goose StatementEnd
 
+-- Before this migration a membership restored alongside a metadata edit
+-- could keep the old title, series or filters. Refresh only mismatches
+-- before the cursor starts relying on those columns.
+SELECT public.refresh_episode_catalog_entry(c.episode_id, c.media_folder_id)
+FROM public.episode_catalog_entries c
+JOIN public.episodes e ON e.content_id = c.episode_id
+JOIN public.media_items si ON si.content_id = e.series_id
+WHERE ROW(c.series_id, c.sort_key, c.episode_air_date, c.episode_created_at, c.rating_imdb,
+          c.year, c.genres, c.studios, c.networks, c.countries, c.original_language,
+          c.content_rating, c.content_rating_age, c.advisory_age, c.status)
+      IS DISTINCT FROM
+      ROW(e.series_id,
+          LOWER(COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text)),
+          e.air_date, e.created_at, e.rating_imdb,
+          COALESCE(si.year, EXTRACT(YEAR FROM e.air_date)::integer, 0),
+          COALESCE(si.genres, '{}'::text[]), COALESCE(si.studios, '{}'::text[]),
+          COALESCE(si.networks, '{}'::text[]), COALESCE(si.countries, '{}'::text[]),
+          COALESCE(si.original_language, ''), COALESCE(si.content_rating, ''),
+          si.content_rating_age, si.advisory_age, COALESCE(NULLIF(BTRIM(si.status), ''), 'matched'));
+
 WITH files AS (
     SELECT media_folder_id, episode_id,
            MAX(public.episode_catalog_resolution_rank(resolution)) AS rank,
@@ -375,34 +417,6 @@ RETURNS bigint LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT COALESCE(CASE WHEN reverse_order THEN -value::bigint ELSE value::bigint END, 2147483649)
 $$;
 -- +goose StatementEnd
-
-CREATE INDEX idx_episode_catalog_entries_direct_resolution
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, true),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_bitrate
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, true),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_resolution_asc
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, false),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_bitrate_asc
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, false),
-    sort_key, episode_id
-);
 
 -- +goose Down
 -- Drain the same writers before removing columns their refresh can use.

@@ -31,14 +31,16 @@ func TestEpisodeFileSortMigrationWaitsForWriterPostgres(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE") })
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-		CREATE TABLE %[1]s.media_items ();
-		CREATE TABLE %[1]s.episodes ();
+		CREATE TABLE %[1]s.media_items (LIKE public.media_items);
+		CREATE TABLE %[1]s.episodes (LIKE public.episodes);
 		CREATE TABLE %[1]s.episode_libraries ();
 		CREATE TABLE %[1]s.media_files (media_folder_id integer, episode_id text, bitrate integer, resolution text, missing_since timestamptz);
-		CREATE TABLE %[1]s.episode_catalog_entries (media_folder_id integer, episode_id text, sort_key text, max_bitrate integer, max_resolution_rank integer);
+		CREATE TABLE %[1]s.episode_catalog_entries AS TABLE public.episode_catalog_entries WITH NO DATA;
+		ALTER TABLE %[1]s.episode_catalog_entries DROP COLUMN IF EXISTS file_sort_override,
+			DROP COLUMN IF EXISTS direct_resolution_rank, DROP COLUMN IF EXISTS direct_bitrate;
 		CREATE FUNCTION %[1]s.episode_catalog_resolution_rank(text) RETURNS integer LANGUAGE sql AS 'SELECT 2';
 		INSERT INTO %[1]s.media_files VALUES (1, 'second', 1000, '720p', NULL);
-		INSERT INTO %[1]s.episode_catalog_entries VALUES (1, 'second', 'second', 9000, 5);`, schema)); err != nil {
+		INSERT INTO %[1]s.episode_catalog_entries(media_folder_id,episode_id,sort_key,max_bitrate,max_resolution_rank) VALUES (1, 'second', 'second', 9000, 5);`, schema)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -53,6 +55,12 @@ func TestEpisodeFileSortMigrationWaitsForWriterPostgres(t *testing.T) {
 		migrationExec(t, writer, "UPDATE "+schema+".media_files SET bitrate = 3000")
 		migrator, err := pool.Acquire(ctx)
 		if err != nil {
+			t.Fatal(err)
+		}
+		// The migration must read the writer's commit even when the server
+		// defaults to a transaction-wide snapshot.
+		if _, err := migrator.Exec(ctx, "SET default_transaction_isolation = 'repeatable read'"); err != nil {
+			migrator.Release()
 			t.Fatal(err)
 		}
 		pid := migrator.Conn().PgConn().PID()

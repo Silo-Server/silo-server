@@ -55,3 +55,4 @@
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB
 ./internal/catalog TestUpsertTitlesForIdentityDB
+./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres

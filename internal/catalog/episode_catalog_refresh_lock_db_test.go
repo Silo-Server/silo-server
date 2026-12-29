@@ -91,13 +91,13 @@ func (f episodeCatalogRaceFixture) begin(t *testing.T) (pgx.Tx, int) {
 	return tx, pid
 }
 
-// updateFileBehind runs a file update that must block behind the open
+// updateBehind runs an update that must block behind the open
 // transaction holder, and returns once it is waiting on holder's locks.
-func (f episodeCatalogRaceFixture) updateFileBehind(t *testing.T, holder int, file int64, resolution string) <-chan error {
+func (f episodeCatalogRaceFixture) updateBehind(t *testing.T, holder int, sql string, args ...any) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.pool.Exec(t.Context(), "UPDATE media_files SET resolution = $1 WHERE id = $2", resolution, file)
+		_, err := f.pool.Exec(t.Context(), sql, args...)
 		done <- err
 	}()
 	for tick := time.Tick(10 * time.Millisecond); ; {
@@ -110,7 +110,7 @@ func (f episodeCatalogRaceFixture) updateFileBehind(t *testing.T, holder int, fi
 		}
 		select {
 		case err := <-done:
-			t.Fatalf("file update finished while the other transaction was open (err = %v)", err)
+			t.Fatalf("update finished while the other transaction was open (err = %v)", err)
 		case <-tick:
 		case <-t.Context().Done():
 			t.Fatal(t.Context().Err())
@@ -129,7 +129,7 @@ func TestEpisodeCatalogRefreshSerializesFileChangesPostgres(t *testing.T) {
 	if _, err := scan.Exec(ctx, "UPDATE media_files SET resolution = '1080p' WHERE id = $1", f.files[0]); err != nil {
 		t.Fatal(err)
 	}
-	other := f.updateFileBehind(t, pid, f.files[1], "2160p")
+	other := f.updateBehind(t, pid, "UPDATE media_files SET resolution = $1 WHERE id = $2", "2160p", f.files[1])
 	if _, err := scan.Exec(ctx, "UPDATE episodes SET title = 'Bravo' WHERE content_id = $1", f.episode); err != nil {
 		t.Fatalf("episode edit after the file update: %v", err)
 	}
@@ -141,5 +141,48 @@ func TestEpisodeCatalogRefreshSerializesFileChangesPostgres(t *testing.T) {
 	}
 	if key, codes := f.entry(t); key != "bravo" || fmt.Sprint(codes) != "[1080p 2160p]" {
 		t.Fatalf("entry after both file changes and the edit = %q %v, want bravo [1080p 2160p]", key, codes)
+	}
+}
+
+// A file or series edit can see neither a new membership nor its entry
+// until the restore commits. Both edits must reach the new cursor keys.
+func TestEpisodeFileSortDuringMembershipRestorePostgres(t *testing.T) {
+	for _, tc := range []struct{ name, edit string }{
+		{"file", "UPDATE media_files SET bitrate=3000, resolution='2160p' WHERE episode_id=$1"},
+		{"series", "UPDATE media_items SET year=2002 WHERE content_id=(SELECT series_id FROM episodes WHERE content_id=$1)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx := t.Context()
+			var folder int
+			if err := f.pool.QueryRow(ctx, "DELETE FROM episode_libraries WHERE episode_id=$1 RETURNING media_folder_id", f.episode).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			restore, pid := f.begin(t)
+			if _, err := restore.Exec(ctx, "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)", f.episode, folder); err != nil {
+				t.Fatal(err)
+			}
+			done := f.updateBehind(t, pid, tc.edit, f.episode)
+			if err := restore.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var matches bool
+			if err := f.pool.QueryRow(ctx, `
+                SELECT ece.year = si.year AND
+                    (CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END) IS NOT DISTINCT FROM mf.bitrate AND
+                    (CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END) = episode_catalog_resolution_rank(mf.resolution)
+                FROM episode_catalog_entries ece
+                JOIN media_items si ON si.content_id = ece.series_id
+                JOIN media_files mf USING (episode_id, media_folder_id)
+                WHERE ece.episode_id = $1 AND mf.id = $2`, f.episode, f.files[0]).Scan(&matches); err != nil {
+				t.Fatal(err)
+			}
+			if !matches {
+				t.Fatal("restored episode sort keys or year differ from committed inputs")
+			}
+		})
 	}
 }
