@@ -156,6 +156,23 @@ func TestLatestSeasonMonitorBeforeFirstEpisodeDB(t *testing.T) {
 	if n := fx.sync(t); n != 1 || fx.entry(t, fx.episodes[1]) == nil || fx.entry(t, fx.episodes[0]) != nil {
 		t.Fatalf("next sync registered %d episodes, want only season 9", n)
 	}
+
+	// A sync that saves the season while an edit waits for the lock must not
+	// lose it: with If-Match: *, the edit's guard passes on both reads.
+	if _, err := fx.pool.Exec(ctx, `UPDATE download_subscriptions SET target_season = NULL WHERE id = $1`, fx.monitor.ID); err != nil {
+		t.Fatal(err)
+	}
+	synced := false
+	edited, err := fx.svc.UpdateSubscriptionMonitor(ctx, fx.userID, fx.profileA, fx.deviceA, fx.monitor.ID, SubscriptionPatch{DeleteWatched: new(true)}, catalog.AccessFilter{}, func(*Subscription) error {
+		if !synced {
+			synced = true
+			fx.syncPage(t)
+		}
+		return nil
+	})
+	if err != nil || edited.TargetSeason == nil || *edited.TargetSeason != 9 {
+		t.Fatalf("edit did not keep season 9: %+v, %v", edited, err)
+	}
 }
 
 // TestMonitorSyncKeepsDeletedEpisodesDeletedPostgres is the guardrail for
