@@ -113,31 +113,38 @@ func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback 
 // break the configured playback path). If either path cannot be resolved, it
 // fails closed and returns "".
 func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
-	rawTempDir := os.TempDir()
-	candidate := filepath.Join(filepath.Clean(rawTempDir), name)
+	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
 	if candidate == dir {
 		return ""
 	}
-	resolvedTranscode, transcodeHops, err := walkAndResolvePath(transcodeDir)
+	resolvedCandidate, candidateHops, err := walkAndResolvePath(candidate)
 	if err != nil {
 		return ""
 	}
-	rawCandidate := rawTempDir + string(filepath.Separator) + name
-	resolvedCandidate, candidateHops, err := walkAndResolvePath(rawCandidate)
-	if err != nil {
-		return ""
+	// Check both the raw transcodeDir (used directly by os.ReadDir in orphan
+	// cleanup) and filepath.Clean(transcodeDir) (used by filepath.Join in
+	// playback paths), so symlink/.. mismatches cannot bypass containment.
+	transcodePaths := []string{transcodeDir}
+	if cleanTranscode := filepath.Clean(transcodeDir); cleanTranscode != transcodeDir {
+		transcodePaths = append(transcodePaths, cleanTranscode)
 	}
-	if pathWithin(resolvedTranscode, resolvedCandidate) || pathWithin(resolvedCandidate, resolvedTranscode) {
-		return ""
-	}
-	for _, hop := range transcodeHops {
-		if pathWithin(resolvedCandidate, hop) {
+	for _, tp := range transcodePaths {
+		resolvedTranscode, transcodeHops, err := walkAndResolvePath(tp)
+		if err != nil {
 			return ""
 		}
-	}
-	for _, hop := range candidateHops {
-		if pathWithin(resolvedTranscode, hop) {
+		if pathWithin(resolvedTranscode, resolvedCandidate) || pathWithin(resolvedCandidate, resolvedTranscode) {
 			return ""
+		}
+		for _, hop := range transcodeHops {
+			if pathWithin(resolvedCandidate, hop) {
+				return ""
+			}
+		}
+		for _, hop := range candidateHops {
+			if pathWithin(resolvedTranscode, hop) {
+				return ""
+			}
 		}
 	}
 	if resolvedDir, _, err := walkAndResolvePath(dir); err == nil && resolvedCandidate == resolvedDir {

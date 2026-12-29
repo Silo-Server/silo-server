@@ -828,5 +828,63 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				verify(configured)
 			})
 		}
+
+		for _, usedMode := range []string{"path-used-temp", "path-used-playback", "path-used-disjoint"} {
+			t.Run(cache.name+"/"+usedMode, func(t *testing.T) {
+				root := t.TempDir()
+				tmp := filepath.Join(root, "temp")
+				cacheDir := filepath.Join(tmp, cache.name)
+				playbackDir := filepath.Join(cacheDir, "transcode")
+				link := filepath.Join(tmp, "active")
+				if usedMode == "path-used-playback" {
+					link = filepath.Join(root, "active")
+					playbackDir = link + string(filepath.Separator) + ".." + string(filepath.Separator) + "temp" + string(filepath.Separator) + cache.name + string(filepath.Separator) + "transcode"
+				} else {
+					tmp = link + string(filepath.Separator) + ".."
+					if usedMode == "path-used-disjoint" {
+						playbackDir = filepath.Join(root, "work", "transcode")
+					}
+				}
+				target := filepath.Join(root, "other", "current")
+				if err := os.MkdirAll(target, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Join(root, "other", "temp", cache.name, "transcode"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, link); err != nil {
+					t.Fatal(err)
+				}
+				segment := filepath.Join(playbackDir, "session-1", "seg_000001.ts")
+				if err := os.MkdirAll(filepath.Dir(segment), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(segment, []byte("seed"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+
+				t.Setenv("TMPDIR", tmp)
+				t.Setenv(cache.env, "")
+				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, playbackDir)
+				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				err := svc.Start(t.Context())
+				if err == nil {
+					t.Cleanup(func() { _ = svc.Close() })
+				}
+				wantStart := usedMode == "path-used-disjoint"
+				if (err == nil) != wantStart {
+					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				}
+				if data, readErr := os.ReadFile(segment); readErr != nil || string(data) != "seed" {
+					t.Errorf("playback segment lost (cache start err=%v): %v", err, readErr)
+				}
+			})
+		}
 	}
 }
