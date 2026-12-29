@@ -185,7 +185,7 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 				AND (NOT (identity_json ? 'pending_departure') OR identity_json->'pending_departure'->>'scan_id' = $5)`, folderID, g.SampleFilePath, g.GroupKeyVersion, g.ContentGroupKey, scanID)
 	}
 	write := func(batch *pgx.Batch) {
-		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups)...)
+		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups, nil)...)
 		observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 		groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 		queueSnapshotRepair(batch, folderID, *g, previous, false)
