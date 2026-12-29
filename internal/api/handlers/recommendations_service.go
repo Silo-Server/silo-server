@@ -173,8 +173,7 @@ func (h *RecommendationsHandler) Discover(ctx context.Context, userID int, profi
 	if h.reader == nil || h.Fetcher == nil {
 		return discoverResponse{Rows: []discoverRowResponse{}}, nil
 	}
-	// The rows and the airings blend both leave out what the profile watched;
-	// read that once.
+	// Share any complete watched set the rows load with the airings blend.
 	ctx = recommendations.WithSignalMemo(ctx)
 	rows, err := h.reader.GetDiscoverRows(ctx, userID, profileID, recommendationsDefaultLimit, filter)
 	if err != nil {

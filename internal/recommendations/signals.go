@@ -156,13 +156,10 @@ func WithSignalMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, signalMemoContextKey{}, &signalMemo{profiles: map[signalMemoProfile]*profileSignals{}})
 }
 
-// memoizedSignal returns the profile's signal from the memo ctx carries,
-// reading it on first use, or reads it when ctx carries none. A failed read is
-// not kept.
-func memoizedSignal[T any](ctx context.Context, userID int, profileID string, signal func(*profileSignals) *signalRead[T], read func() (T, error)) (T, error) {
+func memoForProfile(ctx context.Context, userID int, profileID string) *profileSignals {
 	memo, _ := ctx.Value(signalMemoContextKey{}).(*signalMemo)
 	if memo == nil {
-		return read()
+		return nil
 	}
 	key := signalMemoProfile{userID, profileID}
 	memo.mu.Lock()
@@ -172,7 +169,17 @@ func memoizedSignal[T any](ctx context.Context, userID int, profileID string, si
 		memo.profiles[key] = signals
 	}
 	memo.mu.Unlock()
+	return signals
+}
 
+// memoizedSignal returns the profile's signal from the memo ctx carries,
+// reading it on first use, or reads it when ctx carries none. A failed read is
+// not kept.
+func memoizedSignal[T any](ctx context.Context, userID int, profileID string, signal func(*profileSignals) *signalRead[T], read func() (T, error)) (T, error) {
+	signals := memoForProfile(ctx, userID, profileID)
+	if signals == nil {
+		return read()
+	}
 	kept := signal(signals)
 	kept.mu.Lock()
 	defer kept.mu.Unlock()
@@ -194,6 +201,30 @@ func (s *SignalReader) WatchedItemIDSet(ctx context.Context, userID int, profile
 	return memoizedSignal(ctx, userID, profileID, func(p *profileSignals) *signalRead[map[string]struct{}] { return &p.watched }, func() (map[string]struct{}, error) {
 		return s.readWatchedItemIDSet(ctx, userID, profileID)
 	})
+}
+
+// WatchedForTitles answers membership for a live list. It can return the
+// whole shared set if a row already loaded it, the list is unbounded, or a
+// separate store owns progress. Never memoize a partial result as complete.
+func (s *SignalReader) WatchedForTitles(ctx context.Context, userID int, profileID string, ids []string) (map[string]struct{}, error) {
+	repo, ok := s.repo.(*Repo)
+	if !ok || s.storeIsSeparate() || len(ids) == 0 || len(ids) > signalPageSize {
+		return s.WatchedItemIDSet(ctx, userID, profileID)
+	}
+	if signals := memoForProfile(ctx, userID, profileID); signals != nil {
+		kept := &signals.watched
+		kept.mu.Lock()
+		all, done := kept.value, kept.done
+		kept.mu.Unlock()
+		if done {
+			return all, nil
+		}
+	}
+	watched, err := repo.watchedItemIDs(ctx, userID, profileID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return scoredItemIDSet(watched), nil
 }
 
 // readWatchedItemIDSet reads the watched set with one query when the store

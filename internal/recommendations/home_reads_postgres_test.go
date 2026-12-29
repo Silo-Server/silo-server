@@ -2,6 +2,7 @@ package recommendations
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -144,6 +145,37 @@ func TestHomeRecommendationRowsShareTheirReadsPostgres(t *testing.T) {
 		SELECT $1, $2, 'other-' || n, false, NOW() - interval '1 day'
 		FROM generate_series(1, $3::int) n`, userID, profile, signalPageSize+1)
 	check()
+
+	// A Discover request checks the live rows and then its upcoming
+	// premieres. Unrelated completions must not change either result or
+	// make the second read return the profile's entire watched set.
+	filter := catalog.AccessFilter{UserID: userID, ProfileID: profile, AllowedLibraryIDs: []int{library}}
+	before, err := reader.GetDiscoverRows(ctx, userID, profile, 20, filter)
+	if err != nil || len(before) == 0 {
+		t.Fatalf("discover before unrelated activity = %v, %v", before, err)
+	}
+	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed)
+ SELECT $1,$2,'old-'||n,true FROM generate_series(1,9000)n`, userID, profile)
+	discover := WithSignalMemo(ctx)
+	rows, err := reader.GetDiscoverRows(discover, userID, profile, 20, filter)
+	if err != nil || !reflect.DeepEqual(before, rows) {
+		t.Fatalf("discover after unrelated activity = %v, %v, want %v", rows, err, before)
+	}
+	// A favorite or a high rating can promote a premiere. Neither means
+	// the viewer watched it, unlike a half-watched episode of a series.
+	watched, err := reader.signals.WatchedForTitles(discover, userID, profile, []string{ids["watched"], ids["half"], ids["liked"], ids["judged"], ids["partial"], ids["hidden"]})
+	if err != nil || len(watched) != 2 {
+		t.Fatalf("premieres read %d watched titles, want 2: %v", len(watched), err)
+	}
+	for _, id := range []string{ids["watched"], ids["half"]} {
+		if _, ok := watched[id]; !ok {
+			t.Errorf("missing watched premiere %s", id)
+		}
+	}
+	all, err := reader.signals.WatchedItemIDSet(discover, userID, profile)
+	if _, ok := all["old-1"]; err != nil || !ok {
+		t.Fatalf("a scoped premiere read replaced the complete watched set: %v", err)
+	}
 }
 
 // statementLog records the statements a pool sends while it is on, each

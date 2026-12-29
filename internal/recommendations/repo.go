@@ -2812,6 +2812,10 @@ func (r *Repo) HasGlobalRecommendationCache(ctx context.Context) (bool, error) {
 // GetWatchedItemIDs returns content IDs of media items the user has watched
 // (>= 50% progress or completed). Episodes are resolved to their parent series.
 func (r *Repo) GetWatchedItemIDs(ctx context.Context, userID int, profileID string) ([]string, error) {
+	return r.watchedItemIDs(ctx, userID, profileID, nil)
+}
+
+func (r *Repo) watchedItemIDs(ctx context.Context, userID int, profileID string, titles []string) ([]string, error) {
 	query := fmt.Sprintf(`
 		WITH %s
 		SELECT DISTINCT item_id
@@ -2820,7 +2824,18 @@ func (r *Repo) GetWatchedItemIDs(ctx context.Context, userID int, profileID stri
 	// An unnamed statement plans each read for its profile. A cached
 	// statement's generic plan assumes the average history, and with a long
 	// one it hash-joins every episode even for a profile with a short one.
-	rows, err := r.pool.Query(ctx, query, pgx.QueryExecModeCacheDescribe, userID, profileID)
+	args := []any{pgx.QueryExecModeCacheDescribe, userID, profileID}
+	if titles != nil {
+		// The premiere blend checks watched titles alone. A favorite or a
+		// high rating can promote a premiere, so neither is a reason to skip it.
+		query += ` AND item_id = ANY($3::text[])
+             AND leaf_item_id = ANY(ARRAY(
+                 SELECT unnest($3::text[])
+                 UNION ALL SELECT content_id FROM episodes WHERE series_id = ANY($3)
+             ))`
+		args = append(args, titles)
+	}
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get watched item IDs: %w", err)
 	}
@@ -2844,6 +2859,23 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 		return nil, err
 	}
 	return scoredItemIDSet(ids), nil
+}
+
+// A single exclusion read is cheaper than probing both live rows for
+// profiles with a few thousand plays. Use the progress key to bound this
+// check even for a viewer with years of activity.
+func (r *Repo) hasLongWatchHistory(ctx context.Context, userID int, profileID string) (bool, error) {
+	const probeLimit = 8_000
+	var long bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM user_watch_progress
+			WHERE user_id = $1 AND profile_id = $2 LIMIT 1 OFFSET $3
+		)`, userID, profileID, probeLimit).Scan(&long)
+	if err != nil {
+		return false, fmt.Errorf("check recommendation history length: %w", err)
+	}
+	return long, nil
 }
 
 // cachedRowExclusions checks the profile's progress, favorites, ratings and

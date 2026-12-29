@@ -181,24 +181,19 @@ func (h *RecommendationsHandler) excludeWatchedRecommendations(ctx context.Conte
 	return filtered
 }
 
-// watchedItemIDSet is SignalReader.WatchedItemIDSet, or an empty set when the
-// handler has no recommendations repo.
-func (h *RecommendationsHandler) watchedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {
-	if h.signals == nil {
-		return map[string]struct{}{}, nil
-	}
-	return h.signals.WatchedItemIDSet(ctx, userID, profileID)
-}
-
 // skippedItemIDSet is the titles a live recommendation list leaves out for the
 // profile: its watched set and the titles it marked Not interested. The
 // watched set may be shared (see recommendations.WithSignalMemo), so a
 // profile with marks gets a copy. Marks that cannot be read are logged and
 // left out, so a failed read never also undoes the watched filter.
-func (h *RecommendationsHandler) skippedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {
-	watched, err := h.watchedItemIDSet(ctx, userID, profileID)
-	if err != nil || h.signals == nil {
-		return watched, err
+// Callers with a bounded list can pass its display IDs to avoid a full read.
+func (h *RecommendationsHandler) skippedItemIDSet(ctx context.Context, userID int, profileID string, titles ...string) (map[string]struct{}, error) {
+	if h.signals == nil {
+		return map[string]struct{}{}, nil
+	}
+	watched, err := h.signals.WatchedForTitles(ctx, userID, profileID, titles)
+	if err != nil {
+		return nil, err
 	}
 	marks, err := h.signals.NotInterestedMarks(ctx, userID, profileID)
 	if err != nil {
@@ -500,7 +495,7 @@ func (h *RecommendationsHandler) blendUpcomingIntoDiscoverRows(
 		}
 	}
 
-	watchedSet, err := h.skippedItemIDSet(ctx, userID, profileID)
+	watchedSet, err := h.skippedItemIDSet(ctx, userID, profileID, displayIDs...)
 	if err != nil {
 		return discoverRows, err
 	}
