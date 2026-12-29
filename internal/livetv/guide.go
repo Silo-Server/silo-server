@@ -2,6 +2,7 @@ package livetv
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -37,6 +38,7 @@ type GuideSource struct {
 	ID            string
 	Name          string
 	Enabled       bool
+	Scope         GuideScope
 	ConfigPresent bool
 	// AddressOrigin and AddressFile are as Source has them.
 	AddressOrigin    string
@@ -69,6 +71,53 @@ type GuideSource struct {
 	UpdatedAt          time.Time
 }
 
+// GuideScope says which live sources a guide source gives listings to: every
+// one, or, when Limited, those of SourceIDs alone. A limited scope with none
+// left, its live sources deleted, serves nothing.
+type GuideScope struct {
+	Limited bool
+	// SourceIDs are in id order, and empty unless Limited.
+	SourceIDs []string
+}
+
+// Serves reports whether the guide source may match channels of a live source.
+func (s GuideScope) Serves(liveSourceID string) bool {
+	return !s.Limited || slices.Contains(s.SourceIDs, liveSourceID)
+}
+
+// Checked is the scope as it is stored, its live sources in id order, or a
+// *FieldError for one that cannot be. Whether the live sources exist is the
+// store's to say, with UnknownScopeSource.
+func (s GuideScope) Checked() (GuideScope, error) {
+	refuse := func(detail string) (GuideScope, error) {
+		return GuideScope{}, &FieldError{Field: "source_ids", Detail: detail}
+	}
+	ids := slices.Sorted(slices.Values(s.SourceIDs))
+	switch {
+	case !s.Limited && len(ids) > 0:
+		return refuse("a guide source for every live source names none")
+	case s.Limited && len(ids) == 0:
+		return refuse("a limited guide source names at least one live source")
+	case len(slices.Compact(slices.Clone(ids))) < len(ids):
+		return refuse("a live source is named twice")
+	case slices.ContainsFunc(ids, func(id string) bool { return !utf8.ValidString(id) || strings.ContainsRune(id, 0) }):
+		return GuideScope{}, UnknownScopeSource()
+	}
+	return GuideScope{Limited: s.Limited, SourceIDs: ids}, nil
+}
+
+// UnknownScopeSource refuses a scope that names something other than a live
+// source, the scheduled channels' source included.
+func UnknownScopeSource() error {
+	return &FieldError{Field: "source_ids", Detail: "no such live source"}
+}
+
+// ScopeRefusesPick refuses an administrator's pick of a guide source whose
+// scope leaves the channel's live source out.
+func ScopeRefusesPick() error {
+	return &FieldError{Field: "guide_source_id", Detail: "this guide source is limited to other live sources"}
+}
+
 // GuideSourceConfig is where a guide document is read from; stored
 // encrypted in tv_epg_sources.config_ciphertext.
 type GuideSourceConfig struct {
@@ -83,6 +132,8 @@ type GuideSourceEdit struct {
 	Enabled         *bool
 	Config          *GuideSourceConfig
 	RefreshInterval *time.Duration
+	// Scope replaces the scope whole.
+	Scope *GuideScope
 }
 
 // GuideChannel is a channel as a guide document lists it.

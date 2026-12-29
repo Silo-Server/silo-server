@@ -3,6 +3,8 @@
   "etag": "\"0d0fdd3011e8ab907801692b.3s9zfl5cy6n8r\"",
   "name": "Guide",
   "enabled": false,
+  "scope": "all",
+  "source_ids": [],
   "config_present": true,
   "address_file": "guide/guide.xml",
   "refresh_interval_seconds": 21600,
