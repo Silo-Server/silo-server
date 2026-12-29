@@ -167003,6 +167003,40 @@
       "value": "AI 기능"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "서버 시간대 기준 04:00에 실행되고, 사본을 7개까지 보관하며, 업그레이드 전에도 백업해요."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo는 데이터베이스와 업로드한 아트워크, 아바타, 자막을 백업하며 미디어 파일은 백업하지 않아요. 일정은 나중에 관리에서 변경할 수 있어요."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "서버의 백업 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " 버킷을 사용해요."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "서버를 꾸준히 백업하세요"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -167055,6 +167089,12 @@
       "value": "서버 설정을 불러올 수 없어요."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080 같은 전체 주소를 경로 없이 입력하세요."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -167082,7 +167122,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOS 및 Android 앱에 알림을 보내기 위해 Silo에서 Silo 프로젝트의 푸시 릴레이를 거쳐 Apple 또는 Google로 요청을 보내요. 릴레이에는 작품 제목, 메시지 내용, 이름이 전달되지 않아요. 앱은 콘텐츠를 직접 운영하는 서버에서 가져와요."
+      "value": "Silo Push Relay 서비스를 사용해요."
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167094,7 +167134,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "휴대폰 및 태블릿 알림을 허용할까요?"
+      "value": "푸시 알림 사용"
     }
   ],
   "web.setup.choices.reload": [
@@ -167541,10 +167581,40 @@
       "value": "내 라이브러리"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "작품 정보와 아트워크"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo에서 어떤 제공자에게 어떤 순서로 정보를 요청할지, 미디어 옆에 저장된 파일을 읽을지 설정해요."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "새 라이브러리"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "변경 사항을 감시할 수 없음"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "미리보기 및 건너뛰기 감지"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "챕터 썸네일, 탐색 미리보기, 건너뛸 구간 찾기. 백그라운드에서 프로세서로 실행돼요."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -167603,6 +167673,12 @@
     {
       "type": 0,
       "value": "미디어 추가"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "변경 사항 감시 중"
     }
   ],
   "web.setup.media.addFailed": [
@@ -167709,6 +167785,18 @@
     {
       "type": 0,
       "value": "미디어 폴더를 찾을 수 없어요"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "기타 언어"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "제목이 없을 때 사용할 대체 언어와 첫 스캔 때 함께 저장할 추가 언어를 설정해요."
     }
   ],
   "web.setup.media.overlaps": [
@@ -168255,6 +168343,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "백업"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168447,6 +168541,24 @@
     {
       "type": 0,
       "value": "작품을 찾고 있어요…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan 설정"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "새 파일이 추가되면 Sonarr, Radarr 등 다른 앱에서 Silo에 알리도록 설정"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "백업 키 확인"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -169259,6 +169371,168 @@
     {
       "type": 0,
       "value": "저장된 사용자 이름을 유지하려면 비워 두세요."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Silo에서 이 폴더를 감시할 수 있는지 확인하고 있어요…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "파일이 추가되거나 이름이 바뀌거나 삭제되면 Silo에서 몇 초 안에 이 라이브러리를 업데이트해요."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더를 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "새 파일은 매일 밤 실행되는 스캔에서 계속 찾아요. 더 빨리 반영하려면 설정을 마친 후 Autoscan을 설정해 Sonarr, Radarr 등 다른 앱에서 파일이 추가될 때 Silo에 알리도록 하세요."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "이 서버에서 감시할 수 있는 폴더 수가 한도에 도달해 Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더를 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더는 변경 사항을 Silo에 알리지 않는 네트워크 드라이브("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ")에 있어서 Silo에서 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "1분이 지났지만 Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더의 변경 사항을 확인하지 못했어요."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "새 파일은 매일 밤 실행되는 스캔, Autoscan 또는 “지금 스캔”으로만 찾을 수 있어요."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 Silo가 이 폴더를 감시할 수 있어요. 변경 사항이 제대로 전달되는지 테스트해 보세요."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "변경 사항 감시"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "감시 테스트"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "다시 테스트"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "해당 폴더 바로 안에서 일어난 변경이면 무엇이든 괜찮아요. Silo에서 1분 동안 기다리며 변경을 감지하는 즉시 여기에 표시해요."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo에서 테스트를 실행하지 못했어요."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더에 새 폴더를 만드세요"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더는 풀 또는 공유 드라이브("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ")에 있어요. 이 마운트 외부에서 변경한 내용은 Silo에 전달되지 않을 수 있으니 테스트해서 확인하세요."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더의 변경을 감지했어요. 감시가 정상적으로 작동해요. 테스트 폴더를 만들었다면 이제 삭제해도 돼요."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

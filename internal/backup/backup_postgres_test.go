@@ -191,24 +191,29 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
 	exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
-	// An uploaded subtitle, which the backup keeps with
-	// backup.include_subtitles off, and a provider's, which it leaves out.
+	// Only subtitle sites can supply their tracks again. The backup keeps
+	// uploads and both tracks of a transcription and translation job.
 	setSetting(t, pool, settings, config.BackupIncludeSubtitlesSettingKey, "false")
 	uploadedSub, providerSub := "subtitles/"+suffix+"-upload.srt", "subtitles/"+suffix+"-provider.srt"
+	transcribed, translated := "subtitles/"+suffix+"-transcribed.srt", "subtitles/"+suffix+"-translated.srt"
 	exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', 'Backup subtitles')`, "backup-test-"+suffix)
 	exec(`INSERT INTO media_files (id, media_folder_id, file_path, content_id) VALUES ($1, $2, $3, $4)`,
 		folderID, folderID, "/backup-test/"+suffix+".mkv", "backup-test-"+suffix)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, "backup-test-"+suffix)
 	})
-	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES ($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3)`,
-		folderID, uploadedSub, providerSub)
+	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES
+		($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3),
+		($1, 'transcribed', 'en', 'srt', $4), ($1, 'translated', 'fr', 'srt', $5)`,
+		folderID, uploadedSub, providerSub, transcribed, translated)
 	if err := store.Put(ctx, providerSub, []byte("provider "+suffix)); err != nil {
 		t.Fatal(err)
 	}
 	seed.leftOut = providerSub
 	seed.blobs = map[string][]byte{
 		uploadedSub: []byte("uploaded subtitle " + suffix),
+		transcribed: []byte("transcript " + suffix),
+		translated:  []byte("translation " + suffix),
 		posterKey:   []byte("poster " + suffix),
 		"branding/mark-light/" + suffix + ".webp": []byte("mark " + suffix),
 		avatarKey: []byte("avatar " + suffix),
@@ -350,6 +355,9 @@ func checkRestoredFiles(t *testing.T, seed roundTripSeed, blobsInto string, rest
 		got, err := os.ReadFile(filepath.Join(blobsInto, filepath.FromSlash(key)))
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("restored blob %s = %q, %v; want %q", key, got, err, want)
+		}
+		if strings.HasPrefix(key, "subtitles/") && countRows(t, restored, `SELECT count(*) FROM downloaded_subtitles WHERE s3_key = $1`, key) != 1 {
+			t.Errorf("restored subtitle %s is missing from the track list", key)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(blobsInto, filepath.FromSlash(seed.leftOut))); !errors.Is(err, fs.ErrNotExist) {

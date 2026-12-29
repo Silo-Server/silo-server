@@ -181122,6 +181122,44 @@
       "value": "AI-funksjoner"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Kjører kl. 04:00 i serverens tidssone, beholder 7 kopier og tar sikkerhetskopi før oppgraderinger."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sikkerhetskopierer databasen og opplastede bilder, avatarer og undertekster, men ikke mediefilene dine. Endre tidsplanen senere i Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn serverens innstillinger for sikkerhetskopi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bruker bøtten "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sørg for at serveren din sikkerhetskopieres"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181174,6 +181212,12 @@
       "value": "Kunne ikke laste inn serverens innstillinger."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel http://192.168.1.20:8080, uten bane."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181201,7 +181245,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "For å nå iOS- og Android-appene sender Silo en forespørsel gjennom Silo-prosjektets push-relé og deretter via Apple eller Google. Reléet mottar aldri titler, meldingstekst eller navn. Appen henter innholdet fra din egen server."
+      "value": "Bruker tjenesten Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181213,7 +181257,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Vil du tillate varsler på telefon og nettbrett?"
+      "value": "Aktiver push-varsler"
     }
   ],
   "web.setup.choices.reload": [
@@ -181664,10 +181708,40 @@
       "value": "Bibliotekene dine"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titler og bilder"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Hvilke leverandører Silo spør, i hvilken rekkefølge, og om filer som er lagret ved siden av mediene dine, skal leses."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nytt bibliotek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan ikke overvåke endringer"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Forhåndsvisninger og hoppdeteksjon"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapittelminiatyrer, spoleforhåndsvisninger og gjenkjenning av deler du kan hoppe over. Dette kjører på prosessoren i bakgrunnen."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181734,6 +181808,12 @@
     {
       "type": 0,
       "value": "Legg til mediene dine"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Overvåker endringer"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181840,6 +181920,18 @@
     {
       "type": 0,
       "value": "Fant ingen mediemappe"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andre språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservespråk når en tittel mangler, og flere språk som skal lagres under den første skanningen."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182386,6 +182478,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sikkerhetskopier"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182578,6 +182676,24 @@
     {
       "type": 0,
       "value": "Ser etter titlene dine …"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Sett opp Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "La Sonarr, Radarr og andre apper si fra til Silo når nye filer kommer"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekreft sikkerhetskopinøkkelen din"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183398,6 +183514,168 @@
     {
       "type": 0,
       "value": "La stå tomt for å beholde det lagrede brukernavnet."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Sjekker om Silo kan overvåke disse mappene …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo oppdaterer dette biblioteket i løpet av sekunder når filer legges til, får nytt navn eller fjernes."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Den nattlige skanningen finner fortsatt nye filer. For å fange dem opp raskere kan du sette opp Autoscan etter oppsettet, slik at Sonarr, Radarr og andre apper sier fra til Silo når filer kommer."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Denne serveren har nådd grensen for overvåkede mapper, så Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en nettverksstasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") som ikke varsler Silo om endringer, så Silo kan ikke overvåke den."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Det gikk ett minutt uten at Silo så noen endring i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Bare den nattlige skanningen, Autoscan eller «Skann nå» finner nye filer."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Denne serveren lar Silo overvåke disse mappene. Test det for å være sikker på at endringene kommer frem."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Overvåk endringer"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Test overvåkingen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Test igjen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Alle endringer direkte i den mappen teller. Silo venter i ett minutt og oppdaterer her så snart den ser en."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke kjøre testen."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Lag en ny mappe i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en samlet eller delt stasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Endringer som gjøres utenfor dette monteringspunktet, når kanskje ikke frem til Silo, så test det for å være sikker."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo så endringen i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", så overvåkingen fungerer. Hvis du laget en testmappe, kan du slette den nå."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
