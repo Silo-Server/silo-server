@@ -1,0 +1,18 @@
+{
+  "id": "prog-1",
+  "channel_id": "ch-000",
+  "start_at": "2026-01-02T17:30:00.000Z",
+  "end_at": "2026-01-02T19:00:00.000Z",
+  "title": "The Long Voyage",
+  "kind": "series",
+  "subtitle": "Landfall",
+  "season_number": 2,
+  "episode_number": 5,
+  "categories": [
+    "Drama"
+  ],
+  "rating": "TV-14",
+  "is_live": false,
+  "is_new": false,
+  "media_item_id": "episode:the-long-voyage-s02e05"
+}

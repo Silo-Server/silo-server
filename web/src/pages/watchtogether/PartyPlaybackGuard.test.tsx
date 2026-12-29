@@ -51,7 +51,7 @@ it("lets the party advance, keeps it on Cancel, and confirms a solo switch only 
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(start).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText("Solo"));
-  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  fireEvent.click(screen.getByRole("button", { name: "Leave and play" }));
   expect(start).toHaveBeenCalledWith(solo, "viewer");
   fireEvent.click(screen.getByText("Solo"));
   expect(start).toHaveBeenCalledTimes(3);

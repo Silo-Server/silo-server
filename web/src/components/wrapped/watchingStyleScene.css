@@ -1,0 +1,40 @@
+.wr-style {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(1.5rem, calc(5 * var(--wr-vw)), 6rem);
+}
+.wr-style h2 {
+  font-size: clamp(1.4rem, calc(2.6 * var(--wr-vw)), 3rem);
+}
+.wr-style .wr-stat {
+  font-size: clamp(2.6rem, min(calc(6.4 * var(--wr-vw)), 11dvh), 7.5rem);
+}
+.wr-frame .wr-proof {
+  margin-bottom: 0.6rem;
+  color: var(--foreground);
+  font-weight: 700;
+}
+.wr-wall {
+  display: grid;
+  grid-template-columns: repeat(3, min(calc(9.5 * var(--wr-vw)), 17dvh));
+  gap: clamp(0.5rem, calc(1 * var(--wr-vw)), 1rem);
+  transform: rotate(calc(5deg * var(--dir-sign)));
+}
+.wr-wall .wr-poster:nth-child(3n + 2) {
+  translate: 0 1.5rem;
+}
+@media (max-width: 700px) {
+  .wr-style {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wr-wall {
+    order: -1;
+    grid-template-columns: repeat(3, min(calc(22 * var(--wr-vw)), 12dvh));
+    justify-content: center;
+    margin-bottom: 1.25rem;
+  }
+  .wr-wall .wr-poster:nth-child(3n + 2) {
+    translate: 0 0.75rem;
+  }
+}

@@ -1026,6 +1026,7 @@ func (l catalogLookup) MatchMediaByExternalID(ctx context.Context, kind, column,
 		SELECT content_id, title, COALESCE(year, 0)
 		FROM media_items
 		WHERE type = $1 AND status = 'matched' AND `+column+` = $2
+		  AND `+catalog.InSomeLibraryWhere("media_items.content_id")+`
 		ORDER BY content_id ASC`,
 		kind, value,
 	)
@@ -1056,6 +1057,7 @@ func (l catalogLookup) MatchEpisodeByExternalID(ctx context.Context, column, val
 		FROM episodes e
 		LEFT JOIN media_items series ON series.content_id = e.series_id
 		WHERE e.`+column+` = $1
+		  AND `+catalog.InSomeLibraryWhere("e.series_id")+`
 		ORDER BY e.content_id ASC`,
 		value,
 	)
@@ -1093,6 +1095,7 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 		WHERE series.type = 'series'
 		  AND series.status = 'matched'
 		  AND series.`+column+` <> '' AND series.`+column+` = $1
+		  AND `+catalog.InSomeLibraryWhere("series.content_id")+`
 		ORDER BY e.content_id ASC`,
 		value, seasonNumber, episodeNumber,
 	)
@@ -1119,7 +1122,8 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 	row := l.q.QueryRow(ctx, `
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
 		FROM `+catalog.EpisodesByProviderNumberSQL("$1", "$2", "$3")+` e
-		LEFT JOIN media_items series ON series.content_id = e.series_id`,
+		LEFT JOIN media_items series ON series.content_id = e.series_id
+		WHERE `+catalog.InSomeLibraryWhere("e.series_id"),
 		seriesID, seasonNumber, episodeNumber,
 	)
 	var match Match

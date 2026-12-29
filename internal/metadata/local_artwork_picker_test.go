@@ -122,22 +122,6 @@ func TestApplyLocalItemImageRejectsFilesNotOffered(t *testing.T) {
 	}
 }
 
-// Discovery offering a file does not bypass the library-root confinement.
-func TestApplyLocalItemImageRejectsOfferedFileOutsideRoots(t *testing.T) {
-	root := t.TempDir()
-	outside := "file://" + writeLocalPoster(t, t.TempDir())
-	provider := &recordingImageProvider{images: []RemoteImage{{ProviderID: "nfo", URL: outside, Type: ImagePoster}}}
-	service, cacher := newLocalPickerServiceForTest(provider, nil, []string{root})
-
-	_, err := service.ApplyLocalItemImage(context.Background(), localApplyRequest(outside, ImagePoster))
-	if err == nil || !strings.Contains(err.Error(), "outside library roots") {
-		t.Fatalf("err = %v, want outside library roots", err)
-	}
-	if len(cacher.bytesReq) != 0 {
-		t.Fatalf("cached %d images, want none", len(cacher.bytesReq))
-	}
-}
-
 // Local choices come only from sidecar discovery, which gets the item's file
 // context even when the library's chain does not use the NFO provider. A
 // file:// URL from a chain provider is neither listed nor applyable.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LtrAuthoredTrack } from "../utils/ltrAuthoredCues";
 import { parseVTT, type ParsedCue } from "../utils/parseVTT";
 import type { PlayerSubtitleInfo } from "../types";
 import { isASSCodec, isBitmapCodec } from "../utils/subtitleCodecs";
@@ -22,6 +23,7 @@ interface SubtitleTrackCarryover {
   url: string | null;
   cueRevision: number;
   cues: ParsedCue[];
+  authored: LtrAuthoredTrack;
   coverageStart: number;
   windowEnd: number;
   atEOF: boolean;
@@ -230,6 +232,7 @@ export function useSubtitleTracks(
     for (const cue of restored?.cues ?? []) {
       sourceCues.set(`${cue.start}|${cue.end}|${cue.text}`, cue);
     }
+    const authored = restored?.authored ?? new LtrAuthoredTrack();
     if (restored) {
       const origin = appliedOriginRef.current;
       const delaySec = appliedDelayMsRef.current / 1000;
@@ -253,7 +256,9 @@ export function useSubtitleTracks(
         setActiveCueTexts([]);
         return;
       }
-      setActiveCueTexts(Array.from(active).map((c) => stripVTTTags((c as VTTCue).text)));
+      setActiveCueTexts(
+        Array.from(active).map((c) => authored.layOut(stripVTTTags((c as VTTCue).text))),
+      );
     }
 
     track.addEventListener("cuechange", handleCueChange);
@@ -279,6 +284,7 @@ export function useSubtitleTracks(
     function addParsedCues(newCues: ParsedCue[]) {
       if (newCues.length === 0) return;
       dropPlaceholders();
+      const layoutChanged = authored.observe(newCues, stripVTTTags);
       // Cue timestamps come from ffmpeg in source-PTS. For copy-mode HLS
       // the player timeline is rebased to start at `streamOriginSeconds`,
       // so subtract it. For regular transcodes origin is 0 and the
@@ -294,6 +300,8 @@ export function useSubtitleTracks(
       const origin = appliedOriginRef.current;
       const delaySec = appliedDelayMsRef.current / 1000;
       addCuesToTrack(track, newCues, origin, delaySec, seenCueKeysRef.current);
+      // The browser fires no cuechange for a line that stays on screen.
+      if (layoutChanged) handleCueChange();
     }
 
     // The WebVTT muxer ends each cue with a blank line, so each chunk parses
@@ -373,6 +381,7 @@ export function useSubtitleTracks(
           url: activeUrl,
           cueRevision,
           cues: Array.from(sourceCues.values()),
+          authored,
           ...fetcher.coverage(),
         };
       }

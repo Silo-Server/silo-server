@@ -1,0 +1,103 @@
+{
+  "year": 2026,
+  "tz": "UTC",
+  "watch_seconds": 18000,
+  "estimated": false,
+  "active_days": 3,
+  "busiest_day": "2026-02-04",
+  "busiest_day_seconds": 7200,
+  "months": [
+    10800,
+    7200,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "movies": 1,
+  "episodes": 3,
+  "first_watched_at": "2025-12-24T18:00:00.000Z",
+  "imports": [
+    {
+      "source": "plex",
+      "completed_at": "2025-12-24T17:00:00.000Z"
+    }
+  ],
+  "first_title": {
+    "title": "Glass Harbor",
+    "kind": "movie",
+    "year": 1996,
+    "watch_seconds": 10800,
+    "day": "2026-01-02"
+  },
+  "latest_title": {
+    "title": "North Relay",
+    "kind": "series",
+    "year": 2025,
+    "watch_seconds": 7200,
+    "episodes": 3,
+    "day": "2026-02-04"
+  },
+  "episode_run": {
+    "title": "North Relay",
+    "kind": "series",
+    "year": 2025,
+    "watch_seconds": 7200,
+    "episodes": 3,
+    "day": "2026-02-04"
+  },
+  "rewatch": {
+    "title": "Glass Harbor",
+    "kind": "movie",
+    "year": 1996,
+    "watch_seconds": 10800,
+    "watches": 2
+  },
+  "top_movies": [
+    {
+      "title": "Glass Harbor",
+      "kind": "movie",
+      "year": 1996,
+      "watch_seconds": 10800
+    }
+  ],
+  "top_series": [
+    {
+      "title": "North Relay",
+      "kind": "series",
+      "year": 2025,
+      "watch_seconds": 7200,
+      "episodes": 3
+    }
+  ],
+  "monthly_winners": [
+    {
+      "title": "Glass Harbor",
+      "kind": "movie",
+      "year": 1996,
+      "watch_seconds": 10800,
+      "month": 1
+    },
+    {
+      "title": "North Relay",
+      "kind": "series",
+      "year": 2025,
+      "watch_seconds": 7200,
+      "episodes": 3,
+      "month": 2
+    }
+  ],
+  "actor": "Mira Vale",
+  "actor_titles": 2,
+  "genre": "Drama",
+  "decade": 1990,
+  "longest_streak": 2,
+  "streak_start": "2026-01-02",
+  "usual_hour": 0
+}

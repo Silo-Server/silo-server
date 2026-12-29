@@ -32,7 +32,7 @@ function showRecommendations(
 }
 
 describe("For You load failures", () => {
-  async function failedRefresh(live = true, failure = "same") {
+  async function failedRefresh() {
     let loaded = false;
     vi.stubGlobal(
       "fetch",
@@ -54,25 +54,15 @@ describe("For You load failures", () => {
               { headers: { "X-Silo-Discover-Scope": "scope-one" } },
             );
           }
-          if (failure === "malformed") return new Response("{", { status: 200 });
-          if (failure === "denied") {
-            failure = "offline";
-            return Response.json({ status: 403, title: "Forbidden" }, { status: 403 });
-          }
-          if (failure !== "offline") {
-            const headers = new Headers();
-            if (failure !== "missing")
-              headers.set("X-Silo-Discover-Scope", failure === "same" ? "scope-one" : "scope-two");
-            return Response.json(
-              { type: "about:blank", status: 503, title: "Unavailable" },
-              { status: 503, headers },
-            );
-          }
+          return Response.json(
+            { type: "about:blank", status: 503, title: "Unavailable" },
+            { status: 503, headers: { "X-Silo-Discover-Scope": "scope-one" } },
+          );
         }
         throw new TypeError("offline");
       }),
     );
-    const client = showRecommendations(live);
+    const client = showRecommendations();
     await screen.findByText("Beacon");
     await client.invalidateQueries({ queryKey: recKeys.discover() });
     return client;

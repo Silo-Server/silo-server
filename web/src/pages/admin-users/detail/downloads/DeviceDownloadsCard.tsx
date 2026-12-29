@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT, type MessageKey } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { TOUCH_HIT_AREA } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +80,10 @@ function totalSize(rows: AdminUserDownload[]): number {
 
 /** "S01E02 · Title", or whichever half is known. */
 function episodeLabel(episode: NonNullable<AdminUserDownload["episode"]>): string {
-  return [episodeCode(episode.season_number, episode.episode_number), episode.title]
+  return [
+    episodeCode(episode.season_number, episode.episode_number),
+    episodeOwnTitle(episode.episode_number, episode.title),
+  ]
     .filter(Boolean)
     .join(" · ");
 }

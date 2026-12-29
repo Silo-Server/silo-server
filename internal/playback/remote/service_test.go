@@ -47,6 +47,37 @@ func TestSyncWaiterScope(t *testing.T) {
 	}
 }
 
+// A live channel is not a playback session, and it still takes one of the
+// account's streams: another screen is not invited for a stream it cannot have.
+func TestLiveChannelLeavesNoRoomForAnotherScreenDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, _, title, start, must := transferFixture(t)
+	manager := playback.NewSessionManager(2, 0)
+	live := 0
+	manager.SetOtherStreams(func(context.Context, int) (int, int, error) { return live, 0, nil })
+	service := New(pool, manager)
+	source := Actor{user, "viewer", uuid.NewString()}
+	session := start(source, uuid.NewString())
+	src, err := service.Sync(ctx, source, SyncRequest{Name: "Office", Platform: "tvos", SessionID: session, ContentID: title, Position: 49})
+	must(err)
+	dst, err := service.Sync(ctx, Actor{user, "viewer", uuid.NewString()}, SyncRequest{Name: "Bedroom", Platform: "android_tv"})
+	must(err)
+	add := func() string {
+		t.Helper()
+		room, err := service.Operate(ctx, source, OperationRequest{ID: uuid.NewString(), Action: "add", SourceID: src.SelfID, SessionID: session, TargetIDs: []string{dst.SelfID}})
+		must(err)
+		return room.Operations[len(room.Operations)-1].Reason
+	}
+	live = 1
+	if reason := add(); reason != reasonStreamLimit {
+		t.Fatalf("with a live channel playing, the add ended as %q, want %q", reason, reasonStreamLimit)
+	}
+	live = 0
+	if reason := add(); reason != "" {
+		t.Fatalf("with a stream free, the add ended as %q", reason)
+	}
+}
+
 // Two API instances race to move the same native session. The recipient
 // must acknowledge only the matching attempt, after the original ends.
 func TestRemoteTransferAcrossReplicasDB(t *testing.T) {
@@ -318,10 +349,10 @@ func TestAbandonedLifecycleDoesNotHoldCapacityDB(t *testing.T) {
 	ctx := t.Context()
 	pool, user, file, _, _, must := transferFixture(t)
 	api := New(pool, playback.NewSessionManager(1, 1))
-	_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle(session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,updated_at)
- VALUES($1,'native','playing',1,$2,'viewer',$3,$3,now()-interval '5 minutes',now()-interval '4 minutes')`, uuid.NewString(), user, file)
+	_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle(session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,updated_at,start_facts)
+ VALUES($1,'native','playing',1,$2,'viewer',$3,$3,now()-interval '5 minutes',now()-interval '4 minutes','{"play_method":"transcode"}')`, uuid.NewString(), user, file)
 	must(err)
-	play, err := api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	play, err := api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayTranscode, false)
 	must(err)
 	must(api.sessions.StopSession(play.ID))
 }

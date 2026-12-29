@@ -31,9 +31,12 @@ Client apps:
 - [issues-api.md](issues-api.md): issues people report with titles, their admin queue, and issue tracker connections.
 - [notifications-push-api.md](notifications-push-api.md): APNs, FCM, and web push.
 - [realtime-api.md](realtime-api.md): event subscriptions and the socket handshake.
+- [tv-api.md](tv-api.md): TV channels: capability, guide, tune, favorites, and their administration.
 - [invitations-api.md](invitations-api.md): invitations and signup.
 - [diagnostics-upload-api.md](diagnostics-upload-api.md): client diagnostics upload.
 - [operational-api.md](operational-api.md): connect info and image capabilities.
+- [architecture/api-contract.md](architecture/api-contract.md#request-lifecycle-and-watch-providers):
+  a profile's watch provider connections.
 
 Administration:
 
@@ -49,6 +52,11 @@ Administration:
 - [backups-api.md](backups-api.md): backups and profile export and import; full
   restore is `silo backup restore` ([architecture/backups.md](architecture/backups.md)).
 - [api-keys-api.md](api-keys-api.md): API keys for scripts and integrations.
+- [architecture/api-contract.md](architecture/api-contract.md) covers
+  [policy documents](architecture/api-contract.md#administrator-policy-transport),
+  [request administration](architecture/api-contract.md#request-administration),
+  [server collections](architecture/api-contract.md#administrator-collections-v2) and
+  [home and library sections](architecture/api-contract.md#administrator-section-definitions).
 
 Integrations:
 

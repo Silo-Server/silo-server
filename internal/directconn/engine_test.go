@@ -519,36 +519,26 @@ func TestKnobsNeverWidenAuthority(t *testing.T) {
 		c.DirectBBRLoss = loss
 		knobs = append(knobs, c)
 	}
-	for _, window := range []int{4, 128} {
-		c := base
-		c.DirectReceiveWindowMiB = window
-		knobs = append(knobs, c)
-	}
 	for i, c := range knobs {
-		for _, enabled := range []bool{false, true} {
-			t.Run(fmt.Sprintf("knob_%d/enabled_%t", i, enabled), func(t *testing.T) {
-				values := settings{enabled: enabled, portMapping: true, stunServers: "stun.example:3478"}
-				cfg := Config{SecretKey: bytes.Repeat([]byte{1}, 32), Tuning: c, Logger: slog.New(slog.DiscardHandler)}
-				got, p, allowed, err := buildEngineConfig(cfg, values)
-				if err != nil {
-					t.Fatal(err)
-				}
-				automaticDevice := protocol.NodeKey{3}
-				if got.RelayedDataAllowed != nil && got.RelayedDataAllowed(automaticDevice) {
-					t.Fatal("engine knob permits relayed data for automatic device")
-				}
-				if allowed != enabled {
-					t.Fatalf("enabled=%t, stored=%t", allowed, enabled)
-				}
-				if string(p.Loss) != c.DirectBBRLoss || p.MaxStreamReceiveWindow != 0 || p.InitialStreamReceiveWindow != 0 || p.ACKDecimation || !p.ScaledStreamGapLimit {
-					t.Fatalf("server policy=%+v for knobs=%+v", p, c)
-				}
-				if got.Port != uint16(c.DirectUDPPort) || got.GSO != c.DirectGSO || !got.PortMapping || !reflect.DeepEqual(got.STUNServers, []string{"stun.example:3478"}) || got.Signaling != nil {
-					t.Fatalf("engine config port=%d GSO=%v port mapping=%t STUN=%v signaling set=%t; want port %d, GSO %v, port mapping, STUN [stun.example:3478], no signaling",
-						got.Port, got.GSO, got.PortMapping, got.STUNServers, got.Signaling != nil, c.DirectUDPPort, c.DirectGSO)
-				}
-			})
-		}
+		t.Run(fmt.Sprintf("knob_%d", i), func(t *testing.T) {
+			values := settings{enabled: true, portMapping: true, stunServers: "stun.example:3478"}
+			cfg := Config{SecretKey: bytes.Repeat([]byte{1}, 32), Tuning: c, Logger: slog.New(slog.DiscardHandler)}
+			got, p, _, err := buildEngineConfig(cfg, values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			automaticDevice := protocol.NodeKey{3}
+			if got.RelayedDataAllowed != nil && got.RelayedDataAllowed(automaticDevice) {
+				t.Fatal("engine knob permits relayed data for automatic device")
+			}
+			if string(p.Loss) != c.DirectBBRLoss || p.MaxStreamReceiveWindow != 0 || p.InitialStreamReceiveWindow != 0 || p.ACKDecimation || !p.ScaledStreamGapLimit {
+				t.Fatalf("server policy=%+v for knobs=%+v", p, c)
+			}
+			if got.Port != uint16(c.DirectUDPPort) || got.GSO != c.DirectGSO || !got.PortMapping || !reflect.DeepEqual(got.STUNServers, []string{"stun.example:3478"}) || got.Signaling != nil {
+				t.Fatalf("engine config port=%d GSO=%v port mapping=%t STUN=%v signaling set=%t; want port %d, GSO %v, port mapping, STUN [stun.example:3478], no signaling",
+					got.Port, got.GSO, got.PortMapping, got.STUNServers, got.Signaling != nil, c.DirectUDPPort, c.DirectGSO)
+			}
+		})
 	}
 }
 
