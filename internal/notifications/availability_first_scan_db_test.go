@@ -141,12 +141,13 @@ func TestTitlesOfTheFirstScanAreNeverReleasesDB(t *testing.T) {
 	pool := schemaDB(t, "first_scan_")
 	for _, tc := range []struct {
 		name, library string
+		kind          string
 		kinds         AvailabilityKinds
 		match         func(l *firstScanLibrary, file string, number int)
 	}{
-		{"episodes", "series", AvailabilityKinds{Episodes: true}, func(l *firstScanLibrary, file string, number int) { l.matchEpisode(file, number) }},
-		{"films", "movies", AvailabilityKinds{Movies: true}, func(l *firstScanLibrary, file string, _ int) { l.matchItem(file, mediaTypeMovie) }},
-		{"ebooks", "ebooks", AvailabilityKinds{Ebooks: true}, func(l *firstScanLibrary, file string, _ int) { l.matchItem(file, mediaTypeEbook) }},
+		{"episodes", "series", EventKindEpisode, AvailabilityKinds{Episodes: true}, func(l *firstScanLibrary, file string, number int) { l.matchEpisode(file, number) }},
+		{"films", "movies", EventKindMovie, AvailabilityKinds{Movies: true}, func(l *firstScanLibrary, file string, _ int) { l.matchItem(file, mediaTypeMovie) }},
+		{"ebooks", "ebooks", EventKindEbook, AvailabilityKinds{Ebooks: true}, func(l *firstScanLibrary, file string, _ int) { l.matchItem(file, mediaTypeEbook) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := newFirstScanLibrary(t, pool, tc.library)
@@ -194,6 +195,22 @@ func TestTitlesOfTheFirstScanAreNeverReleasesDB(t *testing.T) {
 			fullScan()
 			if got := l.events() - before; got != 1 {
 				t.Errorf("files added 20 and 5 days before their match made %d release events, want 1", got)
+			}
+
+			// Two first scans can be recorded at once. The one that ended a
+			// minute earlier counts, though its mark is written last.
+			two := newFirstScanLibrary(t, pool, tc.library)
+			for _, took := range []time.Duration{0, time.Minute} {
+				if err := detector.releases.MarkContentSeeded(t.Context(), two.id, tc.kind, took); err != nil {
+					t.Fatal(err)
+				}
+			}
+			two.addFile("between")
+			two.exec(`UPDATE media_files SET created_at = now() - interval '30 seconds' WHERE media_folder_id = $1`, two.id)
+			tc.match(two, "between", 1)
+			detector.HandleIngestCompleted(t.Context(), two.id, true, nil, tc.kinds)
+			if got := two.events(); got != 1 {
+				t.Errorf("a file added between two first scans made %d release events, want 1", got)
 			}
 		})
 	}

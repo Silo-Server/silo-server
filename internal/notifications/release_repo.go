@@ -38,12 +38,14 @@ func (r *ReleaseRepository) IsLibrarySeeded(ctx context.Context, libraryID int) 
 
 // MarkLibrarySeeded records that availability seeding completed for the
 // library. The mark is the time seeding started, took ago: a file added since
-// can still be a release (newReleaseWindow). Idempotent.
+// can still be a release (newReleaseWindow). When the seedings of two scans
+// overlap, the earlier time stays, whichever ends first.
 func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int, took time.Duration) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO notification_library_seed_state (library_id, seeded_at)
 		VALUES ($1, now() - ($2 * interval '1 second'))
-		ON CONFLICT (library_id) DO NOTHING`, libraryID, took.Seconds())
+		ON CONFLICT (library_id) DO UPDATE
+		SET seeded_at = LEAST(notification_library_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, took.Seconds())
 	return err
 }
 
@@ -236,7 +238,8 @@ func (r *ReleaseRepository) MarkContentSeeded(ctx context.Context, libraryID int
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO notification_content_seed_state (library_id, kind, seeded_at)
 		VALUES ($1, $2, now() - ($3 * interval '1 second'))
-		ON CONFLICT (library_id, kind) DO NOTHING`, libraryID, kind, took.Seconds())
+		ON CONFLICT (library_id, kind) DO UPDATE
+		SET seeded_at = LEAST(notification_content_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, kind, took.Seconds())
 	return err
 }
 
