@@ -31,7 +31,7 @@ afterEach(() => {
 
 it("keeps the Redis draft on cancel and checks again before saving", async () => {
   const user = userEvent.setup();
-  peers.mockResolvedValue(true);
+  peers.mockResolvedValue({ servers: false, proxies: true });
   save.mockResolvedValue({ values: {} });
   render(<GeneralSettings />);
   await user.click(screen.getByRole("switch", { name: /Use Redis/ }));
@@ -51,9 +51,9 @@ it("keeps the Redis draft on cancel and checks again before saving", async () =>
   expect(peers).toHaveBeenCalledTimes(2);
 });
 
-it("saves a Redis database change directly on a single server", async () => {
+it("saves a move to another Redis directly when only a proxy is running", async () => {
   const user = userEvent.setup();
-  peers.mockResolvedValue(false);
+  peers.mockResolvedValue({ servers: false, proxies: true });
   save.mockResolvedValue({ values: {} });
   render(<GeneralSettings />);
   await user.type(screen.getByLabelText(/Database number/), "1");
@@ -62,21 +62,31 @@ it("saves a Redis database change directly on a single server", async () => {
   expect(peers).toHaveBeenCalledTimes(1);
 });
 
-it("asks before replacing a saved URL if the peer check is unavailable", async () => {
+it("asks before moving to another Redis while another server runs", async () => {
   const user = userEvent.setup();
-  peers.mockRejectedValue(new Error("unavailable"));
+  peers.mockResolvedValue({ servers: true, proxies: false });
   render(<GeneralSettings />);
   await user.type(screen.getByLabelText(/Connection URL/), "redis://example.invalid");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  const dialog = await screen.findByRole("alertdialog");
-  expect(dialog.textContent).toMatch(/couldn’t check/);
-  expect(dialog.textContent).toMatch(/different Redis/);
+  expect((await screen.findByRole("alertdialog")).textContent).toMatch(/different Redis/);
   expect(save).not.toHaveBeenCalled();
+});
+
+it("turns Redis off without asking when the check fails", async () => {
+  const user = userEvent.setup();
+  peers.mockRejectedValue(new Error("unavailable"));
+  save.mockResolvedValue({ values: {} });
+  render(<GeneralSettings />);
+  await user.click(screen.getByRole("switch", { name: /Use Redis/ }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ "redis.url": "" })),
+  );
 });
 
 it("skips the warning when REDIS_URL takes over a pending database reset", async () => {
   const user = userEvent.setup();
-  peers.mockResolvedValue(true);
+  peers.mockResolvedValue({ servers: true, proxies: false });
   save.mockResolvedValue({ values: {} });
   const page = render(<GeneralSettings />);
   await user.clear(screen.getByLabelText(/Database number/));

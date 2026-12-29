@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
 var ErrAdminSettingsUnavailable = errors.New("administrator settings unavailable")
@@ -126,33 +124,19 @@ func (h *AdminHandler) SnapshotAdminSettings(stored map[string]string) AdminSett
 	return h.adminSettingsSnapshot(stored)
 }
 
-// RedisPeerCheck uses the running server's identity and Redis connection,
-// independent of the proposed settings.
-func RedisPeerCheck(pool *pgxpool.Pool, nodeID string, presence *cache.APIReplicaPresence, redisUnavailable bool) func(context.Context) (bool, error) {
-	return func(ctx context.Context) (bool, error) {
-		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		// Check the database first so a Redis outage cannot hide a peer.
-		// Stream nodes report through health checks, not API heartbeats.
-		var recent bool
-		err := pool.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM node_heartbeats
-			WHERE node_id <> $1 AND updated_at > now() - interval '2 minutes'
-		) OR EXISTS (
-			SELECT 1 FROM stream_nodes
-			WHERE healthy AND last_health_check > now() - interval '2 minutes'
-		)`, nodeID).Scan(&recent)
-		if recent {
-			return true, nil
-		}
-		// Redis also distinguishes processes sharing one node name.
-		if redisUnavailable {
-			return false, errors.New("presence check needs Redis")
-		}
-		count, countErr := presence.Count(ctx)
-		if count > 1 {
-			return true, nil
-		}
-		return false, errors.Join(err, countErr)
-	}
+// RedisPeers reports whether another API server, or a proxy, reported in the
+// last two minutes. It asks PostgreSQL only, so a broken Redis can be replaced.
+// Transcode nodes are left out: they keep transcoding without Redis, while the
+// Apple and Android apps reach a proxy only through a grant stored there.
+func RedisPeers(ctx context.Context, pool *pgxpool.Pool, nodeID string) (servers, proxies bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err = pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM node_heartbeats
+		WHERE node_id <> $1 AND updated_at > now() - interval '2 minutes'
+	), EXISTS (
+		SELECT 1 FROM stream_nodes
+		WHERE type = 'proxy' AND healthy AND last_health_check > now() - interval '2 minutes'
+	)`, nodeID).Scan(&servers, &proxies)
+	return servers, proxies, err
 }

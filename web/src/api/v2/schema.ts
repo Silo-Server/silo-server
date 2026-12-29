@@ -6172,7 +6172,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Check for other servers or nodes before changing Redis settings. */
+    /** Check for other servers and proxies before changing Redis settings. */
     get: operations["getAdminRedisPeers"];
     put?: never;
     post?: never;
@@ -30086,8 +30086,10 @@ export interface components {
       status: "started";
     };
     AdminRedisPeersOutputBody: {
-      /** @description Another API process or stream node reported recently. */
-      peers: boolean;
+      /** @description A proxy passed a health check in the last two minutes. */
+      proxies: boolean;
+      /** @description Another API server reported in the last two minutes. */
+      servers: boolean;
     };
     AdminRequestActionInputBody: {
       reason?: string;

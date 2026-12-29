@@ -16,13 +16,12 @@ no-store responses:
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
-- `GET /api/v2/admin/settings/redis-peers`: `peers` is true if another server
-  sent a heartbeat or a stream node passed a health check in the last two
-  minutes, or another API process has a live marker in the current Redis
-  database (90-second expiry). A positive result from either source suffices.
-  An incomplete check with no known peer returns 503. The web admin asks
-  for confirmation on a positive or unknown result before changing a saved
-  Redis connection or database number.
+- `GET /api/v2/admin/settings/redis-peers`: `servers` is true if another API
+  server sent a heartbeat in the last two minutes, `proxies` if a proxy passed
+  a health check in that time. The web admin asks for confirmation before it
+  turns Redis off if either is true, and before it changes the saved
+  connection or database number if `servers` is. It saves without asking when
+  this read fails.
 - `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
   list of metadata languages set on the server's profiles, to suggest a value
   for `metadata.saved_languages`. Profiles that follow the library or each

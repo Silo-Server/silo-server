@@ -196,6 +196,5 @@
 ./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB
 
-# Changing Redis warns when another server or node reported recently, also
-# while Redis is down, and never on a single server Redis can vouch for.
-./internal/api/handlers TestRedisPeerCheckDB
+# Changing Redis warns only while another server or a proxy runs.
+./internal/api/handlers TestRedisPeersDB

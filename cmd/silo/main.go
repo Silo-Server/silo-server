@@ -3325,9 +3325,6 @@ func main() {
 	}
 	if apiHost {
 		apiReplicaPresence = cache.NewAPIReplicaPresence(directRedis, nodeID)
-		if deps.DB != nil {
-			deps.RedisPeers = handlers.RedisPeerCheck(deps.DB, nodeIdentity, apiReplicaPresence, directRedisUnavailable)
-		}
 		if err := apiReplicaPresence.Register(appCtx); err != nil {
 			slog.WarnContext(appCtx, "api replica presence unavailable", "component", "directconn", "error", err)
 		}

@@ -73,13 +73,12 @@ export default function GeneralSettings() {
     disabled: form.isSaving || saveInProgress,
   };
 
-  const [warning, setWarning] = useState<"peers" | "unknown" | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const changingRedis =
     !form.sensitiveStatusError &&
     !form.envVar("redis.url") &&
     form.sensitiveConfigured.includes("redis.url") &&
     anyDirty(REDIS_KEYS);
-  if (warning && !changingRedis) setWarning(null);
   const turningOff = form.isDirty("redis.url") && !form.getValue("redis.url").trim();
 
   async function handleSave(confirmed = false) {
@@ -88,9 +87,10 @@ export default function GeneralSettings() {
     setSaveInProgress(true);
     try {
       if (changingRedis && !confirmed) {
+        // A failed check must not get in the way of replacing a broken Redis.
         const peers = await readRedisPeers().catch(() => null);
-        if (peers !== false) {
-          setWarning(peers ? "peers" : "unknown");
+        if (peers?.servers || (turningOff && peers?.proxies)) {
+          setConfirming(true);
           return;
         }
       }
@@ -264,18 +264,11 @@ export default function GeneralSettings() {
       </div>
 
       <ConfirmDialog
-        open={warning !== null}
-        onOpenChange={(open) => {
-          if (!open) setWarning(null);
-        }}
+        open={confirming && changingRedis}
+        onOpenChange={setConfirming}
         title={t("web.admin.settings.redis.confirmTitle")}
         description={
-          <>
-            {warning === "peers"
-              ? t("web.admin.settings.redis.peers")
-              : t("web.admin.settings.redis.unknown")}{" "}
-            {turningOff ? t("web.admin.settings.redis.off") : t("web.admin.settings.redis.change")}
-          </>
+          turningOff ? t("web.admin.settings.redis.off") : t("web.admin.settings.redis.change")
         }
         confirmLabel={t("common.save")}
         onConfirm={() => void handleSave(true).catch(() => {})}

@@ -28414,13 +28414,18 @@
       "AdminRedisPeersOutputBody": {
         "additionalProperties": false,
         "properties": {
-          "peers": {
-            "description": "Another API process or stream node reported recently.",
+          "proxies": {
+            "description": "A proxy passed a health check in the last two minutes.",
+            "type": "boolean"
+          },
+          "servers": {
+            "description": "Another API server reported in the last two minutes.",
             "type": "boolean"
           }
         },
         "required": [
-          "peers"
+          "servers",
+          "proxies"
         ],
         "type": "object"
       },
@@ -170850,7 +170855,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check for other servers or nodes before changing Redis settings.",
+        "summary": "Check for other servers and proxies before changing Redis settings.",
         "tags": [
           "admin-settings"
         ],

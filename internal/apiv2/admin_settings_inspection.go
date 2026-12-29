@@ -36,7 +36,8 @@ type AdminRestartKeys struct {
 type AdminRestartKeysOutput struct{ Body AdminRestartKeys }
 type AdminRedisPeersOutput struct {
 	Body struct {
-		Peers bool `json:"peers" doc:"Another API process or stream node reported recently."`
+		Servers bool `json:"servers" doc:"Another API server reported in the last two minutes."`
+		Proxies bool `json:"proxies" doc:"A proxy passed a health check in the last two minutes."`
 	}
 }
 type AdminProfileMetadataLanguages struct {
@@ -65,16 +66,16 @@ func registerAdminSettingsInspection(reg *Registry) {
 	Register(reg, op("/restart-keys", "getAdminRestartKeys", "Read the compiled keys and prefixes requiring a restart.", false), func(context.Context, *struct{}) (*AdminRestartKeysOutput, error) {
 		return &AdminRestartKeysOutput{Body: AdminRestartKeys{Keys: NonNil(config.RestartRequiredKeys()), Prefixes: NonNil(config.RestartRequiredPrefixes())}}, nil
 	})
-	Register(reg, op("/redis-peers", "getAdminRedisPeers", "Check for other servers or nodes before changing Redis settings.", true), func(ctx context.Context, _ *struct{}) (*AdminRedisPeersOutput, error) {
+	Register(reg, op("/redis-peers", "getAdminRedisPeers", "Check for other servers and proxies before changing Redis settings.", true), func(ctx context.Context, _ *struct{}) (*AdminRedisPeersOutput, error) {
 		if reg.deps.RedisPeers == nil {
 			return nil, unavailable("Redis peers")
 		}
-		peers, err := reg.deps.RedisPeers(ctx)
+		servers, proxies, err := reg.deps.RedisPeers(ctx)
 		if err != nil {
 			return nil, unavailable("Redis peers")
 		}
 		out := new(AdminRedisPeersOutput)
-		out.Body.Peers = peers
+		out.Body.Servers, out.Body.Proxies = servers, proxies
 		return out, nil
 	})
 	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
