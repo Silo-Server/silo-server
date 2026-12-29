@@ -141,6 +141,17 @@ func TestPreparationWaitsForStorageWhenFallbackSettingUnreadable(t *testing.T) {
 	}
 }
 
+// leavingNodePlanner empties the pool once a placement has failed.
+type leavingNodePlanner struct {
+	*nodepool.Planner
+	leave func()
+}
+
+func (p leavingNodePlanner) ReserveTranscodeWorkWith(workID string, kind nodepool.JobKind, eligible func(*nodepool.Node) bool) (*nodepool.Node, func()) {
+	defer p.leave()
+	return p.Planner.ReserveTranscodeWorkWith(workID, kind, eligible)
+}
+
 // A job waits while a node might still take it, and stops waiting once every
 // connected node has reported that it can't run the recipe.
 func TestRemoteOnlyPreparationWaitsOnlyForNodesThatMightSupportIt(t *testing.T) {
@@ -164,21 +175,32 @@ func TestRemoteOnlyPreparationWaitsOnlyForNodesThatMightSupportIt(t *testing.T) 
 	draining := func(n *nodepool.Node) { n.DrainRequested = true }
 	offline := func(n *nodepool.Node) { n.Healthy = false }
 	for name, tc := range map[string]struct {
-		nodes []*nodepool.Node
-		want  error
+		nodes  []*nodepool.Node
+		want   error
+		leaves bool
 	}{
-		"every node lacks it":          {[]*nodepool.Node{node(1, "lacks", nil), node(2, "lacks-too", nil)}, errNodesLackSupport},
-		"busy node lacks it":           {[]*nodepool.Node{node(1, "lacks", full)}, errNodesLackSupport},
-		"capable node is offline":      {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", offline)}, errNodesLackSupport},
-		"no node connected":            {[]*nodepool.Node{node(1, "lacks", offline)}, errNoTranscodeNode},
-		"capable node is busy":         {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", full)}, errNoTranscodeNode},
-		"capable node is draining":     {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", draining)}, errNoTranscodeNode},
-		"node is still starting":       {[]*nodepool.Node{node(1, "lacks", nil), node(2, "starting", nil)}, errNoTranscodeNode},
-		"node must retry its GPU test": {[]*nodepool.Node{node(1, "lacks", nil), node(2, "pending", nil)}, errNoTranscodeNode},
+		"every node lacks it":          {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "lacks-too", nil)}, want: errNodesLackSupport},
+		"busy node lacks it":           {nodes: []*nodepool.Node{node(1, "lacks", full)}, want: errNodesLackSupport},
+		"capable node is offline":      {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "capable", offline)}, want: errNodesLackSupport},
+		"draining node lacks it":       {nodes: []*nodepool.Node{node(1, "lacks", draining)}, want: errNodesLackSupport},
+		"node leaves after placement":  {nodes: []*nodepool.Node{node(1, "lacks", nil)}, want: errNoTranscodeNode, leaves: true},
+		"no node connected":            {nodes: []*nodepool.Node{node(1, "lacks", offline)}, want: errNoTranscodeNode},
+		"capable node is busy":         {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "capable", full)}, want: errNoTranscodeNode},
+		"capable node is draining":     {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "capable", draining)}, want: errNoTranscodeNode},
+		"node is still starting":       {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "starting", nil)}, want: errNoTranscodeNode},
+		"node must retry its GPU test": {nodes: []*nodepool.Node{node(1, "lacks", nil), node(2, "pending", nil)}, want: errNoTranscodeNode},
 	} {
 		t.Run(name, func(t *testing.T) {
 			local := &recordingEncodePreparer{}
 			preparer := newPoolPreparer(local, tc.nodes...)
+			if tc.leaves {
+				pool := nodepooltest.NewTranscodePool()
+				pool.SetNodes(tc.nodes)
+				preparer.planner = leavingNodePlanner{
+					Planner: nodepool.NewPlanner(nodepool.NewProxyPool(), pool),
+					leave:   func() { pool.SetNodes(nil) },
+				}
+			}
 			preparer.remote = &recordingRemotePreparer{}
 			preparer.SetSettingsReader(remoteOnlySettings{})
 			preparer.probeClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {

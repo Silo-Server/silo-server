@@ -103,12 +103,10 @@ type transcodeWorkCapacityPlanner interface {
 	TranscodeWorkAvailableWith(eligible func(*nodepool.Node) bool) bool
 }
 
-// transcodeNodeAvailability tells connected nodes from offline ones, whatever
-// their load.
-type transcodeNodeAvailability interface {
-	transcodeNodeEnumerator
-	TranscodeNodeWith(eligible func(*nodepool.Node) bool) bool
-	TranscodeNodeHealthy(nodeURL string) bool
+// connectedTranscodeNodes lists the connected nodes, busy and draining ones
+// included.
+type connectedTranscodeNodes interface {
+	ConnectedTranscodeNodeURLs() []string
 }
 
 // transcodeNodeEnumerator lists the currently enabled transcode pool for
@@ -349,26 +347,26 @@ func (p *NodeAwarePreparer) reserveNode(ctx context.Context, artifactID string, 
 	return node, release, storageRejected
 }
 
-// connectedNodesLackSupport reports whether a node is connected for new work
-// and every connected one, busy and draining nodes included, has reported that
-// it cannot run the recipe. It reads the reports placement just used. A node
-// without a current report, such as one still starting, may yet support it.
+// connectedNodesLackSupport reports whether any node is connected and every
+// connected one, busy and draining nodes included, has reported that it cannot
+// run the recipe. The pool is read once, so a node leaving meanwhile cannot
+// turn an empty pool into an unable one. It reads the reports placement just
+// used. A node without a current report, such as one still starting, may yet
+// support it.
 func (p *NodeAwarePreparer) connectedNodesLackSupport(request downloadprepare.Request, opts playback.TranscodeOpts) bool {
-	pool, ok := p.planner.(transcodeNodeAvailability)
-	if !ok || !pool.TranscodeNodeWith(nil) {
+	pool, ok := p.planner.(connectedTranscodeNodes)
+	if !ok {
 		return false
 	}
+	connected := pool.ConnectedTranscodeNodeURLs()
 	now := time.Now()
-	for _, nodeURL := range pool.TranscodeNodeURLs() {
-		if !pool.TranscodeNodeHealthy(nodeURL) {
-			continue
-		}
+	for _, nodeURL := range connected {
 		report, ok := p.cachedRemoteCapabilitiesForNode(nodepool.NormalizeNodeURL(nodeURL), now)
 		if !ok || report.err != nil || !report.lacksSupport(request, opts) {
 			return false
 		}
 	}
-	return true
+	return len(connected) > 0
 }
 
 // lacksSupport reports whether the node has settled that it cannot run the
