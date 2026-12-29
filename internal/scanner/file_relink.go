@@ -664,7 +664,8 @@ const (
 // movedFileProbe probes candidates' old paths for one moved-file lookup,
 // probing each library root once.
 type movedFileProbe struct {
-	roots map[string]bool
+	roots       map[string]bool
+	directories rootcheck.DirectoryProbeCache
 }
 
 func newMovedFileProbe() *movedFileProbe {
@@ -682,7 +683,7 @@ func newMovedFileProbe() *movedFileProbe {
 func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedFileState {
 	healthy, probed := p.roots[c.libraryRoot]
 	if !probed {
-		root := rootcheck.ProbeRoot(ctx, c.libraryRoot)
+		root := p.directories.Probe(ctx, c.libraryRoot)
 		healthy = root.Reachable && !root.Empty
 		p.roots[c.libraryRoot] = healthy
 	}
@@ -691,7 +692,12 @@ func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedF
 	}
 	switch rootcheck.ProbeWithTimeout(ctx, c.file.FilePath, rootcheck.DefaultProbeTimeout).ErrorCode {
 	case rootcheck.ErrCodeNotFound:
-		return fileGone
+		// Stat follows symlinks. A dangling file or directory link can
+		// look like a move and give a backup the original's manual edits.
+		if missing, _ := p.directories.FileAbsence(ctx, c.file.FilePath, c.libraryRoot); missing {
+			return fileGone
+		}
+		return fileStateUnknown
 	case rootcheck.ErrCodeNotDirectory:
 		// The probe expects a directory, so a file that is still there
 		// reports as one that is not.
