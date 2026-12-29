@@ -1,11 +1,11 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -49,9 +49,35 @@ func (c *detailsClient) GetMetadata(ctx context.Context, req *pluginv1.GetMetada
 	return &pluginv1.GetMetadataResponse{Item: item}, err
 }
 
-// MDBList is asked while the providers ahead of it are, but with the request and
-// the effect it had when it was asked last: once per title, never without an
-// advisory age it would have brought, and not at all when the run ends first.
+// searchedClient also answers searches: with the title under the ID it was asked
+// for (100 without one), or with an error for the TMDB IDs in rejects. It waits at
+// searchGate once.
+type searchedClient struct {
+	detailsClient
+	searchGate *fetchGate
+	searchOnce sync.Once
+	rejects    map[string]error
+}
+
+func (c *searchedClient) Search(ctx context.Context, req *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
+	c.searchOnce.Do(c.searchGate.wait) // A failed search is tried in other ways.
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	id := "100"
+	if asked := req.GetProviderIds().GetFields()["tmdb"].GetStringValue(); asked != "" {
+		id = asked
+	}
+	if err := c.rejects[id]; err != nil {
+		return nil, err
+	}
+	return &pluginv1.SearchMetadataResponse{Results: []*pluginv1.ProviderSearchResult{{ProviderId: id, Title: "Heat", Year: 1995}}}, nil
+}
+
+// MDBList is asked while TMDB fetches the details of a title it found, but with
+// the effect it had when it was asked last: once per title, by an ID TMDB knows,
+// and never without an advisory age it would have brought. Every other provider,
+// and every other kind of run, still asks in turn.
 func TestEnrichmentDetailsStartEarly(t *testing.T) {
 	object := func(fields map[string]any) *structpb.Struct {
 		value, err := structpb.NewStruct(fields)
@@ -72,70 +98,49 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 		}
 		return item, nil
 	}
-	fails := func(code codes.Code, message string) func(map[string]string) (*pluginv1.MetadataItem, error) {
-		return func(map[string]string) (*pluginv1.MetadataItem, error) { return nil, status.Error(code, message) }
+	timeout := func(map[string]string) (*pluginv1.MetadataItem, error) {
+		return nil, status.Error(codes.DeadlineExceeded, "tmdb timeout")
 	}
 	type ids = map[string]string
+	inTurn := []ids{{"tmdb": "100", "imdb": "tt0113277"}}
 
 	for _, tc := range []struct {
-		name      string
-		stored    ids
-		first     string // the provider ahead of MDBList
-		answer    func(map[string]string) (*pluginv1.MetadataItem, error)
-		delays    [2]time.Duration // of that provider and of MDBList
-		nfo, both bool             // an unreadable NFO comes first; both calls must be in flight at once
-		single    bool             // the plugin does not combine lookups
-		paused    bool             // MDBList's quota pause ends after the first lookup
-		reset     bool
-		wantErr   string
-		wantSent  []ids // to MDBList
-		wantAge   int
+		name     string
+		provider string // instead of MDBList
+		single   bool   // the plugin does not combine lookups
+		refresh  bool
+		answer   func(map[string]string) (*pluginv1.MetadataItem, error)
+		delays   [2]time.Duration // of TMDB's details and of MDBList
+		paused   bool             // MDBList's quota pause ends after the first lookup
+		both     bool             // both calls must be in flight at once
+		wantSent []ids            // to MDBList
+		wantAge  int
 	}{
+		{name: "TMDB answers last", delays: [2]time.Duration{time.Second, 0}, both: true, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16},
+		{name: "MDBList answers last", delays: [2]time.Duration{0, time.Second}, both: true, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16},
 		{
-			name: "TMDB answers last", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, delays: [2]time.Duration{time.Second, 0},
-			both: true, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16,
+			// It has the same declaration and may prefer the IMDb ID, which TMDB's
+			// details bring.
+			name: "another provider that combines lookups", provider: "ratings", wantSent: inTurn, wantAge: 16,
 		},
+		{name: "an MDBList that prefers the IMDb ID", single: true, wantSent: inTurn, wantAge: 16}, // 0.2.0
+		{name: "a refresh", refresh: true, wantSent: inTurn, wantAge: 16},
 		{
-			name: "MDBList answers last", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, delays: [2]time.Duration{0, time.Second},
-			both: true, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16,
+			name: "MDBList's quota pause ends", delays: [2]time.Duration{time.Second, 0},
+			paused: true, wantSent: append([]ids{{"tmdb": "100"}}, inTurn...), wantAge: 16,
 		},
-		{
-			name: "the TMDB ID is found on the way", stored: ids{"tvdb": "200", "imdb": "tt0113277"}, first: "tvdb", answer: details,
-			wantSent: []ids{{"tvdb": "200", "imdb": "tt0113277", "tmdb": "100"}}, wantAge: 16,
-		},
-		{
-			// MDBList 0.2.0, which asks by IMDb ID when it has one.
-			name: "a plugin that does not combine lookups", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, single: true,
-			wantSent: []ids{{"tmdb": "100", "imdb": "tt0113277"}}, wantAge: 16,
-		},
-		{
-			name: "MDBList's quota pause ends", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, delays: [2]time.Duration{time.Second, 0},
-			paused: true, wantSent: []ids{{"tmdb": "100"}, {"tmdb": "100", "imdb": "tt0113277"}}, wantAge: 16,
-		},
-		{
-			name: "TMDB rejects its ID", stored: ids{"tmdb": "100", "imdb": "tt0113277"}, first: "tmdb", answer: fails(codes.NotFound, "tmdb: HTTP 404"), delays: [2]time.Duration{time.Second, 0},
-			wantSent: []ids{{"tmdb": "100", "imdb": "tt0113277"}, {"imdb": "tt0113277"}},
-		},
-		{
-			name: "time runs out at TMDB", stored: ids{"tmdb": "100"}, first: "tmdb", answer: fails(codes.DeadlineExceeded, "tmdb timeout"),
-			delays: [2]time.Duration{time.Minute, 0}, wantSent: []ids{{"tmdb": "100"}},
-		},
-		{
-			name: "the NFO cannot be read", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, nfo: true,
-			wantErr: errUnreadableNFO.Error(),
-		},
-		{
-			name: "a reset stops at TMDB", stored: ids{"tmdb": "100"}, first: "tmdb", answer: fails(codes.Unavailable, "tmdb down"), reset: true,
-			wantErr: "tmdb down",
-		},
+		{name: "time runs out at TMDB", answer: timeout, delays: [2]time.Duration{time.Minute, 0}, wantSent: []ids{{"tmdb": "100"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				bubbleAfterIDEpoch()
-				first := &detailsClient{answer: tc.answer, delay: tc.delays[0]}
+				first := &searchedClient{detailsClient: detailsClient{answer: details, delay: tc.delays[0]}}
+				if tc.answer != nil {
+					first.answer = tc.answer
+				}
 				last := &detailsClient{answer: mdblist, delay: tc.delays[1]}
 				if tc.paused {
-					last.answer = func(sent map[string]string) (*pluginv1.MetadataItem, error) {
+					last.answer = func(map[string]string) (*pluginv1.MetadataItem, error) {
 						last.answer = mdblist
 						return nil, status.Error(codes.ResourceExhausted, "mdblist: request quota spent")
 					}
@@ -144,30 +149,23 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 					first.gate = newFetchGate(2)
 					last.gate = first.gate
 				}
-				enrichment, err := NewPluginProviderFromCapability(2, "mdblist", "", []string{"imdb", "tmdb"}, false, nil, staticPluginClient{last})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !tc.single {
-					enrichment.bulkLookupLimit = 100
-				}
-				chain := []Provider{newTestPluginProvider(t, tc.first, first), enrichment}
-				if tc.nfo {
-					chain = append([]Provider{unreadableNFOStub{&localHintStubProvider{}}}, chain...)
+				chain := []Provider{newTestPluginProvider(t, "tmdb", first), newEnrichmentProvider(t, cmp.Or(tc.provider, "mdblist"), last)}
+				if tc.single {
+					chain[1].(*PluginProvider).bulkLookupLimit = 0
 				}
 				h := newTestHarness()
-				h.itemRepo.items["movie"] = &models.MediaItem{
-					ContentID: "movie", Type: "movie", Title: "Heat", Year: 1995, Status: "matched", DefaultMetadataLanguage: "en",
-					TmdbID: tc.stored["tmdb"], TvdbID: tc.stored["tvdb"], ImdbID: tc.stored["imdb"],
+				req := ProcessRequest{Language: "en", Mode: ModeInitialMatch, Hints: &MatchHints{Title: "Heat", Year: 1995, Type: "movie"}}
+				if tc.refresh {
+					h.itemRepo.items["movie"] = &models.MediaItem{
+						ContentID: "movie", Type: "movie", Title: "Heat", Year: 1995, Status: "matched", DefaultMetadataLanguage: "en", TmdbID: "100",
+					}
+					req = ProcessRequest{Language: "en", Mode: ModeManualRefresh, ContentID: "movie"}
 				}
 
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
-				_, err = h.service.ProcessWithProviders(ctx, ProcessRequest{
-					ContentID: "movie", Language: "en", Mode: ModeManualRefresh, resetToProvider: tc.reset,
-				}, chain)
-				if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
-					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				if _, err := h.service.ProcessWithProviders(ctx, req, chain); err != nil {
+					t.Fatal(err)
 				}
 				if tc.both {
 					first.gate.check(t, "GetMetadata")
@@ -175,17 +173,86 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 				if !slices.EqualFunc(last.sent, tc.wantSent, maps.Equal) {
 					t.Errorf("MDBList was sent %v, want %v", last.sent, tc.wantSent)
 				}
-				age := 0
-				if stored := h.itemRepo.items["movie"].AdvisoryAge; stored != nil {
-					age = *stored
-				}
-				if age != tc.wantAge {
-					t.Errorf("stored advisory age = %d, want %d", age, tc.wantAge)
-				}
-				if rating := h.itemRepo.items["movie"].ContentRating; tc.wantAge > 0 && rating != "R" {
-					t.Errorf("stored content rating = %q, want the first provider's R", rating)
+				checkStoredAge(t, h, tc.wantAge)
+				for _, item := range h.itemRepo.items {
+					if tc.wantAge > 0 && item.ContentRating != "R" {
+						t.Errorf("stored content rating = %q, want the first provider's R", item.ContentRating)
+					}
 				}
 			})
 		})
 	}
+}
+
+// newEnrichmentProvider is a lookup-only provider that combines lookups, with
+// the lookup IDs MDBList declares.
+func newEnrichmentProvider(t *testing.T, capabilityID string, client pluginMetadataClient) *PluginProvider {
+	t.Helper()
+	provider, err := NewPluginProviderFromCapability(2, capabilityID, "", []string{"imdb", "tmdb"}, false, nil, staticPluginClient{client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.bulkLookupLimit = 100
+	return provider
+}
+
+func checkStoredAge(t *testing.T, h *testHarness, want int) {
+	t.Helper()
+	age := 0
+	for _, item := range h.itemRepo.items {
+		if item.AdvisoryAge != nil {
+			age = *item.AdvisoryAge
+		}
+	}
+	if age != want {
+		t.Errorf("stored advisory age = %d, want %d", age, want)
+	}
+}
+
+// TMDB's search finds no such title, and TVDB names a TMDB ID that TMDB then
+// rejects. MDBList is asked once, by the ID that is left.
+func TestUnconfirmedTMDBIDIsNotAskedEarly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bubbleAfterIDEpoch()
+		ids, err := structpb.NewStruct(map[string]any{"tmdb": "404", "imdb": "tt0113277"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tvdb := &crossReferencingClient{ids: ids}
+		tmdb := &rejectingClient{detailsClient{delay: time.Second, answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
+			return nil, status.Error(codes.NotFound, "tmdb: HTTP 404")
+		}}}
+		mdblist := &detailsClient{answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
+			return &pluginv1.MetadataItem{ContentRating: "16"}, nil
+		}}
+		if _, err := newTestHarness().service.ProcessWithProviders(context.Background(), ProcessRequest{
+			Language: "en", Mode: ModeInitialMatch, Hints: &MatchHints{Title: "Heat", Year: 1995, Type: "movie", TvdbID: "200"},
+		}, []Provider{newTestPluginProvider(t, "tvdb", tvdb), newTestPluginProvider(t, "tmdb", tmdb), newEnrichmentProvider(t, "mdblist", mdblist)}); err != nil {
+			t.Fatal(err)
+		}
+		if len(mdblist.sent) != 1 || mdblist.sent[0]["tmdb"] != "" || mdblist.sent[0]["imdb"] != "tt0113277" {
+			t.Errorf("MDBList was sent %v, want one lookup by IMDb ID", mdblist.sent)
+		}
+	})
+}
+
+// crossReferencingClient is a TVDB that names a title's other IDs.
+type crossReferencingClient struct {
+	fakePluginMetadataClient
+	ids *structpb.Struct
+}
+
+func (c *crossReferencingClient) Search(context.Context, *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
+	return &pluginv1.SearchMetadataResponse{Results: []*pluginv1.ProviderSearchResult{{ProviderId: "200", Title: "Heat", Year: 1995}}}, nil
+}
+
+func (c *crossReferencingClient) GetMetadata(context.Context, *pluginv1.GetMetadataRequest) (*pluginv1.GetMetadataResponse, error) {
+	return &pluginv1.GetMetadataResponse{Item: &pluginv1.MetadataItem{ProviderId: "200", Title: "Heat", Year: 1995, ProviderIds: c.ids}}, nil
+}
+
+// rejectingClient is a TMDB whose search finds nothing.
+type rejectingClient struct{ detailsClient }
+
+func (c *rejectingClient) Search(context.Context, *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
+	return &pluginv1.SearchMetadataResponse{}, nil
 }

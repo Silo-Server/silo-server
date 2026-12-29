@@ -1780,6 +1780,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
+	// returned in this run, so its details won't reject it.
+	var confirmedTMDBID string
 
 	switch req.Mode {
 	case ModeInitialMatch:
@@ -2180,6 +2183,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if matched && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			confirmedTMDBID = winner.ConfirmedProviderIDs["tmdb"]
 		}
 
 	case ModeIdentify:
@@ -2442,9 +2446,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			GroupYear:                 groupYear,
 		}
 		plugin, isPlugin := p.(*PluginProvider)
-		// The local providers come first in the chain and can end the run. A
-		// write that clears values stops at the first failure: it asks in turn.
-		if isPlugin && early == nil && !req.clearsUnsentValues() {
+		// Local providers come first in the chain and can still change the IDs.
+		if isPlugin && early == nil && confirmedTMDBID != "" && accumulatedIDs["tmdb"] == confirmedTMDBID {
 			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
 		}
 		result, err := early[plugin].orAsk(ctx, mp, metadataReq)

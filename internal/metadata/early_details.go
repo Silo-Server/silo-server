@@ -3,7 +3,6 @@ package metadata
 import (
 	"context"
 	"maps"
-	"slices"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,22 +19,25 @@ type earlyDetails struct {
 	panicked any
 }
 
-// startEarlyDetails starts the details lookup of every enrichment provider in
-// chain that combines lookups, or returns nil while the title's TMDB ID isn't
-// known. MDBList waits a quarter of a second for the lookups of other workers,
-// and otherwise each match waited for that after everything else. Every version
-// that declares a bulk_lookup_limit looks a title up by its TMDB ID when it has
-// one, so the IDs other providers add don't change what it asks or answers.
+// earlyDetailsCapability is the provider startEarlyDetails asks ahead of its turn.
+const earlyDetailsCapability = "mdblist"
+
+// startEarlyDetails starts MDBList's details lookup if chain has it. MDBList
+// waits a quarter of a second for the lookups of other workers, and otherwise
+// each match waited for that after everything else.
+//
+// The request lacks the IDs the other providers still add, such as the IMDb ID.
+// That is right only for a provider known to use the TMDB ID whenever it has
+// one, which nothing in a manifest says: every MDBList version that declares a
+// bulk_lookup_limit does, and other plugins with the same declaration prefer the
+// IMDb ID. Everyone else is asked in turn.
 func startEarlyDetails(ctx context.Context, chain []Provider, req MetadataRequest) map[*PluginProvider]*earlyDetails {
 	tmdbID := req.ProviderIDs["tmdb"]
-	if tmdbID == "" {
-		return nil
-	}
 	started := make(map[*PluginProvider]*earlyDetails)
 	req.ProviderIDs = maps.Clone(req.ProviderIDs)
 	for _, p := range chain {
 		plugin, ok := p.(*PluginProvider)
-		if !ok || plugin.bulkLookupLimit == 0 || !slices.Contains(plugin.lookupProviderIDs, "tmdb") {
+		if !ok || plugin.capabilityID != earlyDetailsCapability || plugin.bulkLookupLimit == 0 {
 			continue
 		}
 		lookupCtx, stop := context.WithCancel(ctx)
