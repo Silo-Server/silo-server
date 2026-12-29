@@ -272,6 +272,98 @@ func TestLiveTVImageDirs(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("non-directory intermediate components before dotdot are rejected", func(t *testing.T) {
+		base := t.TempDir()
+		resolvedBase, err := filepath.EvalSymlinks(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sep := string(filepath.Separator)
+		regFile := filepath.Join(base, "file")
+		if err := os.WriteFile(regFile, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		linkToFile := filepath.Join(base, "link-to-file")
+		if err := os.Symlink(regFile, linkToFile); err != nil {
+			t.Fatal(err)
+		}
+		realDir := filepath.Join(base, "real-dir")
+		otherDir := filepath.Join(base, "other-dir")
+		if err := os.MkdirAll(realDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(otherDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		linkToDir := filepath.Join(base, "link-to-dir")
+		if err := os.Symlink(realDir, linkToDir); err != nil {
+			t.Fatal(err)
+		}
+
+		// Use raw concatenation instead of filepath.Join so ".." is preserved.
+		cases := []struct {
+			name         string
+			transcodeDir string
+			tmpDir       string
+			wantFallback string
+		}{
+			{
+				name:         "regular file before dotdot in TMPDIR rejected",
+				transcodeDir: "/transcode-ram",
+				tmpDir:       regFile + sep + ".." + sep + "other-dir",
+				wantFallback: "",
+			},
+			{
+				name:         "symlink to regular file before dotdot in TMPDIR rejected",
+				transcodeDir: "/transcode-ram",
+				tmpDir:       linkToFile + sep + ".." + sep + "other-dir",
+				wantFallback: "",
+			},
+			{
+				name:         "regular file before dotdot in transcode dir rejected",
+				transcodeDir: regFile + sep + ".." + sep + "transcode",
+				tmpDir:       otherDir,
+				wantFallback: "",
+			},
+			{
+				name:         "valid directory before dotdot in TMPDIR allowed",
+				transcodeDir: "/transcode-ram",
+				tmpDir:       realDir + sep + ".." + sep + "other-dir",
+				wantFallback: filepath.Join(resolvedBase, "other-dir"),
+			},
+			{
+				name:         "symlink to valid directory before dotdot in TMPDIR allowed",
+				transcodeDir: "/transcode-ram",
+				tmpDir:       linkToDir + sep + ".." + sep + "other-dir",
+				wantFallback: filepath.Join(resolvedBase, "other-dir"),
+			},
+			{
+				name:         "ordinary missing leaf in transcode dir still allowed",
+				transcodeDir: filepath.Join(base, "absent-transcode"),
+				tmpDir:       otherDir,
+				wantFallback: filepath.Join(resolvedBase, "other-dir"),
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Setenv("TMPDIR", tc.tmpDir)
+				t.Setenv(hls.ScratchDirEnv, "")
+				for _, cache := range []struct{ env, name string }{
+					{ChannelLogoDirEnv, "tv-channel-logos"},
+					{ProgramImageDirEnv, "tv-program-images"},
+				} {
+					t.Setenv(cache.env, "")
+					_, gotFallback := resolve(cache.env, cache.name, tc.transcodeDir)
+					if gotFallback != tc.wantFallback {
+						t.Errorf("%s: (%q, TMPDIR=%q) got fallback %q, want %q",
+							cache.name, tc.transcodeDir, tc.tmpDir, gotFallback, tc.wantFallback)
+					}
+				}
+			})
+		}
+	})
 }
 
 // When the transcode directory's parent cannot be written (as with a top-level

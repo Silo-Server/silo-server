@@ -151,8 +151,8 @@ const maxSymlinkHops = 255
 // resolvePOSIXPath resolves symlinks component by component using POSIX
 // semantics: ".." is applied only after preceding symlinks have been resolved,
 // never collapsed lexically beforehand. Dangling symlink components, symlink
-// loops, and ".." through absent directories are rejected so fallback checks
-// fail closed.
+// loops, non-directory intermediate components, and ".." through absent
+// directories are rejected so fallback checks fail closed.
 func resolvePOSIXPath(p string) (string, error) {
 	var cur string
 	var queue []string
@@ -218,6 +218,9 @@ func resolvePOSIXPath(p string) (string, error) {
 			}
 			queue = append(targetSegs, queue...)
 			continue
+		}
+		if len(queue) > 0 && !info.IsDir() {
+			return "", errors.New("not a directory")
 		}
 		cur = next
 	}
