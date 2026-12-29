@@ -7,10 +7,11 @@ import type {
 } from "@/api/v2/adminTvLive";
 import { V2ProblemError } from "@/api/v2/request";
 import { numberText, type MessageKey, type Translate } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 import { formatCount } from "@/lib/numberFormat";
 
 import type { LoadedRecordText } from "../LoadedRecord";
-import type { SourceDetails } from "./liveLogic";
+import { guideScopeOf, type SourceDetails } from "./liveLogic";
 
 /** What the pages of a channel source and of a guide source say while they load. */
 export const SOURCE_LOAD_TEXT: LoadedRecordText = {
@@ -203,6 +204,34 @@ export function heldText(t: Translate, held: HeldRead, guide: boolean): string {
     to: n(held.to),
   });
 }
+
+/** The most sources a guide's row names; it counts more than that. */
+const NAMED_SOURCES = 2;
+
+/** Keeps a name in its own direction inside a line of facts. */
+const ownDirection = (name: string) => (/\P{ASCII}/u.test(name) ? `\u2068${name}\u2069` : name);
+
+/** Which sources a guide serves, for its row: all of them, one or two by name, or how many. */
+export function guideScopeText(
+  t: Translate,
+  guide: AdminTvGuideSource,
+  sources: readonly AdminTvSource[] = [],
+): string {
+  const ids = guideScopeOf(guide);
+  if (!ids) return t("web.admin.tv.live.guide.scope.all");
+  if (ids.length === 0) return t("web.admin.tv.live.guide.scope.noneShort");
+  const names = sources.filter((source) => ids.includes(source.id)).map((source) => source.name);
+  return ids.length <= NAMED_SOURCES && names.length === ids.length
+    ? joinList(names.map(ownDirection))
+    : t("web.admin.tv.live.guide.scope.count", counted(ids.length));
+}
+
+/** The fields the server names when it refuses which sources a guide serves. */
+export const SCOPE_FIELD = /^(scope|source_ids)([.[]|$)/;
+
+/** The server's refusal of which sources a guide serves. */
+export const scopeRefusal = (errors: Record<string, string>): string | undefined =>
+  Object.entries(errors).find(([key]) => SCOPE_FIELD.test(key))?.[1];
 
 /** The fields the server names when it refuses where a source is read from. */
 export const ADDRESS_FIELD = /^(playlist|tuner)(\.|$)|^(url|file|headers|allow_private)$/;

@@ -32,16 +32,18 @@ import { cn } from "@/lib/utils";
 import { TvFieldError } from "../tvPresentation";
 import { useSingleFlight } from "../useGuardedEditor";
 import { AddressField } from "./AddressField";
+import { GuideScopeField, type AddedSource } from "./GuideScopeField";
 import {
   addressBody,
   addressProblem,
   emptyAddress,
+  guideScopeBody,
   sourceOfFile,
   streamLimitOf,
   type AddressProblem,
 } from "./liveLogic";
 import { adminTvLiveKeys, useAdminTvGuideSources, useAdminTvSources } from "./liveQueries";
-import { ADDRESS_FIELD, addressRefusal, counted } from "./liveText";
+import { ADDRESS_FIELD, addressRefusal, counted, SCOPE_FIELD, scopeRefusal } from "./liveText";
 import { TestResult } from "./RefreshPanel";
 import type { AnySource } from "./sourceHealth";
 
@@ -98,15 +100,16 @@ export function NewSourceDialog({
   const t = useT();
   const [kind, setKind] = useState<NewSourceKind>(initialKind);
   // The source added, while a guide is offered after it.
-  const [added, setAdded] = useState<{ kind: NewSourceKind; id: string; name: string } | null>(
-    null,
-  );
+  const [added, setAdded] = useState<AddedSource | null>(null);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState(false);
   const [address, setAddress] = useState(() => emptyAddress("url"));
   const [problem, setProblem] = useState<AddressProblem | null>(null);
   // A tuner found on the network, or "manual" for one named by its address.
   const [device, setDevice] = useState<string>("");
+  // The sources a new guide serves; null for all of them.
+  const [scope, setScope] = useState<string[] | null>(null);
+  const [scopeError, setScopeError] = useState(false);
   const [limit, setLimit] = useState("1");
   const [limitError, setLimitError] = useState(false);
   const [tested, setTested] = useState<AdminTvSourceTestResult | null>(null);
@@ -119,6 +122,7 @@ export function NewSourceDialog({
   const nameId = useId();
   const addressId = useId();
   const limitId = useId();
+  const scopeId = useId();
   const selectedKind = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // The button that was pressed is gone with the first step: the dialog itself
@@ -174,6 +178,8 @@ export function NewSourceDialog({
     setNameError(missingName);
     const badLimit = kind === "playlist" && streamLimitOf(limit) === null;
     setLimitError(badLimit);
+    const noSource = kind === "guide" && scope?.length === 0;
+    setScopeError(noSource);
     if (kind === "tuner" && !device) {
       setError(t("web.admin.tv.live.new.pickTuner"));
       return null;
@@ -188,6 +194,10 @@ export function NewSourceDialog({
     }
     if (badLimit) {
       document.getElementById(limitId)?.focus();
+      return null;
+    }
+    if (noSource) {
+      document.getElementById(scopeId)?.focus();
       return null;
     }
     if (kind === "tuner")
@@ -234,6 +244,8 @@ export function NewSourceDialog({
             name: name.trim(),
             enabled: true,
             ...addressBody(address),
+            // All is what a guide serves when nothing is said, on every server.
+            ...(scope ? guideScopeBody(scope) : {}),
           });
           if (added) onCreated(added.kind, added.id);
           else onCreated(kind, created.id);
@@ -247,7 +259,7 @@ export function NewSourceDialog({
           });
           // Its channels load while a guide is offered; its page follows the same refresh.
           void refreshAdminTvSource(created.id).catch(() => undefined);
-          setAdded({ kind, id: created.id, name: created.name });
+          setAdded({ kind: created.kind, id: created.id, name: created.name });
           reset({ kind: "guide" });
         }
       } catch (err) {
@@ -263,6 +275,12 @@ export function NewSourceDialog({
   // the form does not show for it.
   const refusedAddress = addressRefusal(t, refusals, address.value, kind);
   const tunerRefusal = needsAddress ? undefined : refusedAddress;
+  const refusedScope = scopeRefusal(refusals);
+  /** Forgets the refusal of a field that was edited, and the summary with it. */
+  const clearRefusal = (field: RegExp) => {
+    setError("");
+    setRefusals(Object.fromEntries(Object.entries(refusals).filter(([key]) => !field.test(key))));
+  };
   const kindText = {
     tuner: ["web.admin.tv.live.new.kind.tuner", "web.admin.tv.live.new.kind.tunerHelp"],
     playlist: ["web.admin.tv.live.new.kind.playlist", "web.admin.tv.live.new.kind.playlistHelp"],
@@ -449,14 +467,7 @@ export function NewSourceDialog({
                 onChange={(next) => {
                   setProblem(null);
                   setTested(null);
-                  if (refusedAddress) {
-                    setError("");
-                    setRefusals(
-                      Object.fromEntries(
-                        Object.entries(refusals).filter(([key]) => !ADDRESS_FIELD.test(key)),
-                      ),
-                    );
-                  }
+                  if (refusedAddress) clearRefusal(ADDRESS_FIELD);
                   setAddress(next);
                 }}
                 stored={false}
@@ -471,6 +482,20 @@ export function NewSourceDialog({
                     ? t("web.admin.tv.live.new.duplicate.same", { name: again.name })
                     : undefined
                 }
+              />
+            ) : null}
+
+            {kind === "guide" ? (
+              <GuideScopeField
+                value={scope}
+                onChange={(next) => {
+                  setScopeError(false);
+                  if (refusedScope) clearRefusal(SCOPE_FIELD);
+                  setScope(next);
+                }}
+                error={scopeError ? t("web.admin.tv.live.guide.scope.required") : refusedScope}
+                added={added ?? undefined}
+                inputId={scopeId}
               />
             ) : null}
 
@@ -507,7 +532,11 @@ export function NewSourceDialog({
               file={address.mode === "file" ? address.value.trim() : undefined}
             />
           ) : null}
-          {error && !(needsAddress && refusedAddress) && !tunerRefusal && !refusals.name ? (
+          {error &&
+          !(needsAddress && refusedAddress) &&
+          !tunerRefusal &&
+          !refusedScope &&
+          !refusals.name ? (
             <p role="alert" className="text-destructive text-sm">
               {error}
             </p>

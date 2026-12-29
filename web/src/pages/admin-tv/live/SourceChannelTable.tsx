@@ -62,6 +62,7 @@ export function SourceChannelTable({
 /** One channel of a source: chosen, matched to a guide, turned on or off, or edited. */
 export function SourceChannelRow({
   channel,
+  sourceId,
   goneText,
   guideSources,
   selected,
@@ -73,6 +74,8 @@ export function SourceChannelRow({
   onEdit,
 }: {
   channel: AdminTvSourceChannel;
+  /** The source whose list this is. */
+  sourceId: string;
   /** Said of a channel the source no longer lists. */
   goneText?: string;
   guideSources: readonly AdminTvGuideSource[];
@@ -148,6 +151,7 @@ export function SourceChannelRow({
       <div role="cell" className={LIST_CELL.type}>
         <GuidePicker
           channel={channel}
+          sourceId={sourceId}
           guideSources={guideSources}
           onPicked={onMapped}
           disabled={busy}

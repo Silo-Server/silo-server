@@ -38,7 +38,7 @@ import { isBadChannelNumber, knownProgramKind } from "../tvDrafts";
 import { TvFieldError } from "../tvPresentation";
 import { useSingleFlight } from "../useGuardedEditor";
 import { SUGGESTION_REASON, useGuideSuggestions } from "./guideSuggestions";
-import { hasGuide } from "./liveLogic";
+import { guidesForChannel, hasGuide, isOverrideGuide } from "./liveLogic";
 import { useAdminTvGuideChannels } from "./liveQueries";
 import { matchReason, matchText } from "./liveText";
 
@@ -94,6 +94,7 @@ const guideInputsOf = (channel: AdminTvSourceChannel, usable: readonly AdminTvGu
  */
 export function ChannelEditDialog({
   channel,
+  sourceId: channelSourceId,
   guideSources,
   numberMode = "source",
   onClose,
@@ -101,6 +102,8 @@ export function ChannelEditDialog({
   reread,
 }: {
   channel: AdminTvSourceChannel;
+  /** The channel's source: a guide that does not serve it is not offered. */
+  sourceId: string;
   guideSources: readonly AdminTvGuideSource[];
   /** How the channel's source numbers it: the source's number is offered in `source` mode alone. */
   numberMode?: AdminTvSource["number_mode"];
@@ -110,18 +113,16 @@ export function ChannelEditDialog({
   reread: () => Promise<AdminTvSourceChannel | null>;
 }) {
   const t = useT();
-  // A guide source that is off takes no pick; the one a stored pick names
-  // stays listed, so the pick shows where it points, and cannot be chosen
-  // again.
-  const usable = guideSources.filter((source) => source.enabled);
   // The channel the inputs are compared with: as listed, then as last written
   // from here or read again. A rename that landed before a guide write failed
   // is not sent again, and the next write carries the validator it answered.
   const [base, setBase] = useState(channel);
+  // A guide source that is off takes no pick; the one a stored pick names
+  // stays listed, so the pick shows where it points, and cannot be chosen
+  // again.
+  const usable = guidesForChannel(guideSources, channelSourceId, base);
   const listed = guideSources.filter(
-    (source) =>
-      source.enabled ||
-      (base.guide.match === "override" && source.id === base.guide.guide_source_id),
+    (source) => usable.includes(source) || isOverrideGuide(base, source),
   );
   const [name, setName] = useState(channel.name);
   const [number, setNumber] = useState(channel.number ?? "");
@@ -158,6 +159,12 @@ export function ChannelEditDialog({
   const baseNumber = base.number ?? "";
   const baseGuide = guideInputsOf(base, usable);
   const badNumber = isBadChannelNumber(number, baseNumber, base.source_number);
+  /** Another guide or guide channel: what was refused of the one before is dealt with. */
+  const pickGuide = (next: Partial<typeof guide>) => {
+    setError("");
+    setRefusals({ ...refusals, guide_source_id: "" });
+    setGuide({ ...guide, ...next });
+  };
   const numberError = badNumber ? t("web.admin.tv.channels.field.numberInvalid") : refusals.number;
   const baseKind = knownProgramKind(base.program_kind);
   const identityChanged =
@@ -369,15 +376,13 @@ export function ChannelEditDialog({
                             key === offer.key &&
                             guideSourceId === offer.guideSourceId
                           }
-                          onPick={() => {
-                            setError("");
-                            setGuide({
-                              ...guide,
+                          onPick={() =>
+                            pickGuide({
                               choice: "override",
                               guideSourceId: offer.guideSourceId,
                               key: offer.key,
-                            });
-                          }}
+                            })
+                          }
                         />
                       ))}
                     </ul>
@@ -395,10 +400,7 @@ export function ChannelEditDialog({
                     // Named by its label alone; the sentence under it is its description.
                     aria-labelledby={`${choiceName}-${option}-label`}
                     aria-describedby={`${choiceName}-${option}`}
-                    onChange={() => {
-                      setError("");
-                      setGuide({ ...guide, choice: option });
-                    }}
+                    onChange={() => pickGuide({ choice: option })}
                   />
                   <span className="min-w-0">
                     <span id={`${choiceName}-${option}-label`} className="font-medium">
@@ -409,7 +411,11 @@ export function ChannelEditDialog({
                       className="text-muted-foreground block text-xs"
                     >
                       {option === "override" && usable.length === 0
-                        ? t("web.admin.tv.live.mapping.noGuideSources")
+                        ? t(
+                            guideSources.some((source) => source.enabled)
+                              ? "web.admin.tv.live.mapping.noServingGuide"
+                              : "web.admin.tv.live.mapping.noGuideSources",
+                          )
                         : t(CHOICE_TEXT[option][1])}
                     </span>
                   </span>
@@ -432,9 +438,16 @@ export function ChannelEditDialog({
                     <Label htmlFor={sourceId}>{t("web.admin.tv.live.mapping.source")}</Label>
                     <Select
                       value={guideSourceId}
-                      onValueChange={(next) => setGuide({ ...guide, guideSourceId: next, key: "" })}
+                      onValueChange={(next) => pickGuide({ guideSourceId: next, key: "" })}
                     >
-                      <SelectTrigger id={sourceId} className="w-full">
+                      <SelectTrigger
+                        id={sourceId}
+                        className="w-full"
+                        aria-invalid={refusals.guide_source_id ? true : undefined}
+                        aria-describedby={
+                          refusals.guide_source_id ? `${sourceId}-error` : undefined
+                        }
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className={TOUCH_TARGETS}>
@@ -445,6 +458,7 @@ export function ChannelEditDialog({
                         ))}
                       </SelectContent>
                     </Select>
+                    <TvFieldError id={`${sourceId}-error`}>{refusals.guide_source_id}</TvFieldError>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor={searchId}>{t("web.admin.tv.live.mapping.search")}</Label>
@@ -483,10 +497,7 @@ export function ChannelEditDialog({
                           label={guideChannel.display_names[0] ?? guideChannel.key}
                           channelKey={guideChannel.key}
                           checked={key === guideChannel.key}
-                          onPick={() => {
-                            setError("");
-                            setGuide({ ...guide, key: guideChannel.key });
-                          }}
+                          onPick={() => pickGuide({ key: guideChannel.key })}
                         />
                       ))}
                     </ul>
@@ -555,7 +566,7 @@ export function ChannelEditDialog({
               ) : null}
             </div>
           ) : null}
-          {error && !refusals.name && !refusals.number ? (
+          {error && !refusals.name && !refusals.number && !refusals.guide_source_id ? (
             <p role="alert" className="text-destructive text-sm">
               {error}
             </p>

@@ -7,6 +7,8 @@ import {
   addressProblem,
   emptyAddress,
   followJob,
+  guideSourceDetailsOf,
+  guideSourcePatch,
   numberStartOf,
   JOB_GIVE_UP_MS,
   JOB_POLL_MS,
@@ -365,4 +367,21 @@ it("knows a file that was added before, however its path is typed", () => {
   expect(find("file", " ./lists/home.m3u ")).toBe("File");
   expect(find("file", "lists/other.m3u")).toBeUndefined();
   expect(find("url", "lists/home.m3u")).toBeUndefined();
+});
+
+it("sends the sources of a guide only when they changed, whatever their order", () => {
+  const keep = emptyAddress("keep");
+  const guide = (over: Partial<AdminTvGuideSource>) =>
+    ({ name: "Guide", refresh_interval_seconds: 0, ...over }) as AdminTvGuideSource;
+  const patch = (stored: AdminTvGuideSource, scope: string[] | null) =>
+    guideSourcePatch({ ...guideSourceDetailsOf(stored), scope }, stored, keep);
+
+  const two = guide({ scope: "sources", source_ids: ["10", "9"] });
+  expect(patch(two, ["9", "10"])).toEqual({});
+  expect(patch(two, ["9"])).toEqual({ scope: "sources", source_ids: ["9"] });
+  // Ids go with "sources" alone.
+  expect(patch(two, null)).toEqual({ scope: "all" });
+  // Every source it had was deleted, or the server knows no scope: nothing to say.
+  expect(patch(guide({ scope: "sources", source_ids: [] }), [])).toEqual({});
+  expect(patch(guide({}), null)).toEqual({});
 });

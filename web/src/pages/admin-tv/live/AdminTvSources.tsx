@@ -29,7 +29,15 @@ import { useSingleFlight } from "../useGuardedEditor";
 import { useWarnSharedNumbers } from "../useWarnSharedNumbers";
 import { useAdminTvGuideSources, useAdminTvLiveCounts, useAdminTvSources } from "./liveQueries";
 import { JUST_ADDED } from "./justAdded";
-import { counted, guideSourceHref, isNotInBuild, KIND_TEXT, sourceHref } from "./liveText";
+import { servesNoSource } from "./liveLogic";
+import {
+  counted,
+  guideScopeText,
+  guideSourceHref,
+  isNotInBuild,
+  KIND_TEXT,
+  sourceHref,
+} from "./liveText";
 import {
   failureReason,
   lostListings,
@@ -240,7 +248,9 @@ function SourcesPage() {
                   facts: [
                     t("web.admin.tv.live.sources.guideChannels", counted(source.channel_count)),
                     t("web.admin.tv.live.sources.programs", counted(source.program_count)),
+                    ...(servesNoSource(source) ? [] : [guideScopeText(t, source, sources.data)]),
                   ],
+                  warning: servesNoSource(source) ? guideScopeText(t, source) : undefined,
                   source,
                   onToggle: (enabled) =>
                     toggle(() =>
@@ -355,6 +365,8 @@ interface Row {
   name: string;
   badge?: string;
   facts: string[];
+  /** What is wrong with it beside how its refreshes go. */
+  warning?: string;
   source: AnySource;
   onToggle: (enabled: boolean) => void;
 }
@@ -428,6 +440,9 @@ function SourceRows<T>({
                   </span>
                 </span>
                 <span className="text-muted-foreground text-xs">{item.facts.join(" · ")}</span>
+                {item.warning ? (
+                  <span className="text-warning-label text-xs">{item.warning}</span>
+                ) : null}
                 <SourceState source={item.source} />
               </Link>
               <Switch
