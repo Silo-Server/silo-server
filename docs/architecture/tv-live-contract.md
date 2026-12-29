@@ -1249,7 +1249,8 @@ address.** AVPlayer ends the item when it does, however much it has loaded
 ahead: `failedToPlayToEndTime` with `AVFoundationErrorDomain` -11848 under
 `CoreMediaErrorDomain` -15519, or -11867 under -12880 when it had run dry. The
 measured number does change, most of all while a channel's first segments come.
-So the packager never writes the tag. Delivery takes the number that holds when
+So the packager writes no measured number there: only the playlist of an HEVC
+copy for `quick_start` has the tag, with a fixed one. Delivery takes the number that holds when
 the master is loaded, puts it in the media playlist's address
 (`index.m3u8?behind=14`), and writes that at that address for as long as the
 playlist has a start position. The address outlives a redial, a clock jump and
@@ -1462,8 +1463,8 @@ timing from parts and records a segment gap only when parts also had a gap.
 The HEVC output has whole segments only. A player that declared `quick_start`
 starts on the first segment and still has its playlist requests held. It can
 read a playlist before the keyframe spacing is known, so its playlist names the
-six-second cap as the target duration and says the distance from live in
-`HOLD-BACK`. That leaves the target duration of everyone else open until one of
+six-second cap as the target duration and always says six seconds from live in
+`HOLD-BACK`, or the number in its address when that has one. That leaves the target duration of everyone else open until one of
 them reads a playlist. While an HEVC copy is starting, a player that set `max_bitrate` waits until this copy's
 bitrate is measured (when it is ready for whole-segment players), because an
 earlier copy's bitrate can be lower than the new one's and a viewer is not moved

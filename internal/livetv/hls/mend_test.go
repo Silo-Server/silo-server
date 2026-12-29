@@ -575,3 +575,75 @@ func TestRealFFmpegALossBetweenPicturesThatArePassedOn(t *testing.T) {
 		}
 	}
 }
+
+// A picture that never ends is not kept for good, and mending begins again with the next
+// keyframe. What came is passed on as it was.
+func TestRealFFmpegAPictureWithoutEndIsNotKept(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := keyedStream(t, ffmpeg, "testsrc2")
+	begin := begins(stream)
+	m, now := newMender(), time.Now()
+	m.now = func() time.Time { return now }
+	first := stream[:(begin[60]+1)*188]
+	in, out := slices.Clone(first), m.pass(first)
+	endless := slices.Clone(stream[(begin[60]+1)*188 : (begin[60]+2)*188])
+	counter := stream[begin[60]*188+3]
+	for len(in) < 3*maxHeld {
+		var block []byte
+		for range 300 {
+			counter++
+			endless[3] = 0x10 | counter&0xF
+			block = append(block, endless...)
+		}
+		now = now.Add(10 * time.Millisecond)
+		in, out = append(in, block...), append(out, m.pass(block)...)
+		if len(m.held) > maxHeld {
+			t.Fatalf("%d MB are kept of it", len(m.held)>>20)
+		}
+	}
+	if !bytes.Equal(in, out) {
+		t.Error("it was changed")
+	}
+	// The stream goes on, and loses a picture behind its next keyframe.
+	shift := counter - stream[(begin[100]-1)*188+3]
+	rest := slices.Clone(stream[begin[100]*188:])
+	for i := range len(rest) / 188 {
+		if pkt := rest[i*188:]; isOf(pkt, 0x100) {
+			pkt[3] = pkt[3]&0xF0 | (pkt[3]+shift)&0xF
+		}
+	}
+	lost := (begin[110] - begin[100]) * 188
+	m.flush(m.pass(slices.Concat(rest[:lost], rest[lost+188:])))
+	if m.repairs != 1 {
+		t.Errorf("%d repairs behind it, want 1", m.repairs)
+	}
+}
+
+// Behind a mark that says that another stream begins, the last keyframe is of no use: it
+// shows the stream before. The mark can be on a packet without any of the picture, and the
+// clock can go on.
+func TestRealFFmpegNoKeyframeStandsInAcrossABreak(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	before, behind := keyedStream(t, ffmpeg, "testsrc2"), keyedStream(t, ffmpeg, "smptebars")
+	from, to := begins(before)[100]*188, begins(behind)[100]*188
+	seam := append([]byte{0x47, 0x01, 0x00, 0x20, 183, 0x80}, bytes.Repeat([]byte{0xFF}, 182)...)
+	// The other stream begins at its keyframe, which lacks two packets.
+	lossy := slices.Concat(behind[to:to+188], behind[to+3*188:])
+	for name, tc := range map[string]struct {
+		seam    []byte
+		repairs int
+	}{"marked": {seam, 0}, "not marked": {nil, 1}} {
+		m := stillMender()
+		m.flush(m.pass(slices.Concat(before[:from], tc.seam, lossy)))
+		if m.repairs != tc.repairs {
+			t.Errorf("%s: %d repairs, want %d", name, m.repairs, tc.repairs)
+		}
+	}
+}
+
+// keyedStream is eight seconds of 25 pictures, every fiftieth a keyframe.
+func keyedStream(t *testing.T, ffmpeg, source string) []byte {
+	t.Helper()
+	return syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", source+"=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast",
+		"-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+}

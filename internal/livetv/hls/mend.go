@@ -86,6 +86,10 @@ type mender struct {
 // while.
 const maxHeldFor = 250 * time.Millisecond
 
+// maxHeld is how many bytes are kept of a picture that went on already. No whole one is as
+// large, and one that never ends is not mended.
+const maxHeld = 8 << 20
+
 // maxDamaged is how many of 64 pictures in a row may lack packets.
 const maxDamaged = 32
 
@@ -127,7 +131,11 @@ func (m *mender) pass(block []byte) []byte {
 	if m.given && !m.open && m.shift == 0 {
 		return block
 	}
-	out := make([]byte, 0, len(block)+len(m.held))
+	size := len(block)
+	if !m.passed {
+		size += len(m.held)
+	}
+	out := make([]byte, 0, size)
 	for off := 0; off+188 <= len(block); off += 188 {
 		pkt := block[off : off+188]
 		pid := uint16(pkt[1]&0x1F)<<8 | uint16(pkt[2])
@@ -152,8 +160,17 @@ func (m *mender) pass(block []byte) []byte {
 			}
 			m.clock = clock
 		}
-		if m.pid != 0 && pkt[0] == tsSync && pid == m.pid && start < 188 {
-			out = m.video(out, pkt)
+		if m.pid != 0 && isOf(pkt, m.pid) {
+			if breaks(pkt) {
+				// What is held is of the stream before, if it is whole.
+				if m.ended || pkt[1]&0x40 != 0 {
+					out = m.flush(out)
+				}
+				m.jumped()
+			}
+			if start < 188 {
+				out = m.video(out, pkt)
+			}
 		}
 		switch {
 		case m.open && m.passed:
@@ -172,8 +189,17 @@ func (m *mender) pass(block []byte) []byte {
 	if m.open && !m.passed && m.now().Sub(m.since) > maxHeldFor {
 		out = m.letGo(out)
 	}
+	if m.passed && len(m.held) > maxHeld {
+		_, es := m.elementary(m.held)
+		m.read(es, m.damaged) // the ones behind it can go by its parameter sets
+		m.jumped()
+		m.held, m.pes, m.open, m.passed, m.damaged = nil, nil, false, false, false
+	}
 	return out
 }
+
+// breaks reports a packet that says that another stream begins with it, or behind it.
+func breaks(pkt []byte) bool { return pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x80 != 0 }
 
 // letGo passes on what there is of a picture, and what follows of it as it comes. A large
 // keyframe takes that long on a channel that is sent evenly. It is still followed to its
@@ -231,13 +257,9 @@ func payloadStart(pkt []byte) int {
 // video looks at a packet of the picture before it is held.
 func (m *mender) video(out, pkt []byte) []byte {
 	counter := int(pkt[3] & 0xF)
-	flagged := pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x80 != 0
 	carries := pkt[payloadStart(pkt):]
 	twice := counter == m.counter && bytes.Equal(carries, m.last)
-	if flagged {
-		m.jumped()
-	}
-	lost := m.counter >= 0 && !twice && counter != (m.counter+1)&0xF && !flagged
+	lost := m.counter >= 0 && !twice && counter != (m.counter+1)&0xF && !breaks(pkt)
 	m.counter, m.last = counter, append(m.last[:0], carries...)
 	begins, broken := pkt[1]&0x40 != 0, pkt[1]&0x80 != 0
 	if twice || m.leaveOut && !begins {

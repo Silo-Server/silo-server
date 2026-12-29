@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -175,13 +176,20 @@ func HoldBackAt(master []byte, start time.Duration) []byte {
 	return bytes.ReplaceAll(master, []byte(playlistSuffix), fmt.Appendf(nil, "%s?%s=%d", playlistSuffix, HoldBackParam, seconds))
 }
 
+// ownHoldBack is the hold-back a playlist has already, which is not that of parts.
+var ownHoldBack = regexp.MustCompile(`[:,]HOLD-BACK=([0-9]+)\.0`)
+
 // WithHoldBack is a media playlist with the hold-back its address names, said
 // for as long as the playlist gives a start position. An address that names
-// none, or none HoldBackAt writes, says none, and one that has its own keeps it.
+// none, or none HoldBackAt writes, says none. A playlist that always has one says the
+// address's instead, and one with parts keeps what it says of those.
 func WithHoldBack(playlist []byte, query url.Values) []byte {
 	seconds, err := strconv.Atoi(query.Get(HoldBackParam))
 	if err != nil || seconds <= 0 || seconds > maxHoldBack {
 		return playlist
+	}
+	if own := ownHoldBack.FindSubmatchIndex(playlist); own != nil {
+		return slices.Concat(playlist[:own[2]], strconv.AppendInt(nil, int64(seconds), 10), playlist[own[3]:])
 	}
 	if !bytes.Contains(playlist, []byte(startTag)) || bytes.Contains(playlist, []byte("HOLD-BACK=")) {
 		return playlist

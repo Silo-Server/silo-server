@@ -1746,7 +1746,11 @@ func (r *rendition) leaveLocked(ep *epochState, n int) int64 {
 	if n <= 0 {
 		return 0
 	}
-	at := time.Now().Add(time.Duration(leavingGrace*ep.target) * time.Second)
+	target := ep.target
+	if r.givesParts() {
+		target = max(target, r.quickTarget()) // they go by the one their playlist names
+	}
+	at := time.Now().Add(time.Duration(leavingGrace*target) * time.Second)
 	var bytes int64
 	for _, s := range ep.segs[:n] {
 		ep.going = append(ep.going, leavingSegment{segment: s, at: at})
@@ -1900,11 +1904,11 @@ func (r *rendition) Err() error {
 	return r.err
 }
 
-// Master is livetv.Rendition.Master; nil until the first segment exists.
+// Master is livetv.Rendition.Master; nil until there is a playlist of whole segments.
 func (r *rendition) Master() []byte {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.cur == nil || r.ended || len(r.cur.segs) == 0 {
+	if r.cur == nil || r.ended || !r.cur.whole {
 		return nil
 	}
 	return r.masterLocked(r.cur.segmentFormat)

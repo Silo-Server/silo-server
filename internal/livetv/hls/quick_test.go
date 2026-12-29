@@ -1779,3 +1779,87 @@ func TestAWindowGoesByTheTargetThatIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// Runs that ended within their first segment leave nothing for a player of whole segments.
+// It gets no master playlist either: that would name one there isn't.
+func TestThereIsNoMasterBeforeItsPlaylist(t *testing.T) {
+	r, from := quickCopyOf(t)
+	from.all = picturesKeyed(1200, pcrHz, func(i int) bool { return i%160 == 0 })
+	from.pass(18)
+	<-r.Opened()
+	from.pass(38)
+	waitFor(t, "parts", func() bool {
+		return bytes.Contains(quickPlaylist(t, r, livetv.Await{}).Body, []byte("part_000001_02.ts"))
+	})
+	from.lose()
+	from.pass(160)
+	waitFor(t, "parts of the next run", func() bool {
+		return bytes.Contains(quickPlaylist(t, r, livetv.Await{}).Body, []byte("part_000002_02.ts"))
+	})
+	if _, err := r.Playlist(t.Context(), 1, time.Hour); err == nil {
+		t.Fatal("there is a playlist of whole segments")
+	}
+	if master := r.Master(); master != nil {
+		t.Errorf("a master playlist:\n%s", master)
+	}
+	if r.QuickMaster() == nil {
+		t.Error("none for a player that takes parts")
+	}
+	from.pass(400)
+	waitFor(t, "a whole segment", func() bool {
+		_, err := r.Playlist(t.Context(), 1, time.Hour)
+		return err == nil
+	})
+	if r.Master() == nil {
+		t.Error("no master playlist when there is a segment")
+	}
+}
+
+// A segment stays for as long as the playlists that listed it are good for, which name a
+// longer target duration to players that take parts.
+func TestASegmentThatLeftStaysForThoseWhoTakeParts(t *testing.T) {
+	r, from := quickCopyOf(t)
+	from.pass(20)
+	<-r.Opened()
+	from.pass(400)
+	waitFor(t, "segments", func() bool { return len(segmentsOfRun(r, 1)) >= 4 })
+	quickPlaylist(t, r, livetv.Await{})
+	leaves := func() time.Duration {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.leaveLocked(r.cur, 1)
+		return time.Until(r.cur.going[len(r.cur.going)-1].at).Round(time.Second)
+	}
+	if got, want := leaves(), time.Duration(leavingGrace*r.quickTarget())*time.Second; got != want {
+		t.Errorf("it stays for %s, want %s", got, want)
+	}
+	leftForGood(r)
+	if got, want := leaves(), time.Duration(leavingGrace*2)*time.Second; got != want {
+		t.Errorf("with nobody who takes parts it stays for %s, want %s", got, want)
+	}
+}
+
+// AVPlayer ends a channel whose playlist changes its hold-back. What a channel is measured
+// to need changes, and the playlist of an H.265 copy says it as the start alone.
+func TestTheHoldBackOfAnHEVCPlaylistDoesNotChange(t *testing.T) {
+	r, _ := quickCopyOf(t)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.req.Plan = livetv.RenditionPlan{VideoCodec: livetv.VideoHEVC, VideoCopy: true}
+	ep := &epochState{n: 1, target: 2, last: 1, version: 1, segs: []segment{{seq: 1, name: "seg_000001.m4s", duration: 2, run: &runDir{number: 1}}}}
+	for _, now := range []struct{ target, hold int }{{2, 0}, {3, 9}, {3, 14}, {5, 0}} {
+		ep.target, ep.hold, ep.version = now.target, now.hold, ep.version+1
+		body := r.quickPlaylistLocked(ep, time.Hour).Body
+		if !bytes.Contains(body, []byte("CAN-BLOCK-RELOAD=YES,HOLD-BACK=6.0\n")) {
+			t.Errorf("with %+v the playlist says:\n%s", now, body)
+		}
+		// One that was told to stay further behind by its address stays there.
+		if told := livetv.WithHoldBack(body, map[string][]string{livetv.HoldBackParam: {"14"}}); !bytes.Contains(told, []byte("CAN-BLOCK-RELOAD=YES,HOLD-BACK=14.0\n")) {
+			t.Errorf("with %+v the playlist at an address that says 14 says:\n%s", now, told)
+		}
+	}
+	parts := []byte("#EXTM3U\n#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=6.0\n#EXT-X-START:TIME-OFFSET=-6\n")
+	if got := livetv.WithHoldBack(parts, map[string][]string{livetv.HoldBackParam: {"14"}}); !bytes.Equal(got, parts) {
+		t.Errorf("one with parts says now:\n%s", got)
+	}
+}

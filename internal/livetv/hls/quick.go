@@ -301,16 +301,17 @@ func (r *rendition) quickPlaylistLocked(ep *epochState, window time.Duration) li
 	if len(segs) > 0 {
 		out.WindowStart, out.LiveEdge = segs[0].date(), segs[len(segs)-1].date()
 	}
-	behind := max(3*max(ep.target, copyCut), ep.hold)
 	if r.req.Plan.Output() == livetv.OutputHEVC {
-		// Whole segments, and held all the same. How far behind its player stays goes by
-		// how long they are, and not by the target duration.
-		control := fmt.Sprintf("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=%d.0\n", behind)
+		// Whole segments, and held all the same. Its player is not to stay three of the target
+		// durations behind that it names. The number may not change (livetv.HoldBackAt), so one
+		// that has to stay further behind is told by its address, or by where it starts.
+		control := fmt.Sprintf("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=%d.0\n", 3*copyCut)
 		out.Body = bytes.Replace(renderPlaylist(segs, r.quickTarget(), start), []byte(targetTag), []byte(control+targetTag), 1)
 		ep.quick[window] = out
 		return out
 	}
 	segs = forParts(segs)
+	behind := max(3*max(ep.target, copyCut), ep.hold)
 	if ep.split && (len(segs) == 0 || segs[0].seq == 1) {
 		start = startOnKeyframe(segs, g, start, time.Duration(behind)*time.Second)
 		out.StartOffset = start
