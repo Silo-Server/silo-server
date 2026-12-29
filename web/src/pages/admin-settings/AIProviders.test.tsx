@@ -100,3 +100,34 @@ it("warns about an unlisted text model but still lets the admin test a manual na
   await user.type(model, "listed");
   expect(tile.queryByText(/doesn’t list this model/)).toBeNull();
 });
+
+// These names all work, so a warning about them would be false.
+it.each([
+  ["openrouter", "openai/gpt-6:nitro", "openai/gpt-6"],
+  ["openrouter", "openai/gpt-6-20261221", "openai/gpt-6"],
+  ["ollama", "Llama3", "llama3:latest"],
+  ["gemini", "models/gemini-3-pro", "gemini-3-pro"],
+  // A gateway can route names it doesn't list, such as Azure deployments.
+  ["custom", "my-deployment", "gpt-6"],
+] as const)("accepts a model %s doesn’t list under that name: %s", async (type, saved, listed) => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  client.setQueryData(["admin", "serverSettings", null], {
+    "ai.text_provider_id": provider.id,
+    "ai.chat_model": saved,
+  });
+  client.setQueryData(["admin", "serverSettings", "sensitive-status"], { configured: [] });
+  client.setQueryData(["admin", "ai", "providers"], { providers: [{ ...provider, type }], types });
+  client.setQueryData(["admin", "ai", "providers", provider.id, "models"], {
+    success: true,
+    models: [{ id: listed }],
+  });
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <AISettings />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  const tile = within(screen.getByRole("group", { name: "Text model" }));
+  expect(await tile.findByText("Configured")).toBeVisible();
+});

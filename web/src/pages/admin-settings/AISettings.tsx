@@ -246,12 +246,28 @@ function PendingSaveNote({ dirty }: { dirty: boolean }) {
 // ---------------------------------------------------------------------------
 
 /**
- * Whether a provider's list has the model. Ollama lists `llama3:latest` for
- * the name `llama3`, and Gemini also accepts its names with `models/` in front.
+ * A model name without the parts a provider accepts but may not list: Gemini's
+ * `models/` prefix, Ollama's default tag and letter case, OpenRouter's routing
+ * suffixes, and a release date.
  */
-function listsModel(models: AIModel[], name: string): boolean {
-  const id = name.trim().replace(/^models\//, "");
-  return models.some((model) => model.id === id || model.id === `${id}:latest`);
+function baseModelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^models\//, "")
+    .replace(/:(latest|nitro|floor|exacto|online)$/, "")
+    .replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, "");
+}
+
+/**
+ * Whether the provider's list shows that it lacks the model. A custom endpoint
+ * can serve names it doesn't list, such as Azure deployments and gateway
+ * routes, so its list proves nothing.
+ */
+function lacksModel(provider: AIProvider | undefined, models: AIModel[], name: string): boolean {
+  if (!provider || provider.type === "custom" || models.length === 0) return false;
+  const wanted = baseModelName(name);
+  return !models.some((model) => baseModelName(model.id) === wanted);
 }
 
 function TextModelTile({
@@ -324,14 +340,12 @@ function TextModelTile({
   const chatGPT = authMode === "chatgpt";
   const provider = providers.find((candidate) => candidate.id === providerID);
   const listing = useAIProviderModels(!chatGPT && provider ? provider.id : "");
-  const models = listing.data?.models ?? [];
   const unlisted =
     ready &&
     !chatGPT &&
     !listing.isError &&
     listing.data?.success &&
-    models.length > 0 &&
-    !listsModel(models, chatModel);
+    lacksModel(provider, listing.data.models ?? [], chatModel);
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
