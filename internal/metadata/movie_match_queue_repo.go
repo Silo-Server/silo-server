@@ -175,7 +175,7 @@ func (r *MovieMatchQueueRepository) syncFiles(ctx context.Context, scope movieQu
 		WHERE ` + movieQueueFileBaseEligibleCond + `
 		  AND ` + matchQueueFileNeedsMatchSQL + `
 		  AND ` + scope.files + `
-		ORDER BY mf.id` + r.upsertSQL("media_file_id", "media_folder_id = EXCLUDED.media_folder_id,"), args}, queueFilter{`
+		ORDER BY mf.id` + r.upsertSQL("media_file_id"), args}, queueFilter{`
 		WITH recovered AS (
 			UPDATE movie_match_queue q
 			SET ` + matchQueueResetSQL + `, available_at = NOW(), rerun_requested = false

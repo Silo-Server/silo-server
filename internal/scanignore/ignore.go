@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -46,8 +47,8 @@ func SkippedFileName(name string) bool {
 // single file changes, and listing a flat library root that holds thousands
 // of files for each of them would cost far more than three lookups.
 func ignoreFileEntries(dir string) ([]fs.DirEntry, error) {
-	entries := make([]fs.DirEntry, 0, 3)
-	for _, name := range []string{IgnoreMarkerNoMedia, IgnoreFileName, siloIgnoreFileName} {
+	entries := make([]fs.DirEntry, 0, len(ignoreFileNames))
+	for _, name := range ignoreFileNames {
 		info, err := fspath.Lstat(filepath.Join(dir, name))
 		switch {
 		case err == nil:
@@ -57,6 +58,43 @@ func ignoreFileEntries(dir string) ([]fs.DirEntry, error) {
 		}
 	}
 	return entries, nil
+}
+
+// ancestorBatch is how many entries ListAncestor reads before it looks the
+// ignore files up by name.
+const ancestorBatch = 512
+
+var errWideAncestor = errors.New("directory is larger than one batch")
+
+// ListAncestor lists dir for a caller that needs only its ignore files. A flat
+// library root can hold hundreds of thousands of folders, so past the first
+// batch it looks the ignore files up by name instead of reading on. complete
+// is false then, and entries holds just those files. The batch it did read
+// shows that the storage is there, so a name that isn't found is absent and
+// not hidden by a lost mount.
+func ListAncestor(dir string) (entries []fs.DirEntry, complete bool, err error) {
+	entries, err = fspath.ReadDirBatched(dir, ancestorBatch, func() error { return errWideAncestor })
+	if !errors.Is(err, errWideAncestor) {
+		return entries, true, err
+	}
+	if entries, err := ignoreFileEntries(dir); err != nil || spelledExactly(dir, entries) {
+		return entries, false, err
+	}
+	entries, err = fspath.ReadDir(dir)
+	return entries, true, err
+}
+
+// spelledExactly reports whether entries, found in dir by name, surely have
+// those names there. A case-insensitive share finds .NoMedia as .nomedia, but a
+// walk doesn't take it for an ignore file. Such a share also finds the name in
+// upper case.
+func spelledExactly(dir string, entries []fs.DirEntry) bool {
+	for _, entry := range entries {
+		if _, err := fspath.Lstat(filepath.Join(dir, strings.ToUpper(entry.Name()))); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // Ancestors loads rules from root through the parent of path. The caller
@@ -241,10 +279,12 @@ const (
 	siloIgnoreFileName  = ".siloignore"
 )
 
+var ignoreFileNames = []string{IgnoreMarkerNoMedia, IgnoreFileName, siloIgnoreFileName}
+
 // IsIgnoreFile reports whether name (a base name) is one of the ignore files
 // above. They are hidden files the scan reads as rules rather than skipping.
 func IsIgnoreFile(name string) bool {
-	return name == IgnoreFileName || name == IgnoreMarkerNoMedia || name == siloIgnoreFileName
+	return slices.Contains(ignoreFileNames, name)
 }
 
 // Rules is one parsed ignore file: the logical path of the directory it

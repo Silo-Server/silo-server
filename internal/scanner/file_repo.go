@@ -3449,11 +3449,17 @@ func (r *FileRepository) GetByFolderAndPathPrefix(ctx context.Context, folderID 
 // pathPrefix. The range bounds let the (media_folder_id, file_path
 // text_pattern_ops) index narrow the subtree even under a generic plan, which
 // a parameterized LIKE cannot do.
+//
+// Rows come back in bytewise path order, the order a walk is sorted in. The
+// database's own collation compares paths by language rules, which makes sorting
+// a large library many times slower. The index could supply this order, but it
+// would then read the table a row at a time all over the disk, so the sort uses
+// COLLATE "C", which that index doesn't serve.
 func folderPathPrefixQuery(columns string, folderID int, pathPrefix string) (string, []any) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{pathPrefix}, 2)
 	query := `SELECT ` + columns + ` FROM media_files
 		WHERE media_folder_id = $1 AND (` + strings.Join(clauses, " OR ") + `)
-		ORDER BY file_path ASC`
+		ORDER BY file_path COLLATE "C"`
 	return query, append([]any{folderID}, args...)
 }
 
@@ -3972,6 +3978,14 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // links. Lock files in the same order as Match Item. The snapshot also keeps
 // a newly scanned file out of the later UPDATE if it was not checked here.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
+	// A concurrent membership restore can invalidate the snapshot. Check
+	// ownership again in the same transaction as each unlink attempt.
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return r.clearSeriesForRefreshOnce(ctx, folderID, pathPrefix, root, seriesID, jobID)
+	})
+}
+
+func (r *FileRepository) clearSeriesForRefreshOnce(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err

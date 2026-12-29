@@ -204,9 +204,13 @@ IPv4 embedded in IPv6 is checked as IPv4 for mapped, compatible, translated,
 6to4 and well known NAT64 (`64:ff9b::/96`) forms. Teredo and local NAT64
 are refused. `GuardedClient` checks all resolved addresses and connects
 to a checked address without a proxy. Each redirect is checked again,
-with a limit of five and no HTTPS downgrade. Across a host or port change
-the permitted headers are `Accept`, `Accept-Encoding`, `Accept-Language`,
-`User-Agent`, `Range`, `If-None-Match` and `If-Modified-Since`. Without
+with a limit of five. A redirect from HTTPS to HTTP is refused, except for a
+playlist source's channels (`StreamClient`: streams, HLS playlists, segments
+and keys), since a playlist may list HTTP addresses anyway. Its target, later
+redirects and what an HLS playlist reached that way lists are public addresses
+only, even with `allow_private`. Across a scheme, host or port change the
+permitted headers are `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent`,
+`Range`, `If-None-Match` and `If-Modified-Since`. Without
 a configured agent, requests use `buildinfo.UserAgent`.
 
 `CheckAddress` applies the policy without opening a connection to the
