@@ -1,3 +1,5 @@
+# Downloading both movie cards on one device blocks merging duplicates.
+./internal/downloads TestMergeDuplicateDeviceDownloadsDB
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
