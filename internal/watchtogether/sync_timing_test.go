@@ -116,6 +116,16 @@ func TestPlayAndResumeAnchorTheRoomAtExecution(t *testing.T) {
 	f.now = f.now.Add(2 * time.Second)
 	f.resumeAll()
 	assertAnchoredAtExecution("resume")
+
+	// Before the scheduled play runs, the host seeks again while still
+	// paused for the first seek. The room should play at the new target.
+	f.now = f.repo.room.AnchorUpdatedAt.Add(-time.Millisecond)
+	f.hostRequest(TransportRequest{Action: TransportActionSeek, PositionSeconds: new(530.0), IsPaused: true})
+	f.now = f.now.Add(2 * time.Second)
+	f.resumeAll()
+	if command := lastTransport(t, f.conns["guest"]); command.Action != TransportActionPlay || command.PositionSeconds != 530 {
+		t.Fatalf("second resume = %+v, want play at 530", command)
+	}
 }
 
 func TestReportNamingItsCommandWaitsForAnUndeliveredRoomCommand(t *testing.T) {
