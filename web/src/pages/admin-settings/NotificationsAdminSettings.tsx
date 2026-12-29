@@ -63,8 +63,8 @@ import { SaveBar } from "@/components/SaveBar";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import ServerNotificationChannels from "./ServerNotificationChannels";
 import type { ServerNotificationChannel } from "@/api/types";
-import { isPrivateHost } from "@/lib/addMacAddresses";
 import { formatLocale, joinList } from "@/lib/appLocale";
+import { webhookHostKind, type WebhookHostKind } from "@/lib/webhookHost";
 import { useT, type Translate } from "@/i18n";
 
 /** Personal webhook limits; all advanced. */
@@ -189,22 +189,28 @@ function Chip({
 }
 
 /**
- * Names the server channels that stop when webhooks to private addresses are
- * turned off. Only the host is known here, and looking a name up would say
- * what this browser resolves, not the server, so a host name gets the
- * conditional line.
+ * Says what stops when webhooks to private addresses are turned off: the server
+ * channels by name, and personal webhooks in general, since this page doesn't
+ * know people's destinations. A channel on a host name gets the conditional
+ * line, because looking the name up would say what this browser resolves, not
+ * the server.
  */
-function PrivateOffWarning({ channels }: { channels: ServerNotificationChannel[] | undefined }) {
+function PrivateOffWarning({
+  channels,
+  personalWebhooks,
+}: {
+  channels: ServerNotificationChannel[] | undefined;
+  personalWebhooks: boolean;
+}) {
   const t = useT();
   // Discord channels post to discord.com, which this switch doesn't affect.
   const custom = channels?.filter((channel) => channel.type !== "discord");
-  if (custom?.length === 0) return null;
   const names = (list: ServerNotificationChannel[]) => joinList(list.map(({ name }) => name));
-  // A .local or .ts.net name usually has a private address, but not always.
-  const surelyPrivate = ({ url_host }: ServerNotificationChannel) =>
-    isPrivateHost(url_host) && !/\.(local|ts\.net)$/i.test(url_host);
-  const stops = custom?.filter(surelyPrivate) ?? [];
-  const mayStop = custom?.filter((channel) => !surelyPrivate(channel)) ?? [];
+  const ofKind = (kind: WebhookHostKind) =>
+    custom?.filter(({ url_host }) => webhookHostKind(url_host) === kind) ?? [];
+  const stops = ofKind("private");
+  const mayStop = ofKind("unknown");
+  if (custom && stops.length + mayStop.length === 0 && !personalWebhooks) return null;
   return (
     <div role="status" className="flex items-start gap-2 py-3 text-xs text-amber-500">
       <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -221,6 +227,9 @@ function PrivateOffWarning({ channels }: { channels: ServerNotificationChannel[]
               names: names(mayStop),
             })}
           </p>
+        )}
+        {personalWebhooks && (
+          <p>{t("web.admin.settings.notifications.shared.privateOffPersonal")}</p>
         )}
       </div>
     </div>
@@ -957,14 +966,13 @@ export default function NotificationsAdminSettings() {
   const allowPrivate =
     form.getValue("notifications.webhooks.allow_private_destinations") === "true";
 
-  // Turning the switch off only matters to channels that post now.
   const privateTurnedOff =
-    serverChannelsOn &&
     !allowPrivate &&
     form.getPersistedValue("notifications.webhooks.allow_private_destinations") === "true";
-  const postingChannels = serverChannels?.filter(
-    (channel) => channel.enabled && !channel.disabled_reason,
-  );
+  // Turning the switch off only matters to channels that post now.
+  const postingChannels = serverChannelsOn
+    ? serverChannels?.filter((channel) => channel.enabled && !channel.disabled_reason)
+    : [];
 
   // Mail readiness mirrors the server's rule (shared with the Dashboard's
   // attention notice): the outbound switch, a server, AND a sender address —
@@ -1343,21 +1351,6 @@ export default function NotificationsAdminSettings() {
           description={t("web.admin.settings.notifications.shared.description")}
         >
           <SettingField
-            label={t("web.admin.settings.notifications.webhooks.allowPrivate")}
-            description={t("web.admin.settings.notifications.webhooks.allowPrivateDescription")}
-            type="toggle"
-            value={form.getValue("notifications.webhooks.allow_private_destinations")}
-            onChange={(v) => form.setValue("notifications.webhooks.allow_private_destinations", v)}
-            restartRequired={needsRestart("notifications.webhooks.allow_private_destinations")}
-          />
-          {privateTurnedOff && <PrivateOffWarning channels={postingChannels} />}
-          {allowPrivate && (
-            <div className="flex items-start gap-2 py-3 text-xs text-amber-500">
-              <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
-              <p>{t("web.admin.settings.notifications.webhooks.allowPrivateWarning")}</p>
-            </div>
-          )}
-          <SettingField
             label={t("web.admin.settings.notifications.discord.artwork")}
             description={t("web.admin.settings.notifications.discord.artworkDescription")}
             type="select"
@@ -1379,6 +1372,33 @@ export default function NotificationsAdminSettings() {
             onChange={(v) => form.setValue("notifications.discord.poster_mode", v)}
             restartRequired={needsRestart("notifications.discord.poster_mode")}
           />
+          <AdvancedSection
+            id="notifications.shared"
+            count={1}
+            forceOpen={
+              allowPrivate || form.isDirty("notifications.webhooks.allow_private_destinations")
+            }
+          >
+            <SettingField
+              label={t("web.admin.settings.notifications.webhooks.allowPrivate")}
+              description={t("web.admin.settings.notifications.webhooks.allowPrivateDescription")}
+              type="toggle"
+              value={form.getValue("notifications.webhooks.allow_private_destinations")}
+              onChange={(v) =>
+                form.setValue("notifications.webhooks.allow_private_destinations", v)
+              }
+              restartRequired={needsRestart("notifications.webhooks.allow_private_destinations")}
+            />
+            {privateTurnedOff && (
+              <PrivateOffWarning channels={postingChannels} personalWebhooks={webhooksOn} />
+            )}
+            {allowPrivate && (
+              <div className="flex items-start gap-2 py-3 text-xs text-amber-500">
+                <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <p>{t("web.admin.settings.notifications.webhooks.allowPrivateWarning")}</p>
+              </div>
+            )}
+          </AdvancedSection>
         </FieldGroup>
       </div>
 
