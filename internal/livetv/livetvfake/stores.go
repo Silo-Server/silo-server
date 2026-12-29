@@ -914,7 +914,17 @@ func (g *GuideStore) ListGuideChannels(ctx context.Context, id string, query liv
 func (g *GuideStore) Mappable(context.Context) ([]livetv.MappableChannel, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return slices.Clone(g.Channels), nil
+	scopes := livetv.GuideScopes{}
+	for id, source := range g.sources {
+		if source.Scope.Limited {
+			scopes[id] = livetv.LimitedGuide{Enabled: source.Enabled, SourceIDs: source.Scope.SourceIDs}
+		}
+	}
+	channels := slices.Clone(g.Channels)
+	for i := range channels {
+		channels[i].Scopes = scopes
+	}
+	return channels, nil
 }
 
 func (g *GuideStore) SetMappings(_ context.Context, mappings map[string]livetv.GuideMapping) error {

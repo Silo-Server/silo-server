@@ -99,7 +99,7 @@ type Store struct {
 	// source that is on that following a group turned on
 	// (livetv.NewChannels): their guide work is owed, as
 	// for a switch. Those a refresh adds or brings back are its caller's,
-	// which asks the guides for them (livetv.GuideRequests.RequestAll).
+	// which asks the guides for them (livetv.GuideRequests.RequestServing).
 	TurnedOn func(ctx context.Context, sourceID string, channelIDs []string)
 }
 
@@ -805,6 +805,15 @@ func (s *Store) DeleteSourceChannels(ctx context.Context, id string, revision in
 		}
 		if before.Revision != revision {
 			return nil, livetv.ErrStale
+		}
+		// A guide source limited to it is limited to one less: its body
+		// changes, and so must its validator. A guide source is locked before
+		// any channel, as a guide's own writes lock them.
+		if _, err := tx.Exec(ctx, `
+			UPDATE tv_epg_sources SET revision = revision + 1, updated_at = now()
+			WHERE id IN (SELECT g.id FROM tv_epg_sources g WHERE g.id IN (SELECT epg_source_id FROM tv_epg_source_scope WHERE source_id = $1)
+				ORDER BY g.id FOR UPDATE)`, id); err != nil {
+			return nil, dbError(err)
 		}
 		// Every collection that lists one of the source's channels gets a
 		// new revision, since its channel list is about to change: the

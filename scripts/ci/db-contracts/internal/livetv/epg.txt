@@ -72,3 +72,10 @@
 ./internal/livetv/epg TestGuideChannelThatReturnsReplacesKeptListingsDB
 ./internal/livetv/epg TestMatchingReadsLongAbsenceDB
 ./internal/livetv/epg TestTheFirstGuideRefreshAfterAnAddressChangeIsPublishedDB
+./internal/livetv/epg TestEachLiveSourceGetsItsOwnGuideDB
+./internal/livetv/epg TestNarrowingAScopeReleasesItsChannelsDB
+./internal/livetv/epg TestAScopeEditedDuringARefreshCountsDB
+./internal/livetv/epg TestALimitedGuideWinsARacedFirstMatchDB
+./internal/livetv/epg TestAHandMappingOutsideTheScopeIsRefusedDB
+./internal/livetv/epg TestOnlyTheGuidesOfALiveSourceAreAskedDB
+./internal/livetv/epg TestAScopeNamesLiveSourcesOnlyDB

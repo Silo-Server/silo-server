@@ -661,6 +661,11 @@ func TestGuideRefreshesAreRequestedWithAFloor(t *testing.T) {
 		return source
 	}
 	first, second, off := create(on), create(on), create(false)
+	elsewhere, err := admin.Guide.CreateGuideSource(ctx, livetv.GuideSourceEdit{Name: &name, Enabled: &on,
+		Scope: &livetv.GuideScope{Limited: true, SourceIDs: []string{"live-2"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	refreshes := &countingGuideAdmin{GuideAdmin: admin, count: map[string]int{}}
 	// kept are the refreshes waiting for their floor to end.
 	var kept []func()
@@ -674,8 +679,8 @@ func TestGuideRefreshesAreRequestedWithAFloor(t *testing.T) {
 			t.Fatalf("request %d: queued %t, %v", i+1, queued, err)
 		}
 	}
-	if n, err := requests.RequestAll(ctx); err != nil || n != 1 || refreshes.count[second.ID] != 1 || refreshes.count[off.ID] != 0 {
-		t.Fatalf("a request for every guide source queued %d, %v; counts %v; want the one not asked yet, and not the one turned off", n, err, refreshes.count)
+	if n, err := requests.RequestServing(ctx, []string{"live-1"}); err != nil || n != 1 || refreshes.count[second.ID] != 1 || refreshes.count[off.ID] != 0 || refreshes.count[elsewhere.ID] != 0 {
+		t.Fatalf("a request for the guide sources of live-1 queued %d, %v; counts %v; want the one not asked yet, and neither the one turned off nor the one limited to live-2", n, err, refreshes.count)
 	}
 	// The ninety-nine requests inside the floor are kept as one refresh that
 	// runs when the floor ends: a mapping made after the first refresh read
@@ -706,7 +711,7 @@ func TestGuideRefreshesAreRequestedWithAFloor(t *testing.T) {
 		t.Errorf("an unknown guide source: queued %t, %v", queued, err)
 	}
 	none := &livetv.GuideRequests{Admin: func() livetv.GuideAdmin { return nil }}
-	if n, err := none.RequestAll(ctx); n != 0 || err != nil {
+	if n, err := none.RequestServing(ctx, []string{"live-1"}); n != 0 || err != nil {
 		t.Errorf("without a guide part: %d, %v", n, err)
 	}
 	var unset *livetv.GuideRequests

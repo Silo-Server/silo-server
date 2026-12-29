@@ -32,6 +32,8 @@ type Refresher struct {
 	Logger    *slog.Logger
 	// Now is the refresher's clock; time.Now unless a test sets it.
 	Now func() time.Time
+	// matched, in a test, runs between a match and the write of it.
+	matched func()
 
 	// bodies are each source's last document, to know whether a read of it
 	// the parse gave up on (a file on a mount that hangs) is still running:
@@ -161,7 +163,7 @@ func (r *Refresher) refreshConfig(ctx context.Context, source livetv.GuideSource
 	}
 	// The lineup as it is before the read, to tell which programs to keep
 	// while reading; it is read again for the matching itself.
-	mappable, err := r.Store.Mappable(ctx)
+	mappable, err := r.Store.mappable(ctx, guideSourceID)
 	if err != nil {
 		return report, err
 	}
@@ -223,35 +225,62 @@ func (r *Refresher) refreshConfig(ctx context.Context, source livetv.GuideSource
 // channel is missing from it, and which of those keep the listings they have.
 // It records nothing and answers errLineupMoved when a channel is matched to a
 // guide channel whose programs were left out, unless this is the read again.
+//
+// A lineup that moved between its read and the write is matched once more from
+// the document at hand: when a scope this match rests on was edited, or when a
+// guide source that goes before the others (livetv.GuideScopes.First) lost
+// channels to another server's refresh, which would have them until this
+// guide's next one.
 func (r *Refresher) match(ctx context.Context, source livetv.GuideSource, generation int64, collect *collector, again bool,
 	report *Report) (missing []string, kept map[string]bool, err error) {
 	before, err := r.Store.listedKeys(ctx, source.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Matching reads the lineup as it is now, after a read that may have
-	// taken minutes, and saves only where nothing changed since
-	// (SetMappingsFrom).
-	mappable, err := r.Store.Mappable(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
 	// A source read from another address is another guide: it says what it
 	// says, and nothing the guide before it published is kept.
 	replaced := source.PublishedGeneration != generation
-	for i := range mappable {
-		mappable[i].LastMiss = mappable[i].LastMiss || replaced
-	}
-	mappings := livetv.MatchGuide(source.ID, mappable, collect.matchChannels(before))
-	if !again && slices.ContainsFunc(mappable, func(c livetv.MappableChannel) bool {
-		m := mappings[c.ID]
-		_, left := collect.leftOut[m.ChannelKey]
-		return left && c.Enabled && m.GuideSourceID == source.ID && m.Match.Matched() && !m.Missing
-	}) {
-		return nil, nil, errLineupMoved
-	}
-	if err := r.Store.ReplaceGuideChannels(ctx, source.ID, generation, collect.listed()); err != nil {
-		return nil, nil, err
+	guide := collect.matchChannels(before)
+	var (
+		mappable []livetv.MappableChannel
+		mappings map[string]livetv.GuideMapping
+	)
+	for rematch := false; ; rematch = true {
+		// Matching reads the lineup as it is now, after a read that may have
+		// taken minutes, and saves only where nothing changed since
+		// (SetMatched).
+		if mappable, err = r.Store.mappable(ctx, source.ID); err != nil {
+			return nil, nil, err
+		}
+		first := false
+		for i, c := range mappable {
+			mappable[i].LastMiss = c.LastMiss || replaced && c.Current.GuideSourceID == source.ID
+			first = first || c.Scopes.First(source.ID, c.SourceID)
+		}
+		mappings = livetv.MatchGuide(source.ID, mappable, guide)
+		if !again && slices.ContainsFunc(mappable, func(c livetv.MappableChannel) bool {
+			m := mappings[c.ID]
+			_, left := collect.leftOut[m.ChannelKey]
+			return left && c.Enabled && m.GuideSourceID == source.ID && m.Match.Matched() && !m.Missing
+		}) {
+			return nil, nil, errLineupMoved
+		}
+		if !rematch {
+			if err := r.Store.ReplaceGuideChannels(ctx, source.ID, generation, collect.listed()); err != nil {
+				return nil, nil, err
+			}
+		}
+		if r.matched != nil {
+			r.matched()
+		}
+		lost, err := r.Store.SetMatched(ctx, mappable, mappings)
+		if !rematch && (errors.Is(err, livetv.ErrStale) || err == nil && lost > 0 && first) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		break
 	}
 	report.Mappings = map[livetv.GuideMatch]int{}
 	published := map[string]bool{}
@@ -267,12 +296,8 @@ func (r *Refresher) match(ctx context.Context, source livetv.GuideSource, genera
 	// map goes before publication, which holds the rest.
 	collect.keep(published)
 	report.Kept, report.Unmapped, report.OutOfWindow = collect.kept, collect.unmapped, collect.outOfWindow
-	read := make(map[string]livetv.GuideMapping, len(mappable))
-	for _, c := range mappable {
-		read[c.ID] = c.Current
-	}
-	if err := r.Store.SetMappingsFrom(ctx, read, mappings); err != nil || replaced {
-		return nil, nil, err
+	if replaced {
+		return nil, nil, nil
 	}
 	kept = map[string]bool{}
 	for _, c := range mappable {

@@ -43,9 +43,15 @@ func guideSourceAuditValues(source *GuideSource) map[string]any {
 	if source == nil {
 		return nil
 	}
+	scope := "all"
+	if source.Scope.Limited {
+		scope = "sources"
+	}
 	return map[string]any{
 		"name": source.Name, "enabled": source.Enabled,
 		"refresh_interval_seconds": int(source.RefreshInterval.Seconds()),
+		"scope":                    scope,
+		"source_ids":               append([]string{}, source.Scope.SourceIDs...),
 		AuditFieldAddress:          source.ConfigGeneration,
 	}
 }

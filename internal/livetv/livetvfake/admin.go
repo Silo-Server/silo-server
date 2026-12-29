@@ -177,6 +177,9 @@ func (a *Admin) refreshGuideSource(ctx context.Context, id string, start startJo
 	return start(livetv.JobGuideRefresh, id, func(ctx context.Context) (livetv.JobOutcome, error) {
 		_ = a.Guide.ReplaceGuideChannels(ctx, id, source.ConfigGeneration, a.Document.Channels)
 		mappable, _ := a.Guide.Mappable(ctx)
+		mappable = slices.DeleteFunc(mappable, func(c livetv.MappableChannel) bool {
+			return !source.Scope.Serves(c.SourceID) && c.Current.GuideSourceID != id
+		})
 		_ = a.Guide.SetMappings(ctx, livetv.MatchGuide(id, mappable, a.Document.Channels))
 		stats := livetv.GuideStats{Channels: len(a.Document.Channels), Programs: len(a.Document.Programs)}
 		_ = a.Guide.RecordGuideRefresh(ctx, id, livetv.SourceOK, "", stats)
