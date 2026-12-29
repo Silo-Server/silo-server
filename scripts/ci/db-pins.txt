@@ -171,8 +171,13 @@
 # large the catalog.
 ./internal/recommendations TestDefaultRowQueriesWalkTypeIndexesPostgres
 
-# Home: the recommendation rows of one render share their reads.
+# Home filters two recommendation rows within the same statement budget for
+# short and long histories, and Hidden Gems reads plays only for candidates.
 ./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
+./internal/catalog TestHiddenGemsReadsOnlyCandidatePlaysDB
+
+# Next Up should not rescan a profile's completions for every special.
+./internal/catalog TestNextUpProgressReadBudgetPostgres
 
 # Profile PIN proofs are invalidated by every PIN writer, including older nodes.
 ./internal/userstore/pgstore TestPostgresProfilePINRevision

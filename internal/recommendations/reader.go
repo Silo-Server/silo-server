@@ -894,9 +894,8 @@ func (r *Reader) filterRows(ctx context.Context, userID int, profileID string, r
 	return r.newRowRead(userID, profileID, filter).filter(ctx, rows)
 }
 
-// rowRead filters the rows one request reads for a profile. The profile's
-// exclusion set is loaded once, on first use, however many rows, anchors or
-// clusters the request goes through.
+// rowRead filters the rows one request reads for a profile. When a live row
+// or separate user store needs the full exclusion set, later rows reuse it.
 type rowRead struct {
 	reader    *Reader
 	userID    int
@@ -958,11 +957,6 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 	}
 	r := rr.reader
 
-	excluded, err := rr.exclusionSet(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	itemIDs := make([]string, 0)
 	for _, row := range rows {
 		for _, item := range row.Items {
@@ -970,21 +964,29 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 		}
 	}
 
-	// Cached rows hold movies and series, and a rating since the build leaves
-	// its title out, a rated episode its series.
-	var rated map[string]struct{}
-	if len(itemIDs) > 0 && r.ratingsRepo != nil {
-		if rated, err = rr.ratedSet(ctx); err != nil {
-			return nil, err
-		}
+	if len(itemIDs) == 0 {
+		return []ForYouRow{}, nil
 	}
 
-	accessible := map[string]struct{}{}
-	if len(itemIDs) > 0 {
-		accessible, err = r.repo.FilterRecommendableItemIDs(ctx, itemIDs, rr.access)
-		if err != nil {
-			return nil, err
+	// Discover's live rows already needed the full exclusion set. For
+	// cached rows alone, Postgres can check the candidates in one query.
+	// A separate user store remains authoritative for its own signals.
+	var excluded, rated map[string]struct{}
+	var err error
+	if repo, ok := r.repo.(*Repo); ok && rr.excluded == nil && !r.signalReader().storeIsSeparate() {
+		excluded, err = repo.cachedRowExclusions(ctx, rr.userID, rr.profileID, itemIDs, r.ratingsRepo != nil)
+	} else {
+		excluded, err = rr.exclusionSet(ctx)
+		if err == nil && r.ratingsRepo != nil {
+			rated, err = rr.ratedSet(ctx)
 		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	accessible, err := r.repo.FilterRecommendableItemIDs(ctx, itemIDs, rr.access)
+	if err != nil {
+		return nil, err
 	}
 
 	filteredRows := make([]ForYouRow, 0, len(rows))

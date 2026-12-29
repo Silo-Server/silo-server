@@ -2846,6 +2846,52 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 	return scoredItemIDSet(ids), nil
 }
 
+// cachedRowExclusions checks the profile's progress, favorites, ratings and
+// Not interested marks for cached recommendations. For a short history, use
+// the profile's own IDs. Otherwise look up the candidates and their current
+// episodes by (user, profile, item). This avoids both joining years of plays
+// to the episode catalog and expanding hundreds of series for a new viewer.
+func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID string, ids []string, excludeRated bool) (map[string]struct{}, error) {
+	const query = `,
+		marked AS NOT MATERIALIZED (
+			SELECT media_item_id FROM user_favorites
+			WHERE user_id = $1 AND profile_id = $2
+			UNION ALL
+			SELECT media_item_id FROM user_ratings
+			WHERE $4 AND user_id = $1 AND profile_id = $2
+		), probe AS MATERIALIZED (
+			SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+			UNION ALL SELECT media_item_id FROM marked
+			LIMIT $5::int + 1
+		), leaves AS MATERIALIZED (
+			SELECT unnest($3::text[]) AS id
+			UNION ALL
+			SELECT media_item_id FROM probe WHERE (SELECT count(*) FROM probe) <= $5
+			UNION ALL
+			SELECT content_id FROM episodes
+			WHERE series_id = ANY($3) AND (SELECT count(*) FROM probe) > $5
+		)
+		SELECT item_id FROM watched_activity
+		WHERE user_id = $1 AND profile_id = $2
+		  AND leaf_item_id = ANY(ARRAY(SELECT id FROM leaves))
+		UNION
+		SELECT COALESCE(e.series_id, m.media_item_id)
+		FROM marked m LEFT JOIN episodes e ON e.content_id = m.media_item_id
+		WHERE m.media_item_id IN (SELECT id FROM leaves)
+		UNION
+		SELECT media_item_id FROM user_not_interested
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`
+	rows, err := r.pool.Query(ctx, "WITH "+watchedActivityCTE+query, userID, profileID, ids, excludeRated, signalPageSize)
+	if err != nil {
+		return nil, fmt.Errorf("filter cached recommendation rows: %w", err)
+	}
+	excluded, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read recommendation exclusions: %w", err)
+	}
+	return scoredItemIDSet(excluded), nil
+}
+
 // GetFavoriteItemIDs returns the content IDs a profile has favorited, as
 // stored: episodes are not resolved to their series.
 func (r *Repo) GetFavoriteItemIDs(ctx context.Context, userID int, profileID string) ([]string, error) {

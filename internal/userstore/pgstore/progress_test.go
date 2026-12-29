@@ -100,6 +100,17 @@ func (n rollupPlanNode) progressReads() (indexes []string, rows float64) {
 	return indexes, rows
 }
 
+func (n rollupPlanNode) episodeScans() float64 {
+	var scans float64
+	if n.Relation == "episodes" || n.Relation == "episode_libraries" {
+		scans = n.Loops
+	}
+	for _, child := range n.Children {
+		scans += child.episodeScans()
+	}
+	return scans
+}
+
 // seriesKeyRangeFixtureSQL builds the series page of
 // TestSeriesWatchCountsReadsProgressByKeyRangeDB in temporary tables that
 // mirror the migrated columns' collation and indexes.
@@ -107,6 +118,7 @@ const seriesKeyRangeFixtureSQL = `
 		CREATE TEMP TABLE episodes (content_id text COLLATE "C" PRIMARY KEY, series_id text COLLATE "C",
 			season_number integer, episode_number integer);
 		CREATE INDEX ON episodes (series_id, season_number, episode_number);
+		CREATE INDEX ON episodes (content_id) INCLUDE (series_id);
 		CREATE INDEX ON episodes (series_id) INCLUDE (content_id)
 			WHERE NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
 		CREATE TEMP TABLE episode_libraries (episode_id text COLLATE "C", media_folder_id integer,
@@ -133,6 +145,9 @@ const seriesKeyRangeFixtureSQL = `
 		INSERT INTO episodes VALUES ('episode-tvdb-1-9-9', 'series-tvdb-10', 9, 9);
 		INSERT INTO episodes SELECT 'local-abc-' || n, 'local-abc', 1, n FROM generate_series(1, 4) n;
 		INSERT INTO episodes VALUES ('episode-tvdb-2-1-1', 'series-tvdb-2', 1, 1);
+		-- Give the planner a catalog large enough to prefer range scans.
+		INSERT INTO episodes SELECT 'episode-tvdb-' || s || '-1-' || n, 'series-tvdb-' || s, 1, n
+			FROM generate_series(100, 299) s, generate_series(1, 50) n;
 		INSERT INTO episode_libraries SELECT content_id, 1 FROM episodes
 			WHERE content_id NOT IN ('episode-tvdb-1-1-20', 'episode-tvdb-2-1-1');
 		INSERT INTO episode_libraries VALUES ('episode-tvdb-1-1-19', 2);
@@ -243,6 +258,11 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 		t.Fatalf("captured %d series pages, want 1", len(capture.statements))
 	}
 	raw, plan := explainGenericRollup(t, pool, capture.statements[0])
+	// Allow four scans per series and a membership check for each of the
+	// six unanchored episodes. A lookup per anchored episode exceeds this.
+	if scans := plan.episodeScans(); scans > float64(4*len(ids)+6) {
+		t.Fatalf("generic plan ran %.0f episode and membership scans for %d series\n%s", scans, len(ids), raw)
+	}
 	indexes, rows := plan.progressReads()
 	for _, index := range indexes {
 		if index != "user_watch_progress_pkey" {

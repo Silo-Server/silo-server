@@ -171,9 +171,8 @@ func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
 }
 
 // seedWatchedEpisodePlays seeds one show's episodes and a profile's plays of
-// them for TestCatalogStreamsWatchedEpisodesByDateViewedDB. It returns the
-// profile's viewer access, the number of episodes, and the content ID of a
-// named episode.
+// them. It returns the profile's viewer access, the number of episodes, and
+// the content ID of a named episode.
 func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, int, func(string) string) {
 	t.Helper()
 	ctx := context.Background()
@@ -245,4 +244,53 @@ func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, in
 	progress("unfinished", 0.25, false)
 	history("h-other", "unfinished", other, 0.25, true)
 	return AccessFilter{AllowedLibraryIDs: []int{library}, UserID: userID, ProfileID: profile}, len(titles), id
+}
+
+// Hidden Gems needs the plays of the rated candidates, even when the viewer
+// has a long history of other shows. A series counts every visible episode
+// play, including rewatches and unfinished plays.
+func TestHiddenGemsReadsOnlyCandidatePlaysDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newBatchEquivTestPool(t)
+	viewer, _, id := seedWatchedEpisodePlays(t, pool)
+	batchEquivExec(t, pool, `UPDATE media_items SET tmdb_vote_count = 500, tmdb_vote_average = 9 WHERE content_id = $1`, id("show"))
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Unrated')`, id("unrated"))
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`,
+		id("unrated-episode"), id("unrated"))
+	const unrelatedPlays = 256
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id)
+		SELECT $1::text || n, $2, $3, $4 FROM generate_series(1, $5::int) n`,
+		id("other-play-"), viewer.UserID, viewer.ProfileID, id("unrated-episode"), unrelatedPlays)
+
+	// The fixture has nine visible plays of the rated show's episodes.
+	f := UnplayedFilter{UserID: viewer.UserID, ProfileID: viewer.ProfileID, Filter: viewer, MinRating: 7.5, MinVotes: 100, Limit: 1}
+	for _, maxPlays := range []int{0, 8, 9} {
+		f.MaxPlays = maxPlays
+		items, err := NewDiscoveryRepository(pool).ListUnplayedHighRated(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if maxPlays == 9 {
+			want = []string{id("show")}
+		}
+		if got := contentIDs(items); !slices.Equal(got, want) {
+			t.Fatalf("max plays %d: got %v, want %v", maxPlays, got, want)
+		}
+	}
+
+	// Count history rows emitted across all scans, independent of scan type.
+	query, args := buildUnplayedHighRatedQuery(f)
+	var plan []byte
+	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	var plays float64
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(SUM((node->>'Actual Rows')::float8 * (node->>'Actual Loops')::float8), 0)
+		FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "user_watch_history")') node`, plan).Scan(&plays); err != nil {
+		t.Fatal(err)
+	}
+	if plays == 0 || plays >= unrelatedPlays {
+		t.Fatalf("history scans returned %.0f plays, want the rated show's plays without the %d unrelated ones", plays, unrelatedPlays)
+	}
 }
