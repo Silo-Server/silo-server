@@ -53,7 +53,7 @@ func (c *detailsClient) GetMetadata(ctx context.Context, req *pluginv1.GetMetada
 // for (100 without one), or with an error for the TMDB IDs in rejects. It waits at
 // searchGate once.
 type searchedClient struct {
-	detailsClient
+	*detailsClient
 	searchGate *fetchGate
 	searchOnce sync.Once
 	rejects    map[string]error
@@ -134,7 +134,7 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				bubbleAfterIDEpoch()
-				first := &searchedClient{detailsClient: detailsClient{answer: details, delay: tc.delays[0]}}
+				first := &searchedClient{detailsClient: &detailsClient{answer: details, delay: tc.delays[0]}}
 				if tc.answer != nil {
 					first.answer = tc.answer
 				}
@@ -209,24 +209,35 @@ func checkStoredAge(t *testing.T, h *testHarness, want int) {
 	}
 }
 
-// TMDB's search finds no such title, and TVDB names a TMDB ID that TMDB then
-// rejects. MDBList is asked once, by the ID that is left.
-func TestUnconfirmedTMDBIDIsNotAskedEarly(t *testing.T) {
+// TVDB names a title's IMDb ID, and TMDB's details reject the TMDB ID, which came
+// from TVDB or from TMDB's own search. MDBList is asked once, by the ID that is left.
+func TestRejectedTMDBIDIsNotAskedEarly(t *testing.T) {
+	t.Run("named by TVDB", func(t *testing.T) { testRejectedTMDBID(t, false) })
+	t.Run("found by TMDB", func(t *testing.T) { testRejectedTMDBID(t, true) })
+}
+
+func testRejectedTMDBID(t *testing.T, found bool) {
 	synctest.Test(t, func(t *testing.T) {
 		bubbleAfterIDEpoch()
-		ids, err := structpb.NewStruct(map[string]any{"tmdb": "404", "imdb": "tt0113277"})
+		ids, err := structpb.NewStruct(map[string]any{"tmdb": "100", "imdb": "tt0113277"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		tvdb := &crossReferencingClient{ids: ids}
-		tmdb := &rejectingClient{detailsClient{delay: time.Second, answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
+		details := detailsClient{delay: time.Second, answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
 			return nil, status.Error(codes.NotFound, "tmdb: HTTP 404")
-		}}}
+		}}
+		var tmdb pluginMetadataClient = &rejectingClient{detailsClient: &details}
+		hints := MatchHints{Title: "Heat", Year: 1995, Type: "movie", TvdbID: "200"}
+		if found {
+			hints.TvdbID = ""
+			tmdb = &searchedClient{detailsClient: &details}
+		}
 		mdblist := &detailsClient{answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
 			return &pluginv1.MetadataItem{ContentRating: "16"}, nil
 		}}
 		if _, err := newTestHarness().service.ProcessWithProviders(context.Background(), ProcessRequest{
-			Language: "en", Mode: ModeInitialMatch, Hints: &MatchHints{Title: "Heat", Year: 1995, Type: "movie", TvdbID: "200"},
+			Language: "en", Mode: ModeInitialMatch, Hints: &hints,
 		}, []Provider{newTestPluginProvider(t, "tvdb", tvdb), newTestPluginProvider(t, "tmdb", tmdb), newEnrichmentProvider(t, "mdblist", mdblist)}); err != nil {
 			t.Fatal(err)
 		}
@@ -251,7 +262,7 @@ func (c *crossReferencingClient) GetMetadata(context.Context, *pluginv1.GetMetad
 }
 
 // rejectingClient is a TMDB whose search finds nothing.
-type rejectingClient struct{ detailsClient }
+type rejectingClient struct{ *detailsClient }
 
 func (c *rejectingClient) Search(context.Context, *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
 	return &pluginv1.SearchMetadataResponse{}, nil

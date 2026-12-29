@@ -1781,7 +1781,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
 	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
-	// returned in this run, so its details won't reject it.
+	// returned in this run, so its details are unlikely to reject it.
 	var confirmedTMDBID string
 
 	switch req.Mode {
@@ -2447,7 +2447,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		plugin, isPlugin := p.(*PluginProvider)
 		// Local providers come first in the chain and can still change the IDs.
-		if isPlugin && early == nil && confirmedTMDBID != "" && accumulatedIDs["tmdb"] == confirmedTMDBID {
+		if isPlugin && early == nil && confirmedTMDBID != "" && contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) {
 			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
 		}
 		result, err := early[plugin].orAsk(ctx, mp, metadataReq)

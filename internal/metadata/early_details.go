@@ -52,6 +52,14 @@ func startEarlyDetails(ctx context.Context, chain []Provider, req MetadataReques
 	return started
 }
 
+// onlyTMDBID reports whether a TMDB ID is all that identifies a title. With a
+// TVDB or IMDb ID as well, a match whose TMDB ID is rejected goes on with that
+// one and needs a lookup of its own, which an early one may have used up.
+func onlyTMDBID(ids map[string]string) bool {
+	known := canonicalIdentityProviderIDs(ids)
+	return len(known) == 1 && known["tmdb"] != ""
+}
+
 // orAsk returns the early answer once it is there. It asks mp now when no early
 // lookup was started, when the TMDB ID it used has since been rejected, and when
 // ctx has ended, so that a run that is out of time fails at mp as before.
