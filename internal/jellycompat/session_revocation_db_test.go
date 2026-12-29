@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -275,14 +276,6 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A clock far behind must not end every session.
-	if err := repo.CapExpiry(ctx, start.AddDate(-20, 0, 0), oldLimit); err != nil {
-		t.Fatal(err)
-	}
-	if got := expiry(long); !got.Equal(start.Add(oldLimit)) {
-		t.Fatalf("clock 20 years behind moved the session's end to %v", got)
-	}
-
 	// The interval is far off, so only the pass at startup can shorten it.
 	StartSessionCleanupWithPlaybackStore(ctx, repo, nil, nil, limit, time.Hour)
 	deadline := time.Now().Add(10 * time.Second)
@@ -305,5 +298,17 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	}
 	if got := expiry(storedLater); got.After(time.Now().Add(limit)) {
 		t.Errorf("session stored under the longer limit after the restart ends %v after its use, want %v", got.Sub(start), limit)
+	}
+
+	// A server whose clock is behind gives the same full period. A synctest
+	// bubble's clock starts in 2000; the database's does not.
+	behind := signIn(start.Add(oldLimit))
+	synctest.Test(t, func(t *testing.T) {
+		if err := repo.CapExpiry(t.Context(), limit); err != nil {
+			t.Error(err)
+		}
+	})
+	if got := expiry(behind); got.Before(start.Add(limit)) || got.After(time.Now().Add(limit)) {
+		t.Errorf("server with its clock behind left the session ending %v after sign-in, want about %v", got.Sub(start), limit)
 	}
 }

@@ -328,7 +328,8 @@ func (s *SessionStore) checkLoginSession(ctx context.Context, session *Session) 
 
 // maybeExtendSession extends the session's ExpiresAt if more than half the TTL
 // has elapsed, and shortens it to the full TTL if it was stored under a longer
-// one, unless the clock is behind (see CapExpiry). The stored row is updated,
+// one, unless this server's clock is behind the session's creation: its now
+// plus the TTL could already be over for other servers. The stored row is updated,
 // never re-created: when it is gone, the session was signed out, possibly after
 // the lookup read it, so the copy is dropped and ErrSessionNotFound returned.
 // Any other store error keeps the session and is only logged.

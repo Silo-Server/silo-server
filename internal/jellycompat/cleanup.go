@@ -45,7 +45,7 @@ func StartSessionCleanupWithPlaybackStore(ctx context.Context, repo *SessionRepo
 		}
 		capCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := repo.CapExpiry(capCtx, time.Now(), sessionTTL); err != nil {
+		if err := repo.CapExpiry(capCtx, sessionTTL); err != nil {
 			slog.WarnContext(ctx, "jellycompat session limit not applied", "component", "jellycompat", "error", err)
 			return
 		}

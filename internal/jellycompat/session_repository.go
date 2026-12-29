@@ -273,19 +273,19 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 }
 
 // CapExpiry shortens every compat session that would last longer than ttl from
-// now to end then. It never extends one. It never waits either, so it cannot
-// deadlock with a sign-out or a token refresh: it skips a session another
-// transaction holds, which is being ended or is in use and shortened by its next
-// lookup. A session created after now is left alone: the clock is behind, as on
-// a board that starts before its time is set, and would end sessions at once.
-func (r *SessionRepository) CapExpiry(ctx context.Context, now time.Time, ttl time.Duration) error {
+// now to end then. It never extends one. Now is the database's clock, so a
+// server whose own clock is behind cannot end sessions other servers serve. It
+// never waits either, so it cannot deadlock with a sign-out or a token refresh:
+// it skips a session another transaction holds, which is being ended or is in
+// use and shortened by its next lookup.
+func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) error {
 	if _, err := r.pool.Exec(ctx, `
 		WITH long AS MATERIALIZED (
-			SELECT token FROM jellycompat_sessions WHERE expires_at > $1 AND created_at <= $2
+			SELECT token FROM jellycompat_sessions WHERE expires_at > now() + make_interval(secs => $1)
 			FOR UPDATE SKIP LOCKED
 		)
-		UPDATE jellycompat_sessions s SET expires_at = $1
-		FROM long WHERE s.token = long.token`, now.Add(ttl), now); err != nil {
+		UPDATE jellycompat_sessions s SET expires_at = now() + make_interval(secs => $1)
+		FROM long WHERE s.token = long.token`, ttl.Seconds()); err != nil {
 		return fmt.Errorf("shorten compat sessions: %w", err)
 	}
 	return nil
