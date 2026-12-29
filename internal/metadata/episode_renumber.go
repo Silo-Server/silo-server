@@ -505,7 +505,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 			return err
 		}
 	}
-	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
 		return err
 	}
 	// Duplicates go first: one may sit on the numbers a moving row takes.

@@ -40,6 +40,10 @@
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
+# Concurrent admin episode metadata edits lock episodes before catalog entries,
+# so episode numbering and default-order listing must lock episodes before
+# media_items and episode_catalog_entries without SQLSTATE 40P01.
+./internal/metadata TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB
 # Storing episode file numbers with relink while a concurrent bitrate update
 # targets a mislinked multi-episode file must lock files before catalog entries
 # and avoid SQLSTATE 40P01.

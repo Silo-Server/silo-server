@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 func waitPIDBlockedBy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, waiterPID, blockerPID int, label string, done <-chan error) {
@@ -639,4 +641,200 @@ func TestStoreEpisodeFileNumbersRelinkNoDeadlockWithSharedFileUpdateDB(t *testin
 	if err := lockTx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func waitAnyPIDBlockedBy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, blockerPID int, label string, done <-chan error) int {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiterPID int
+		err := pool.QueryRow(ctx, `
+			SELECT pid FROM pg_stat_activity
+			WHERE state = 'active' AND $1 = ANY(pg_blocking_pids(pid))
+			LIMIT 1`, blockerPID).Scan(&waiterPID)
+		if err == nil && waiterPID > 0 {
+			return waiterPID
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s to block on pid %d", label, blockerPID)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("%s exited before blocking on pid %d: %v", label, blockerPID, err)
+		case <-ctx.Done():
+			t.Fatalf("context cancelled waiting for %s: %v", label, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+// Regression for #7274: concurrent admin episode metadata edit (UpdateMetadata)
+// locks episodes(z) and then episode_catalog_entries(folder, z) through
+// trg_episode_catalog_entries_episodes (and media_items on air_date changes).
+// Locking series episodes in ascending content_id order before media_items and
+// episode_catalog_entries across storeEpisodeFileNumbers (with and without
+// relink) and markDefaultListedEpisodes keeps lock order aligned and avoids
+// SQLSTATE 40P01 even when UpdateMetadata is gated after locking episodes(z)
+// and before its catalog-entry trigger runs.
+func TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+
+	series, _, nonce := insertRenumberTestSeries(t, pool, 678_000_000, "Admin Edit Lock Order Show")
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+		fmt.Sprintf("admin-edit-lock-%d", nonce)).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder); err != nil {
+			t.Errorf("cleanup folder %d: %v", folder, err)
+		}
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+
+	epA := series + "-a-first"
+	epZ := series + "-z-second"
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source)
+		  VALUES ($1, $3, 1, 1, 'Alpha', 'provider'),
+		         ($2, $3, 1, 2, 'Zulu', 'provider')`, []any{epA, epZ, series}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at)
+		  VALUES ($1, $3, NOW()), ($2, $3, NOW())`, []any{epA, epZ, folder}},
+		{`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, bitrate, multi_episode_start, multi_episode_end)
+		  VALUES ($1, $2, $3, $4, '1080p', 4000, 1, 2)`, []any{series, epA, folder, "/tv/Admin Edit Lock Order Show/Season 01/Admin Edit Lock Order Show - S01E01-E02.mkv"}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Gate UpdateMetadata on epZ in a BEFORE UPDATE trigger on public.episodes:
+	// PostgreSQL has already acquired FOR NO KEY UPDATE on episodes(epZ), and
+	// trg_episode_catalog_entries_episodes has not yet locked
+	// episode_catalog_entries(folder, epZ).
+	lockKey := int64(727498000) + int64(folder)
+	suffix := fmt.Sprintf("%d_%d", folder, time.Now().UnixNano()%1000000000)
+	gateFn := "test_7274_title_gate_" + suffix
+	gateTrig := "trg_test_7274_title_gate_" + suffix
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON public.episodes`, gateTrig))
+		_, _ = pool.Exec(bg, fmt.Sprintf(`DROP FUNCTION IF EXISTS public.%s()`, gateFn))
+	})
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`
+		CREATE FUNCTION public.%s() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			PERFORM pg_advisory_xact_lock(%d);
+			RETURN NEW;
+		END;
+		$$`, gateFn, lockKey)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`
+		CREATE TRIGGER %s
+		BEFORE UPDATE ON public.episodes
+		FOR EACH ROW
+		WHEN (NEW.content_id = '%s' AND NEW.title IS DISTINCT FROM OLD.title)
+		EXECUTE FUNCTION public.%s()`, gateTrig, epZ, gateFn)); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := catalog.NewEpisodeRepository(pool)
+	svc := &MetadataService{dbPool: pool}
+	orderCtx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
+
+	runCase := func(name, newTitle string, newAirDate *string, writer func() error) {
+		t.Helper()
+		gateTx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("%s: begin gate: %v", name, err)
+		}
+		defer func() { _ = gateTx.Rollback(context.Background()) }()
+		var gatePID int
+		if err := gateTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&gatePID); err != nil {
+			t.Fatalf("%s: gate pid: %v", name, err)
+		}
+		if _, err := gateTx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockKey); err != nil {
+			t.Fatalf("%s: acquire gate: %v", name, err)
+		}
+
+		editDone := make(chan error, 1)
+		go func() {
+			titleCopy := newTitle
+			upd := &catalog.MetadataUpdate{Title: &titleCopy, AirDate: newAirDate}
+			editDone <- repo.UpdateMetadata(ctx, epZ, upd)
+		}()
+		editPID := waitAnyPIDBlockedBy(t, ctx, pool, gatePID, name+" admin edit", editDone)
+
+		writerDone := make(chan error, 1)
+		go func() {
+			writerDone <- writer()
+		}()
+		_ = waitAnyPIDBlockedBy(t, ctx, pool, editPID, name+" numbering writer", writerDone)
+
+		if err := gateTx.Rollback(ctx); err != nil {
+			t.Fatalf("%s: release gate: %v", name, err)
+		}
+		if err := <-editDone; err != nil {
+			t.Fatalf("%s: admin UpdateMetadata failed (possible 40P01): %v", name, err)
+		}
+		if err := <-writerDone; err != nil {
+			t.Fatalf("%s: numbering writer failed (possible 40P01): %v", name, err)
+		}
+
+		var gotTitle, gotSortKey string
+		if err := pool.QueryRow(ctx, `
+			SELECT e.title, ece.sort_key
+			FROM episodes e
+			JOIN episode_catalog_entries ece ON ece.episode_id = e.content_id AND ece.media_folder_id = $2
+			WHERE e.content_id = $1`, epZ, folder).Scan(&gotTitle, &gotSortKey); err != nil {
+			t.Fatalf("%s: read post-commit state: %v", name, err)
+		}
+		if gotTitle != newTitle {
+			t.Fatalf("%s: title = %q, want %q", name, gotTitle, newTitle)
+		}
+		if gotSortKey == "" {
+			t.Fatalf("%s: sort_key empty after commit", name)
+		}
+	}
+
+	targets1 := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
+		{SeasonNumber: 1, EpisodeNumber: 2, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2},
+	}
+	runCase("storeEpisodeFileNumbers(relink=false)", "Bravo Title", nil, func() error {
+		return svc.storeEpisodeFileNumbers(orderCtx, series, targets1, false)
+	})
+
+	airDate := "2025-02-03"
+	targets2 := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
+		{SeasonNumber: 1, EpisodeNumber: 2, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2, ProviderSeasonNumber: 1, ProviderEpisodeNumber: 2},
+	}
+	runCase("storeEpisodeFileNumbers(relink=true)+air_date", "Charlie Title", &airDate, func() error {
+		return svc.storeEpisodeFileNumbers(orderCtx, series, targets2, true)
+	})
+
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, epZ); err != nil {
+		t.Fatal(err)
+	}
+	runCase("reconcileDefaultOrderListing", "Delta Title", nil, func() error {
+		listing := defaultOrderListing{
+			listed: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1},
+				{SeasonNumber: 1, EpisodeNumber: 2},
+			},
+			loadedSeasons: []int32{1},
+			shownSeasons:  []int32{1},
+		}
+		return svc.reconcileDefaultOrderListing(ctx, series, listing, false)
+	})
 }
