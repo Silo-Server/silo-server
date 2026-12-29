@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -1366,6 +1368,318 @@ func TestReconstructTranscodeInvalidatesInheritedAnamorphicVideoToolboxSegments(
 			})
 		}
 	})
+}
+
+func TestVideoToolboxCleanupErrorPropagationAndRecovery(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	modes := []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "0500_remove_denied", perm: 0o500},
+		{name: "0300_readdir_denied", perm: 0o300},
+	}
+
+	for _, mode := range modes {
+		t.Run("concurrent_reconstruction_"+mode.name, func(t *testing.T) {
+			origProbe := probeVideoToolboxSourceOrientation
+			var orient atomic.Uint32
+			orient.Store(uint32(vtOrientationUncertain))
+			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+				return vtSourceOrientation(orient.Load()), nil
+			}
+			t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+			transcodeDir := t.TempDir()
+			sessionID := "vt-reconstruct-perm-" + mode.name
+			outDir := reconstructionOutputDir(transcodeDir, sessionID, "")
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+			baseOpts := TranscodeOpts{
+				FFmpegPath:             fake.path,
+				InputPath:              "/media/anamorphic.mkv",
+				OutputDir:              outDir,
+				SessionID:              sessionID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				SegmentDuration:        2,
+				StartSegmentNumber:     3,
+				SeekSeconds:            6.0,
+				HWAccel:                transcodeHWVideoToolbox,
+			}
+
+			// Generation 1 writes segment 4 without SAR before the session is lost.
+			initial, err := StartTranscode(context.Background(), baseOpts)
+			if err != nil {
+				t.Fatalf("initial StartTranscode() error: %v", err)
+			}
+			<-initial.Done()
+			_ = initial.CloseProcess()
+
+			for _, name := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte("stale-no-sar"), 0o644); err != nil {
+					t.Fatalf("write %s: %v", name, err)
+				}
+			}
+
+			// Restrict directory permissions so cleanup fails with EACCES.
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			orient.Store(uint32(vtOrientationUnrotated))
+			m := NewTranscodeManager()
+			t.Cleanup(func() { m.CloseTranscodeSession(sessionID, "") })
+			m.Config = func() TranscodeRuntimeConfig {
+				return TranscodeRuntimeConfig{
+					TranscodeDir: transcodeDir,
+					FFmpegPath:   fake.path,
+					HWAccel:      transcodeHWVideoToolbox,
+				}
+			}
+			card := NewRecipeCard(5, "p", 77, "", baseOpts)
+
+			// 12 concurrent callers attempt reconstruction while cleanup cannot succeed.
+			// Every caller must receive an error and no session may be published.
+			const callers = 12
+			var wg sync.WaitGroup
+			errs := make([]error, callers)
+			sessions := make([]*TranscodeSession, callers)
+			startGate := make(chan struct{})
+			for i := 0; i < callers; i++ {
+				wg.Add(1)
+				go func(idx int) {
+					defer wg.Done()
+					<-startGate
+					sessions[idx], errs[idx] = m.ReconstructTranscodeWithError(context.Background(), sessionID, 10, card)
+				}(i)
+			}
+			close(startGate)
+			wg.Wait()
+
+			for i := 0; i < callers; i++ {
+				if errs[i] == nil || sessions[i] != nil {
+					t.Fatalf("caller %d under %o: got (%v, %v), want (nil, error)", i, mode.perm, sessions[i], errs[i])
+				}
+			}
+			if got := m.GetTranscodeSession(sessionID); got != nil {
+				t.Fatalf("manager published session %v despite failed inherited cleanup", got)
+			}
+
+			// Restore permissions and retry reconstruction concurrently: stale
+			// segments must be purged before exposure and stay absent after a
+			// matching restart at segment 2.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			var recWG sync.WaitGroup
+			recSessions := make([]*TranscodeSession, callers)
+			recErrs := make([]error, callers)
+			recGate := make(chan struct{})
+			for i := 0; i < callers; i++ {
+				recWG.Add(1)
+				go func(idx int) {
+					defer recWG.Done()
+					<-recGate
+					recSessions[idx], recErrs[idx] = m.ReconstructTranscodeWithError(context.Background(), sessionID, 10, card)
+				}(i)
+			}
+			close(recGate)
+			recWG.Wait()
+
+			var rebuilt *TranscodeSession
+			for i := 0; i < callers; i++ {
+				if recErrs[i] != nil || recSessions[i] == nil {
+					t.Fatalf("recovery caller %d: got (%v, %v), want session", i, recSessions[i], recErrs[i])
+				}
+				rebuilt = recSessions[i]
+			}
+			<-rebuilt.Done()
+
+			if lease, err := OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00004.ts", SegmentRecoveryOptions{
+				SessionID: sessionID,
+			}); !errors.Is(err, ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("post-recovery OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", err)
+			}
+
+			// Write compatible segment 10, then perform a matching restart at 2.
+			for _, name := range []string{"seg_00010.ts", "stream.m3u8"} {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte("verified-64-45"), 0o644); err != nil {
+					t.Fatalf("write %s: %v", name, err)
+				}
+			}
+			if err := rebuilt.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("rebuilt.Restart(2) error: %v", err)
+			}
+			<-rebuilt.Done()
+
+			if lease, err := OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00004.ts", SegmentRecoveryOptions{
+				SessionID: sessionID,
+			}); !errors.Is(err, ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("post-restart OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", err)
+			}
+			if lease, err := OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00010.ts", SegmentRecoveryOptions{
+				SessionID: sessionID,
+			}); err != nil {
+				t.Fatalf("compatible seg_00010.ts lost after matching restart: %v", err)
+			} else {
+				_ = lease.Close()
+			}
+		})
+
+		t.Run("same_session_incompatible_restart_"+mode.name, func(t *testing.T) {
+			origProbe := probeVideoToolboxSourceOrientation
+			var orient atomic.Uint32
+			orient.Store(uint32(vtOrientationUnrotated))
+			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+				return vtSourceOrientation(orient.Load()), nil
+			}
+			t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+			outDir := t.TempDir()
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			for _, name := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte("stale-no-sar"), 0o644); err != nil {
+					t.Fatalf("write %s: %v", name, err)
+				}
+			}
+			fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+			session := &TranscodeSession{
+				outputDir: outDir,
+				stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+				opts: TranscodeOpts{
+					FFmpegPath:             fake.path,
+					InputPath:              "/media/anamorphic.mkv",
+					OutputDir:              outDir,
+					SessionID:              "vt-restart-perm-" + mode.name,
+					SourceVideoCodec:       "h264",
+					SourceVideoProfile:     "High 10",
+					SourceVideoBitDepth:    10,
+					SourceVideoProgressive: true,
+					SourceVideoWidth:       720,
+					SourceVideoHeight:      576,
+					SourceVideoAspectRatio: "16:9",
+					TargetCodecVideo:       "h264",
+					TargetCodecAudio:       "aac",
+					TargetResolution:       "480p",
+					TargetBitrateKbps:      2000,
+					SegmentDuration:        2,
+					StartSegmentNumber:     3,
+					HWAccel:                transcodeHWVideoToolbox,
+					vtOrientation:          vtOrientationUncertain,
+				},
+				done: make(chan struct{}),
+			}
+			close(session.done)
+
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			// Incompatible restart at 10 (uncertain -> 64/45) must fail, avoid
+			// starting replacement FFmpeg, block stale reads, and retain
+			// incompatible history.
+			const callers = 6
+			var wg sync.WaitGroup
+			errs := make([]error, callers)
+			gate := make(chan struct{})
+			for i := 0; i < callers; i++ {
+				wg.Add(1)
+				go func(idx int) {
+					defer wg.Done()
+					<-gate
+					errs[idx] = session.Restart(context.Background(), 20.0, 10)
+				}(i)
+			}
+			close(gate)
+			wg.Wait()
+
+			for i, restartErr := range errs {
+				if restartErr == nil {
+					t.Fatalf("concurrent restart %d under %o unexpectedly succeeded", i, mode.perm)
+				}
+			}
+			if logged, err := os.ReadFile(fake.logPath); err == nil && strings.Contains(string(logged), "-start_number 10") {
+				t.Fatalf("replacement ffmpeg started despite cleanup error: %s", string(logged))
+			}
+
+			// Stale segment 4 must not be servable even though it remains on disk.
+			if lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00004.ts", SegmentRecoveryOptions{
+				SessionID: session.opts.SessionID,
+			}); !errors.Is(err, ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("OpenSegmentWithRecovery(seg_00004.ts) while blocked = %v, want ErrSegmentNotFound", err)
+			}
+			if _, err := session.GetSegment("seg_00004.ts"); !errors.Is(err, ErrSegmentNotFound) {
+				t.Fatalf("GetSegment(seg_00004.ts) while blocked = %v, want ErrSegmentNotFound", err)
+			}
+
+			// Restore permissions and restart at segment 2 with verified 64/45:
+			// retained incompatible history must purge stale 3-5, clear the
+			// read block, and allow subsequent compatible reuse.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if err := session.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("recovery Restart(2) error: %v", err)
+			}
+			<-session.done
+
+			for _, stale := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+				if _, err := os.Stat(filepath.Join(outDir, stale)); !os.IsNotExist(err) {
+					t.Fatalf("stale %s survived recovery restart, stat err = %v", stale, err)
+				}
+			}
+			if lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00004.ts", SegmentRecoveryOptions{
+				SessionID: session.opts.SessionID,
+			}); !errors.Is(err, ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("post-recovery OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", err)
+			}
+
+			// Compatible segment 2 written after recovery remains reusable on
+			// a matching restart at segment 6.
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := session.Restart(context.Background(), 12.0, 6); err != nil {
+				t.Fatalf("matching Restart(6) error: %v", err)
+			}
+			<-session.done
+
+			if lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00002.ts", SegmentRecoveryOptions{
+				SessionID: session.opts.SessionID,
+			}); err != nil {
+				t.Fatalf("compatible seg_00002.ts lost after recovery restart: %v", err)
+			} else {
+				_ = lease.Close()
+			}
+		})
+	}
 }
 
 func TestVideoToolboxH264OutputSARReducesTo16BitBounds(t *testing.T) {
