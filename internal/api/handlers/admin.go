@@ -1337,7 +1337,7 @@ func (h *AdminHandler) normalizeBatchSetting(
 	if strings.HasPrefix(key, tv.SettingPrefix) {
 		return "", "bad_request", fmt.Errorf("%s is managed by /admin/tv/settings", key)
 	}
-	normalized, err := config.NormalizeAdminSetting(key, value)
+	normalized, err := config.NormalizeAdminChange(key, value)
 	if err != nil {
 		return "", "bad_request", err
 	}
@@ -2012,7 +2012,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		return AdminSettingUpdateResult{}, nil, err
 	}
 
-	if normalized, err := config.NormalizeAdminSetting(key, req.Value); err != nil {
+	if normalized, err := config.NormalizeAdminChange(key, req.Value); err != nil {
 		return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 	} else {
 		req.Value = normalized

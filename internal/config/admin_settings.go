@@ -1272,6 +1272,19 @@ func ValidatePostgresPoolChange(stored, changes map[string]string) error {
 	return nil
 }
 
+// NormalizeAdminChange is NormalizeAdminSetting for a value an admin saves. A
+// pool size outside even the original range gets the same refusal as one
+// outside the range for new values.
+func NormalizeAdminChange(key, raw string) (string, error) {
+	value, err := NormalizeAdminSetting(key, raw)
+	if err != nil {
+		if poolErr := ValidatePostgresPoolChange(nil, map[string]string{key: strings.TrimSpace(raw)}); poolErr != nil {
+			return "", poolErr
+		}
+	}
+	return value, err
+}
+
 // ValidateAdminSettings validates a stored settings snapshot without external
 // bootstrap capabilities.
 func ValidateAdminSettings(values map[string]string) error {

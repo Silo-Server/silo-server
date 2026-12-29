@@ -138,6 +138,16 @@ func TestAdminSettingsPostgresPoolChanges(t *testing.T) {
 	if _, err := h.UpdateAdminSetting(ctx, key, "181", nil); err == nil || !strings.Contains(err.Error(), "SILO_DB_MAX_CONNECTIONS") {
 		t.Errorf("pool above the maximum: error = %v, want a refusal naming SILO_DB_MAX_CONNECTIONS", err)
 	}
+	// Values outside the original range too are refused earlier, with the same message.
+	for _, limit := range []string{"0", "10001"} {
+		_, batchErr := h.UpdateAdminSettings(ctx, map[string]string{key: limit}, nil)
+		_, singleErr := h.UpdateAdminSetting(ctx, key, limit, nil)
+		for _, err := range []error{batchErr, singleErr} {
+			if err == nil || !strings.Contains(err.Error(), "between 8 and 180; set SILO_DB_MAX_CONNECTIONS") {
+				t.Errorf("saving %s: error = %v, want the range for new values and the variable", limit, err)
+			}
+		}
+	}
 	if store.values[key] != "10000" || store.values["branding.server_name"] != "Test" {
 		t.Fatal("rejected changes modified stored settings")
 	}
