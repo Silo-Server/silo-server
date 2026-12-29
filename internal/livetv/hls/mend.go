@@ -94,6 +94,9 @@ const missedKeyframe = pcrHz / 100
 // longestLoss is one that is not left to a new run.
 const longestLoss = 5 * pcrHz
 
+// shortestPicture is less than any there is: a time below it is a muxer's rounding.
+const shortestPicture = pcrHz / 240
+
 // maxFilled is how many pictures are put into a hole at most: five seconds of sixty.
 const maxFilled = 300
 
@@ -165,7 +168,7 @@ func (m *mender) pass(block []byte) []byte {
 // letGo passes on what there is of a picture. A loss in what follows of it can't be mended
 // any more (video).
 func (m *mender) letGo(out []byte) []byte {
-	_, es := m.elementary(m.held)
+	head, es := m.elementary(m.held)
 	slice, ok := m.read(es, m.damaged)
 	switch {
 	case m.known && m.lacks && ok && !slice.IDR:
@@ -183,8 +186,13 @@ func (m *mender) letGo(out []byte) []byte {
 	case m.damaged || !ok || slice.Number != m.sequence.Next(m.number):
 		m.lacks = m.lacks || m.damaged
 		m.giveUp()
-	case slice.Reference > 0:
-		m.number = slice.Number
+	default:
+		at := pesTime(head)
+		m.shownAt, m.decodedAt, m.set = at, decodeTime(head), slice.Set
+		if slice.Reference > 0 {
+			m.number = slice.Number
+			m.count(slice.Order, at)
+		}
 	}
 	held := m.held
 	m.held, m.open, m.damaged = m.held[:0], false, false
@@ -215,6 +223,9 @@ func (m *mender) video(out, pkt []byte) []byte {
 	flagged := pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x80 != 0
 	carries := pkt[payloadStart(pkt):]
 	twice := counter == m.counter && bytes.Equal(carries, m.last)
+	if flagged {
+		m.jumped()
+	}
 	lost := m.counter >= 0 && !twice && counter != (m.counter+1)&0xF && !flagged
 	m.counter, m.last = counter, append(m.last[:0], carries...)
 	begins, broken := pkt[1]&0x40 != 0, pkt[1]&0x80 != 0
@@ -316,7 +327,9 @@ func (m *mender) flush(out []byte) []byte {
 	}
 	if at >= 0 && (!damaged || ok && slice.First) {
 		defer func() {
-			m.timed(clockDelta(m.decodedAt, decoded))
+			if !damaged {
+				m.timed(clockDelta(m.decodedAt, decoded))
+			}
 			m.shownAt, m.decodedAt, m.set = at, decoded, set
 		}()
 	}
@@ -340,7 +353,7 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	case !m.known:
 		return m.send(out, held)
-	case damaged && ok && slice.IDR:
+	case damaged && ok && slice.IDR && slice.First:
 		set = m.keySet
 		return m.standIn(out, held, head, at, true)
 	case damaged && (!ok || !slice.First || at < 0):
@@ -387,7 +400,7 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	picture, known := m.pictures[slice.Set]
-	if known = known && m.sequence.Has(picture); known && m.sequence.Orders() == 0 {
+	if known = known && m.sequence.Has(picture); known && m.still && m.sequence.Orders() == 0 {
 		// Two that no other refers to can't follow each other there.
 		slice.Reference = max(slice.Reference, 1)
 	}
@@ -409,7 +422,11 @@ func (m *mender) flush(out []byte) []byte {
 		m.number = next
 		m.order, m.orderAt = slice.Order, at
 	}
-	return m.replaced(out, held, head, slices.Concat(notesOf(es), mpegts.RepeatH264(m.sequence, picture, slice, next)))
+	var notes []byte
+	if !damaged {
+		notes = notesOf(es)
+	}
+	return m.replaced(out, held, head, slices.Concat(notes, mpegts.RepeatH264(m.sequence, picture, slice, next)))
 }
 
 // count takes when a reference picture is shown, by its own count and by its time.
@@ -463,7 +480,8 @@ func (m *mender) fill(out, head []byte, picture mpegts.H264Picture, at, decoded 
 		}
 		between := mpegts.H264Slice{Set: m.set}
 		if orders > 0 {
-			steps := int64(math.Round(float64(clockDelta(m.orderAt, show)) / m.tick))
+			// Down, where the count has one step for a picture: the next one has the other.
+			steps := int64(math.Floor(float64(clockDelta(m.orderAt, show))/m.tick + 0.25))
 			between.Order = uint32(((int64(m.order)+steps)%orders + orders) % orders) //nolint:gosec // G115: below 1<<16
 		}
 		number := m.sequence.Next(m.number)
@@ -540,7 +558,7 @@ func isOne(es []byte, sequence mpegts.H264Sequence) bool {
 // wrong.
 func (m *mender) timed(took int64) {
 	switch {
-	case m.decodedAt < 0 || took <= 0:
+	case m.decodedAt < 0 || took < shortestPicture:
 	case m.every == 0 || took == m.shorter && took < m.every:
 		m.every = took
 	case took < m.every:
@@ -554,6 +572,7 @@ func (m *mender) jumped() {
 	m.giveUp()
 	m.stepped = m.step > 1
 	m.shownAt, m.decodedAt, m.orderAt, m.keyAt = -1, -1, -1, -1
+	m.every, m.shorter = 0, 0
 }
 
 // beginsUnit reports a PES packet that begins with a unit, as a picture does.

@@ -461,3 +461,25 @@ func TestAHoleIsFilledByTheSetThatIsKnown(t *testing.T) {
 		t.Errorf("%+v, %t", slice, ok)
 	}
 }
+
+// A picture that was let go of early is one that came: what is missing later is counted
+// from it. And what a damaged picture brings for others is not believed.
+func TestRealFFmpegALossBehindASlowPicture(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-t", "8", "-vf", "noise=alls=8:allf=t", "-c:v", "libx264", "-preset", "veryfast",
+		"-b:v", "2M", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	begin := begins(stream)
+	m, at := newMender(), time.Now()
+	m.now = func() time.Time { return at }
+	out := m.pass(stream[:(begin[60]+3)*188])
+	at = at.Add(2 * maxHeldFor)
+	out = append(out, m.pass(stream[(begin[60]+3)*188:(begin[60]+4)*188])...) // it is let go of
+	out = append(out, m.pass(stream[(begin[60]+4)*188:(begin[62]+2)*188])...)
+	out = append(out, m.pass(stream[(begin[62]+3)*188:])...)
+	out = m.flush(out)
+	if m.repairs != 1 || len(begins(out)) != len(begin) {
+		t.Errorf("%d repairs, %d pictures of %d", m.repairs, len(begins(out)), len(begin))
+	}
+	requireNoHole(t, out)
+	shown(t, ffmpeg, out)
+}
