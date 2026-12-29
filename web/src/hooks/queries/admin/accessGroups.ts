@@ -65,6 +65,11 @@ export function useDeleteAccessGroup() {
     mutationFn: deleteAccessGroup,
     retry: false,
     onSuccess: (_data, editor) => {
+      // The delete revokes the group's expired invitations.
+      void queryClient.invalidateQueries({
+        queryKey: [...adminKeys.invitations(), accessGroupScope(editor.profileContext)],
+        exact: true,
+      });
       void queryClient.invalidateQueries({
         queryKey: accessGroupsKey(accessGroupScope(editor.profileContext)),
       });

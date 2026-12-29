@@ -249,12 +249,7 @@ function GuideLane({
                     })}
                     style={{ left: left + 1, width: cellWidth - 2, top: 5, bottom: 5 }}
                   >
-                    <GuideCellBody
-                      content={described}
-                      visibleWidth={cellWidth}
-                      compact={false}
-                      thumbnails={false}
-                    />
+                    <GuideCellBody content={described} visibleWidth={cellWidth} compact={false} />
                   </div>
                 );
               })}

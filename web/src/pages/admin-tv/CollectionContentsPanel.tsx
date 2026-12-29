@@ -185,7 +185,7 @@ function GroupRow({
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem asChild>
-                <Link to={`/admin/tv/sources/${encodeURIComponent(group.source_id)}`}>
+                <Link to={`/admin/live/sources/${encodeURIComponent(group.source_id)}`}>
                   {t("web.admin.tv.collections.link.openSource")}
                 </Link>
               </DropdownMenuItem>

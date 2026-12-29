@@ -2,6 +2,7 @@ package channellogo
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -25,15 +26,19 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 		{ChannelKey: "g1", StartAt: start, EndAt: start.Add(time.Hour), Title: "With an image", Icon: livetv.NewSecret("http://img.example/still.jpg")},
 		{ChannelKey: "g1", StartAt: start.Add(time.Hour), EndAt: start.Add(2 * time.Hour), Title: "Without"},
 	}
-	if _, err := publisher.Publish(ctx, f.guide.ID, f.guide.ConfigGeneration, func(yield func(livetv.GuideProgram) bool) {
-		for _, p := range programs {
-			if !yield(p) {
-				return
+	publish := func(generation int64) {
+		t.Helper()
+		if _, err := publisher.Publish(ctx, f.guide.ID, generation, func(yield func(livetv.GuideProgram) bool) {
+			for _, p := range programs {
+				if !yield(p) {
+					return
+				}
 			}
+		}); err != nil {
+			t.Fatal(err)
 		}
-	}); err != nil {
-		t.Fatal(err)
 	}
+	publish(f.guide.ConfigGeneration)
 	ids := map[string]map[string]string{} // channel -> title -> program id
 	rows, err := f.pool.Query(ctx, `SELECT channel_id, title, id FROM tv_epg_programs WHERE channel_id = ANY($1)`,
 		[]string{f.ids["id:both"], f.ids["id:icon"]})
@@ -81,4 +86,26 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 	if got, err := NewProgramStore(f.pool, other).Candidates(ctx, []string{withImage}); err != nil || len(got[withImage]) != 0 {
 		t.Errorf("another key opened the address: %+v, %v", got, err)
 	}
+
+	// A new guide can keep an old program until it has a replacement.
+	// Its permissions apply only once it actually supplies the artwork.
+	guides := epg.NewStore(f.pool, f.cipher)
+	requests := SourceRequests{Guides: func() livetv.GuideStore { return guides }}
+	checkImage := func(want error) {
+		t.Helper()
+		images, err := NewProgramStore(f.pool, f.cipher).Candidates(ctx, []string{withImage})
+		if err != nil || len(images[withImage]) != 1 {
+			t.Fatalf("program artwork: %v, %v", images, err)
+		}
+		if _, err = requests.Request(ctx, images[withImage][0]); !errors.Is(err, want) {
+			t.Errorf("artwork permission: %v, want %v", err, want)
+		}
+	}
+	checkImage(nil)
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_epg_sources SET config_generation=config_generation+1, published_generation=config_generation+1 WHERE id=$1`, f.guide.ID); err != nil {
+		t.Fatal(err)
+	}
+	checkImage(errSourceOff)
+	publish(f.guide.ConfigGeneration + 1)
+	checkImage(nil)
 }

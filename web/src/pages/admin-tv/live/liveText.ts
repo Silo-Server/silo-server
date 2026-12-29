@@ -131,9 +131,10 @@ export function shownText(t: Translate, before: number, shown: number, total: nu
   });
 }
 
-export const SOURCES_HREF = "/admin/tv/sources";
+export const SOURCES_HREF = "/admin/live/sources";
 export const sourceHref = (id: string) => `${SOURCES_HREF}/${encodeURIComponent(id)}`;
-export const guideSourceHref = (id: string) => `/admin/tv/guide-sources/${encodeURIComponent(id)}`;
+export const guideSourceHref = (id: string) =>
+  `/admin/live/guide-sources/${encodeURIComponent(id)}`;
 
 /** Whether a read failed because this server's build has no live channel part. */
 export const isNotInBuild = (error: unknown) =>

@@ -565,8 +565,8 @@ function LiveTVPage({
             aria-label={t("web.tv.view.label")}
             className="border-border bg-surface flex min-w-0 rounded-full border p-1 @lg/tv:max-w-[65%]"
           >
-            {viewButton("on-now", t("web.tv.view.onNow"), LayoutGrid)}
             {viewButton("grid", t("web.tv.view.fullGuide"), Rows3)}
+            {viewButton("on-now", t("web.tv.view.onNow"), LayoutGrid)}
           </div>
           {shortGuide && (
             <Button

@@ -136,7 +136,7 @@ function ChannelRow({
     <TableRow>
       <TableCell className="min-w-40">
         <Link
-          to={`/admin/tv/channels/${encodeURIComponent(channel.channel_id)}`}
+          to={`/admin/live/channels/${encodeURIComponent(channel.channel_id)}`}
           dir="auto"
           className="font-medium underline-offset-4 hover:underline"
         >

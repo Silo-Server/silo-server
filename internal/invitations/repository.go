@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
@@ -85,7 +86,8 @@ func scanInvitation(row pgx.Row) (*models.Invitation, error) {
 // Create inserts a new invitation, first revoking any live invitation for
 // the same address so "re-invite supersedes" holds atomically (backed by the
 // invitations_one_pending_idx partial unique index). Returns the stored row;
-// the raw token is the caller's to deliver and is not retrievable later.
+// the raw token is the caller's to deliver and is not retrievable later. An
+// access group that does not exist is refused with access.ErrGroupNotFound.
 func (r *Repository) Create(ctx context.Context, input models.CreateInvitationInput, tokenHash string) (*models.Invitation, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -93,6 +95,9 @@ func (r *Repository) Create(ctx context.Context, input models.CreateInvitationIn
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // rollback after commit is a no-op
 
+	if err := lockAccessChoices(ctx, tx, input.LibraryIDs, input.AccessGroupID); err != nil {
+		return nil, err
+	}
 	inv, err := createInvitation(ctx, tx, input, tokenHash)
 	if err != nil {
 		return nil, err
@@ -111,6 +116,19 @@ func (r *Repository) Resend(ctx context.Context, id int64, input models.CreateIn
 		return nil, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
+	// Read the access choices unlocked to lock them before the invitation row.
+	// Only a group's delete changes the group, and that revokes the invitation
+	// too. A library's delete only removes that library.
+	current, err := scanInvitation(tx.QueryRow(ctx, `SELECT `+invitationColumns+invitationFrom+`WHERE i.id=$1`, id))
+	if err != nil {
+		return nil, err
+	}
+	if err := lockAccessChoices(ctx, tx, current.LibraryIDs, current.AccessGroupID); err != nil {
+		if errors.Is(err, access.ErrGroupNotFound) {
+			return nil, ErrNotClaimable
+		}
+		return nil, err
+	}
 	prior, err := scanInvitation(tx.QueryRow(ctx, `SELECT `+invitationColumns+invitationFrom+`WHERE i.id=$1 FOR UPDATE OF i`, id))
 	if err != nil {
 		return nil, err
@@ -137,6 +155,30 @@ func (r *Repository) Resend(ctx context.Context, id int64, input models.CreateIn
 		return nil, fmt.Errorf("commit resend invitation: %w", err)
 	}
 	return inv, nil
+}
+
+// lockAccessChoices keeps the libraries and the group from being deleted until
+// tx ends. Take it before any invitation row lock: a group delete locks the
+// group, then its invitations. Libraries come first because a library delete
+// locks its own row, then writes access_groups, which a group write blocks.
+func lockAccessChoices(ctx context.Context, tx pgx.Tx, libraryIDs []int, groupID *int64) error {
+	if len(libraryIDs) > 0 {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_folders WHERE id = ANY($1) FOR KEY SHARE`, libraryIDs); err != nil {
+			return fmt.Errorf("locking invitation libraries: %w", err)
+		}
+	}
+	if groupID == nil {
+		return nil
+	}
+	var locked int64
+	err := tx.QueryRow(ctx, `SELECT id FROM access_groups WHERE id=$1 FOR KEY SHARE`, *groupID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrGroupNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("locking invitation access group: %w", err)
+	}
+	return nil
 }
 
 func createInvitation(ctx context.Context, tx pgx.Tx, input models.CreateInvitationInput, tokenHash string) (*models.Invitation, error) {

@@ -365,9 +365,9 @@ func childSlotLockedSQL(table string, slotField int) string {
 // the upsert statement takes a snapshot after lockArtworkRowsForUpsert waited.
 var artworkUpsertTxOptions = pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
 
-// lockArtworkRowsForUpsert locks the existing rows a season or episode upsert
-// is about to update, in content-id order, and returns their content IDs; query
-// selects content_id. PublishArtworkSelection changes a season or episode
+// lockArtworkRowsForUpsert locks the existing rows an episode upsert is about
+// to update, in content-id order, and returns their content IDs; query selects
+// content_id. Season upserts lock theirs the same way (see lockSeasonIDs). PublishArtworkSelection changes a season or episode
 // row's artwork and its slot lock in one statement under the row's lock, so
 // once these locks are held, the next statement's snapshot either includes a
 // publication of these rows or none can commit until the upsert does. Rows are

@@ -219,6 +219,11 @@ anchor time.
   gives one file: the oldest that is not an extra, is not one part of a title
   split over several files, is not marked missing and has a duration. Taking
   the oldest keeps a slot's file when a second version of the title is added.
+  A rule's `versions` (`tv.VersionChoice`) changes the pick: `skip_4k_only`
+  takes the oldest file below 4K, and `has_4k` the oldest below 4K that is
+  within five seconds of a 4K one of the same edition, else the oldest 4K one.
+  A channel whose files change this way goes on after the movie or episode on
+  air, whichever of its versions the slot plays.
   A rule is cut at 50,000 titles and 50,000 files, the titles the catalog
   has had longest first.
 - **Episodes**: which episodes of the series play (`tv.EpisodeChoice`):
@@ -315,14 +320,17 @@ The client then starts ordinary playback with `POST /api/v2/playback/start`
   since `server_time`;
 - `progress_persistence: "client"`, so the play writes no resume point or
   history for the profile;
-- `allow_alternate_versions: false`, which pins the file through start and
-  every replan (`StartRequestV3.AllowsAlternateVersions`,
-  `internal/playback/protocol_v3.go`);
 - `origin: "tv"`, an optional field on the start body; omitted means
   `library`. It is a label the client declares and the server does not verify.
   It shows in Activity and in `admin_playback_history`, and nothing may use it
   to hide or exclude a play. `origin: "tv"` requires
   `progress_persistence: "client"`.
+
+The slot's file sets the slot's length, not the version every viewer gets.
+[Playing a tuned channel](../tv-api.md#playing-a-tuned-channel) says how the
+client and the server choose one. The schedule, the guide and tune don't change
+with the version played. A profile that may not play the slot's file itself, by
+library or quality ceiling, still sees unavailable time.
 
 A start body that fails validation answers `422` on
 `POST /api/v2/playback/start`: an unknown `origin`, and `origin: "tv"` without
@@ -418,7 +426,7 @@ length of a single hidden slot between two shown ones; tune's
 per profile.
 
 The capability document's `allowed` is false for a request that names no
-profile and for a child profile that sees no channel.
+profile and for any profile that sees no channel, an administrator's included.
 
 A profile with any maturity limit, and every child profile, gets a live session
 with no timeshift: the playlist it is served holds only the newest segments.
@@ -509,18 +517,23 @@ source and configuration generation, and closes idle connections when a
 source changes or is deleted. Guide sources have their own pools.
 
 `livetv.GuardedClient` applies the source's address policy to each request
-and redirect, including HLS playlists, segments and keys. A playlist or
-guide source needs `allow_private` to reach private networks. That permission
-includes other private hosts that a redirect or a later DNS answer can
-reach. A tuner may use private addresses but must stay on its configured
-device, whose streams can use a different port. The policy always rejects
-loopback, link-local, cloud metadata and the server's own addresses. See
-`internal/livetv/address.go`.
+and redirect, including HLS playlists, segments, keys, logos and streams. A
+playlist or guide source needs `allow_private` to reach private networks,
+including other private hosts reached by redirects or later DNS answers. A
+tuner may use private addresses on its configured device, and remote tuner
+streams may use other ports. The policy always rejects loopback, link-local
+and cloud metadata addresses. It rejects this server's own addresses too,
+except that a manual tuner, or a URL playlist or guide with `allow_private`,
+may use its configured host and explicit port across all fetches, excluding
+Silo listeners and local database or cache ports. File sources have no such
+exception. See `internal/livetv/address.go`.
 
 - **Tuner.** The adapter reads `discover.json` and `lineup.json` without
-  opening a stream. The tuner count caps the source's `stream_limit`. A
-  device with all tuners in use answers a tune with
-  `409 tv_stream_limit_reached` and `errors[0].code` set to `source`.
+  opening a stream. A manual base URL keeps its optional path prefix, such as
+  `/hdhr`, for `discover.json` and the fallback `lineup.json`, and still
+  honors a same-device advertised `LineupURL`. The tuner count caps the
+  source's `stream_limit`. A device with all tuners in use answers a tune
+  with `409 tv_stream_limit_reached` and `errors[0].code` set to `source`.
 - **MPEG-TS over HTTP.** The probe requires packet sync and a current
   program map with video. A document returned in place of a stream, such
   as an outage page, counts as a temporary failure.

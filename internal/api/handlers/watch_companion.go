@@ -48,7 +48,7 @@ func (h *CatalogResourceHandler) WatchDialogueLines(ctx context.Context, v ItemV
 	if i < 0 {
 		return companion.LinesResult{}, apiError(http.StatusNotFound, "not_found", "File not found")
 	}
-	res, err := h.companionLines.Read(ctx, title.Files[i].File, language, h.profileSubtitleLanguage(ctx, v), at)
+	res, err := h.companionLines.Read(ctx, title.Files[i], language, h.profileSubtitleLanguage(ctx, v), at)
 	switch {
 	case err == nil:
 		return res, nil
@@ -673,7 +673,7 @@ func (h *WatchCompanionHandler) ask(ctx context.Context, v ItemViewer, id string
 		return WatchAskView{}, askUnread(ctx, "list playing languages", err)
 	}
 	offered := languages[playing.File.ID]
-	read, err := h.Recaps.AskPlaying(ctx, playing.File, offered)
+	read, err := h.Recaps.AskPlaying(ctx, playing, offered)
 	if err != nil {
 		return WatchAskView{}, err
 	}

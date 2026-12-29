@@ -175,6 +175,26 @@ func TestStoreReadsPlaylistLogoThenGuideIconDB(t *testing.T) {
 	if _, err := requests.Request(ctx, got[ids["id:both"]][0]); !errors.Is(err, errSourceOff) {
 		t.Errorf("queued logo from a prior generation accepted new configuration: %v", err)
 	}
+	// The icon commits with the channel list, even when the schedule
+	// publish that follows is interrupted.
+	guides := epg.NewStore(pool, cipher)
+	requests.Guides = func() livetv.GuideStore { return guides }
+	if _, err := pool.Exec(ctx, `UPDATE tv_epg_sources SET config_generation = config_generation + 1 WHERE id = $1`, guide.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := guides.ReplaceGuideChannels(ctx, guide.ID, guide.ConfigGeneration+1, []livetv.GuideChannel{{Key: "g1", Icon: livetv.NewSecret("https://icons.example/new.png")}}); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewStore(pool, cipher).Candidates(ctx, []string{ids["id:icon"]})
+	if err != nil || len(fresh[ids["id:icon"]]) != 1 {
+		t.Fatalf("replacement guide icon: %v", err)
+	}
+	if _, err := requests.Request(ctx, fresh[ids["id:icon"]][0]); err != nil {
+		t.Errorf("committed guide icon before schedule publication: %v", err)
+	}
+	if _, err := requests.Request(ctx, got[ids["id:icon"]][0]); !errors.Is(err, errSourceOff) {
+		t.Errorf("previous guide icon: %v", err)
+	}
 	// A channel with an uploaded logo shows that one, none of its source's.
 	if _, err := pool.Exec(ctx, `UPDATE tv_channels SET artwork_ref = 'tv-channel-images/x/logo/original.webp' WHERE id = $1`, ids["id:both"]); err != nil {
 		t.Fatal(err)

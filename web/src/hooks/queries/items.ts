@@ -50,6 +50,7 @@ import {
   cancelItemDetailQueries,
   dropInactiveWatchDetail,
   invalidateMediaSurfaceQueries,
+  refreshUnlinkedEpisodeFiles,
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
@@ -242,6 +243,7 @@ export function useRefreshItemMetadata() {
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
 
       if (refreshContentID && refreshContentID !== item.content_id) {
@@ -420,7 +422,9 @@ export interface UpdateItemMetadataRequest {
   tvdb_id?: string;
   season_number?: number;
   episode_number?: number;
-  locked_fields?: number[];
+  /** Locks to add and to remove. The server keeps every other lock. */
+  lock_fields?: number[];
+  unlock_fields?: number[];
 }
 
 const itemMetadataWriteKey = (contentId: string) => ["items", "metadata-write", contentId] as const;
@@ -526,9 +530,9 @@ export function useItemImageWritePending(contentId: string) {
 }
 
 // Whether a write to the item's lock list is still running: a metadata save
-// sends the whole list, an image apply or upload adds its slot's lock, and a
-// Reset to Provider clears it. A lock toggle waits for all three, or its stale
-// list would drop or restore a lock.
+// changes the locks it names, an image apply or upload adds its slot's lock,
+// and a Reset to Provider clears the list. A lock toggle waits for all three,
+// so it flips the lock the finished write left.
 export function useItemLockListWritePending(contentId: string) {
   const metadataWriting = useItemMetadataSavePending(contentId);
   const imageWriting = useItemImageWritePending(contentId);
@@ -712,6 +716,7 @@ export function useApplyItemMatch() {
       const adminLists = Promise.all([
         queryClient.invalidateQueries({ queryKey: adminKeys.staleMediaIDs() }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
 
       if (result.content_id && result.content_id !== item.content_id) {
@@ -818,6 +823,7 @@ export function useSplitItem() {
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["items", "files", contentId] }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
     },
     onError: (err) => {

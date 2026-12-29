@@ -3932,13 +3932,13 @@ func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTai
 	overlayTail := joinFilters(gpuOverlay, postTail)
 	if !fit {
 		if mainPrefix == "" {
-			return subInput + subUpload + "[sub];[0:v:0][sub]" + overlayTail + "[vout]"
+			return subInput + subUpload + "[sub];[0:V:0][sub]" + overlayTail + "[vout]"
 		}
-		return "[0:v:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
+		return "[0:V:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
 	}
-	mainSplit := "[0:v:0]split=3[bsmain][bsref1][bsref2];"
+	mainSplit := "[0:V:0]split=3[bsmain][bsref1][bsref2];"
 	if mainPrefix != "" {
-		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
+		mainSplit = "[0:V:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
 	}
 	mainPad, ownPicture := "[bsmain]", ""
 	if gpuOverlay == overlayCUDAFilter {
@@ -4033,12 +4033,12 @@ func joinFilters(filters ...string) string {
 // bitmapSubtitleGraph labels the main video [vmain] after filters, then
 // composites the subtitle and runs tail, ending at [vout]. An empty main chain
 // becomes null, so the composite always reads a labeled pad and a deinterlace
-// prepended to [0:v:0] still feeds it.
+// prepended to [0:V:0] still feeds it.
 func bitmapSubtitleGraph(opts TranscodeOpts, sub, filters, tail string) string {
 	if filters == "" {
 		filters = "null"
 	}
-	graph := "[0:v:0]" + filters + "[vmain];" + bitmapSubtitleComposite(opts, "[vmain]", sub)
+	graph := "[0:V:0]" + filters + "[vmain];" + bitmapSubtitleComposite(opts, "[vmain]", sub)
 	if tail != "" {
 		graph += "," + tail
 	}
@@ -5380,10 +5380,12 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 // open-GOP recovery points as keyframes too, and a planned segment can start
 // at one. dump_extra must see Annex B, so the conversion is explicit. It puts
 // the parameter sets first in the packet, and the muxer adds an access unit
-// delimiter only when the packet has none, so a source's own delimiters are
-// removed first: the muxer then puts one at the front, where H.264 requires
-// it.
-const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,h264_metadata=aud=remove,dump_extra=freq=keyframe"
+// delimiter only when the packet has none, so a source's own delimiters (NAL
+// unit type 9) are removed first: the muxer then puts one at the front, where
+// H.264 requires it. filter_units removes them by type. h264_metadata would
+// parse every unit, and FFmpeg drops the packets it can't parse: a keyframe
+// whose SEI has an out-of-range value would go missing from the groups.
+const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,filter_units=remove_types=9,dump_extra=freq=keyframe"
 
 // plannedMPEGTSCopiesH264 reports a keyframe-planned run that copies H.264
 // into MPEG-TS groups (copy_mpegts.go).

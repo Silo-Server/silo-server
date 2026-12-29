@@ -331,7 +331,20 @@ func (s *Service) current(ctx context.Context, session livetv.Session) livetv.Se
 	if err != nil {
 		return session
 	}
-	rendition, err := hub.SessionRendition(session.ID)
+	var rendition livetv.Rendition
+	if session.Direct {
+		ingest, known := hub.SessionState(session.ID)
+		if known {
+			session.State = sessionState(ingest)
+			if report, reported := hub.SessionReport(session.ID); reported {
+				session.Playback = &report
+			}
+			return session
+		}
+		err = livetv.ErrIngestEnded
+	} else {
+		rendition, err = hub.SessionRendition(session.ID)
+	}
 	if errors.Is(err, livetv.ErrOutputStarting) {
 		session.State = livetv.SessionStarting
 		return session
@@ -481,6 +494,15 @@ func (s *Service) Heartbeat(ctx context.Context, viewer livetv.Viewer, id string
 
 // Stop ends the viewer's session. Stopping one that is gone is not an error.
 func (s *Service) Stop(ctx context.Context, viewer livetv.Viewer, id string) error {
+	return s.stop(ctx, viewer, id, livetv.Hub.Leave)
+}
+
+// Release is livetv.Sessions.Release.
+func (s *Service) Release(ctx context.Context, viewer livetv.Viewer, id string) error {
+	return s.stop(ctx, viewer, id, livetv.Hub.Abandon)
+}
+
+func (s *Service) stop(ctx context.Context, viewer livetv.Viewer, id string, leave func(livetv.Hub, context.Context, string) error) error {
 	_, err := s.owned(ctx, viewer, id)
 	switch {
 	case errors.Is(err, livetv.ErrNotFound):
@@ -488,7 +510,7 @@ func (s *Service) Stop(ctx context.Context, viewer livetv.Viewer, id string) err
 	case err != nil:
 		return err
 	}
-	s.end(ctx, id, livetv.EndStopped)
+	s.endBy(ctx, id, livetv.EndStopped, leave)
 	return nil
 }
 
@@ -496,6 +518,10 @@ func (s *Service) Stop(ctx context.Context, viewer livetv.Viewer, id string) err
 // the hub while its record lives reads as one whose channel ended (current).
 // Every end but the player's own stop is told to the session's profile, once.
 func (s *Service) end(ctx context.Context, id string, reason livetv.EndReason) {
+	s.endBy(ctx, id, reason, livetv.Hub.Leave)
+}
+
+func (s *Service) endBy(ctx context.Context, id string, reason livetv.EndReason, leave func(livetv.Hub, context.Context, string) error) {
 	if s.onItsWay(id) != nil {
 		s.drop(ctx, id, reason)
 		return
@@ -507,7 +533,7 @@ func (s *Service) end(ctx context.Context, id string, reason livetv.EndReason) {
 	}
 	event, ended := s.recordEnd(ctx, id, reason, time.Time{})
 	if attached {
-		_ = p.Hub.Leave(ctx, id)
+		_ = leave(p.Hub, ctx, id)
 	}
 	if ended {
 		s.publish(ctx, event)
@@ -528,10 +554,16 @@ type playbackReports map[playedOutput]*livetv.PlaybackReport
 type playedOutput struct {
 	ingestID string
 	output   livetv.Output
+	// direct is the session that is given the stream as it came: what is told of its
+	// buffer is its own.
+	direct string
 }
 
 func (r playbackReports) of(hub livetv.Hub, session livetv.Session) *livetv.PlaybackReport {
 	played := playedOutput{ingestID: session.IngestID}
+	if session.Direct {
+		played.direct = session.ID
+	}
 	played.output, _ = hub.SessionOutput(session.ID)
 	report, read := r[played]
 	if !read {

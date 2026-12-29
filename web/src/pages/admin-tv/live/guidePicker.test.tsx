@@ -95,7 +95,7 @@ const suggestions =
 describe("a channel's guide cell", () => {
   it("offers the closest guide channels and maps one in one click, under the channel's validator", async () => {
     serveGuide();
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     expect(calls(SUGGESTIONS)[0]).toMatchObject({ path: { channel_id: "ch-1" } });
@@ -131,7 +131,7 @@ describe("a channel's guide cell", () => {
           ? page([{ key: "uno.example", display_names: ["Uno"] }])
           : page([]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Channel 2");
     expect(
@@ -164,7 +164,7 @@ describe("a channel's guide cell", () => {
           }),
         ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     const [current] = await within(picker).findAllByRole("button", { name: /Alpha Sports/ });
@@ -177,7 +177,7 @@ describe("a channel's guide cell", () => {
         throw v2Problem(503, "unavailable", "Try again.");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     expect(await within(picker).findByText("Could not load suggestions.")).toBeVisible();
@@ -190,7 +190,7 @@ describe("a channel's guide cell", () => {
         throw v2Problem(412, "precondition-failed", "Changed.");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     fireEvent.click(await within(picker).findByRole("button", { name: /Alpha Sports 2/ }));
@@ -204,7 +204,7 @@ describe("a channel's guide cell", () => {
 
   it("names the cell by what it shows, so the visible text is in its name", async () => {
     serveGuide();
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const [cell] = await screen.findAllByRole("button", {
       name: /Select guide for Channel 2$/,
@@ -223,7 +223,7 @@ describe("a channel's guide cell", () => {
         }),
       ]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     expect(
@@ -238,7 +238,7 @@ describe("a channel's guide cell", () => {
 
   it("says when a guide was too large to compare its names", async () => {
     serveGuide({ [SUGGESTIONS]: suggestions([suggestion({ reason: "guide_id" })], true) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     expect(
@@ -256,7 +256,7 @@ describe("a channel's guide cell", () => {
           land = () => resolve(channel(1));
         }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     fireEvent.click(await within(picker).findByRole("button", { name: /Alpha Sports 2/ }));
@@ -281,7 +281,7 @@ describe("a channel's guide cell", () => {
           ? page([{ key: "uno.two", display_names: ["Uno 1"] }])
           : page([{ key: "uno.one", display_names: ["Uno 2"] }]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Channel 2");
     expect(within(picker).getByRole("combobox")).toHaveTextContent("All guides");
@@ -335,7 +335,7 @@ describe("a channel's guide cell", () => {
         return channel(1, { guide: { match: "override", placeholder_seconds: 3600 } });
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByRole("combobox", { name: "Show" }));
     fireEvent.click(await screen.findByRole("option", { name: "Without guide" }));
     await waitFor(() => expect(calls(CHANNELS).at(-1)!.query).toMatchObject({ matched: "false" }));
@@ -355,7 +355,7 @@ describe("a channel's guide cell", () => {
         return channel(1, { guide: { match, placeholder_seconds: 3600 } });
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Channel 1");
     expect(within(picker).queryByRole("button", { name: "Match automatically" })).toBeNull();
@@ -378,7 +378,7 @@ describe("a channel's guide cell", () => {
         page([guideSource(), guideSource({ id: "g2", etag: '"g2"', name: "Second guide" })]),
       [SUGGESTIONS]: suggestions([]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Channel 2");
     fireEvent.click(within(picker).getByRole("combobox"));
@@ -397,7 +397,7 @@ describe("a channel's guide cell", () => {
         ]),
       [SUGGESTIONS]: suggestions([]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Channel 2");
     expect(within(picker).queryByRole("combobox")).toBeNull();
@@ -410,7 +410,7 @@ describe("a channel's guide cell", () => {
     cleanup();
     vi.mocked(v2).mockReset();
     serveGuide({ [GUIDE_SOURCES]: () => page([guideSource({ enabled: false })]) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     expect(await screen.findByText("Alpha Sports HD")).toBeVisible();
     expect(screen.queryAllByRole("button", { name: /Select guide for/ })).toHaveLength(0);
   });
@@ -421,7 +421,7 @@ describe("a channel's guide cell", () => {
         throw v2Problem(422, "validation-failed", "This guide source is turned off.");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     const picker = await openPicker("Alpha Sports HD");
     fireEvent.click(await within(picker).findByRole("button", { name: /Alpha Sports 2/ }));

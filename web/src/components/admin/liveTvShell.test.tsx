@@ -195,7 +195,7 @@ it("calls for the administrator on the Dashboard and in the sidebar while a sour
   );
   const notice = within(await screen.findByRole("region", { name: "Needs attention" }));
   const item = notice.getByRole("link", { name: /Home list · Failing since/ });
-  expect(item).toHaveAttribute("href", "/admin/tv/sources/s1");
+  expect(item).toHaveAttribute("href", "/admin/live/sources/s1");
   expect(item).toHaveTextContent("Could not find lists/home.txt");
   expect(item).toHaveTextContent("/tv-import");
   // The mark shows on the closed topic, not only on its Sources entry.

@@ -10,6 +10,7 @@ import {
 } from "@/components/admin/libraries/LibraryRowParts";
 import { findLibraryType, libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import type { LibraryRow } from "@/components/admin/libraries/useLibraryRows";
+import { ClampedText } from "@/components/ClampedText";
 import { PathList } from "@/components/PathList";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,12 @@ function LibraryCard({
           <TypeIcon className="text-muted-foreground h-4 w-4" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 className="line-clamp-2 font-medium break-words">{library.name}</h2>
+          <ClampedText
+            as="h2"
+            kind="name"
+            text={library.name}
+            className="line-clamp-2 font-medium break-words"
+          />
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
             <span>{libraryTypeLabel(library.type)}</span>
             <span aria-hidden="true">{SEPARATOR}</span>

@@ -5,12 +5,10 @@ import { SEPARATOR } from "./channelName";
 import {
   MIN_CELL_TEXT_WIDTH,
   MIN_EPISODE_AND_TIME_WIDTH,
-  MIN_THUMBNAIL_WIDTH,
   MIN_TIME_WIDTH,
   episodeNameFloor,
   type GuideCellContent,
 } from "./guideCell";
-import { ProgramArtwork } from "./ProgramArtwork";
 import { ProgramBadgeView } from "./ProgramBadge";
 
 // A block cell at least this wide shows its mark beside the count.
@@ -20,17 +18,15 @@ interface GuideCellBodyProps {
   content: GuideCellContent;
   /** How much of the cell's width is in view, past the channel column. */
   visibleWidth: number;
-  /** One line of text, and no picture. */
+  /** One line of text. */
   compact: boolean;
-  /** Whether cells this wide may show a picture at all (not at phone width). */
-  thumbnails: boolean;
   /** The cell holds the current time. */
   onNow?: boolean;
   /** An info mark shows at the cell's end while a mouse is over it: the text beside it makes room. */
   info?: boolean;
 }
 
-/** The inside of a guide cell: its picture when there is room, and its text. */
+/** The inside of a guide cell: text alone, whatever kind of channel it is on. */
 export function GuideCellBody(props: GuideCellBodyProps) {
   const t = useT();
   return <GuideCellBodyView {...props} t={t} />;
@@ -42,7 +38,6 @@ export function GuideCellBodyView({
   content,
   visibleWidth,
   compact,
-  thumbnails,
   onNow = false,
   info = false,
 }: GuideCellBodyProps & { t: Translate }) {
@@ -65,7 +60,7 @@ export function GuideCellBodyView({
   }
 
   if (content.kind === "block") {
-    // No picture and no title of its own: a count, and the run's times.
+    // No title of its own: a count, and the run's times.
     return (
       <div className="flex h-full min-w-0 items-center gap-2.5 px-2.5">
         {/* The mark gives way to the count where there is not room for both. */}
@@ -99,7 +94,7 @@ export function GuideCellBodyView({
     );
   }
 
-  const { program, summary, episode } = content;
+  const { program, episode } = content;
   // The few minutes left beside a phone's channel column can fit a title
   // without the year, flags and airing time. Keep the full spoken label.
   if (visibleWidth < MIN_TIME_WIDTH) {
@@ -117,17 +112,11 @@ export function GuideCellBodyView({
       </div>
     );
   }
-  const picture =
-    thumbnails &&
-    !compact &&
-    visibleWidth >= MIN_THUMBNAIL_WIDTH &&
-    Boolean(summary?.backdrop_url || summary?.poster_url || program?.image_url);
-  const textWidth = visibleWidth - (picture ? 88 : 0);
   const title = (
     <span className="flex min-w-0 items-center gap-1.5">
       <span dir="auto" className="truncate text-sm leading-tight font-semibold">
         {/* The panel and spoken label retain the year when the title needs the whole cell. */}
-        {textWidth < 180 ? program.title : content.title}
+        {visibleWidth < 180 ? program.title : content.title}
       </span>
       <ProgramBadgeView t={t} program={program} onNow={onNow} />
     </span>
@@ -184,15 +173,7 @@ export function GuideCellBodyView({
   }
 
   return (
-    <div className="flex h-full min-w-0 items-center gap-2.5 px-2.5">
-      {picture ? (
-        <ProgramArtwork
-          summary={summary}
-          image={program?.image_url}
-          sizes="78px"
-          className="aspect-video w-[78px] shrink-0 rounded-md"
-        />
-      ) : null}
+    <div className="flex h-full min-w-0 items-center px-2.5">
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
         {title}
         {episode ? (
@@ -229,9 +210,9 @@ export function GuideCellBodyView({
                 info && "group-hover/cell:shrink group-hover/cell:truncate",
               )}
             >
-              {textWidth < 150 ? content.times.start : timeRange}
+              {visibleWidth < 150 ? content.times.start : timeRange}
             </span>
-            {program.rating && textWidth >= 170 ? (
+            {program.rating && visibleWidth >= 170 ? (
               <span
                 className={cn(
                   "shrink-0 whitespace-pre",

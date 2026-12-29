@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func ensureCanonicalDimensions(vec []float32) ([]float32, error) {
@@ -191,6 +192,7 @@ const (
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
+	keywords    *keywordCounts
 	topGenre    topGenreCache
 	tasteSeed   *catalog.IDListCache
 }
@@ -200,6 +202,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{
 		pool:        pool,
 		titleCounts: newTitleCountCache(),
+		keywords:    &keywordCounts{},
 		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
 	}
 }
@@ -278,6 +281,20 @@ func (r *Repo) UpsertEmbeddings(ctx context.Context, model string, writes []Embe
 		return nil
 	}
 	batch := &pgx.Batch{}
+	// pgvector stores the canonical dimensions even for shorter models.
+	// LZ4 reaches the padded tail where pglz often stops at the dense
+	// prefix. Scope the preference to this transaction, so the schema
+	// and backups still work on PostgreSQL builds without LZ4.
+	for _, w := range writes {
+		if len(w.Embedding) < CanonicalEmbeddingDimensions {
+			batch.Queue(`DO $$ BEGIN
+				SET LOCAL default_toast_compression = 'lz4';
+			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
+				NULL;
+			END $$`)
+			break
+		}
+	}
 	ids := make([]string, 0, len(writes))
 	for _, w := range writes {
 		padded, err := ensureCanonicalDimensions(w.Embedding)
@@ -489,18 +506,18 @@ func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs 
 // CandidateDetails is what ranking reads about a candidate: the title, year,
 // type and genres validation and the genre cap compare, the embedding MMR and
 // the aversion compare candidates by, when it was added for the recency
-// boost, and its quality rating for the quality prior. Embedding is nil for
+// boost, and its quality rating for the quality prior. Embedding is empty for
 // an item without one, and Quality for one without a quality rating (see
 // qualityRatingSQL). Studios are not read.
 type CandidateDetails struct {
 	Meta      ItemMetadata
-	Embedding []float32
+	embedding candidateVector
 	AddedAt   time.Time
 	Quality   *float64
 }
 
 // candidateDetailColumns selects, over media_items mi and
-// media_item_embeddings e, the columns candidateDetailDest scans, named as
+// media_item_embeddings e, the columns scanCandidateDetails scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
 	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
@@ -509,16 +526,30 @@ const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year,
 // query over a subquery that selected them.
 const candidateDetailNames = `title, year, genres, type, created_at, quality, embedding`
 
-// candidateDetailDest returns the scan destinations of
-// candidateDetailColumns, which finish fills d from once the row is scanned.
-func candidateDetailDest(d *CandidateDetails) (dest []any, finish func()) {
+// scanCandidateDetails reads the metadata and the trailing halfvec column.
+// A nil scan destination leaves the binary value in pgx's row buffer. Text
+// results still use pgvector's normal scanner.
+func scanCandidateDetails(rows pgx.Rows, d *CandidateDetails, prefix ...any) error {
+	fields := rows.FieldDescriptions()
+	last := len(fields) - 1
 	var vec *pgvector.HalfVector
-	finish = func() {
-		if vec != nil {
-			d.Embedding = vec.Slice()
-		}
+	var dest any
+	if fields[last].Format != pgx.BinaryFormatCode {
+		dest = &vec
 	}
-	return []any{&d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, &vec}, finish
+	if err := rows.Scan(append(prefix, &d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, dest)...); err != nil {
+		return err
+	}
+	if dest == nil {
+		v, err := decodeCandidateVector(rows.RawValues()[last])
+		if err != nil {
+			return err
+		}
+		d.embedding = v
+	} else if vec != nil {
+		d.embedding = floatVector(vec.Slice())
+	}
+	return nil
 }
 
 // SimilarCandidate is a FindSimilarCandidates result.
@@ -581,18 +612,16 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 		for rows.Next() {
 			var item SimilarCandidate
 			var distance float64
-			dest := []any{&item.MediaItemID, &distance}
-			finish := func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&item.Details)
-				dest = append(dest, detailDest...)
+				scanErr = scanCandidateDetails(rows, &item.Details, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scanning similar item: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scanning similar item: %w", scanErr)
 			}
 			item.Score = 1 - distance
-			finish()
 			items = append(items, item)
 		}
 		if err := rows.Err(); err != nil {
@@ -627,14 +656,34 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 	for rows.Next() {
 		var id string
 		var d CandidateDetails
-		dest, finish := candidateDetailDest(&d)
-		if err := rows.Scan(append([]any{&id}, dest...)...); err != nil {
+		if err := scanCandidateDetails(rows, &d, &id); err != nil {
 			return nil, fmt.Errorf("scan candidate details: %w", err)
 		}
-		finish()
 		result[id] = d
 	}
 	return result, rows.Err()
+}
+
+// TopDirectors returns up to limit names credited as director on the most of
+// itemIDs, most titles first, ties by name. Two people of one name count as
+// one, since only the name is shown.
+func (r *Repo) TopDirectors(ctx context.Context, itemIDs []string, limit int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name
+		FROM   item_people ip
+		JOIN   people p ON p.id = ip.person_id
+		WHERE  ip.content_id = ANY($1) AND ip.kind = $2
+		GROUP  BY p.name
+		ORDER  BY COUNT(DISTINCT ip.content_id) DESC, p.name
+		LIMIT  $3`, itemIDs, models.PersonKindDirector, limit)
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	names, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	return names, nil
 }
 
 // FindTasteProfileCandidates returns full-library discover candidates for a
@@ -772,16 +821,15 @@ func (r *Repo) findTasteProfileCandidates(
 			item := ScoredItem{Reason: "taste_profile_match"}
 			var distance float64
 			var d CandidateDetails
-			dest, finish := []any{&item.MediaItemID, &distance, &d.Meta.Genres}, func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&d)
-				dest = append(dest[:2], detailDest...)
+				scanErr = scanCandidateDetails(rows, &d, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance, &d.Meta.Genres)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scan taste profile candidate: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scan taste profile candidate: %w", scanErr)
 			}
-			finish()
 			item.Score = 1 - distance
 			items = append(items, item)
 			details[item.MediaItemID] = d
@@ -1040,25 +1088,31 @@ func (r *Repo) Now(ctx context.Context) (time.Time, error) {
 	return now, nil
 }
 
-// UpsertTasteProfile stores or updates a user's precomputed taste profile.
+// UpsertTasteProfile stores or updates a user's precomputed taste profile: its
+// vector and the terms ranked beside it.
 // updatedAt is when the refresh that built it started reading signals, so a
 // stale mark written after that stays newer than the profile.
-func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
+func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, terms tasteTerms, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
 	countsJSON, err := json.Marshal(signalCounts)
 	if err != nil {
 		return fmt.Errorf("marshaling signal counts: %w", err)
 	}
+	termsJSON, err := json.Marshal(terms)
+	if err != nil {
+		return fmt.Errorf("marshaling taste terms: %w", err)
+	}
 
 	_, err = r.pool.Exec(ctx, `
 		INSERT INTO user_taste_profiles
-			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at, taste_terms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = EXCLUDED.embedding,
+			    taste_terms        = EXCLUDED.taste_terms,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at
-	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt)
+	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt, termsJSON)
 	if err != nil {
 		return fmt.Errorf("upsert taste profile for user %d profile %s: %w", userID, profileID, err)
 	}
@@ -1071,6 +1125,7 @@ func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID str
 const clearTasteVectorQuery = `
 		UPDATE user_taste_profiles
 		SET    embedding          = NULL,
+		       taste_terms        = DEFAULT,
 		       signal_counts      = $3,
 		       max_content_rating = $4,
 		       updated_at         = $5
@@ -1084,6 +1139,7 @@ const createClearedTasteProfileQuery = `
 		VALUES ($1, $2, NULL, $3, $4, $5)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = NULL,
+			    taste_terms        = DEFAULT,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at`

@@ -2,6 +2,7 @@ package scanqueue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -324,14 +325,68 @@ func TestStaleRequeueClearsTheAbandonedProgressDB(t *testing.T) {
 	}
 }
 
+func TestScanResultStoragePreservesZeroOutcomeDB(t *testing.T) {
+	ctx, _, repo, folderID := openDirectRunTestRepository(t)
+	run := startShutdownTestRun(t, ctx, repo, folderID)
+	progress := evt.ScanRunResult{
+		New: 1, Updated: 2, Unchanged: 3, Missing: 4, MissingSkippedProtected: 5,
+		FilesDeleted: 6, MembershipsRemoved: 7, ItemsDeleted: 8, MatchedFiles: 9,
+		RetriedItems: 10, StillUnmatchedWarnings: 11, Errors: 12,
+		Phase: "scanning", Message: "Processing files", CurrentScope: "season",
+		TotalFiles: 30, FilesDiscovered: 23, FilesProcessed: 15,
+	}
+	running, err := repo.UpdateProgress(ctx, run.ID, run.StartedAt, &progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := toEventRun(running).Result; got == nil || *got != progress {
+		t.Fatalf("progress from storage = %+v, want %+v", got, progress)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(running.ResultPayload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fields["skipped"]; ok {
+		t.Errorf("stored zero counter in progress: %s", running.ResultPayload)
+	}
+
+	// An empty object means no result. A finished scan that found nothing
+	// must still publish a result with zero counters.
+	done, err := repo.Complete(ctx, run.ID, run.StartedAt, &evt.ScanRunResult{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := toEventRun(done).Result
+	if got == nil || *got != (evt.ScanRunResult{}) {
+		t.Fatalf("zero outcome from storage = %+v", got)
+	}
+	var counters map[string]int
+	if err := json.Unmarshal(done.ResultPayload, &counters); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := counters["new"]; !ok || n != 0 || len(counters) != 1 {
+		t.Errorf("stored zero outcome = %s, want only new=0", done.ResultPayload)
+	}
+	wire, _ := json.Marshal(got)
+	var published map[string]int
+	if err := json.Unmarshal(wire, &published); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := published["skipped"]; !ok || n != 0 {
+		t.Errorf("published result lost skipped=0: %s", wire)
+	}
+}
+
 // scanRunStatementTracer records every statement Postgres answered with an
 // error (Postgres logs each one as ERROR whether or not the caller handles
 // it). When afterEmptyInsert is set, it runs once right after an INSERT that
 // stored no row, before the caller can look up the run that owns the scope.
+// afterEmptyUpdate runs once after an UPDATE that found no row.
 type scanRunStatementTracer struct {
 	mu               sync.Mutex
 	rejected         []error
 	afterEmptyInsert func()
+	afterEmptyUpdate func()
 }
 
 func (t *scanRunStatementTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
@@ -347,6 +402,9 @@ func (t *scanRunStatementTracer) TraceQueryEnd(_ context.Context, _ *pgx.Conn, d
 	if data.Err == nil && data.CommandTag.String() == "INSERT 0 0" {
 		hook, t.afterEmptyInsert = t.afterEmptyInsert, nil
 	}
+	if data.Err == nil && data.CommandTag.String() == "UPDATE 0" {
+		hook, t.afterEmptyUpdate = t.afterEmptyUpdate, nil
+	}
 	t.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -357,6 +415,12 @@ func (t *scanRunStatementTracer) arm(hook func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.afterEmptyInsert = hook
+}
+
+func (t *scanRunStatementTracer) armEmptyUpdate(hook func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.afterEmptyUpdate = hook
 }
 
 func (t *scanRunStatementTracer) rejectedStatements() []error {
@@ -419,6 +483,78 @@ func TestCreateOnClaimedScopeJoinsTheActiveRunDB(t *testing.T) {
 	next, created, err := repo.Create(ctx, subtree)
 	if err != nil || !created || next.ID == claim.ID {
 		t.Fatalf("request after the active run finished: created=%v err=%v run=%#v", created, err, next)
+	}
+}
+
+// Another request can claim the scope again after its run ends, and that run
+// can end before this request joins it too. The request must still be queued.
+func TestCreateOutlastsRepeatedlyEndingRunsDB(t *testing.T) {
+	tracer := &scanRunStatementTracer{}
+	ctx, _, repo, folderID := openDirectRunTestRepository(t, tracer)
+	input := CreateInput{LibraryID: folderID, Mode: ModeLibrary, Trigger: "scheduled"}
+	claim := func() string {
+		run, created, err := repo.Create(ctx, input)
+		if err != nil || !created {
+			t.Errorf("claim the scope: created=%v err=%v", created, err)
+			return ""
+		}
+		return run.ID
+	}
+	end := func(id string) {
+		if _, ended, err := repo.MarkCancelled(ctx, id); err != nil || !ended {
+			t.Errorf("end run %q: ended=%v err=%v", id, ended, err)
+		}
+	}
+
+	first := claim()
+	var second string
+	tracer.arm(func() {
+		end(first)
+		tracer.armEmptyUpdate(func() {
+			second = claim()
+			tracer.arm(func() { end(second) })
+		})
+	})
+	run, created, err := repo.Create(ctx, input)
+	if second == "" {
+		t.Fatal("the scope was not claimed a second time")
+	}
+	if err != nil || !created || run.Status != StatusAccepted || run.ID == first || run.ID == second {
+		t.Fatalf("request after two runs ended: created=%v err=%v run=%#v", created, err, run)
+	}
+}
+
+func TestCoalesceReadsOnlyActiveScopeDB(t *testing.T) {
+	ctx, pool, repo, _ := openDirectRunTestRepository(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// A generic plan must be able to use the partial unique index even
+	// when every historical run belongs to the same scope.
+	if _, err := tx.Exec(ctx, `
+		SET LOCAL plan_cache_mode = force_generic_plan;
+		CREATE TEMP TABLE scan_runs (LIKE public.scan_runs INCLUDING ALL) ON COMMIT DROP;
+		INSERT INTO scan_runs (id, media_folder_id, mode, status, requested_at)
+		SELECT n::text, 1, 'library', 'completed', NOW() - n * INTERVAL '1 second'
+		FROM generate_series(1, 1000) n;
+		INSERT INTO scan_runs (id, media_folder_id, mode, status)
+		VALUES ('active', 1, 'library', 'running');
+		ANALYZE scan_runs`); err != nil {
+		t.Fatal(err)
+	}
+	run, err := repo.coalesceIntoActive(ctx, tx, CreateInput{LibraryID: 1, Mode: ModeLibrary, Trigger: "scheduled"})
+	if err != nil || run.ID != "active" || run.FollowupTrigger != "scheduled" {
+		t.Fatalf("coalescing into active scan: %+v, %v", run, err)
+	}
+	var reads int
+	if err := tx.QueryRow(ctx, `SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables
+		WHERE relid = 'scan_runs'::regclass`).Scan(&reads); err != nil {
+		t.Fatal(err)
+	}
+	if reads < 1 || reads > 2 {
+		t.Fatalf("coalescing one request read %d scan runs, want only the active run", reads)
 	}
 }
 

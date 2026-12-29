@@ -232,9 +232,13 @@ func TestAStaleStoredImageIsShownWhileItsProviderFails(t *testing.T) {
 	storeOne(t, d, d.server(t, nil), host.URL+"/l/a.png")
 	failing.Store(true)
 	h := d.server(t, nil) // it has no copy on its disk
-	h.advance(RefreshAfter + time.Hour)
 	c := playlistLogo(host.URL + "/l/a.png")
 	h.candidates.set("ch", c)
+	// Keep the image named across the refresh boundary so the shared
+	// store's cleanup cannot collect it while the provider is failing.
+	h.advance(RefreshAfter - time.Hour)
+	h.urlOf("ch")
+	h.advance(2 * time.Hour)
 	digest := h.svc.signer.digest(c.Address.Reveal())
 	route := h.svc.signer.url("ch", digest, *h.now.Load())
 	_, _ = h.get(route, "", nil) // it finds out

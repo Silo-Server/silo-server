@@ -2,6 +2,7 @@ package livetv
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -139,20 +140,48 @@ func TestGuideSuggestionsSpanGuideSources(t *testing.T) {
 // the matcher would keep it on that guide channel for its name (it
 // resembles an offer that is not a stray's, and the guide channel is not
 // one declared for unrelated channels), so every name the table loses for
-// its name is not offered.
+// its name is not offered. The guide channel sits among unrelated ones and
+// is found through the index: with few channels, or a scan of them all, a
+// kind of resemblance candidateKeys leaves out would go unseen.
 func TestGuideSuggestionsAgreeWithTheResemblanceTable(t *testing.T) {
 	refused := 0
+	var others []GuideChannel
+	for i, name := range distinctNames(256, "Unrelated%s Filler") {
+		others = append(others, GuideChannel{Key: fmt.Sprintf("unrelated%d.test", i), DisplayNames: []string{name}})
+	}
 	for _, row := range resemblanceTable() {
 		g := GuideChannel{Key: row.key, DisplayNames: row.names, Declarations: 1, Declared: row.names[:min(1, len(row.names))]}
 		if row.declared() {
 			g.Declarations, g.Declared = len(row.names), row.names
 		}
-		guide := NewGuideNames("g1", []GuideChannel{g})
+		guide := NewGuideNames("g1", append([]GuideChannel{g}, others...))
+		if guide.buckets == nil {
+			guide.indexCandidates(math.MaxInt64)
+		}
+		if guide.buckets == nil {
+			t.Fatalf("%s: did not exercise the guide index", row.name)
+		}
 		d := readDeclarations(g)
 		offered, stray := guideOffers(g, d)
+		// Check full keys before reducing them to bucket numbers. A collision
+		// could otherwise let the lookup pass even with a missing key.
+		keys := make(map[uint64]bool)
+		for i, offer := range offered {
+			if !stray[i] {
+				candidateKeys(offer, false, func(key uint64) { keys[key] = true })
+			}
+		}
 		var wrong []string
 		for _, name := range append(append([]string(nil), row.keep...), row.lose...) {
-			keeps := !d.ambiguous && judge(parseName(name), offered, stray).resembles
+			query := parseName(name)
+			keeps := !d.ambiguous && judge(query, offered, stray).resembles
+			if keeps {
+				overlap := false
+				candidateKeys(query, true, func(key uint64) { overlap = overlap || keys[key] })
+				if !overlap {
+					t.Errorf("%s: no candidate key for %q", row.name, name)
+				}
+			}
 			got := SuggestGuideChannels(SuggestionFor{Name: name}, 10, guide)
 			if (len(got) > 0) != keeps {
 				wrong = append(wrong, fmt.Sprintf("%q offered %v, kept for its name %v", name, suggestKeys(got), keeps))
@@ -257,5 +286,25 @@ func TestAGuideIDOnlyAStrayResemblesIsShared(t *testing.T) {
 		if got := suggestKeys(SuggestGuideChannels(SuggestionFor{Name: tc.name, GuideID: "alpha.test"}, 10, guide)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Looking up one channel should not build two temporary strings for every
+// other channel in a guide. Use names with words and no channel numbers.
+func TestGuideSuggestionAllocationBudget(t *testing.T) {
+	channels := []GuideChannel{{Key: "harbor", DisplayNames: []string{"Harbor Music"}}}
+	for i := range 256 {
+		key := fmt.Sprintf("station%d", i)
+		channels = append(channels, GuideChannel{Key: key, DisplayNames: []string{"River Valley " + key}})
+	}
+	guide := NewGuideNames("guide", channels)
+	allocs := testing.AllocsPerRun(10, func() {
+		got := SuggestGuideChannels(SuggestionFor{Name: "Harbor Music HD"}, 5, guide)
+		if len(got) != 1 || got[0].ChannelKey != "harbor" || got[0].Reason != GuideSuggestedBySimilarName {
+			t.Fatalf("unexpected guide suggestions %v", got)
+		}
+	})
+	if allocs > 80 {
+		t.Fatalf("one guide lookup allocated %.0f times, want at most 80", allocs)
 	}
 }

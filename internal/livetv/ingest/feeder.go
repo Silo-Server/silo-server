@@ -490,6 +490,17 @@ func (r *feedRun) paused(err error) error {
 	return err
 }
 
+// enoughAtFirst is the feed's livetv.FeedTarget.Enough while nothing was read
+// yet. A redial learns all there is: the plans of those who watch by then are
+// made from it.
+func enoughAtFirst(ctx context.Context) func(livetv.StreamInfo) bool {
+	run, _ := ctx.Value(hlsFeedKey{}).(*feedRun)
+	if run == nil || run.ran {
+		return nil
+	}
+	return run.target.Enough
+}
+
 // open reads the config and the address and opens the stream. A config of
 // another generation than the feed's is a source that changed under it: the
 // feed ends. An address stored under an older generation than the config is

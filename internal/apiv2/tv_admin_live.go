@@ -27,7 +27,7 @@ type AdminTVLocation struct {
 // AdminTVTunerConfig reaches a network tuner.
 type AdminTVTunerConfig struct {
 	DeviceID string `json:"device_id,omitempty" maxLength:"64" doc:"A device discoverAdminTVTuners found; the server looks its address up itself"`
-	BaseURL  string `json:"base_url,omitempty" format:"uri" maxLength:"2048" doc:"The device's origin, for one discovery does not find. Write-only"`
+	BaseURL  string `json:"base_url,omitempty" format:"uri" maxLength:"2048" doc:"Tuner base URL when discovery misses. Keeps a path prefix like /hdhr for discover.json and fallback lineup.json, and honors same-device LineupURL. Use an explicit port on this host. Write-only"`
 }
 
 // AdminTVPlaylistConfig is a playlist of channels, each the address of a
@@ -35,7 +35,7 @@ type AdminTVTunerConfig struct {
 type AdminTVPlaylistConfig struct {
 	AdminTVLocation
 	Headers      map[string]string `json:"headers,omitempty" maxProperties:"16" doc:"Request headers sent with every request of the source: to the playlist's own host and to the host of every channel it lists, whichever hosts those are, over the scheme of each address, so over plain http they travel unencrypted. A redirect to another host drops them. Write-only"`
-	AllowPrivate bool              `json:"allow_private,omitempty" doc:"Let the source reach addresses on private networks: any private address, not only the one named, since a redirect may lead to another. Without it only public addresses are reached. This server itself, loopback, link-local and cloud metadata addresses are refused either way"`
+	AllowPrivate bool              `json:"allow_private,omitempty" doc:"Allow private networks, including other private hosts reached via redirects or DNS. Without it, only public addresses are reached. For URL sources, not files, this also permits this server on the configured host and explicit port. Loopback, link-local and metadata stay refused"`
 }
 
 // AdminTVSource is a live source as an administrator edits it.
@@ -744,7 +744,7 @@ func registerAdminTVSources(reg *Registry) {
 		})
 
 	create := reg.adminTVLiveOperation(reg.hasSources, http.MethodPost, "/sources", "createAdminTVSource",
-		"Add a live source: a network tuner, or a playlist that lists the address of each channel, a transport stream or an HLS playlist. It is created turned off and with no channels: test it, refresh it to read its lineup, then turn it on. The address is stored encrypted and never returned. A playlist or guide address may not be this server, a loopback or a link-local address, and may be on a private network only with allow_private; a tuner is on the server's network by nature. A second source for one tuner device, and a twenty-first source, answer 409.", http.StatusConflict)
+		"Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409.", http.StatusConflict)
 	create.DefaultStatus = http.StatusCreated
 	Register(reg, create, func(ctx context.Context, in *AdminTVSourceCreateInput) (*AdminTVSourceCreatedOutput, error) {
 		svc := reg.deps.AdminTVSources

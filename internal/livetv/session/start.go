@@ -654,7 +654,9 @@ func (s *Service) attach(ctx context.Context, hub livetv.Hub, req livetv.StartRe
 	}
 	// 7. The session is what the hub attached.
 	var inventory livetv.Inventory
-	if rendition, err := hub.SessionRendition(id); err == nil {
+	if attached.Direct {
+		// It begins some seconds back by itself (delivery.Handler).
+	} else if rendition, err := hub.SessionRendition(id); err == nil {
 		inventory = rendition.Inventory()
 		s.fillBuffer(ctx, rendition, reserved)
 	}
@@ -665,11 +667,11 @@ func (s *Service) attach(ctx context.Context, hub livetv.Hub, req livetv.StartRe
 	}
 	// Who takes over from a session that pays for this transcode pays on,
 	// unless they are now given the channel as it came.
-	charged := attached.StartedTranscode || (output == livetv.OutputCommon && s.paidFor(ctx, place, attached.IngestID))
+	charged := attached.StartedTranscode || (!attached.Direct && output == livetv.OutputCommon && s.paidFor(ctx, place, attached.IngestID))
 	session, err := s.cfg.Store.Touch(ctx, id, s.cfg.Now().Add(livetv.SessionExpiry), func(session *livetv.Session) {
 		session.State, session.ReadyAt = sessionState(attached.State), s.cfg.Now()
 		session.Watch.Ready(session.ReadyAt)
-		session.IngestID = attached.IngestID
+		session.IngestID, session.Direct = attached.IngestID, attached.Direct
 		session.ReleasedFirst, session.Replaces = attached.ReleasedFirst, replace
 		// Or already, when the one who was to pay left meanwhile.
 		session.ChargedTranscode = session.ChargedTranscode || charged

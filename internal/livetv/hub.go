@@ -157,6 +157,9 @@ type Attachment struct {
 	// or, when that one gave up meanwhile, the first of those that waited, or
 	// the first to join a channel that nobody was watching any more.
 	StartedTranscode bool
+	// Direct reports a viewer who is given the stream as it came. There is no
+	// rendition then.
+	Direct bool
 }
 
 // IngestStatus is one running ingest, for the admin stream list.
@@ -309,6 +312,14 @@ type Hub interface {
 	// ErrOutputStarting while it has none, and ErrIngestEnded for a session
 	// this server does not hold.
 	SessionRendition(sessionID string) (Rendition, error)
+	// SessionReader reads the stream as it came for a session that is given it
+	// so (Attachment.Direct), from a start behind the newest picture: some seconds,
+	// or further on a channel known to arrive unevenly, or where delay says, and
+	// delay's extra. It ends with io.EOF where the stream breaks, and where the
+	// player is more than most behind; the player then opens it again. A
+	// stream that has become one the player does not take ends the session as
+	// source_changed.
+	SessionReader(ctx context.Context, sessionID string, delay StartDelay, most time.Duration) (RingReader, error)
 	SessionState(sessionID string) (IngestState, bool)
 	SessionReport(sessionID string) (PlaybackReport, bool)
 	// SessionOutput is the output a session is on, and why it was not given

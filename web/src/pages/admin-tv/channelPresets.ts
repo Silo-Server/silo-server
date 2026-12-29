@@ -74,4 +74,4 @@ export interface NewChannelState {
   preset?: ChannelPreset;
 }
 
-export const NEW_CHANNEL_PATH = "/admin/tv/channels/new";
+export const NEW_CHANNEL_PATH = "/admin/live/channels/new";

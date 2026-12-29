@@ -81,7 +81,7 @@ describe("numbering a source's channels in list order", () => {
       [GET_SOURCE]: () => source({ channel_count: 3 }),
       [PATCH_SOURCE]: () => source({ number_mode: "list_order", etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await chooseListOrder();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -100,7 +100,7 @@ describe("numbering a source's channels in list order", () => {
       [PATCH_SOURCE]: (options) =>
         source({ number_mode: "list_order", etag: '"s2"', ...(options.body as object) }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Renamed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -121,7 +121,7 @@ describe("numbering a source's channels in list order", () => {
       [GET_SOURCE]: () => source({ channel_count: 0, present_count: 0 }),
       [PATCH_SOURCE]: () => source({ number_mode: "list_order", etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     await chooseListOrder();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -131,7 +131,7 @@ describe("numbering a source's channels in list order", () => {
 
   it("counts a first number that cannot be sent as an unsaved detail", async () => {
     serve({ [GET_SOURCE]: () => source({ number_mode: "list_order" }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText("Starting number"), { target: { value: "0" } });
     expect(await screen.findByText("Unsaved: Details")).toBeVisible();
@@ -144,7 +144,7 @@ describe("numbering a source's channels in list order", () => {
         throw refusal("body.number_start", "numbers the source past the last number");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText("Starting number"), {
       target: { value: "900000" },
@@ -159,7 +159,7 @@ describe("numbering a source's channels in list order", () => {
       [GET_SOURCE]: () => source({ number_mode: "list_order" }),
       [CHANNELS]: () => page([channel(1, { number: "1", source_number: "500" })]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");
@@ -174,7 +174,7 @@ describe("numbering a source's channels in list order", () => {
       [GET_SOURCE]: () => source(),
       [CHANNELS]: () => page([channel(1, { number: "1", source_number: "500" })]),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit Channel 1" }));
     const dialog = await screen.findByRole("dialog");

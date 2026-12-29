@@ -20,6 +20,7 @@ import {
   type RuleDraft,
 } from "./channelRule";
 import { ChannelSourcesField, type SourceCollectionsRead } from "./ChannelSourcesField";
+import { ChannelVersionsField } from "./ChannelVersionsField";
 import { TvFieldError } from "./tvPresentation";
 
 /** The ids of the controls a preset or the save bar sends focus to. */
@@ -124,6 +125,11 @@ export function ChannelPlaysPanel({
           <h2 id={headingId} className="text-base font-semibold">
             {t("web.admin.tv.builder.what.title")}
           </h2>
+          <ChannelVersionsField
+            value={draft.versions}
+            onChange={(versions) => onChange({ ...draft, versions })}
+            refusal={refusalOf("versions")}
+          />
           <ChannelSourcesField
             draft={draft}
             onChange={onChange}

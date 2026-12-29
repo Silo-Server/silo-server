@@ -84,7 +84,7 @@ import { ReloadNotice, TvWarnings, TvWriteError, type ReloadOutcome } from "./tv
 import { scheduleFacts } from "./tvText";
 import { rebase, useSingleFlight } from "./useGuardedEditor";
 
-const LIST = "/admin/tv/channels";
+const LIST = "/admin/live/channels";
 const channelPath = (id: string) => `${LIST}/${encodeURIComponent(id)}`;
 
 const LOAD_TEXT: LoadedRecordText = {
@@ -100,6 +100,7 @@ const RULE_LABEL: Record<keyof RuleDraft, MessageKey> = {
   seriesIds: "web.admin.tv.builder.sources.series",
   sourcesMatch: "web.admin.tv.builder.sources.title",
   filter: "web.admin.tv.builder.plays.rules",
+  versions: "web.admin.tv.builder.versions.title",
   ordering: "web.admin.tv.rule.ordering.label",
   seed: "web.admin.tv.rule.ordering.seedLabel",
   seasons: "web.admin.tv.builder.episodes.title",
@@ -112,13 +113,13 @@ const RULE_LABEL: Record<keyof RuleDraft, MessageKey> = {
 };
 
 /** The members of a rule the server can refuse, on its own or as part of a new channel. */
-const RULE_FIELD = /^(schedule_rule\.)?(sources|filter|episodes|rotation|ordering|seed)/;
+const RULE_FIELD = /^(schedule_rule\.)?(sources|filter|episodes|versions|rotation|ordering|seed)/;
 
 /** The members of the on-screen logo the server can refuse. */
 const SCREEN_LOGO_FIELD = /^on_screen_logo/;
 
 /**
- * The channel builder, at `/admin/tv/channels/new` and at a channel's own
+ * The channel builder, at `/admin/live/channels/new` and at a channel's own
  * address. A channel created here stays on the page it was built on: the
  * address moves to the channel's once everything is saved.
  */

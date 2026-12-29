@@ -114,7 +114,11 @@ function serve(channelIds = members(), channels = lineup()) {
 }
 
 const open = () =>
-  renderTvPage(<AdminTvCollectionDetail />, "/admin/tv/collections/:id", "/admin/tv/collections/3");
+  renderTvPage(
+    <AdminTvCollectionDetail />,
+    "/admin/live/collections/:id",
+    "/admin/live/collections/3",
+  );
 // The page is behind the dialog channels are added in, hidden from roles and
 // their names while it is open: its own list is found by its label.
 const held = () => screen.getByLabelText("Channels in this collection");

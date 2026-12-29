@@ -171,7 +171,7 @@ function adminTitle(pathname: string): AdminTitle {
     return adminPage("plugin");
   }
 
-  if (adminSegment === "tv") {
+  if (adminSegment === "live") {
     const tab = TV_TITLES[nestedSegment ?? ""];
     if (tab) return { tab, header: "web.tv.title" };
   }

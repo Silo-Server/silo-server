@@ -12,9 +12,6 @@ export const MIN_CELL_TEXT_WIDTH = 44;
 export const MIN_TIME_WIDTH = 108;
 // Cells at least this wide have room for the time range after the episode.
 export const MIN_EPISODE_AND_TIME_WIDTH = 260;
-// Cells at least this wide show their program's picture beside the text; a
-// narrower one keeps the room for its title.
-export const MIN_THUMBNAIL_WIDTH = 196;
 
 // A one-line cell shows an episode's name only where this many of its
 // characters fit, or all of it when it is shorter: "· Re…" after the number
@@ -27,7 +24,7 @@ export function episodeNameFloor(name: string): number {
 }
 
 /**
- * What one guide cell shows. Every cell's text, label and picture is decided
+ * What one guide cell shows. Every cell's text and label are decided
  * here and nowhere else, so a new kind of cell is one more member of this
  * union and one more branch in `GuideCellBody`.
  */
@@ -35,7 +32,6 @@ export type GuideCellContent =
   | {
       kind: "program";
       program: TVProgram;
-      summary: TVProgramSummary | undefined;
       title: string;
       /** "S2:E6 · The Lighthouse", or empty for anything but an episode. */
       episode: string;
@@ -125,7 +121,6 @@ export function describeGuideCell(
   return {
     kind: "program",
     program,
-    summary,
     title,
     episode,
     episodeCode,

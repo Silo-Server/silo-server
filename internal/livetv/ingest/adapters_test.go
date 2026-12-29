@@ -273,7 +273,7 @@ func newTunerFixture(t *testing.T) tunerFixture {
 	a.openTimeout = time.Second
 	a.clients.documentTimeout = 2 * time.Second
 	return tunerFixture{a: a, e: e, stream: stream, ref: livetv.SourceRef{ID: "tuner", ConfigGeneration: 1},
-		config: livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret(e.srv.URL + "/ignored/path")}}}
+		config: livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret(e.srv.URL)}}}
 }
 
 // A real device lists its streams on another port than its documents: the
@@ -297,6 +297,28 @@ func TestTunerStreamsOnAnotherPort(t *testing.T) {
 		t.Fatalf("open on the stream port: %v", err)
 	}
 	_ = s.Close()
+}
+
+// Virtual tuners can serve discovery and lineup below a profile-specific
+// directory. A missing LineupURL must keep the same prefix as discovery.
+func TestTunerBasePath(t *testing.T) {
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	allow(t, srv)
+	mux.HandleFunc("/hdhr/Local%20TV/discover.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"DeviceID":"virtual","TunerCount":2}`)
+	})
+	mux.HandleFunc("/hdhr/Local%20TV/lineup.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]tunerChannel{{GuideNumber: "2", GuideName: "News", URL: srv.URL + "/proxy/ts/stream/news"}})
+	})
+	for _, suffix := range []string{"", "/"} {
+		config := livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret(srv.URL + "/hdhr/Local%20TV" + suffix)}}
+		result, err := NewTuner().Test(t.Context(), livetv.SourceRef{}, config)
+		if err != nil || !result.OK || result.Channels != 1 || result.DeviceID != "virtual" {
+			t.Errorf("profile prefix with suffix %q: %+v, %v", suffix, result, err)
+		}
+	}
 }
 
 func TestTunerLineup(t *testing.T) {
