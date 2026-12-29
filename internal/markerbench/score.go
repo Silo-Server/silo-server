@@ -159,6 +159,9 @@ type Verdict struct {
 	// Wrong has no overlap with the truth. Early and Over start or end more
 	// than 5 seconds outside it.
 	Wrong, Early, Over bool
+	// Short ends more than 5 seconds before the truth does. It skips no story,
+	// so it is not harmful.
+	Short bool
 	// EarlyAssumed is an early credits start nobody has checked against what
 	// is on screen.
 	EarlyAssumed bool
@@ -190,7 +193,7 @@ func judge(kind string, marker *Marker, label Label) Verdict {
 		v.Wrong = true
 		return v
 	}
-	v.Early, v.Over = start < -harmSeconds, end > harmSeconds
+	v.Early, v.Over, v.Short = start < -harmSeconds, end > harmSeconds, end < -harmSeconds
 	if kind != KindIntro {
 		v.Over = v.Over && label.Bounded
 		if v.Early && label.VisibleStart != nil {
@@ -247,6 +250,7 @@ var (
 		{"early", kinds, func(c *Case) bool { return c.Early }},
 		{"early unchecked", bothCredits, func(c *Case) bool { return c.EarlyAssumed }},
 		{"over", kinds, func(c *Case) bool { return c.Over }},
+		{"short", kinds, func(c *Case) bool { return c.Short }},
 	}
 	falseMeasure = []measure{{"false intro", []string{KindIntro}, func(c *Case) bool { return c.False }}}
 )

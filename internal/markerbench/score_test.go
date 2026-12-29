@@ -23,7 +23,8 @@ func TestJudge(t *testing.T) {
 		{"5 s outside is not harmful", KindIntro, &Marker{Start: 95, End: 165}, Label{Truth: truth}, Verdict{Found: true, Loose: true}, false},
 		{"starts early and ends late", KindIntro, &Marker{Start: 94.9, End: 165.1}, Label{Truth: truth}, Verdict{Found: true, Early: true, Over: true}, true},
 		{"touching the truth is no overlap", KindIntro, &Marker{Start: 60, End: 100}, Label{Truth: truth}, Verdict{Found: true, Wrong: true}, true},
-		{"late and short skips no story", KindIntro, &Marker{Start: 130, End: 140}, Label{Truth: truth}, Verdict{Found: true}, false},
+		{"late and short skips no story", KindIntro, &Marker{Start: 130, End: 140}, Label{Truth: truth}, Verdict{Found: true, Short: true}, false},
+		{"5 s short is not short", KindCredits, &Marker{Start: 100, End: 155}, Label{Truth: truth}, Verdict{Found: true, Precise: true, Loose: true}, false},
 		{"false intro", KindIntro, &Marker{Start: 0, End: 30}, Label{}, Verdict{NoIntro: true, Found: true, False: true}, true},
 
 		{"credits are precise by their start", KindCredits, &Marker{Start: 102, End: 300}, Label{Truth: truth}, Verdict{Found: true, Precise: true, Loose: true}, false},

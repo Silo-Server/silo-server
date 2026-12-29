@@ -134,6 +134,7 @@ files without an intro, every such file.
 | early | It starts more than 5 seconds before the truth. For credits with a `visible_start`, only when it also starts before that. |
 | early unchecked | The part of `early` that has no `visible_start` and is counted as `early` to err on the safe side. |
 | over | It ends more than 5 seconds after the truth. For credits, only when `bounded` is true. |
+| short | It ends more than 5 seconds before the truth ends, and is not wrong. It skips no story and is not part of harmful. |
 | harmful | Any of wrong, early and over. |
 | false intro | An intro on a file that has none. |
 
