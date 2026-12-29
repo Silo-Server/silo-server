@@ -491,8 +491,13 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, libraryType string
-		keep              bool
-	}{{"series", "series", false}, {"movies", "movies", true}} {
+		keep, singleFile  bool
+	}{
+		{name: "series", libraryType: "series"},
+		{name: "series_file_scan", libraryType: "series", singleFile: true},
+		{name: "movies", libraryType: "movies", keep: true},
+		{name: "mixed", libraryType: "mixed", keep: true},
+	} {
 		t.Run("removed_path_added_to_other_library/"+tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			aRoot, bRoot, _ := roots()
@@ -514,7 +519,19 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 
 			other := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, tc.libraryType, "Other"), Type: tc.libraryType}
 			snapshotReconcileSetPaths(t, pool, other, []string{bRoot})
-			snapshotReconcileScan(t, scan, other)
+			if !tc.keep {
+				// A hold can appear after the scan has looked for one.
+				if _, err := scan.upsertScannedFile(ctx, models.MediaFile{MediaFolderID: other.ID, FilePath: path}, nil); !errors.Is(err, errScanIdentityChanged) {
+					t.Fatalf("taking over a held movie: %v, want errScanIdentityChanged", err)
+				}
+			}
+			if tc.singleFile {
+				if err := scan.ScanFile(ctx, path, other); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				snapshotReconcileScan(t, scan, other)
+			}
 			file, err := scan.fileRepo.GetByPath(ctx, path)
 			if err != nil || file.MediaFolderID != other.ID || file.MissingSince != nil {
 				t.Fatalf("file after the new library's scan = %+v, %v, want it present in library %d", file, err, other.ID)

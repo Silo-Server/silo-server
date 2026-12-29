@@ -747,7 +747,8 @@ func scanFileUpsertSQL(count, fields int) string {
 	const previousFields = 5
 	const pathArg = 16
 	query := []byte(fileUpsertInsert + " VALUES ")
-	guard := []byte(` WHERE ((media_files.file_path, media_files.media_folder_id, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
+	// A title of the wrong kind held for a removed path must be released first.
+	guard := []byte(` WHERE NOT ` + removedPathHoldSQL("media_files", "EXCLUDED.media_folder_id") + ` AND (((media_files.file_path, media_files.media_folder_id, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
 	// Nested libraries can share a path. Preserve the existing handoff only
 	// for a newly discovered path with no outstanding work in the other library.
 	handoff := []byte(` OR (media_files.media_folder_id <> EXCLUDED.media_folder_id
@@ -772,7 +773,7 @@ func scanFileUpsertSQL(count, fields int) string {
 		}
 		query = append(query, ')')
 	}
-	return string(query) + fileUpsertConflict + string(guard) + "))" + string(handoff) + "))" + returned
+	return string(query) + fileUpsertConflict + string(guard) + "))" + string(handoff) + ")))" + returned
 }
 
 func (r *FileRepository) upsertScannedFiles(ctx context.Context, query string, args []any) (map[string]*models.MediaFile, error) {

@@ -1113,9 +1113,6 @@ func (s *Scanner) scanPaths(
 	if err := s.ensureFolderEnabled(ctx, folder.ID); err != nil {
 		return nil, err
 	}
-	if err := s.releaseRemovedPathHolds(ctx, folder, compactScanRoots(reconcileRoots)); err != nil {
-		return nil, err
-	}
 	if allowEmptyRootGuard {
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
 	}
@@ -1187,6 +1184,9 @@ func (s *Scanner) scanPaths(
 	primaryPaths, knownNoVideo, retiredNoVideo, err := s.dropNoVideoPaths(ctx, folder, primaryPaths)
 	if err != nil {
 		return nil, fmt.Errorf("reading files without video: %w", err)
+	}
+	if err := s.releaseRemovedPathHolds(ctx, folder, primaryPaths, existingByPath); err != nil {
+		return nil, err
 	}
 	rootInference := newScanRootInference(folder.Type, folder.Paths...)
 	rootAssignments := rootInference.add(primaryPaths)
@@ -3172,13 +3172,15 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		return s.syncVanishedVideoQueues(ctx, folder.ID, cleanFile)
 	}
 
-	if err := s.releaseRemovedPathHolds(ctx, folder, []string{cleanFile}); err != nil {
-		return err
-	}
-
 	// Look up only this specific file instead of loading the entire folder.
 	existingByPath := make(map[string]*scanStateFile, 1)
 	existing, err := s.fileRepo.GetByPath(ctx, filePath)
+	if err == nil && existing.MediaFolderID != folder.ID && existing.MissingSince != nil {
+		if err := s.releaseRemovedPathHolds(ctx, folder, []string{filePath}, nil); err != nil {
+			return err
+		}
+		existing, err = s.fileRepo.GetByPath(ctx, filePath)
+	}
 	if err == nil {
 		existingByPath[filePath] = scanStateFromMediaFile(existing)
 	}
