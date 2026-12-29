@@ -124,7 +124,7 @@ type Target struct {
 	// Items maps content ids.
 	Items Items
 	// PendingEpisodes maps a reused episode id to the local episode
-	// selected for restore, or to "" when the providers disagree.
+	// a restore would write, or to "" when no single one matches.
 	PendingEpisodes map[string]string
 	// Library maps a source library id; false drops the reference.
 	Library func(sourceID int) (int, bool)
@@ -249,11 +249,11 @@ type Type interface {
 	// merge rules, without writing anything or taking a lock: Added and
 	// Updated are what it would change, Unchanged what it would find the
 	// same, LeftOut what it could not map. tx may be read-only. It compares
-	// the document's content ids with this server's rows directly and
-	// resolves only the entries that would change through target.Items
-	// (SettleChanged), which a preview gives without the provider-id
-	// fallback an import has: an item only that fallback finds counts as
-	// left out.
+	// the document's content ids, each mapped through target.PendingID, with
+	// this server's rows and resolves only the entries that would change
+	// through target.Items (SettleChanged). A preview gives Items no
+	// provider-id fallback for an id this server lacks, so an item only that
+	// fallback finds counts as left out.
 	Pending(ctx context.Context, tx pgx.Tx, target Target, data json.RawMessage) (Result, error)
 }
 

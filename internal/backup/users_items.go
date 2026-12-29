@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
@@ -37,8 +38,8 @@ type itemResolver struct {
 
 // newItemResolver checks IDs and batches provider lookups for remaining
 // refs. All reads use q so a transaction never waits on a second connection
-// from the same pool.
-func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope) (*itemResolver, error) {
+// from the same pool. sameServer says the refs were written here.
+func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope, sameServer bool) (*itemResolver, error) {
 	r := &itemResolver{scope: scope, refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
 	ids := map[string]bool{}
@@ -55,7 +56,7 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	if err := r.findPresent(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
 		return nil, err
 	}
-	if err := r.checkEpisodeIDs(ctx, q); err != nil {
+	if err := r.checkEpisodeIDs(ctx, q, sameServer); err != nil {
 		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
@@ -88,8 +89,16 @@ func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string)
 }
 
 // Two servers can first number a series in different orders and mint the
-// same content ID for different episodes. Compare only IDs both know.
-func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer) error {
+// same content ID for different episodes. The first provider ID both know
+// decides, starting with the provider that numbers the series here: metadata
+// refreshes infer the others from dates and numbers, so one that moved must
+// not undo a match.
+//
+// Correcting a series to another show replaces its episodes' provider IDs.
+// A watched episode whose generated ID or dead anchor stays is still the same
+// row, so on the server that wrote the refs its content ID stands when the
+// series' IDs disagree too.
+func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer, sameServer bool) error {
 	var ids []string
 	for id, ref := range r.refs {
 		if r.present[id] && ref.Kind == historyimport.KindEpisode && (ref.TVDBID != "" || ref.TMDBID != "" || ref.IMDbID != "") {
@@ -100,29 +109,46 @@ func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer) error {
 		return nil
 	}
 	rows, err := q.Query(ctx, `
-		SELECT content_id, COALESCE(tvdb_id, ''), COALESCE(tmdb_id, ''), COALESCE(imdb_id, '')
-		FROM episodes WHERE content_id = ANY($1::text[])`, ids)
+		SELECT e.content_id, COALESCE(e.provider_numbering, ''), e.tvdb_id, e.tmdb_id, e.imdb_id,
+			COALESCE(s.tvdb_id, ''), COALESCE(s.tmdb_id, ''), COALESCE(s.imdb_id, '')
+		FROM episodes e LEFT JOIN media_items s ON s.content_id = e.series_id
+		WHERE e.content_id = ANY($1::text[])`, ids)
 	if err != nil {
 		return fmt.Errorf("checking episode IDs: %w", err)
 	}
 	defer rows.Close()
 	r.conflicts = map[string]bool{}
-	disagree := func(a, b string) bool { return a != "" && b != "" && a != b }
 	for rows.Next() {
-		var id, tvdb, tmdb, imdb string
-		if err := rows.Scan(&id, &tvdb, &tmdb, &imdb); err != nil {
+		var id, numbering string
+		var episode, series SeriesRef
+		if err := rows.Scan(&id, &numbering, &episode.TVDBID, &episode.TMDBID, &episode.IMDbID, &series.TVDBID, &series.TMDBID, &series.IMDbID); err != nil {
 			return err
 		}
 		ref := r.refs[id]
-		if disagree(ref.TVDBID, tvdb) || disagree(ref.TMDBID, tmdb) || disagree(ref.IMDbID, imdb) {
-			delete(r.present, id)
-			r.conflicts[id] = true
+		if !providerIDsDisagree(SeriesRef{TVDBID: ref.TVDBID, TMDBID: ref.TMDBID, IMDbID: ref.IMDbID}, episode, numbering) ||
+			sameServer && ref.Series != nil && providerIDsDisagree(*ref.Series, series, "") {
+			continue
 		}
+		delete(r.present, id)
+		r.conflicts[id] = true
 	}
 	if err := rows.Err(); err != nil || len(r.conflicts) == 0 {
 		return err
 	}
 	return r.matchConflicts(ctx, q)
+}
+
+// providerIDsDisagree reports whether the first provider ID a and b both
+// have differs: TMDB's when TMDB numbers the series, else in the order a
+// series is matched by.
+func providerIDsDisagree(a, b SeriesRef, numbering string) bool {
+	if numbering == contentid.ProviderTMDB && a.TMDBID != "" && b.TMDBID != "" {
+		return catalog.NormalizeTMDBID(a.TMDBID) != catalog.NormalizeTMDBID(b.TMDBID)
+	}
+	ids := func(r SeriesRef) map[string]string {
+		return map[string]string{contentid.ProviderTVDB: r.TVDBID, contentid.ProviderTMDB: r.TMDBID, contentid.ProviderIMDB: r.IMDbID}
+	}
+	return catalog.IdentityProviderIDsContradict(historyimport.KindSeries, ids(a), ids(b))
 }
 
 // Provider disagreement is about identity, even when one candidate is
