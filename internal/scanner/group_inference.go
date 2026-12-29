@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 )
@@ -164,7 +165,7 @@ func newScanGroupInference(libraryType string, folderID int, identityOverrides *
 func (a *scanGroupInference) add(filePaths []string, rootAssignments map[string]fileRootAssignment) map[string]fileGroupAssignment {
 	assignments := make(map[string]fileGroupAssignment, len(filePaths))
 	for _, rawPath := range filePaths {
-		cleanPath := filepath.Clean(rawPath)
+		cleanPath := fspath.Clean(rawPath)
 		rootAssignment, ok := rootAssignments[cleanPath]
 		if !ok {
 			rootAssignment = fileRootAssignment{

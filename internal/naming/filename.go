@@ -53,11 +53,24 @@ func ResolvePathContext(filePath string, libraryType string, libraryRoots ...str
 	return ctx
 }
 
-//nolint:gocyclo // the existing ResolvePathContext classifier, moved unchanged behind the display-text wrapper
 func resolvePathContext(filePath string, libraryType string, libraryRoots ...string) *PathContext {
+	ctx, _ := classifyPath(filePath, libraryType, libraryRoots...)
+	return ctx
+}
+
+// pathTokens are the parts of a path that the version parser needs too.
+type pathTokens struct {
+	libraryRoot string
+	directories []string
+	episode     episodeToken
+	hasEpisode  bool
+}
+
+//nolint:gocyclo // the existing ResolvePathContext classifier, moved unchanged behind the display-text wrapper
+func classifyPath(filePath string, libraryType string, libraryRoots ...string) (*PathContext, pathTokens) {
 	normalized := filepath.ToSlash(filePath)
 	if normalized == "" {
-		return &PathContext{}
+		return &PathContext{}, pathTokens{}
 	}
 
 	baseName := path.Base(normalized)
@@ -73,11 +86,12 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 	allowNumericSeason := normalizedLibraryType == seriesContentType && (libraryRoot == "" || len(directories) > 1)
 	episode, hasEpisode := parseEpisodeToken(nameNoExt, directories, libraryRoot != "", allowNumericSeason, normalizedLibraryType == seriesContentType)
 	ctx.HasEpisodePattern = hasEpisode
+	tokens := pathTokens{libraryRoot: libraryRoot, directories: directories, episode: episode, hasEpisode: hasEpisode}
 
 	allowNumericSeasonDirs := ctx.HasEpisodePattern || normalizedLibraryType == "series"
 	hasStructure, seasonNum, numbered := scanSeasonStructure(directories, nameNoExt, episode.seriesTitle, allowNumericSeasonDirs, libraryRoot != "")
 	ctx.HasSeasonStructure = hasStructure
-	ctx.HasMovieFolderEvidence = filepath.Clean(parentDir) != libraryRoot && detectInferMovieFolderEvidence(parentBase, nameNoExt, ctx.HasSeasonStructure)
+	ctx.HasMovieFolderEvidence = fspath.Clean(parentDir) != libraryRoot && detectInferMovieFolderEvidence(parentBase, nameNoExt, ctx.HasSeasonStructure)
 
 	switch normalizedLibraryType {
 	case "movie":
@@ -105,7 +119,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 
 		if root, ok := deriveSeriesRoot(normalized, episode.seriesTitle, ctx.HasEpisodePattern, normalizedLibraryType == "series", libraryRoot); ok {
 			ctx.RootPath = root.RootPath
-			if filepath.Clean(ctx.RootPath) != libraryRoot {
+			if fspath.Clean(ctx.RootPath) != libraryRoot {
 				ctx.Title, ctx.Year, rootSeason, rootSeasonKnown = parseSeriesFolderIdentity(root.FolderName)
 				// A file name that repeats the whole folder name (La Série 2/La Série 2
 				// S01E03) shows the season label is part of the show title.
@@ -138,7 +152,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 		if ctx.RootPath == libraryRoot && ParseFolderIDs(nameNoExt) != nil {
 			ctx.RootPath = normalized
 		}
-		return ctx
+		return ctx, tokens
 	}
 
 	if root, ok := deriveMovieRoot(normalized, libraryRoot); ok {
@@ -146,7 +160,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 	}
 	ctx.Title, ctx.Year = extractMovieTitleYear(normalized, libraryRoot)
 
-	return ctx
+	return ctx, tokens
 }
 
 // ParseFilename extracts metadata hints from a media file path.
@@ -173,7 +187,7 @@ func ParseFilename(filePath string, folderType string, libraryRoots ...string) *
 // A real season structure or an explicitly identified show folder remains
 // authoritative; a shared downloads directory cannot identify every show in it.
 func applyFilenameSeriesIdentity(filePath, filenameTitle, libraryRoot string, ctx *PathContext) {
-	atLibraryRoot := libraryRoot != "" && filepath.Clean(ctx.RootPath) == libraryRoot
+	atLibraryRoot := libraryRoot != "" && fspath.Clean(ctx.RootPath) == libraryRoot
 	// A dated show folder already supplies both identity fields. A filename
 	// can only fill a missing year or identify a loose file.
 	if !atLibraryRoot && ctx.Year != 0 {
@@ -362,12 +376,12 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 	fileStem := strings.TrimSuffix(path.Base(filePath), path.Ext(filePath))
 	bareSeason := ""
 	for current := parentDir; current != "." && current != "/" && current != ""; current = path.Dir(current) {
-		if libraryRoot != "" && filepath.Clean(current) == libraryRoot {
+		if libraryRoot != "" && fspath.Clean(current) == libraryRoot {
 			break
 		}
 		segment := path.Base(current)
 		parent := path.Dir(current)
-		inLibraryFolder := libraryRoot != "" && filepath.Clean(parent) == libraryRoot
+		inLibraryFolder := libraryRoot != "" && fspath.Clean(parent) == libraryRoot
 		allowNumeric := (hasEpisodePattern || forceParent) && !inLibraryFolder
 		topLevel := inLibraryFolder && mayBeShowFolder(segment, fileStem)
 		// A library folder's provider IDs do not make every titled release
@@ -387,7 +401,7 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 			// Specials or Extras inside a season folder belong to the same show
 			// as the episodes beside them.
 			if number == 0 && isSpecialsDir(strings.TrimSpace(segment)) &&
-				(libraryRoot == "" || filepath.Clean(path.Dir(rootPath)) != libraryRoot) &&
+				(libraryRoot == "" || fspath.Clean(path.Dir(rootPath)) != libraryRoot) &&
 				specialsInSeasonFolder(path.Base(rootPath), path.Base(path.Dir(rootPath)), fileTitle,
 					current == parentDir && (hasEpisodePattern || forceParent)) {
 				rootPath = path.Dir(rootPath)
@@ -464,7 +478,7 @@ func deriveMovieRoot(filePath, libraryRoot string) (*CanonicalRoot, bool) {
 		return nil, false
 	}
 
-	if filepath.Clean(parentDir) == libraryRoot {
+	if fspath.Clean(parentDir) == libraryRoot {
 		return &CanonicalRoot{RootPath: path.Join(parentDir, nameNoExt), Type: "movie"}, true
 	}
 
@@ -489,7 +503,7 @@ func extractMovieTitleYear(filePath, libraryRoot string) (string, int) {
 	parentBase := path.Base(path.Dir(filePath))
 
 	parentTitle, parentYear, trusted := parseInferFolderTitleYear(stripFolderTags(parentBase))
-	if filepath.Clean(path.Dir(filePath)) == libraryRoot {
+	if fspath.Clean(path.Dir(filePath)) == libraryRoot {
 		parentTitle, parentYear, trusted = "", 0, false
 	}
 	if parentTitle != "" && (trusted || hasExplicitFolderIDs(parentBase)) {
@@ -517,9 +531,8 @@ func deepestContainingLibraryRoot(filePath string, libraryRoots []string) string
 		if root == "" {
 			continue
 		}
-		root = filepath.Clean(root)
-		relative, err := filepath.Rel(root, filepath.Clean(filePath))
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		root = fspath.Clean(root)
+		if _, within := fspath.RelWithin(root, filePath); !within {
 			continue
 		}
 		if deepest == "" || len(root) > len(deepest) {
@@ -532,7 +545,13 @@ func deepestContainingLibraryRoot(filePath string, libraryRoots []string) string
 func directorySegmentsWithinRoot(filePath, libraryRoot string) []string {
 	parent := filepath.Dir(filePath)
 	if libraryRoot != "" {
-		if relative, err := filepath.Rel(libraryRoot, parent); err == nil {
+		relative, ok := fspath.RelWithin(libraryRoot, parent)
+		if !ok {
+			// The library folder can be the file itself.
+			outside, err := filepath.Rel(libraryRoot, parent)
+			relative, ok = outside, err == nil
+		}
+		if ok {
 			if relative == "." {
 				return nil
 			}

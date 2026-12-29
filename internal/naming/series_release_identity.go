@@ -1,8 +1,9 @@
 package naming
 
 import (
-	"path/filepath"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // ParseSeriesReleaseYear supplies an alternate identity for loose episodes
@@ -11,7 +12,7 @@ import (
 func ParseSeriesReleaseYear(filePath string, libraryRoots ...string) (string, int, bool) {
 	ctx := ResolvePathContext(filePath, seriesContentType, libraryRoots...)
 	if ctx.Year != 0 || !ctx.HasEpisodePattern || !ctx.SeasonKnown ||
-		filepath.Clean(ctx.RootPath) != filepath.Clean(filePath) {
+		fspath.Clean(ctx.RootPath) != fspath.Clean(filePath) {
 		return "", 0, false
 	}
 	separator := strings.LastIndexByte(ctx.Title, ' ')

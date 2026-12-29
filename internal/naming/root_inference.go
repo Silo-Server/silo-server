@@ -29,6 +29,81 @@ type RootAssignment struct {
 	HasSeasonStructure bool
 	HasMovieEvidence   bool
 	HasEpisodePattern  bool
+
+	// parse is nil unless root inference filled in the assignment.
+	parse *pathParse
+}
+
+// pathParse is what root inference read from a file's path. The assignment
+// carries it so that the later steps for the same file don't read it again.
+type pathParse struct {
+	filePath, libraryType string
+	tokens                pathTokens
+	context               *PathContext // nil for a file that root inference took for a movie
+	movie                 *movieParse  // nil in a series library
+}
+
+// movieParse is the file's own folder read as a movie folder, and the file's
+// name read under that title and year.
+type movieParse struct {
+	folder   string
+	title    string
+	year     int
+	trusted  bool
+	fileStem inferMovieStem
+	// stemTitle and stemYear are the title and year fileStem was read under.
+	stemTitle string
+	stemYear  int
+}
+
+// folderTitleYear is parseInferFolderTitleYear(folder).
+func (m *movieParse) folderTitleYear(folder string) (string, int, bool) {
+	if m != nil && m.folder == folder {
+		return m.title, m.year, m.trusted
+	}
+	return parseInferFolderTitleYear(folder)
+}
+
+// stem is parseInferMovieStem(name, title, year) for the name of the parsed file.
+func (m *movieParse) stem(name, title string, year int) inferMovieStem {
+	if m != nil && m.stemTitle == title && m.stemYear == year {
+		return m.fileStem
+	}
+	return parseInferMovieStem(name, title, year)
+}
+
+// parseOf returns the parse the assignment carries if it answers for these
+// arguments, with the library folder the assignment names.
+func (a *RootAssignment) parseOf(filePath, libraryType string) *pathParse {
+	if a.parse == nil || a.parse.filePath != filePath || a.parse.tokens.libraryRoot != a.LibraryRootPath ||
+		a.parse.libraryType != normalizeLibraryType(libraryType) {
+		return nil
+	}
+	return a.parse
+}
+
+// WithoutParse returns the assignment without what root inference read from the
+// path, for a caller that keeps assignments.
+func (a RootAssignment) WithoutParse() RootAssignment {
+	a.parse = nil
+	return a
+}
+
+// pathContext is ResolvePathContext for the assignment's library folder. The
+// caller must not change the result.
+func (a *RootAssignment) pathContext(filePath, libraryType string) *PathContext {
+	if parse := a.parseOf(filePath, libraryType); parse != nil && parse.context != nil {
+		return parse.context
+	}
+	return ResolvePathContext(filePath, libraryType, a.LibraryRootPath)
+}
+
+// VariantHints is ParseVariantHints for the assignment's library folder.
+func (a *RootAssignment) VariantHints(filePath, libraryType string) *VariantHints {
+	if parse := a.parseOf(filePath, libraryType); parse != nil {
+		return parseVariantHints(filePath, libraryType, &parse.tokens, a.LibraryRootPath)
+	}
+	return ParseVariantHints(filePath, libraryType, a.LibraryRootPath)
 }
 
 func inferFileRootAssignment(
@@ -46,7 +121,7 @@ func inferFileRootAssignment(
 		assignment.LibraryRootPath,
 	)
 
-	if (assignment.Title == "" || assignment.Year == 0) && assignment.RootPath != filepath.Clean(filePath) && assignment.RootPath != assignment.LibraryRootPath {
+	if (assignment.Title == "" || assignment.Year == 0) && assignment.RootPath != fspath.Clean(filePath) && assignment.RootPath != assignment.LibraryRootPath {
 		rootName := filepath.Base(assignment.RootPath)
 		rootTitle, rootYear := parseTitleYearCandidate(rootName)
 		if assignment.InferredType == "movie" {
@@ -85,11 +160,12 @@ func extractDisplayPathEvidence(filePath string, libraryType string, libraryRoot
 	evidence.FilePath = paths.toEncoded(evidence.FilePath)
 	evidence.LibraryRootPath = paths.toEncoded(evidence.LibraryRootPath)
 	evidence.RootPath = paths.toEncoded(evidence.RootPath)
+	evidence.parse = nil // It answers for the display text, not for the path.
 	return evidence
 }
 
 func extractPathEvidence(filePath string, libraryType string, libraryRoots ...string) RootAssignment {
-	cleanFilePath := filepath.Clean(filePath)
+	cleanFilePath := fspath.Clean(filePath)
 	libraryRoot := deepestContainingLibraryRoot(cleanFilePath, libraryRoots)
 	libraryType = normalizeLibraryType(libraryType)
 	if libraryType == seriesContentType {
@@ -104,10 +180,12 @@ func extractPathEvidence(filePath string, libraryType string, libraryRoots ...st
 	episode, hasEpisodePattern := parseEpisodeToken(nameNoExt, dirParts, libraryRoot != "", false)
 	hasSeasonStructure, _, _ := scanSeasonStructure(dirParts, nameNoExt, episode.seriesTitle, hasEpisodePattern, libraryRoot != "")
 	parentTitle, parentYear, parentTrusted := parseInferFolderTitleYear(parentBase)
+	movie := &movieParse{folder: parentBase, title: parentTitle, year: parentYear, trusted: parentTrusted}
 	if parentDir == libraryRoot {
 		parentTitle, parentYear, parentTrusted = "", 0, false
 	}
 	fileStem := parseInferMovieStem(nameNoExt, parentTitle, parentYear)
+	movie.fileStem, movie.stemTitle, movie.stemYear = fileStem, parentTitle, parentYear
 	hasMovieEvidence := parentDir != libraryRoot && detectParsedMovieFolderEvidence(parentBase, nameNoExt, hasSeasonStructure,
 		&parsedMovieFolder{title: parentTitle, year: parentYear, trusted: parentTrusted, fileStem: fileStem})
 	if libraryType == "" && (hasSeasonStructure || (hasEpisodePattern && !hasMovieEvidence)) {
@@ -138,30 +216,33 @@ func extractPathEvidence(filePath string, libraryType string, libraryRoots ...st
 	return RootAssignment{
 		FilePath:           cleanFilePath,
 		LibraryRootPath:    libraryRoot,
-		RootPath:           filepath.Clean(rootPath),
+		RootPath:           fspath.Clean(rootPath),
 		InferredType:       rootTypeMovie,
 		Title:              title,
 		Year:               year,
 		HasSeasonStructure: hasSeasonStructure,
 		HasMovieEvidence:   hasMovieEvidence,
 		HasEpisodePattern:  hasEpisodePattern,
+		parse: &pathParse{filePath: cleanFilePath, libraryType: libraryType, movie: movie,
+			tokens: pathTokens{libraryRoot: libraryRoot, directories: dirParts, episode: episode, hasEpisode: hasEpisodePattern}},
 	}
 }
 
 // The series classifier already collects all three kinds of evidence. A
 // declared series library needn't parse the episode again as a movie first.
 func seriesPathEvidence(filePath, libraryType, libraryRoot string) RootAssignment {
-	ctx := resolvePathContext(filePath, libraryType, libraryRoot)
+	ctx, tokens := classifyPath(filePath, libraryType, libraryRoot)
 	return RootAssignment{
 		FilePath:           filePath,
 		LibraryRootPath:    libraryRoot,
-		RootPath:           filepath.Clean(ctx.RootPath),
+		RootPath:           fspath.Clean(ctx.RootPath),
 		InferredType:       seriesContentType,
 		Title:              ctx.Title,
 		Year:               ctx.Year,
 		HasSeasonStructure: ctx.HasSeasonStructure,
 		HasMovieEvidence:   ctx.HasMovieFolderEvidence,
 		HasEpisodePattern:  ctx.HasEpisodePattern,
+		parse:              &pathParse{filePath: filePath, libraryType: libraryType, tokens: tokens, context: ctx},
 	}
 }
 
@@ -178,7 +259,7 @@ func seriesPathEvidence(filePath, libraryType, libraryRoot string) RootAssignmen
 // Directories at or above a configured library root (such as an /mnt/s3 mount)
 // are not season directories.
 func IsMisplacedSeriesFile(filePath string, libraryRoots ...string) bool {
-	clean := filepath.Clean(filePath)
+	clean := fspath.Clean(filePath)
 	baseName := filepath.Base(clean)
 	nameNoExt := strings.TrimSuffix(baseName, filepath.Ext(baseName))
 	libraryRoot := deepestContainingLibraryRoot(clean, libraryRoots)
@@ -267,7 +348,7 @@ func deriveInferMovieRootPath(filePath string, hasMovieEvidence bool) string {
 }
 
 func promoteCandidateRoot(filePath, currentRoot, title string, year int, libraryRoot string) string {
-	cleanRoot := filepath.Clean(currentRoot)
+	cleanRoot := fspath.Clean(currentRoot)
 
 	for {
 		parent := filepath.Dir(cleanRoot)

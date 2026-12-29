@@ -34,7 +34,7 @@ type GroupIdentity struct {
 // InferGroupIdentity derives a logical content-group identity from a media
 // file path plus the scanner's root assignment.
 func InferGroupIdentity(filePath string, libraryType string, assignment RootAssignment) GroupIdentity {
-	cleanFilePath := filepath.Clean(filePath)
+	cleanFilePath := fspath.Clean(filePath)
 	group := GroupIdentity{
 		GroupKeyVersion:    ContentGroupKeyVersion,
 		ObservedRootPath:   deriveObservedRootPath(cleanFilePath, assignment.RootPath),
@@ -45,7 +45,7 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	}
 
 	if group.BaseType == "" {
-		ctx := ResolvePathContext(cleanFilePath, libraryType, assignment.LibraryRootPath)
+		ctx := assignment.pathContext(cleanFilePath, libraryType)
 		group.BaseType = "movie"
 		if ctx != nil && ctx.Type != "" {
 			group.BaseType = ctx.Type
@@ -67,7 +67,11 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	if group.BaseType == "series" {
 		populateSeriesGroupIdentity(cleanFilePath, libraryType, assignment, idAnchored, &group)
 	} else {
-		populateMovieGroupIdentity(cleanFilePath, assignment, idAnchored, &group)
+		var parsed *movieParse
+		if parse := assignment.parseOf(cleanFilePath, libraryType); parse != nil {
+			parsed = parse.movie
+		}
+		populateMovieGroupIdentity(cleanFilePath, assignment, parsed, idAnchored, &group)
 	}
 
 	group.TmdbID, group.ImdbID, group.TvdbID = ids.TmdbID, ids.ImdbID, ids.TvdbID
@@ -117,15 +121,15 @@ type seriesEvidence struct {
 	Year              int      `json:"year"`
 }
 
-func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAnchored bool, group *GroupIdentity) {
+func populateMovieGroupIdentity(filePath string, assignment RootAssignment, parsed *movieParse, idAnchored bool, group *GroupIdentity) {
 	parentDir := filepath.Dir(filePath)
-	parentTitle, parentYear, parentTrusted := parseInferFolderTitleYear(filepath.Base(group.ObservedRootPath))
-	if group.ObservedRootPath == assignment.LibraryRootPath || filepath.Clean(group.ObservedRootPath) == filepath.Clean(filePath) {
+	parentTitle, parentYear, parentTrusted := parsed.folderTitleYear(filepath.Base(group.ObservedRootPath))
+	if group.ObservedRootPath == assignment.LibraryRootPath || fspath.Clean(group.ObservedRootPath) == fspath.Clean(filePath) {
 		parentTitle, parentYear, parentTrusted = "", 0, false
 	}
 	parentTitle = StripComparisonSafeEditionSuffix(parentTitle)
 	baseNoExt := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
-	stem := parseInferMovieStem(baseNoExt, parentTitle, parentYear)
+	stem := parsed.stem(baseNoExt, parentTitle, parentYear)
 
 	baseTitle := ""
 	baseYear := 0
@@ -202,7 +206,7 @@ func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAn
 }
 
 func populateSeriesGroupIdentity(filePath string, libraryType string, assignment RootAssignment, idAnchored bool, group *GroupIdentity) {
-	ctx := ResolvePathContext(filePath, libraryType, assignment.LibraryRootPath)
+	ctx := assignment.pathContext(filePath, libraryType)
 	title := assignment.Title
 	year := assignment.Year
 	state := "resolved"
@@ -221,7 +225,7 @@ func populateSeriesGroupIdentity(filePath string, libraryType string, assignment
 		year = folderYear
 	}
 	observedTitle, observedYear, observedTrusted := parseInferFolderTitleYear(filepath.Base(group.ObservedRootPath))
-	if filepath.Clean(group.ObservedRootPath) == filepath.Clean(filePath) || group.ObservedRootPath == assignment.LibraryRootPath {
+	if fspath.Clean(group.ObservedRootPath) == fspath.Clean(filePath) || group.ObservedRootPath == assignment.LibraryRootPath {
 		observedTitle, observedYear, observedTrusted = "", 0, false
 	}
 	if observedTrusted && observedTitle != "" && title != "" {
@@ -291,11 +295,11 @@ func populateSeriesGroupIdentity(filePath string, libraryType string, assignment
 // of the file at filePath under observedRootPath, so a later reader can tell
 // whether a rescan would store different ones.
 func GroupProviderIDs(filePath, observedRootPath, libraryRootPath string) FolderIDHints {
-	anchorRoot := filepath.Clean(observedRootPath)
-	if observedRootPath == "" || anchorRoot == filepath.Clean(libraryRootPath) {
+	anchorRoot := fspath.Clean(observedRootPath)
+	if observedRootPath == "" || anchorRoot == fspath.Clean(libraryRootPath) {
 		anchorRoot = ""
 	}
-	return groupProviderIDs(filepath.Clean(filePath), anchorRoot)
+	return groupProviderIDs(fspath.Clean(filePath), anchorRoot)
 }
 
 // groupProviderIDs supplies the same IDs for identity conflicts and matching.
@@ -326,13 +330,11 @@ func (ids *FolderIDHints) fill(other FolderIDHints) {
 }
 
 func deriveObservedRootPath(filePath, candidateRoot string) string {
-	cleanFilePath := filepath.Clean(filePath)
-	cleanRoot := filepath.Clean(candidateRoot)
+	cleanFilePath := fspath.Clean(filePath)
+	cleanRoot := fspath.Clean(candidateRoot)
 	if cleanRoot != "" {
-		if rel, err := filepath.Rel(cleanRoot, cleanFilePath); err == nil {
-			if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
-				return cleanRoot
-			}
+		if _, within := fspath.RelWithin(cleanRoot, cleanFilePath); within {
+			return cleanRoot
 		}
 	}
 	return filepath.Dir(cleanFilePath)
@@ -356,9 +358,9 @@ func makeContentGroupKey(contentType, title string, year int, observedRootPath, 
 }
 
 func isolatedGroupKey(contentType, observedRootPath, filePath string) string {
-	seed := filepath.Clean(observedRootPath)
+	seed := fspath.Clean(observedRootPath)
 	if seed == "" {
-		seed = filepath.Clean(filePath)
+		seed = fspath.Clean(filePath)
 	}
 	hash := fnv.New64a()
 	_, _ = hash.Write([]byte(seed))

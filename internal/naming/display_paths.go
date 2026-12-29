@@ -1,7 +1,6 @@
 package naming
 
 import (
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -34,11 +33,11 @@ func newDisplayPaths(filePath string, libraryRoots []string) *displayPaths {
 	}
 	d := &displayPaths{file: fspath.Display(filePath), roots: make([]string, len(libraryRoots))}
 	d.add(filePath)
-	d.add(filepath.Clean(filePath))
+	d.add(fspath.Clean(filePath))
 	for i, root := range libraryRoots {
 		d.roots[i] = fspath.Display(root)
 		if root != "" {
-			d.add(filepath.Clean(root))
+			d.add(fspath.Clean(root))
 		}
 	}
 	return d

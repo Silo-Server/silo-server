@@ -1,8 +1,7 @@
 package scanner
 
 import (
-	"path/filepath"
-
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
@@ -26,7 +25,7 @@ func (a *scanRootInference) add(filePaths []string) map[string]fileRootAssignmen
 	assignments := make(map[string]fileRootAssignment, len(filePaths))
 	for _, rawPath := range filePaths {
 		assignment := a.inference.Add(rawPath)
-		assignments[filepath.Clean(rawPath)] = assignment
+		assignments[fspath.Clean(rawPath)] = assignment
 		if assignment.HasFileIDs {
 			a.fileTaggedRoots[assignment.RootPath] = true
 		}

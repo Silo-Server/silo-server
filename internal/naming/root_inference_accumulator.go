@@ -1,9 +1,10 @@
 package naming
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 const rootTypeMovie = "movie"
@@ -49,7 +50,7 @@ func NewRootInference(libraryType string, libraryRoots ...string) *RootInference
 // Add infers the root of one file, counts the file toward that root and
 // returns the file's assignment.
 func (r *RootInference) Add(rawPath string) RootAssignment {
-	cleanFilePath := filepath.Clean(rawPath)
+	cleanFilePath := fspath.Clean(rawPath)
 	assignment := inferFileRootAssignment(cleanFilePath, r.libraryType, r.libraryRoots...)
 
 	agg, found := r.byRoot[assignment.RootPath]
