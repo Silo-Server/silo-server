@@ -43,9 +43,10 @@ import {
   useSetLibraryProviders,
   useUpdateLibrary,
 } from "@/hooks/queries/admin/libraries";
-import { useAdminSensitiveStatus } from "@/hooks/queries/admin/settings";
+import { useAdminSensitiveStatus, useSaveSetupAnswers } from "@/hooks/queries/admin/settings";
 import { adminKeys } from "@/hooks/queries/keys";
 import { useMounted } from "@/hooks/useMounted";
+import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { numberText, useAppLanguage, useT } from "@/i18n";
 import { SETTINGS_BUTTON } from "@/pages/admin-settings/SettingField";
 import { languageOptions } from "@/player/utils/languageNames";
@@ -61,6 +62,8 @@ import {
 } from "./mediaFolders";
 import { LibrarySettings } from "./LibrarySettings";
 import { LtrPath } from "./LtrPath";
+import { MediaLanguages } from "./MediaLanguages";
+import { METADATA_LANGUAGE_KEYS } from "./questionKeys";
 import {
   SetupForm,
   SetupHeading,
@@ -111,6 +114,8 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   const storage = useStorageReady();
   const deleteLibrary = useDeleteLibrary();
   const updateLibrary = useUpdateLibrary();
+  const languageForm = useSettingsForm({ keys: METADATA_LANGUAGE_KEYS });
+  const saveSetupAnswers = useSaveSetupAnswers();
 
   // Null once someone closes the editor, or adds the library in it.
   const [openDraft, setOpenDraft] = useState<LibraryDraft | null | undefined>();
@@ -328,6 +333,46 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     return null;
   }
 
+  async function saveLanguageSettings(current: () => boolean) {
+    const dirty = Object.fromEntries(
+      languageForm.dirtyKeys.map((key) => [key, languageForm.getValue(key)]),
+    );
+    if (Object.keys(dirty).length === 0) return;
+    const saved = await saveSetupAnswers(dirty);
+    if (current() && saved.current) languageForm.discard();
+  }
+
+  /** Saves any staged server-wide language choices before moving on. */
+  async function leave() {
+    const profileContext = captureProfileRequestContext();
+    if (saving.current) return;
+    if (languageForm.dirtyKeys.length === 0) {
+      onDone();
+      return;
+    }
+    if (!profileContext) return;
+    saving.current = true;
+    setBusy(true);
+    setErrors((prev) => ({ ...prev, form: undefined }));
+    const current = () => mounted.current && isCapturedProfileAuthorityActive(profileContext);
+    let ok = false;
+    try {
+      await saveLanguageSettings(current);
+      ok = true;
+    } catch (err) {
+      if (current()) {
+        setErrors((prev) => ({
+          ...prev,
+          form: v2ErrorText(err, t("web.setup.choices.saveFailed")),
+        }));
+      }
+    }
+    saving.current = false;
+    if (!current()) return;
+    setBusy(false);
+    if (ok) onDone();
+  }
+
   async function save() {
     const profileContext = captureProfileRequestContext();
     if (saving.current || !draft || !canAdd || !profileContext) return;
@@ -356,9 +401,11 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     if (Object.keys(unreadable).length > 0) {
       failed = { paths: unreadable };
     } else if ((await storage.stillReady()) && current()) {
-      // New folders are scanned at once, in a library that exists too.
+      // New folders are scanned at once, so server-wide metadata languages have
+      // to be saved before the library is created.
       try {
-        failed = await store(draft, profileContext, current);
+        await saveLanguageSettings(current);
+        if (current()) failed = await store(draft, profileContext, current);
       } catch (err) {
         failed = { form: v2ErrorText(err, t("web.setup.media.addFailed")) };
       }
@@ -409,7 +456,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
           type="button"
           size="lg"
           variant="ghost"
-          onClick={() => (added.length > 0 ? open(null) : onDone())}
+          onClick={() => (added.length > 0 ? open(null) : void leave())}
           disabled={busy}
         >
           {added.length > 0 ? t("common.cancel") : t("web.setup.media.later")}
@@ -418,7 +465,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     );
   } else {
     actions = (
-      <Button type="button" size="lg" onClick={onDone}>
+      <Button type="button" size="lg" disabled={busy} onClick={() => void leave()}>
         {t("web.ui.continue")}
       </Button>
     );
@@ -531,6 +578,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             {errors.form}
           </p>
         ) : null}
+        <MediaLanguages form={languageForm} disabled={busy} />
         <StorageNotice storage={storage} onUseS3={() => setS3Open(true)} />
       </SetupForm>
 

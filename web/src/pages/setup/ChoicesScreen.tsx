@@ -9,16 +9,31 @@ import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 
 import { Choice } from "./Choice";
-import { ADDRESS_KEY, JELLYFIN_KEY, JELLYFIN_WEB_KEY, NAME_KEY, PUSH_KEYS } from "./questionKeys";
+import {
+  ADDRESS_KEY,
+  JELLYFIN_KEY,
+  JELLYFIN_WEB_KEY,
+  LOCAL_ADDRESS_KEY,
+  NAME_KEY,
+  PUSH_KEYS,
+} from "./questionKeys";
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
-import { isWebAddress, publicOrigin, withScheme } from "./webAddress";
+import {
+  currentLocation,
+  isOriginAddress,
+  isWebAddress,
+  localOrigin,
+  publicOrigin,
+  withScheme,
+} from "./webAddress";
 
 const DEFAULT_NAME = "Silo";
 const ADDRESS_EXAMPLE = "https://silo.example.com";
+const LOCAL_ADDRESS_EXAMPLE = "http://192.168.1.20:8080";
 
 /**
  * How the server presents itself and whom it talks to. The answers stay staged
- * in `form`, and are saved when the next step ends setup.
+ * in `form`, and are saved when the last step ends setup.
  */
 export function ChoicesScreen({
   form,
@@ -32,15 +47,20 @@ export function ChoicesScreen({
   const t = useT();
   const [showRelay, setShowRelay] = useState(false);
   const [addressError, setAddressError] = useState<string>();
+  const [localAddressError, setLocalAddressError] = useState<string>();
 
   const jellyfin = form.getValue(JELLYFIN_KEY) === "true";
   const nameEnv = form.envVar(NAME_KEY);
   const addressEnv = form.envVar(ADDRESS_KEY);
+  const localAddressEnv = form.envVar(LOCAL_ADDRESS_KEY);
   const pushEnv = PUSH_KEYS.some((key) => form.envVar(key));
   const savedPush = PUSH_KEYS.some((key) => form.getPersistedValue(key) === "true");
   const push = PUSH_KEYS.some((key) => form.getValue(key) === "true");
   const address = form.getValue(ADDRESS_KEY);
-  const thisAddress = publicOrigin(window.location);
+  const localAddress = form.getValue(LOCAL_ADDRESS_KEY);
+  const page = currentLocation();
+  const thisAddress = publicOrigin(page);
+  const thisLocalAddress = localOrigin(page);
 
   /** Jellyfin's web app is served by the same listener, so it goes with it. */
   function setJellyfin(on: boolean) {
@@ -62,12 +82,28 @@ export function ChoicesScreen({
     setAddressError(undefined);
   }
 
+  function setLocalAddress(value: string) {
+    form.setValue(LOCAL_ADDRESS_KEY, value);
+    setLocalAddressError(undefined);
+  }
+
   function next() {
     const full = withScheme(address);
     if (full !== address) form.setValue(ADDRESS_KEY, full);
-    if (full !== "" && !addressEnv && !isWebAddress(full)) {
-      setAddressError(t("web.setup.choices.addressInvalid"));
+    const badPublic = full !== "" && !addressEnv && !isWebAddress(full);
+
+    const fullLocal = withScheme(localAddress, "http");
+    if (fullLocal !== localAddress) form.setValue(LOCAL_ADDRESS_KEY, fullLocal);
+    const badLocal = fullLocal !== "" && !localAddressEnv && !isOriginAddress(fullLocal);
+
+    if (badPublic) setAddressError(t("web.setup.choices.addressInvalid"));
+    if (badLocal) setLocalAddressError(t("web.setup.choices.localAddressInvalid"));
+    if (badPublic) {
       document.getElementById("setup-address")?.focus();
+      return;
+    }
+    if (badLocal) {
+      document.getElementById("setup-local-address")?.focus();
       return;
     }
     onDone();
@@ -83,11 +119,11 @@ export function ChoicesScreen({
     );
   }
 
-  const on = [address !== "", jellyfin, push].filter(Boolean).length;
+  const on = [address !== "", localAddress !== "", jellyfin, push].filter(Boolean).length;
   const name = form.getValue(NAME_KEY).trim() || DEFAULT_NAME;
 
   return (
-    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 3}>
+    <SetupPage step="choices" words={form.isPending ? [] : [name]} progress={on / 4}>
       <SetupHeading title={t("web.setup.choices.title")} lede={t("web.setup.choices.lede")} />
       {form.isPending ? (
         <div role="status" aria-label={t("common.loading")} className="space-y-4">
@@ -164,6 +200,48 @@ export function ChoicesScreen({
                 onClick={() => setAddress(thisAddress)}
               >
                 {t("web.setup.choices.addressUse", { address: thisAddress })}
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="setup-field">
+            <Label htmlFor="setup-local-address">
+              {t("web.admin.settings.general.network.localUrl.label")}
+            </Label>
+            <Input
+              id="setup-local-address"
+              type="url"
+              dir="ltr"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={localAddress}
+              placeholder={LOCAL_ADDRESS_EXAMPLE}
+              disabled={localAddressEnv !== undefined}
+              aria-invalid={localAddressError ? true : undefined}
+              aria-describedby="setup-local-address-hint"
+              onChange={(event) => setLocalAddress(event.target.value)}
+            />
+            <p
+              id="setup-local-address-hint"
+              role={localAddressError ? "alert" : undefined}
+              className={
+                localAddressError ? "text-destructive text-xs" : "text-muted-foreground text-xs"
+              }
+            >
+              {localAddressError ??
+                (localAddressEnv
+                  ? t("web.admin.settings.fields.managedByEnv", { env: localAddressEnv })
+                  : t("web.admin.settings.general.network.localUrl.description"))}
+            </p>
+            {thisLocalAddress && localAddress === "" && !localAddressEnv ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setLocalAddress(thisLocalAddress)}
+              >
+                {t("web.setup.choices.addressUse", { address: thisLocalAddress })}
               </Button>
             ) : null}
           </div>

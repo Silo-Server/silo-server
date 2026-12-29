@@ -47,6 +47,9 @@ vi.mock("./setup/PlaybackScreen", () => ({
 vi.mock("./setup/ChoicesScreen", () => ({
   ChoicesScreen: ({ onDone }: { onDone: () => void }) => <button onClick={onDone}>Choices</button>,
 }));
+vi.mock("./setup/BackupsScreen", () => ({
+  BackupsScreen: ({ onDone }: { onDone: () => void }) => <button onClick={onDone}>Backups</button>,
+}));
 vi.mock("./setup/AIScreen", () => ({ AIScreen: () => <button>AI</button> }));
 vi.mock("@/i18n", async (original) => ({
   ...(await original<typeof import("@/i18n")>()),
@@ -87,6 +90,7 @@ const kid = { id: "kid", is_primary: false, has_pin: false };
 beforeEach(() => {
   auth.selectProfile.mockReset();
   auth.profile = kid;
+  for (const key of Object.keys(answers)) delete answers[key];
 });
 
 it("doesn't move someone who isn't an admin to the account's main profile", async () => {
@@ -121,15 +125,26 @@ it("doesn't reach the last screen past unanswered or refused questions", async (
   // Continue is at the bottom of a long screen; the next one opens at its top.
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
   await press("Choices");
-  expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Backups" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Choices" })).toBeNull();
+  await press("Backups");
+  expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Backups" })).toBeNull();
 
   // Forward is not Continue: an address it would refuse can't slip through.
+  await press("Browser back");
   await press("Browser back");
   answers["server.public_url"] = "not an address";
   await press("Browser forward");
   expect(screen.getByRole("button", { name: "Choices" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Backups" })).toBeNull();
+
+  // The local network address is origin-only, so one with a path holds on Choices too.
+  answers["server.public_url"] = "";
+  answers["server.local_url"] = "http://192.168.1.20:8090/silo";
+  await press("Browser forward");
+  expect(screen.getByRole("button", { name: "Choices" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Backups" })).toBeNull();
 });
 
 it("asks a question that came up after Continue was pressed", async () => {

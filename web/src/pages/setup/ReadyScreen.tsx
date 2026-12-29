@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Captions,
   Cpu,
+  DatabaseBackup,
   FolderSync,
   Globe,
   History,
@@ -23,6 +24,7 @@ import { OpenInSiloSection } from "@/components/appKeys/OpenInSiloSection";
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import { Button } from "@/components/ui/button";
 import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
+import { useAdminBackups } from "@/hooks/queries/admin/backups";
 import { useAdminLibraries, useScanLibrary } from "@/hooks/queries/admin/libraries";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
@@ -31,12 +33,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { useT, type MessageKey } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { keyConfirmationNeeded } from "@/pages/admin-backups/backupPresentation";
 import { readGraphicsCard, type GraphicsCard } from "@/pages/admin-settings/playbackSettings.utils";
 
 import { POSTERS, PosterWall } from "./PosterWall";
-import { ADDRESS_KEY } from "./questionKeys";
+import { ADDRESS_KEY, LOCAL_ADDRESS_KEY } from "./questionKeys";
 import { useWatchedLibraries } from "./useFolderWatch";
 import { SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
+import { currentLocation } from "./webAddress";
 
 const REFRESH_MS = 4_000;
 // The live channel takes a moment to report the scans adding a library queued.
@@ -166,7 +170,10 @@ function Ready({ settings }: { settings: Record<string, string> }) {
               </ul>
             </section>
           ) : null}
-          <Devices publicAddress={settings[ADDRESS_KEY] ?? ""} />
+          <Devices
+            publicAddress={settings[ADDRESS_KEY] ?? ""}
+            localAddress={settings[LOCAL_ADDRESS_KEY] ?? ""}
+          />
         </div>
         <NextSteps settings={settings} libraries={libraries} />
       </div>
@@ -234,18 +241,19 @@ function isThisDevice(hostname: string): boolean {
  * codes are off on most servers, and a code made on localhost names an
  * address no other device can open.
  */
-function Devices({ publicAddress }: { publicAddress: string }) {
+function Devices({ publicAddress, localAddress }: { publicAddress: string; localAddress: string }) {
   const t = useT();
   const capability = useAppKeyCapability();
-  const { origin, hostname, port, protocol } = window.location;
+  const { origin, hostname, port, protocol } = currentLocation();
   const local = isThisDevice(hostname);
-  const away = publicAddress !== "" && publicAddress !== origin ? publicAddress : null;
+  const home = localAddress || (local ? null : origin);
+  const away = publicAddress !== "" && publicAddress !== home ? publicAddress : null;
   return (
     <section aria-labelledby="setup-devices" className="space-y-3">
       <h2 id="setup-devices" className="setup-subheading">
         {t("web.setup.ready.deviceTitle")}
       </h2>
-      {local ? (
+      {home === null ? (
         <p className="setup-note">
           {t("web.setup.ready.deviceLocalhost", {
             port: port || (protocol === "https:" ? "443" : "80"),
@@ -256,9 +264,9 @@ function Devices({ publicAddress }: { publicAddress: string }) {
           {t(away ? "web.setup.ready.deviceBodyBoth" : "web.setup.ready.deviceBody")}
         </p>
       )}
-      {local ? null : (
-        <Address address={origin} label={away ? t("web.setup.ready.addressHome") : undefined} />
-      )}
+      {home ? (
+        <Address address={home} label={away ? t("web.setup.ready.addressHome") : undefined} />
+      ) : null}
       {away ? <Address address={away} label={t("web.setup.ready.addressAway")} /> : null}
       {!local && appCodesAvailable(capability) ? <OpenInSiloSection /> : null}
     </section>
@@ -296,6 +304,14 @@ interface NextStep {
   title: MessageKey;
   detail: MessageKey;
 }
+
+/** Offered when S3 backups are paused until SECRET_KEY is confirmed. */
+const BACKUPS_KEY_STEP: NextStep = {
+  to: "/admin/backups",
+  icon: DatabaseBackup,
+  title: "web.setup.ready.nextBackupsKey",
+  detail: "web.admin.backups.warning.keyNotConfirmed",
+};
 
 /** Offered when Choices left the address blank. Invitation links need it, so it goes before them. */
 const REMOTE_STEP: NextStep = {
@@ -364,6 +380,9 @@ function NextSteps({
   libraries: Library[];
 }) {
   const t = useT();
+  const backups = useAdminBackups();
+  const needsBackupKey =
+    settings["backup.enabled"] !== "false" && keyConfirmationNeeded(backups.data);
   const unwatched = [...useWatchedLibraries(libraries).values()].includes(false);
   // Only a server left on automatic is worth telling: one with transcoding or
   // acceleration turned off was set that way.
@@ -373,6 +392,7 @@ function NextSteps({
   const hardware = useHWAccelDetection(automatic);
   const card = automatic && hardware.data ? readGraphicsCard(hardware.data) : undefined;
   const steps = [
+    ...(needsBackupKey ? [BACKUPS_KEY_STEP] : []),
     ...(unwatched ? [AUTOSCAN_STEP] : []),
     ...(settings[ADDRESS_KEY] ? [] : [REMOTE_STEP]),
     ...NEXT_STEPS,

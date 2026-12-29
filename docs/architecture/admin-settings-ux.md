@@ -77,20 +77,22 @@ filled form rather than a skeleton.
 
 ## First-run setup
 
-Setup (`web/src/pages/setup/`, `/setup`) has five screens (Account, Media,
-Playback, Choices, and AI) and a last page at `/setup/ready`. It is not a tour
-of the settings. A setting belongs in setup only when one of these holds,
+Setup (`web/src/pages/setup/`, `/setup`) has six screens (Account, Media,
+Playback, Choices, Backups, and AI) and a last page at `/setup/ready`. It is not
+a tour of the settings. A setting belongs in setup only when one of these holds,
 however useful it is:
 
 1. Silo cannot be used without it: the admin account and a library.
 2. It sends data out by default, so the admin gets a say first: online marker
    lookups and the mobile push relay. Both are switches that start on, with
    what is sent explained beside them, and nothing is saved until setup ends.
-3. It is costly to change after the first scan: metadata language and artwork
-   storage.
+3. It is costly to change after the first scan: metadata language (per-library
+   language, server-wide fallback language, and additional saved languages) and
+   artwork storage.
 4. Most admins change it or decide on it once for everyone: the server name,
-   the public address, whether Jellyfin apps may connect, and whether people
-   may download.
+   the public and local network addresses, whether Jellyfin apps may connect,
+   whether people may download, and automatic backups (including confirming
+   `SECRET_KEY` when backups are encrypted in S3).
 5. Nobody finds it otherwise, and it does nothing until connected: the AI
    features. This is the one step that can be skipped untouched.
 6. The right answer depends on this server's hardware, and a wrong one shows up
@@ -98,8 +100,9 @@ however useful it is:
 
 Everything else has a working default and a page in the admin area. Common next
 steps (watch history, invitations, notification channels, subtitles) appear as
-links on the last page. The graphics card link appears only when no card works,
-and the public address link only when it was left blank.
+links on the last page. The backup key link appears when S3 backups wait on
+`SECRET_KEY` confirmation, the graphics card link when no card works, and the
+public address link only when it was left blank.
 
 Setup's library editor has every setting the admin editor has, from the same
 parts (`useLibrarySettings`, `LibraryFormSections`), so a new library setting
@@ -135,8 +138,11 @@ asks for one bucket and gives artwork and private files a folder each, because
 the server refuses overlapping locations (a second bucket for private files is
 optional under More options). The form tells the admin to keep public access
 off: Silo always signs artwork links here, and a public bucket would expose the
-private files. Connecting an AI provider uses the same dialog as the AI
-settings page.
+private files. Server-wide metadata fallback and saved languages sit in a closed
+group on Media and save before a library is added or before moving on, so the
+first scan uses them. Setting up a dedicated S3 backup bucket or confirming
+`SECRET_KEY` on Backups uses the same dialogs as the Backups admin page, and
+connecting an AI provider uses the same dialog as the AI settings page.
 
 Admins create each library themselves: its type, name, and any number of
 folders. Setup never suggests or preselects folders or libraries; the folder
@@ -149,8 +155,8 @@ account's main profile, the only one with admin powers. Adding a library starts
 its scan right away, so metadata language and artwork storage sit on the Media
 screen.
 
-Playback, Choices, and AI share one form that saves when setup ends, so a
-reload on a later screen starts again at Playback. Setup writes over the
+Playback, Choices, Backups, and AI share one form that saves when setup ends, so
+a reload on a later screen starts again at Playback. Setup writes over the
 server's latest settings rather than the copy the page loaded, so settings the
 server saved during startup never surface as a conflict. After saving, the
 server reports whether a restart is due. If so, setup restarts the server and

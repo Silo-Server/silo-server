@@ -353,6 +353,9 @@
 .setup-progress li[data-step="choices"] {
   --setup-line: #fa7604;
 }
+.setup-progress li[data-step="backups"] {
+  --setup-line: #fa8c05;
+}
 .setup-progress li[data-step="ai"] {
   --setup-line: #faa106;
 }
@@ -408,7 +411,13 @@
     padding-block: clamp(0.75rem, 6dvh, 5rem) 4rem;
     max-width: 34rem;
   }
-  .setup-page:is([data-step="account"], [data-step="choices"], [data-step="ai"]) .setup-main {
+  .setup-page:is(
+      [data-step="account"],
+      [data-step="choices"],
+      [data-step="backups"],
+      [data-step="ai"]
+    )
+    .setup-main {
     margin-inline-start: max(48%, calc(50% - 1.5rem));
   }
   .setup-page:is([data-step="media"], [data-step="playback"]) .setup-main {
@@ -938,6 +947,50 @@
   line-height: 1.5;
 }
 
+/* Shared admin settings rows (such as server-wide language pickers) stack like setup fields. */
+.setup-group-body .settings-field-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.625rem;
+  padding-block: 0;
+  border-bottom: 0;
+
+  > * {
+    width: 100%;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+
+  > :last-child {
+    justify-content: flex-start;
+    gap: 0;
+
+    > :first-child {
+      flex: 1 1 auto;
+      justify-content: flex-start;
+      width: 100%;
+    }
+
+    > [aria-hidden="true"] {
+      display: none;
+    }
+  }
+
+  p {
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+}
+
+.setup-group-body :is([data-slot="select-trigger"], [role="combobox"]) {
+  width: 100%;
+  height: 2.875rem;
+  padding-inline: 0.9375rem;
+  border-radius: 0.5625rem;
+  background: rgb(11 14 23 / 0.88);
+  font-size: 0.9375rem;
+}
+
 .setup-group-body [data-slot="label"] + p {
   margin-top: 0.25rem;
 }
@@ -1134,6 +1187,14 @@
   display: flex;
   align-items: flex-start;
   gap: 1.5rem;
+  padding-block: 1.25rem;
+}
+
+.setup-destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.875rem 1rem;
   padding-block: 1.25rem;
 }
 

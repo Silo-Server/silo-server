@@ -325,6 +325,9 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: adminKeys.catalogSearchStatus() }),
         );
       }
+      if (keys.some((key) => key.startsWith("backup."))) {
+        invalidations.push(queryClient.invalidateQueries({ queryKey: adminKeys.backups() }));
+      }
       if (keys.some((key) => key.startsWith("branding."))) {
         invalidations.push(queryClient.invalidateQueries({ queryKey: themeKeys.branding() }));
       }

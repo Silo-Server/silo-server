@@ -31,13 +31,13 @@ export function OffStage({ hidden, children }: { hidden: boolean; children: Reac
   );
 }
 
-/** The logo has three bars, so the four steps after the account share two. */
-type Bar = Exclude<SetupStep, "playback" | "ai">;
+/** The logo has three bars, so the five steps after the account share two. */
+type Bar = Exclude<SetupStep, "playback" | "backups" | "ai">;
 type View = Bar | "ready";
 
 function viewOf(step: SetupScene["step"]): View {
   if (step === "playback") return "media";
-  return step === "ai" ? "choices" : step;
+  return step === "backups" || step === "ai" ? "choices" : step;
 }
 
 interface StageState {

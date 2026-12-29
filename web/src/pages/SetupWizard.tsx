@@ -10,15 +10,16 @@ import { guardRedirectTarget } from "@/lib/authRedirect";
 
 import { AccountScreen, CreateProfileScreen } from "./setup/AccountScreen";
 import { AIScreen } from "./setup/AIScreen";
+import { BackupsScreen } from "./setup/BackupsScreen";
 import { ChoicesScreen } from "./setup/ChoicesScreen";
 import { MediaScreen } from "./setup/MediaScreen";
 import { PlaybackScreen } from "./setup/PlaybackScreen";
-import { ADDRESS_KEY, QUESTION_KEYS } from "./setup/questionKeys";
+import { ADDRESS_KEY, LOCAL_ADDRESS_KEY, QUESTION_KEYS } from "./setup/questionKeys";
 import { ReadyScreen } from "./setup/ReadyScreen";
 import { SetupLoading, SetupProblem } from "./setup/SetupFrame";
 import { OffStage, SetupStage } from "./setup/SetupStage";
 import { useSetupProfile } from "./setup/useSetupProfile";
-import { isWebAddress } from "./setup/webAddress";
+import { isOriginAddress, isWebAddress } from "./setup/webAddress";
 
 /**
  * Lets the account's main profile through, and settles everything that stands
@@ -51,7 +52,7 @@ function SetupAdmin({ children }: { children: ReactNode }) {
 }
 
 /** The screens of questions after Media, in order. */
-const QUESTIONS = ["playback", "choices", "ai"] as const;
+const QUESTIONS = ["playback", "choices", "backups", "ai"] as const;
 const LAST_QUESTION = QUESTIONS.length - 1;
 
 /**
@@ -129,11 +130,15 @@ function Questions({
   const form = useSettingsForm({ keys: QUESTION_KEYS });
   const [unanswered, setUnanswered] = useState(false);
   // The browser's Forward skips Continue, and with it what Continue checks: the
-  // 4K question, which downloads can bring up later, and the address.
+  // 4K question, which downloads can bring up later, and the addresses.
   const address = form.getValue(ADDRESS_KEY);
   const badAddress = address !== "" && !form.envVar(ADDRESS_KEY) && !isWebAddress(address);
+  const localAddress = form.getValue(LOCAL_ADDRESS_KEY);
+  const badLocalAddress =
+    localAddress !== "" && !form.envVar(LOCAL_ADDRESS_KEY) && !isOriginAddress(localAddress);
   let shownIndex = current;
-  if (badAddress) shownIndex = Math.min(shownIndex, QUESTIONS.indexOf("choices"));
+  if (badAddress || badLocalAddress)
+    shownIndex = Math.min(shownIndex, QUESTIONS.indexOf("choices"));
   if (unanswered) shownIndex = Math.min(shownIndex, QUESTIONS.indexOf("playback"));
   return QUESTIONS.slice(0, reached + 1).map((step, index) => {
     const shown = index === shownIndex;
@@ -144,6 +149,7 @@ function Questions({
           <PlaybackScreen {...moves} shown={shown} onUnanswered={setUnanswered} />
         ) : null}
         {step === "choices" ? <ChoicesScreen {...moves} /> : null}
+        {step === "backups" ? <BackupsScreen {...moves} /> : null}
         {step === "ai" ? (
           <AIScreen form={form} onBack={moves.onBack} onFinishing={onFinishing} />
         ) : null}

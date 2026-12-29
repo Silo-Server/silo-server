@@ -6,6 +6,7 @@ import { useSettingsForm } from "@/hooks/useSettingsForm";
 
 import { ChoicesScreen } from "./ChoicesScreen";
 import { QUESTION_KEYS } from "./questionKeys";
+import * as webAddress from "./webAddress";
 
 const stored = vi.hoisted(() => ({ current: {} as Record<string, string> }));
 vi.mock("@/hooks/queries/admin/settings", () => ({
@@ -21,6 +22,7 @@ vi.mock("./SetupFrame", async (original) => ({
 const FRESH = {
   "branding.server_name": "Silo",
   "server.public_url": "",
+  "server.local_url": "",
   "jellyfin_compat.enabled": "true",
   "jellyfin_compat.web_enabled": "true",
   "notifications.apple_push_delivery_enabled": "true",
@@ -86,4 +88,39 @@ it("changes only what was asked, and keeps platforms that differ on push", async
     "jellyfin_compat.enabled": "false",
     "jellyfin_compat.web_enabled": "false",
   });
+});
+
+it("normalizes a local network address and refuses one with a path", async () => {
+  render(<Screen />);
+  const localInput = screen.getByLabelText("Local network address");
+  await userEvent.type(localInput, "192.168.1.20:8090/silo");
+  await press("Continue");
+  expect(onDone).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Enter a full address such as http://192.168.1.20:8080, with no path.",
+  );
+
+  await userEvent.clear(localInput);
+  await userEvent.type(localInput, "192.168.1.20:8090/");
+  await press("Continue");
+  expect(onDone).toHaveBeenCalled();
+  expect(staged()).toEqual({ "server.local_url": "http://192.168.1.20:8090" });
+});
+
+it("offers the current LAN origin as a one-click local network address", async () => {
+  const spy = vi.spyOn(webAddress, "currentLocation").mockReturnValue({
+    protocol: "http:",
+    hostname: "192.168.1.20",
+    port: "8090",
+    origin: "http://192.168.1.20:8090",
+  });
+  try {
+    render(<Screen />);
+    await press("Use http://192.168.1.20:8090");
+    await press("Continue");
+    expect(onDone).toHaveBeenCalled();
+    expect(staged()).toEqual({ "server.local_url": "http://192.168.1.20:8090" });
+  } finally {
+    spy.mockRestore();
+  }
 });
