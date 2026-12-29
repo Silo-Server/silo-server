@@ -2,7 +2,8 @@
 
 A library collection holds titles (movies and series). A synced MDBList
 collection can also hold episodes and seasons, because an MDBList list can
-name them (a list of Christmas episodes, say). This note records how that
+name them (a list of Christmas episodes, say), and an admin can add one to a
+manual collection through the API. This note records how that
 works; the client contract is in
 [catalog-api.md](../catalog-api.md#episode-and-season-members).
 
@@ -28,7 +29,8 @@ works; the client contract is in
   title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
   it. Episode and season rows leave `media_item_id` NULL and never collide
   there. Those servers still cannot read a collection that holds episodes or
-  seasons, but only an upgraded server's sync creates one.
+  seasons, but only an upgraded server creates one, by a sync, a restore, or
+  adding one item to a manual collection (`addAdminCollectionItem`).
   `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
 - Those servers also replace a collection's members by deleting every row
   whose `media_item_id` their list leaves out, which would empty an episode
