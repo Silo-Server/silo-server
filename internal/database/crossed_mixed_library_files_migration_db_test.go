@@ -38,6 +38,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			(901, '/Show/E02.mkv', 'series', 'show', 'film'),
 			(901, '/Other/E03.mkv', 'series', 'other', 'film'),
 			(901, '/Parked/E04.mkv', 'series', 'parked', 'film'),
+			(901, '/Franchise/Specials/Film.mkv', 'series', 'franchise', 'film'),
 			(901, '/Other/Other.mkv', 'movie', 'other', 'show'),
 			(901, '/Show/Film.mkv', 'movie', 'film', 'show'),
 			(901, '/Show/Own.mkv', 'movie', 'own', 'film'),
@@ -49,16 +50,24 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		-- What a scan stores about each name.
 		UPDATE media_files SET identity_json = '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Film", "stem_year": 1995, "stem_remainder": ""}'
 			WHERE base_type = 'movie';
+		UPDATE media_files SET identity_json = '{"has_episode_pattern": true}' WHERE file_path = '/901/Parked/E04.mkv';
 		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, base_type, content_group_key, group_key_version, content_id, file_size, identity_json)
 		SELECT 901, '/901/Show/' || name, '/901/Show', 'movie', 'v1|movie|' || name, 1, 'show', 1, evidence::jsonb
 		FROM (VALUES
-			('Tagged {tmdb-5}.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
+			('Tagged (2005) {tmdb-5}.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Tagged", "stem_year": 2005, "stem_remainder": ""}'),
+			('Show {tvdb-6}.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
 			('Show (2005) - S03E03 [2160p].mp4', '{"has_episode_shape": true, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2005, "stem_remainder": "- S03E03 [2160p]"}'),
 			('Show (2005).skip.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2005, "stem_remainder": "skip"}'),
 			('The Show (2005) - Pilot.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "The Show", "stem_year": 2005, "stem_remainder": "- Pilot"}'),
+			('The Show (2010) - Special.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "The Show", "stem_year": 2010, "stem_remainder": "- Special"}'),
 			('Show (2010) - Special.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2010, "stem_remainder": "- Special"}'),
 			('Sample/sample.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
+			('Show Special (2010) - 2010-12-25.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show Special", "stem_year": 2010, "stem_remainder": "- 2010-12-25"}'),
+			('Linked Special (2010).mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Linked Special", "stem_year": 2010, "stem_remainder": ""}'),
+			('Untagged {tmdb-0}.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
 			('Unknown.mkv', '{}')) AS file(name, evidence);
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ('special', 'show', 0, 1, 'Special');
+		UPDATE media_files SET episode_id = 'special' WHERE file_path = '/901/Show/Linked Special (2010).mkv';
 		INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type)
 			VALUES (901, 1, 'v1|movie|forced', 'series');
 		INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_type)
@@ -99,9 +108,11 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		{"file links", `SELECT file_path, COALESCE(content_id, '') FROM media_files`, map[string]string{
 			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/E03.mkv": "", "/901/Parked/E04.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
 			"/901/Show/Forced.mkv": "show", "/901/Show/Split.mkv": "show", "/901/Show/Ignored.mkv": "ignored", "/901/Show/New.mkv": "",
-			"/901/Show/Tagged {tmdb-5}.mkv": "", "/901/Show/Show (2005) - S03E03 [2160p].mp4": "show", "/901/Show/Show (2005).skip.mkv": "show",
-			"/901/Show/The Show (2005) - Pilot.mkv": "show", "/901/Show/Show (2010) - Special.mkv": "show",
-			"/901/Show/Sample/sample.mkv": "show", "/901/Show/Unknown.mkv": "show",
+			"/901/Franchise/Specials/Film.mkv":     "film",
+			"/901/Show/Tagged (2005) {tmdb-5}.mkv": "", "/901/Show/Show {tvdb-6}.mkv": "show", "/901/Show/Show (2005) - S03E03 [2160p].mp4": "show", "/901/Show/Show (2005).skip.mkv": "show",
+			"/901/Show/The Show (2005) - Pilot.mkv": "show", "/901/Show/Show (2010) - Special.mkv": "show", "/901/Show/The Show (2010) - Special.mkv": "show",
+			"/901/Show/Show Special (2010) - 2010-12-25.mkv": "show", "/901/Show/Linked Special (2010).mkv": "show",
+			"/901/Show/Sample/sample.mkv": "show", "/901/Show/Untagged {tmdb-0}.mkv": "show", "/901/Show/Unknown.mkv": "show",
 			"/902/Show/Stale.mkv": "show"}},
 		{"group claims", `SELECT content_group_key, content_id FROM media_item_groups`, map[string]string{
 			"v1|movie|own": "film", "v1|movie|forced": "show", "v1|movie|ignored": "ignored"}},
@@ -109,7 +120,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			UNION ALL SELECT mf.file_path, (q.state = 'pending' AND q.available_at <= NOW())::text
 			FROM movie_match_queue q JOIN media_files mf ON mf.id = q.media_file_id`, map[string]string{
 			"/901/Show": "true", "/901/Other": "true", "/901/Parked": "true", "/901/Elsewhere": "false",
-			"/901/Show/Film.mkv": "true", "/901/Show/Tagged {tmdb-5}.mkv": "true", "/901/Other/Other.mkv": "true", "/901/Show/New.mkv": "false"}},
+			"/901/Show/Film.mkv": "true", "/901/Show/Tagged (2005) {tmdb-5}.mkv": "true", "/901/Other/Other.mkv": "true", "/901/Show/New.mkv": "false"}},
 	} {
 		if got := read(check.query); !maps.Equal(got, check.want) {
 			t.Errorf("%s: got %v, want %v", check.what, got, check.want)

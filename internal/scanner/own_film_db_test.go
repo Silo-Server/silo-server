@@ -30,6 +30,7 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		{kind: "mixed", path: "Show (2005) {tvdb-77}/Heat (tmdb-77).mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005).mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005) {tmdb-55} - 1080p.mkv", want: film},
+		{kind: "mixed", path: "Show (2005)/Heat [tt0113277].mkv", want: film},
 		{kind: "mixed", path: "Show/Heat (1995).mkv", want: film},
 		{kind: "mixed", path: "Show (2005) {tvdb-77}/Heat (1995)/Heat (1995).mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/sample.mkv", override: naming.IdentityOverride{ForcedTitle: "Heat"}, want: film},
@@ -39,8 +40,12 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		{kind: "mixed", path: "Show (2005)/Show (2005).skip.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005) {tvdb-77}/Show (2005) [tvdbid=77].skip.mkv", want: shows},
 		{kind: "mixed", path: "Show: Miami (2005)/Show - Miami (2005).skip.mkv", want: shows},
+		{kind: "mixed", path: "Law & Show (2005)/The Law and Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show/Show (2005) - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "Show (2005) [tt0123456]/Show (2005) {imdb-tt0123456}.skip.mkv", want: shows},
+		{kind: "mixed", path: "Show (2005)/Extra {tmdb-0}.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Show - 2019-01-05.mkv", want: shows},
+		{kind: "mixed", path: "Show (2005)/Show with Host (2005) - 2019-01-05 - Guest.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Sample/sample.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/01 - Chapter.mkv", want: shows},
 
@@ -62,5 +67,17 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		if got := slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file.FilePath == path }); got != tc.want {
 			t.Errorf("%s: %s belongs to the show: %v, want %v", tc.kind, tc.path, got, tc.want)
 		}
+	}
+
+	// An admin can make a film of a file that reads as an episode. Its Complete
+	// Refresh must not take it for an episode in the way.
+	const forced = root + "mixed/Franchise/Specials/Film (2020).mkv"
+	if _, err := pool.Exec(t.Context(), `WITH file AS (
+		INSERT INTO media_files (media_folder_id, file_path, file_size, base_type, group_key_version, content_group_key) VALUES ($1, $2, 1, 'series', 1, 'forced'))
+		INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type) VALUES ($1, 1, 'forced', 'movie')`, folders["mixed"], forced); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := repo.ListSeriesFilesByPathPrefix(t.Context(), folders["mixed"], forced); err != nil || len(files) != 0 {
+		t.Errorf("a file forced to be a film counts as an episode: %v, %v", files, err)
 	}
 }

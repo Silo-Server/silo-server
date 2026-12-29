@@ -3492,26 +3492,52 @@ const groupOverrideSQL = `
 		  AND o.content_group_key = mf.content_group_key`
 
 // ownFilmSQL narrows mixedFilmSQL to the films of their own, which work on the
-// show in the same folder leaves out. An admin can say so. Otherwise the name
-// must, with a provider ID its folder doesn't have or with a title and year.
-// The folder's own title and year count only when nothing follows them, as
-// "Show (2005) - Pilot" is the show's. A stray video (a sample, a number, an
-// episode code beside a film-like name) stays with the show.
+// show in the same folder leaves out. An admin can say so with an override.
+// Otherwise the name must, with a provider ID its folder doesn't have or with a
+// title and year. The folder's own title and year count only when nothing
+// follows them, as "Show (2005) - Pilot" is the show's. A stray video (a sample,
+// a number, an episode code or air date beside a film-like name) stays with the
+// show. The migration 20261229061008 has a stricter copy of this rule.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 	mf.identity_json ? 'identity_override'
-	OR EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'movie')
-	OR (mf.identity_json->>'has_episode_shape' = 'false' AND (
+	OR EXISTS (` + groupOverrideSQL + `)
+	OR (mf.identity_json->>'has_episode_shape' = 'false'
+		AND mf.file_path !~ '[0-9]{4}[-. _][0-9]{2}[-. _][0-9]{2}([^0-9/][^/]*)?$' AND (
 		EXISTS (
-			SELECT 1 FROM regexp_match(mf.file_path, '(?i)[[({](tmdb|imdb|tvdb)(?:id)?[-=]([a-z0-9]+)[])}][^/]*$') AS tag
-			WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]' || tag[1] || '(id)?[-=]' || tag[2] || '[])}]')
+			SELECT 1 FROM regexp_match(mf.file_path,
+				'(?i)[[({](?:(tmdb|tvdb|imdb)(?:id)?[-=]|(?=tt[0-9]{7}))([a-z0-9]*[1-9][a-z0-9]*)[])}][^/]*$') AS tag
+			WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]'
+				|| CASE WHEN tag[2] ILIKE 'tt%' THEN '(imdb(id)?[-=])?' ELSE tag[1] || '(id)?[-=]' END || tag[2] || '[])}]')
 		)
 		OR (mf.identity_json->>'stem_title' <> '' AND mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'stem_remainder' = ''
-			OR regexp_replace(lower(mf.identity_json->>'stem_title'), '[[:space:][:punct:]]+', '', 'g')
-				<> regexp_replace(lower(mf.identity_json->>'parent_title'), '[[:space:][:punct:]]+', '', 'g')
+			OR regexp_replace(lower(mf.identity_json->>'stem_title'), ` + titleNoiseSQL + `, '', 'g')
+				<> regexp_replace(lower(mf.identity_json->>'parent_title'), ` + titleNoiseSQL + `, '', 'g')
 			OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
 		))
 	)), false))`
+
+// titleNoiseSQL matches what may differ between two spellings of a title, such as
+// "Law & Order: Miami" and "Law and Order - Miami".
+const titleNoiseSQL = `'\m(the|a|an|and)\M|[[:space:][:punct:]]+'`
+
+// ShowOfStrayVideo returns the show whose folder a mixed library's stray video
+// (see ownFilmSQL) lies in, or "" for any other file.
+func (r *FileRepository) ShowOfStrayVideo(ctx context.Context, fileID int) (string, error) {
+	var showID string
+	err := r.pool.QueryRow(ctx, `
+		SELECT show.content_id
+		FROM media_files mf
+		JOIN media_files sibling ON sibling.media_folder_id = mf.media_folder_id
+			AND sibling.observed_root_path = mf.observed_root_path AND sibling.id <> mf.id AND sibling.missing_since IS NULL
+		JOIN media_items show ON show.content_id = sibling.content_id AND show.type = 'series'
+		WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`
+		ORDER BY lower(trim(show.status)) = 'matched' DESC, sibling.id LIMIT 1`, fileID).Scan(&showID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("finding the show of a stray video: %w", err)
+	}
+	return showID, nil
+}
 
 // ListSeriesFilesByObservedRootPath is ListByObservedRootPath without the
 // films that share the show's folder.
@@ -3531,13 +3557,15 @@ func (r *FileRepository) ListSeriesFilesByObservedRootPath(ctx context.Context, 
 }
 
 // ListSeriesFilesByPathPrefix is GetByFolderAndPathPrefix without the films and
-// stray videos of a mixed library that no show holds.
+// stray videos of a mixed library that no show holds, and without the files an
+// admin made films.
 func (r *FileRepository) ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
 	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{pathPrefix}, 2)
 	rows, err := r.pool.Query(ctx, `SELECT `+mfFileColumns+` FROM media_files mf
 		WHERE mf.media_folder_id = $1 AND (`+strings.Join(clauses, " OR ")+`)
 		  AND NOT (`+mixedFilmSQL+` AND NOT EXISTS (
 			SELECT 1 FROM media_items show WHERE show.content_id = mf.content_id AND show.type = 'series'))
+		  AND NOT EXISTS (`+groupOverrideSQL+` AND o.forced_type = 'movie')
 		ORDER BY mf.file_path ASC`, append([]any{folderID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("querying series files by path prefix: %w", err)
@@ -3804,14 +3832,23 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 // findShowOfFolder returns the one show whose folder dir is, or "". In a mixed
 // library a film or a stray video can lie in there too, which leaves
 // findExtraParentForDir without a single owner, but the extras are the show's.
-func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir string, excludePaths []string) (string, error) {
+// Not an extra beside a film that shares its name, as "Film (2001)-trailer.mkv"
+// does with "Film (2001) {tmdb-1}.mkv". stem is the extra's name without its
+// suffix, or "" for one in a supplemental folder.
+func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir, stem string, excludePaths []string) (string, error) {
 	var showID string
 	err := db.QueryRow(ctx, `
-		SELECT CASE WHEN min(show.content_id) = max(show.content_id) THEN min(show.content_id) ELSE '' END
+		SELECT CASE WHEN min(show.content_id) = max(show.content_id)
+			AND NOT COALESCE(bool_or(show.content_id IS NULL AND $4 <> '' AND (
+				starts_with(mf.file_path, $2 || '/' || $4)
+				OR (mf.identity_json->>'stem_title' <> '' AND starts_with(lower($4), lower(mf.identity_json->>'stem_title')))
+			)), false)
+			THEN min(show.content_id) ELSE '' END
 		FROM media_files mf
-		JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
+		LEFT JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
 		WHERE mf.media_folder_id = $1 AND mf.observed_root_path = $2
-		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`, folderID, dir, excludePaths).Scan(&showID)
+		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`,
+		folderID, dir, excludePaths, stem).Scan(&showID)
 	if err != nil {
 		return "", fmt.Errorf("finding the show of a folder: %w", err)
 	}

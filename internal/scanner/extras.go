@@ -939,8 +939,8 @@ type extraParentLookup struct {
 // Directory-classified extras bind to the directory containing the
 // supplemental folder ("Movie (2020)/" for "Movie (2020)/Extras/x.mkv"),
 // requiring that directory to hold exactly one item, or to be a show's folder in
-// a mixed library, where a film can lie beside the show. Suffix-classified files
-// first try the sibling primary file sharing their stem ("Movie A.mkv" for
+// a mixed library (see findShowOfFolder). Suffix-classified files first try the
+// sibling primary file sharing their stem ("Movie A.mkv" for
 // "Movie A-trailer.mkv"), so flat multi-movie folders bind correctly, then
 // fall back to the unambiguous-directory rule. Library roots never bind.
 // excludePaths are extra files whose rows must not count toward the
@@ -948,8 +948,9 @@ type extraParentLookup struct {
 func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraParent, error) {
 	candidate := l.candidate
 	dir := extraParentLookupDir(candidate)
+	stem := ""
 	if candidate.SupplementalDir == "" {
-		stem := extraParentStem(candidate.Path)
+		stem = extraParentStem(candidate.Path)
 		if stem != "" {
 			parent, err := findExtraParentForStem(ctx, db, l.folderID, dir, stem, candidate.Path, l.excludePaths)
 			if err != nil {
@@ -970,7 +971,7 @@ func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraPa
 	if err != nil || parent.id != "" || !l.mixed {
 		return parent, err
 	}
-	show, err := findShowOfFolder(ctx, db, l.folderID, dir, l.excludePaths)
+	show, err := findShowOfFolder(ctx, db, l.folderID, dir, stem, l.excludePaths)
 	if show != "" {
 		parent = extraParent{id: show}
 	}

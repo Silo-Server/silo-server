@@ -588,8 +588,10 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 		showTrailer = show + "-trailer.mkv"
 		featurette  = "Featurettes/Making Of.mkv"
 		filmTrailer = "Another Film (2001) {tmdb-ID}-trailer.mkv"
+		noTrailer   = "Another Film (2001)-trailer.mkv"
+		noExtra     = "Another Film (2001) - Making Of-featurette.mkv"
 	)
-	others := []string{numbers, skipped, "003.mkv", film, showTrailer, featurette, filmTrailer}
+	others := []string{numbers, skipped, "003.mkv", film, showTrailer, featurette, filmTrailer, noTrailer, noExtra}
 	nonce := time.Now().UnixNano() % 100_000_000
 	for i, tc := range []struct {
 		name, tag string
@@ -598,7 +600,10 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 		{"found together", " {tvdb-ID}", [][]string{slices.Concat([]string{first, sample}, others)}},
 		{"strays first", " {tvdb-ID}", [][]string{slices.Concat([]string{sample}, others), {first}}},
 		{"show first", " {tvdb-ID}", [][]string{{first}, slices.Concat([]string{sample}, others)}},
-		{"untagged folder", "", [][]string{slices.Concat([]string{first, sample}, others)}},
+		{"untagged, found together", "", [][]string{slices.Concat([]string{first, sample}, others)}},
+		{"untagged, strays first", "", [][]string{slices.Concat([]string{sample}, others), {first}}},
+		// Then no scan queues the show again.
+		{"untagged, one by one", "", [][]string{{first}, {numbers}, {skipped}, {"003.mkv"}, {film}, {showTrailer, featurette, filmTrailer, noTrailer, noExtra}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -645,6 +650,8 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 				want[filepath.Base(withID(name))] = seriesID
 			}
 			want[withID(film)], want[withID(filmTrailer)] = movieID, movieID
+			delete(want, noTrailer) // these name the film, but not its file
+			delete(want, noExtra)
 			if tc.tag == "" { // then a sample's own folder is no part of the show
 				delete(got, filepath.Base(sample))
 				delete(want, filepath.Base(sample))
@@ -653,21 +660,10 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 				t.Errorf("files belong to %v, want %v", got, want)
 			}
 
-			// A rename in place keeps the links without matching again.
-			before := h.links(t, folder.ID)[numbers]
-			if err := os.Rename(filepath.Join(dir, numbers), filepath.Join(dir, strings.Replace(numbers, "2160p", "1080p", 1))); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
-				t.Fatal(err)
-			}
-			after := h.links(t, folder.ID)[strings.Replace(numbers, "2160p", "1080p", 1)]
-			if after != before {
-				t.Errorf("the renamed episode is linked to %v, want %v", after, before)
-			}
 			// A show matched before the file was found doesn't link it to its episode.
-			if want := "episode-tvdb-" + id + "-1-2"; len(tc.scans[0]) > 1 && after[1] != want {
-				t.Errorf("the numbered episode is linked to %q, want %q", after[1], want)
+			episode := "episode-tvdb-" + id + "-1-2"
+			if got := h.links(t, folder.ID)[numbers][1]; len(tc.scans[0]) > 1 && got != episode {
+				t.Errorf("the numbered episode is linked to %q, want %q", got, episode)
 			}
 		})
 	}

@@ -40,11 +40,12 @@ import (
 type FileContentUpdater interface {
 	UpdateContentID(ctx context.Context, fileID int, filePath, contentID string) error
 	UnlinkContentID(ctx context.Context, fileID int, contentID string) (bool, error)
-	FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string) (string, error)
+	FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, itemType string) (string, error)
 	ListByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error)
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
+	ShowOfStrayVideo(ctx context.Context, fileID int) (string, error)
 }
 
 // EpisodeLinker extends FileContentUpdater with episode linking.
@@ -10187,6 +10188,23 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	var movieFileID int
 	if res.Type == matchContentTypeMovie {
 		movieFileID = file.ID
+	}
+
+	// Dedup 0: a stray video in a show's folder, such as a sample or an episode
+	// that reads as a film, follows the show. The show's own match collects the
+	// strays it finds, but none runs for one that is added later.
+	if libraryTypeNorm == "mixed" && res.Type == matchContentTypeMovie && !splitPinned {
+		showID, err := s.fileRepo.ShowOfStrayVideo(ctx, file.ID)
+		if err != nil {
+			return nil, err
+		}
+		if showID != "" {
+			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, showID); linkErr != nil {
+				return nil, fmt.Errorf("linking stray video to its show: %w", linkErr)
+			}
+			res.ContentID = showID
+			return res, nil
+		}
 	}
 
 	// Dedup 1: confirmed content-group ownership always wins, including for
