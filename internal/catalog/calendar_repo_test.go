@@ -48,12 +48,20 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 	type episode struct {
 		season, number int
 		unlisted       bool
+		inLibrary      bool
+		synthetic      bool
+		undated        bool
 		date           time.Time
 	}
 	type season struct {
 		number int
 		date   *time.Time
 	}
+	var today time.Time
+	if err := pool.QueryRow(ctx, `SELECT CURRENT_DATE`).Scan(&today); err != nil {
+		t.Fatalf("read CURRENT_DATE: %v", err)
+	}
+	tomorrow := today.AddDate(0, 0, 1)
 	airDate := time.Date(2020, time.January, 6, 0, 0, 0, 0, time.UTC)
 	past := airDate.AddDate(1, 0, 0)
 	future := time.Date(2999, time.January, 6, 0, 0, 0, 0, time.UTC)
@@ -72,6 +80,18 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 		{"past season premiere without episodes", showstatus.Returning, []episode{{season: 1, number: 2}}, []season{{2, &past}}, "S1E2 finale"},
 		{"only unlisted episodes have aired in the later season", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: past, unlisted: true}, {season: 2, number: 2, date: future}}, []season{{2, &past}}, "S1E7"},
 		{"later season is unlisted", showstatus.Returning, []episode{{season: 1, number: 2}, {season: 2, number: 1, unlisted: true}}, nil, "S1E2"},
+		{"synthetic later season visible via episode_libraries", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, synthetic: true}}, nil, "S1E7 finale, S2E1 premiere"},
+		{"synthetic later season listed episode aired outside window", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: past}}, nil, "S1E7 finale"},
+		{"synthetic later season unlisted without file", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, synthetic: true, date: past}}, nil, "S1E7"},
+		{"later season unlisted episode visible via episode_libraries", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, date: past}}, nil, "S1E7 finale"},
+		{"synthetic later season airs today", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: today}}, nil, "S1E7 finale"},
+		{"synthetic later season airs tomorrow", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: tomorrow}}, nil, "S1E7"},
+		{"synthetic later season visible via episode_libraries but future", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, synthetic: true, date: tomorrow}}, nil, "S1E7"},
+		{"synthetic later season undated", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, undated: true}}, nil, "S1E7"},
+		{"empty later season premieres today", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &today}}, "S1E7 finale"},
+		{"empty later season premieres tomorrow", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &tomorrow}}, "S1E7"},
+		{"past season date ignored when season has only future episode", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: tomorrow}}, []season{{2, &past}}, "S1E7"},
+		{"past season date ignored when season has only undated episode", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, undated: true}}, []season{{2, &past}}, "S1E7"},
 		{"ended series", showstatus.Ended, []episode{{season: 1, number: 1}, {season: 1, number: 2}}, nil, "S1E1 premiere, S1E2 finale"},
 		{"canceled series", showstatus.Canceled, []episode{{season: 1, number: 2}}, nil, "S1E2 finale"},
 	} {
@@ -96,13 +116,27 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 				addSeason(s.number, s.date)
 			}
 			for _, ep := range tc.episodes {
-				seasonID := addSeason(ep.season, nil)
-				if ep.date.IsZero() {
-					ep.date = airDate
+				var seasonArg any
+				episodeID := fmt.Sprintf("%s-s%de%d", seriesID, ep.season, ep.number)
+				if !ep.synthetic {
+					seasonID := addSeason(ep.season, nil)
+					seasonArg = seasonID
+					episodeID = fmt.Sprintf("%se%d", seasonID, ep.number)
+				}
+				var dateArg any
+				if !ep.undated {
+					d := ep.date
+					if d.IsZero() {
+						d = airDate
+					}
+					dateArg = d
 				}
 				exec(t, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, air_date, unlisted)
 					VALUES ($1, $2, $3, $4, $5, $1, $6, $7)`,
-					fmt.Sprintf("%se%d", seasonID, ep.number), seriesID, seasonID, ep.season, ep.number, ep.date, ep.unlisted)
+					episodeID, seriesID, seasonArg, ep.season, ep.number, dateArg, ep.unlisted)
+				if ep.inLibrary {
+					exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episodeID, folderID)
+				}
 			}
 
 			events, err := NewCalendarRepository(pool).ListEvents(ctx, CalendarFilter{Start: airDate, End: airDate, LibraryID: &folderID})

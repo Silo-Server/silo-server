@@ -134,9 +134,10 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
 	episodeBranch := r.buildEpisodeBranch()
 	seasonBranch := r.buildSeasonBranch()
 
-	// A renewal can show up before the current season is over. Use a later
-	// season's own premiere date only while it has no episode rows. Otherwise
-	// the episode that has aired must itself be visible on the calendar.
+	// A renewal can show up before the current season is over. Check visible
+	// aired episodes directly so synthetic seasons without a seasons row still
+	// qualify, and fall back to a later season's premiere date only while it
+	// has no episode rows.
 	query := fmt.Sprintf(`WITH filtered_episodes AS (%s),
      finished_seasons AS (
        SELECT es.series_id, es.season_number
@@ -144,11 +145,22 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
        JOIN media_items mi ON mi.content_id = es.series_id
        WHERE mi.show_status IN ('`+showstatus.Ended+`', '`+showstatus.Canceled+`')
           OR EXISTS (
+            SELECT 1 FROM episodes le
+            WHERE le.series_id = es.series_id
+              AND le.season_number > es.season_number
+              AND le.air_date <= CURRENT_DATE
+              AND `+episodeShownSQL("le")+`
+          )
+          OR EXISTS (
             SELECT 1 FROM seasons later
-            LEFT JOIN episodes le ON le.series_id = later.series_id AND le.season_number = later.season_number
-            WHERE later.series_id = es.series_id AND later.season_number > es.season_number
-              AND ((le.content_id IS NULL AND later.air_date <= CURRENT_DATE)
-                OR (le.air_date <= CURRENT_DATE AND `+episodeShownSQL("le")+`))
+            WHERE later.series_id = es.series_id
+              AND later.season_number > es.season_number
+              AND later.air_date <= CURRENT_DATE
+              AND NOT EXISTS (
+                SELECT 1 FROM episodes le
+                WHERE le.series_id = later.series_id
+                  AND le.season_number = later.season_number
+              )
           )
      ),
      season_finales AS (
