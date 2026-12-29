@@ -378,4 +378,25 @@ func TestLookupRenewsOnlyTheExpiryDB(t *testing.T) {
 			}
 		})
 	}
+
+	// An app asks every 30 seconds through a server whose clock is behind by
+	// more than half the limit, so the session is over by the database's clock
+	// before the server sees half of it gone. Moving the row's times back stands
+	// in for the 30 seconds passing.
+	t.Run("in use, server more than half the limit behind", func(t *testing.T) {
+		const limit, clockBehind = 10 * time.Minute, 5*time.Minute + 10*time.Second
+		token := uuid.NewString()
+		if err := repo.Upsert(ctx, Session{Token: token, StreamAppUserID: user.ID, PseudoUserID: uuid.New(), StreamAppAccessToken: "access",
+			StreamAppRefreshToken: bridgedRefresh, StreamAppTokenExpiry: start, CreatedAt: start.Add(-limit), ExpiresAt: start.Add(limit/2 + 15*time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+		store := NewPersistentSessionStore(limit, func() time.Time { return time.Now().Add(-clockBehind) }, repo)
+		for asked := 30 * time.Second; asked <= 2*limit; asked += 30 * time.Second {
+			jellyfin12Exec(t, pool, `UPDATE jellycompat_sessions SET created_at = created_at - interval '30 seconds',
+				expires_at = expires_at - interval '30 seconds' WHERE token = $1`, token)
+			if _, err := store.Lookup(ctx, token); err != nil {
+				t.Fatalf("app in use refused after %v: %v", asked, err)
+			}
+		}
+	})
 }

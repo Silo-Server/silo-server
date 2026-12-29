@@ -301,7 +301,9 @@ func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) er
 // RenewExpiry gives a compat session in use the full ttl from the database's now
 // when less than half of it is left or the session would outlast it (see
 // outlastsLimitSQL), and otherwise leaves it. It returns the stored expiry, or
-// ErrSessionNotFound when the session was signed out or has expired. It writes
+// ErrSessionNotFound when the session was signed out. The caller has checked
+// that the session is not over: checking again here by the database's clock would
+// sign out an app in use through a server whose clock is behind. It writes
 // nothing else, so it cannot undo a token refresh that committed meanwhile.
 func (r *SessionRepository) RenewExpiry(ctx context.Context, token string, ttl time.Duration) (time.Time, error) {
 	var expiresAt time.Time
@@ -310,7 +312,7 @@ func (r *SessionRepository) RenewExpiry(ctx context.Context, token string, ttl t
 			WHEN expires_at < now() + make_interval(secs => $1) / 2 OR `+outlastsLimitSQL+`
 			THEN now() + make_interval(secs => $1)
 			ELSE expires_at END
-		WHERE token = $2 AND expires_at > now()
+		WHERE token = $2
 		RETURNING expires_at`, ttl.Seconds(), token).Scan(&expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, ErrSessionNotFound
