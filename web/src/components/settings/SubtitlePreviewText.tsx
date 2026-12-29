@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  computeSubtitleFontScale,
   computeSubtitlePositionStyle,
   computeSubtitleStyles,
   type SubtitleAppearance,
@@ -14,9 +15,19 @@ import {
 } from "@/lib/subtitlePosition";
 import { SUBTITLE_BLOCK, SubtitleLines } from "@/player/components/SubtitleLines";
 import { useSubtitlePane } from "@/player/hooks/useSubtitlePane";
+import { useScreenSize } from "@/hooks/useScreenSize";
 
 /** Preview height at which text draws at its full reference size. */
 const FULL_SIZE_HEIGHT = 360;
+
+interface SubtitlePreviewTextProps {
+  settings: SubtitleAppearance;
+  place?: SubtitlePlace;
+  lines: readonly string[];
+  filter?: string;
+  /** Told where the text is drawn. */
+  onMeasure?: (update: (last: DrawnSubtitle | undefined) => DrawnSubtitle) => void;
+}
 
 /**
  * Sample lines drawn in a preview box the way the player draws them, at the
@@ -28,18 +39,15 @@ export function SubtitlePreviewText({
   lines,
   filter,
   onMeasure,
-}: {
-  settings: SubtitleAppearance;
-  place?: SubtitlePlace;
-  lines: readonly string[];
-  filter?: string;
-  /** Told where the text is drawn. */
-  onMeasure?: (update: (last: DrawnSubtitle | undefined) => DrawnSubtitle) => void;
+  fontScale,
+}: SubtitlePreviewTextProps & {
+  /** Text size against its reference size, for a box that stands for a real player. */
+  fontScale?: number;
 }) {
   const [paneElement, setPaneElement] = useState<HTMLElement | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const pane = useSubtitlePane(paneElement);
-  const scale = pane.height > 0 ? Math.min(1, pane.height / FULL_SIZE_HEIGHT) : 1;
+  const scale = fontScale ?? (pane.height > 0 ? Math.min(1, pane.height / FULL_SIZE_HEIGHT) : 1);
   const { cueStyle } = useMemo(() => computeSubtitleStyles(settings, scale), [settings, scale]);
   useLayoutEffect(() => {
     const stack = stackRef.current;
@@ -63,6 +71,22 @@ export function SubtitlePreviewText({
         }}
       >
         <SubtitleLines lines={lines} cueStyle={cueStyle} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same lines laid out unseen in a player that fills this screen, to measure
+ * where this device draws them. A 16:9 preview can't tell: on another shape a
+ * preset sits at another height.
+ */
+export function SubtitleScreenMeasure(props: SubtitlePreviewTextProps) {
+  const { width, height } = useScreenSize();
+  return (
+    <div aria-hidden="true" className="invisible absolute size-0 overflow-hidden">
+      <div className="relative" style={{ width, height }}>
+        <SubtitlePreviewText {...props} fontScale={computeSubtitleFontScale(width, height)} />
       </div>
     </div>
   );

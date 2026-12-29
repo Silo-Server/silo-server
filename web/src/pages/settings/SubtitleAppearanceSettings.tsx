@@ -22,7 +22,10 @@ import {
   SubtitleBackgroundFields,
   SubtitlePositionFields,
 } from "@/components/settings/SubtitleFields";
-import { SubtitlePreviewText } from "@/components/settings/SubtitlePreviewText";
+import {
+  SubtitlePreviewText,
+  SubtitleScreenMeasure,
+} from "@/components/settings/SubtitlePreviewText";
 import { usePreviewedSubtitle } from "@/hooks/usePreviewedSubtitle";
 import {
   SubtitleStillMovedError,
@@ -260,6 +263,10 @@ function ProfileSubtitleAppearanceSettings() {
     });
   }
 
+  const previewLines = [
+    t("web.settings.subtitleAppearance.preview.sampleLine1"),
+    t("web.settings.subtitleAppearance.preview.sampleLine2"),
+  ];
   const hasUnsavedChanges = hasAppearanceChanges || hasBrightnessChanges;
 
   return (
@@ -350,16 +357,18 @@ function ProfileSubtitleAppearanceSettings() {
           <SubtitlePreviewText
             settings={settings}
             place={place}
-            onMeasure={setMeasured}
-            lines={[
-              t("web.settings.subtitleAppearance.preview.sampleLine1"),
-              t("web.settings.subtitleAppearance.preview.sampleLine2"),
-            ]}
+            lines={previewLines}
             filter={
               brightnessSetting.isSupported
                 ? subtitleBrightnessFilter(brightness[previewRange])
                 : undefined
             }
+          />
+          <SubtitleScreenMeasure
+            settings={settings}
+            place={place}
+            onMeasure={setMeasured}
+            lines={previewLines}
           />
         </div>
         {brightnessSetting.isSupported && (

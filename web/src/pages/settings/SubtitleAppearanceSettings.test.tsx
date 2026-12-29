@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { createHarness, fakeSettingsServer } from "@/hooks/queries/settingsServer.test-support";
@@ -22,6 +22,7 @@ afterEach(() => {
   setAccessToken(null);
   setProfileId(null);
   v2Mock.mockReset();
+  vi.restoreAllMocks();
 });
 
 it("discards unsaved brightness when the active profile changes with an identical baseline", async () => {
@@ -145,3 +146,73 @@ it.each([
   await saveChanges();
   expect(stored).toEqual([styleRow({ position })]);
 });
+
+/** Lays subtitle blocks out from their styles, which jsdom doesn't: a 16:9 preview, and a screen. */
+function layOut(width: number, height: number) {
+  vi.spyOn(window.screen, "width", "get").mockReturnValue(width);
+  vi.spyOn(window.screen, "height", "get").mockReturnValue(height);
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(height);
+  const px = (value: string) => parseFloat(value) || 0;
+  const pane = (element: HTMLElement) => {
+    const box = element.parentElement?.style;
+    return box?.height ? { w: px(box.width), h: px(box.height) } : { w: 640, h: 360 };
+  };
+  const heightOf = (stack: HTMLElement) =>
+    [...stack.children].reduce(
+      (sum, line) => sum + px((line as HTMLElement).style.fontSize) * 1.375 + 8,
+      4 * (stack.children.length - 1),
+    );
+  const mock = (name: "clientWidth" | "clientHeight" | "offsetHeight" | "offsetTop") =>
+    vi.spyOn(HTMLElement.prototype, name, "get");
+  mock("clientWidth").mockImplementation(function (this: HTMLElement) {
+    return pane(this).w;
+  });
+  mock("clientHeight").mockImplementation(function (this: HTMLElement) {
+    return pane(this).h;
+  });
+  mock("offsetHeight").mockImplementation(function (this: HTMLElement) {
+    return heightOf(this);
+  });
+  mock("offsetTop").mockImplementation(function (this: HTMLElement) {
+    const { top, bottom } = this.style;
+    return bottom.endsWith("px")
+      ? pane(this.parentElement!).h - px(bottom) - heightOf(this)
+      : px(top);
+  });
+}
+
+// Two lines of Large text in a fullscreen player, and where the preset draws them.
+it.each([
+  { screen: [390, 844], position: "top", block: 53, top: 328 },
+  { screen: [390, 844], position: "lower-third", block: 53, top: 452 },
+  { screen: [390, 844], position: "bottom", block: 53, top: 732 },
+  { screen: [768, 1024], position: "top", block: 73.25, top: 326 },
+  { screen: [1440, 900], position: "top", block: 119, top: 102 },
+  { screen: [1440, 900], position: "lower-third", block: 119, top: 639 },
+  { screen: [1440, 900], position: "bottom", block: 119, top: 718 },
+  { screen: [1920, 1080], position: "top", block: 152, top: 76 },
+  { screen: [1920, 1080], position: "bottom", block: 152, top: 852 },
+])(
+  "steps $position text from where a $screen screen draws it",
+  async ({ screen: [width = 0, height = 0], position, block, top }) => {
+    layOut(width, height);
+    const travel = height - block;
+    for (const [button, sign] of [
+      ["Move up", -1],
+      ["Move down", 1],
+    ] as const) {
+      const stored = openPage(styleRow({ position }));
+      fireEvent.click(await screen.findByRole("button", { name: button }));
+      await saveChanges();
+      const { positionY } = stored.find((row) => row.key === PLACE_KEY)!.value as {
+        positionY: number;
+      };
+      // A whole step, give or take the half that rounding to one costs.
+      const steps = (((1 - positionY / 100) * travel - top) / travel) * 100 * sign;
+      expect(steps).toBeGreaterThan(0.4);
+      expect(steps).toBeLessThan(1.6);
+      cleanup();
+    }
+  },
+);
