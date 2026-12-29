@@ -169,6 +169,20 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if err != nil {
 		return "", nil, err
 	}
+	if len(def.LibraryIDs) == 1 && def.MediaScope == "" && len(def.Groups) == 0 && def.Limit == nil &&
+		!access.NarrowsCatalog() && access.NamePrefix == "" && e.SnapshotAt != nil && e.Scope == "" &&
+		e.SourceWhere == "" && len(e.SourceOrder) == 0 && len(plan.ctes) == 0 && plan.fromClauseCount == "FROM "+mediaItemsBaseRelation {
+		// Memberships are unique per library and reference media_items.
+		// Count them directly, then check only items newer than the cutoff.
+		// Both counts leave out chapters, including newly added ones.
+		return `WITH listed AS NOT MATERIALIZED (
+			SELECT mil.content_id FROM media_item_libraries mil
+			WHERE mil.media_folder_id = $1 AND ` + MangaChapterExclusionWhere("mil") + `
+		)
+		SELECT (SELECT count(*) FROM listed)
+			- (SELECT count(*) FROM media_items mi JOIN listed USING (content_id) WHERE mi.created_at > $2)`,
+			[]any{def.LibraryIDs[0], *e.SnapshotAt}, nil
+	}
 	if def.Limit != nil && !e.GroupByWork {
 		plan.maxResults = *def.Limit
 	}
@@ -579,9 +593,16 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		)
 	}
 	if hasLibraryScope {
-		conditions = append(conditions, libScopeWhere)
-		args = append(args, libScopeArgs...)
-		argIdx += len(libScopeArgs)
+		// The single-library date sort inner joins this membership. Repeating
+		// it as an EXISTS makes PostgreSQL underestimate the matches and sort
+		// the library. Counts omit the sort join and still need the test.
+		sortScopesPage := baseRelation == mediaItemsBaseRelation && !isEpisodeCatalogScope(def.MediaScope) &&
+			e.pagesByDateAdded(def, libraryIDs) && len(access.DisabledLibraryIDs) == 0
+		if !sortScopesPage {
+			conditions = append(conditions, libScopeWhere)
+			args = append(args, libScopeArgs...)
+			argIdx += len(libScopeArgs)
+		}
 	} else if baseRelation == mediaItemsBaseRelation {
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
