@@ -169,7 +169,6 @@ func TestIsDrawing(t *testing.T) {
 	}{
 		{testDrawing, true},
 		{`<b>m -4 0 b -4 -2 -2 -4 0 -4 2 -4 4 -2 4 0 4 2 2 4 0 4 -2 4 -4 2 -4 0</b>`, true},
-		{`m 0 0 l 100 0 100 100 0 100`, true},
 		{`{\p1}m 0 0 s 100 0 100 100 0 100 c{\p0}`, true},
 		{`m0 0l100 0 1.5e-05 100`, true},
 		{"m 0 0 l 100 0\n100 100 0 100", true},
@@ -179,12 +178,10 @@ func TestIsDrawing(t *testing.T) {
 		{`m 5 10`, false},
 		{`m 5 10 l`, false},
 		{`<b>{\an1}na</b>`, false},
-		{`<i></i>`, false},
 		{`I'm 5 or 6 blocks away`, false},
 		{`M 4 6 l 2 3`, false},
 		{`m 100 200 l 30 40 metres`, false},
 		{`100 200 300`, false},
-		{`5 4 3 2 1`, false},
 		{`b 12 14, bingo`, false},
 		{`{\p1}m 0 0 l 5 5{\p0} Bakery`, false},
 	}

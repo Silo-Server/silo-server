@@ -13,7 +13,7 @@ import (
 // errSourceMissing reports a source track index the file no longer has.
 var errSourceMissing = errors.New("source track not found")
 
-// errSourceEmpty reports a text source track with no subtitle lines.
+// errSourceEmpty reports a text source track with no lines to translate.
 var errSourceEmpty = errors.New("source track has no subtitle lines")
 
 // providerError marks an error returned by an AI provider request. Only these

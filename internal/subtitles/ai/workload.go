@@ -52,17 +52,6 @@ func isDrawing(cue SubtitleCue) bool {
 	return vectorDrawing.MatchString(markupTag.ReplaceAllString(cueText(cue), ""))
 }
 
-// withoutDrawings returns the cues that are not vector drawings.
-func withoutDrawings(cues []SubtitleCue) []SubtitleCue {
-	kept := make([]SubtitleCue, 0, len(cues))
-	for _, cue := range cues {
-		if !isDrawing(cue) {
-			kept = append(kept, cue)
-		}
-	}
-	return kept
-}
-
 func cueText(cue SubtitleCue) string {
 	return strings.Join(cue.Lines, "\n")
 }
@@ -93,7 +82,9 @@ func groupRepeats(cues []SubtitleCue) []textGroup {
 	return groups
 }
 
-// checkWorkload rejects a translation over the per-job limits.
+// checkWorkload rejects a translation over the limits. A live
+// transcribe_translate job translates one audio chunk at a time, so there the
+// length of the audio bounds the total.
 func checkWorkload(groups []textGroup) error {
 	chars := 0
 	for _, g := range groups {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -401,7 +402,7 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		return
 	}
 	// Players show drawing commands as text, so the translated track omits them.
-	cues = withoutDrawings(cues)
+	cues = slices.DeleteFunc(cues, isDrawing)
 	if len(cues) == 0 {
 		s.finishWithError(ctx, job, fmt.Errorf("%w: every cue is a drawing", errSourceEmpty))
 		return
@@ -954,7 +955,7 @@ func toStreamCues(cues []SubtitleCue) []playback.StreamCue {
 		out = append(out, playback.StreamCue{
 			Start: c.Start.Seconds(),
 			End:   c.End.Seconds(),
-			Text:  strings.Join(c.Lines, "\n"),
+			Text:  cueText(c),
 		})
 	}
 	return out
