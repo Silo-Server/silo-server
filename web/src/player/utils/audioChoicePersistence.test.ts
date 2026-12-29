@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import type { PlayerAudioTrack } from "../types";
+import { audioPickIndexOn } from "./audioChoicePersistence";
+
+describe("audioPickIndexOn", () => {
+  const english = { language: "en", codec: "aac" };
+  const spanish = { language: "es", codec: "aac" };
+  const untagged = { codec: "aac" };
+  const untaggedSurround = { language: "und", codec: "ac3" };
+
+  it.each<[string, PlayerAudioTrack[], PlayerAudioTrack[], number | null]>([
+    ["keeps a pick between identical tracks", [english, english], [english, english], 1],
+    [
+      "leaves a tagged track that moved to the server",
+      [spanish, english],
+      [english, spanish],
+      null,
+    ],
+    [
+      "follows an untagged track that moved",
+      [untagged, untaggedSurround],
+      [untaggedSurround, untagged],
+      0,
+    ],
+    [
+      "keeps the position of an untagged track",
+      [untagged, untagged],
+      [untagged, untaggedSurround],
+      1,
+    ],
+    [
+      "leaves an untagged pick on a tagged track to the server",
+      [english, untagged],
+      [english, spanish],
+      null,
+    ],
+    [
+      "leaves a track with only its codec unknown to the server",
+      [english, {}],
+      [english, {}],
+      null,
+    ],
+    ["keeps a pick on a file with no codecs recorded", [{}, {}], [{}, {}], 1],
+  ])("%s", (_name, picked, other, expected) => {
+    const versions = [
+      { file_id: 7, audio_tracks: picked },
+      { file_id: 99, audio_tracks: other },
+    ];
+    expect(audioPickIndexOn(99, { fileId: 7, index: 1 }, versions)).toBe(expected);
+  });
+});

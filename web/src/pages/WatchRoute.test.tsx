@@ -383,4 +383,35 @@ describe("initial subtitle track", () => {
     expect(restored?.index).toBe(1);
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
   });
+
+  it("plans subtitles for a picked audio language on every version", () => {
+    // Auto adds English subtitles only to other audio. Each file's resolved
+    // track was read before the pick.
+    const version = (fileId: number, languages: string[], resolvedAudio: number) =>
+      ({
+        file_id: fileId,
+        resolution: "1080p",
+        codec_video: "h264",
+        codec_audio: "aac",
+        hdr: false,
+        container: "mkv",
+        file_size: 1,
+        duration: 1,
+        bitrate: 1,
+        audio_tracks: languages.map((language) => ({ language, codec: "aac" })),
+        effective_audio_track_index: resolvedAudio,
+        subtitle_tracks: [{ language: "en", codec: "subrip", external: false }],
+      }) satisfies FileVersion;
+    const props = buildWatchPageProps({
+      request: { ...makeRequest("fileId=7"), audioTrackIndex: 1 },
+      item: makeWatchDetail({
+        versions: [version(7, ["es", "en"], 0), version(8, ["en", "es"], 1)],
+        effective_subtitle_mode: "auto",
+        effective_subtitle_language: "en",
+      }),
+      currentProfile: profile,
+    });
+
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({});
+  });
 });

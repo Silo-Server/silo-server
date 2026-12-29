@@ -12,6 +12,7 @@ import {
   fixtureSubtitleInventoryItemV3,
 } from "../protocol-v3.fixtures";
 import type { PlanV3 } from "../protocol-v3";
+import type { PlayerFileVersion } from "../types";
 import { resetSessionMutations } from "../session-mutations";
 import { resetCodecDetectionForTests } from "./useCodecDetection";
 import {
@@ -1054,6 +1055,65 @@ describe("usePlaybackSession output capability changes", () => {
 });
 
 describe("usePlaybackSession version switches", () => {
+  const versionWithAudio = (fileId: number, languages: Array<string | undefined>) =>
+    ({
+      file_id: fileId,
+      audio_tracks: languages.map((language) => ({ language, codec: "aac" })),
+    }) as PlayerFileVersion;
+
+  // The server cannot match a saved pick whose track names no language, so it
+  // would play the other file's default track.
+  it.each([
+    { when: "before Play", index: 1 },
+    { when: "in the player", index: 0 },
+  ])("carries an untagged audio pick made $when to another version and back", async (pick) => {
+    const starts: Array<{ file_id: number; audio_track_index?: number }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/playback/start")) {
+        const body = JSON.parse(String(init?.body)) as (typeof starts)[number];
+        starts.push(body);
+        // File 99 always plays its first track, whatever was asked for.
+        const index = body.file_id === 99 ? 0 : (body.audio_track_index ?? 0);
+        return jsonResponse(
+          playable(
+            `session-${starts.length}`,
+            fixturePlanV3({
+              session_id: `session-${starts.length}`,
+              requested_media_file_id: body.file_id,
+              effective_media_file_id: body.file_id,
+              selected_tracks: { audio: { id: `file:${body.file_id}:audio:${index}`, index } },
+            }),
+          ),
+          { status: 201 },
+        );
+      }
+      if (url.endsWith("/replan")) return jsonResponse({}, { status: 500 });
+      if (url.endsWith("/playback/route-events")) return new Response(null, { status: 202 });
+      return jsonResponse({ outcome: "stopped" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const versions = [
+      versionWithAudio(7, [undefined, undefined]),
+      versionWithAudio(99, [undefined, "und"]),
+    ];
+    const { result, unmount } = renderHook(
+      () =>
+        usePlaybackSession("request-1", versions, [], 7, 0, false, "auto", undefined, undefined, 1),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.mediaFileId).toBe(7));
+    if (pick.index !== 1) act(() => result.current.switchAudioTrack(pick.index, 0));
+
+    act(() => result.current.switchVersion(99, 0));
+    await waitFor(() => expect(result.current.mediaFileId).toBe(99));
+    act(() => result.current.switchVersion(7, 0));
+    await waitFor(() => expect(result.current.mediaFileId).toBe(7));
+
+    expect(starts.map((start) => start.audio_track_index)).toEqual([1, pick.index, pick.index]);
+    unmount();
+  });
+
   it("clears and stops the previous session when a replacement start request fails", async () => {
     const startBodies: Array<{ playback_attempt_id: string; start_position?: number }> = [];
     const stoppedSessions: string[] = [];
@@ -1085,7 +1145,19 @@ describe("usePlaybackSession version switches", () => {
     // The pre-play pick names track 1 on file 7. File 99 can have its tracks
     // in the opposite order, so the server must resolve the new file's audio.
     const { result, unmount } = renderHook(
-      () => usePlaybackSession("request-1", [], [], 7, 0, false, "auto", undefined, undefined, 1),
+      () =>
+        usePlaybackSession(
+          "request-1",
+          [versionWithAudio(7, ["es", "en"]), versionWithAudio(99, ["en", "es"])],
+          [],
+          7,
+          0,
+          false,
+          "auto",
+          undefined,
+          undefined,
+          1,
+        ),
       { wrapper },
     );
     await waitFor(() => expect(result.current.plan).not.toBeNull());
