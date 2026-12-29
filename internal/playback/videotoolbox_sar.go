@@ -75,7 +75,34 @@ var (
 // false, FFmpeg decodes to system memory and autorotates frames by any display
 // matrix before -vf runs.
 func videoToolboxDecodesHardwareSurface(opts TranscodeOpts) bool {
-	return opts.HWAccel == transcodeHWVideoToolbox && !opts.SoftwareVideoDecode && videoToolboxUsesHardwareSurface(opts)
+	if opts.HWAccel != transcodeHWVideoToolbox || opts.SoftwareVideoDecode || opts.gpuDecodeFailed {
+		return false
+	}
+	if RequiresSoftwareVideoDecode(opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth) {
+		return false
+	}
+	return videoToolboxUsesHardwareSurface(opts)
+}
+
+// videoToolboxEmittedGeometry returns the effective post-orientation coded
+// output size and generated SAR bitstream filter for an h264_videotoolbox
+// encode, so restart cleanup detects geometry or SAR changes between
+// generations without affecting other codecs or backends.
+func videoToolboxEmittedGeometry(opts TranscodeOpts) (outW, outH int, sarBSF string) {
+	if opts.softwareEncode || effectiveTargetVideoCodec(opts) != transcodeCodecH264 ||
+		!strings.EqualFold(strings.TrimSpace(opts.HWAccel), transcodeHWVideoToolbox) {
+		return 0, 0, ""
+	}
+	effW, effH := opts.SourceVideoWidth, opts.SourceVideoHeight
+	if opts.vtOrientation == vtOrientationQuarterTurn && !videoToolboxDecodesHardwareSurface(opts) {
+		effW, effH = opts.SourceVideoHeight, opts.SourceVideoWidth
+	}
+	outW, outH = effW, effH
+	if targetHeight, scaled := scaleTargetHeight(opts.TargetResolution); scaled && effW > 0 && effH > 0 {
+		outH = targetHeight
+		outW = max(2, scaledEvenWidth(effW, effH, targetHeight))
+	}
+	return outW, outH, videoToolboxH264SARBitstreamFilter(opts)
 }
 
 func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
@@ -131,7 +158,8 @@ func orientationReadInterval(seekMillis int64) string {
 	if seekMillis <= 0 {
 		return "%+#1"
 	}
-	return fmt.Sprintf("%.3f%%+#1", float64(seekMillis)/1000.0)
+	// "+" makes the seek relative to the file's start time, like ffmpeg -ss.
+	return fmt.Sprintf("+%.3f%%+#1", float64(seekMillis)/1000.0)
 }
 
 func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts TranscodeOpts) (vtSourceOrientation, error) {

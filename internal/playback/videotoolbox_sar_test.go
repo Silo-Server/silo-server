@@ -633,6 +633,11 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	joinedMKV := filepath.Join(dir, "joined_sei.mkv")
 	run(ffmpegBin, "-v", "error", "-y", "-i", "concat:"+part1TS+"|"+part2TS, "-c", "copy", joinedMKV)
 
+	// Remux the joined fixture with a non-zero start_time (+0.5s) to ensure
+	// orientation probing uses source-relative "+seek%+#1" like ffmpeg -ss.
+	joinedOffsetMKV := filepath.Join(dir, "joined_sei_offset.mkv")
+	run(ffmpegBin, "-v", "error", "-y", "-i", joinedMKV, "-c", "copy", "-output_ts_offset", "0.5", joinedOffsetMKV)
+
 	vtFFmpeg := videoToolboxTestFFmpeg(t)
 	newProbeOpts := func(inputPath string, seekSeconds float64, w, h int) TranscodeOpts {
 		return TranscodeOpts{
@@ -701,9 +706,12 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	// Finding 1: tag-only Matroska ROTATE=90 must be uncertain and omit BSF.
 	checkCase("tag_only_mkv", tagOnlyMKV, 0, vtOrientationUncertain, "", "")
 
-	// Finding 2: joined sequence starts unrotated at 0s, rotates at 1.04s seek.
+	// Finding 2: joined sequence starts unrotated at 0s, rotates at 1.04s seek,
+	// including when the container carries a non-zero start_time (+0.5s).
 	checkCase("joined_0s", joinedMKV, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
 	checkCase("joined_seek_1_04s", joinedMKV, 1.04, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+	checkCase("joined_offset_0s", joinedOffsetMKV, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("joined_offset_seek_1_04s", joinedOffsetMKV, 1.04, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
 
 	// Finding 3: cached 720x576 entry must reject stale 720x480 recipe on cache hit.
 	staleResolved, staleErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(baseMP4, 0, 720, 480))
@@ -814,6 +822,131 @@ func TestTranscodeSessionRestartReassessesVideoToolboxOrientation(t *testing.T) 
 	}
 	if !strings.Contains(text, "-bsf:v h264_metadata=sample_aspect_ratio=64/45") {
 		t.Fatalf("restart(0s) ffmpeg args missing unrotated SAR 64/45: %s", text)
+	}
+}
+
+func TestOrientationReadIntervalUsesSourceRelativeSeek(t *testing.T) {
+	if got := orientationReadInterval(0); got != "%+#1" {
+		t.Fatalf("orientationReadInterval(0) = %q, want %%+#1", got)
+	}
+	if got := orientationReadInterval(1040); got != "+1.040%+#1" {
+		t.Fatalf("orientationReadInterval(1040) = %q, want +1.040%%+#1", got)
+	}
+}
+
+func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing.T) {
+	tests := []struct {
+		name              string
+		nextOrientation   vtSourceOrientation
+		seekSeconds       float64
+		wantSeg1Preserved bool
+		wantManifestKept  bool
+		wantBSF           string
+	}{
+		{
+			name:              "orientation flip 600x480 64/45 to 384x480 45/64 cleans stale segments",
+			nextOrientation:   vtOrientationQuarterTurn,
+			seekSeconds:       1.04,
+			wantSeg1Preserved: false,
+			wantManifestKept:  false,
+			wantBSF:           "-bsf:v h264_metadata=sample_aspect_ratio=45/64",
+		},
+		{
+			name:              "same orientation 600x480 64/45 preserves compatible cached segments",
+			nextOrientation:   vtOrientationUnrotated,
+			seekSeconds:       0.50,
+			wantSeg1Preserved: true,
+			wantManifestKept:  true,
+			wantBSF:           "-bsf:v h264_metadata=sample_aspect_ratio=64/45",
+		},
+		{
+			name:              "uncertain orientation dropping SAR filter cleans stale segments",
+			nextOrientation:   vtOrientationUncertain,
+			seekSeconds:       1.04,
+			wantSeg1Preserved: false,
+			wantManifestKept:  false,
+			wantBSF:           "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			origProbe := probeVideoToolboxSourceOrientation
+			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+				return tc.nextOrientation, nil
+			}
+			t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+			dir := t.TempDir()
+			seg0 := filepath.Join(dir, "seg_00000.ts")
+			seg1 := filepath.Join(dir, "seg_00001.ts")
+			manifest := filepath.Join(dir, "stream.m3u8")
+			for _, p := range []string{seg0, seg1, manifest} {
+				if err := os.WriteFile(p, []byte("cached"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+			session := &TranscodeSession{
+				outputDir: dir,
+				stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+				opts: TranscodeOpts{
+					FFmpegPath:             fake.path,
+					InputPath:              "/media/joined.mkv",
+					OutputDir:              dir,
+					SessionID:              "vt-restart-cleanup",
+					SourceVideoCodec:       "h264",
+					SourceVideoProfile:     "High 10",
+					SourceVideoBitDepth:    10,
+					SourceVideoProgressive: true,
+					SourceVideoWidth:       720,
+					SourceVideoHeight:      576,
+					SourceVideoAspectRatio: "16:9",
+					TargetCodecVideo:       "h264",
+					TargetCodecAudio:       "aac",
+					TargetResolution:       "480p",
+					TargetBitrateKbps:      2000,
+					SegmentDuration:        2,
+					HWAccel:                transcodeHWVideoToolbox,
+					vtOrientation:          vtOrientationUnrotated,
+				},
+				done: make(chan struct{}),
+			}
+			close(session.done)
+
+			if err := session.restart(context.Background(), tc.seekSeconds, 1, 0, false); err != nil {
+				t.Fatalf("restart() error: %v", err)
+			}
+			<-session.done
+
+			if _, err := os.Stat(seg0); err != nil {
+				t.Fatalf("earlier seg_00000.ts should stay intact: %v", err)
+			}
+			_, seg1Err := os.Stat(seg1)
+			if (seg1Err == nil) != tc.wantSeg1Preserved {
+				t.Fatalf("seg_00001.ts exists = %v, want %v", seg1Err == nil, tc.wantSeg1Preserved)
+			}
+			_, manifestErr := os.Stat(manifest)
+			if (manifestErr == nil) != tc.wantManifestKept {
+				t.Fatalf("stream.m3u8 exists = %v, want %v", manifestErr == nil, tc.wantManifestKept)
+			}
+
+			logged, err := os.ReadFile(fake.logPath)
+			if err != nil {
+				t.Fatalf("read args log: %v", err)
+			}
+			// Check the last invocation (the restart encode itself).
+			lines := strings.Split(strings.TrimSpace(string(logged)), "\n")
+			lastCmd := lines[len(lines)-1]
+			if tc.wantBSF == "" {
+				if strings.Contains(lastCmd, "-bsf:v") {
+					t.Fatalf("restart cmd unexpectedly included -bsf:v: %s", lastCmd)
+				}
+			} else if !strings.Contains(lastCmd, tc.wantBSF) {
+				t.Fatalf("restart cmd missing %q: %s", tc.wantBSF, lastCmd)
+			}
+		})
 	}
 }
 

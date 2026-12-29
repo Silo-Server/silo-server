@@ -6204,24 +6204,31 @@ func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
 // seek; any difference makes the older segments wrong-generation media and
 // their manifest a description of a stream that no longer exists.
 type emittedStreamRecipe struct {
-	videoCodec      string
-	bitstreamFilter string
-	toneMapMode     tonemap.Mode
-	toneMapFilter   string
-	hwAccel         string
-	softwareEncode  bool
-	nvdecHigh10     bool
+	videoCodec         string
+	bitstreamFilter    string
+	videoToolboxSARBSF string
+	videoToolboxOutW   int
+	videoToolboxOutH   int
+	toneMapMode        tonemap.Mode
+	toneMapFilter      string
+	hwAccel            string
+	softwareEncode     bool
+	nvdecHigh10        bool
 }
 
 func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
+	vtOutW, vtOutH, vtSARBSF := videoToolboxEmittedGeometry(opts)
 	return emittedStreamRecipe{
-		videoCodec:      strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
-		bitstreamFilter: strings.TrimSpace(opts.VideoBitstreamFilter),
-		toneMapMode:     opts.ToneMapMode,
-		toneMapFilter:   strings.TrimSpace(opts.ToneMapFilter),
-		hwAccel:         strings.ToLower(strings.TrimSpace(opts.HWAccel)),
-		softwareEncode:  opts.softwareEncode,
-		nvdecHigh10:     opts.nvdecHigh10 != nil,
+		videoCodec:         strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
+		bitstreamFilter:    strings.TrimSpace(opts.VideoBitstreamFilter),
+		videoToolboxSARBSF: vtSARBSF,
+		videoToolboxOutW:   vtOutW,
+		videoToolboxOutH:   vtOutH,
+		toneMapMode:        opts.ToneMapMode,
+		toneMapFilter:      strings.TrimSpace(opts.ToneMapFilter),
+		hwAccel:            strings.ToLower(strings.TrimSpace(opts.HWAccel)),
+		softwareEncode:     opts.softwareEncode,
+		nvdecHigh10:        opts.nvdecHigh10 != nil,
 	}
 }
 
@@ -6588,6 +6595,7 @@ func (s *TranscodeSession) restart(
 	// The first frame cannot establish orientation after a seek.
 	opts.resetHigh10NVDEC()
 	opts.vtOrientation = vtOrientationUnset
+	opts, _ = resolveVideoToolboxSAROrientationContext(context.WithoutCancel(ctx), opts)
 	if subtitleRenditionActive(opts) {
 		s.mu.Lock()
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
@@ -6625,7 +6633,6 @@ func (s *TranscodeSession) restart(
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
 		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
-	opts, _ = resolveVideoToolboxSAROrientationContext(context.WithoutCancel(ctx), opts)
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath
 	if bin == "" {
