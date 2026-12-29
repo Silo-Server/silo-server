@@ -50033,7 +50033,7 @@ export interface components {
       first_seen_at: string;
       /**
        * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
+       * @description When a scan or match last recorded this root. A scan that finds it unchanged updates this timestamp at most once every 24 hours.
        * @example 2026-01-02T03:04:05.678Z
        */
       last_seen_at: string;

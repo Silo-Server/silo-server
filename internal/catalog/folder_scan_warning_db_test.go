@@ -2,8 +2,13 @@ package catalog
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func TestClearScanWarningWritesOnlyChangesDB(t *testing.T) {
@@ -67,5 +72,59 @@ func TestClearScanWarningWritesOnlyChangesDB(t *testing.T) {
 				t.Errorf("cleared warning = %t, allow_empty_cleanup_once = %t, want true, false", isClear, allow)
 			}
 		})
+	}
+}
+
+func TestReconcileSkippedMediaRootsWritesOnlyChangesDB(t *testing.T) {
+	pool := newTestPool(t)
+	repo := NewFolderRepository(pool)
+	folder, err := repo.Create(t.Context(), CreateFolderInput{Name: "Skipped roots", Type: "movies"})
+	if err != nil {
+		t.Fatalf("create library: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID); err != nil {
+			t.Errorf("delete library: %v", err)
+		}
+	})
+	record := func(root, reason string, files int) models.SkippedMediaRoot {
+		return models.SkippedMediaRoot{RootPath: root, Reason: reason, SampleFilePath: root + "/a.mkv", FileCount: files}
+	}
+	scan := func(roots ...models.SkippedMediaRoot) {
+		t.Helper()
+		if err := repo.ReconcileSkippedMediaRoots(t.Context(), folder.ID, true, nil, nil, roots); err != nil {
+			t.Fatalf("reconcile skipped roots: %v", err)
+		}
+	}
+	const reason = "missing_folder_ids"
+	renamed := record("/m/sample", reason, 1)
+	scan(record("/m/same", reason, 1), record("/m/old", reason, 1), record("/m/count", reason, 1), record("/m/reason", models.SkippedRootSeriesInMovieLibrary, 1), renamed, record("/m/gone", reason, 1))
+	renamed.SampleFilePath = "/m/sample/b.mkv"
+	if _, err := pool.Exec(t.Context(), `UPDATE skipped_media_roots
+		SET last_seen_at = NOW() - CASE root_path WHEN '/m/old' THEN INTERVAL '25 hours' ELSE INTERVAL '23 hours' END
+		WHERE media_folder_id = $1`, folder.ID); err != nil {
+		t.Fatalf("age skipped roots: %v", err)
+	}
+	scan(record("/m/same", reason, 1), record("/m/old", reason, 1), record("/m/count", reason, 2), record("/m/reason", reason, 1), renamed, record("/m/new", reason, 1))
+
+	rows, err := pool.Query(t.Context(), `SELECT sample_file_path || ' ' || reason || ' ' || file_count || CASE WHEN last_seen_at > NOW() - INTERVAL '1 hour' THEN ' written' ELSE '' END
+		FROM skipped_media_roots WHERE media_folder_id = $1 ORDER BY root_path COLLATE "C"`, folder.ID)
+	if err != nil {
+		t.Fatalf("read skipped roots: %v", err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("read skipped roots: %v", err)
+	}
+	want := []string{
+		"/m/count/a.mkv missing_folder_ids 2 written",
+		"/m/new/a.mkv missing_folder_ids 1 written",
+		"/m/old/a.mkv missing_folder_ids 1 written",
+		"/m/reason/a.mkv missing_folder_ids 1 written",
+		"/m/same/a.mkv missing_folder_ids 1",
+		"/m/sample/b.mkv missing_folder_ids 1 written",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("skipped roots = %q, want %q", got, want)
 	}
 }

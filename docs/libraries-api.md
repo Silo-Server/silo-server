@@ -37,6 +37,10 @@ scan can rewrite a group with files under two separate library paths, because ea
 path infers the group from its own files. A group that no scan has changed since the
 upgrade keeps the time it was last seen before the upgrade.
 
+The skipped roots list is ordered by `last_seen_at`, newest first. A scan that finds a
+skipped root unchanged updates `last_seen_at` at most once every 24 hours, so the timestamp
+can be up to 24 hours older than the last scan.
+
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,

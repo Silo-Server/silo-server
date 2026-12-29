@@ -226,9 +226,15 @@ func (r *RootClaimRepository) DeleteByFolderAndRoot(ctx context.Context, folderI
 	return nil
 }
 
+// skippedRootRefreshInterval is how old last_seen_at gets before a scan writes a
+// root whose record is otherwise unchanged. Most folders carry no provider ID,
+// so refreshing the time on every scan would rewrite a row for most of a library.
+const skippedRootRefreshInterval = "24 hours"
+
 // ReconcileSkippedMediaRoots records a scan's skipped roots and removes roots
 // the scan cleared. Matching can also maintain these diagnostics independently
-// when it observes a single root.
+// when it observes a single root. An unchanged root keeps its row until
+// skippedRootRefreshInterval has passed.
 func (r *FolderRepository) ReconcileSkippedMediaRoots(
 	ctx context.Context,
 	folderID int,
@@ -264,6 +270,15 @@ func (r *FolderRepository) ReconcileSkippedMediaRoots(
 		INSERT INTO skipped_media_roots AS stored (media_folder_id, root_path, reason, sample_file_path, file_count)
 		SELECT $1, root_path, reason, sample_file_path, file_count
 		FROM incoming
+		WHERE NOT EXISTS (
+			SELECT 1 FROM skipped_media_roots seen
+			WHERE seen.media_folder_id = $1
+			  AND seen.root_path = incoming.root_path
+			  AND seen.reason = incoming.reason
+			  AND seen.sample_file_path = incoming.sample_file_path
+			  AND seen.file_count = incoming.file_count
+			  AND seen.last_seen_at > NOW() - INTERVAL '`+skippedRootRefreshInterval+`'
+		)
 		ORDER BY root_path
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE
 		SET reason = EXCLUDED.reason,

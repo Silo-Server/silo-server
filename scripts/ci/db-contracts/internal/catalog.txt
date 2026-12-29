@@ -29,6 +29,8 @@
 # A refresh must preserve manual translations and recognize a provider's
 # overview even when it matches an earlier AI translation.
 ./internal/catalog TestProviderLocalizationRefreshDB
+# Every scan rewrites a row for most folders, or a folder keeps an outdated reason.
+./internal/catalog TestReconcileSkippedMediaRootsWritesOnlyChangesDB
 # New titles stay out of Meilisearch searches for hours after a large import,
 # because a sync run stops after its first batch, or a failed later batch loses
 # or repeats what the run already synced.

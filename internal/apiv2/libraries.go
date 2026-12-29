@@ -318,7 +318,7 @@ type SkippedRoot struct {
 	SampleFilePath string  `json:"sample_file_path" example:"/media/movies/Extras/notes.txt"`
 	FileCount      int     `json:"file_count" example:"3"`
 	FirstSeenAt    Instant `json:"first_seen_at" example:"2026-01-02T03:04:05.678Z"`
-	LastSeenAt     Instant `json:"last_seen_at" example:"2026-01-02T03:04:05.678Z"`
+	LastSeenAt     Instant `json:"last_seen_at" doc:"When a scan or match last recorded this root. A scan that finds it unchanged updates this timestamp at most once every 24 hours." example:"2026-01-02T03:04:05.678Z"`
 }
 
 // SkippedRootCollectionOutput is the listSkippedRoots response.

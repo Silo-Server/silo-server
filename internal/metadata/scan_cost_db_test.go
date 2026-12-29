@@ -1072,8 +1072,6 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				// legitimate: one-time cleanup; the next sync deletes the rows of the four untagged titles, whose queued match failed
 				// and which the post-scan retry then matched without deleting the row.
 				"movie_match_queue": {del: 4},
-				// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
-				"skipped_media_roots": {upd: 4},
 			},
 			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
 			// legitimate: the inventory lock, its held checks before and after the deferred missing
@@ -1090,8 +1088,6 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			// legitimate: one-time cleanup; the next sync deletes the row of the untagged show, whose queued match failed
 			// and which the post-scan retry then matched without deleting the row.
 			"series_root_match_queue": {del: 1},
-			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
-			"skipped_media_roots": {upd: 1},
 		},
 		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
 		// legitimate: the inventory lock, its held checks before and after the deferred missing
@@ -1290,6 +1286,7 @@ func scanCostGate(t *testing.T, kind string) {
 	if t.Failed() {
 		t.FailNow()
 	}
+	scanCostSettleSkippedSamples(t, config)
 	rows := scanCostSnapshotRows(t, config, folder.ID)
 	second := scanCostIngest(t, config, nil, &folder, probe, provider, "")
 	scanCostCheckNoop(t, "library no-op", second, tree.wantFiles, scanCostLibraryBudget(kind))
@@ -1298,6 +1295,22 @@ func scanCostGate(t *testing.T, kind string) {
 	third := scanCostIngest(t, config, nil, &folder, probe, provider, tree.scope)
 	scanCostCheckNoop(t, "scoped no-op", third, tree.scopeFiles, scanCostScopeBudget(kind))
 	scanCostCheckSnapshotsUntouched(t, "scoped no-op", afterLibrary, scanCostSnapshotRows(t, config, folder.ID))
+}
+
+// scanCostSettleSkippedSamples gives every skipped root the sample file a scan
+// records. Matching a show records its lowest file ID instead, which is whichever
+// episode a scan worker stored first, and the next scan then writes the row once.
+func scanCostSettleSkippedSamples(t *testing.T, config *pgxpool.Config) {
+	t.Helper()
+	pool, err := scanCostOpenPool(t.Context(), config, nil)
+	if err != nil {
+		t.Fatalf("scan-cost skipped samples pool: %v", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(t.Context(), `UPDATE skipped_media_roots s SET sample_file_path = (
+		SELECT min(f.file_path COLLATE "C") FROM media_files f WHERE starts_with(f.file_path, s.root_path || '/'))`); err != nil {
+		t.Fatalf("scan-cost skipped samples: %v", err)
+	}
 }
 
 // TestScanCostNoopRescanDB measures a whole-library ingest twice, then a
