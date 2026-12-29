@@ -48,7 +48,7 @@ func TestQueuedMatchFindsTitleDB(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can read files whatever their mode")
 	}
-	for _, name := range []string{"other provider down", "wrong result for the file", "show NFO written during the match"} {
+	for _, name := range []string{"other provider down", "HTTP 404 for the file", "wrong result for the file", "show NFO written during the match"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			known := &lateProvider{id: fmt.Sprint(700_000_000 + time.Now().UnixNano()%100_000_000), found: true}
@@ -70,6 +70,13 @@ func TestQueuedMatchFindsTitleDB(t *testing.T) {
 					return nil, errors.New("provider returned 503 Service Unavailable")
 				}}
 				providers = []metadata.Provider{down, byTitle(nil)}
+			case "HTTP 404 for the file":
+				providers = []metadata.Provider{&scriptedProvider{lateProvider: known, slug: "tmdb", search: func(query metadata.SearchQuery) ([]metadata.SearchResult, error) {
+					if query.ProviderIDs["_filepath"] != "" {
+						return nil, errors.New("provider returned HTTP 404")
+					}
+					return known.Search(ctx, query)
+				}}}
 			case "wrong result for the file":
 				providers = []metadata.Provider{byTitle([]metadata.SearchResult{{Name: "Unrelated", Year: 1950, ProviderIDs: map[string]string{"tmdb": "1"}, Provider: "tmdb"}})}
 			case "show NFO written during the match":

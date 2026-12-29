@@ -1914,7 +1914,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
-					failedSearches[p.Slug()] = true
+					failedSearches[p.Slug()] = !isProvider404(searchErr)
 					if !local && hasTransientMatchError([]error{searchErr}) {
 						remoteTransientError = true
 					}
@@ -2152,8 +2152,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// Every search so far sent the file's path and hash with the IDs. A
 		// provider that takes any of them for an ID to look up never gets to the
 		// title, so ask once more by title alone. Providers that just failed are
-		// left for the item's retry.
+		// left for the item's retry; one that doesn't know the file has not.
 		if titleIDs := withoutEphemeralProviderIDs(accumulatedIDs); !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) {
+			fileIDs := accumulatedIDs
 			accumulatedIDs = titleIDs
 			titleQuery := searchQuery
 			titleQuery.ProviderIDs = accumulatedIDs
@@ -2165,6 +2166,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					hints: selectionHints, results: titleResults,
 					candidates: NormalizeCandidatesForLanguage(titleResults, contentType, searchQuery.Language),
 				}, searchQuery.Language)
+			}
+			if !matched {
+				// A provider may still look details up by the file.
+				for key, value := range fileIDs {
+					if isEphemeralProviderIDKey(key) {
+						accumulatedIDs[key] = value
+					}
+				}
 			}
 		}
 		// Retry when the episodes of such a result could not be checked, or when a
