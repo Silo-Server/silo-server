@@ -37,6 +37,10 @@ let server: {
   statusRefresh?: Promise<Response | undefined>;
   /** Holds back the answer to a switch the server has already made. */
   switchReply?: Promise<void>;
+  /** The server switches accounts, but its answer is an error. */
+  replyLost?: boolean;
+  /** Holds back the next status read, which answers with the accounts from when it began. */
+  slowRead?: Promise<void>;
 };
 
 function reply(body: unknown, headers: Record<string, string> = {}, status = 200) {
@@ -84,11 +88,18 @@ async function handle(input: string, init?: RequestInit) {
     if (server.refuse) return reply({ title: "Unavailable", status: 503 }, {}, 503);
     const headers = activate("two");
     await server.switchReply;
+    if (server.replyLost) return reply({ title: "Unavailable", status: 503 }, {}, 503);
     return reply(status(), headers);
   }
   if (init?.method === "DELETE") {
     server.deletes.push(path.split("/").at(-1)!);
     return reply({ revocation_confirmed: true });
+  }
+  if (path.endsWith("/admin/ai/chatgpt") && server.slowRead) {
+    const [before, held] = [status(), server.slowRead];
+    server.slowRead = undefined;
+    await held;
+    return reply(before);
   }
   if (path.endsWith("/admin/ai/chatgpt") && server.active === "two" && server.statusRefresh)
     return (await server.statusRefresh) ?? reply(status());
@@ -321,4 +332,35 @@ it("won't confirm a disconnect once the accounts can't be loaded", async () => {
   await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
   expect(server.deletes).toEqual([]);
   expect(dialog.getByRole("alert")).toHaveTextContent("Could not load the ChatGPT connection.");
+});
+
+it.each([
+  ["succeeds while the panel is closed", { lost: false, closed: true }],
+  ["loses its reply while the panel is closed", { lost: true, closed: true }],
+  ["succeeds while the panel is open", { lost: false, closed: false }],
+])("ignores a read from before a switch that %s", async (_name, { lost, closed }) => {
+  const toggle = () => userEvent.click(screen.getByRole("button", { name: "Toggle provider" }));
+  let finishRead!: () => void;
+  let finishSwitch!: () => void;
+  await open();
+  server.slowRead = new Promise((resolve) => (finishRead = resolve));
+  act(() => void client.invalidateQueries());
+  await waitFor(() => expect(server.slowRead).toBeUndefined());
+  server.switchReply = new Promise((resolve) => (finishSwitch = resolve));
+  server.replyLost = lost;
+  await userEvent.click(screen.getByRole("combobox", { name: "ChatGPT account" }));
+  await userEvent.click(await screen.findByRole("option", { name: /two@example\.test/ }));
+  await waitFor(() => expect(server.active).toBe("two"));
+  if (closed) await toggle();
+  finishSwitch();
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+
+  if (closed) await toggle();
+  await act(async () => finishRead());
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  // The old answer would list the new account as idle, with a one-click button.
+  expect(screen.queryByRole("button", { name: "Disconnect two@example.test" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await screen.findByRole("alertdialog");
+  expect(server.deletes).toEqual([]);
 });

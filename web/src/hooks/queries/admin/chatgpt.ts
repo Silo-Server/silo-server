@@ -92,6 +92,13 @@ function useConnectionWrite<TInput, TResult>(
 ) {
   const qc = useQueryClient();
   const context = captureProfileRequestContext();
+  // Invalidating restarts only the reads on screen. Cancel first, or a panel
+  // reopened later joins a read from before the write and trusts its old answer.
+  async function refreshConnection() {
+    const queryKey = scopedConnectionKey(context);
+    await qc.cancelQueries({ queryKey });
+    await qc.invalidateQueries({ queryKey });
+  }
   return useMutation({
     mutationKey: scopedConnectionKey(context),
     gcTime: 0,
@@ -105,7 +112,7 @@ function useConnectionWrite<TInput, TResult>(
         result = await request(input, context);
       } catch (error) {
         if (isCapturedProfileAuthorityActive(context)) {
-          await qc.invalidateQueries({ queryKey: scopedConnectionKey(context) }).catch(() => {
+          await refreshConnection().catch(() => {
             // Preserve the request error if the connection refresh fails.
           });
         }
@@ -125,7 +132,7 @@ function useConnectionWrite<TInput, TResult>(
         }
       }
       if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
-      await qc.invalidateQueries({ queryKey: scopedConnectionKey(context) });
+      await refreshConnection();
       if (options.afterSettingsRefresh && isCapturedProfileAuthorityActive(context)) {
         await qc.invalidateQueries({ queryKey: adminSettingsKey(context), exact: true });
         if (isCapturedProfileAuthorityActive(context)) {
