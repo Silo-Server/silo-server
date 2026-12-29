@@ -327,6 +327,43 @@ describe("a channel's guide cell", () => {
     expect(within(again).getByRole("combobox")).toHaveTextContent("Guide 5");
   });
 
+  it("with more than twenty on, starts in the guide the channel has while it is on", async () => {
+    const guides = Array.from({ length: 23 }, (_, i) =>
+      guideSource({ id: `g${i + 1}`, name: `Guide ${i + 1}`, enabled: i !== 21 }),
+    );
+    const mapped = (n: number, name: string, guide_source_id: string) =>
+      channel(n, {
+        name,
+        guide: {
+          match: "override",
+          guide_source_id,
+          channel_key: "uno.example",
+          placeholder_seconds: 3600,
+        },
+      });
+    serveGuide({
+      [GUIDE_SOURCES]: () => page(guides),
+      [CHANNELS]: () => page([mapped(1, "Uno", "g23"), mapped(2, "Dos", "g22"), channel(3)]),
+      [SUGGESTIONS]: suggestions([]),
+    });
+    open("/admin/live/sources/s1");
+    // What an earlier test chose is remembered by the module: choose here.
+    const plain = await openPicker("Channel 3");
+    fireEvent.click(within(plain).getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: "Guide 7" }));
+    fireEvent.keyDown(plain, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const own = await openPicker("Uno");
+    expect(within(own).getByRole("combobox")).toHaveTextContent("Guide 23");
+    fireEvent.keyDown(own, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Its guide is off, so it cannot be searched: the one last chosen.
+    const off = await openPicker("Dos");
+    expect(within(off).getByRole("combobox")).toHaveTextContent("Guide 7");
+  });
+
   it("searches a guide source that is still on when the chosen one is turned off", async () => {
     serveGuide({ [SUGGESTIONS]: suggestions([]) });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

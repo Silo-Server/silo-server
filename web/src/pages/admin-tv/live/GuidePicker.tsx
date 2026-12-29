@@ -155,9 +155,13 @@ function PickerBody({
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const query = useDebounce(typed.trim(), 250);
-  const [chosen, setChosen] = useState(lastGuide);
-  // Every guide, or the one chosen while it is still on.
   const all = guideSources.length <= SEARCH_ALL_UP_TO;
+  // One at a time, the search starts in the guide the channel already has.
+  const own = channel.guide.guide_source_id;
+  const [chosen, setChosen] = useState(() =>
+    !all && own && guideSources.some((source) => source.id === own) ? own : lastGuide,
+  );
+  // Every guide, or the one chosen while it is still on.
   const one =
     guideSources.find((source) => source.id === chosen) ?? (all ? undefined : guideSources[0]);
   const guideSourceId = one?.id ?? ALL_GUIDES;
