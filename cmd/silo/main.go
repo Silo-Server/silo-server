@@ -590,8 +590,8 @@ func configureOperationalLogging(
 	return opslog.NewRepo(pool), opsPM, stop
 }
 
-// maybeApplyPostgresTuning reports whether startup attempts tuning, even
-// when PostgreSQL rejects some or all of the settings.
+// maybeApplyPostgresTuning reports whether tuning is on and PostgreSQL accepted
+// at least one setting. A role without the privilege has them all refused.
 func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxConnections int, mode string) bool {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "", "integrated", "api":
@@ -625,7 +625,7 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"applied", result.Applied,
 			"failures", len(result.Failures),
 		)
-		return true
+		return result.Applied > 0
 	}
 
 	slog.InfoContext(ctx, "postgres auto-tuning applied", "component", "app",
@@ -655,7 +655,7 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"settings", strings.Join(result.Reset, ","),
 		)
 	}
-	return true
+	return result.Applied > 0
 }
 
 // runCredentialBackfills sweeps any plaintext server-owned credential to

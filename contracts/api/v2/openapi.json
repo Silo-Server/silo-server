@@ -29968,7 +29968,7 @@
             "type": "array"
           },
           "postgres_auto_tune": {
-            "description": "This server uses the pool size to tune PostgreSQL at startup.",
+            "description": "This server tuned PostgreSQL at startup, so its pool size can change PostgreSQL settings.",
             "type": "boolean"
           },
           "prefixes": {

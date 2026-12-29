@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 )
 
 type fakeServerSettingsStore struct {
@@ -146,25 +144,5 @@ func TestAdminSettingsPostgresPoolChanges(t *testing.T) {
 		if _, err := h.UpdateAdminSetting(ctx, key, limit, nil); err != nil {
 			t.Fatalf("saving %s: %v", limit, err)
 		}
-	}
-}
-
-// restoreSettingsStore runs a restore's write in the caller's transaction.
-type restoreSettingsStore struct{ *fakeServerSettingsStore }
-
-func (s restoreSettingsStore) UpdateAtomicWithTx(ctx context.Context, tx pgx.Tx, update func(map[string]string, pgx.Tx) (map[string]string, error)) error {
-	return s.UpdateAtomic(ctx, func(current map[string]string) (map[string]string, error) { return update(current, tx) })
-}
-
-// A backup made before the range narrowed must still restore.
-func TestRestoreKeepsPostgresPoolOutsideNewRange(t *testing.T) {
-	const key = "database.max_connections"
-	store := &fakeServerSettingsStore{values: map[string]string{key: "20"}}
-	h := &AdminHandler{SettingsRepo: restoreSettingsStore{store}}
-	if _, _, err := h.ApplyAdminSettingsInTx(t.Context(), struct{ pgx.Tx }{}, map[string]string{key: "500"}, nil); err != nil {
-		t.Fatalf("restoring a pool of 500: %v", err)
-	}
-	if store.values[key] != "500" {
-		t.Fatalf("pool = %q, want the restored 500", store.values[key])
 	}
 }

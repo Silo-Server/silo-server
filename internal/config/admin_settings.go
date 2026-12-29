@@ -1257,8 +1257,8 @@ type AdminSettingsCapabilities struct {
 }
 
 // ValidatePostgresPoolChange limits new admin choices only. Startup and
-// environment settings still accept the original range, as do restores and saves
-// that round-trip an existing value. Compare under the settings write lock.
+// environment settings still accept the original range, as do saves that
+// round-trip an existing value. Compare under the settings write lock.
 // docs/architecture/database-pool.md explains the bounds.
 func ValidatePostgresPoolChange(stored, changes map[string]string) error {
 	const key = "database.max_connections"

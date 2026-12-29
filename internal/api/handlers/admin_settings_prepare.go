@@ -22,9 +22,6 @@ type preparedAdminSettings struct {
 	normalized      map[string]string
 	checkedRedis    config.RedisConfig
 	modelValidation *chatgpt.ModelValidation
-	// restored marks values a backup restore brings back. They were accepted
-	// once, so limits that only new choices have to meet don't apply.
-	restored bool
 }
 
 // prepareAdminSettings checks and normalizes values without a transaction:

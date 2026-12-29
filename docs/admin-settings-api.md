@@ -15,8 +15,8 @@ no-store responses:
 - `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
   whose changes need a server restart (`internal/config/restart_keys.go`).
   The optional `postgres_auto_tune` flag is true when the responding server
-  runs automatic PostgreSQL tuning at startup. PostgreSQL can reject individual
-  settings even with tuning enabled.
+  tuned PostgreSQL at startup. It is left out when tuning is off and when
+  PostgreSQL refused every setting. PostgreSQL can still have refused some.
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
 - `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
@@ -101,13 +101,13 @@ intervening writer's snapshot cannot rebase them.
 
 Both PUT routes accept new `database.max_connections` values from 8 through
 180 per Silo server. Existing values and `SILO_DB_MAX_CONNECTIONS` retain the
-1 through 10,000 range. An unchanged stored value can accompany other edits,
-and a backup restore can bring back a value from the wider range.
-With automatic tuning enabled, Silo uses at least the pool size plus 20
-connections (normally at least 100) to calculate PostgreSQL's `work_mem`
-and `max_connections`. The memory setting can apply on reload. The connection
-limit takes effect when PostgreSQL restarts. Tuning uses one server's pool
-size, even when several servers share the database.
+1 through 10,000 range. An unchanged stored value can accompany other edits.
+With automatic tuning enabled, Silo calculates PostgreSQL's `work_mem` and
+`max_connections` for the pool size plus 20 connections, or for
+`POSTGRES_TUNE_CONNECTIONS` (100 by default) when that is higher. Silo writes
+both when it starts. `work_mem` applies then, but `max_connections` only at the
+PostgreSQL restart after that. Tuning uses one server's pool size, even when
+several servers share the database.
 
 Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the

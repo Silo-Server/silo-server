@@ -30,7 +30,7 @@ type AdminSettingValuesOutput struct {
 	Body AdminSettingValues
 }
 type AdminRestartKeys struct {
-	PostgresAutoTune bool     `json:"postgres_auto_tune,omitempty" doc:"This server uses the pool size to tune PostgreSQL at startup."`
+	PostgresAutoTune bool     `json:"postgres_auto_tune,omitempty" doc:"This server tuned PostgreSQL at startup, so its pool size can change PostgreSQL settings."`
 	Keys             []string `json:"keys"`
 	Prefixes         []string `json:"prefixes"`
 }
