@@ -420,7 +420,12 @@ func (l *Library) eachTitle(visit func(libraryTitle) error) error {
 //
 // view is where Silo finds dir, empty for dir itself.
 func OpenLibrary(dir, view, kind string, cfg LibraryConfig, clips *clipSet, othersRead bool) (*Library, error) {
-	l := &Library{Kind: kind, Root: filepath.Join(dir, kind), View: filepath.Join(cmp.Or(view, dir), kind), Config: cfg, clips: clips}
+	// Silo copies artwork only from an absolute path.
+	view, err := filepath.Abs(cmp.Or(view, dir))
+	if err != nil {
+		return nil, err
+	}
+	l := &Library{Kind: kind, Root: filepath.Join(dir, kind), View: filepath.Join(view, kind), Config: cfg, clips: clips}
 	ready, err := l.generated()
 	if err != nil {
 		return nil, err
