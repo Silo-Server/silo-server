@@ -293,7 +293,7 @@ func newRendition(ctx context.Context, p *Packager, req livetv.PackageRequest) *
 	r.captions = req.Info.Captions
 	r.logger = p.cfg.Logger.With("component", "tv", "ingest", req.IngestID, "rendition", r.id)
 	r.decide()
-	if req.Plan.VideoCopy && req.Plan.Output() != livetv.OutputHEVC {
+	if req.Plan.VideoCopy && req.Plan.Output() != livetv.OutputHEVC && !p.unmended {
 		r.mend = newMender()
 	}
 	return r

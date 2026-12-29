@@ -288,6 +288,19 @@ func TestRealFFmpegEveryPartHasItsSound(t *testing.T) {
 func packageAsPlanned(t *testing.T, ffmpeg string, stream []byte) (*rendition, livetv.Ring) {
 	t.Helper()
 	p, _ := testPackager(t, ffmpeg, 0)
+	return packageBy(t, p, stream)
+}
+
+// packageUnmended is packageAsPlanned, where a loss begins a new run.
+func packageUnmended(t *testing.T, ffmpeg string, stream []byte) (*rendition, livetv.Ring) {
+	t.Helper()
+	p, _ := testPackager(t, ffmpeg, 0)
+	p.unmended = true
+	return packageBy(t, p, stream)
+}
+
+func packageBy(t *testing.T, p *Packager, stream []byte) (*rendition, livetv.Ring) {
+	t.Helper()
 	info := inputInfo(t, stream)
 	plan, err := p.cfg.Planner.Plan(info)
 	if err != nil || !plan.VideoCopy {
@@ -340,7 +353,7 @@ func TestRealFFmpegKeepsTheRateOfASoundAfterSilence(t *testing.T) {
 			stream := syntheticStream(t, ffmpeg, slices.Concat([]string{"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25"}, sound,
 				[]string{"-t", strconv.Itoa(seconds), "-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p"})...)
 			second := len(stream) / 188 / seconds
-			r, ring := packageAsPlanned(t, ffmpeg, stream)
+			r, ring := packageUnmended(t, ffmpeg, stream)
 			// The first run begins between two packets of the sound, the second in a hole.
 			input := without(withLoss(stream, 10*second), 0x101, 6*second, 16*second)
 			writePaced(t, ring, input[second*188:], seconds-1, 8)
@@ -418,7 +431,7 @@ func TestRealFFmpegRemembersAHoleOverLostPictures(t *testing.T) {
 	const seconds = 32
 	stream := h264Stream(t, ffmpeg, strconv.Itoa(seconds))
 	second := len(stream) / 188 / seconds
-	r, ring := packageAsPlanned(t, ffmpeg, stream)
+	r, ring := packageUnmended(t, ffmpeg, stream)
 	writePaced(t, ring, without(withLoss(withLoss(stream, 19*second), 12*second), 0x101, 5*second, 30*second), seconds, 8)
 	waitSegments(t, r, 3, 2)
 	between := segmentsOfRun(r, 2)

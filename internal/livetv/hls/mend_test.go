@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const mendRate, mendGroup, mendSeconds = 25, 50, 8
@@ -18,6 +19,13 @@ func mended(m *mender, stream []byte) (out []byte) {
 		out = append(out, m.pass(block)...)
 	}
 	return m.flush(out)
+}
+
+// stillMender is one for which no time goes by.
+func stillMender() *mender {
+	m, at := newMender(), time.Now()
+	m.now = func() time.Time { return at }
+	return m
 }
 
 // begins are the packets each picture of a stream begins with.
@@ -80,7 +88,7 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 			if len(begin) != all {
 				t.Fatalf("%d pictures", len(begin))
 			}
-			m := newMender()
+			m := stillMender()
 			if !bytes.Equal(mended(m, stream), stream) || m.repairs != 0 {
 				t.Fatal("a stream that lacks nothing was changed")
 			}
@@ -99,7 +107,7 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 			} {
 				t.Run(what, func(t *testing.T) {
 					lossy := slices.Concat(stream[:tc.from*188], stream[tc.to*188:])
-					m := newMender()
+					m := stillMender()
 					got := shown(t, ffmpeg, mended(m, lossy))
 					again := len(got) - len(slices.Compact(slices.Clone(got)))
 					if lost := all - len(got); lost < 0 || lost > tc.lost || again > tc.still {
@@ -117,10 +125,12 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 }
 
 // lossesSeen is how often the watcher finds pictures missing in what a mender passes on.
-func lossesSeen(m *mender, stream []byte) (losses int) {
+func lossesSeen(m *mender, stream []byte) int { return losses(mended(m, stream)) }
+
+func losses(block []byte) (losses int) {
 	w := newTSWatcher()
 	w.checkCopy, w.checkPictures = true, true
-	for block := mended(m, stream); len(block) > 0; {
+	for len(block) > 0 {
 		ev, off := w.inspect(block)
 		if ev == tsNothing {
 			break
@@ -144,14 +154,14 @@ func TestRealFFmpegWhatCannotBeMendedIsNotHidden(t *testing.T) {
 	begin := begins(stream)
 	tables := stream[:begin[0]*188]
 	lossy := slices.Concat(tables, stream[begin[5]*188:begin[20]*188], stream[(begin[20]+1)*188:])
-	if m := newMender(); lossesSeen(m, lossy) != 1 || m.repairs != 0 {
+	if m := stillMender(); lossesSeen(m, lossy) != 1 || m.repairs != 0 {
 		t.Errorf("a loss before the first keyframe: %d repairs", m.repairs)
 	}
 	twice := slices.Concat(stream[:(begin[60]+1)*188], stream[begin[60]*188:])
-	if m := newMender(); !bytes.Equal(mended(m, twice), twice) || m.repairs != 0 {
+	if m := stillMender(); !bytes.Equal(mended(m, twice), twice) || m.repairs != 0 {
 		t.Error("a packet that is sent twice is taken for a loss")
 	}
-	if m := newMender(); lossesSeen(m, slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:])) != 0 {
+	if m := stillMender(); lossesSeen(m, slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:])) != 0 {
 		t.Error("the watcher finds a loss that was mended")
 	}
 
@@ -161,7 +171,7 @@ func TestRealFFmpegWhatCannotBeMendedIsNotHidden(t *testing.T) {
 			pkt[3] = pkt[3]&0xF0 | byte(i*7)&0xF
 		}
 	}
-	m := newMender()
+	m := stillMender()
 	got := mended(m, wrong)
 	if n := len(begins(got)) - len(begins(wrong)); !m.given || n < -maxDamaged {
 		t.Errorf("of a source that counts wrongly %d pictures are left out", -n)
@@ -177,5 +187,44 @@ func TestCaptionsGoOnOverALostPicture(t *testing.T) {
 	}
 	if got := withoutNotes(es); bytes.Contains(got, []byte{'c', 'c'}) || !bytes.Contains(got, []byte{0, 0, 1, 0x41, 1, 2, 3}) {
 		t.Errorf("a keyframe that stands in says again what was said: % x", got)
+	}
+}
+
+// The sound of a channel doesn't wait for a picture that is long in coming. And a loss is
+// not hidden where the pictures come too slowly to be mended.
+func TestRealFFmpegASlowPictureHoldsNothingUp(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+		"-g", "50", "-keyint_min", "50", "-sc_threshold", "0")
+	begin := begins(stream)
+	m, at := newMender(), time.Now()
+	m.now = func() time.Time { return at }
+	sound := bytes.Repeat(slices.Concat([]byte{tsSync, 1, 1, 0x10}, bytes.Repeat([]byte{7}, 184)), 3)
+	var in, out []byte
+	give := func(b []byte) { in, out = append(in, b...), append(out, m.pass(b)...) }
+	give(stream[:(begin[60]+1)*188])
+	give(sound)
+	if bytes.Equal(in, out) {
+		t.Error("the picture is not held at all")
+	}
+	at = at.Add(2 * maxHeldFor)
+	if give(sound); !bytes.Equal(in, out) {
+		t.Errorf("%d packets wait for the next picture", (len(in)-len(out))/188)
+	}
+
+	// Each picture comes in a block of its own, that late.
+	slow := func(stream []byte) (out []byte) {
+		m, at := newMender(), time.Now()
+		m.now = func() time.Time { at = at.Add(maxHeldFor); return at }
+		for block := range slices.Chunk(stream, 188) {
+			out = append(out, m.pass(block)...)
+		}
+		return m.flush(out)
+	}
+	if !bytes.Equal(slow(stream), stream) {
+		t.Error("a slow stream that lacks nothing was changed")
+	}
+	if n := losses(slow(slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:]))); n != 1 {
+		t.Errorf("the watcher finds %d losses of 1", n)
 	}
 }

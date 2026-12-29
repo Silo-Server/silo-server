@@ -3,6 +3,7 @@ package hls
 import (
 	"bytes"
 	"slices"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 )
@@ -34,6 +35,9 @@ type mender struct {
 	// begins. damaged is one that lacks some.
 	held          []byte
 	open, damaged bool
+	since         time.Time // when it began to be held
+	leaveOut      bool      // what is still to come of the last one goes with it
+	now           func() time.Time
 
 	sequence mpegts.H264Sequence
 	pictures map[uint32]mpegts.H264Picture
@@ -65,6 +69,11 @@ type mender struct {
 	repairs int
 }
 
+// maxHeldFor is how long a picture is held. The sound that comes with it waits too, and
+// the next picture can be long in coming: a channel can have one a second, or none for a
+// while.
+const maxHeldFor = 250 * time.Millisecond
+
 // maxDamaged is how many of 64 pictures in a row may lack packets.
 const maxDamaged = 32
 
@@ -84,7 +93,7 @@ const (
 const maxHidden = 4
 
 func newMender() *mender {
-	m := &mender{}
+	m := &mender{now: time.Now}
 	m.again()
 	return m
 }
@@ -92,7 +101,7 @@ func newMender() *mender {
 // again has the mender begin with another reader, somewhere else in the stream.
 func (m *mender) again() {
 	*m = mender{counter: -1, sent: -1, pictures: map[uint32]mpegts.H264Picture{}, keyAt: -1, shownAt: -1, decodedAt: -1, orderAt: -1,
-		given: m.given, repairs: m.repairs}
+		now: m.now, given: m.given, repairs: m.repairs}
 }
 
 // pass takes a block of whole packets, and returns what goes on. A picture goes on once
@@ -122,13 +131,46 @@ func (m *mender) pass(block []byte) []byte {
 		if m.pid != 0 && pkt[0] == tsSync && pid == m.pid && start < 188 {
 			out = m.video(out, pkt)
 		}
-		if m.open {
+		switch {
+		case m.open:
 			m.held = append(m.held, pkt...)
-		} else {
+		case m.leaveOut && m.pid != 0:
+			out = m.without(out, pkt)
+		default:
 			out = m.send(out, pkt)
 		}
 	}
+	if m.open && m.now().Sub(m.since) > maxHeldFor {
+		out = m.letGo(out)
+	}
 	return out
+}
+
+// letGo passes on what there is of a picture. A loss in what follows of it can't be mended
+// any more (video).
+func (m *mender) letGo(out []byte) []byte {
+	_, es := elementary(m.held, m.pid)
+	slice, ok := m.read(es, m.damaged)
+	switch {
+	case m.known && m.lacks && ok && !slice.IDR:
+		// It is one of those that are replaced, and what follows of it goes too.
+		m.leaveOut = true
+		return m.flush(out)
+	case ok && slice.IDR && !m.damaged:
+		// All begins anew here, but it is not whole enough to stand in for another.
+		if m.lacks {
+			m.step = 1
+		}
+		m.known, m.lacks, m.still = false, false, false
+	case m.damaged || !ok || slice.Number != m.sequence.Next(m.number):
+		m.lacks = m.lacks || m.damaged
+		m.giveUp()
+	case slice.Reference > 0:
+		m.number = slice.Number
+	}
+	held := m.held
+	m.held, m.open, m.damaged = nil, false, false
+	return m.send(out, held)
 }
 
 func payloadStart(pkt []byte) int {
@@ -150,27 +192,37 @@ func (m *mender) video(out, pkt []byte) []byte {
 	lost := m.counter >= 0 && !twice && counter != (m.counter+1)&0xF && !flagged
 	m.counter, m.last = counter, append(m.last[:0], carries...)
 	begins, broken := pkt[1]&0x40 != 0, pkt[1]&0x80 != 0
-	if twice {
+	if twice || m.leaveOut && !begins {
 		return out
 	}
+	m.leaveOut = false
 	if !begins {
 		m.damaged = m.damaged || lost || broken
-		m.lacks = m.lacks || (lost || broken) && !m.open
+		if (lost || broken) && !m.open {
+			m.lacks = true
+			m.giveUp()
+		}
 		return out
 	}
 	if lost && (broken || !startsGroup(codecH264, pkt[payloadStart(pkt):])) {
 		// The end of the picture before is missing, or whole ones are. A source put
 		// together from segments may count anew at each (startsGroup).
-		m.damaged, m.lacks = true, m.lacks || !m.open
+		if m.damaged = true; !m.open {
+			m.lacks = true
+			m.giveUp()
+		}
 	}
 	out = m.flush(out)
-	m.open, m.damaged = true, broken
+	m.open, m.damaged, m.since = true, broken, m.now()
 	return out
 }
 
 // giveUp leaves the stream as it comes until the next keyframe. The watcher is to see
 // what is missing.
 func (m *mender) giveUp() {
+	if !m.known {
+		return
+	}
 	if m.lacks {
 		m.step = 5
 	}

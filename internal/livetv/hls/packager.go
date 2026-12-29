@@ -49,6 +49,8 @@ type Packager struct {
 	// player holding an older epoch's address is told it is retired, never
 	// given another timeline under the same number.
 	epochs map[servedOutput]servedEpoch
+	// unmended leaves losses to a new run. Tests of those do.
+	unmended bool
 }
 
 // servedOutput is one output of an ingest.
