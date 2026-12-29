@@ -62,6 +62,9 @@ func TestSettingsWritesRefuseWhatNothingReads(t *testing.T) {
 				if err != nil {
 					t.Errorf("%s (single %v): %v", tc.name, single, err)
 				}
+				if got := store.values[tc.key]; got != tc.value {
+					t.Errorf("%s (single %v): stored %q, want %q", tc.name, single, got, tc.value)
+				}
 				continue
 			}
 			if adminErrorStatus(err) != 400 || !strings.Contains(err.Error(), tc.refusal) {
