@@ -596,6 +596,9 @@ func TestImageCacheProcessorTellsSlowEncodesFromOutages(t *testing.T) {
 				if got := processor.processOne(ctx, job).outcome; got != tc.want {
 					t.Fatalf("copy outside a drain %s, want %s", got, tc.want)
 				}
+				if want := map[bool]int{true: 2}[tc.want == imageCacheOutcomeDeferred]; processor.outage.failures != want {
+					t.Fatalf("%d signs of an outage, want %d", processor.outage.failures, want)
+				}
 			})
 		})
 	}
@@ -623,6 +626,14 @@ func TestImageCacheProcessorGoesEasyOnFailingStorage(t *testing.T) {
 		refresh := newTimedProcessor(&deferringTargetImageCacheJobs{targetImageCacheJobs: target}, cacher)
 		if err := refresh.CacheTargetArtwork(t.Context(), "series-1"); !errors.Is(err, ErrTargetArtworkPending) || target.targetCalls != 1 {
 			t.Fatalf("manual refresh: %d claims, %v; want it to end after a job's time", target.targetCalls, err)
+		}
+
+		// Artwork found beside the media waits for the queue's one try as well.
+		drain.outage.last = time.Now().Add(-imageCacheStorageDownPause)
+		copies := &recordingLocalArtworkStore{}
+		drain.copyDiscoveredLocalArtwork(copies, EnqueueImageCacheJobInput{})
+		if len(copies.tokens) != 0 {
+			t.Fatal("a discovered copy was tried beside the drain's")
 		}
 	})
 }
