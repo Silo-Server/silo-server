@@ -11,7 +11,7 @@ import (
 
 func TestScopedWalksInheritIgnoreRules(t *testing.T) {
 	for _, kind := range []string{"series", "ebook", "audiobook"} {
-		for _, ignore := range []string{"marker", "pruned ancestor", "stacked patterns"} {
+		for _, ignore := range []string{"marker", "marker in a large root", "pruned ancestor", "stacked patterns"} {
 			t.Run(kind+"/"+ignore, func(t *testing.T) {
 				root := t.TempDir()
 				scope := filepath.Join(root, "Author", "Book")
@@ -22,6 +22,14 @@ func TestScopedWalksInheritIgnoreRules(t *testing.T) {
 				var want []string
 				switch ignore {
 				case "marker":
+					writeTestFile(t, filepath.Join(root, ".nomedia"), "")
+				case "marker in a large root":
+					// More entries than the scan reads to find a root's ignore files.
+					for i := range 1000 {
+						if err := os.Mkdir(filepath.Join(root, fmt.Sprint(i)), 0o700); err != nil {
+							t.Fatal(err)
+						}
+					}
 					writeTestFile(t, filepath.Join(root, ".nomedia"), "")
 				case "pruned ancestor":
 					writeTestFile(t, filepath.Join(root, ".siloignore"), "Author")

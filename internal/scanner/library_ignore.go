@@ -31,16 +31,17 @@ func scopeLibraryRoot(path string, libraryRoots []string) string {
 // directory between it and the root, has a name the walk skips
 // (SkippedDirName), so a scoped scan never reads what a full scan passes over.
 func scanRootIgnoreRules(path string, libraryRoots []string) ([]ignoreRules, bool, error) {
-	return ancestorIgnoreRules(path, libraryRoots, fspath.ReadDir, false, nil)
+	return ancestorIgnoreRules(path, libraryRoots, (*walkListings)(nil).readAncestor, false, nil)
 }
 
 // ancestorIgnoreRules is scanRootIgnoreRules with the directory listing it
 // reads each ancestor's ignore files from. file says path is a regular file,
 // so it is matched as one even if it has vanished since the caller saw it.
 // visit, when set, sees each ancestor the walk enters, outermost first, with
-// the rules that apply to its entries. Returning true ends the pass there: the
-// result is the rules inherited from above that ancestor, which a walk rooted
-// at it starts from, and it is not ignored.
+// the rules that apply to its entries; it needs a listDir that lists all of
+// them, which walkListings.readAncestor does not. Returning true ends the pass
+// there: the result is the rules inherited from above that ancestor, which a
+// walk rooted at it starts from, and it is not ignored.
 func ancestorIgnoreRules(path string, libraryRoots []string, listDir func(string) ([]fs.DirEntry, error), file bool, visit func(dir string, rules []ignoreRules, entries []fs.DirEntry) bool) ([]ignoreRules, bool, error) {
 	path = filepath.Clean(path)
 	root := outerLibraryRoot(path, libraryRoots)
