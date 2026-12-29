@@ -58,6 +58,16 @@ func OpenSegmentWithRecovery(
 	}
 	segNum, parseErr := ParseSegmentNumber(parseName)
 	lease, err := session.OpenSegment(segmentName)
+	// A searchable directory can deny OpenRoot but still let us establish
+	// that a seek target is missing. Let a seek away from a running encode
+	// with uncertain orientation invalidate its output. A stopped session
+	// keeps the directory error, even for requests past its learned end.
+	if errors.Is(err, ErrSegmentDirUnavailable) && parseErr == nil && opts.Restart != nil &&
+		session.IsRunning() && session.Opts().vtOrientation == vtOrientationUncertain {
+		if _, statErr := session.GetSegment(segmentName); errors.Is(statErr, ErrSegmentNotFound) {
+			err = ErrSegmentNotFound
+		}
+	}
 	if !errors.Is(err, ErrSegmentNotFound) {
 		if err == nil && parseErr == nil {
 			session.noteSegmentRequest(segNum)

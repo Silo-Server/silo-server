@@ -158,11 +158,12 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 
 // encodedRunCoversSince reports whether a request that decided to restart
 // FFmpeg for segNum, while the run started at seenGeneration was running, no
-// longer needs to: the segment is on disk (no request can open one while a
-// restart is under way), or a newer run writes it soon enough that the
-// request waits for it, as a request deciding now would.
+// longer needs to: the session can serve the segment or a newer run will
+// write it soon enough for the request to wait.
 func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
-	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 {
+	// A failed cleanup can leave a nonempty file that OpenSegment blocks.
+	// Use the same pending-cleanup check before joining the run.
+	if _, err := s.GetSegment(segmentFilename(segNum, s.Opts())); err == nil {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

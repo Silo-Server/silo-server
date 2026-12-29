@@ -915,8 +915,6 @@ func (s *Server) restartSegmentLocked(
 	return session.RestartSegmentSince(ctx, segNum, seenGeneration)
 }
 
-const nodeCleanupRecoveryTimeout = 10 * time.Second
-
 // recoverCleanupLocked retries a failed stale-output cleanup on session under
 // the node's lifecycle lock so playlist-only retries recover once directory
 // permissions are restored. Callers whose ctx is canceled before or while
@@ -942,12 +940,7 @@ func (s *Server) recoverCleanupLocked(ctx context.Context, sessionID string, ses
 	if !ok || live != session {
 		return playback.ErrSessionSuperseded
 	}
-	if !session.NeedsCleanupRecovery() {
-		return nil
-	}
-	recoverCtx, cancel := context.WithTimeout(ctx, nodeCleanupRecoveryTimeout)
-	defer cancel()
-	return session.RecoverPendingCleanup(recoverCtx)
+	return session.RecoverPendingCleanup(ctx)
 }
 
 // NewServer creates a new transcode server. watcher must have loaded its

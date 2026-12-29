@@ -439,8 +439,6 @@ var ErrManifestRestartInProgress = fmt.Errorf("%w: restart in progress", ErrMani
 // or generic 500.
 var ErrSegmentDirUnavailable = errors.New("transcode output directory unavailable")
 
-const cleanupRecoveryTimeout = 10 * time.Second
-
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
 	high10Frame          *boundedTailBuffer
@@ -6551,8 +6549,8 @@ func (s *TranscodeSession) NeedsCleanupRecovery() bool {
 // RecoverPendingCleanup retries the failed restart whose stale-output cleanup
 // was blocked, using the previously requested target position (or the current
 // session start position when unset). Callers hold the per-session lifecycle
-// lock around this call. An already-canceled ctx returns before starting a
-// detached restart; once restart begins, in-flight completion is preserved.
+// lock around this call. Check cancellation before committing to the restart.
+// Once started, the shared restart outlives the request and its deadline.
 func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
 	if s == nil {
 		return nil

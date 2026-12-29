@@ -499,10 +499,8 @@ func (m *TranscodeManager) RestartSegmentLocked(
 }
 
 // RecoverCleanupLocked retries a failed stale-output cleanup on ts under the
-// per-session lifecycle lock with a bounded timeout so playlist-only retries
-// recover once directory permissions are restored. Callers whose ctx is
-// canceled before or while waiting for the lifecycle lock return ctx.Err()
-// without launching FFmpeg.
+// per-session lifecycle lock. Check for cancellation again after acquiring
+// the lock, before RecoverPendingCleanup detaches the shared restart.
 func (m *TranscodeManager) RecoverCleanupLocked(ctx context.Context, sessionID string, ts *TranscodeSession) error {
 	if m == nil || ts == nil || !ts.NeedsCleanupRecovery() {
 		return nil
@@ -517,12 +515,7 @@ func (m *TranscodeManager) RecoverCleanupLocked(ctx context.Context, sessionID s
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !ts.NeedsCleanupRecovery() {
-			return nil
-		}
-		recoverCtx, cancel := context.WithTimeout(ctx, cleanupRecoveryTimeout)
-		defer cancel()
-		return ts.RecoverPendingCleanup(recoverCtx)
+		return ts.RecoverPendingCleanup(ctx)
 	})
 }
 

@@ -1236,13 +1236,15 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 	}
 
 	for _, mode := range []struct {
-		name string
-		perm os.FileMode
+		name     string
+		perm     os.FileMode
+		manifest bool
 	}{
-		{name: "0500_remove_denied", perm: 0o500},
-		{name: "0300_readdir_denied", perm: 0o300},
+		{name: "handleSegment_0500_remove_denied", perm: 0o500},
+		{name: "handleSegment_0300_readdir_denied", perm: 0o300},
+		{name: "handleManifest_pending_seek", perm: 0o500, manifest: true},
 	} {
-		t.Run("handleSegment_"+mode.name, func(t *testing.T) {
+		t.Run(mode.name, func(t *testing.T) {
 			_ = os.Remove(ffprobePath)
 			const transportID = "node-vt-cleanup"
 			s := newTestServer(t)
@@ -1271,6 +1273,9 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 				StartSegmentNumber:     3,
 				HWAccel:                "videotoolbox",
 			}
+			if mode.manifest {
+				opts.TotalDuration = 0 // Read FFmpeg's actual playlist, not a synthetic VOD timeline.
+			}
 			session, err := playback.StartTranscode(context.Background(), opts)
 			if err != nil {
 				t.Fatalf("StartTranscode() error: %v", err)
@@ -1295,9 +1300,34 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 			s.sessions[transportID] = session
 			s.mu.Unlock()
 
-			// Direct initial segment request with NO seeded failure:
-			// - under 0500: missing seg_00002.ts triggers restartSegmentLocked -> ErrTranscodeCleanupFailed -> 503.
-			// - under 0300: os.OpenRoot fails with EACCES -> ErrSegmentDirUnavailable -> 503 (for both seg_00002.ts and stale seg_00004.ts).
+			if mode.manifest {
+				if err := session.Restart(t.Context(), 20, 10); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+					t.Fatalf("seek error = %v, want pending cleanup", err)
+				}
+				manifest := func() *httptest.ResponseRecorder {
+					rec := httptest.NewRecorder()
+					req := httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/master.m3u8", nil)
+					s.handleManifest(rec, withNodeRouteParams(req, map[string]string{"session_id": transportID}))
+					return rec
+				}
+				if rec := manifest(); rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("blocked manifest status = %d body=%q, want 503", rec.Code, rec.Body.String())
+				}
+				if err := os.Chmod(outDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				rec := manifest()
+				body := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(body, "seg_00010.ts") || strings.Contains(body, "seg_00003.ts") {
+					t.Fatalf("recovered manifest status = %d body=%q, want 200 at pending segment 10", rec.Code, body)
+				}
+				if _, err := os.Stat(filepath.Join(outDir, "seg_00004.ts")); !os.IsNotExist(err) {
+					t.Fatalf("stale segment survived playlist recovery: %v", err)
+				}
+				return
+			}
+
+			// Exercise a missing segment without seeding a cleanup failure.
 			segReq := withNodeRouteParams(
 				httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00002.ts", nil),
 				map[string]string{"session_id": transportID, "name": "seg_00002.ts"},
