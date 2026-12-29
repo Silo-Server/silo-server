@@ -158,11 +158,30 @@ func TestGuideSuggestionsAgreeWithTheResemblanceTable(t *testing.T) {
 		if guide.buckets == nil {
 			guide.indexCandidates(math.MaxInt64)
 		}
+		if guide.buckets == nil {
+			t.Fatalf("%s: did not exercise the guide index", row.name)
+		}
 		d := readDeclarations(g)
 		offered, stray := guideOffers(g, d)
+		// Check full keys before reducing them to bucket numbers. A collision
+		// could otherwise let the lookup pass even with a missing key.
+		keys := make(map[uint64]bool)
+		for i, offer := range offered {
+			if !stray[i] {
+				candidateKeys(offer, false, func(key uint64) { keys[key] = true })
+			}
+		}
 		var wrong []string
 		for _, name := range append(append([]string(nil), row.keep...), row.lose...) {
-			keeps := !d.ambiguous && judge(parseName(name), offered, stray).resembles
+			query := parseName(name)
+			keeps := !d.ambiguous && judge(query, offered, stray).resembles
+			if keeps {
+				overlap := false
+				candidateKeys(query, true, func(key uint64) { overlap = overlap || keys[key] })
+				if !overlap {
+					t.Errorf("%s: no candidate key for %q", row.name, name)
+				}
+			}
 			got := SuggestGuideChannels(SuggestionFor{Name: name}, 10, guide)
 			if (len(got) > 0) != keeps {
 				wrong = append(wrong, fmt.Sprintf("%q offered %v, kept for its name %v", name, suggestKeys(got), keeps))

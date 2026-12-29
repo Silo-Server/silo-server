@@ -55,6 +55,7 @@ func resemblanceTable() []tableRow {
 		{"words split elsewhere, beside filler", "9005", []string{"The Toon Town"}, []string{"Too Ntown"}, []string{"Too Mtown"}},
 		{"a Han name inside a longer one", "9006", []string{"星光电影"}, []string{"超级星光电影"}, []string{"超级体育电影"}},
 		{"initials, numeric key", "9001", []string{"Beta News Network"}, []string{"BNN", "BNN HD", "Beta News Network"}, []string{"Harbor News"}},
+		{"spelled number as a prefix code", "9007", []string{"ONE: Toon Town"}, []string{"Town Toon 2"}, []string{"Town Lake 2"}},
 		{"numerals spelled out", "gamma1.test", []string{"Gamma One"}, []string{"Gamma 1", "Gamma One HD"}, []string{"Gamma 2"}},
 		{"number only, spelled out", "ch4.test", []string{"Channel Four"}, []string{"Channel Four HD", "Channel 4"}, []string{"Channel 5"}},
 		{"colon after a short brand", "bnn.test", []string{"BNN"}, []string{"BNN", "BNN: Sports", "BNN: News"}, []string{"Harbor News"}},

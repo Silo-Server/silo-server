@@ -157,21 +157,31 @@ func TestGuideNamesStayWithinTheirBound(t *testing.T) {
 	}
 }
 
-// The two guides fit in 41 KiB before indexing. A number between words
-// leaves less room to share tokens than one at the end. In either case the
-// only similar name, in the second guide, must still reach the caller.
+// Each pair fits its pre-index budget. The numeric alias saves enough for
+// the bucket offsets alone, so the final check must count the candidates too.
 func TestGuideIndexPreservesNameSuggestionsAtTheCacheLimit(t *testing.T) {
-	for _, format := range []string{"The Alpha TV Network %05d", "The %05d Alpha TV Network"} {
+	for _, tc := range []struct {
+		format      string
+		numberAlias bool
+		budget      int64
+	}{
+		{"The Alpha TV Network %05d", false, 41 << 10},
+		{"The %05d Alpha TV Network", false, 41 << 10},
+		{"%05d Alpha", true, 48 << 10},
+	} {
 		shelf := newGuideShelf()
 		guides := []GuideSource{shelf.shelfGuide("a", 31, 1), shelf.shelfGuide("b", 31, 1)}
 		for _, channels := range shelf.listed {
 			for i := range channels {
-				channels[i].DisplayNames = []string{fmt.Sprintf(format, i)}
+				channels[i].DisplayNames = []string{fmt.Sprintf(tc.format, i)}
+				if tc.numberAlias {
+					channels[i].DisplayNames = append(channels[i].DisplayNames, fmt.Sprintf("%05d", i))
+				}
 			}
 		}
-		beacon := strings.Replace(fmt.Sprintf(format, 31), "Alpha", "Beacon", 1)
-		shelf.listed["b"][31].DisplayNames = []string{beacon}
-		cache := &GuideNamesCache{MaxBytes: 41 << 10}
+		beacon := strings.Replace(fmt.Sprintf(tc.format, 31), "Alpha", "Beacon", 1)
+		shelf.listed["b"][31].DisplayNames[0] = beacon
+		cache := &GuideNamesCache{MaxBytes: tc.budget}
 		got, err := cache.Suggest(t.Context(), MappableChannel{Name: beacon + " HD"}, guides, 5, shelf)
 		if err != nil || got.Partial || !slices.Equal(suggestKeys(got.Items), []string{"b/b-zed.test:similar"}) {
 			t.Errorf("%q: got %+v, %v; want the second guide's similar name", beacon, got, err)

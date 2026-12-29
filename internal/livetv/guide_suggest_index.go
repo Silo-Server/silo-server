@@ -31,6 +31,12 @@ func (x *GuideNames) indexCandidates(saved int64) {
 	for i := 1; i <= n; i++ {
 		buckets[i] += buckets[i-1]
 	}
+	// A small guide with many long aliases can put more entries in one
+	// average bucket than there are channels. Scan it once instead of
+	// walking that many entries for every word in the query.
+	if buckets[n]/n >= n {
+		return
+	}
 	size += int64(buckets[n]) * 4
 	if size > saved {
 		return
