@@ -9,9 +9,7 @@ no-store responses:
   defaults applied, using the same redaction policy as stored settings.
 - `GET /api/v2/admin/settings/{key}`: one visible stored value and its
   `restart_required` flag. It applies bootstrap precedence. Sensitive and
-  machine-managed keys answer 404, and so do missing and empty values. The
-  setup wizard reads its Redis configuration through it and treats only 404 as
-  absence, rejecting responses that arrive after an authority change.
+  machine-managed keys answer 404, and so do missing and empty values.
 - `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending

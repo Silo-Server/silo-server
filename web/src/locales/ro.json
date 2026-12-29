@@ -196873,6 +196873,44 @@
       "value": "Funcții AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Rulează la 04:00, în fusul orar al serverului, păstrează 7 copii și face backup înainte de actualizări."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo face backup pentru baza de date și pentru imaginile, avatarurile și subtitrările încărcate, nu pentru fișierele media. Puteți modifica programul mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările de backup ale serverului."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Se folosește bucketul "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Păstrați copii de rezervă ale serverului"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196925,6 +196963,12 @@
       "value": "Nu s-au putut încărca setările serverului."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduceți o adresă completă, cum ar fi http://192.168.1.20:8080, fără cale."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -196952,7 +196996,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Pentru a ajunge la aplicațiile iOS și Android, Silo trimite o cerere prin releul push al proiectului Silo, apoi prin Apple sau Google. Releul nu primește niciodată titluri, textul mesajelor sau nume. Aplicația preia conținutul de pe propriul dvs. server."
+      "value": "Folosește serviciul Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196964,7 +197008,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permiteți notificările pe telefon și tabletă?"
+      "value": "Notificări push"
     }
   ],
   "web.setup.choices.reload": [
@@ -197415,10 +197459,40 @@
       "value": "Bibliotecile dvs."
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titluri și imagini"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Ce furnizori consultă Silo, în ce ordine și dacă se citesc fișierele salvate lângă conținutul media."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Bibliotecă nouă"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Modificările nu pot fi monitorizate"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Previzualizări și detectarea părților de omis"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniaturi pentru capitole, previzualizări la derulare și găsirea părților de omis. Acestea rulează pe procesor, în fundal."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -197497,6 +197571,12 @@
     {
       "type": 0,
       "value": "Adăugați conținutul media"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Se monitorizează modificările"
     }
   ],
   "web.setup.media.addFailed": [
@@ -197603,6 +197683,18 @@
     {
       "type": 0,
       "value": "Nu s-a găsit niciun dosar media"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Alte limbi"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă atunci când lipsește un titlu și limbile suplimentare de salvat la prima scanare."
     }
   ],
   "web.setup.media.overlaps": [
@@ -198153,6 +198245,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -198345,6 +198443,24 @@
     {
       "type": 0,
       "value": "Se caută titlurile…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurați Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permiteți aplicațiilor Sonarr, Radarr și altora să anunțe Silo când apar fișiere noi"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmați cheia de backup"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -199177,6 +199293,176 @@
     {
       "type": 0,
       "value": "Lăsați necompletat pentru a păstra numele de utilizator salvat."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Se verifică dacă Silo poate monitoriza aceste dosare…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo actualizează această bibliotecă în câteva secunde atunci când fișierele sunt adăugate, redenumite sau eliminate."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nu poate monitoriza dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Scanarea nocturnă va găsi în continuare fișierele noi. Pentru a le prelua mai repede, configurați Autoscan după finalizarea configurării, astfel încât Sonarr, Radarr și alte aplicații să anunțe Silo când apar fișiere."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Acest server a atins limita de dosare monitorizate, deci Silo nu poate monitoriza dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se află pe o unitate de rețea ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), care nu anunță Silo despre modificări, deci Silo nu îl poate monitoriza."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "A trecut un minut și Silo nu a observat nicio modificare în dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Fișierele noi vor fi găsite doar de scanarea nocturnă, de Autoscan sau de „Scanați acum”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Acest server permite ca Silo să monitorizeze aceste dosare. Testați monitorizarea pentru a vă asigura că modificările ajung la Silo."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Monitorizarea modificărilor"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testați monitorizarea"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testați din nou"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Contează orice modificare făcută direct în acel dosar. Silo va aștepta un minut și va actualiza aici imediat ce observă una."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut rula testul."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Creați un dosar nou în dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se află pe o unitate comasată sau partajată ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Este posibil ca modificările făcute în afara acestui punct de montare să nu ajungă la Silo, deci testați monitorizarea pentru a vă asigura."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo a observat modificarea din dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", deci monitorizarea funcționează. Dacă ați creat un dosar de test, îl puteți șterge acum."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
