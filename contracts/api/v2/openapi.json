@@ -187017,7 +187017,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the guide sources: guide documents an operator supplies for live channels. A server takes as many as max_guide_sources in its TV settings says.",
+        "summary": "List the guide sources: guide documents an operator supplies for live channels. Adding one is refused past max_guide_sources of the TV settings; more can exist after that limit is lowered.",
         "tags": [
           "tv"
         ],
@@ -190475,7 +190475,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20.",
+        "summary": "List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. Adding one is refused past max_live_sources of the TV settings; more can exist after that limit is lowered.",
         "tags": [
           "tv"
         ],

@@ -2079,10 +2079,10 @@ answer `409 conflict` once the server holds as many as its limit, with
 nothing. A limit lowered below what the server holds deletes and turns off
 nothing: it only refuses new sources. Guides are read one at a time, so more
 of them make a round of refreshes longer and the database larger. The upper
-bounds are what was measured: 200 playlists with 200,000 channels in all, and
-400 guides. Playing streams from that many sources was not measured. During a
-rolling upgrade, servers that are not upgraded yet keep the limits 20 and 10.
-An older server leaves both fields out of its answer.
+bounds are what was measured on a single server: 200 playlists with 200,000
+channels in all, and 400 guides. Playing streams from that many sources was
+not measured. During a rolling upgrade, servers that are not upgraded yet keep
+the limits 20 and 10. An older server leaves both fields out of its answer.
 
 The answer also carries facts of the server that no write takes.
 `import_dir` is the server's TV import directory, absent when it has none.

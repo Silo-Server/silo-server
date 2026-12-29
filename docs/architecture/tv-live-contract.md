@@ -69,10 +69,10 @@ prevent a tune. Shutdown clears readiness before draining the hub.
   (default 10, 1 to 400) bound what a create may add. The create reads the
   limit in its own transaction, after the lock that orders creates. Lowering a
   limit deletes and disables nothing. `MaxSources` (200) and
-  `MaxGuideSources` (400) are the bounds of the settings. They were measured:
-  200 playlists with 200,000 channels in all, and 400 guides. Streams from that
-  many sources were not. During a rolling upgrade, servers not upgraded yet
-  keep 20 and 10.
+  `MaxGuideSources` (400) are the bounds of the settings. They were measured
+  on a single server: 200 playlists with 200,000 channels in all, and 400
+  guides. Streams from that many sources were not. During a rolling upgrade,
+  servers not upgraded yet keep 20 and 10.
 - `MemoryJobs` runs at most 20 source refreshes and one guide refresh at once
   on a server, whether scheduled, asked for or part of a restore. The others
   stay `queued` and have read nothing yet. More guides therefore mean longer

@@ -7301,7 +7301,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the guide sources: guide documents an operator supplies for live channels. A server takes as many as max_guide_sources in its TV settings says. */
+    /** List the guide sources: guide documents an operator supplies for live channels. Adding one is refused past max_guide_sources of the TV settings; more can exist after that limit is lowered. */
     get: operations["listAdminTVGuideSources"];
     put?: never;
     /** Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. One past max_guide_sources of the TV settings answers 409 with errors[0].code guide_source_limit. */
@@ -7510,7 +7510,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. A server holds at most 20. */
+    /** List the server's live sources: tuners and playlists. The built-in source of scheduled channels is not one of them. Adding one is refused past max_live_sources of the TV settings; more can exist after that limit is lowered. */
     get: operations["listAdminTVSources"];
     put?: never;
     /** Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. A duplicate tuner answers 409, and so does a source past max_live_sources of the TV settings, with errors[0].code live_source_limit. */

@@ -358,8 +358,8 @@ func (s *Store) describeAddresses(ctx context.Context, sources []livetv.Source) 
 }
 
 // SourceAt answers the id of the source read from a web address, or "" when
-// none is. A server holds few sources, and each address is sealed, so each
-// is opened and compared.
+// none is. Each address is sealed, so each is opened and compared, up to
+// livetv.MaxSources of them.
 func (s *Store) SourceAt(ctx context.Context, address livetv.Secret) (string, error) {
 	stored, err := s.sealedConfigs(ctx, `SELECT id, config_ciphertext FROM tv_sources WHERE config_ciphertext <> '' ORDER BY created_at, id`)
 	if err != nil {

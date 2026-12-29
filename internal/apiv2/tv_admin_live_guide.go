@@ -36,7 +36,7 @@ type AdminTVGuideSuggestionListOutput struct {
 
 func registerAdminTVGuideSources(reg *Registry) {
 	Register(reg, reg.adminTVLiveOperation(reg.hasGuide, http.MethodGet, "/guide-sources", "listAdminTVGuideSources",
-		"List the guide sources: guide documents an operator supplies for live channels. A server takes as many as max_guide_sources in its TV settings says."),
+		"List the guide sources: guide documents an operator supplies for live channels. Adding one is refused past max_guide_sources of the TV settings; more can exist after that limit is lowered."),
 		func(ctx context.Context, _ *struct{}) (*AdminTVGuideSourceListOutput, error) {
 			svc := reg.deps.AdminTVGuide
 			sources, err := svc.ListGuideSources(ctx)
