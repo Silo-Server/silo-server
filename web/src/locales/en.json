@@ -181150,6 +181150,44 @@
       "value": "AI features"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Runs at 04:00 in the server’s time zone, keeps 7 copies, and backs up before upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo backs up the database and uploaded artwork, avatars, and subtitles, not your media files. Change the schedule later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the server’s backup settings."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Using bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Keep your server backed up"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181202,6 +181240,12 @@
       "value": "Couldn’t load the server’s settings."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Enter a full address such as http://192.168.1.20:8080, with no path."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181229,7 +181273,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "To reach the iOS and Android apps, Silo sends a request through the Silo project’s push relay, then Apple or Google. The relay never receives titles, message text or names. The app fetches the content from your own server."
+      "value": "Uses Silo Push Relay service"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181241,7 +181285,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Allow phone and tablet notifications?"
+      "value": "Enable Push Notifications"
     }
   ],
   "web.setup.choices.reload": [
@@ -181692,10 +181736,40 @@
       "value": "Your libraries"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titles and artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Which providers Silo asks, in what order, and whether to read files saved next to your media."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "New library"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Can’t watch for changes"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Previews and skip detection"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Chapter thumbnails, seek previews, and finding parts to skip. These run on the processor in the background."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181762,6 +181836,12 @@
     {
       "type": 0,
       "value": "Add your media"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Watching for changes"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181868,6 +181948,18 @@
     {
       "type": 0,
       "value": "No media folder found"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Other languages"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Fallback language when a title is missing, and extra languages to save during the first scan."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182422,6 +182514,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182614,6 +182712,24 @@
     {
       "type": 0,
       "value": "Looking for your titles…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Set up Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Let Sonarr, Radarr and other apps tell Silo when new files arrive"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirm your backup key"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183434,6 +183550,168 @@
     {
       "type": 0,
       "value": "Leave blank to keep the saved username."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Checking whether Silo can watch these folders…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo updates this library within seconds when files are added, renamed or removed."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo can’t watch "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "The nightly scan will still find new files. To pick them up sooner, set up Autoscan after setup so Sonarr, Radarr and other apps tell Silo when files arrive."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "This server has reached its limit of watched folders, so Silo can’t watch "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " is on a network drive ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), which doesn’t tell Silo about changes, so Silo can’t watch it."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "A minute passed and Silo didn’t see any change in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Only the nightly scan, Autoscan or “Scan now” will find new files."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "This server lets Silo watch these folders. Test it to be sure changes come through."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Watch for changes"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Test watching"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Test again"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Any change directly in that folder counts. Silo will wait one minute and update here as soon as it sees one."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo couldn’t run the test."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Make a new folder in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " is on a pooled or shared drive ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Changes made outside this mount may not reach Silo, so test it to be sure."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo saw the change in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", so watching works. If you made a test folder, you can delete it now."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
