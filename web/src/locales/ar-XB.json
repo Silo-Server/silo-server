@@ -79510,6 +79510,36 @@
       "value": "\u200F\u202ETesting...\u202C"
     }
   ],
+  "web.admin.settings.markers.shareDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen on, a marker plugin that asks to share starts sharing as soon as you add it. Turning this on doesn’t change plugins you already have.\u202C"
+    }
+  ],
+  "web.admin.settings.markers.shareDefault.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet new marker plugins share by default\u202C"
+    }
+  ],
+  "web.admin.settings.markers.shareDefault.offConfirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.admin.settings.markers.shareDefault.offDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis also stops sharing with every installed plugin that asks to share by default, even if you allowed it yourself. To share with one of them again, turn sharing on for that provider.\u202C"
+    }
+  ],
+  "web.admin.settings.markers.shareDefault.offTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off sharing by default?\u202C"
+    }
+  ],
   "web.admin.settings.markers.tasks.contributeDescription": [
     {
       "type": 0,
@@ -83478,6 +83508,54 @@
       "value": "\u200F\u202EOnline providers only\u202C"
     }
   ],
+  "web.admin.settings.playback.markers.offSharing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff doesn’t stop sharing. If you allow sharing with a provider, Silo can still send it markers it already found or that you edit. Manage sharing under \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EMarker providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.markers.offSharingWith": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff doesn’t stop sharing. You allow sharing with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, so Silo can still send markers it already found or that you edit. Manage sharing under \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EMarker providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.settings.playback.markers.onlineStorage": [
     {
       "type": 0,
@@ -84171,7 +84249,7 @@
   "web.admin.settings.providers.markerLookupDisabled": [
     {
       "type": 0,
-      "value": "\u200F\u202EOnline marker lookup is off, so these providers aren’t used. Change this under \u202C"
+      "value": "\u200F\u202EOnline marker lookup is off, so Silo doesn’t get markers from these providers. Sharing is separate and set for each provider. Change lookup under \u202C"
     },
     {
       "type": 8,
@@ -91146,6 +91224,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EProvider priority\u202C"
+    }
+  ],
+  "web.admin.settings.search.providers.setting.shareByDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet new marker plugins share by default\u202C"
     }
   ],
   "web.admin.settings.search.providers.setting.subdl": [
