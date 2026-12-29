@@ -1,6 +1,74 @@
 package catalog
 
-import "github.com/Silo-Server/silo-server/internal/models"
+import (
+	"context"
+	"fmt"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// SeasonSpanRows returns the later episodes of multi-episode files that
+// keep a row of their own. Only episodes involved in a span need their
+// versions loaded. Ordinary seasons return no rows from the query.
+func SeasonSpanRows(ctx context.Context, db rowQuerier, seriesID string, season int, filter AccessFilter) ([]string, error) {
+	rows, err := db.Query(ctx, `
+		WITH spans AS MATERIALIZED (
+			SELECT covered.content_id AS episode_id, mf.id AS file_id, mf.episode_id AS first_id
+			FROM episodes covered`+spannedEpisodeJoinSQL+`
+			WHERE covered.series_id = $1 AND covered.season_number = $2
+		), served AS (
+			SELECT episode_id, file_id FROM spans
+			UNION ALL
+			SELECT f.episode_id, f.id FROM media_files f
+			WHERE f.missing_since IS NULL
+			  AND f.episode_id IN (SELECT first_id FROM spans UNION ALL SELECT episode_id FROM spans)
+		)
+		SELECT e.content_id, e.episode_number, mf.id, mf.episode_id, mf.media_folder_id,
+		       COALESCE(mf.resolution, ''), COALESCE(mf.multi_episode_start, 0), COALESCE(mf.multi_episode_end, 0)
+		FROM served
+		JOIN episodes e ON e.content_id = served.episode_id AND e.season_number = $2
+		JOIN media_files mf ON mf.id = served.file_id
+		JOIN media_folders lib ON lib.id = mf.media_folder_id AND lib.enabled
+		ORDER BY e.episode_number, e.content_id`, seriesID, season)
+	if err != nil {
+		return nil, fmt.Errorf("reading multi-episode season rows: %w", err)
+	}
+	defer rows.Close()
+	var episodes []*models.Episode
+	served := make(map[string][]*models.MediaFile)
+	for rows.Next() {
+		ep := &models.Episode{SeasonNumber: season}
+		file := &models.MediaFile{}
+		if err := rows.Scan(&ep.ContentID, &ep.EpisodeNumber, &file.ID, &file.EpisodeID, &file.MediaFolderID,
+			&file.Resolution, &file.MultiEpisodeStart, &file.MultiEpisodeEnd); err != nil {
+			return nil, err
+		}
+		if !FileAllowedByAccess(file, filter) {
+			continue
+		}
+		if served[ep.ContentID] == nil {
+			episodes = append(episodes, ep)
+		}
+		served[ep.ContentID] = append(served[ep.ContentID], file)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_, folded := FoldSpannedEpisodes(episodes, served, filter)
+	var ids []string
+	for _, ep := range episodes {
+		if folded[ep.ContentID] {
+			continue
+		}
+		for _, file := range served[ep.ContentID] {
+			if file.EpisodeID != ep.ContentID {
+				ids = append(ids, ep.ContentID)
+				break
+			}
+		}
+	}
+	return ids, nil
+}
 
 // FoldSpannedEpisodes finds the episodes a season list shows inside the row of
 // a multi-episode file (S01E02-E03) rather than as rows of their own. It maps
