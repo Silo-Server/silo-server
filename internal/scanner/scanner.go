@@ -1185,9 +1185,6 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, fmt.Errorf("reading files without video: %w", err)
 	}
-	if err := s.releaseRemovedPathHolds(ctx, folder, primaryPaths, existingByPath); err != nil {
-		return nil, err
-	}
 	rootInference := newScanRootInference(folder.Type, folder.Paths...)
 	rootAssignments := rootInference.add(primaryPaths)
 	identityOverrides, err := s.loadIdentityOverrides(ctx, folder.ID)
@@ -1200,6 +1197,9 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("loading group overrides: %w", err)
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
+	if err := s.releaseRemovedPathHolds(ctx, folder, assignedBaseTypes(groupInference.Assignments, primaryPaths), existingByPath); err != nil {
+		return nil, err
+	}
 	result.RootObservations = rootInference.observations()
 
 	// Probe before any reconciliation, not just before missing-marking.
@@ -3175,14 +3175,12 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// Look up only this specific file instead of loading the entire folder.
 	existingByPath := make(map[string]*scanStateFile, 1)
 	existing, err := s.fileRepo.GetByPath(ctx, filePath)
-	if err == nil && existing.MediaFolderID != folder.ID && existing.MissingSince != nil {
-		if err := s.releaseRemovedPathHolds(ctx, folder, []string{filePath}, nil); err != nil {
-			return err
-		}
-		existing, err = s.fileRepo.GetByPath(ctx, filePath)
-	}
 	if err == nil {
-		existingByPath[filePath] = scanStateFromMediaFile(existing)
+		row := scanStateFromMediaFile(existing)
+		if existing.MediaFolderID != folder.ID {
+			row.transferFrom = existing.MediaFolderID
+		}
+		existingByPath[filePath] = row
 	}
 
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
@@ -3220,7 +3218,6 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if movePending(row.IdentityJSON) || providerCheckPending(row) {
 			return errScanIdentityChanged
 		}
-		row.transferFrom = existing.MediaFolderID
 	}
 	// A file already known to hold no video is left out before anything is
 	// inferred from its path.
@@ -3245,6 +3242,16 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		return fmt.Errorf("loading group overrides for file: %w", err)
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
+	if row := existingByPath[filePath]; row != nil && row.transferFrom != 0 && row.MissingSince != nil {
+		if err := s.releaseRemovedPathHolds(ctx, folder, assignedBaseTypes(groupInference.Assignments, []string{filePath}), existingByPath); err != nil {
+			return err
+		}
+		if _, err := s.fileRepo.GetByPath(ctx, filePath); errors.Is(err, ErrFileNotFound) {
+			delete(existingByPath, filePath)
+		} else if err != nil {
+			return err
+		}
+	}
 	previous := existingByPath[filePath]
 	if previous != nil && previous.transferFrom != 0 {
 		// The previous group belongs to the other library.

@@ -748,7 +748,7 @@ func scanFileUpsertSQL(count, fields int) string {
 	const pathArg = 16
 	query := []byte(fileUpsertInsert + " VALUES ")
 	// A title of the wrong kind held for a removed path must be released first.
-	guard := []byte(` WHERE NOT ` + removedPathHoldSQL("media_files", "EXCLUDED.media_folder_id") + ` AND (((media_files.file_path, media_files.media_folder_id, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
+	guard := []byte(` WHERE NOT ` + removedPathHoldSQL("media_files", "EXCLUDED.media_folder_id", "EXCLUDED.base_type") + ` AND (((media_files.file_path, media_files.media_folder_id, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
 	// Nested libraries can share a path. Preserve the existing handoff only
 	// for a newly discovered path with no outstanding work in the other library.
 	handoff := []byte(` OR (media_files.media_folder_id <> EXCLUDED.media_folder_id

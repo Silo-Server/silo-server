@@ -489,20 +489,23 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	episode := filepath.Join("Harbor Lights", "Season 01", "Harbor Lights S01E01.mkv")
 	for _, tc := range []struct {
-		name, libraryType string
-		keep, singleFile  bool
+		name, libraryType, file string
+		keep, singleFile, extra bool
 	}{
-		{name: "series", libraryType: "series"},
-		{name: "series_file_scan", libraryType: "series", singleFile: true},
-		{name: "movies", libraryType: "movies", keep: true},
-		{name: "mixed", libraryType: "mixed", keep: true},
+		{name: "series", libraryType: "series", file: episode},
+		{name: "series_file_scan", libraryType: "series", file: episode, singleFile: true},
+		{name: "series_extra", libraryType: "series", file: filepath.Join("Harbor Lights", "Shorts", "Clip.mkv"), extra: true},
+		{name: "movies", libraryType: "movies", file: episode, keep: true},
+		{name: "mixed_episode", libraryType: "mixed", file: episode},
+		{name: "mixed_movie", libraryType: "mixed", file: filepath.Join("Harbor Lights (2022)", "Harbor Lights (2022).mkv"), keep: true},
 	} {
 		t.Run("removed_path_added_to_other_library/"+tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			aRoot, bRoot, _ := roots()
 			snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
-			path := filepath.Join(bRoot, "Harbor Lights", "Season 01", "Harbor Lights S01E01.mkv")
+			path := filepath.Join(bRoot, tc.file)
 			writeRelinkTestMedia(t, path, 2)
 			pool, movies, scan := snapshotReconcileLibrary(t, aRoot, bRoot)
 			snapshotReconcileScan(t, scan, movies)
@@ -519,9 +522,13 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 
 			other := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, tc.libraryType, "Other"), Type: tc.libraryType}
 			snapshotReconcileSetPaths(t, pool, other, []string{bRoot})
-			if !tc.keep {
+			if tc.extra {
+				// An episode beside Shorts makes its clips extras of the show.
+				writeRelinkTestMedia(t, filepath.Join(bRoot, episode), 3)
+			}
+			if !tc.keep && !tc.extra {
 				// A hold can appear after the scan has looked for one.
-				if _, err := scan.upsertScannedFile(ctx, models.MediaFile{MediaFolderID: other.ID, FilePath: path}, nil); !errors.Is(err, errScanIdentityChanged) {
+				if _, err := scan.upsertScannedFile(ctx, models.MediaFile{MediaFolderID: other.ID, FilePath: path, BaseType: "series"}, nil); !errors.Is(err, errScanIdentityChanged) {
 					t.Fatalf("taking over a held movie: %v, want errScanIdentityChanged", err)
 				}
 			}
@@ -533,7 +540,13 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 				snapshotReconcileScan(t, scan, other)
 			}
 			file, err := scan.fileRepo.GetByPath(ctx, path)
-			if err != nil || file.MediaFolderID != other.ID || file.MissingSince != nil {
+			if tc.extra {
+				// The extra waits for its show, so it has no row yet.
+				if !errors.Is(err, ErrFileNotFound) {
+					t.Fatalf("held extra still has a row after the new library's scan: %v", err)
+				}
+				file = &models.MediaFile{}
+			} else if err != nil || file.MediaFolderID != other.ID || file.MissingSince != nil {
 				t.Fatalf("file after the new library's scan = %+v, %v, want it present in library %d", file, err, other.ID)
 			}
 			var exists bool

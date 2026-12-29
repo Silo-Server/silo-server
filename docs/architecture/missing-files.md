@@ -113,11 +113,12 @@ hands files another library still covers to that library
 leave the library in that scan and keep the removal grace. Rows linked to no
 title are deleted at once. The others are deleted only after reconciliation,
 which finds a hidden title through them, and even when the trash is not emptied
-after scans. If a series library takes over the path of a held movie during the
-grace, or a movie library that of a held series, its scan ends the hold first
-(`Scanner.releaseRemovedPathHolds`), so the files get a new match. When the hold
-appears only while that scan runs, the scan leaves the file to the next one.
-Any other video library keeps the match.
+after scans. If another video library takes the path over during the grace,
+a file keeps its match when that library also takes it for the same kind of
+title. A held movie that is now an episode, a held series that is now a movie,
+or either as an extra loses its hold first (`Scanner.releaseRemovedPathHolds`)
+and is matched again. When a hold appears only while that scan runs, the scan
+leaves the file to the next one.
 
 A scan never marks files missing where its walk failed: an entry it could not
 read or resolve (permission or I/O error, dangling symlink) protects what is

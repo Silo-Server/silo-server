@@ -9,17 +9,20 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// extraHoldType stands in for the base type of an extra, which never keeps the
+// title a file had.
+const extraHoldType = "extra"
+
 // removedPathHoldSQL matches a missing file of another library that is held
-// for a path that library no longer has, and whose title does not belong in
-// the library libraryID: a movie in a series library or a series in a movie
-// library. A mixed library can keep either.
-func removedPathHoldSQL(file, libraryID string) string {
+// for a path that library no longer has, and whose movie or series is not what
+// the library libraryID now takes the file for. baseType is the file's new
+// base type or extraHoldType.
+func removedPathHoldSQL(file, libraryID, baseType string) string {
 	return `(` + file + `.media_folder_id <> ` + libraryID + ` AND ` + file + `.missing_since IS NOT NULL
 		AND EXISTS (
-			SELECT 1 FROM media_items held, media_folders target
-			WHERE held.content_id = ` + file + `.content_id AND target.id = ` + libraryID + `
-			  AND ((held.type = 'movie' AND lower(trim(target.type)) IN ('series', 'tv', 'show', 'tvshows'))
-				OR (held.type = 'series' AND lower(trim(target.type)) IN ('movie', 'movies')))
+			SELECT 1 FROM media_items held
+			WHERE held.content_id = ` + file + `.content_id AND held.type IN ('movie', 'series')
+			  AND ` + baseType + ` IN ('movie', 'series', '` + extraHoldType + `') AND held.type <> ` + baseType + `
 		)
 		AND NOT EXISTS (
 			SELECT 1 FROM media_folder_paths p
@@ -28,31 +31,32 @@ func removedPathHoldSQL(file, libraryID string) string {
 		))`
 }
 
-// releaseRemovedPathHolds ends the removal grace of files at paths that
-// another library holds for a removed path and that need a title of another
-// kind here. A file path has one row, so this scan would otherwise take over
-// the old link and never match the file. Only paths missing from existing, the
-// library's own rows, can be held. The upsert refuses a hold that appears
-// after this check, and the next scan releases it.
+// releaseRemovedPathHolds ends the removal grace of files that another library
+// holds for a removed path and that need another kind of title here. baseTypes
+// gives the new base type of each scanned path. A file path has one row, so
+// this scan would otherwise take over the old link and never match the file.
+// Only paths without a row of this library in existing can be held. The upsert
+// refuses a hold that appears after this check, and the next scan releases it.
 //
 // The holds expire before anything is deleted. Reconciliation finds a hidden
 // title through its rows, so an interrupted release is finished by a later scan.
-func (s *Scanner) releaseRemovedPathHolds(ctx context.Context, folder *models.MediaFolder, paths []string, existing map[string]*scanStateFile) error {
-	var added []string
-	for _, path := range paths {
-		if existing[path] == nil {
-			added = append(added, path)
+func (s *Scanner) releaseRemovedPathHolds(ctx context.Context, folder *models.MediaFolder, baseTypes map[string]string, existing map[string]*scanStateFile) error {
+	var paths, types []string
+	for path, baseType := range baseTypes {
+		if row := existing[path]; row == nil || row.transferFrom != 0 {
+			paths = append(paths, path)
+			types = append(types, baseType)
 		}
 	}
-	if len(added) == 0 {
+	if len(paths) == 0 {
 		return nil
 	}
 	rows, err := s.fileRepo.pool.Query(ctx, `
 		SELECT mf.id, mf.media_folder_id, mf.content_id
-		FROM media_files mf
-		WHERE mf.file_path = ANY($2)
-		  AND NOT (mf.identity_json ?| ARRAY['pending_move', 'pending_departure'])
-		  AND `+removedPathHoldSQL("mf", "$1"), folder.ID, added)
+		FROM unnest($2::text[], $3::text[]) AS scanned(path, base_type)
+		JOIN media_files mf ON mf.file_path = scanned.path
+		WHERE NOT (mf.identity_json ?| ARRAY['pending_move', 'pending_departure'])
+		  AND `+removedPathHoldSQL("mf", "$1", "scanned.base_type"), folder.ID, paths, types)
 	if err != nil {
 		return fmt.Errorf("finding files held for removed paths: %w", err)
 	}
@@ -86,4 +90,12 @@ func (s *Scanner) releaseRemovedPathHolds(ctx context.Context, folder *models.Me
 		}
 	}
 	return nil
+}
+
+func assignedBaseTypes(assignments map[string]fileGroupAssignment, paths []string) map[string]string {
+	types := make(map[string]string, len(paths))
+	for _, path := range paths {
+		types[path] = assignments[path].BaseType
+	}
+	return types
 }
