@@ -11,10 +11,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/cronspec"
 )
 
+// ErrScheduleNeverRuns reports a well-formed cron expression no date matches.
+var ErrScheduleNeverRuns = errors.New("no date matches this schedule")
+
 // ParseCronExpression validates a cron expression string.
 // It accepts the standard 5-field format: minute hour dom month dow, with an
 // optional TZ= or CRON_TZ= prefix naming the zone the schedule runs in. It
-// refuses a schedule no date matches, such as February 31.
+// refuses a schedule no date matches, such as February 31, with
+// ErrScheduleNeverRuns.
 func ParseCronExpression(expr string) error {
 	return parseCronExpressionAt(expr, time.Now())
 }
@@ -25,7 +29,7 @@ func parseCronExpressionAt(expr string, now time.Time) error {
 		return fmt.Errorf("invalid cron expression: %w", err)
 	}
 	if nextRun(sched, now).IsZero() {
-		return errors.New("invalid cron expression: no date matches this schedule")
+		return fmt.Errorf("invalid cron expression: %w", ErrScheduleNeverRuns)
 	}
 	return nil
 }

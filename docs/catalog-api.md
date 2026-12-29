@@ -406,7 +406,8 @@ Both collection capability documents, `getCollectionCapabilities` and
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
   the prefix names instead. The server refuses a cron schedule no date matches, such as
   `0 0 31 2 *`, as it does an invalid one. A leap-day schedule is valid. A stored schedule
-  that never runs keeps its `sync_schedule`, and its next sync time is cleared.
+  that never runs keeps its `sync_schedule`, and its next sync time is cleared. A selective
+  restore brings a collection back in that state too.
 
 `getCollectionCapabilities` also reports `mdblist_account_lists`; see
 [Private MDBList lists](#private-mdblist-lists).
