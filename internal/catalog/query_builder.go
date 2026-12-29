@@ -1194,20 +1194,49 @@ var comparisonSQL = map[string]string{"gt": ">", "gte": ">=", "lt": "<", "lte": 
 // buildTimestampRuleClause compares a timestamptz expression with a date
 // rule's bounds, or with a span ending now.
 func (qb *QueryBuilder) buildTimestampRuleClause(column string, rule QueryRule) (string, error) {
+	clause, args, err := timestampRuleClause(column, rule, qb.argIdx)
+	qb.args = append(qb.args, args...)
+	qb.argIdx += len(args)
+	return clause, err
+}
+
+// The general catalog and the single-library episode queries must agree on
+// the bounds even when one lists the items and the other counts them.
+func timestampRuleClause(column string, rule QueryRule, argIdx int) (string, []any, error) {
 	switch rule.Op {
 	case "gt", "gte", "lt", "lte":
-		return qb.buildTypedComparisonClause(column, comparisonSQL[rule.Op], rule.Value, "timestamptz"), nil
+		return timestampComparison(column, rule.Op, rule.Value, argIdx), []any{rule.Value}, nil
 	case "between":
-		return qb.buildTypedBetweenClause(column, rule.Value, "timestamptz")
+		values, err := toBetweenValues(rule.Value)
+		if err != nil {
+			return "", nil, fmt.Errorf("between requires [min, max] array: %w", err)
+		}
+		return timestampComparison(column, "gte", values[0], argIdx) + " AND " +
+			timestampComparison(column, "lte", values[1], argIdx+1), values[:], nil
 	case ruleOpInLast, ruleOpNotInLast:
 		interval, err := ruleInterval(rule)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		return relativeDateClause(column, rule.Op, "NOW() - INTERVAL '"+interval+"'"), nil
+		return relativeDateClause(column, rule.Op, "NOW() - INTERVAL '"+interval+"'"), nil, nil
 	default:
-		return "", fmt.Errorf("unsupported operator %q for %s", rule.Op, rule.Field)
+		return "", nil, fmt.Errorf("unsupported operator %q for %s", rule.Op, rule.Field)
 	}
+}
+
+// A plain date ends at the next local midnight. Advance the date before
+// casting in the database session's time zone so a day can be 23 or 25 hours.
+// A bound with a time, even midnight, compares at that instant.
+func timestampComparison(column, op string, value any, argIdx int) string {
+	if s, ok := value.(string); ok && (op == "gt" || op == "lte") {
+		if _, err := time.Parse(time.DateOnly, strings.TrimSpace(s)); err == nil {
+			if op == "gt" {
+				return fmt.Sprintf("%s >= ($%d::date + 1)::timestamptz", column, argIdx)
+			}
+			return fmt.Sprintf("%s < ($%d::date + 1)::timestamptz", column, argIdx)
+		}
+	}
+	return fmt.Sprintf("%s %s $%d::timestamptz", column, comparisonSQL[op], argIdx)
 }
 
 // buildDateRuleClause is buildTimestampRuleClause for a date column: bounds

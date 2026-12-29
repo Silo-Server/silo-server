@@ -401,7 +401,8 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 		argIdx = nextArgIdx
 	}
 
-	whereParts = append(whereParts, rebindUserStateClauses(plan.userClauses, argIdx)...)
+	rebindEachSQLPlaceholders(plan.userClauses, argIdx-1)
+	whereParts = append(whereParts, plan.userClauses...)
 	args = append(args, plan.userArgs...)
 
 	orderBy, ok := episodeCatalogUserStateOrderBy(plan)
@@ -909,7 +910,7 @@ func extractEpisodeCatalogUserStatePlan(def QueryDefinition) (episodeCatalogUser
 
 		filteredRules := make([]QueryRule, 0, len(group.Rules))
 		for _, rule := range group.Rules {
-			source, alias, positive, clause, args, ok, err := buildEpisodeCatalogUserStateRule(rule)
+			source, alias, positive, clause, args, ok, err := buildEpisodeCatalogUserStateRule(rule, len(plan.userArgs)+1)
 			if err != nil {
 				return episodeCatalogUserStatePlan{}, true, err
 			}
@@ -950,7 +951,7 @@ func episodeCatalogUserStateRule(rule QueryRule) bool {
 	}
 }
 
-func buildEpisodeCatalogUserStateRule(rule QueryRule) (string, string, bool, string, []any, bool, error) {
+func buildEpisodeCatalogUserStateRule(rule QueryRule, argIdx int) (string, string, bool, string, []any, bool, error) {
 	switch rule.Field {
 	case "watched":
 		value, ok := rule.Value.(bool)
@@ -976,7 +977,7 @@ func buildEpisodeCatalogUserStateRule(rule QueryRule) (string, string, bool, str
 		default:
 			return "", "", false, "", nil, false, nil
 		}
-		clause, args, err := buildEpisodeCatalogLastWatchedClause(rule)
+		clause, args, err := timestampRuleClause("uv.last_watched", rule, argIdx)
 		if err != nil {
 			return "", "", false, "", nil, true, err
 		}
@@ -984,48 +985,6 @@ func buildEpisodeCatalogUserStateRule(rule QueryRule) (string, string, bool, str
 	default:
 		return "", "", false, "", nil, false, nil
 	}
-}
-
-func buildEpisodeCatalogLastWatchedClause(rule QueryRule) (string, []any, error) {
-	switch rule.Op {
-	case "gt", "gte":
-		operator := map[string]string{"gt": ">", "gte": ">="}[rule.Op]
-		return "uv.last_watched " + operator + " $%d::timestamptz", []any{rule.Value}, nil
-	case "between":
-		values, err := toBetweenValues(rule.Value)
-		if err != nil {
-			return "", nil, fmt.Errorf("between requires [min, max] array: %w", err)
-		}
-		return "uv.last_watched >= $%d::timestamptz AND uv.last_watched <= $%d::timestamptz", []any{values[0], values[1]}, nil
-	case "in_last":
-		duration, ok := rule.Value.(string)
-		if !ok {
-			return "", nil, fmt.Errorf("in_last requires a duration string like '30d'")
-		}
-		interval, err := parseDuration(duration)
-		if err != nil {
-			return "", nil, err
-		}
-		return "uv.last_watched >= NOW() - INTERVAL '" + interval + "'", nil, nil
-	default:
-		return "", nil, fmt.Errorf("unsupported last_watched operator %q", rule.Op)
-	}
-}
-
-func rebindUserStateClauses(clauses []string, argIdx int) []string {
-	if len(clauses) == 0 {
-		return nil
-	}
-	out := make([]string, len(clauses))
-	nextArg := argIdx
-	for i, clause := range clauses {
-		for strings.Contains(clause, "$%d") {
-			clause = strings.Replace(clause, "$%d", "$"+strconv.Itoa(nextArg), 1)
-			nextArg++
-		}
-		out[i] = clause
-	}
-	return out
 }
 
 func episodeCatalogUserStateCTE(plan episodeCatalogUserStatePlan) string {
@@ -1322,7 +1281,8 @@ func buildEpisodeCatalogEntryRuleWhere(rule QueryRule, argIdx int) (string, []an
 	case "content_rating":
 		return buildEpisodeCatalogEqualityClause("ece.content_rating", rule, argIdx)
 	case "added_at":
-		return buildEpisodeCatalogComparisonClause("ece.episode_created_at", rule, argIdx, "timestamptz")
+		clause, args, err := timestampRuleClause("ece.episode_created_at", rule, argIdx)
+		return clause, args, argIdx + len(args), true, err
 	case "release_date":
 		return buildEpisodeCatalogComparisonClause("ece.episode_air_date", rule, argIdx, "date")
 	case "status":

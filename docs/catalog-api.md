@@ -1280,6 +1280,13 @@ restore doesn't apply it.
 | `gt`, `gte`, `lt`, `lte`, `between` | `runtime` (minutes), `rating_imdb`, `rating_tmdb`, `rating_rt_critic`, `rating_rt_audience` | number, or `[min, max]` for `between` |
 | `gt`, `lt`, `between`, `in_last`, `not_in_last` | `added_at`, `release_date`, `latest_episode_added`, `last_air_date` | ISO date, `[from, to]`, or a span such as `30d` (`h`, `d`, `w`, `m` for months, `y`) |
 
+For `added_at`, `latest_episode_added` and `last_watched`, a plain date names a
+whole day in the database session's time zone. `between` includes both days,
+even when they are the same. `gt` starts at the next midnight and `lt` stops
+before the selected day starts. On `last_watched`, `gte` includes the start of
+the day and `lte` includes the whole day. An RFC 3339 bound compares at the
+given instant, even when the other bound is a plain date.
+
 In the `episode` scope, `title` compares the episode title and `show_title`
 compares its parent show's title. Other item types match neither positive nor
 negative `show_title` rules. Combine `show_title`, `watched`, and `title` rules
