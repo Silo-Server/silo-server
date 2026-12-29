@@ -43,8 +43,10 @@ contract is in
   adding one item to a manual collection (`addAdminCollectionItem`).
   `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
 - Those servers also delete a season that a new episode order empties, even
-  when a manual collection holds it, and the pick goes with it. Don't add
-  seasons to manual collections until every server is upgraded.
+  when a manual collection holds it, and the pick goes with it. When they
+  merge a series into another or merge duplicate episodes, they move only
+  title members, so picked episodes and seasons are lost. Don't add episodes
+  or seasons to manual collections until every server is upgraded.
 - Those servers also replace a collection's members by deleting every row
   whose `media_item_id` their list leaves out, which would empty an episode
   collection they sync. The trigger `library_collection_items_guard_member_delete`
