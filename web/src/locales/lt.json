@@ -214498,7 +214498,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Numatytasis nustatymas – įjungta; išjungus pranešimai nebegaunami „iOS“ ir „Android“ įrenginiuose. Užklausos siunčiamos per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga negauna kūrinių pavadinimų, pranešimų teksto ar vardų; programa turinį gauna iš jūsų serverio."
+      "value": "Naudojama paslauga „Silo Push Relay“"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -214510,7 +214510,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Leisti pranešimus telefone ir planšetėje"
+      "value": "Įjungti tiesioginius pranešimus"
     }
   ],
   "web.setup.choices.reload": [

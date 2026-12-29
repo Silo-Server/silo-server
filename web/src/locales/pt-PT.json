@@ -196710,7 +196710,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Ativado por predefinição; se as desativar, deixam de chegar ao iOS e ao Android. Os pedidos passam pelo serviço de retransmissão push do projeto Silo e, depois, pela Apple ou pela Google. O serviço de retransmissão não recebe títulos, texto de mensagens nem nomes; a app obtém o conteúdo a partir do seu servidor."
+      "value": "Usa o serviço Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196722,7 +196722,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permitir notificações no telemóvel e no tablet"
+      "value": "Notificações push"
     }
   ],
   "web.setup.choices.reload": [

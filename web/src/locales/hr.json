@@ -196903,7 +196903,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Zadano je uključeno; ako to isključite, obavijesti na iOS-u i Androidu više neće stizati. Zahtjevi idu preko posrednika za push obavijesti projekta Silo, a zatim preko Applea ili Googlea. Posrednik ne prima naslove, tekst poruka ni imena; aplikacija preuzima sadržaj s vašeg poslužitelja."
+      "value": "Koristi uslugu Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196915,7 +196915,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Dopusti obavijesti na telefonu i tabletu"
+      "value": "Omogući push obavijesti"
     }
   ],
   "web.setup.choices.reload": [

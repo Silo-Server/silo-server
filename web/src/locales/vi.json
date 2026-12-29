@@ -181767,7 +181767,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Bật theo mặc định; nếu tắt, thông báo sẽ dừng trên iOS và Android. Yêu cầu đi qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi đến Apple hoặc Google. Dịch vụ chuyển tiếp không nhận tựa đề, nội dung tin nhắn hay tên; ứng dụng lấy nội dung từ máy chủ của bạn."
+      "value": "Dùng dịch vụ Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181779,7 +181779,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Cho phép thông báo trên điện thoại và máy tính bảng"
+      "value": "Bật thông báo đẩy"
     }
   ],
   "web.setup.choices.reload": [

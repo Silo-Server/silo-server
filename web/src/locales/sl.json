@@ -212032,7 +212032,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Privzeto vklopljeno; če to izklopite, se obvestila v napravah iOS in Android ustavijo. Zahteve gredo prek posredniške storitve za potisna obvestila projekta Silo, nato prek Appla ali Googla. Posredniška storitev ne prejme naslovov, besedila sporočil ali imen; aplikacija vsebino pridobi z vašega strežnika."
+      "value": "Uporablja storitev Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212044,7 +212044,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Dovoli obvestila na telefonu in tabličnem računalniku"
+      "value": "Potisna obvestila"
     }
   ],
   "web.setup.choices.reload": [

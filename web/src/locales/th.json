@@ -168146,7 +168146,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "เปิดเป็นค่าเริ่มต้น การปิดจะหยุดการแจ้งเตือนบน iOS และ Android คำขอจะส่งผ่านรีเลย์การแจ้งเตือนแบบพุชของโปรเจกต์ Silo แล้วจึงผ่าน Apple หรือ Google รีเลย์จะไม่ได้รับชื่อเรื่อง เนื้อความ หรือชื่อบุคคล แอปจะดึงเนื้อหาจากเซิร์ฟเวอร์ของคุณ"
+      "value": "ใช้บริการ Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -168158,7 +168158,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "การแจ้งเตือนบนโทรศัพท์และแท็บเล็ต"
+      "value": "การแจ้งเตือนแบบพุช"
     }
   ],
   "web.setup.choices.reload": [

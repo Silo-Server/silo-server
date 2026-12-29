@@ -181043,7 +181043,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Til som standard; slår du det fra, stopper notifikationerne på iOS og Android. Forespørgsler går via Silo-projektets push-relæ og derefter via Apple eller Google. Relæet modtager ingen titler, beskedtekst eller navne; appen henter indholdet fra din server."
+      "value": "Bruger tjenesten Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181055,7 +181055,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Tillad notifikationer på telefon og tablet"
+      "value": "Slå push-notifikationer til"
     }
   ],
   "web.setup.choices.reload": [

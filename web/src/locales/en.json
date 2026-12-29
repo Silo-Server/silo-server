@@ -181229,7 +181229,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "On by default; turning it off stops them on iOS and Android. Requests use the Silo project’s push relay, then Apple or Google. The relay gets no titles, message text or names; the app fetches content from your server."
+      "value": "Uses Silo Push Relay service"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181241,7 +181241,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Allow phone and tablet notifications"
+      "value": "Enable Push Notifications"
     }
   ],
   "web.setup.choices.reload": [

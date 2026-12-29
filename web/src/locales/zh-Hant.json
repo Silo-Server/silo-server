@@ -167958,7 +167958,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "預設為開啟；關閉後，iOS 與 Android 將不再收到通知。請求會先經過 Silo 專案的推播轉送服務，再交由 Apple 或 Google 傳送。轉送服務不會收到作品名稱、訊息內容或姓名；App 會從你的伺服器取得內容。"
+      "value": "使用 Silo Push Relay 服務"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167970,7 +167970,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "允許手機與平板電腦通知"
+      "value": "啟用推播通知"
     }
   ],
   "web.setup.choices.reload": [

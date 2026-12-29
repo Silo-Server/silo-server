@@ -166224,7 +166224,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aktif secara default; menonaktifkannya akan menghentikan notifikasi di iOS dan Android. Permintaan menggunakan relay push proyek Silo, lalu Apple atau Google. Relay tidak menerima judul, teks pesan, atau nama; aplikasi mengambil konten dari server Anda."
+      "value": "Menggunakan layanan Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -166236,7 +166236,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Izinkan notifikasi ponsel dan tablet"
+      "value": "Notifikasi push"
     }
   ],
   "web.setup.choices.reload": [

@@ -195710,7 +195710,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Activé par défaut ; si vous le désactivez, elles ne sont plus envoyées sur iOS et Android. Les demandes passent par le relais push du projet Silo, puis par Apple ou Google. Le relais ne reçoit ni titres, ni texte de message, ni noms ; l’application récupère le contenu depuis votre serveur."
+      "value": "Utilise le service Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -195722,7 +195722,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Autoriser les notifications sur téléphone et tablette"
+      "value": "Activer les notifications push"
     }
   ],
   "web.setup.choices.reload": [

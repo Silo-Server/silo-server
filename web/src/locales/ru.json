@@ -213640,7 +213640,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Включено по умолчанию; если выключить, уведомления перестанут приходить на iOS и Android. Запросы идут через push-ретранслятор проекта Silo, а затем через Apple или Google. Ретранслятор не получает названий, текста сообщений и имён; приложение загружает содержимое с вашего сервера."
+      "value": "Через сервис Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -213652,7 +213652,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Разрешить уведомления на телефонах и планшетах"
+      "value": "Включить push-уведомления"
     }
   ],
   "web.setup.choices.reload": [

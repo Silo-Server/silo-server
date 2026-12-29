@@ -179171,7 +179171,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Varsayılan olarak açıktır; kapatırsanız iOS ve Android’de bildirimler durur. İstekler Silo projesinin anlık bildirim aktarıcısını, ardından Apple veya Google’ı kullanır. Aktarıcı hiçbir içerik adı, mesaj metni veya kişi adı almaz; uygulama içeriği sunucunuzdan alır."
+      "value": "Silo Push Relay hizmetini kullanır"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -179183,7 +179183,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Telefon ve tablet bildirimlerine izin ver"
+      "value": "Anlık bildirimleri etkinleştir"
     }
   ],
   "web.setup.choices.reload": [

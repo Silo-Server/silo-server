@@ -196152,7 +196152,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Attivo per impostazione predefinita; se lo disattivi, le notifiche non arrivano più su iOS e Android. Le richieste passano dal relay push del progetto Silo e poi da Apple o Google. Il relay non riceve titoli, testi dei messaggi né nomi; l’app recupera i contenuti dal tuo server."
+      "value": "Usa il servizio Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196164,7 +196164,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Consenti le notifiche su telefono e tablet"
+      "value": "Attiva le notifiche push"
     }
   ],
   "web.setup.choices.reload": [

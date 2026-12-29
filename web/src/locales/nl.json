@@ -180191,7 +180191,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Standaard aan; als je dit uitzet, stoppen de meldingen op iOS en Android. Verzoeken gaan via de pushrelay van het Silo-project en daarna via Apple of Google. De relay krijgt geen titels, berichttekst of namen; de app haalt de inhoud op van je server."
+      "value": "Gebruikt de dienst Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180203,7 +180203,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Meldingen op telefoon en tablet toestaan"
+      "value": "Pushmeldingen inschakelen"
     }
   ],
   "web.setup.choices.reload": [

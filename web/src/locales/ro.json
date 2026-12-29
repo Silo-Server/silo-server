@@ -196952,7 +196952,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Opțiune activată implicit; dacă o dezactivați, notificările nu mai ajung pe iOS și Android. Cererile trec prin releul push al proiectului Silo, apoi prin Apple sau Google. Releul nu primește titluri, textul mesajelor sau nume; aplicația preia conținutul de pe serverul dvs."
+      "value": "Folosește serviciul Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196964,7 +196964,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permiterea notificărilor pe telefon și tabletă"
+      "value": "Notificări push"
     }
   ],
   "web.setup.choices.reload": [

@@ -196856,7 +196856,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Està activat per defecte; si el desactives, les notificacions deixen d’arribar a iOS i Android. Les sol·licituds passen pel servei de retransmissió push del projecte Silo i després per Apple o Google. El servei de retransmissió no rep títols, text dels missatges ni noms; l’aplicació obté el contingut del teu servidor."
+      "value": "Utilitza el servei Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196868,7 +196868,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permet les notificacions al telèfon i la tauleta"
+      "value": "Activa les notificacions push"
     }
   ],
   "web.setup.choices.reload": [

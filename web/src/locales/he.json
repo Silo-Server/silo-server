@@ -194923,7 +194923,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "מופעל כברירת מחדל; כיבוי ההגדרה מפסיק את ההתראות ב-iOS וב-Android. הבקשות עוברות דרך שירות ממסר ההתראות של פרויקט Silo, ומשם ל-Apple או ל-Google. שירות הממסר לא מקבל שמות של פריטים, טקסט של הודעות או שמות של אנשים; האפליקציה מקבלת את התוכן מהשרת שלך."
+      "value": "באמצעות השירות Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -194935,7 +194935,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "אישור התראות בטלפון ובטאבלט"
+      "value": "הפעלת התראות Push"
     }
   ],
   "web.setup.choices.reload": [

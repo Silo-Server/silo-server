@@ -236410,7 +236410,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "مفعّل افتراضيًا؛ ويؤدي تعطيله إلى إيقاف الإشعارات على iOS وAndroid. تمر الطلبات عبر خدمة ترحيل الإشعارات التابعة لمشروع Silo، ثم عبر Apple أو Google. لا تتلقى خدمة الترحيل أي عناوين أو نصوص رسائل أو أسماء؛ إذ يجلب التطبيق المحتوى من خادمك."
+      "value": "يستخدم خدمة Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -236422,7 +236422,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "السماح بإشعارات الهاتف والجهاز اللوحي"
+      "value": "تفعيل الإشعارات الفورية"
     }
   ],
   "web.setup.choices.reload": [

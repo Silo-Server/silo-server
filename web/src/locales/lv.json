@@ -199354,7 +199354,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Ieslēgts pēc noklusējuma; ja to izslēdzat, paziņojumi iOS un Android ierīcēs vairs netiek sūtīti. Pieprasījumi tiek sūtīti caur Silo projekta push releju un pēc tam caur Apple vai Google. Relejs nesaņem satura nosaukumus, ziņojumu tekstu vai cilvēku vārdus; lietotne saturu ielādē no jūsu servera."
+      "value": "Izmanto pakalpojumu Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -199366,7 +199366,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Atļaut paziņojumus tālrunī un planšetdatorā"
+      "value": "Iespējot push paziņojumus"
     }
   ],
   "web.setup.choices.reload": [

@@ -182515,7 +182515,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Vaikimisi sees; kui selle välja lülitate, ei saadeta teavitusi enam iOS-i ja Androidi seadmetesse. Päringud liiguvad Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa pealkirju, sõnumite teksti ega nimesid; rakendus laadib sisu teie serverist."
+      "value": "Kasutab teenust Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -182527,7 +182527,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Telefoni ja tahvelarvuti teavituste lubamine"
+      "value": "Tõuketeavituste lubamine"
     }
   ],
   "web.setup.choices.reload": [

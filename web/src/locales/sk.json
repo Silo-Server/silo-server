@@ -212865,7 +212865,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Predvolene zapnuté; vypnutím ich zastavíte v systémoch iOS a Android. Požiadavky idú cez sprostredkovateľskú službu push projektu Silo a potom cez Apple alebo Google. Sprostredkovateľská služba nedostane názvy titulov, text správ ani mená; obsah si aplikácia načíta z vášho servera."
+      "value": "Používa službu Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212877,7 +212877,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Povoliť upozornenia v telefónoch a tabletoch"
+      "value": "Povoliť push upozornenia"
     }
   ],
   "web.setup.choices.reload": [

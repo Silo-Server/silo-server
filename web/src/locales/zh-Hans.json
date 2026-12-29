@@ -167428,7 +167428,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "默认开启；关闭后，iOS和Android上将不再收到这些通知。请求会经由Silo项目的推送中继服务，再发送到Apple或Google。中继服务不会收到作品名称、消息文本或人名；应用会从你的服务器获取内容。"
+      "value": "使用Silo Push Relay服务"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167440,7 +167440,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "允许手机和平板电脑通知"
+      "value": "开启推送通知"
     }
   ],
   "web.setup.choices.reload": [
