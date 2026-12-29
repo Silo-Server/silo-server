@@ -384,6 +384,8 @@ export function ChannelPreviewPane({
   const titles =
     current?.title_count ?? (countBody === countNow ? count.data?.title_count : undefined);
   const shown = data !== undefined && data.candidate_count > 0 && !preview.isError && !busy;
+  // An older server doesn't count them.
+  const above1080p = data?.above_1080p_count ?? 0;
   const working = !empty && !current && !preview.isError;
   // On a phone the preview is one line until it is asked for.
   const [asked, setAsked] = useState(false);
@@ -485,6 +487,30 @@ export function ChannelPreviewPane({
             : t("web.admin.tv.builder.preview.show")}
         </Button>
       </div>
+      {/* Outside the fold: a channel can look full here and be empty for these profiles. */}
+      {shown && above1080p > 0 ? (
+        <p
+          data-testid="preview-above-1080p"
+          role="status"
+          className={cn(
+            "text-warning text-sm break-words transition-opacity",
+            working && "opacity-50",
+          )}
+        >
+          {t("web.admin.tv.builder.preview.above1080p", {
+            count: above1080p,
+            count_text: formatCount(above1080p),
+          })}
+          {draft.versions === "any" ? (
+            <>
+              {" "}
+              {t("web.admin.tv.builder.preview.above1080pFix", {
+                choice: t("web.admin.tv.builder.versions.skip4k"),
+              })}
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <div id={`${headingId}-body`} className={cn("min-w-0", !unfolded && "max-lg:hidden")}>
         {empty ? (
           <div data-testid="preview-empty" className="text-muted-foreground space-y-1 py-3 text-sm">

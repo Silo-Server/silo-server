@@ -185,6 +185,7 @@
 ./internal/tv TestContentSelectsTitlesDB
 ./internal/tv TestDeletingAChannelMovesItsCollectionsRevisionDB
 ./internal/tv TestPreviewCountsPastTheBoundDB
+./internal/tv TestPreviewCountsSlotsAbove1080pDB
 ./internal/tv TestRuleOrderingsMigrationRoundTripDB
 ./internal/tv TestScheduledChannelLimitHoldsUnderConcurrentCreatesDB
 ./internal/tv TestStoredSelectorsKeepTheirLineupDB

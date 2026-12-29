@@ -396,3 +396,80 @@ func TestPreviewCountsPastTheBoundDB(t *testing.T) {
 		t.Fatalf("a preview within the bound = %d files, truncated %t, total counted %t, %v", whole.Candidates, whole.Truncated, whole.TotalCounted, err)
 	}
 }
+
+// TestPreviewCountsSlotsAbove1080pDB pins that a preview counts every slot a
+// profile limited to 1080p would see empty: those built from a title's older
+// 4K file though it has a smaller one, merged into a block or not, and none
+// of a title with only the smaller one.
+func TestPreviewCountsSlotsAbove1080pDB(t *testing.T) {
+	f := newContentFixture(t)
+	ctx := context.Background()
+	version := func(item, resolution string) int {
+		id := f.addFile(t, fileSeed{Item: item, Folder: f.folderID, Minutes: 90})
+		f.exec(t, `UPDATE media_files SET resolution = $2 WHERE id = $1`, id, resolution)
+		return id
+	}
+	both := f.addItem(t, "both", "movie", "Both", f.genre("Both"), f.folderID)
+	single := f.addItem(t, "single", "movie", "Single", f.genre("Single"), f.folderID)
+	uhd, hd, control := version(both, "2160p"), version(both, "1080p"), version(single, "1080p")
+	standard := catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+	for _, test := range []struct {
+		name    string
+		genres  []string
+		choice  VersionChoice
+		minimum time.Duration
+		files   []int
+		hidden  bool
+	}{
+		{"multi-version title and control", []string{"Both", "Single"}, VersionsAny, 0, []int{uhd, control}, true},
+		{"the same in blocks", []string{"Both", "Single"}, VersionsAny, 2 * time.Hour, nil, true},
+		{"skip 4K-only", []string{"Both", "Single"}, VersionsSkip4KOnly, 0, []int{hd, control}, false},
+		{"control alone", []string{"Single"}, VersionsAny, 0, []int{control}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filter := filterOf(ScopeBoth)
+			filter.Groups[0].Match = "any"
+			for _, name := range test.genres {
+				filter.Groups[0].Rules = append(filter.Groups[0].Rules, catalog.QueryRule{Field: "genre", Op: "is", Value: f.genre(name)})
+			}
+			content, err := NormalizeContent(Content{Versions: test.choice, Filter: filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			rule := Rule{Selector: MarshalContent(content), Ordering: RuleOrderingAdded, AnchorAt: now}
+			preview, err := f.materializer.Preview(ctx, rule, now, PreviewOptions{GuideMinimum: test.minimum})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 24 hours of 90-minute movies in turn: half of the 16 are Both's.
+			want := 0
+			if test.hidden {
+				want = 8
+			}
+			if preview.Above1080p != want {
+				t.Errorf("above 1080p = %d, want %d", preview.Above1080p, want)
+			}
+			if test.files == nil {
+				return
+			}
+			// The guide of a profile with that limit agrees, slot by slot.
+			playable, err := f.repo.playableFileIDs(ctx, standard, test.files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			empty := 0
+			for _, entry := range preview.Entries {
+				if !slices.Contains(test.files, entry.FileID) {
+					t.Fatalf("plays file %d, want one of %v", entry.FileID, test.files)
+				}
+				if _, ok := playable[entry.FileID]; !ok {
+					empty++
+				}
+			}
+			if empty != want {
+				t.Errorf("a 1080p profile's guide has %d empty slots, want %d", empty, want)
+			}
+		})
+	}
+}

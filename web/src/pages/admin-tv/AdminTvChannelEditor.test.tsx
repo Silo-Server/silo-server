@@ -375,6 +375,34 @@ it("says when nothing matches, when too much does, and when the preview fails", 
   expect(await pane.findByRole("listbox", {}, SLOW)).toBeVisible();
 });
 
+it("says how many programs a 1080p limit hides, and what to choose while any version plays", async () => {
+  serve({
+    channel: tvChannel({ schedule_rule: storedRule }),
+    preview: preview({ above_1080p_count: 3 }),
+  });
+  open("/admin/live/channels/7");
+  const note = await screen.findByTestId("preview-above-1080p", {}, SLOW);
+  expect(note).toHaveTextContent("3 programs");
+  expect(note).toHaveTextContent("Skip 4K-only");
+  cleanup();
+
+  // Has 4K already takes the smaller version where one fits.
+  serve({
+    channel: tvChannel({ schedule_rule: { ...storedRule, versions: "has_4k" } }),
+    preview: preview({ above_1080p_count: 3 }),
+  });
+  open("/admin/live/channels/7");
+  const has4k = await screen.findByTestId("preview-above-1080p", {}, SLOW);
+  expect(has4k).toHaveTextContent("3 programs");
+  expect(has4k).not.toHaveTextContent("Skip 4K-only");
+  cleanup();
+
+  serve({ channel: tvChannel({ schedule_rule: storedRule }), preview: preview() });
+  open("/admin/live/channels/7");
+  await screen.findByTestId("preview-facts", {}, SLOW);
+  expect(screen.queryByTestId("preview-above-1080p")).toBeNull();
+});
+
 it("saves identity and what it plays with one Save, details first, each under the next validator", async () => {
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
   open("/admin/live/channels/7");
