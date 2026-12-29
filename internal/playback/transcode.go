@@ -886,6 +886,15 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
 	cmd.WaitDelay = 3 * time.Second
 
+	// Reconstructed anamorphic h264_videotoolbox sessions inherit the prior
+	// output directory without in-memory segment recipe history, so existing
+	// segments may have been written without SAR (for example after an earlier
+	// uncertain orientation probe) or with a different orientation. Invalidate
+	// them before spawning FFmpeg and before exposing the reconstructed session.
+	if shouldCleanInheritedOutputForReconstruct(opts) {
+		s.cleanStaleSegments(0)
+	}
+
 	// Stamp the generation before the process can write anything, so every file
 	// this ffmpeg produces is strictly newer than the stamp.
 	inheritedManifest := statManifest(opts.OutputDir)

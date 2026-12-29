@@ -135,6 +135,25 @@ func videoToolboxEmittedGeometry(opts TranscodeOpts) (outW, outH int, sarBSF str
 	return outW, outH, videoToolboxH264SARBitstreamFilter(opts), opts.vtOrientation, false
 }
 
+// shouldCleanInheritedOutputForReconstruct reports whether a reconstructed
+// session may inherit on-disk encoded segments whose VideoToolbox SAR or
+// orientation recipe cannot be verified from memory. Unrelated reconstructions
+// (square-pixel sources, copy/non-H.264 targets, and non-VideoToolbox backends)
+// keep inherited output intact.
+func shouldCleanInheritedOutputForReconstruct(opts TranscodeOpts) bool {
+	if !opts.Reconstructed {
+		return false
+	}
+	if effectiveTargetVideoCodec(opts) != transcodeCodecH264 {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(opts.HWAccel), transcodeHWVideoToolbox) {
+		return false
+	}
+	_, anamorphic := parsePlausibleAnamorphicDAR(opts)
+	return anamorphic
+}
+
 func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
 	if opts.vtOrientation != vtOrientationUnset || opts.softwareEncode {
 		return false

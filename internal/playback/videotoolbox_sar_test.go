@@ -1142,6 +1142,232 @@ func TestTranscodeSessionRestartInvalidatesNonAdjacentStaleEncodedSegments(t *te
 	}
 }
 
+func TestReconstructTranscodeInvalidatesInheritedAnamorphicVideoToolboxSegments(t *testing.T) {
+	t.Run("anamorphic h264_videotoolbox reconstruction invalidates unverifiable inherited segments before exposure", func(t *testing.T) {
+		origProbe := probeVideoToolboxSourceOrientation
+		orient := vtOrientationUncertain
+		probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+			return orient, nil
+		}
+		t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+		transcodeDir := t.TempDir()
+		sessionID := "vt-reconstruct-anamorphic"
+		outDir := reconstructionOutputDir(transcodeDir, sessionID, "")
+		fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+
+		baseOpts := TranscodeOpts{
+			FFmpegPath:             fake.path,
+			InputPath:              "/media/anamorphic.mkv",
+			OutputDir:              outDir,
+			SessionID:              sessionID,
+			SourceVideoCodec:       "h264",
+			SourceVideoProfile:     "High 10",
+			SourceVideoBitDepth:    10,
+			SourceVideoProgressive: true,
+			SourceVideoWidth:       720,
+			SourceVideoHeight:      576,
+			SourceVideoAspectRatio: "16:9",
+			TargetCodecVideo:       "h264",
+			TargetCodecAudio:       "aac",
+			TargetResolution:       "480p",
+			TargetBitrateKbps:      2000,
+			SegmentDuration:        2,
+			StartSegmentNumber:     3,
+			SeekSeconds:            6.0,
+			HWAccel:                transcodeHWVideoToolbox,
+		}
+
+		// Generation 1 starts at segment 3 with uncertain orientation and
+		// leaves segment 4 on disk without SAR before the process is lost.
+		initial, err := StartTranscode(context.Background(), baseOpts)
+		if err != nil {
+			t.Fatalf("initial StartTranscode() error: %v", err)
+		}
+		<-initial.Done()
+		_ = initial.CloseProcess()
+
+		writeFiles := func(names ...string) {
+			t.Helper()
+			for _, name := range names {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte("ts-bytes"), 0o644); err != nil {
+					t.Fatalf("write %s: %v", name, err)
+				}
+			}
+		}
+		writeFiles("seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8")
+
+		// Subsequent probe succeeds with verified SAR 64/45 on reconstruction
+		// at segment 10 and on a matching same-session restart at segment 2.
+		orient = vtOrientationUnrotated
+		m := NewTranscodeManager()
+		t.Cleanup(func() { m.CloseTranscodeSession(sessionID, "") })
+		m.Config = func() TranscodeRuntimeConfig {
+			return TranscodeRuntimeConfig{
+				TranscodeDir: transcodeDir,
+				FFmpegPath:   fake.path,
+				HWAccel:      transcodeHWVideoToolbox,
+			}
+		}
+		card := NewRecipeCard(5, "p", 77, "", baseOpts)
+
+		reconstructed, err := m.ReconstructTranscodeWithError(context.Background(), sessionID, 10, card)
+		if err != nil || reconstructed == nil {
+			t.Fatalf("ReconstructTranscodeWithError(10) = (%v, %v), want session", reconstructed, err)
+		}
+		<-reconstructed.Done()
+
+		// Read 1: immediately after reconstruction, inherited no-SAR segment 4
+		// must already be invalidated and never served by OpenSegmentWithRecovery.
+		for _, stale := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+			if _, statErr := os.Stat(filepath.Join(outDir, stale)); !os.IsNotExist(statErr) {
+				t.Fatalf("expected inherited %s to be removed before reconstructed session exposure, stat err = %v", stale, statErr)
+			}
+		}
+		if lease, recErr := OpenSegmentWithRecovery(context.Background(), reconstructed, "seg_00004.ts", SegmentRecoveryOptions{
+			SessionID: sessionID,
+		}); !errors.Is(recErr, ErrSegmentNotFound) {
+			if lease != nil {
+				_ = lease.Close()
+			}
+			t.Fatalf("immediate OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", recErr)
+		}
+
+		// Reconstructed session writes compatible segments 10-11 with SAR 64/45.
+		writeFiles("seg_00010.ts", "seg_00011.ts", "stream.m3u8")
+
+		// Matching same-session restart at segment 2 with verified SAR 64/45.
+		if err := reconstructed.Restart(context.Background(), 4.0, 2); err != nil {
+			t.Fatalf("reconstructed.Restart(seg 2) error: %v", err)
+		}
+		<-reconstructed.Done()
+
+		// Read 2: stale segment 4 remains absent after the matching restart,
+		// while compatible same-session segments 10-11 stay reusable.
+		if lease, recErr := OpenSegmentWithRecovery(context.Background(), reconstructed, "seg_00004.ts", SegmentRecoveryOptions{
+			SessionID: sessionID,
+		}); !errors.Is(recErr, ErrSegmentNotFound) {
+			if lease != nil {
+				_ = lease.Close()
+			}
+			t.Fatalf("post-restart OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", recErr)
+		}
+		for _, kept := range []string{"seg_00010.ts", "seg_00011.ts", "stream.m3u8"} {
+			if _, statErr := os.Stat(filepath.Join(outDir, kept)); statErr != nil {
+				t.Fatalf("expected compatible same-session %s to survive matching restart: %v", kept, statErr)
+			}
+		}
+		if lease, recErr := OpenSegmentWithRecovery(context.Background(), reconstructed, "seg_00010.ts", SegmentRecoveryOptions{
+			SessionID: sessionID,
+		}); recErr != nil {
+			t.Fatalf("OpenSegmentWithRecovery(seg_00010.ts) error: %v", recErr)
+		} else {
+			_ = lease.Close()
+		}
+
+		logged, err := os.ReadFile(fake.logPath)
+		if err != nil {
+			t.Fatalf("read fake ffmpeg log: %v", err)
+		}
+		if !strings.Contains(string(logged), "-bsf:v h264_metadata=sample_aspect_ratio=64/45") {
+			t.Fatalf("reconstructed ffmpeg invocations missing verified 64/45 SAR BSF: %s", string(logged))
+		}
+	})
+
+	t.Run("unrelated reconstructions preserve inherited segments", func(t *testing.T) {
+		tests := []struct {
+			name        string
+			hwAccel     string
+			targetCodec string
+			srcW        int
+			srcH        int
+			srcDAR      string
+		}{
+			{
+				name:        "square-pixel h264_videotoolbox",
+				hwAccel:     transcodeHWVideoToolbox,
+				targetCodec: "h264",
+				srcW:        1920,
+				srcH:        1080,
+				srcDAR:      "16:9",
+			},
+			{
+				name:        "non-VideoToolbox CPU anamorphic h264",
+				hwAccel:     HWAccelNone,
+				targetCodec: "h264",
+				srcW:        720,
+				srcH:        576,
+				srcDAR:      "16:9",
+			},
+			{
+				name:        "hevc_videotoolbox anamorphic",
+				hwAccel:     transcodeHWVideoToolbox,
+				targetCodec: "hevc",
+				srcW:        720,
+				srcH:        576,
+				srcDAR:      "16:9",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				transcodeDir := t.TempDir()
+				sessionID := "reconstruct-unrelated"
+				outDir := reconstructionOutputDir(transcodeDir, sessionID, "")
+				if err := os.MkdirAll(outDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("kept-bytes"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+
+				fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+				m := NewTranscodeManager()
+				t.Cleanup(func() { m.CloseTranscodeSession(sessionID, "") })
+				m.Config = func() TranscodeRuntimeConfig {
+					return TranscodeRuntimeConfig{
+						TranscodeDir: transcodeDir,
+						FFmpegPath:   fake.path,
+						HWAccel:      tc.hwAccel,
+					}
+				}
+				card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{
+					SessionID:              sessionID,
+					InputPath:              "/media/video.mkv",
+					SourceVideoCodec:       "h264",
+					SourceVideoProfile:     "High 10",
+					SourceVideoBitDepth:    10,
+					SourceVideoProgressive: true,
+					SourceVideoWidth:       tc.srcW,
+					SourceVideoHeight:      tc.srcH,
+					SourceVideoAspectRatio: tc.srcDAR,
+					TargetCodecVideo:       tc.targetCodec,
+					TargetCodecAudio:       "aac",
+					TargetResolution:       "480p",
+					TargetBitrateKbps:      2000,
+					SegmentDuration:        2,
+					StartSegmentNumber:     3,
+					HWAccel:                tc.hwAccel,
+				})
+
+				reconstructed, err := m.ReconstructTranscodeWithError(context.Background(), sessionID, 10, card)
+				if err != nil || reconstructed == nil {
+					t.Fatalf("ReconstructTranscodeWithError(10) = (%v, %v), want session", reconstructed, err)
+				}
+				<-reconstructed.Done()
+
+				if lease, recErr := OpenSegmentWithRecovery(context.Background(), reconstructed, "seg_00004.ts", SegmentRecoveryOptions{
+					SessionID: sessionID,
+				}); recErr != nil {
+					t.Fatalf("unrelated reconstruction dropped inherited seg_00004.ts: %v", recErr)
+				} else {
+					_ = lease.Close()
+				}
+			})
+		}
+	})
+}
+
 func TestVideoToolboxH264OutputSARReducesTo16BitBounds(t *testing.T) {
 	opts := TranscodeOpts{
 		SourceVideoWidth:       1920,
