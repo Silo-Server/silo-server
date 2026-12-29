@@ -82030,36 +82030,6 @@
       "value": "⟦Ţéšţîñĝ...~~~~⟧"
     }
   ],
-  "web.admin.settings.markers.shareDefault.description": [
-    {
-      "type": 0,
-      "value": "⟦Ŵĥéñ öñ, å ɱåŕķéŕ þļûĝîñ ţĥåţ åšķš ţö šĥåŕé šţåŕţš šĥåŕîñĝ åš šööñ åš ýöû åđđ îţ. Ţûŕñîñĝ ţĥîš öñ đöéšñ’ţ çĥåñĝé þļûĝîñš ýöû åļŕéåđý ĥåṽé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.label": [
-    {
-      "type": 0,
-      "value": "⟦Ļéţ ñéŵ ɱåŕķéŕ þļûĝîñš šĥåŕé ƀý đéƒåûļţ~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offConfirm": [
-    {
-      "type": 0,
-      "value": "⟦Ţûŕñ öƒƒ~~~~⟧"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offDescription": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥîš åļšö šţöþš šĥåŕîñĝ ŵîţĥ éṽéŕý îñšţåļļéđ þļûĝîñ ţĥåţ åšķš ţö šĥåŕé ƀý đéƒåûļţ, éṽéñ îƒ ýöû åļļöŵéđ îţ ýöûŕšéļƒ. Ţö šĥåŕé ŵîţĥ öñé öƒ ţĥéɱ åĝåîñ, ţûŕñ šĥåŕîñĝ öñ ƒöŕ ţĥåţ þŕöṽîđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offTitle": [
-    {
-      "type": 0,
-      "value": "⟦Ţûŕñ öƒƒ šĥåŕîñĝ ƀý đéƒåûļţ?~~~~~~~~~~~~⟧"
-    }
-  ],
   "web.admin.settings.markers.tasks.contributeDescription": [
     {
       "type": 0,
@@ -94316,12 +94286,6 @@
     {
       "type": 0,
       "value": "⟦Þŕöṽîđéŕ þŕîöŕîţý~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.search.providers.setting.shareByDefault": [
-    {
-      "type": 0,
-      "value": "⟦Ļéţ ñéŵ ɱåŕķéŕ þļûĝîñš šĥåŕé ƀý đéƒåûļţ~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.search.providers.setting.subdl": [

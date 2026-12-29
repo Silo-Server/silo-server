@@ -75478,36 +75478,6 @@
       "value": "Testing..."
     }
   ],
-  "web.admin.settings.markers.shareDefault.description": [
-    {
-      "type": 0,
-      "value": "When on, a marker plugin that asks to share starts sharing as soon as you add it. Turning this on doesn’t change plugins you already have."
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.label": [
-    {
-      "type": 0,
-      "value": "Let new marker plugins share by default"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offConfirm": [
-    {
-      "type": 0,
-      "value": "Turn off"
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offDescription": [
-    {
-      "type": 0,
-      "value": "This also stops sharing with every installed plugin that asks to share by default, even if you allowed it yourself. To share with one of them again, turn sharing on for that provider."
-    }
-  ],
-  "web.admin.settings.markers.shareDefault.offTitle": [
-    {
-      "type": 0,
-      "value": "Turn off sharing by default?"
-    }
-  ],
   "web.admin.settings.markers.tasks.contributeDescription": [
     {
       "type": 0,
@@ -86744,12 +86714,6 @@
     {
       "type": 0,
       "value": "Provider priority"
-    }
-  ],
-  "web.admin.settings.search.providers.setting.shareByDefault": [
-    {
-      "type": 0,
-      "value": "Let new marker plugins share by default"
     }
   ],
   "web.admin.settings.search.providers.setting.subdl": [

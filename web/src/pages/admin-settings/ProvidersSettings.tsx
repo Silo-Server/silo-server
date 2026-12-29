@@ -51,7 +51,6 @@ import { useT, type MessageKey } from "@/i18n";
 
 import { FieldGroup } from "./FieldGroup";
 import { MarkerProviderTiles } from "./MarkerProviderTiles";
-import { MarkerShareDefault } from "./MarkerShareDefault";
 import { SettingField } from "./SettingField";
 import { WatchProviderTiles } from "./WatchProviderTiles";
 import { leadingGraphemes } from "@/lib/text";
@@ -782,7 +781,6 @@ export default function ProvidersSettings() {
             )}
           </p>
         </div>
-        <MarkerShareDefault managedByEnv={form.envVar("markers.share_by_default")} />
       </FieldGroup>
 
       {/* An admin looking for metadata providers on a page called Providers

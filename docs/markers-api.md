@@ -135,8 +135,7 @@ whose manifest turns sharing on. The server setting `markers.share_by_default`
 (`true` or `false`) decides whether those defaults apply; they apply only when
 it is `true`. Setup does not ask, so a new server leaves it unset and starts
 every provider with sharing off; the admin turns sharing on for each provider.
-Servers set up earlier may have `true` or `false` stored. The web admin
-shows it under Providers, below the marker providers. Changing it
+Servers set up earlier may have `true` or `false` stored. Changing it
 to `false` also turns contribution and automatic sharing off for existing
 providers whose manifest turns sharing on. That change commits
 with the setting: if it fails, the save fails and the setting keeps its old

@@ -10,7 +10,7 @@ import { joinList } from "@/lib/appLocale";
 
 import { FieldGroup } from "./FieldGroup";
 import { MarkerTasksCard } from "./MarkerTasksCard";
-import { SettingField, SettingFieldStatus } from "./SettingField";
+import { SettingField } from "./SettingField";
 import { MARKER_KEYS } from "./playbackSettings.keys";
 import { markerSources } from "./useMarkerSourceDraft";
 
@@ -34,17 +34,14 @@ function MarkersOffSharingNote() {
     </Link>
   );
   return (
-    <SettingFieldStatus tone="muted">
-      {/* One element, so the link flows with the sentence. */}
-      <span>
-        {allowed.length > 0
-          ? t("web.admin.settings.playback.markers.offSharingWith", {
-              providers: joinList(allowed),
-              link,
-            })
-          : t("web.admin.settings.playback.markers.offSharing", { link })}
-      </span>
-    </SettingFieldStatus>
+    <span className="mt-1.5 block">
+      {allowed.length > 0
+        ? t("web.admin.settings.playback.markers.offSharingWith", {
+            providers: joinList(allowed),
+            link,
+          })
+        : t("web.admin.settings.playback.markers.offSharing", { link })}
+    </span>
   );
 }
 
@@ -98,8 +95,13 @@ export function MarkerSettingsGroup({
       <SettingField
         label={t("web.admin.settings.playback.markers.mode")}
         type="select"
-        description={t("web.admin.settings.playback.markers.modeDescription")}
-        status={markerMode === "off" ? <MarkersOffSharingNote /> : undefined}
+        // In the description, so a screen reader reads the note with the select.
+        description={
+          <>
+            {t("web.admin.settings.playback.markers.modeDescription")}
+            {markerMode === "off" ? <MarkersOffSharingNote /> : null}
+          </>
+        }
         className="[&_[data-slot=select-trigger]]:h-auto [&_[data-slot=select-trigger]]:min-h-9 [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:text-start [&_[data-slot=select-value]]:whitespace-normal"
         options={[
           { value: "off", label: t("web.admin.settings.playback.markers.modeOff") },
