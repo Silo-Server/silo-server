@@ -3501,26 +3501,17 @@ const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 	mf.identity_json ? 'identity_override'
 	OR EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'movie')
 	OR (mf.identity_json->>'has_episode_shape' = 'false' AND (
-		strpos(regexp_replace(mf.file_path, '[^/]*$', ''),
-			substring(mf.file_path from '(?i)[[{](?:tmdb|imdb|tvdb)(?:id)?[-=]([^]}/]+)[]}][^/]*$')) = 0
-		OR (mf.identity_json->>'stem_title' <> '' AND (mf.identity_json->>'stem_year')::int > 0 AND (
+		EXISTS (
+			SELECT 1 FROM regexp_match(mf.file_path, '(?i)[[({](tmdb|imdb|tvdb)(?:id)?[-=]([a-z0-9]+)[])}][^/]*$') AS tag
+			WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]' || tag[1] || '(id)?[-=]' || tag[2] || '[])}]')
+		)
+		OR (mf.identity_json->>'stem_title' <> '' AND mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'stem_remainder' = ''
-			OR lower(mf.identity_json->>'stem_title') <> lower(mf.identity_json->>'parent_title')
-			OR (mf.identity_json->>'parent_year')::int NOT IN (0, (mf.identity_json->>'stem_year')::int)
+			OR regexp_replace(lower(mf.identity_json->>'stem_title'), '[[:space:][:punct:]]+', '', 'g')
+				<> regexp_replace(lower(mf.identity_json->>'parent_title'), '[[:space:][:punct:]]+', '', 'g')
+			OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
 		))
 	)), false))`
-
-// IsStrayVideo reports whether a mixed library's file is neither an episode nor
-// a film of its own (see ownFilmSQL).
-func (r *FileRepository) IsStrayVideo(ctx context.Context, fileID int) (bool, error) {
-	var stray bool
-	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM media_files mf WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`)`, fileID).Scan(&stray)
-	if err != nil {
-		return false, fmt.Errorf("checking whether file %d is a stray video: %w", fileID, err)
-	}
-	return stray, nil
-}
 
 // ListSeriesFilesByObservedRootPath is ListByObservedRootPath without the
 // films that share the show's folder.
@@ -3540,12 +3531,13 @@ func (r *FileRepository) ListSeriesFilesByObservedRootPath(ctx context.Context, 
 }
 
 // ListSeriesFilesByPathPrefix is GetByFolderAndPathPrefix without the films and
-// stray videos of a mixed library.
+// stray videos of a mixed library that no show holds.
 func (r *FileRepository) ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
 	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{pathPrefix}, 2)
 	rows, err := r.pool.Query(ctx, `SELECT `+mfFileColumns+` FROM media_files mf
 		WHERE mf.media_folder_id = $1 AND (`+strings.Join(clauses, " OR ")+`)
-		  AND NOT `+mixedFilmSQL+`
+		  AND NOT (`+mixedFilmSQL+` AND NOT EXISTS (
+			SELECT 1 FROM media_items show WHERE show.content_id = mf.content_id AND show.type = 'series'))
 		ORDER BY mf.file_path ASC`, append([]any{folderID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("querying series files by path prefix: %w", err)
@@ -3777,21 +3769,20 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 // match job that can still run holds it: the matcher leaves a skipped file,
 // such as a stray episode, unlinked for good. Other libraries queue later or
 // not at all, and the stem lookup always counts unlinked files, so a new
-// movie's own trailer waits for its match. A film in the folder of a mixed
-// library's show doesn't count, as the folder's extras are the show's. Rows at
-// excludePaths are ignored: they are extras still carrying a primary link from
-// before they were classified.
+// movie's own trailer waits for its match. Rows at excludePaths are ignored:
+// they are extras still carrying a primary link from before they were
+// classified.
 func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
 	}
+	// Three distinct rows suffice for two known owners plus a possible NULL.
 	var parent extraParent
 	err := db.QueryRow(ctx, `
 		WITH candidates AS (
-			SELECT DISTINCT `+extraParentID+` AS owner, `+ownFilmSQL+` AS own_film, item.type = 'series' AS of_show
+			SELECT DISTINCT `+extraParentID+` AS owner
 			FROM media_files mf
 			LEFT JOIN episodes e ON e.content_id = mf.episode_id
-			LEFT JOIN media_items item ON item.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
 			  AND mf.file_path LIKE $2 ESCAPE '\'
 			  AND mf.file_path <> ALL($3::text[])
@@ -3800,14 +3791,31 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
 				OR EXISTS (SELECT 1 FROM movie_match_queue q
 					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
+			LIMIT 3
 		)
 		SELECT `+extraParentSelection+`
-		FROM candidates
-		WHERE NOT (own_film AND EXISTS (SELECT 1 FROM candidates WHERE of_show))`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
+		FROM candidates`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
 	if err != nil {
 		return extraParent{}, fmt.Errorf("finding parent by dir: %w", err)
 	}
 	return parent, nil
+}
+
+// findShowOfFolder returns the one show whose folder dir is, or "". In a mixed
+// library a film or a stray video can lie in there too, which leaves
+// findExtraParentForDir without a single owner, but the extras are the show's.
+func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir string, excludePaths []string) (string, error) {
+	var showID string
+	err := db.QueryRow(ctx, `
+		SELECT CASE WHEN min(show.content_id) = max(show.content_id) THEN min(show.content_id) ELSE '' END
+		FROM media_files mf
+		JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
+		WHERE mf.media_folder_id = $1 AND mf.observed_root_path = $2
+		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`, folderID, dir, excludePaths).Scan(&showID)
+	if err != nil {
+		return "", fmt.Errorf("finding the show of a folder: %w", err)
+	}
+	return showID, nil
 }
 
 // ListByContentIDs returns media files grouped by content ID for the given

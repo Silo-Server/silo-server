@@ -5,9 +5,11 @@
 -- files, so that the match task links them again. Waiting for the next scan
 -- could cost a title that is left without files: a full scan removes it before
 -- it matches anything. Files whose kind an admin forced, or whose title an admin
--- ignored, keep their links. So does a video on a show whose name doesn't make it
--- a film of its own (the server's own rule, ownFilmSQL in internal/scanner): it
--- can be the show's sample or an episode, and nothing would bring its link back.
+-- ignored, keep their links. So does a video on a show unless its name clearly
+-- makes it another title: a provider ID its folder doesn't have, or another year
+-- with another title or with nothing else in the name. It could be the show's
+-- sample, special or episode, and nothing would bring its link back. A Complete
+-- Refresh of the show still moves a film left there to its own title.
 -- updated_at stays, because scans read it as last seen on disk.
 WITH unlinked AS (
   UPDATE media_files mf
@@ -18,15 +20,20 @@ WITH unlinked AS (
     AND mi.content_id = mf.content_id
     AND mi.match_ignored_at IS NULL
     AND ((mf.base_type, mi.type) = ('series', 'movie') OR ((mf.base_type, mi.type) = ('movie', 'series')
-      AND mf.identity_json->>'has_episode_shape' = 'false' AND (
-        strpos(regexp_replace(mf.file_path, '[^/]*$', ''),
-          substring(mf.file_path from '(?i)[[{](?:tmdb|imdb|tvdb)(?:id)?[-=]([^]}/]+)[]}][^/]*$')) = 0
-        OR (mf.identity_json->>'stem_title' <> '' AND (mf.identity_json->>'stem_year')::int > 0 AND (
-          mf.identity_json->>'stem_remainder' = ''
-          OR lower(mf.identity_json->>'stem_title') <> lower(mf.identity_json->>'parent_title')
-          OR (mf.identity_json->>'parent_year')::int NOT IN (0, (mf.identity_json->>'stem_year')::int)
-        ))
-      )))
+      AND mf.identity_json->>'has_episode_shape' = 'false' AND ((
+        regexp_replace(lower(mf.identity_json->>'stem_title'), '[[:space:][:punct:]]+', '', 'g')
+          <> regexp_replace(lower(mf.identity_json->>'parent_title'), '[[:space:][:punct:]]+', '', 'g')
+        AND EXISTS (
+          SELECT 1 FROM regexp_match(mf.file_path, '(?i)[[({](tmdb|imdb|tvdb)(?:id)?[-=]([a-z0-9]+)[])}][^/]*$') AS tag
+          WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]' || tag[1] || '(id)?[-=]' || tag[2] || '[])}]')
+        )
+      ) OR (
+        mf.identity_json->>'stem_title' <> ''
+        AND mf.identity_json->>'stem_year' NOT IN ('0', mf.identity_json->>'parent_year')
+        AND (regexp_replace(lower(mf.identity_json->>'stem_title'), '[[:space:][:punct:]]+', '', 'g')
+            <> regexp_replace(lower(mf.identity_json->>'parent_title'), '[[:space:][:punct:]]+', '', 'g')
+          OR (mf.identity_json->>'parent_year' <> '0' AND mf.identity_json->>'stem_remainder' = ''))
+      ))))
     AND mf.extra_id IS NULL
     AND NOT EXISTS (
       SELECT 1 FROM media_group_overrides o

@@ -421,9 +421,8 @@ func (r *FileRepository) ItemIdentity(ctx context.Context, contentID, itemType s
 // ClaimedContentID returns the matched title that confirmed ownership gives a
 // file with this content group or content root, the first two steps of
 // matching: the group claim, then the root claim. It returns "" when neither
-// names a matched title of the file's type. A stray video (see ownFilmSQL) also
-// follows the show that claims its folder.
-func (r *FileRepository) ClaimedContentID(ctx context.Context, file *models.MediaFile) (string, error) {
+// names a matched title of itemType.
+func (r *FileRepository) ClaimedContentID(ctx context.Context, folderID, groupKeyVersion int, contentGroupKey, canonicalRootPath, itemType string) (string, error) {
 	var contentID string
 	err := r.pool.QueryRow(ctx, `
 		SELECT claim.content_id FROM (
@@ -436,13 +435,9 @@ func (r *FileRepository) ClaimedContentID(ctx context.Context, file *models.Medi
 			WHERE mir.media_folder_id = $1 AND mir.canonical_root_path = $4 AND $4 <> ''
 		) claim
 		JOIN media_items mi ON mi.content_id = claim.content_id AND lower(btrim(mi.status)) = 'matched'
-		  AND (mi.type = lower(btrim($5)) OR (mi.type = 'series' AND EXISTS (
-			SELECT 1 FROM (SELECT $1::int AS media_folder_id, $2::int AS group_key_version, $3::text AS content_group_key,
-				$5::text AS base_type, $6::text AS file_path, $7::jsonb AS identity_json) mf
-			WHERE `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`)))
+		  AND mi.type = $5
 		ORDER BY claim.rank
-		LIMIT 1`, file.MediaFolderID, file.GroupKeyVersion, file.ContentGroupKey, file.CanonicalRootPath,
-		file.BaseType, file.FilePath, file.IdentityJSON).Scan(&contentID)
+		LIMIT 1`, folderID, groupKeyVersion, contentGroupKey, canonicalRootPath, itemType).Scan(&contentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

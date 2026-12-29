@@ -716,7 +716,7 @@ func (s *Scanner) processExtraFiles(
 			continue
 		}
 
-		lookup := extraParentLookup{folder.ID, candidate, rootSet, batchByLookupDir[extraParentLookupDir(candidate)]}
+		lookup := extraParentLookup{folder.ID, candidate, rootSet, batchByLookupDir[extraParentLookupDir(candidate)], librarykind.IsMixed(folder.Type)}
 		parent, err := lookup.resolve(ctx, s.fileRepo.pool)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra parent lookup failed", "component", "scanner", "path", candidate.Path, "error", err)
@@ -931,13 +931,15 @@ type extraParentLookup struct {
 	candidate    extraCandidate
 	rootSet      map[string]bool
 	excludePaths []string
+	mixed        bool
 }
 
 // resolve finds the content id of the item owning an extra.
 //
 // Directory-classified extras bind to the directory containing the
 // supplemental folder ("Movie (2020)/" for "Movie (2020)/Extras/x.mkv"),
-// requiring that directory to hold exactly one item. Suffix-classified files
+// requiring that directory to hold exactly one item, or to be a show's folder in
+// a mixed library, where a film can lie beside the show. Suffix-classified files
 // first try the sibling primary file sharing their stem ("Movie A.mkv" for
 // "Movie A-trailer.mkv"), so flat multi-movie folders bind correctly, then
 // fall back to the unambiguous-directory rule. Library roots never bind.
@@ -964,7 +966,15 @@ func (l extraParentLookup) resolve(ctx context.Context, db fileQueryer) (extraPa
 		// single owner.
 		return extraParent{}, nil
 	}
-	return findExtraParentForDir(ctx, db, l.folderID, dir, candidate.Path, l.excludePaths)
+	parent, err := findExtraParentForDir(ctx, db, l.folderID, dir, candidate.Path, l.excludePaths)
+	if err != nil || parent.id != "" || !l.mixed {
+		return parent, err
+	}
+	show, err := findShowOfFolder(ctx, db, l.folderID, dir, l.excludePaths)
+	if show != "" {
+		parent = extraParent{id: show}
+	}
+	return parent, err
 }
 
 func extraParentStem(path string) string {

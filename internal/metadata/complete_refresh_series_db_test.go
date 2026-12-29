@@ -484,7 +484,7 @@ func TestFilmBesideShowMovesToCorrectedMatchDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E01.mkv"))
+	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E01.mkv"), filepath.Join(dir, "Shared Show (2020) - S01E02 [2160p].mkv"))
 
 	provider.filmIDs = map[string]string{"tmdb": corrected}
 	req, err := h.resolver.ResolveScope(ctx, "movie-tmdb-"+id, 0, adminjob.ItemRefreshModeComplete)
@@ -496,18 +496,26 @@ func TestFilmBesideShowMovesToCorrectedMatchDB(t *testing.T) {
 		t.Fatalf("complete refresh: %v", err)
 	}
 	want := map[string][2]string{
-		"Shared Show (2020).mkv":   {"movie-tmdb-" + corrected, ""},
-		"Shared Show - S01E01.mkv": {"series-tvdb-" + id, "episode-tvdb-" + id + "-1-1"},
+		"Shared Show (2020).mkv":                  {"movie-tmdb-" + corrected, ""},
+		"Shared Show - S01E01.mkv":                {"series-tvdb-" + id, "episode-tvdb-" + id + "-1-1"},
+		"Shared Show (2020) - S01E02 [2160p].mkv": {"series-tvdb-" + id, "episode-tvdb-" + id + "-1-2"},
 	}
 	if got := h.links(t, folder.ID); !maps.Equal(got, want) {
 		t.Fatalf("files are linked to %v, want %v", got, want)
 	}
 
-	if _, err := h.pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE media_folder_id = $1 AND base_type = 'series'`, folder.ID); err != nil {
-		t.Fatal(err)
-	}
-	if req, err = h.resolver.ResolveScope(ctx, "movie-tmdb-"+corrected, 0, adminjob.ItemRefreshModeComplete); err != nil || req.ScanPath != filmPath {
-		t.Fatalf("a refresh beside missing episodes covers %+v (%v), want only %s", req, err, filmPath)
+	// The film's refresh must stay with its own file when the show's episodes are
+	// missing, and when all it has left is one that the scanner types as a film.
+	for _, change := range []string{
+		`UPDATE media_files SET missing_since = NOW() WHERE media_folder_id = $1 AND base_type = 'series'`,
+		`DELETE FROM media_files WHERE media_folder_id = $1 AND base_type = 'series'`,
+	} {
+		if _, err := h.pool.Exec(ctx, change, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		if req, err = h.resolver.ResolveScope(ctx, "movie-tmdb-"+corrected, 0, adminjob.ItemRefreshModeComplete); err != nil || req.ScanPath != filmPath {
+			t.Fatalf("after %s the refresh covers %+v (%v), want only %s", change, req, err, filmPath)
+		}
 	}
 }
 
@@ -590,8 +598,7 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 		{"found together", " {tvdb-ID}", [][]string{slices.Concat([]string{first, sample}, others)}},
 		{"strays first", " {tvdb-ID}", [][]string{slices.Concat([]string{sample}, others), {first}}},
 		{"show first", " {tvdb-ID}", [][]string{{first}, slices.Concat([]string{sample}, others)}},
-		// Without a tag, a sample's own folder is no part of the show.
-		{"untagged folder", "", [][]string{slices.Concat([]string{first}, others)}},
+		{"untagged folder", "", [][]string{slices.Concat([]string{first, sample}, others)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -638,6 +645,10 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 				want[filepath.Base(withID(name))] = seriesID
 			}
 			want[withID(film)], want[withID(filmTrailer)] = movieID, movieID
+			if tc.tag == "" { // then a sample's own folder is no part of the show
+				delete(got, filepath.Base(sample))
+				delete(want, filepath.Base(sample))
+			}
 			if !maps.Equal(got, want) {
 				t.Errorf("files belong to %v, want %v", got, want)
 			}
@@ -654,7 +665,8 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 			if after != before {
 				t.Errorf("the renamed episode is linked to %v, want %v", after, before)
 			}
-			if want := "episode-tvdb-" + id + "-1-2"; tc.name != "show first" && after[1] != want {
+			// A show matched before the file was found doesn't link it to its episode.
+			if want := "episode-tvdb-" + id + "-1-2"; len(tc.scans[0]) > 1 && after[1] != want {
 				t.Errorf("the numbered episode is linked to %q, want %q", after[1], want)
 			}
 		})

@@ -29,13 +29,21 @@ func TestClaimGroupTakesOverOnlyFromAnotherKindDB(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{show, film, other})
 	})
 	repo := NewGroupClaimRepository(pool)
-	for _, step := range []struct{ claimant, want string }{{show, show}, {film, film}, {other, film}, {show, film}} {
-		if err := repo.ClaimGroup(ctx, folderID, 1, "v1|movie|film|2001", step.claimant); err != nil {
+	const plain, forced = "v1|movie|film|2001", "v1|movie|part of the show|2001"
+	if _, err := pool.Exec(ctx, `INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type)
+		VALUES ($1, 1, $2, 'series')`, folderID, forced); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ group, claimant, want string }{
+		{plain, show, show}, {plain, film, film}, {plain, other, film}, {plain, show, film},
+		{forced, film, film}, {forced, show, show}, {forced, film, show},
+	} {
+		if err := repo.ClaimGroup(ctx, folderID, 1, step.group, step.claimant); err != nil {
 			t.Fatal(err)
 		}
-		claim, err := repo.Get(ctx, folderID, 1, "v1|movie|film|2001")
+		claim, err := repo.Get(ctx, folderID, 1, step.group)
 		if err != nil || claim == nil || claim.ContentID != step.want {
-			t.Fatalf("after %s claimed the group its owner is %+v (%v), want %s", step.claimant, claim, err, step.want)
+			t.Fatalf("after %s claimed %s its owner is %+v (%v), want %s", step.claimant, step.group, claim, err, step.want)
 		}
 	}
 }

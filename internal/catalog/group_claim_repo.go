@@ -14,10 +14,14 @@ import (
 )
 
 // groupClaimedByOtherKindSQL holds, while a claim (EXCLUDED) meets a stored one,
-// when only the new owner is a title of the group's kind. The stored one, such as
-// a show that claimed the group of a film in its folder, gives way. Otherwise
-// the first owner keeps the claim.
-const groupClaimedByOtherKindSQL = `(SELECT stored.type <> new.type AND new.type = split_part(EXCLUDED.content_group_key, '|', 2)
+// when only the new owner is a title of the group's kind, which its key or an
+// admin's override says. The stored one, such as a show that claimed the group of
+// a film in its folder, gives way. Otherwise the first owner keeps the claim.
+const groupClaimedByOtherKindSQL = `(SELECT stored.type <> new.type AND new.type = COALESCE((
+				SELECT NULLIF(o.forced_type, '') FROM media_group_overrides o
+				WHERE o.media_folder_id = EXCLUDED.media_folder_id AND o.group_key_version = EXCLUDED.group_key_version
+				  AND o.content_group_key = EXCLUDED.content_group_key
+			), split_part(EXCLUDED.content_group_key, '|', 2))
 			FROM media_items stored, media_items new
 			WHERE stored.content_id = media_item_groups.content_id AND new.content_id = EXCLUDED.content_id)`
 
