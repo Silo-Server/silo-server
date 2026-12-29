@@ -794,12 +794,15 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		}
 	}
 	input := sessionAudioSource{revision: sourceRevision}
-	input.unboundLocal = sourceRevision == "" && canProbeShortAudio(opts) && !fspath.IsRelayed(opts.InputPath) && audioSourceFD()
+	// A later path check cannot identify the movie used to prepare a text
+	// filter if the first lookup failed, even on hosts without procfs.
+	input.unboundLocal = sourceRevision == "" && canProbeShortAudio(opts) && !fspath.IsRelayed(opts.InputPath) &&
+		(audioSourceFD() || textSubtitleBurnInActive(opts))
 	recoverRevision := input.unboundLocal && inheritedAudioOutput(opts.OutputDir)
 	if recoverRevision {
 		// Identify the movie before staging its text track and fonts. The
-		// descriptor open will check the same revision after staging. Only
-		// the lookup and open share the mandatory audio budget.
+		// launch checks the same revision again after staging. Only the
+		// lookup and launch check share the mandatory audio budget.
 		start := time.Now()
 		revision, err := audioSourceRevision(ctx, opts.InputPath)
 		if err != nil {
@@ -6742,7 +6745,7 @@ func (s *TranscodeSession) restart(
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
 	} else if input.unboundLocal && opts.subtitleFilterInputPath != "" {
-		// A descriptor opened now cannot identify the movie whose track
+		// A revision learned now cannot identify the movie whose track
 		// and fonts we staged or whose libass alias we validated. Leave the
 		// current run intact. Reconstruction prepares a new subtitle input.
 		flight.err = fmt.Errorf("%w: cannot reuse subtitle input after an unverified launch", errAudioSourceUnavailable)

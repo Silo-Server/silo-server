@@ -593,9 +593,19 @@ func checkReboundEnd(ctx context.Context, t *testing.T, s *TranscodeSession) {
 }
 
 func TestShortAudioUnboundSubtitle(t *testing.T) {
-	if !audioSourceFD() {
-		t.Skip("requires Linux procfs")
+	if audioSourceFD() {
+		t.Run("with procfs", checkUnboundSubtitle)
 	}
+	t.Run("without procfs", func(t *testing.T) {
+		original := audioSourceFD
+		audioSourceFD = func() bool { return false }
+		t.Cleanup(func() { audioSourceFD = original })
+		checkUnboundSubtitle(t)
+	})
+}
+
+func checkUnboundSubtitle(t *testing.T) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	ffmpeg, _ := realFFmpeg(t)
@@ -611,6 +621,9 @@ func TestShortAudioUnboundSubtitle(t *testing.T) {
 	defer func() { _ = s.CloseProcess() }()
 	waitForRun(ctx, t, s)
 	checkStagedLine(t, s, "Second line")
+	if _, err := s.GetSegment("seg_00000.ts"); err != nil {
+		t.Fatalf("fresh playback failed after the lookup timeout: %v", err)
+	}
 	replacement := replacementSubtitleMovie(ctx, t, opts)
 	if err := os.Rename(replacement, opts.InputPath); err != nil {
 		t.Fatal(err)
@@ -639,6 +652,15 @@ func TestShortAudioUnboundSubtitle(t *testing.T) {
 	waitForRun(ctx, t, next)
 	checkStagedLine(t, next, "Replacement line")
 	if _, err := next.GetSegment("seg_00001.ts"); err != nil {
+		t.Fatal(err)
+	}
+	// Once reconstruction identifies the new movie, a path check alone
+	// still permits an unchanged input on a host without procfs.
+	if err := next.Restart(ctx, 4, 2); err != nil {
+		t.Fatalf("refused a verified restart: %v", err)
+	}
+	waitForRun(ctx, t, next)
+	if _, err := next.GetSegment("seg_00002.ts"); err != nil {
 		t.Fatal(err)
 	}
 }

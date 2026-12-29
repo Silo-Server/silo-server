@@ -1428,11 +1428,14 @@ until they are regenerated. It also forgets the previous run's end. A
 failed launch leaves the earlier run's source state intact. Later seeks
 check the revision the new encoder used.
 
-If the previous encoder opened the path itself and used a text subtitle
-filter, the server refuses an in-place restart before stopping playback.
-Opening the movie now cannot verify the previously staged track and fonts
-or the earlier check of the libass alias. Reconstruction prepares the
-subtitle input again.
+If the initial revision lookup fails for a local text burn-in, the server
+can play the fresh encode but cannot reuse the subtitle input on an in-place
+restart. This holds even without procfs. A later lookup cannot identify
+the movie used for the staged track, fonts or libass alias. The server
+leaves the current run intact and prepares the input again on reconstruction.
+On hosts without procfs, a successful initial lookup still permits a
+restart when the path checks match. On Linux with procfs the same refusal
+applies if the descriptor open failed after a successful lookup.
 
 If the source has no stable local revision, as on a relay, a rebuilt session
 regenerates the segments on demand. A file without a matching record, including
