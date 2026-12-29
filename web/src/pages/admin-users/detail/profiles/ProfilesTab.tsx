@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { formatLastSeen } from "../format";
 import { DetailCard, InitialAvatar } from "../ui";
 import { ProfileSetEditsCard } from "./ProfileSetEditsCard";
+import { ProfileTvAccessDialog } from "./ProfileTvAccessDialog";
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
@@ -88,7 +89,7 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const [pinTarget, setPinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [removePinTarget, setRemovePinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserProfileActivity | null>(null);
-
+  const [tvTarget, setTvTarget] = useState<AdminUserProfileActivity | null>(null);
   const count = profiles.data?.length;
   const limit = user.effective_policy.max_profiles;
   const atLimit = count !== undefined && limit >= 1 && count >= limit;
@@ -152,6 +153,7 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
               manage={manage}
               onEdit={() => setEditing({ mode: "edit", id: profile.id })}
               onSetPin={() => setPinTarget(profile)}
+              onTvAccess={() => setTvTarget(profile)}
               onRemovePin={() => setRemovePinTarget(profile)}
               onDelete={() => setDeleteTarget(profile)}
             />
@@ -185,6 +187,23 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
             profile={deleteTarget}
             onClose={() => setDeleteTarget(null)}
           />
+          {tvTarget && (
+            <ProfileTvAccessDialog
+              key={tvTarget.id}
+              userId={user.id}
+              profile={tvTarget}
+              onClose={() => setTvTarget(null)}
+              onCloseAutoFocus={(event) => {
+                // The menu item that opened the dialog is gone; its menu button is not.
+                const button = [
+                  ...document.querySelectorAll<HTMLElement>("[data-profile-actions]"),
+                ].find((candidate) => candidate.dataset.profileActions === tvTarget.id);
+                if (!button) return;
+                event.preventDefault();
+                button.focus();
+              }}
+            />
+          )}
         </>
       ) : null}
     </div>
@@ -199,6 +218,7 @@ function ProfileRow({
   manage,
   onEdit,
   onSetPin,
+  onTvAccess,
   onRemovePin,
   onDelete,
 }: {
@@ -210,6 +230,7 @@ function ProfileRow({
   manage: boolean;
   onEdit: () => void;
   onSetPin: () => void;
+  onTvAccess: () => void;
   onRemovePin: () => void;
   onDelete: () => void;
 }) {
@@ -257,6 +278,7 @@ function ProfileRow({
               variant="ghost"
               size="icon-sm"
               aria-label={t("web.admin.users.detail.profiles.actionsFor", { name: profile.name })}
+              data-profile-actions={profile.id}
             >
               <MoreHorizontal />
             </Button>
@@ -279,6 +301,9 @@ function ProfileRow({
                 ) : null}
               </>
             ) : null}
+            <DropdownMenuItem onSelect={onTvAccess}>
+              {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
+            </DropdownMenuItem>
             {profile.is_primary ? null : (
               <>
                 <DropdownMenuSeparator />

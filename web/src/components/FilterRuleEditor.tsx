@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
 import { useShownRatingSources } from "@/hooks/queries/ratingsCapability";
 import { Button } from "@/components/ui/button";
+import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -210,17 +211,19 @@ const RULE_ROW_SIZES = {
   },
   // Below 36rem the rule wraps, so the field leads its own line with the
   // remove button beside it; the condition and value follow. The remove
-  // button (1.75rem) and one gap (0.5rem) leave the field 100% - 2.25rem.
+  // button (1.75rem, or 2.75rem to touch) and one gap (0.5rem) leave the
+  // field the rest.
   roomy: {
     row: "@container/rule flex flex-wrap items-center gap-2",
     control: "h-9 text-sm",
-    field: "order-first w-[calc(100%-2.25rem)] @xl/rule:order-none @xl/rule:w-48",
+    field:
+      "order-first w-[calc(100%-3.25rem)] lg:w-[calc(100%-2.25rem)] @xl/rule:order-none @xl/rule:w-48",
     op: "w-36",
-    value: "min-w-40 flex-1",
+    value: "min-w-40 max-w-md flex-1",
     // Two date inputs need about 18rem, so a narrow row puts them on their
     // own line rather than beside the condition, never wider than the row.
     dateRange: "min-w-[min(100%,18rem)] @xl/rule:min-w-40",
-    remove: "order-first @xl/rule:order-none",
+    remove: "order-first max-lg:w-11 @xl/rule:order-none",
   },
 };
 
@@ -299,7 +302,7 @@ export function FilterRuleRow({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={TOUCH_TARGETS}>
           {COLLECTION_FIELD_GROUPS.map(([group, name]) => {
             const inGroup = fields.filter((f) => f.group === group);
             return inGroup.length > 0 ? (
@@ -328,7 +331,7 @@ export function FilterRuleRow({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={TOUCH_TARGETS}>
           {operators.map((op) => (
             <SelectItem key={op.value} value={op.value}>
               {op.label}
@@ -438,7 +441,7 @@ function RuleValueControl({
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className={TOUCH_TARGETS}>
             <SelectItem value="true">{t("web.catalog.rules.yes")}</SelectItem>
             <SelectItem value="false">{t("web.catalog.rules.no")}</SelectItem>
           </SelectContent>
@@ -456,7 +459,7 @@ function RuleValueControl({
           >
             <SelectValue placeholder={t("web.catalog.rules.pickOne")} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className={TOUCH_TARGETS}>
             {fieldDef.selectOptions?.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
@@ -584,7 +587,7 @@ function LanguageValueSelect({
       <SelectTrigger aria-label={t("web.catalog.rules.value")} className={className}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className={TOUCH_TARGETS}>
         {options.map((option) => (
           <SelectItem key={option.code} value={option.code}>
             {option.name}
@@ -688,7 +691,7 @@ function InLastInput({
         <SelectTrigger aria-label={t("web.catalog.rules.unit")} className={cn(control, "flex-1")}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={TOUCH_TARGETS}>
           {units.map(([value, name]) => (
             <SelectItem key={value} value={value}>
               {t(name)}
@@ -743,7 +746,7 @@ export function FilterSortControls({
         <SelectTrigger aria-label={t("web.catalog.sort.sortBy")} className="h-8 w-32 text-xs">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={TOUCH_TARGETS}>
           {sortOptions.map((sortOption) => (
             <SelectItem key={sortOption.value} value={sortOption.value}>
               {sortOption.label}
@@ -755,7 +758,7 @@ export function FilterSortControls({
         <SelectTrigger aria-label={t("web.catalog.sort.direction")} className="h-8 w-28 text-xs">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={TOUCH_TARGETS}>
           <SelectItem value="desc">{t("web.catalog.sort.descending")}</SelectItem>
           <SelectItem value="asc">{t("web.catalog.sort.ascending")}</SelectItem>
         </SelectContent>
@@ -842,7 +845,7 @@ export default function FilterRuleEditor({
               <SelectTrigger className="text-foreground h-8 w-20">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={TOUCH_TARGETS}>
                 <SelectItem value="all">{t("web.catalog.rules.matchAll")}</SelectItem>
                 <SelectItem value="any">{t("web.catalog.rules.matchAny")}</SelectItem>
               </SelectContent>
@@ -864,7 +867,7 @@ export default function FilterRuleEditor({
                     <SelectTrigger className="text-foreground h-7 w-20 text-xs">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className={TOUCH_TARGETS}>
                       <SelectItem value="all">{t("web.catalog.rules.matchAll")}</SelectItem>
                       <SelectItem value="any">{t("web.catalog.rules.matchAny")}</SelectItem>
                     </SelectContent>

@@ -10,8 +10,10 @@ import {
   recKeys,
   requestKeys,
   sectionKeys,
+  watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
+import { noteAccessChange } from "@/lib/accessChanges";
 import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
@@ -105,6 +107,21 @@ export function invalidateCatalogState(
 }
 
 /**
+ * Drops the Watch Companion's text and reads it again: recaps, earlier episodes and Just said
+ * lines quote episodes the viewer may no longer see, and a failed read then leaves none of it.
+ * The capability read stays, so an open panel stays open.
+ */
+export function resetWatchCompanionText(queryClient: QueryClient) {
+  for (const queryKey of [
+    watchCompanionKeys.reads(),
+    watchCompanionKeys.earlier(),
+    watchCompanionKeys.justSaid(),
+  ]) {
+    void queryClient.resetQueries({ queryKey });
+  }
+}
+
+/**
  * Refetches everything the viewer's access decides: which libraries and titles
  * they see (home, browse, search, details, people, collections, calendar) and
  * what they may do with them (requests, downloads, and the profile list that
@@ -120,6 +137,10 @@ export function invalidateAccessDependentState(
   void queryClient.resetQueries({ queryKey: recKeys.discover() });
   // A prefetched picker can still be off screen when access changes.
   void queryClient.resetQueries({ queryKey: recKeys.tasteSeedItems() });
+  resetWatchCompanionText(queryClient);
+  // Ask's answer lives in the player, not in a query. Not part of the reset above: a gap alone
+  // does not drop an answer the viewer has paid for.
+  noteAccessChange();
   // Lists showing titles the viewer may no longer see refresh now, without
   // waiting for a page still on its first read.
   invalidateCatalogState(queryClient, {

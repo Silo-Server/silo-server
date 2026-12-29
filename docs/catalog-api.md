@@ -772,7 +772,7 @@ an episode date a provider has since corrected takes "Replace all metadata".
   collections, favorites, the watchlist, watch history, Watch Together pickers
   and the shuffle `next` card; their episode cards also carry `air_date`.
   Season cards don't carry it.
-- watch detail (`getWatchDetail`) of an episode, with its `air_date`
+- watch detail (`getWatchState`) of an episode, with its `air_date`
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 
@@ -933,9 +933,15 @@ hours. A group with one episode returns an `episode` card; a larger group
 returns the `series` card, ordered by its newest arrival. When several groups
 produce the same series card, Home and the section catalog keep the newest
 group and its playback target before counting and paging. Single episodes
-keep their own cards. Grouping ignores
-how the files were scanned: one scan per imported episode, as arr webhooks
-produce, groups the same way as one library scan. On the home row, the
+keep their own cards. An `episode` card made by this grouping shows the
+series poster in `poster_url`, on Home, in library sections and in the section
+catalog. If the series has no poster, it shows the season poster. If neither
+exists, it shows the episode's still when there is one, and
+`poster_is_episode_still` is true. In the section catalog this is the poster the
+series' own card shows there, in the viewer's metadata language when that
+language has one. `season_poster_url` still carries the season poster. Grouping
+ignores how the files were scanned: one scan per imported episode, as arr
+webhooks produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
 cards exist. The catalog view reports the exact count.
 
@@ -970,7 +976,7 @@ The server inserts that Next Up row (`system-next-up`, type `next_up`) after
 Continue Watching; it is the only one. The recipe gallery does not list
 `next_up`, and creating an admin row of that type, changing a row to it, or
 adding it to a profile's page fails validation. A profile can still save a
-`next_up` row it already has, such as one brought in by a SQLite bridge import.
+`next_up` row it already has.
 
 ## Personal-list pagination
 
@@ -1558,6 +1564,10 @@ episode events collapsed into their parent series; it does not require a
 completed watch. `order=asc` puts the oldest latest watch first, and `desc`
 puts the newest first. Library/media-scope/search overlays retain this order
 before pagination. History does not currently support saved sort preferences.
+
+Unlisted movies and series without file rows now require the unrestricted
+viewer's own visible History entry. By-ID, batch, collection, and credit reads
+check account and profile, and episodes follow their series.
 
 ## Series and season completion
 
@@ -2253,6 +2263,8 @@ ordinary localized fields; these members describe it:
   nothing about the overview.
 - `pending_translation_language` on the item detail is this profile's
   metadata language when the item's description is not available in it yet.
+  That includes a title in the profile's language whose description a refresh
+  took from `metadata.fallback_language` or the original language.
   It is absent when that language is not a registered
   `language[-script][-region]` tag (a private-use, extension or variant form),
   since such a tag can't be a translation target. Otherwise it is the stored

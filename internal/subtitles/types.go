@@ -14,6 +14,20 @@ const (
 	FormatSUB SubtitleFormat = "sub"
 )
 
+// The provider names Silo gives the subtitles its AI makes, in place of the
+// name of a subtitle provider.
+const (
+	ProviderTranscribed = "transcribed"
+	ProviderTranslated  = "translated"
+)
+
+// IsAIProvider reports whether provider names a subtitle made by Silo's AI
+// (transcribed from audio or translated from another subtitle) rather than
+// one a subtitle provider supplied.
+func IsAIProvider(provider string) bool {
+	return provider == ProviderTranscribed || provider == ProviderTranslated
+}
+
 // SearchRequest contains the parameters for searching subtitle providers.
 type SearchRequest struct {
 	IMDbID    string

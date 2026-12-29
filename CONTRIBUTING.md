@@ -280,7 +280,9 @@ inputs change.
 - `Go test` has six shards: the packages that import `internal/apiv2`,
   `internal/apiv2` itself, and the rest split four ways. Each shard compiles its
   packages once, runs all their tests without a database, then runs the listed
-  tests that need Postgres.
+  tests that need Postgres. Shard 1 also has FFmpeg and runs the live TV tests in
+  [ffmpeg-tests.txt](scripts/ci/ffmpeg-tests.txt); other tests that need FFmpeg
+  skip in CI. Shard 3 runs live TV's `hub` and `session` tests with `-race`.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
   with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
