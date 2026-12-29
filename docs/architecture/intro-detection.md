@@ -685,6 +685,10 @@ CPU instead of 87, audio included; a 1080p H.264 episode took 5 seconds
 instead of 12. Tails are cached under the same key whichever decoder read
 them.
 
+Keyframes are sorted by time before classification. ffmpeg's HEVC decoder can
+return them out of order when reading only keyframes, and stored tails keep the
+order it gave. Each frame's own time is right.
+
 Each keyframe is classified against the tail's black level, the 1st
 percentile of its 10th-percentile luma, capped at 30:
 

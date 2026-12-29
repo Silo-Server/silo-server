@@ -1,7 +1,9 @@
 package intromarkers
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -106,7 +108,10 @@ type creditsKeyframe struct {
 }
 
 // classifyKeyframes classifies the tail's keyframes against the tail's own
-// black level. Frames without the three black measurements are dropped.
+// black level and returns them in time order. A tail may hold them in another
+// order: ffmpeg's HEVC decoder orders pictures by a count it gets wrong when
+// it skips the pictures between keyframes. Each frame's own time is right.
+// Frames without the three black measurements are dropped.
 // elevatedSlate also reads text on a flat dark-grey slate as lettered, which
 // only episodes were measured with.
 func classifyKeyframes(frames []mediasample.FrameStats, elevatedSlate bool) []creditsKeyframe {
@@ -119,6 +124,7 @@ func classifyKeyframes(frames []mediasample.FrameStats, elevatedSlate bool) []cr
 	if len(usable) == 0 {
 		return nil
 	}
+	slices.SortStableFunc(usable, func(a, b mediasample.FrameStats) int { return cmp.Compare(a.Seconds, b.Seconds) })
 	blackLevel := tailBlackLevel(usable)
 	keyframes := make([]creditsKeyframe, len(usable))
 	for i, frame := range usable {
