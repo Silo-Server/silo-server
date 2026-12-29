@@ -78840,6 +78840,12 @@
       "value": "."
     }
   ],
+  "web.admin.settings.notifications.shared.privateOffPersonal": [
+    {
+      "type": 0,
+      "value": "Personal webhooks to private addresses will stop."
+    }
+  ],
   "web.admin.settings.notifications.shared.privateOffStops": [
     {
       "type": 0,
@@ -174329,7 +174335,7 @@
   "web.settings.notifications.reason.requests": [
     {
       "type": 0,
-      "value": "Requests, watchlist, and issue replies"
+      "value": "Requests, watchlist, and issue updates"
     }
   ],
   "web.settings.notifications.reason.requestsHelp": [
@@ -174604,6 +174610,12 @@
     {
       "type": 0,
       "value": "No reasons selected"
+    }
+  ],
+  "web.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "Private addresses work only if an admin allows them."
     }
   ],
   "web.settings.notifications.webhooks.replaceUrl": [
