@@ -4463,8 +4463,10 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		return err
 	}
 	// A conversion to an extra may have removed the movie since the merge
-	// read it. Hold the existing row through the fields-only upsert.
-	if steps.fieldsOnly {
+	// read it, or a rename may have moved the movie a new file joined. Hold the
+	// existing row through the upsert, which would store the old ID again.
+	joined := steps.unstored != nil && !unstored
+	if steps.fieldsOnly || joined {
 		tag, err := tx.Exec(ctx, "SELECT 1 FROM media_items WHERE content_id=$1 FOR UPDATE", item.ContentID)
 		if err != nil {
 			return err

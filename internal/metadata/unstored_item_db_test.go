@@ -46,6 +46,21 @@ func (h *ingestHarness) count(t *testing.T, query string, args ...any) int {
 	return n
 }
 
+// hold runs a locking statement in a transaction of its own and returns what
+// lets the locks go.
+func (h *ingestHarness) hold(t *testing.T, lock string, args ...any) (release func()) {
+	t.Helper()
+	tx, err := h.pool.Begin(context.Background())
+	if err != nil {
+		t.Error(err)
+		return func() {}
+	}
+	if _, err := tx.Exec(context.Background(), lock, args...); err != nil {
+		t.Errorf("%s: %v", lock, err)
+	}
+	return func() { _ = tx.Rollback(context.Background()) }
+}
+
 // waitForBlocked returns once that many sessions wait for a lock.
 func (h *ingestHarness) waitForBlocked(t *testing.T, sessions int) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -341,20 +356,16 @@ func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 	wrong := h.expectMatched(t, hd, movie).contentID
 	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Leaving Hotel (2013)"), "Leaving Hotel (2013).mkv")
 
-	// Hold the membership table, so the match stops after it linked the file and
-	// before it commits. Let the Identify get as far as it can, then let go.
+	// The match stops after it linked the file and before that commits. The
+	// Identify then stops before it moves the movie, until the match has the
+	// file on the movie and wants to save the movie as well.
 	identified := make(chan error, 1)
 	tmdb.meanwhile = func() {
-		tx, err := h.pool.Begin(context.Background())
-		if err == nil {
-			_, err = tx.Exec(context.Background(), `LOCK TABLE media_item_libraries IN SHARE MODE`)
-		}
-		if err != nil {
-			identified <- err
-			return
-		}
+		membership := h.hold(t, `LOCK TABLE media_item_libraries IN SHARE MODE`)
+		movieRow := h.hold(t, `SELECT 1 FROM media_items WHERE content_id = $1 FOR SHARE`, wrong)
 		go func() {
-			defer func() { _ = tx.Rollback(context.Background()) }()
+			defer movieRow()
+			defer membership()
 			h.waitForBlocked(t, 1)
 			go func() {
 				_, err := h.service.Process(context.Background(), metadata.ProcessRequest{
@@ -362,6 +373,8 @@ func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 				})
 				identified <- err
 			}()
+			h.waitForBlocked(t, 2)
+			membership()
 			h.waitForBlocked(t, 2)
 		}()
 	}
@@ -372,9 +385,14 @@ func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 	if err := <-identified; err != nil {
 		t.Fatal(err)
 	}
+	if n := h.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE last_error LIKE '%deadlock%'`); n != 0 {
+		t.Error("the match and the Identify deadlocked")
+	}
+	h.retryMatches(t, folder)
 	h.expectMatched(t, hd, corrected)
-	if n := h.count(t, `SELECT COUNT(*) FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id AND mi.status = 'matched' WHERE mf.file_path = $1`, uhd); n != 1 {
-		t.Errorf("the new version is on %+v, which is not a movie", h.itemOf(t, uhd))
+	h.expectMatched(t, uhd, corrected)
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, wrong); n != 0 {
+		t.Errorf("%s is back without a file", wrong)
 	}
 }
 

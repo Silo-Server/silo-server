@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -136,6 +137,19 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	if s.dbPool == nil {
 		return fmt.Errorf("rename content id requires database pool")
 	}
+	for {
+		// Only a file that joined the item meanwhile makes it start over, and
+		// that file is then locked first like the others.
+		err := s.renameContentIDOnce(ctx, from, to, withSeriesChildren)
+		if !errors.Is(err, errFileJoinedRename) {
+			return err
+		}
+	}
+}
+
+var errFileJoinedRename = errors.New("a file joined the item while it was renamed")
+
+func (s *MetadataService) renameContentIDOnce(ctx context.Context, from, to string, withSeriesChildren bool) error {
 	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin content_id rename transaction: %w", err)
@@ -157,6 +171,16 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	// landing on the old ID.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, from); err != nil {
 		return fmt.Errorf("lock %s for rename: %w", from, err)
+	}
+	// A file that joined just before that lock is not locked yet. Its match can
+	// hold it while it waits for the item, and waiting for the file here would
+	// be a deadlock.
+	_, err = tx.Exec(ctx, `SELECT 1 FROM media_files WHERE content_id = $1 FOR UPDATE NOWAIT`, from)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return errFileJoinedRename
+	}
+	if err != nil {
+		return fmt.Errorf("lock the files that joined %s: %w", from, err)
 	}
 	sources, targets := []string{from}, []string{to}
 	if withSeriesChildren {
