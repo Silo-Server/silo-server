@@ -40,7 +40,6 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		re   *regexp.Regexp
 		may  func(string) bool
 	}{
-		{"labeled episode", labeledEpisodeRe, func(s string) bool { return labeledEpisodeStart(s) >= 0 }},
 		{"x episode", xEpisodeRe, mayMatchXEpisode},
 		{"episode only", episodeOnlyRe, mayMatchEpisodeOnly},
 		{"day-first date", dayFirstDateRe, mayHaveDayFirstDate},
@@ -56,8 +55,7 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), editionLiterals.mayMatch},
 	}
 	spaceRunRe, separatorRunRe := regexp.MustCompile(`\s+`), regexp.MustCompile(`[.\-_]+`)
-	for range 20000 {
-		s := random()
+	check := func(s string) {
 		for _, p := range prefilters {
 			if p.re.MatchString(s) && !p.may(s) {
 				t.Fatalf("%s prefilter rejects %q, which the pattern matches", p.name, s)
@@ -70,6 +68,12 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		parseVariantEdition(edition, "/"+s, s, nil, false, true)
 		if edition.EditionKey != "" && !mayHavePathEdition(s) {
 			t.Fatalf("path edition prefilter rejects %q, which names %q", s, edition.EditionKey)
+		}
+		// The leading separator belongs to the match, not the series title.
+		if m := labeledEpisodeRe.FindStringIndex(s); m != nil {
+			if start := labeledEpisodeStart(s); start < 0 || start > m[0] {
+				t.Fatalf("labeledEpisodeStart(%q) = %d, skipped match at %d", s, start, m[0])
+			}
 		}
 		date := airDateRe.FindStringSubmatchIndex(s)
 		if got := airDateOffset(s); (date == nil && got != -1) || (date != nil && got != date[2]) {
@@ -100,6 +104,12 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		if got, want := collapseWhitespace(s), strings.Join(strings.Fields(s), " "); got != want {
 			t.Fatalf("collapseWhitespace(%q) = %q, want %q", s, got, want)
 		}
+	}
+	// The year pattern needs a nonempty title and its dot cannot cross a newline.
+	check(" (2020)")
+	check("\n(2020)")
+	for range 20000 {
+		check(random())
 	}
 }
 

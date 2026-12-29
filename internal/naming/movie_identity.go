@@ -243,6 +243,10 @@ func movieTechnicalSuffixStart(surface string) int {
 		!strings.Contains(surface[:year[0]], "[") && onlyTitleWordFormats(surface[:year[0]]) {
 		searchFrom = year[1]
 		surface = surface[searchFrom:]
+		// The only possible release term may have been in the title.
+		if !mayHaveTechnicalSuffix(surface) {
+			return -1
+		}
 	}
 	location := -1
 	if match := inferTechnicalSuffixRe.FindStringIndex(surface); match != nil {
