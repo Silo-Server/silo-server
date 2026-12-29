@@ -98,7 +98,7 @@ const ADMIN_TEXT_PATHS = [
   "src/pages/admin*/**",
   // The setup wizard waits for the admin part (useAdminMessages).
   "src/components/FolderBrowser.tsx",
-  "src/pages/setup-wizard/**",
+  "src/pages/setup/**",
   "src/pages/SetupWizard.tsx",
   // Surfaces an admin sees outside the admin layout; each waits for the part
   // with useAdminMessages({ optional: true }).

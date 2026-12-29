@@ -20,7 +20,11 @@ const MATCH_DEVICE = "device";
  * applies until someone signs in; then their profile's app language, or the
  * browser's, takes over.
  */
-export function AuthLanguagePicker() {
+export function AuthLanguagePicker({
+  className = "absolute end-4 top-4 z-10",
+}: {
+  className?: string;
+}) {
   const signedOutLanguage = useSignedOutLanguage();
   const t = useT();
   // With a profile active, its own setting decides; this picker would do nothing.
@@ -32,7 +36,7 @@ export function AuthLanguagePicker() {
   const offered = value === MATCH_DEVICE || languages.some((language) => language.tag === value);
 
   return (
-    <div className="absolute end-4 top-4 z-10">
+    <div className={className}>
       <Select
         value={value}
         onValueChange={(next) => setSignedOutLanguage(next === MATCH_DEVICE ? null : next)}

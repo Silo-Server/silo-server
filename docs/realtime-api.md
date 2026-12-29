@@ -328,8 +328,8 @@ The admin-only `downloads` channel carries `download.changed` for managed
 again at a new revision (preparation finishing or failing, the device's own
 status reports, a revocation), when a catalog merge moves it to another
 title or episode, and when it is removed (the device
-deletes it, a revoked row is purged, or its account, profile or title is
-deleted). `GET /api/v2/admin/downloads/storage/capabilities` reports
+deletes it, a revoked row is purged, a merge of two movies the device holds
+keeps the other entry, or its account, profile or title is deleted). `GET /api/v2/admin/downloads/storage/capabilities` reports
 `change_events: true` when the server sends them. Ephemeral web downloads, which
 no administrator route lists, send none. The per-user `download` event on
 `user_state` is unchanged.
@@ -340,7 +340,7 @@ no administrator route lists, send none. The per-user `download` event on
 
 `data` holds identifiers and state only, every id a string: `download_id`,
 `user_id`, `profile_id`, `device_id`, `content_id` (the movie, or the series of
-an episode), `episode_id` (absent for a movie), `status` (as the admin download
+an episode; after a merge, a revoked entry's may name no title), `episode_id` (absent for a movie), `status` (as the admin download
 rows report it; for `removed`, the status the row had), `change` (`created`,
 `changed` or `removed`) and `at`, when the change was written, UTC milliseconds.
 A failure is `changed` with `status: "failed"` and a revocation `changed` with
