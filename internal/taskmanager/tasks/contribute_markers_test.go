@@ -35,6 +35,7 @@ type filmProvider struct {
 	down    bool
 
 	asked, taken []int // today
+	refuseIntro  bool
 }
 
 func (p *filmProvider) ID() string { return p.id }
@@ -57,7 +58,7 @@ func (p *filmProvider) SubmitMarker(_ context.Context, req markers.SubmissionReq
 	}
 	p.asked = append(p.asked, film)
 	switch {
-	case p.refuses(film):
+	case (p.refuseIntro && req.Segment == markers.MarkerKindIntro) || p.refuses(film):
 		return markers.SubmissionResult{}, &markers.RetryAfterError{Provider: p.id, RetryAfter: 5 * time.Minute}
 	case len(p.taken) == p.quota:
 		return markers.SubmissionResult{}, &markers.RetryAfterError{Provider: p.id, RetryAfter: 12 * time.Hour}
@@ -222,6 +223,33 @@ func TestContributeMarkersSharesAroundRefusedMarkersDB(t *testing.T) {
 // Refused manual markers must leave detected ones their turn in the same run,
 // and take turns themselves, whether the provider supports amend or not.
 func TestContributeMarkersRotatesManualMarkersDB(t *testing.T) {
+	t.Run("refused intro does not block credits on the same file", func(t *testing.T) {
+		films := newSharingFilms(t)
+		films.add(t, models.MarkerSourceManual, markers.ManualAlgorithm)
+		ctx := t.Context()
+		if _, err := films.pool.Exec(ctx, `
+			UPDATE media_files SET intro_start = 10, intro_end = 70,
+				intro_markers_source = 'manual', intro_markers_algorithm = 'manual:v1'
+			WHERE id = $1`, films.ids[0]); err != nil {
+			t.Fatal(err)
+		}
+		p := &filmProvider{id: films.tag, refuses: func(int) bool { return false }, quota: 10, amend: true, down: true}
+		service, _ := films.sharing(t, p)
+		files, err := films.GetByIDs(ctx, films.ids)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("load film: %v, %v", files, err)
+		}
+		if _, err := service.ContributeFile(ctx, files[0], markers.ContributeOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		p.down, p.refuseIntro = false, true
+		task := NewContributeMarkersTask(service, markers.NewContributionStore(films.pool), films)
+		task.wait = func(context.Context, time.Duration) error { return nil }
+		_ = task.Execute(ctx, &sharingProgress{})
+		if len(p.asked) != 2 || !slices.Equal(p.taken, []int{1}) {
+			t.Fatalf("asked %v, took %v, want both segments offered and credits accepted", p.asked, p.taken)
+		}
+	})
 	for _, amend := range []bool{false, true} {
 		t.Run(fmt.Sprintf("amend=%t", amend), func(t *testing.T) {
 			films := newSharingFilms(t)

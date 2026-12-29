@@ -447,7 +447,7 @@ func (s *ContributionStore) Record(ctx context.Context, row ContributionRow) err
 type ContributionCandidate struct {
 	FileID     int
 	Confidence float64
-	// Provider and Segment name what a resend candidate is owed for, and are
+	// Provider and Segment identify a correction or resend candidate and are
 	// empty for the queries that list files alone.
 	Provider string
 	Segment  MarkerKind
@@ -653,7 +653,7 @@ type FailedSubmissionContributor struct {
 	SupportsAbsent bool
 }
 
-// CandidateManualCorrections returns files carrying a manual marker
+// CandidateManualCorrections returns manual markers by file, provider and kind
 // (ManualAlgorithm, any kind, movie or episode) that one of providers, all
 // supporting amend, may take as a correction (ContributionRow.Correction) and
 // does not hold yet: those without a failed manual submission first, then the
@@ -674,53 +674,50 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 	for i, p := range providers {
 		ids[i], absent[i] = p.Provider, p.SupportsAbsent
 	}
-	afterTried, afterID := firstContributionPage, 0
+	afterTried, afterID, afterProvider, afterKind := firstContributionPage, 0, "", ""
 	if after != nil {
-		afterTried, afterID = after.LastTried, after.FileID
+		afterTried, afterID, afterProvider, afterKind = after.LastTried, after.FileID, after.Provider, markerKindName(after.Segment)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT mf.id, attempts.last_tried
+		SELECT mf.id, p.provider, seg.kind, attempts.last_tried
 		FROM media_files mf
+		CROSS JOIN LATERAL (VALUES
+		    ('intro', mf.intro_markers_source, mf.intro_markers_algorithm, mf.intro_start, mf.intro_end, mf.intro_markers_confidence),
+		    ('credits', mf.credits_markers_source, mf.credits_markers_algorithm, mf.credits_start, mf.credits_end, mf.credits_markers_confidence),
+		    ('recap', mf.recap_markers_source, mf.recap_markers_algorithm, mf.recap_start, mf.recap_end, mf.recap_markers_confidence),
+		    ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end, mf.preview_markers_confidence)
+		) AS seg(kind, source, algorithm, start_s, end_s, confidence)
+		CROSS JOIN unnest($1::text[], $10::boolean[]) AS p(provider, absent)
 		CROSS JOIN LATERAL (
 		    SELECT COALESCE(max(mc.updated_at), 'epoch') AS last_tried FROM marker_contributions mc
-		    WHERE mc.media_file_id = mf.id AND mc.provider = ANY($1::text[])
+		    WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
 		      AND mc.source = $4 AND mc.status = $12
 		) AS attempts
-		WHERE (attempts.last_tried, mf.id) > ($11::timestamptz, $2::integer)
+		WHERE (attempts.last_tried, mf.id, p.provider, seg.kind) > ($11::timestamptz, $2::integer, $13::text, $14::text)
 		  AND `+wholeItemSQL+`
 		  AND mf.id IN (SELECT media_file_id FROM marker_contributions WHERE provider = ANY($1::text[]))
-		  AND EXISTS (
-		      SELECT 1
-		      FROM (VALUES
-		          ('intro', mf.intro_markers_source, mf.intro_markers_algorithm, mf.intro_start, mf.intro_end, mf.intro_markers_confidence),
-		          ('credits', mf.credits_markers_source, mf.credits_markers_algorithm, mf.credits_start, mf.credits_end, mf.credits_markers_confidence),
-		          ('recap', mf.recap_markers_source, mf.recap_markers_algorithm, mf.recap_start, mf.recap_end, mf.recap_markers_confidence),
-		          ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end, mf.preview_markers_confidence)
-		      ) AS seg(kind, source, algorithm, start_s, end_s, confidence)
-		      CROSS JOIN unnest($1::text[], $10::boolean[]) AS p(provider, absent)
-		      WHERE seg.source = $4 AND seg.algorithm = $5
-		        AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
-		             OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
-		        AND EXISTS (
-		            SELECT 1 FROM marker_contributions mc
-		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
-		        )
-		        AND NOT EXISTS (
-		            SELECT 1 FROM marker_contributions mc
-		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
-		              AND mc.claim_active
-		              AND NOT (mc.status = $6 AND mc.updated_at < now() - ($7 * interval '1 second'))
-		              AND NOT (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
-		              AND (mc.status = $6 OR mc.content_hash = `+currentAmendHashSQL+`)
-		        )
-		  )
-		ORDER BY attempts.last_tried, mf.id
+		  AND seg.source = $4 AND seg.algorithm = $5
+		    AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
+		         OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
+		    AND EXISTS (
+		        SELECT 1 FROM marker_contributions mc
+		        WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		    )
+		    AND NOT EXISTS (
+		        SELECT 1 FROM marker_contributions mc
+		        WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		          AND mc.claim_active
+		          AND NOT (mc.status = $6 AND mc.updated_at < now() - ($7 * interval '1 second'))
+		          AND NOT (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
+		          AND (mc.status = $6 OR mc.content_hash = `+currentAmendHashSQL+`)
+		    )
+		ORDER BY attempts.last_tried, mf.id, p.provider, seg.kind
 		LIMIT $3`,
 		ids, afterID, limit,
 		models.MarkerSourceManual, ManualAlgorithm,
 		contributionStatusClaim, int64(contributionClaimLease/time.Second),
 		OutcomeStatusInvalid, int64(contributionInvalidRecheck/time.Second),
-		absent, afterTried, OutcomeStatusError,
+		absent, afterTried, OutcomeStatusError, afterProvider, afterKind,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query manual correction candidates: %w", err)
@@ -730,9 +727,15 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 	var out []ContributionCandidate
 	for rows.Next() {
 		var c ContributionCandidate
-		if err := rows.Scan(&c.FileID, &c.LastTried); err != nil {
+		var kind string
+		if err := rows.Scan(&c.FileID, &c.Provider, &kind, &c.LastTried); err != nil {
 			return nil, fmt.Errorf("scan manual correction candidate: %w", err)
 		}
+		segment, ok := markerKindFromName(kind)
+		if !ok {
+			return nil, fmt.Errorf("unknown manual correction segment %q", kind)
+		}
+		c.Segment = segment
 		out = append(out, c)
 	}
 	return out, rows.Err()

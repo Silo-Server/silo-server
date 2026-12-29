@@ -155,8 +155,8 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 			next: func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
 				return t.candidates.CandidateManualCorrections(ctx, []markers.AmendContributor{p}, after, contributionCandidateBatch)
 			},
-			opts: func(markers.ContributionCandidate) markers.ContributeOptions {
-				return markers.ContributeOptions{Corrections: true, Provider: p.Provider}
+			opts: func(c markers.ContributionCandidate) markers.ContributeOptions {
+				return markers.ContributeOptions{Corrections: true, Provider: p.Provider, Segments: []markers.MarkerKind{c.Segment}}
 			},
 		})
 	}
