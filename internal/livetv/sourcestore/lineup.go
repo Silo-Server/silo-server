@@ -85,6 +85,10 @@ type Applied struct {
 	// Returned counts the channels the refresh brought back from absent:
 	// with the added ones, what a guide may now have programs for.
 	Returned int
+	// ReturnedGuides are the guide sources an administrator chose for those of
+	// them that are on: such a choice holds outside the guide source's scope,
+	// where asking the guides of the live source does not reach it.
+	ReturnedGuides []string
 	// SourceOff says the source is turned off: in no lineup, so the refresh
 	// told no one and asks the guide for nothing.
 	SourceOff bool
@@ -96,7 +100,7 @@ type Applied struct {
 func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, generation int64, lineup livetv.Lineup,
 	force bool) (livetv.RefreshResult, Applied, error) {
 	result := livetv.RefreshResult{Rejected: lineup.Rejected}
-	returned := 0
+	var returned, returnedGuides []string
 	var changed []string
 	sourceOff := false
 	// held is the refresh the gate held: its state is committed, nothing
@@ -149,7 +153,7 @@ func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, gener
 			listed[ch.Key] = true
 			old := existing[ch.Key]
 			if old.id != "" && !old.present {
-				returned++
+				returned = append(returned, old.id)
 			}
 			listNumber := ""
 			if numbers != nil && (old.id == "" || (!old.numberOverridden && old.number == "")) {
@@ -191,6 +195,9 @@ func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, gener
 		if err := w.flush(ctx, tx); err != nil {
 			return nil, err
 		}
+		if returnedGuides, err = chosenGuides(ctx, tx, returned); err != nil {
+			return nil, err
+		}
 		return nil, recordApplied(ctx, tx, sourceID, generation, lineup, now)
 	})
 	if err == nil && held != nil {
@@ -203,7 +210,7 @@ func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, gener
 		// In no lineup: nothing to tell, fill or ask the guide for, until
 		// the source is turned on, which tells its channels whole. Its
 		// removal clock is stopped: it removes nothing.
-		return result, Applied{Returned: returned, SourceOff: true}, nil
+		return result, Applied{Returned: len(returned), SourceOff: true}, nil
 	}
 	// Only a channel that is turned on is in anyone's lineup, so only such
 	// a channel's change is told. The caller asks the guide for those added
@@ -213,7 +220,22 @@ func (s *Store) ApplyLineupReturning(ctx context.Context, sourceID string, gener
 	if counted != nil {
 		result.Removed = s.removeUnlistedAfter(ctx, sourceID, *counted)
 	}
-	return result, Applied{Returned: returned}, nil
+	return result, Applied{Returned: len(returned), ReturnedGuides: returnedGuides}, nil
+}
+
+// chosenGuides are the guide sources that channels which are on are mapped to
+// by hand.
+func chosenGuides(ctx context.Context, tx pgx.Tx, channelIDs []string) ([]string, error) {
+	if len(channelIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT guide_source_id FROM tv_channels
+		WHERE id = ANY($1) AND enabled AND guide_match = 'override' AND guide_source_id IS NOT NULL`, channelIDs)
+	if err != nil {
+		return nil, dbError(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return ids, dbError(err)
 }
 
 // listNumbersOf is the numbers a refresh gives in list order: a listed

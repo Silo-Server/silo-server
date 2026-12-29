@@ -43,11 +43,12 @@ const GuideRequestFloor = 5 * time.Minute
 //     mapping set back to automatic, RequestServing with the channel's live
 //     source;
 //   - the guide part, from GuideAdmin.UpdateGuideSource: RequestServing with
-//     the live sources whose channels an edit of a scope left to others, and
-//     the guide source itself;
+//     the live sources whose channels an edit of a scope, or turning a
+//     limited guide source off, left to others, and the guide source itself;
 //   - the source part, after a SourceStore.ApplyLineup that added a channel
-//     or brought one back: RequestServing with that source, once per refresh,
-//     not per channel;
+//     or brought one back: RequestServing with that source, and the guide
+//     sources an administrator chose for those brought back, once per
+//     refresh, not per channel;
 //   - the guide part, from GuideAdmin.ChannelsTurnedOn: RequestSettled with
 //     the guide sources that could carry the channels turned on.
 type GuideRequests struct {
