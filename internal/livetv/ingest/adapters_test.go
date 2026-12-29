@@ -151,6 +151,23 @@ func TestPlaylistHeadersStayOnTheirHost(t *testing.T) {
 	}
 }
 
+// Only a playlist's channels are followed from https to http: its document
+// and everything of a tuner are not.
+func TestOnlyPlaylistChannelsFollowARedirectToHTTP(t *testing.T) {
+	from := httptest.NewRequest(http.MethodGet, "https://provider.test/live.ts", nil)
+	to := httptest.NewRequest(http.MethodGet, "http://edge.test/live.ts", nil)
+	playlist := makeClients(playlistPolicy(&livetv.PlaylistConfig{}), time.Second)
+	tuner := makeClients(livetv.AddressPolicy{AllowPrivate: true, DeviceHost: "provider.test"}, time.Second)
+	if err := playlist.stream.CheckRedirect(to, []*http.Request{from}); err != nil {
+		t.Errorf("a playlist's channel: %v, want it followed", err)
+	}
+	for name, client := range map[string]*http.Client{"a playlist's document": playlist.document, "a tuner's document": tuner.document, "a tuner's channel": tuner.stream} {
+		if err := client.CheckRedirect(to, []*http.Request{from}); !errors.Is(err, livetv.ErrBlockedAddress) {
+			t.Errorf("%s: %v, want it refused", name, err)
+		}
+	}
+}
+
 // A source that redirects without end is a source that cannot be reached,
 // not an address the guard refuses.
 func TestRedirectLoopIsUnreachable(t *testing.T) {

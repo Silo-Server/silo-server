@@ -179,9 +179,9 @@ func openStream(ctx context.Context, client *http.Client, req func(context.Conte
 	if _, ok := body.(*hlsReader); ok {
 		p.info.Input = livetv.InputHLS
 	}
-	if resp.Request != nil && resp.Request.URL.Host != request.URL.Host {
-		// Led to another host: the stream is under way there, and the
-		// first host's connection, idle since its redirect, is let go.
+	if resp.Request != nil && !livetv.SameOrigin(request.URL, resp.Request.URL) {
+		// Led elsewhere: the stream is under way there, and the first
+		// connection, idle since its redirect, is let go.
 		client.CloseIdleConnections()
 	}
 	s := newTSStream(body, cancel, p)
