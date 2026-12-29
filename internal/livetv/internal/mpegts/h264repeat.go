@@ -204,7 +204,7 @@ func RepeatH264(s H264Sequence, p H264Picture, instead H264Slice, number uint32)
 		}
 		w.b = append(w.b, skippedMacroblocks(s.macroblocks, p.quantizer)...)
 	} else {
-		w.ue(uint32(s.macroblocks))
+		w.ue(uint32(s.macroblocks)) //nolint:gosec // G115: 1<<20 at most
 		w.bits(1, 1)
 	}
 	return append([]byte{0, 0, 0, 1, instead.Reference<<5 | 1}, escape(w.b)...)

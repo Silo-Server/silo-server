@@ -428,7 +428,7 @@ func (m *mender) fill(out, head []byte, slice mpegts.H264Slice, at, decoded int6
 		between := mpegts.H264Slice{Set: slice.Set}
 		if orders > 0 {
 			steps := int64(math.Round(float64(clockDelta(m.orderAt, show)) / m.tick))
-			between.Order = uint32(((int64(m.order)+steps)%orders + orders) % orders)
+			between.Order = uint32(((int64(m.order)+steps)%orders + orders) % orders) //nolint:gosec // G115: below 1<<16
 		}
 		number := m.sequence.Next(m.number)
 		if m.still {
@@ -670,7 +670,7 @@ func (m *mender) send(out, packets []byte) []byte {
 			m.sent = (counter + m.shift) & 0xF
 		}
 		if m.sent >= 0 {
-			pkt[3] = pkt[3]&0xF0 | byte(m.sent)
+			pkt[3] = pkt[3]&0xF0 | byte(m.sent) //nolint:gosec // G115: four bits
 		}
 	}
 	return out
@@ -692,7 +692,7 @@ func (m *mender) without(out, held []byte) []byte {
 		out = append(out, pkt...)
 		clock := out[at:]
 		clock[1] &^= 0x40
-		clock[3] = 0x20 | byte(max(m.sent, 0))
+		clock[3] = 0x20 | byte(max(m.sent, 0)) //nolint:gosec // G115: four bits
 		clock[4], clock[5] = 183, pkt[5]&0x90
 		from := 6
 		if pkt[5]&0x10 != 0 {
@@ -715,7 +715,7 @@ func (m *mender) replaced(out, held, head, picture []byte) []byte {
 		out = append(out, make([]byte, 188)...)
 		pkt := out[at:]
 		m.sent = (m.sent + 1) & 0xF
-		pkt[0], pkt[1], pkt[2], pkt[3] = tsSync, byte(m.pid>>8), byte(m.pid), 0x10|byte(m.sent)
+		pkt[0], pkt[1], pkt[2], pkt[3] = tsSync, byte(m.pid>>8), byte(m.pid), 0x10|byte(m.sent) //nolint:gosec // G115: 13 bits of a PID, and four
 		if first {
 			pkt[1] |= 0x40
 		}
@@ -753,9 +753,9 @@ func timed(head []byte, show, decode int64) []byte {
 	head[7], head[8] = 0xC0, 10
 	for i, at := range []int64{show, decode} {
 		b := head[9+5*i:]
-		b[0] = byte(3-2*i)<<4 | byte(at>>29)&0x0E | 1
-		b[1], b[2] = byte(at>>22), byte(at>>14)|1
-		b[3], b[4] = byte(at>>7), byte(at<<1)|1
+		b[0] = byte(3-2*i)<<4 | byte(at>>29)&0x0E | 1 //nolint:gosec // G115: only the low 33 bits of the time count
+		b[1], b[2] = byte(at>>22), byte(at>>14)|1     //nolint:gosec // G115: as above
+		b[3], b[4] = byte(at>>7), byte(at<<1)|1       //nolint:gosec // G115: as above
 	}
 	return head
 }
