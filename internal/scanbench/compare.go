@@ -136,6 +136,9 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 			missingFromCandidate = append(missingFromCandidate, bs.Name)
 			continue
 		}
+		if bs.Operations != cs.Operations { // The figures below are totals.
+			return fmt.Errorf("%s ran %d times in one report and %d times in the other", bs.Name, bs.Operations, cs.Operations)
+		}
 		if (bs.Accuracy == nil) != (cs.Accuracy == nil) || (bs.Accuracy != nil &&
 			(bs.Accuracy.ExpectedItems != cs.Accuracy.ExpectedItems || bs.Accuracy.ExpectedEpFiles != cs.Accuracy.ExpectedEpFiles)) {
 			return fmt.Errorf("expected titles or episodes differ for %s", bs.Name)

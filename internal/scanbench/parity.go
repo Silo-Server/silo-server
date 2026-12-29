@@ -42,6 +42,9 @@ type RandomRunConfig struct {
 // scans everything, because some effects of a change show only then: an extra
 // moves to its folder's new film after that film has been matched.
 func RunRandomLibrary(ctx context.Context, cfg RandomRunConfig) (err error) {
+	if cfg.Dir, err = filepath.Abs(cfg.Dir); err != nil { // Links in the library point at its files.
+		return err
+	}
 	if _, err := os.Stat(cfg.Dir); err == nil {
 		return fmt.Errorf("%s already exists", cfg.Dir)
 	}
