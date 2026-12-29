@@ -24,8 +24,9 @@ import (
 
 // AddressPolicy says which addresses a source, a guide source or one of
 // their artwork fetches may connect to. It is the whole rule, and
-// GuardedClient is the one way to make a request under it: the source and
-// guide parts call it and write no address check of their own.
+// GuardedClient, or StreamClient for a playlist's channels, is the one way to
+// make a request under it: the source and guide parts call it and write no
+// address check of their own.
 //
 // Refused always, whatever the flag: loopback, link-local, unspecified,
 // multicast and broadcast addresses; the cloud metadata addresses, which are
@@ -39,7 +40,8 @@ import (
 // with it on, a redirect or a later answer of the name may lead to any host
 // of the server's private networks, its own database or cache on a container
 // network included, since those are not the server's own addresses. That is
-// what an administrator turns on, and the admin text says so.
+// what an administrator turns on, and the admin text says so. It ends where a
+// StreamClient follows a redirect from https to http.
 //
 // Who sets it: a playlist or guide source's administrator, with
 // allow_private. A tuner source always has it, since a tuner is a device on
@@ -425,7 +427,8 @@ func checkAddress(ctx context.Context, lookup lookupFunc, timeout time.Duration,
 // scheme, host or port than the first request's carries none of the request's
 // own headers, only those of redirectHeaders: a source's custom headers stay
 // with the origin they were entered for. A redirect back to that origin
-// carries them again.
+// carries them again, but for Authorization and Cookie, which net/http leaves
+// out once a redirect has led to another domain.
 //
 // A request that names no client names the server (buildinfo.UserAgent), as
 // its other outbound requests do, a redirect's included: some providers

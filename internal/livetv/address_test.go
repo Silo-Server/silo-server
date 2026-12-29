@@ -399,7 +399,9 @@ func TestRedirectsToAnotherHostCarryNoSourceHeaders(t *testing.T) {
 // that no other request may: go on from https to http. It still reaches no
 // private address from there, even for a source that allows them.
 func TestStreamClientFollowsARedirectToHTTP(t *testing.T) {
+	var from string // the client's end of the last connection to plain
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		from = r.RemoteAddr
 		if to := r.URL.Query().Get("to"); to != "" {
 			http.Redirect(w, r, to, http.StatusFound)
 			return
@@ -422,14 +424,22 @@ func TestStreamClientFollowsARedirectToHTTP(t *testing.T) {
 	stream.Timeout = 5 * time.Second
 	transports := stream.Transport.(namedTransport).next.(downgradeTransport)
 	transports.guarded.TLSClientConfig, transports.public.TLSClientConfig = trust.Clone(), trust.Clone()
-	res, err := stream.Get(to(secure, plain.URL))
-	if err != nil {
-		t.Fatalf("a channel redirected from https to http: %v", err)
+	var conns []string
+	for _, address := range []string{plain.URL, to(secure, plain.URL)} {
+		res, err := stream.Get(address)
+		if err != nil {
+			t.Fatalf("a channel at http, or redirected there from https: %v", err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if string(body) != "stream" {
+			t.Errorf("read %q", body)
+		}
+		conns = append(conns, from)
 	}
-	body, _ := io.ReadAll(res.Body)
-	_ = res.Body.Close()
-	if string(body) != "stream" {
-		t.Errorf("read %q through the redirect", body)
+	// The first connection may be to a private host the source allows.
+	if conns[0] == conns[1] {
+		t.Error("the redirect to http reused a connection opened before it")
 	}
 	const private = "http://10.255.255.1/"
 	for name, address := range map[string]string{"at once": to(secure, private), "a redirect later": to(secure, to(plain, private))} {
