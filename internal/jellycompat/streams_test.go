@@ -897,4 +897,167 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 		}
 		<-session.Done()
 	})
+
+	for _, mode := range modes {
+		t.Run("unknown_duration_real_manifest_preserves_play_"+mode.name, func(t *testing.T) {
+			transcodeDir := t.TempDir()
+			mediaPath := filepath.Join(t.TempDir(), "anamorphic.mkv")
+			if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ffmpegPath, _ := writeFakeVTTools(t)
+
+			const (
+				playSessionID     = "play-vt-manifest"
+				upstreamSessionID = "upstream-vt-manifest"
+			)
+			outDir := filepath.Join(transcodeDir, upstreamSessionID)
+			if err := os.MkdirAll(outDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			// Start an initial uncertain-orientation session (ffprobe missing
+			// initially), then restore ffprobe so the next restart becomes
+			// incompatible (uncertain -> 64/45).
+			ffprobePath := filepath.Join(filepath.Dir(ffmpegPath), "ffprobe")
+			ffprobeBytes, err := os.ReadFile(ffprobePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(ffprobePath); err != nil {
+				t.Fatal(err)
+			}
+
+			version := testCompatVersion()
+			version.Duration = 0 // unknown duration uses real on-disk manifest
+			version.VideoTracks = []models.VideoTrack{{
+				Codec: "h264", Profile: "High 10", BitDepth: 10,
+				Width: 720, Height: 576, AspectRatio: "16:9",
+			}}
+			source := testCompatSource(NewResourceIDCodec(), version)
+			source.TargetVideoCodec = "h264"
+			source.TargetResolution = "480p"
+			source.TargetBitrateKbps = 2000
+
+			opts := playback.TranscodeOpts{
+				FFmpegPath:             ffmpegPath,
+				InputPath:              mediaPath,
+				OutputDir:              outDir,
+				SessionID:              upstreamSessionID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				AudioTrackIndex:        compatAudioTrackIndexOrDefault(source),
+				RequireAudioTrack:      compatRequiresAudioTrack(source),
+				SourceAudioChannels:    compatHLSRecipeSourceAudioChannels(source),
+				SegmentDuration:        2,
+				TotalDuration:          0,
+				StartSegmentNumber:     3,
+				HWAccel:                "videotoolbox",
+			}
+			liveSession, err := playback.StartTranscode(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("StartTranscode() error: %v", err)
+			}
+			<-liveSession.Done()
+
+			staleManifest := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:11\n#EXTINF:2,\nseg_00011.ts\n"
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00011.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outDir, "stream.m3u8"), []byte(staleManifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ffprobePath, ffprobeBytes, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			// Trigger incompatible restart under restricted directory so
+			// staleCleanupPending is set while stale stream.m3u8 remains on disk.
+			if restartErr := liveSession.Restart(context.Background(), 20.0, 10); !errors.Is(restartErr, playback.ErrTranscodeCleanupFailed) {
+				t.Fatalf("Restart under %o = %v, want ErrTranscodeCleanupFailed", mode.perm, restartErr)
+			}
+
+			card := playback.NewRecipeCard(7, "profile-1", version.FileID, "", opts)
+			store := NewPlaybackSessionStore(time.Hour, nil)
+			store.Put(PlaybackSession{
+				ID:                 playSessionID,
+				CompatToken:        "tok",
+				UpstreamSessionID:  upstreamSessionID,
+				UpstreamPlayMethod: "transcode",
+				MediaSources:       []PlaybackMediaSource{source},
+				Recipe:             &card,
+			})
+			tm := keyedTranscodeManager()
+			tm.RegisterTranscodeSession(upstreamSessionID, liveSession)
+			t.Cleanup(func() { tm.CloseTranscodeSession(upstreamSessionID, "") })
+
+			handler := &PlaybackHandler{
+				playbackStore: store,
+				sessionMgr: &testCompatSessionManager{sessions: map[string]*playback.Session{
+					upstreamSessionID: {
+						ID: upstreamSessionID, UserID: 7, ProfileID: "profile-1",
+						MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode,
+					},
+				}},
+				TranscodeDir: transcodeDir,
+				FFmpegPath:   ffmpegPath,
+				HWAccel:      "videotoolbox",
+				tm:           tm,
+			}
+			compatSession := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+
+			// Real-manifest fetch must reject the stale playlist advertising
+			// blocked seg_00011.ts and preserve the play session for retry.
+			manifest, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+			if !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+				t.Fatalf("ensureTranscodeManifest under %o = (%q, %v), want ErrTranscodeCleanupFailed", mode.perm, string(manifest), err)
+			}
+			if ps, ok := store.Get(playSessionID); !ok || ps.Recipe == nil {
+				t.Fatalf("play session/recipe torn down on real-manifest cleanup error: ok=%v recipe=%v", ok, ps.Recipe)
+			}
+			rec := httptest.NewRecorder()
+			writeCompatTranscodeError(rec, err)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("writeCompatTranscodeError status = %d, want 503", rec.Code)
+			}
+
+			// Restore permissions, complete recovery restart, write fresh
+			// playlist, and verify retry succeeds.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if err := liveSession.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("recovery Restart(2) error: %v", err)
+			}
+			<-liveSession.Done()
+
+			freshManifest := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:2\n#EXTINF:2,\nseg_00002.ts\n"
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outDir, "stream.m3u8"), []byte(freshManifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			gotManifest, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+			if err != nil {
+				t.Fatalf("retry ensureTranscodeManifest after restore: %v", err)
+			}
+			if !strings.Contains(string(gotManifest), "seg_00002.ts") || strings.Contains(string(gotManifest), "seg_00011.ts") {
+				t.Fatalf("retry manifest = %q, want seg_00002.ts without seg_00011.ts", string(gotManifest))
+			}
+		})
+	}
 }

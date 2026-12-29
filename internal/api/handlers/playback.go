@@ -2804,6 +2804,10 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		if writePlaybackToneMapExecutionError(w, err) {
 			return
 		}
+		if errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode session is temporarily unavailable")
+			return
+		}
 		if errors.Is(err, playback.ErrSegmentNotFound) {
 			writeError(w, http.StatusNotFound, "not_found", "Segment not found")
 			return

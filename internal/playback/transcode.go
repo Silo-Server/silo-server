@@ -4643,6 +4643,16 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.restarting != nil {
+		return nil, ErrManifestNotReady
+	}
+	if s.staleCleanupPending {
+		if errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
+			return nil, s.waitErr
+		}
+		return nil, ErrTranscodeCleanupFailed
+	}
+
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
 	var inherited os.FileInfo
 	if currentGeneration {
@@ -4697,6 +4707,9 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 func (s *TranscodeSession) startupMediaErrorLocked() error {
 	if s.running || s.restarting != nil {
 		return ErrManifestNotReady
+	}
+	if errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
+		return s.waitErr
 	}
 	if s.waitErr == nil {
 		return ErrTranscodeFailed
@@ -6822,13 +6835,14 @@ func (s *TranscodeSession) restart(
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
 	}
 	if cleanErr != nil {
+		wrapped := fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
 		s.mu.Lock()
-		flight.err = cleanErr
+		flight.err = wrapped
 		s.restarting = nil
-		s.waitErr = cleanErr
+		s.waitErr = wrapped
 		s.mu.Unlock()
 		close(flight.done)
-		return fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
+		return wrapped
 	}
 
 	// The previous process released its reservation before closing done. Keep
@@ -7015,6 +7029,9 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 		}
 
 		if !running && waitErr != nil {
+			if errors.Is(waitErr, ErrTranscodeCleanupFailed) {
+				return "", waitErr
+			}
 			return "", fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
 		}
 		// If ffmpeg finished cleanly but the segment doesn't exist,
@@ -7070,6 +7087,9 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 			return nil, ErrSegmentNotFound
 		}
 		if !running && waitErr != nil {
+			if errors.Is(waitErr, ErrTranscodeCleanupFailed) {
+				return nil, waitErr
+			}
 			return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
 		}
 		if !running {
@@ -7298,6 +7318,8 @@ func (s *TranscodeSession) manifestTimeoutError(timeout time.Duration) error {
 	stderr := truncateStderr(retained)
 
 	switch {
+	case errors.Is(waitErr, ErrTranscodeCleanupFailed):
+		return waitErr
 	case waitErr != nil && stderr != "":
 		return classifyGenerationFailure(fmt.Errorf("%w after %s: ffmpeg exited: %w (stderr: %s)", ErrManifestNotReady, timeout, waitErr, stderr), opts, retained)
 	case waitErr != nil:

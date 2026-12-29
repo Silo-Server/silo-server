@@ -3362,7 +3362,9 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		if requestErr := ctx.Err(); requestErr != nil && errors.Is(err, requestErr) {
 			return nil, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, err)
 		}
-		h.teardownPlaySession(ctx, playSession, nil, nil)
+		if !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+			h.teardownPlaySession(ctx, playSession, nil, nil)
+		}
 		return nil, err
 	}
 	return manifest, nil

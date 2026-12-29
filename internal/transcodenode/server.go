@@ -2362,7 +2362,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = playback.StartTranscode(r.Context(), opts)
 	}
-	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) {
+	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) || errors.Is(err, playback.ErrTranscodeCleanupFailed) {
 		unlock()
 		// The API can still try another node that has the original plan.
 		writeReconstructFailure(w, err)
@@ -3372,6 +3372,10 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 		}
 		if isToneMapRecipeError(err) {
 			writeToneMapRecipeError(w, err)
+			return
+		}
+		if errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+			http.Error(w, "transcode output cleanup unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		http.Error(w, "segment not found", http.StatusNotFound)

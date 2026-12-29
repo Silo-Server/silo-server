@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -176,4 +179,165 @@ func TestCrashedLocalTranscodeKeepsItsPlaybackSession(t *testing.T) {
 	if rec.Code != http.StatusOK || handler.tm.GetTranscodeSession(live.ID) == nil {
 		t.Fatalf("manifest after the crash = %d %s, want the transcode rebuilt", rec.Code, rec.Body.String())
 	}
+}
+
+func TestHandleGetTranscodeSegmentReturns503OnCleanupError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	binDir := t.TempDir()
+	ffmpegPath := filepath.Join(binDir, "ffmpeg")
+	ffprobePath := filepath.Join(binDir, "ffprobe")
+	ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+	ffmpegScript := "#!/bin/sh\n" +
+		"for arg in \"$@\"; do\n" +
+		"  case \"$arg\" in\n" +
+		"    -h) exit 0;;\n" +
+		"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+		"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+		"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+		"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+		"  esac\n" +
+		"done\n" +
+		"exit 0\n"
+	if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	mediaPath := filepath.Join(t.TempDir(), "anamorphic.mkv")
+	if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mode := range []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "0500_remove_denied", perm: 0o500},
+		{name: "0300_readdir_denied", perm: 0o300},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			_ = os.Remove(ffprobePath)
+			sessionMgr := playback.NewSessionManager(0, 0)
+			handler := newKeyedPlaybackHandler(sessionMgr)
+			transcodeDir := t.TempDir()
+			handler.PlaybackConfig = playbackTestConfig(ffmpegPath, transcodeDir)
+			handler.JWTSecret = "test-secret"
+
+			live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
+			if err != nil {
+				t.Fatalf("start live session: %v", err)
+			}
+			outDir := filepath.Join(transcodeDir, live.ID)
+			opts := playback.TranscodeOpts{
+				FFmpegPath:             ffmpegPath,
+				InputPath:              mediaPath,
+				OutputDir:              outDir,
+				SessionID:              live.ID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				SegmentDuration:        2,
+				TotalDuration:          120,
+				StartSegmentNumber:     3,
+				HWAccel:                "videotoolbox",
+			}
+			ts, err := playback.StartTranscode(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("StartTranscode() error: %v", err)
+			}
+			<-ts.Done()
+			t.Cleanup(func() {
+				_ = os.Chmod(outDir, 0o700)
+				_ = ts.Close()
+			})
+
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			// Under 0300 (readdir denied), os.OpenRoot also fails before
+			// recovery unless cleanup was already marked pending by a failed
+			// restart; trigger that failed restart first so segment recovery
+			// exercises RestartSegmentLocked -> ErrTranscodeCleanupFailed.
+			if mode.perm == 0o300 {
+				if err := ts.Restart(context.Background(), 4.0, 2); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+					t.Fatalf("seed pending cleanup under 0300 = %v, want ErrTranscodeCleanupFailed", err)
+				}
+			}
+			handler.tm.RegisterTranscodeSession(live.ID, ts)
+
+			card := playback.NewRecipeCard(1, "profile-1", 42, "", opts)
+			token := handler.signSessionToken(card, false)
+			// Request segment 2 (< StartSegmentNumber 3 so it is not past EOF)
+			// to trigger RestartSegmentLocked -> incompatible cleanup failure.
+			rec := httptest.NewRecorder()
+			handler.HandleGetTranscodeSegment(rec, playbackTestRequest(http.MethodGet,
+				"/api/v2/playback/transcode/"+live.ID+"/segment/seg_00002.ts?st="+token,
+				nil, map[string]string{"session_id": live.ID, "name": "seg_00002.ts"}))
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("segment status under %o = %d body=%s, want 503", mode.perm, rec.Code, rec.Body.String())
+			}
+
+			// Restore permissions and verify recovery succeeds cleanly.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if err := ts.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("recovery Restart(2) error: %v", err)
+			}
+			<-ts.Done()
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			okRec := httptest.NewRecorder()
+			handler.HandleGetTranscodeSegment(okRec, playbackTestRequest(http.MethodGet,
+				"/api/v2/playback/transcode/"+live.ID+"/segment/seg_00002.ts?st="+token,
+				nil, map[string]string{"session_id": live.ID, "name": "seg_00002.ts"}))
+			if okRec.Code != http.StatusOK {
+				t.Fatalf("post-recovery segment status = %d body=%s, want 200", okRec.Code, okRec.Body.String())
+			}
+		})
+	}
+
+	t.Run("unrelated_non_cleanup_error_stays_500", func(t *testing.T) {
+		sessionMgr := playback.NewSessionManager(0, 0)
+		handler := newKeyedPlaybackHandler(sessionMgr)
+		handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+		handler.JWTSecret = "test-secret"
+
+		live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
+		if err != nil {
+			t.Fatalf("start live session: %v", err)
+		}
+		dead := playback.NewExitedTranscodeSessionForTest(t.TempDir(), errors.New("unrelated ffmpeg failure"))
+		handler.tm.RegisterTranscodeSession(live.ID, dead)
+		card := playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
+			SessionID: live.ID, InputPath: "/media/movie.mkv",
+			TargetCodecVideo: "copy", TargetCodecAudio: "aac", SegmentDuration: 2,
+		})
+		token := handler.signSessionToken(card, false)
+		rec := httptest.NewRecorder()
+		handler.HandleGetTranscodeSegment(rec, playbackTestRequest(http.MethodGet,
+			"/api/v2/playback/transcode/"+live.ID+"/segment/seg_00004.ts?st="+token,
+			nil, map[string]string{"session_id": live.ID, "name": "seg_00004.ts"}))
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("unrelated failure segment status = %d body=%s, want 500", rec.Code, rec.Body.String())
+		}
+	})
 }

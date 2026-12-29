@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -1617,8 +1618,8 @@ func TestVideoToolboxCleanupErrorPropagationAndRecovery(t *testing.T) {
 			wg.Wait()
 
 			for i, restartErr := range errs {
-				if restartErr == nil {
-					t.Fatalf("concurrent restart %d under %o unexpectedly succeeded", i, mode.perm)
+				if !errors.Is(restartErr, ErrTranscodeCleanupFailed) {
+					t.Fatalf("concurrent restart %d under %o = %v, want ErrTranscodeCleanupFailed", i, mode.perm, restartErr)
 				}
 			}
 			if logged, err := os.ReadFile(fake.logPath); err == nil && strings.Contains(string(logged), "-start_number 10") {
@@ -1679,6 +1680,195 @@ func TestVideoToolboxCleanupErrorPropagationAndRecovery(t *testing.T) {
 				t.Fatalf("compatible seg_00002.ts lost after recovery restart: %v", err)
 			} else {
 				_ = lease.Close()
+			}
+		})
+	}
+}
+
+func TestVideoToolboxCleanupErrorConcurrentWaitersAndRealManifest(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	modes := []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "0500_remove_denied", perm: 0o500},
+		{name: "0300_readdir_denied", perm: 0o300},
+	}
+
+	for _, mode := range modes {
+		t.Run(mode.name, func(t *testing.T) {
+			origProbe := probeVideoToolboxSourceOrientation
+			enteredProbe := make(chan struct{})
+			releaseProbe := make(chan struct{})
+			var probeOnce sync.Once
+			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+				probeOnce.Do(func() {
+					close(enteredProbe)
+					<-releaseProbe
+				})
+				return vtOrientationUnrotated, nil
+			}
+			t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+			outDir := t.TempDir()
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			staleManifest := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:11\n#EXTINF:2,\nseg_00011.ts\n"
+			for name, body := range map[string]string{
+				"seg_00004.ts": "stale-no-sar-4",
+				"seg_00011.ts": "stale-no-sar-11",
+				"stream.m3u8":  staleManifest,
+			} {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte(body), 0o644); err != nil {
+					t.Fatalf("write %s: %v", name, err)
+				}
+			}
+
+			fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+			session := &TranscodeSession{
+				outputDir: outDir,
+				stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+				opts: TranscodeOpts{
+					FFmpegPath:             fake.path,
+					InputPath:              "/media/anamorphic.mkv",
+					OutputDir:              outDir,
+					SessionID:              "vt-waiters-" + mode.name,
+					SourceVideoCodec:       "h264",
+					SourceVideoProfile:     "High 10",
+					SourceVideoBitDepth:    10,
+					SourceVideoProgressive: true,
+					SourceVideoWidth:       720,
+					SourceVideoHeight:      576,
+					SourceVideoAspectRatio: "16:9",
+					TargetCodecVideo:       "h264",
+					TargetCodecAudio:       "aac",
+					TargetResolution:       "480p",
+					TargetBitrateKbps:      2000,
+					SegmentDuration:        2,
+					TotalDuration:          0, // unknown duration forces real on-disk manifest reads
+					StartSegmentNumber:     3,
+					HWAccel:                transcodeHWVideoToolbox,
+					vtOrientation:          vtOrientationUncertain,
+				},
+				done: make(chan struct{}),
+			}
+			close(session.done)
+
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			// Start leader restart and pause it inside the orientation probe so
+			// s.restarting is live while concurrent waiters attach.
+			leaderErrCh := make(chan error, 1)
+			go func() {
+				leaderErrCh <- session.Restart(context.Background(), 20.0, 10)
+			}()
+			<-enteredProbe
+
+			joinerErrCh := make(chan error, 1)
+			go func() {
+				joinerErrCh <- session.Restart(context.Background(), 20.0, 10)
+			}()
+
+			openWaitErrCh := make(chan error, 1)
+			go func() {
+				lease, err := session.WaitForOpenSegmentContext(context.Background(), "seg_00010.ts", 2*time.Second)
+				if lease != nil {
+					_ = lease.Close()
+				}
+				openWaitErrCh <- err
+			}()
+
+			segWaitErrCh := make(chan error, 1)
+			go func() {
+				_, err := session.WaitForSegment("seg_00010.ts", 2*time.Second)
+				segWaitErrCh <- err
+			}()
+
+			manifestWaitErrCh := make(chan error, 1)
+			go func() {
+				_, err := session.WaitForManifestContext(context.Background(), 2*time.Second)
+				manifestWaitErrCh <- err
+			}()
+
+			// Allow concurrent waiters to enter their wait paths before releasing
+			// the leader into the failing cleanup.
+			waitTimer := time.NewTimer(30 * time.Millisecond)
+			<-waitTimer.C
+			waitTimer.Stop()
+			close(releaseProbe)
+
+			for label, ch := range map[string]chan error{
+				"leader Restart":            leaderErrCh,
+				"concurrent Restart joiner": joinerErrCh,
+				"WaitForOpenSegmentContext": openWaitErrCh,
+				"WaitForSegment":            segWaitErrCh,
+				"WaitForManifestContext":    manifestWaitErrCh,
+			} {
+				err := <-ch
+				if !errors.Is(err, ErrTranscodeCleanupFailed) {
+					t.Errorf("%s under %o = %v, want ErrTranscodeCleanupFailed", label, mode.perm, err)
+				}
+			}
+			if t.Failed() {
+				t.FailNow()
+			}
+
+			// Direct real-manifest reads must also reject the stale playlist
+			// advertising blocked seg_00011.ts while cleanup is pending.
+			if data, err := session.GetManifest(); !errors.Is(err, ErrTranscodeCleanupFailed) {
+				t.Fatalf("GetManifest() under %o = (%q, %v), want ErrTranscodeCleanupFailed", mode.perm, string(data), err)
+			}
+			if data, err := session.BuildPlaybackManifestContext(context.Background(), "segment/", ""); !errors.Is(err, ErrTranscodeCleanupFailed) {
+				t.Fatalf("BuildPlaybackManifestContext() under %o = (%q, %v), want ErrTranscodeCleanupFailed", mode.perm, string(data), err)
+			}
+			if data, err := session.BuildSourceAlignedPlaybackManifestContext(context.Background(), "", ""); !errors.Is(err, ErrTranscodeCleanupFailed) {
+				t.Fatalf("BuildSourceAlignedPlaybackManifestContext() under %o = (%q, %v), want ErrTranscodeCleanupFailed", mode.perm, string(data), err)
+			}
+
+			// Restore permissions and retry restart at segment 2: stale files and
+			// playlist must be purged, and fresh manifest + segment reads recover.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if err := session.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("recovery Restart(2) error: %v", err)
+			}
+			<-session.done
+
+			for _, stale := range []string{"seg_00004.ts", "seg_00011.ts", "stream.m3u8"} {
+				if _, err := os.Stat(filepath.Join(outDir, stale)); !os.IsNotExist(err) {
+					t.Fatalf("stale %s survived recovery restart, stat err = %v", stale, err)
+				}
+			}
+
+			freshManifest := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:2\n#EXTINF:2,\nseg_00002.ts\n"
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outDir, "stream.m3u8"), []byte(freshManifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			gotManifest, err := session.GetManifest()
+			if err != nil {
+				t.Fatalf("post-recovery GetManifest() error: %v", err)
+			}
+			if !strings.Contains(string(gotManifest), "seg_00002.ts") || strings.Contains(string(gotManifest), "seg_00011.ts") {
+				t.Fatalf("post-recovery manifest = %q, want seg_00002.ts without seg_00011.ts", string(gotManifest))
+			}
+			lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00002.ts", SegmentRecoveryOptions{
+				SessionID: session.opts.SessionID,
+			})
+			if err != nil {
+				t.Fatalf("post-recovery OpenSegmentWithRecovery(seg_00002.ts) error: %v", err)
+			}
+			if err := lease.Close(); err != nil {
+				t.Fatalf("close segment lease: %v", err)
 			}
 		})
 	}
