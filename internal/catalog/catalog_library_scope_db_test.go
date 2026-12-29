@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -244,6 +246,55 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 				t.Fatalf("BrowseCount = %d, want %d", count, len(tc.want))
 			}
 		})
+	}
+}
+
+// The person whose titles are being filtered and the author credited on a
+// title are independent. A title can name the first person more than once.
+// Give more authors than the picker holds IDs in reverse name order, so
+// truncating credits before sorting names drops the first authors.
+func TestCatalogPeopleFacetsDB(t *testing.T) {
+	f := seedLibraryAllowanceCatalog(t)
+	pool := f.repo.Pool()
+	base, last := f.person+10, catalogFacetMaxValues+3
+	batchEquivExec(t, pool, `INSERT INTO people(id, name)
+		SELECT $1::bigint + $2::int - n, 'Author ' || lpad(n::text, 4, '0') FROM generate_series(0, $2::int) n`, base, last)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id BETWEEN $1 AND $2`, base, base+int64(last))
+	})
+	// m1 is outside the person's titles. m2 has two credits for them,
+	// and m5 belongs to both an allowed library and the disabled one.
+	batchEquivExec(t, pool, `INSERT INTO item_people(id, content_id, person_id, kind)
+		SELECT $1::bigint + $4::int - n, $2 || CASE n WHEN 0 THEN '-m1' WHEN 1 THEN '-m2' ELSE '-m5' END,
+			$1::bigint + $4::int - n, $3 FROM generate_series($4::int, 0, -1) n`, base, f.prefix, models.PersonKindAuthor, last)
+
+	resolver := NewCatalogResolver(f.repo, NewItemRepository(pool))
+	req := CatalogRequest{Source: CatalogSourcePerson, PersonID: f.person}
+	viewer := AccessFilter{AllowedLibraryIDs: f.libraries[:2], DisabledLibraryIDs: f.libraries[3:]}
+	facets, err := resolver.ListFiltersWithOptions(t.Context(), req, viewer, CatalogFilterOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(facets.Authors, []string{"Author 0001"}) {
+		t.Errorf("restricted authors: %v", facets.Authors)
+	}
+	search, err := resolver.SearchFacet(t.Context(), req, viewer, "author", "Author", 10)
+	if err != nil || !slices.Equal(search.Values, []FacetValue{{Value: "Author 0001", Count: 1}}) {
+		t.Fatalf("restricted author search: %+v, %v", search, err)
+	}
+
+	viewer.DisabledLibraryIDs = nil
+	facets, err = resolver.ListFiltersWithOptions(t.Context(), req, viewer, CatalogFilterOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facets.Authors) != catalogFacetMaxValues {
+		t.Fatalf("got %d authors, want %d", len(facets.Authors), catalogFacetMaxValues)
+	}
+	for i, author := range facets.Authors {
+		if want := fmt.Sprintf("Author %04d", i+1); author != want {
+			t.Fatalf("author %d = %q, want %q", i, author, want)
+		}
 	}
 }
 
