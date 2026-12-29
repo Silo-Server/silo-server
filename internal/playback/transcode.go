@@ -742,6 +742,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, encoderErr
 	}
+	opts.vtOrientation = vtOrientationUnset
 	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
@@ -6586,6 +6587,7 @@ func (s *TranscodeSession) restart(
 	opts.FastStart = false // a seek restart is not a fresh start
 	// The first frame cannot establish orientation after a seek.
 	opts.resetHigh10NVDEC()
+	opts.vtOrientation = vtOrientationUnset
 	if subtitleRenditionActive(opts) {
 		s.mu.Lock()
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
@@ -6623,6 +6625,7 @@ func (s *TranscodeSession) restart(
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
 		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
+	opts, _ = resolveVideoToolboxSAROrientationContext(context.WithoutCancel(ctx), opts)
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath
 	if bin == "" {

@@ -37,7 +37,8 @@ const (
 
 // vtSourceOrientation records whether an anamorphic source carries a display
 // rotation that swaps coded axes when FFmpeg autorotates decoded frames.
-// Derived at runtime on start, never frozen into recipe cards or stream tokens.
+// Derived at runtime on every start or seek restart, never frozen into recipe
+// cards or stream tokens.
 type vtSourceOrientation uint8
 
 const (
@@ -51,11 +52,18 @@ type vtOrientationCacheKey struct {
 	ffprobePath string
 	inputPath   string
 	revision    string
+	seekMillis  int64
+}
+
+type vtOrientationCacheEntry struct {
+	orientation vtSourceOrientation
+	width       int
+	height      int
 }
 
 var (
 	vtOrientationCacheMu sync.RWMutex
-	vtOrientationCache   = map[vtOrientationCacheKey]vtSourceOrientation{}
+	vtOrientationCache   = map[vtOrientationCacheKey]vtOrientationCacheEntry{}
 
 	// probeVideoToolboxSourceOrientation is the runtime orientation probe seam;
 	// tests replace it when building args for synthetic non-existent paths.
@@ -82,12 +90,15 @@ func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
 }
 
 // resolveVideoToolboxSAROrientationContext checks the source's display matrix
-// once per start for anamorphic h264_videotoolbox encodes so quarter-turn
+// at opts.SeekSeconds for anamorphic h264_videotoolbox encodes so quarter-turn
 // autorotation uses the rotated post-scale SAR and uncertain orientation safely
 // omits the bitstream filter instead of injecting an inverted SAR.
 func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
 	if !needsVideoToolboxSAROrientationProbe(opts) {
 		return opts, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return opts, err
 	}
 	orientation, err := probeVideoToolboxSourceOrientation(ctx, opts)
 	if ctx.Err() != nil {
@@ -109,29 +120,51 @@ func resolveVideoToolboxSAROrientation(opts TranscodeOpts) TranscodeOpts {
 	return resolved
 }
 
+func normalizedOrientationSeekMillis(seekSeconds float64) int64 {
+	if math.IsNaN(seekSeconds) || math.IsInf(seekSeconds, 0) || seekSeconds <= 0 {
+		return 0
+	}
+	return int64(math.Round(seekSeconds * 1000))
+}
+
+func orientationReadInterval(seekMillis int64) string {
+	if seekMillis <= 0 {
+		return "%+#1"
+	}
+	return fmt.Sprintf("%.3f%%+#1", float64(seekMillis)/1000.0)
+}
+
 func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts TranscodeOpts) (vtSourceOrientation, error) {
 	inputPath := strings.TrimSpace(opts.InputPath)
 	if inputPath == "" {
 		return vtOrientationUncertain, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return vtOrientationUncertain, err
+	}
 	ffprobePath := mediaprobe.FFprobePathFromFFmpeg(ResolveFFmpegPath(opts.FFmpegPath))
+	seekMillis := normalizedOrientationSeekMillis(opts.SeekSeconds)
 
 	probeCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)
 	defer cancel()
 
 	var cacheKey vtOrientationCacheKey
 	revision, revErr := copySeekRevision(probeCtx, inputPath)
+	if ctx.Err() != nil {
+		return vtOrientationUncertain, ctx.Err()
+	}
 	if revErr == nil && revision != "" {
 		cacheKey = vtOrientationCacheKey{
 			ffprobePath: ffprobePath,
 			inputPath:   inputPath,
 			revision:    revision,
+			seekMillis:  seekMillis,
 		}
 		vtOrientationCacheMu.RLock()
 		cached, ok := vtOrientationCache[cacheKey]
 		vtOrientationCacheMu.RUnlock()
 		if ok {
-			return cached, nil
+			return applyExpectedDimensions(cached, opts.SourceVideoWidth, opts.SourceVideoHeight), nil
 		}
 	}
 
@@ -143,7 +176,7 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 		"-v", "error",
 		"-threads", "1",
 		"-select_streams", "V:0",
-		"-read_intervals", "%+#1",
+		"-read_intervals", orientationReadInterval(seekMillis),
 		"-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=side_data_type,rotation:frame_side_data=side_data_type,rotation",
 		"-of", "json",
 		"-i", inputPath,
@@ -152,16 +185,18 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 	if err != nil {
 		return vtOrientationUncertain, err
 	}
-	orientation := classifyVideoToolboxOrientation(data, opts.SourceVideoWidth, opts.SourceVideoHeight)
-	if cacheKey.revision != "" && (orientation == vtOrientationUnrotated || orientation == vtOrientationQuarterTurn) {
+	entry := classifyVideoToolboxOrientationProbe(data)
+	if cacheKey.revision != "" &&
+		(entry.orientation == vtOrientationUnrotated || entry.orientation == vtOrientationQuarterTurn) &&
+		entry.width > 0 && entry.height > 0 {
 		vtOrientationCacheMu.Lock()
 		if len(vtOrientationCache) >= maxVTOrientationCacheEntries {
 			clear(vtOrientationCache)
 		}
-		vtOrientationCache[cacheKey] = orientation
+		vtOrientationCache[cacheKey] = entry
 		vtOrientationCacheMu.Unlock()
 	}
-	return orientation, nil
+	return applyExpectedDimensions(entry, opts.SourceVideoWidth, opts.SourceVideoHeight), nil
 }
 
 type vtOrientationProbeOutput struct {
@@ -188,18 +223,33 @@ type vtOrientationSideData struct {
 // classifyVideoToolboxOrientation determines from ffprobe JSON whether the
 // primary video stream is unrotated (0°/±180°), quarter-turn rotated
 // (±90°/±270°), or uncertain (missing frame, stale coded dimensions,
-// non-90° rotation, or conflicting display matrices).
+// tag-only rotation without a display matrix, non-90° rotation, or conflicting
+// display matrices).
 func classifyVideoToolboxOrientation(data []byte, sourceWidth, sourceHeight int) vtSourceOrientation {
+	return applyExpectedDimensions(classifyVideoToolboxOrientationProbe(data), sourceWidth, sourceHeight)
+}
+
+func applyExpectedDimensions(entry vtOrientationCacheEntry, expectedWidth, expectedHeight int) vtSourceOrientation {
+	if entry.orientation != vtOrientationUnrotated && entry.orientation != vtOrientationQuarterTurn {
+		return vtOrientationUncertain
+	}
+	if entry.width <= 0 || entry.height <= 0 {
+		return vtOrientationUncertain
+	}
+	if expectedWidth > 0 && expectedHeight > 0 && (entry.width != expectedWidth || entry.height != expectedHeight) {
+		return vtOrientationUncertain
+	}
+	return entry.orientation
+}
+
+func classifyVideoToolboxOrientationProbe(data []byte) vtOrientationCacheEntry {
 	var parsed vtOrientationProbeOutput
 	if err := json.Unmarshal(data, &parsed); err != nil || len(parsed.Streams) != 1 || len(parsed.Frames) == 0 {
-		return vtOrientationUncertain
+		return vtOrientationCacheEntry{orientation: vtOrientationUncertain}
 	}
 	stream := parsed.Streams[0]
 	if stream.Width <= 0 || stream.Height <= 0 {
-		return vtOrientationUncertain
-	}
-	if sourceWidth > 0 && sourceHeight > 0 && (stream.Width != sourceWidth || stream.Height != sourceHeight) {
-		return vtOrientationUncertain
+		return vtOrientationCacheEntry{orientation: vtOrientationUncertain}
 	}
 
 	seenMatrix := false
@@ -226,7 +276,7 @@ func classifyVideoToolboxOrientation(data []byte, sourceWidth, sourceHeight int)
 		return true
 	}
 	if !checkSideData(stream.SideDataList) || !checkSideData(parsed.Frames[0].SideDataList) {
-		return vtOrientationUncertain
+		return vtOrientationCacheEntry{orientation: vtOrientationUncertain, width: stream.Width, height: stream.Height}
 	}
 
 	for k, v := range stream.Tags {
@@ -237,25 +287,31 @@ func classifyVideoToolboxOrientation(data []byte, sourceWidth, sourceHeight int)
 		if trimmed == "" {
 			continue
 		}
+		// Containers such as Matroska can carry a plain ROTATE metadata tag
+		// without a Display Matrix; FFmpeg does not autorotate from that tag
+		// alone, so treat tag-only rotation as uncertain.
+		if !seenMatrix {
+			return vtOrientationCacheEntry{orientation: vtOrientationUncertain, width: stream.Width, height: stream.Height}
+		}
 		deg, err := strconv.ParseFloat(trimmed, 64)
 		if err != nil {
-			return vtOrientationUncertain
+			return vtOrientationCacheEntry{orientation: vtOrientationUncertain, width: stream.Width, height: stream.Height}
 		}
 		tagClass := classifyRotationDegrees(deg)
-		if tagClass == vtOrientationUncertain {
-			return vtOrientationUncertain
+		if tagClass == vtOrientationUncertain || matrixClass != tagClass {
+			return vtOrientationCacheEntry{orientation: vtOrientationUncertain, width: stream.Width, height: stream.Height}
 		}
-		if seenMatrix && matrixClass != tagClass {
-			return vtOrientationUncertain
-		}
-		matrixClass = tagClass
-		seenMatrix = true
 	}
 
+	orientation := vtOrientationUnrotated
 	if seenMatrix {
-		return matrixClass
+		orientation = matrixClass
 	}
-	return vtOrientationUnrotated
+	return vtOrientationCacheEntry{
+		orientation: orientation,
+		width:       stream.Width,
+		height:      stream.Height,
+	}
 }
 
 func isDisplayMatrixSideData(sideDataType string) bool {

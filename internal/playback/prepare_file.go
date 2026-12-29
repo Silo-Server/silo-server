@@ -479,6 +479,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
+	opts.vtOrientation = vtOrientationUnset
 	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -515,10 +516,28 @@ func TestClassifyVideoToolboxOrientation(t *testing.T) {
 			want: vtOrientationQuarterTurn,
 		},
 		{
-			name: "stream rotate tag 270 is quarter turn",
+			name: "tag-only stream rotate 90 without display matrix is uncertain",
+			json: `{"streams":[{"width":720,"height":576,"tags":{"ROTATE":"90"}}],"frames":[{}]}`,
+			w:    720, h: 576,
+			want: vtOrientationUncertain,
+		},
+		{
+			name: "tag-only stream rotate 270 without display matrix is uncertain",
 			json: `{"streams":[{"width":720,"height":576,"tags":{"rotate":"270"}}],"frames":[{}]}`,
 			w:    720, h: 576,
+			want: vtOrientationUncertain,
+		},
+		{
+			name: "matching display matrix and stream rotate tag 90 is quarter turn",
+			json: `{"streams":[{"width":720,"height":576,"tags":{"rotate":"90"},"side_data_list":[{"side_data_type":"Display Matrix","rotation":90}]}],"frames":[{}]}`,
+			w:    720, h: 576,
 			want: vtOrientationQuarterTurn,
+		},
+		{
+			name: "conflicting display matrix 0 and stream rotate tag 90 is uncertain",
+			json: `{"streams":[{"width":720,"height":576,"tags":{"rotate":"90"},"side_data_list":[{"side_data_type":"Display Matrix","rotation":0}]}],"frames":[{}]}`,
+			w:    720, h: 576,
+			want: vtOrientationUncertain,
 		},
 		{
 			name: "non-90 degree rotation is uncertain",
@@ -561,9 +580,10 @@ func TestClassifyVideoToolboxOrientation(t *testing.T) {
 	}
 }
 
-// TestResolveVideoToolboxSAROrientationRealFFprobe takes ~1.5s because it runs
-// real ffmpeg/ffprobe to synthesize rotated H.264 High 10 clips and verify
-// display-matrix probing and post-scale SAR restoration end to end.
+// TestResolveVideoToolboxSAROrientationRealFFprobe takes ~2s because it runs
+// real ffmpeg/ffprobe to synthesize rotated, tag-only Matroska, and mid-stream
+// SEI-rotated H.264 High 10 clips and verify display-matrix probing, seek
+// reassessment, cache dimension validation, and post-scale SAR end to end.
 func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	ffmpegBin, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -595,12 +615,163 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	rot180MP4 := filepath.Join(dir, "rot180.mp4")
 	run(ffmpegBin, "-v", "error", "-y", "-display_rotation:v:0", "180", "-i", baseMP4, "-c", "copy", rot180MP4)
 
+	// Tag-only Matroska ROTATE=90 without a Display Matrix: FFmpeg keeps 600x480.
+	tagOnlyMKV := filepath.Join(dir, "tag_only_rot90.mkv")
+	run(ffmpegBin, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=0.2,setsar=64/45",
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10",
+		"-metadata:s:v:0", "rotate=90", tagOnlyMKV)
+
+	// Two joined 1s High 10 sequences: unrotated first 1s, 90° H.264 display
+	// orientation SEI only in the second 1s.
+	part1TS := filepath.Join(dir, "part1.ts")
+	part2TS := filepath.Join(dir, "part2.ts")
+	run(ffmpegBin, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1,setsar=64/45",
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25", part1TS)
+	run(ffmpegBin, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1,setsar=64/45",
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25",
+		"-bsf:v", "h264_metadata=display_orientation=insert:rotate=90", part2TS)
+	joinedMKV := filepath.Join(dir, "joined_sei.mkv")
+	run(ffmpegBin, "-v", "error", "-y", "-i", "concat:"+part1TS+"|"+part2TS, "-c", "copy", joinedMKV)
+
 	vtFFmpeg := videoToolboxTestFFmpeg(t)
-	checkCase := func(inputPath string, wantOrient vtSourceOrientation, wantBSF, wantProbe string) {
-		t.Helper()
-		probeOpts := TranscodeOpts{
+	newProbeOpts := func(inputPath string, seekSeconds float64, w, h int) TranscodeOpts {
+		return TranscodeOpts{
 			FFmpegPath:             ffmpegBin,
 			InputPath:              inputPath,
+			SeekSeconds:            seekSeconds,
+			SourceVideoCodec:       "h264",
+			SourceVideoProfile:     "High 10",
+			SourceVideoBitDepth:    10,
+			SourceVideoProgressive: true,
+			SourceVideoWidth:       w,
+			SourceVideoHeight:      h,
+			SourceVideoAspectRatio: "16:9",
+			TargetCodecVideo:       "h264",
+			TargetResolution:       "480p",
+			TargetBitrateKbps:      2000,
+			HWAccel:                transcodeHWVideoToolbox,
+		}
+	}
+
+	checkCase := func(name, inputPath string, seekSeconds float64, wantOrient vtSourceOrientation, wantBSF, wantProbe string) {
+		t.Helper()
+		resolved, resErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(inputPath, seekSeconds, 720, 576))
+		if resErr != nil {
+			t.Fatalf("%s: resolveVideoToolboxSAROrientationContext: %v", name, resErr)
+		}
+		if resolved.vtOrientation != wantOrient {
+			t.Fatalf("%s: orientation = %v, want %v", name, resolved.vtOrientation, wantOrient)
+		}
+
+		resolved.FFmpegPath = vtFFmpeg
+		resolved.OutputDir = dir
+		args := buildFFmpegArgs(resolved)
+		gotBSF, count := findFlagValues(args, "-bsf:v")
+		if wantBSF == "" {
+			if count != 0 {
+				t.Fatalf("%s: got -bsf:v %v, want omitted", name, gotBSF)
+			}
+			return
+		}
+		if count != 1 || gotBSF[0] != wantBSF {
+			t.Fatalf("%s: args -bsf:v = %v, want [%q]", name, gotBSF, wantBSF)
+		}
+
+		// Simulate lost VT SAR on CPU with setsar=1, then restore with the generated BSF.
+		outTS := filepath.Join(dir, name+".ts")
+		ffArgs := []string{"-v", "error", "-y"}
+		if seekSeconds > 0 {
+			ffArgs = append(ffArgs, "-fflags", "+genpts+fastseek", "-ss", "1.040")
+		}
+		ffArgs = append(ffArgs, "-i", inputPath, "-vf", "scale=-2:480,setsar=1",
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bsf:v", gotBSF[0], outTS)
+		run(ffmpegBin, ffArgs...)
+		gotProbe := run(ffprobeBin, "-v", "error", "-select_streams", "v:0",
+			"-show_entries", "stream=width,height,sample_aspect_ratio,display_aspect_ratio", "-of", "csv=p=0", outTS)
+		firstLine, _, _ := strings.Cut(gotProbe, "\n")
+		if firstLine != wantProbe {
+			t.Fatalf("%s: ffprobe = %q, want %q", name, firstLine, wantProbe)
+		}
+	}
+
+	checkCase("rot0", baseMP4, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("rot180", rot180MP4, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("rot90", rot90MP4, 0, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+
+	// Finding 1: tag-only Matroska ROTATE=90 must be uncertain and omit BSF.
+	checkCase("tag_only_mkv", tagOnlyMKV, 0, vtOrientationUncertain, "", "")
+
+	// Finding 2: joined sequence starts unrotated at 0s, rotates at 1.04s seek.
+	checkCase("joined_0s", joinedMKV, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("joined_seek_1_04s", joinedMKV, 1.04, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+
+	// Finding 3: cached 720x576 entry must reject stale 720x480 recipe on cache hit.
+	staleResolved, staleErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(baseMP4, 0, 720, 480))
+	if staleErr != nil {
+		t.Fatalf("stale-dimension cache lookup error: %v", staleErr)
+	}
+	if staleResolved.vtOrientation != vtOrientationUncertain {
+		t.Fatalf("stale-dimension cache lookup = %v, want vtOrientationUncertain", staleResolved.vtOrientation)
+	}
+	staleResolved.FFmpegPath = vtFFmpeg
+	staleResolved.OutputDir = dir
+	if got, count := findFlagValues(buildFFmpegArgs(staleResolved), "-bsf:v"); count != 0 {
+		t.Fatalf("stale-dimension recipe emitted -bsf:v %v, want omitted", got)
+	}
+}
+
+func TestResolveVideoToolboxSAROrientationHonorsContextCancellation(t *testing.T) {
+	origProbe := probeVideoToolboxSourceOrientation
+	called := false
+	probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+		called = true
+		return vtOrientationUnrotated, nil
+	}
+	t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	opts := TranscodeOpts{
+		InputPath:              "/media/anamorphic.mkv",
+		SourceVideoWidth:       720,
+		SourceVideoHeight:      576,
+		SourceVideoAspectRatio: "16:9",
+		TargetCodecVideo:       "h264",
+		TargetResolution:       "480p",
+		HWAccel:                transcodeHWVideoToolbox,
+	}
+	if _, err := resolveVideoToolboxSAROrientationContext(ctx, opts); err != context.Canceled {
+		t.Fatalf("canceled context error = %v, want context.Canceled", err)
+	}
+	if called {
+		t.Fatal("probe ran despite already-canceled context")
+	}
+}
+
+func TestTranscodeSessionRestartReassessesVideoToolboxOrientation(t *testing.T) {
+	origProbe := probeVideoToolboxSourceOrientation
+	var probedSeeks []float64
+	probeVideoToolboxSourceOrientation = func(_ context.Context, opts TranscodeOpts) (vtSourceOrientation, error) {
+		probedSeeks = append(probedSeeks, opts.SeekSeconds)
+		if opts.SeekSeconds >= 1.0 {
+			return vtOrientationQuarterTurn, nil
+		}
+		return vtOrientationUnrotated, nil
+	}
+	t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+	dir := t.TempDir()
+	fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+
+	session := &TranscodeSession{
+		outputDir: dir,
+		stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+		opts: TranscodeOpts{
+			FFmpegPath:             fake.path,
+			InputPath:              "/media/joined.mkv",
+			OutputDir:              dir,
+			SessionID:              "vt-restart-orient",
 			SourceVideoCodec:       "h264",
 			SourceVideoProfile:     "High 10",
 			SourceVideoBitDepth:    10,
@@ -609,41 +780,41 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 			SourceVideoHeight:      576,
 			SourceVideoAspectRatio: "16:9",
 			TargetCodecVideo:       "h264",
+			TargetCodecAudio:       "aac",
 			TargetResolution:       "480p",
 			TargetBitrateKbps:      2000,
+			SegmentDuration:        2,
 			HWAccel:                transcodeHWVideoToolbox,
-		}
-		resolved, resErr := resolveVideoToolboxSAROrientationContext(context.Background(), probeOpts)
-		if resErr != nil {
-			t.Fatalf("resolveVideoToolboxSAROrientationContext(%s): %v", inputPath, resErr)
-		}
-		if resolved.vtOrientation != wantOrient {
-			t.Fatalf("orientation(%s) = %v, want %v", inputPath, resolved.vtOrientation, wantOrient)
-		}
-
-		resolved.FFmpegPath = vtFFmpeg
-		resolved.OutputDir = dir
-		args := buildFFmpegArgs(resolved)
-		gotBSF, count := findFlagValues(args, "-bsf:v")
-		if count != 1 || gotBSF[0] != wantBSF {
-			t.Fatalf("args(%s) -bsf:v = %v, want [%q]", inputPath, gotBSF, wantBSF)
-		}
-
-		// Simulate lost VT SAR on CPU with setsar=1, then restore with the generated BSF.
-		outTS := filepath.Join(dir, filepath.Base(inputPath)+".ts")
-		run(ffmpegBin, "-v", "error", "-y", "-i", inputPath, "-vf", "scale=-2:480,setsar=1",
-			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bsf:v", gotBSF[0], outTS)
-		gotProbe := run(ffprobeBin, "-v", "error", "-select_streams", "v:0",
-			"-show_entries", "stream=width,height,sample_aspect_ratio,display_aspect_ratio", "-of", "csv=p=0", outTS)
-		firstLine, _, _ := strings.Cut(gotProbe, "\n")
-		if firstLine != wantProbe {
-			t.Fatalf("ffprobe(%s) = %q, want %q", inputPath, firstLine, wantProbe)
-		}
+			vtOrientation:          vtOrientationUnrotated,
+		},
+		done: make(chan struct{}),
 	}
+	close(session.done)
 
-	checkCase(baseMP4, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase(rot180MP4, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase(rot90MP4, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+	if err := session.restart(context.Background(), 1.04, 1, 0, false); err != nil {
+		t.Fatalf("restart(1.04s) error: %v", err)
+	}
+	<-session.done
+
+	if err := session.restart(context.Background(), 0, 0, 0, false); err != nil {
+		t.Fatalf("restart(0s) error: %v", err)
+	}
+	<-session.done
+
+	if len(probedSeeks) != 2 || probedSeeks[0] != 1.04 || probedSeeks[1] != 0 {
+		t.Fatalf("probed seeks = %v, want [1.04 0]", probedSeeks)
+	}
+	logged, err := os.ReadFile(fake.logPath)
+	if err != nil {
+		t.Fatalf("read args log: %v", err)
+	}
+	text := string(logged)
+	if !strings.Contains(text, "-bsf:v h264_metadata=sample_aspect_ratio=45/64") {
+		t.Fatalf("restart(1.04s) ffmpeg args missing rotated SAR 45/64: %s", text)
+	}
+	if !strings.Contains(text, "-bsf:v h264_metadata=sample_aspect_ratio=64/45") {
+		t.Fatalf("restart(0s) ffmpeg args missing unrotated SAR 64/45: %s", text)
+	}
 }
 
 func TestVideoToolboxH264OutputSARReducesTo16BitBounds(t *testing.T) {
