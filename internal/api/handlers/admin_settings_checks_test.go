@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -134,8 +135,8 @@ func TestAdminSettingsPostgresPoolChanges(t *testing.T) {
 	if _, err := h.UpdateAdminSettings(ctx, map[string]string{key: "7", "branding.server_name": "Rejected"}, nil); err == nil {
 		t.Error("batch accepted a pool below the minimum")
 	}
-	if _, err := h.UpdateAdminSetting(ctx, key, "181", nil); err == nil {
-		t.Error("single write accepted a pool above the maximum")
+	if _, err := h.UpdateAdminSetting(ctx, key, "181", nil); err == nil || !strings.Contains(err.Error(), "SILO_DB_MAX_CONNECTIONS") {
+		t.Errorf("pool above the maximum: error = %v, want a refusal naming SILO_DB_MAX_CONNECTIONS", err)
 	}
 	if store.values[key] != "10000" || store.values["branding.server_name"] != "Test" {
 		t.Fatal("rejected changes modified stored settings")

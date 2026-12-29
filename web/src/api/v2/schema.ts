@@ -30659,8 +30659,6 @@ export interface components {
     };
     AdminRestartKeys: {
       keys: string[];
-      /** @description This server tuned PostgreSQL at startup, so its pool size can change PostgreSQL settings. */
-      postgres_auto_tune?: boolean;
       prefixes: string[];
     };
     AdminScanSourceDescriptor: {

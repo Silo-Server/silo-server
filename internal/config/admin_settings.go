@@ -1266,8 +1266,10 @@ func ValidatePostgresPoolChange(stored, changes map[string]string) error {
 	if !changed || value == stored[key] {
 		return nil
 	}
-	_, err := normalizeAdminInt(key, value, 8, 180)
-	return err
+	if _, err := normalizeAdminInt(key, value, 8, 180); err != nil {
+		return fmt.Errorf("%w; set SILO_DB_MAX_CONNECTIONS for a larger pool", err)
+	}
+	return nil
 }
 
 // ValidateAdminSettings validates a stored settings snapshot without external

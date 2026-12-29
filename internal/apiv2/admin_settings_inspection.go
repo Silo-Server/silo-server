@@ -30,9 +30,8 @@ type AdminSettingValuesOutput struct {
 	Body AdminSettingValues
 }
 type AdminRestartKeys struct {
-	PostgresAutoTune bool     `json:"postgres_auto_tune,omitempty" doc:"This server tuned PostgreSQL at startup, so its pool size can change PostgreSQL settings."`
-	Keys             []string `json:"keys"`
-	Prefixes         []string `json:"prefixes"`
+	Keys     []string `json:"keys"`
+	Prefixes []string `json:"prefixes"`
 }
 type AdminRestartKeysOutput struct{ Body AdminRestartKeys }
 type AdminProfileMetadataLanguages struct {
@@ -59,11 +58,7 @@ func registerAdminSettingsInspection(reg *Registry) {
 		return reg.inspectAdminSettings(ctx, true)
 	})
 	Register(reg, op("/restart-keys", "getAdminRestartKeys", "Read the compiled keys and prefixes requiring a restart.", false), func(context.Context, *struct{}) (*AdminRestartKeysOutput, error) {
-		return &AdminRestartKeysOutput{Body: AdminRestartKeys{
-			Keys:             NonNil(config.RestartRequiredKeys()),
-			Prefixes:         NonNil(config.RestartRequiredPrefixes()),
-			PostgresAutoTune: reg.deps.PostgresAutoTune,
-		}}, nil
+		return &AdminRestartKeysOutput{Body: AdminRestartKeys{Keys: NonNil(config.RestartRequiredKeys()), Prefixes: NonNil(config.RestartRequiredPrefixes())}}, nil
 	})
 	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
 	Register(reg, op("/sensitive-status", "getAdminSensitiveSettingsStatus", "Read configured secret key names without returning secret values.", true), reg.inspectAdminSensitiveSettings)

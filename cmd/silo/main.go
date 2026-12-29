@@ -590,22 +590,20 @@ func configureOperationalLogging(
 	return opslog.NewRepo(pool), opsPM, stop
 }
 
-// maybeApplyPostgresTuning reports whether tuning is on and PostgreSQL accepted
-// at least one setting. A role without the privilege has them all refused.
-func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxConnections int, mode string) bool {
+func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxConnections int, mode string) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "", "integrated", "api":
 	default:
-		return false
+		return
 	}
 
 	opts, err := database.LoadPostgresTuneOptionsFromEnv(appMaxConnections)
 	if err != nil {
 		slog.WarnContext(ctx, "postgres auto-tuning disabled", "component", "app", "error", err)
-		return false
+		return
 	}
 	if !opts.Enabled {
-		return false
+		return
 	}
 
 	tuneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -625,7 +623,7 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"applied", result.Applied,
 			"failures", len(result.Failures),
 		)
-		return result.Applied > 0
+		return
 	}
 
 	slog.InfoContext(ctx, "postgres auto-tuning applied", "component", "app",
@@ -655,7 +653,6 @@ func maybeApplyPostgresTuning(ctx context.Context, pool *pgxpool.Pool, appMaxCon
 			"settings", strings.Join(result.Reset, ","),
 		)
 	}
-	return result.Applied > 0
 }
 
 // runCredentialBackfills sweeps any plaintext server-owned credential to
@@ -1307,7 +1304,7 @@ func main() {
 	slog.SetDefault(slog.New(quietFilter))
 
 	mode := cfg.Server.Mode
-	postgresAutoTune := maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
+	maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
 	queryAttribution := "off"
 	if queryattr.Initialize() {
 		queryAttribution = "on"
@@ -1599,7 +1596,6 @@ func main() {
 		BootstrapSensitiveConfigured: bootstrapSensitiveConfigured,
 		BootstrapSensitiveValues:     bootstrapSensitiveValues,
 		BootstrapEnvVars:             bootstrapEnvVars,
-		PostgresAutoTune:             postgresAutoTune,
 		RedisBootstrapAvailable:      redisBootstrapAvailable,
 		AppContext:                   appCtx,
 		RegisterShutdownWork:         registerShutdownWork,

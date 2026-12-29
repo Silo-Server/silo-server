@@ -211,11 +211,7 @@ export default function GeneralSettings() {
             label={t("web.admin.settings.general.database.maxConnections.label")}
             dirty={form.isDirty("database.max_connections")}
             type="number"
-            description={
-              restartKeys.postgresAutoTune
-                ? t("web.admin.settings.general.database.maxConnections.tunedDescription")
-                : t("web.admin.settings.general.database.maxConnections.description")
-            }
+            description={t("web.admin.settings.general.database.maxConnections.description")}
             value={form.getValue("database.max_connections")}
             onChange={(v) => form.setValue("database.max_connections", v)}
             restartRequired={restartKeys.has("database.max_connections")}
