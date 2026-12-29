@@ -323,6 +323,12 @@
       "value": "\u200F\u202EThis is already in use.\u202C"
     }
   ],
+  "error.field.guide_source_limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server has as many guide sources as its settings allow.\u202C"
+    }
+  ],
   "error.field.invalid": [
     {
       "type": 0,
@@ -357,6 +363,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis key is already in use on this server.\u202C"
+    }
+  ],
+  "error.field.live_source_limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server has as many channel sources as its settings allow.\u202C"
     }
   ],
   "error.field.malformed_form": [
@@ -112427,6 +112439,48 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.tv.live.new.limit.guidesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EYour server allows \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E guide source, the most Silo supports. Remove one to add another.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EYour server allows \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E guide sources, the most Silo supports. Remove one to add another.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.live.new.limit.sources": [
     {
       "type": 6,
@@ -112489,6 +112543,48 @@
             {
               "type": 0,
               "value": "\u202E to add more.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.new.limit.sourcesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EYour server allows \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E channel source, the most Silo supports. Remove one to add another.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EYour server allows \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E channel sources, the most Silo supports. Remove one to add another.\u202C"
             }
           ]
         }

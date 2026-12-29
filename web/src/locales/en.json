@@ -323,6 +323,12 @@
       "value": "This is already in use."
     }
   ],
+  "error.field.guide_source_limit": [
+    {
+      "type": 0,
+      "value": "Your server has as many guide sources as its settings allow."
+    }
+  ],
   "error.field.invalid": [
     {
       "type": 0,
@@ -357,6 +363,12 @@
     {
       "type": 0,
       "value": "This key is already in use on this server."
+    }
+  ],
+  "error.field.live_source_limit": [
+    {
+      "type": 0,
+      "value": "Your server has as many channel sources as its settings allow."
     }
   ],
   "error.field.malformed_form": [
@@ -107047,6 +107059,48 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.tv.live.new.limit.guidesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide source, the most Silo supports. Remove one to add another."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide sources, the most Silo supports. Remove one to add another."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.live.new.limit.sources": [
     {
       "type": 6,
@@ -107109,6 +107163,48 @@
             {
               "type": 0,
               "value": " to add more."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.new.limit.sourcesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel source, the most Silo supports. Remove one to add another."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel sources, the most Silo supports. Remove one to add another."
             }
           ]
         }

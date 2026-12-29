@@ -15,7 +15,8 @@ import {
   setProfileToken,
   setRefreshToken,
 } from "../client";
-import { createAppIntl, setAppIntl } from "@/i18n";
+import { createAppIntl, setAppIntl, type Messages } from "@/i18n";
+import pseudo from "@/locales/en-XA.json";
 import { V2ProblemError, V2TransportError, readableErrorText, v2 } from "./request";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -283,6 +284,16 @@ describe("problem text in a translated interface", () => {
     const error = problem(type, "See errors.", code);
     expect(error.message).toBe(expected);
   });
+
+  it.each(["live_source_limit", "guide_source_limit"])(
+    "has words of its own for %s, not those of any conflict",
+    (code) => {
+      setAppIntl(createAppIntl("en-XA", pseudo as unknown as Messages));
+      const { message } = problem("conflict", "The server's own words.", code);
+      expect(message).toMatch(/^⟦/);
+      expect(message).not.toBe(problem("conflict", "The server's own words.").message);
+    },
+  );
 });
 
 describe("readableErrorText", () => {
