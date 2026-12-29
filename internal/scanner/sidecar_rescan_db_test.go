@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -232,5 +233,34 @@ func TestRescanOfUnchangedExtrasDB(t *testing.T) {
 	lib.scan("film rematched")
 	if got := extras("parent_id"); !slices.Equal(got, []string{second, second}) {
 		t.Errorf("owners after the rematch = %v, want %s for both extras", got, second)
+	}
+
+	// A rematch while the scan is still busy with a changed extra.
+	trailer := filepath.Join(lib.root, film+"-trailer.mkv")
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(trailer, later, later); err != nil {
+		t.Fatal(err)
+	}
+	third := fmt.Sprintf("extras-%d-third", lib.folder.ID)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, third) })
+	lock, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lock.Exec(t.Context(), `SELECT 1 FROM media_extras WHERE content_id = (SELECT extra_id FROM media_files WHERE file_path = $1) FOR UPDATE`, trailer); err != nil {
+		t.Fatal(err)
+	}
+	scanned := make(chan error, 1)
+	go func() {
+		_, err := lib.scanner.ScanFolder(t.Context(), lib.folder)
+		scanned <- err
+	}()
+	waitForBlockedBy(t, pool, int(lock.Conn().PgConn().PID()))
+	match(third)
+	if err := errors.Join(lock.Rollback(t.Context()), <-scanned); err != nil {
+		t.Fatal(err)
+	}
+	if got := lib.lines("rematched during the scan", `SELECT e.parent_id FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1 AND f.file_path LIKE '%/making-of.mkv'`); !slices.Equal(got, []string{third}) {
+		t.Errorf("owner of the unchanged extra = %v, want %s", got, third)
 	}
 }

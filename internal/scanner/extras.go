@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"maps"
 	"os"
@@ -703,18 +704,13 @@ func (s *Scanner) processExtraFiles(
 	batchByLookupDir := extraPathsByLookupDir(extras)
 
 	stillDirs := newExtraStillDirs(sidecars)
-	var unchanged map[string]string
-	for i, candidate := range extras {
+	pending := slices.Values(extras)
+	if deferred == nil {
+		pending = s.extrasNeedingWork(ctx, folder.ID, extras, existingByPath, rootSet, batchByLookupDir, stillDirs, &stats)
+	}
+	for candidate := range pending {
 		if ctx.Err() != nil {
 			return stats
-		}
-		if i%extraBatchSize == 0 && deferred == nil {
-			unchanged = s.unchangedExtras(ctx, folder.ID, extras[i:min(i+extraBatchSize, len(extras))], existingByPath, rootSet, batchByLookupDir)
-		}
-		if stillSource, ok := unchanged[candidate.Path]; ok {
-			s.syncExtraStill(ctx, existingByPath[candidate.Path].ExtraID, candidate.Path, stillSource, stillDirs)
-			stats.Unchanged++
-			continue
 		}
 
 		info, err := fspath.Stat(candidate.Path)
@@ -783,40 +779,91 @@ func (s *Scanner) processExtraFiles(
 // extraBatchSize is how many extras a scan checks with one set of statements.
 const extraBatchSize = 500
 
-// unchangedExtras returns the still source of each extra in batch that needs
-// no write: its file is unchanged, and the item that owns it now, its kind and
-// its title are the stored ones. The owner is looked up again on every scan,
-// because a rematch moves the title an extra belongs to. An extra left out, or
-// all of them when a query fails, goes through the caller's own steps.
-func (s *Scanner) unchangedExtras(ctx context.Context, folderID int, batch []extraCandidate, existingByPath map[string]*scanStateFile, rootSet map[string]bool, batchByLookupDir map[string][]string) map[string]string {
-	var lookups []extraParentLookup
-	var ids []string
-	for _, candidate := range batch {
-		existing := existingByPath[candidate.Path]
-		if existing == nil || existing.ExtraID == "" {
-			continue
+// extrasNeedingWork yields the extras to handle one by one and finishes the
+// others, which need no write: the file is unchanged, and the item that owns it
+// now, its kind and its title are the stored ones. The owner is looked up on
+// every scan, because a rematch moves the title an extra belongs to, and the
+// scan's clean-up deletes the extras of an item that lost its files. New and
+// changed files come first, since probing them takes time and the owners found
+// before it could be out of date by then.
+func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []extraCandidate, existingByPath map[string]*scanStateFile, rootSet map[string]bool, batchByLookupDir map[string][]string, stillDirs *extraStillDirs, stats *extrasScanStats) iter.Seq[extraCandidate] {
+	// Only an extra that still has a row as a primary file can count toward
+	// an owner. Naming all of them would make each lookup compare every row
+	// with the whole library's extras.
+	primaryByLookupDir := make(map[string][]string)
+	for dir, paths := range batchByLookupDir {
+		for _, path := range paths {
+			if existing := existingByPath[path]; existing != nil && existing.ExtraID == "" {
+				primaryByLookupDir[dir] = append(primaryByLookupDir[dir], path)
+			}
 		}
-		info, err := fspath.Stat(candidate.Path)
-		if err != nil || !extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime())) {
-			continue
+	}
+	return func(yield func(extraCandidate) bool) {
+		var sameFile []extraParentLookup
+		for _, candidate := range extras {
+			if ctx.Err() != nil {
+				return
+			}
+			if linkedExtraFileUnchanged(candidate.Path, existingByPath[candidate.Path]) {
+				sameFile = append(sameFile, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
+			} else if !yield(candidate) {
+				return
+			}
 		}
-		lookups = append(lookups, extraParentLookup{folderID, candidate, rootSet, batchByLookupDir[extraParentLookupDir(candidate)]})
-		ids = append(ids, existing.ExtraID)
+		for batch := range slices.Chunk(sameFile, extraBatchSize) {
+			stillSources, err := s.unchangedExtras(ctx, batch, existingByPath)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				slog.WarnContext(ctx, "scanner: checking unchanged extras failed", "component", "scanner", "folder_id", folderID, "error", err)
+			}
+			var changed []extraCandidate
+			for _, lookup := range batch {
+				path := lookup.candidate.Path
+				if stillSource, ok := stillSources[path]; ok {
+					s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSource, stillDirs)
+					stats.Unchanged++
+				} else {
+					changed = append(changed, lookup.candidate)
+				}
+			}
+			for _, candidate := range changed {
+				if !yield(candidate) {
+					return
+				}
+			}
+		}
 	}
-	if len(lookups) == 0 {
-		return nil
+}
+
+// linkedExtraFileUnchanged reports whether the row of the file at path already
+// belongs to an extra and describes the file on disk.
+func linkedExtraFileUnchanged(path string, existing *scanStateFile) bool {
+	if existing == nil || existing.ExtraID == "" {
+		return false
 	}
-	parents, err := resolveExtraParents(ctx, s.fileRepo.pool, lookups)
-	var stored map[string]models.MediaExtra
-	if err == nil {
-		stored, err = s.extraRepo.GetByIDs(ctx, ids)
-	}
+	info, err := fspath.Stat(path)
+	return err == nil && extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime()))
+}
+
+// unchangedExtras returns the still source of each extra in batch, by path,
+// whose stored entity is the one a scan would store now.
+func (s *Scanner) unchangedExtras(ctx context.Context, batch []extraParentLookup, existingByPath map[string]*scanStateFile) (map[string]string, error) {
+	parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: checking unchanged extras failed", "component", "scanner", "folder_id", folderID, "error", err)
-		return nil
+		return nil, err
 	}
-	unchanged := make(map[string]string, len(lookups))
-	for _, lookup := range lookups {
+	ids := make([]string, 0, len(batch))
+	for _, lookup := range batch {
+		ids = append(ids, existingByPath[lookup.candidate.Path].ExtraID)
+	}
+	stored, err := s.extraRepo.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	stillSources := make(map[string]string, len(batch))
+	for _, lookup := range batch {
 		path := lookup.candidate.Path
 		existing, parent := existingByPath[path], parents[path]
 		if parent.id == "" || parent.ambiguous {
@@ -825,10 +872,10 @@ func (s *Scanner) unchangedExtras(ctx context.Context, folderID int, batch []ext
 		want := newMediaExtra(lookup.candidate, parent.id, existing)
 		want.StillSource = stored[existing.ExtraID].StillSource
 		if stored[existing.ExtraID] == want {
-			unchanged[path] = want.StillSource
+			stillSources[path] = want.StillSource
 		}
 	}
-	return unchanged
+	return stillSources, nil
 }
 
 func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, existing *scanStateFile) {
