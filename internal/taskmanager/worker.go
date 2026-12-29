@@ -42,6 +42,9 @@ type taskWorker struct {
 	// can tell whether the saved schedule differs from the one the worker
 	// runs.
 	schedule []TriggerConfig
+	// startDefaults reads the task's DefaultTriggers once, so a
+	// SettingScheduledTask keeps one schedule until the server restarts.
+	startDefaults func() []TriggerConfig
 	// Keep the source across skipped firings until the next schedule install.
 	unsavedInterval bool
 	// firstDefaultBase preserves the first interval's identity even when
@@ -59,6 +62,7 @@ func newTaskWorker(task Task, manager *TaskManager) *taskWorker {
 		state:         TaskStateIdle,
 		triggerUpdate: make(chan struct{}, 1),
 		retired:       make(chan struct{}),
+		startDefaults: sync.OnceValue(task.DefaultTriggers),
 	}
 }
 

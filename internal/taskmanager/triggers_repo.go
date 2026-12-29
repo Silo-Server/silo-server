@@ -2,6 +2,7 @@ package taskmanager
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -97,4 +98,39 @@ func (m *TaskManager) scheduleForReload(ctx context.Context, w *taskWorker) (Sch
 	}
 	schedule.Triggers = w.task.DefaultTriggers()
 	return schedule, true, nil
+}
+
+// maxGeneratedRevision is the revision a first save leaves. A schedule older
+// than revisions has 1, and every later save raises it.
+const maxGeneratedRevision = 2
+
+// settingSchedule loads a SettingScheduledTask's schedule. The first start saves
+// the fixed generated triggers rather than the setting's, which marks the
+// schedule as generated: with no row, an administrator's first save would leave
+// the same revision as a generated one.
+func (m *TaskManager) settingSchedule(ctx context.Context, w *taskWorker, repo GuardedTriggerRepository, task SettingScheduledTask) ([]TriggerConfig, error) {
+	key := w.task.Key()
+	schedule, err := repo.GetSchedule(ctx, key)
+	if err == nil && schedule.Revision == 0 {
+		if _, err = m.triggerRepo.GetOrCreateTriggers(ctx, key, task.GeneratedTriggers()); err == nil {
+			// An administrator's save may have won, so read what is stored.
+			schedule, err = repo.GetSchedule(ctx, key)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return w.effectiveTriggers(schedule), nil
+}
+
+// effectiveTriggers are the triggers a saved schedule runs: its own, unless it is
+// a SettingScheduledTask's generated one, which stands for the setting. One edit
+// looks generated: saving exactly those triggers as the first save on a
+// schedule older than revisions, or before revisions existed.
+func (w *taskWorker) effectiveTriggers(schedule Schedule) []TriggerConfig {
+	task, ok := w.task.(SettingScheduledTask)
+	if !ok || schedule.Revision > maxGeneratedRevision || !slices.Equal(schedule.Triggers, task.GeneratedTriggers()) {
+		return schedule.Triggers
+	}
+	return slices.Clone(w.startDefaults())
 }

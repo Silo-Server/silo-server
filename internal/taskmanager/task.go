@@ -65,6 +65,15 @@ type DefaultFollowingTask interface {
 	FollowsDefaultTriggers() bool
 }
 
+// SettingScheduledTask marks a core task whose DefaultTriggers come from a server
+// setting. Until an administrator saves a schedule, the task runs the triggers
+// that setting gave when the server started.
+type SettingScheduledTask interface {
+	// GeneratedTriggers is the schedule saved for the task on its first start.
+	// It is fixed, so a saved copy can be told from an administrator's edit.
+	GeneratedTriggers() []TriggerConfig
+}
+
 // StartSpreader spreads a task's scheduled starts across servers that share a
 // remote service, so a fleet scheduled at the same local time does not arrive
 // at once. Each daily or weekly run starts at its configured time plus a
