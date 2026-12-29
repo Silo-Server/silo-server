@@ -164,6 +164,7 @@ func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.
 	scan := scanner.NewScanner(files, "", nil, 1, false, 0)
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, metadata.NewSeriesRootMatchQueueRepository(pool)))
 	scan.SetMovieQueueSyncer(movieQueue)
+	movieQueue.SetExtraAttacher(worker.MovieExtraAttacher(scan.AttachMovieExtras))
 
 	var matcher libraryingest.Matcher = worker
 	if !concurrent {

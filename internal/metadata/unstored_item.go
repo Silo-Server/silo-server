@@ -228,6 +228,38 @@ func (s *MetadataService) storeUnmatched(ctx context.Context, req *ProcessReques
 	return nil
 }
 
+// persistMatch is mergeAndPersist for a request whose movie may have no row yet.
+// It settles at once, with the providers' answers it has, what else would wait
+// for the queue's retry: until then the file would belong to no movie. A second
+// failure is the caller's.
+func (s *MetadataService) persistMatch(
+	ctx context.Context,
+	req *ProcessRequest,
+	accumulator *MetadataResult,
+	images []RemoteImage,
+	seasons []SeasonResult,
+	episodes []EpisodeResult,
+	contentType string,
+) (*ProcessResult, error) {
+	persist := func() (*ProcessResult, error) {
+		return s.mergeAndPersist(ctx, *req, accumulator, images, seasons, episodes, contentType)
+	}
+	result, err := persist()
+	switch {
+	case errors.Is(err, errUnstoredIDTaken):
+		// Another server stored the movie since placeUnstored looked. Now
+		// placeUnstored finds it and links the file to it.
+	case errors.Is(err, errUnstoredIDUsed):
+		// Only a stored movie can be renamed, which carries what refers to it.
+		if err := s.storeUnmatched(ctx, req); err != nil {
+			return nil, err
+		}
+	default:
+		return result, err
+	}
+	return persist()
+}
+
 // placeUnstored finds where a matched movie belongs. When an item is already
 // the same title, it links the file to that item and reports merged, as
 // rebinding or canonicalizing a stored skeleton would. Otherwise it returns

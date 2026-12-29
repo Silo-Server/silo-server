@@ -196,10 +196,12 @@ func TestFavoriteMadeWhileProvidersAnsweredIsKeptDB(t *testing.T) {
 				}
 			}
 			h.ingest(t, folder)
-			h.retryMatches(t, folder)
 			item := h.expectMatched(t, path, movie)
 			if n := h.count(t, `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND media_item_id = $2`, userID, item.contentID); n != 1 {
 				t.Error("the movie lost its favorite")
+			}
+			if tmdb.searches != 1 {
+				t.Errorf("the match searched the provider %d times, want 1", tmdb.searches)
 			}
 		})
 	}
@@ -251,19 +253,76 @@ func TestMatchLeavesAMovieStoredMeanwhileAloneDB(t *testing.T) {
 	if err := <-stored; err != nil {
 		t.Fatal(err)
 	}
-	const theirsSQL = `SELECT COUNT(*) FROM media_items mi
+	if got := h.itemOf(t, path); got.contentID != "movie-imdb-tt9490006" {
+		t.Errorf("the match put the file on %+v, want the other server's movie", got)
+	}
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items mi
 		JOIN media_item_provider_ids p ON p.content_id = mi.content_id AND (p.provider, p.provider_id) IN (('imdb', 'tt9490006'), ('tvdb', '949006'))
 		WHERE mi.content_id = 'movie-imdb-tt9490006' AND mi.title = 'Titre original' AND mi.overview = 'Leur description' AND mi.default_metadata_language = 'fr'
-			AND mi.imdb_id = 'tt9490006' AND mi.locked_fields = '{1}'`
-	if n := h.count(t, theirsSQL); n != 2 {
-		t.Error("the match wrote over the movie the other server stored")
+			AND mi.imdb_id = 'tt9490006' AND mi.locked_fields = '{1}'`); n != 2 {
+		t.Error("the match replaced the text, IDs or locks of the movie it joined")
 	}
-	h.retryMatches(t, folder)
-	if got := h.itemOf(t, path); got.contentID != "movie-imdb-tt9490006" {
-		t.Errorf("the retry put the file on %+v, want the other server's movie", got)
+}
+
+// TestSecondServerJoinsANewMovieAtOnceDB covers two servers that match two
+// versions of a new movie at the same moment. The one that stores it second
+// joins the movie in the same attempt. A retry would come after the scan, and
+// until then the version and its extras would belong to no movie.
+func TestSecondServerJoinsANewMovieAtOnceDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490012", imdb: "tt9490012", title: "Shared Golf", year: 2012}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+	second, first := newIngestHarness(t, tmdb), newIngestHarness(t, tmdb.stubTMDB)
+	folder := second.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	hd, uhd := filepath.Join(folder.Paths[0], "HD", "Shared Golf (2012)"), filepath.Join(folder.Paths[0], "UHD", "Shared Golf (2012)")
+	hdFile, uhdFile := writeMovieFile(t, hd, "Shared Golf (2012).mkv"), writeMovieFile(t, uhd, "Shared Golf (2012).mkv")
+	trailer := writeMovieFile(t, filepath.Join(hd, "trailers"), "Teaser.mkv")
+	scan, err := second.scan.ScanFolder(t.Context(), folder)
+	if err == nil {
+		// The trailer now waits for the match of the movie beside it.
+		err = second.scan.RetryDeferredExtras(t.Context(), folder, scan)
 	}
-	if n := h.count(t, theirsSQL); n != 2 {
-		t.Error("the retry replaced the text, IDs or locks of the movie it joined")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := func(h *ingestHarness, dir string) error {
+		_, err := h.worker.ProcessBatchByFolderAndPathPrefix(t.Context(), folder.ID, dir, time.Now().Add(time.Hour))
+		return err
+	}
+
+	// Hold the file's row so the second server, which has found no such movie,
+	// waits to store it. Let the first one store it, then let go.
+	stored := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		tx, err := second.pool.Begin(context.Background())
+		if err == nil {
+			_, err = tx.Exec(context.Background(), `SELECT 1 FROM media_files WHERE file_path = $1 FOR UPDATE`, hdFile)
+		}
+		if err != nil {
+			stored <- err
+			return
+		}
+		go func() {
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			second.waitForBlocked(t, 1)
+			stored <- match(first, uhd)
+		}()
+	}
+	if err := match(second, hd); err != nil {
+		t.Fatal(err)
+	}
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-stored; err != nil {
+		t.Fatal(err)
+	}
+	item := second.expectMatched(t, uhdFile, movie)
+	second.expectMatched(t, hdFile, movie)
+	if n := second.count(t, `SELECT COUNT(*) FROM media_files mf JOIN media_extras e ON e.content_id = mf.extra_id WHERE mf.file_path = $1 AND e.parent_id = $2`, trailer, item.contentID); n != 1 {
+		t.Error("the trailer beside the second version isn't the movie's")
+	}
+	if n := second.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE media_folder_id = $1`, folder.ID); n != 0 {
+		t.Errorf("%d versions still wait for a match", n)
 	}
 }
 
@@ -429,8 +488,7 @@ func TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB(t *testing.T) {
 			name: "another server stores the movie",
 			meanwhile: `INSERT INTO media_items (content_id, type, title, status, tmdb_id, imdb_id, custom_tags)
 				SELECT 'movie-tmdb-9490003', 'movie', 'Meanwhile Charlie', 'matched', '9490003', 'tt9490003', '{first}' WHERE $1::int > 0 AND $2::int > 0`,
-			check: func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string) {
-				h.retryMatches(t, folder)
+			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
 				h.expectMatched(t, path, movie)
 				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1 AND custom_tags = '{first}'`, target); n != 1 {
 					t.Error("the match replaced the item the other server stored")

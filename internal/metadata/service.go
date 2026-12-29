@@ -2970,7 +2970,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// After the last provider read, outside the artwork fence and the dedup lock
 	// that mergeAndPersist takes, so a slow mount holds neither.
 	req.sidecarMatch.settle(ctx, localMetadataUnreadable)
-	result, err := s.mergeAndPersist(ctx, req, accumulator, allImages, allSeasons, allEpisodes, contentType)
+	result, err := s.persistMatch(ctx, &req, accumulator, allImages, allSeasons, allEpisodes, contentType)
 	if err != nil {
 		// A non-nil result names the ID the write moved the item to.
 		return result, err
@@ -4397,7 +4397,7 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	if reboundTo != contentID && steps.unstored.pending() {
 		// Another match stored the movie since placeUnstored looked. item was
 		// not merged with that row, so writing it there would replace the row's
-		// text, IDs and locked values. The retry joins the row instead.
+		// text, IDs and locked values. persistMatch joins the row instead.
 		return "", errUnstoredIDTaken
 	}
 	item.ContentID = reboundTo
@@ -4483,7 +4483,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 
 	upsertItem := func() error {
 		if unstored {
-			// A row at this ID appeared since placeUnstored looked. The retry
+			// A row at this ID appeared since placeUnstored looked. persistMatch
 			// joins it; writing here would drop what its match stored.
 			inserted, err := itemRepo.InsertIfAbsentTx(ctx, tx, item)
 			if err == nil && !inserted {
