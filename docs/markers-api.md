@@ -87,10 +87,10 @@ the numbering is that of the first TVDB or TMDB provider in the chain whose ID
 the episode carries. Automatic sharing skips specials, intro chapters preceded
 by a leading recap, and intros copied from another version; sharing a manually
 edited special's markers is allowed. Silo skips single parts of a split movie
-or episode across automatic sharing, manual saves, and
-`POST /api/v2/admin/files/{fileId}/contribute`, except during a brief window
-while a scan is updating the part. Saving markers on a part still works on the
-server, and players still use them.
+or episode, and files that combine several episodes, across automatic sharing,
+manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`, except during
+a brief window while a scan is updating the file. Saving markers on these files
+still works on the server, and players still use them.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 
