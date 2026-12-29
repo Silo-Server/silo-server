@@ -213,6 +213,49 @@ func TestALimitedGuideWinsARacedFirstMatchDB(t *testing.T) {
 	f.requireGuide(channel, own)
 }
 
+// The guide limited to a channel's live source has it until three of its own
+// refreshes over a day have missed it, however soon another guide that lists
+// the channel is read; then the other gets it, also where the first still
+// lists the channel, with programs that are over.
+func TestALimitedGuideGivesAChannelUpAfterItsThirdMissDB(t *testing.T) {
+	other := map[string]string{"two.example": "Two"}
+	for name, missing := range map[string]func(now time.Time) string{
+		"not listed": func(now time.Time) string { return hourlyDoc(now, 48, other) },
+		"over": func(now time.Time) string {
+			_, rest, _ := strings.Cut(hourlyDoc(now, 48, other), "<tv>\n")
+			return strings.TrimSuffix(hourlyDoc(now.Add(-12*time.Hour), 2, map[string]string{"one.example": "One"}), "</tv>\n") + rest
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newScopeFixture(t)
+			channel := f.in(f.first, "One", "one.example")
+			wide, own := f.guide("wide"), f.guide("own", f.first)
+			full := func(now time.Time) string {
+				return hourlyDoc(now, 72, map[string]string{"one.example": "One", "two.example": "Two"})
+			}
+			read := func(guide livetv.GuideSource, doc func(time.Time) string) {
+				t.Helper()
+				f.writeDoc("guide.xml", doc(f.now.Truncate(time.Hour)))
+				f.refresh(guide)
+			}
+			read(own, full)
+			for _, hours := range []time.Duration{1, 12} {
+				f.now = f.now.Add(hours * time.Hour)
+				read(own, missing)
+			}
+			f.now = f.now.Add(13 * time.Hour)
+			read(wide, full)
+			f.requireGuide(channel, own)
+			read(own, missing)
+			read(wide, full)
+			f.requireGuide(channel, wide)
+			// Listed again, it goes back.
+			read(own, full)
+			f.requireGuide(channel, own)
+		})
+	}
+}
+
 func TestAHandMappingOutsideTheScopeIsRefusedDB(t *testing.T) {
 	f := newScopeFixture(t)
 	ctx := context.Background()

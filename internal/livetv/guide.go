@@ -339,6 +339,11 @@ type MappableChannel struct {
 	// (GuideMissesOver); or whose guide has been given another address, of
 	// which nothing is kept.
 	LastMiss bool
+	// GivenUp is a channel whose guide's applied refreshes have missed its
+	// guide channel for so long already (GuideMissesOver), where LastMiss
+	// looks one refresh ahead: another guide source may have the channel now,
+	// even one that had to leave it to the guide it has.
+	GivenUp bool
 	// Kept is a channel whose guide only keeps its listings, by guide id or
 	// name: the guide's last refresh did not have it. Another guide that has
 	// its guide id may take it.
@@ -404,10 +409,10 @@ func (c MappableChannel) limited(guideSourceID string) bool {
 }
 
 // reserved reports a channel that a guide source limited to its live source
-// holds against one that serves every live source, until its guide channel
-// has been missing for so long that the holder gives it up.
+// holds against one that serves every live source, until the holder's
+// refreshes have missed its guide channel for so long that it is given up.
 func (c MappableChannel) reserved(guideSourceID string) bool {
-	return (c.Current.Match == GuideMatchID || c.Current.Match == GuideMatchName) && !c.LastMiss &&
+	return (c.Current.Match == GuideMatchID || c.Current.Match == GuideMatchName) && !c.GivenUp &&
 		!c.limited(guideSourceID) && c.Scopes.First(c.Current.GuideSourceID, c.SourceID)
 }
 
@@ -436,9 +441,11 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 //     takes the channel from that one by guide id or by name, if it has
 //     programs ahead; by name too, since the result must not depend on which
 //     was refreshed first. That one does not take it back, even while it is
-//     Kept, until the misses of the limited one are over (LastMiss): a gap in
-//     the right guide must not bring back the wrong one. Two limited guide
-//     sources, or two that serve every live source, are equals.
+//     Kept: a gap in the right guide must not bring back the wrong one. It
+//     may once the limited one's applied refreshes have missed the guide
+//     channel for as long as listings are kept (GivenUp), not when one more
+//     miss would do (LastMiss). Two limited guide sources, or two that serve
+//     every live source, are equals.
 //     Turning a limited guide source off undoes that: any other that serves
 //     the channel's live source takes what it holds, by guide id or by name,
 //     if it has programs ahead. While it is off, a refresh of it takes no

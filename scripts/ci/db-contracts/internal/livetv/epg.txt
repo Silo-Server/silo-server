@@ -76,6 +76,7 @@
 ./internal/livetv/epg TestNarrowingAScopeReleasesItsChannelsDB
 ./internal/livetv/epg TestAScopeEditedDuringARefreshCountsDB
 ./internal/livetv/epg TestALimitedGuideWinsARacedFirstMatchDB
+./internal/livetv/epg TestALimitedGuideGivesAChannelUpAfterItsThirdMissDB
 ./internal/livetv/epg TestAHandMappingOutsideTheScopeIsRefusedDB
 ./internal/livetv/epg TestOnlyTheGuidesOfALiveSourceAreAskedDB
 ./internal/livetv/epg TestAScopeNamesLiveSourcesOnlyDB
