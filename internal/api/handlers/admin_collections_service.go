@@ -729,7 +729,7 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 	}
 	err = h.repo.Update(ctx, input)
 	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
-		removeAbandonedCollectionImage(ctx, h.ArtworkStore, path, kind)
+		h.removeAbandonedCollectionImage(ctx, id, path)
 	}
 	return err
 }

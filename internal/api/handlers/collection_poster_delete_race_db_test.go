@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"strconv"
@@ -23,6 +24,14 @@ type secondPutStore struct {
 	*blobstoretest.Memory
 	puts        int
 	onSecondPut func()
+	onDelete    func()
+}
+
+func (s *secondPutStore) Delete(ctx context.Context, keys []string) (int, error) {
+	if s.onDelete != nil {
+		s.onDelete()
+	}
+	return s.Memory.Delete(ctx, keys)
 }
 
 func (s *secondPutStore) Put(ctx context.Context, key string, data []byte) error {
@@ -47,7 +56,6 @@ func TestImageUploadDuringCollectionDeleteLeavesNoObjectsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
 	reservations := catalog.NewArtworkReservations(pool)
 
 	// run uploads through upload, deletes the collection through remove while
@@ -91,18 +99,23 @@ func TestImageUploadDuringCollectionDeleteLeavesNoObjectsDB(t *testing.T) {
 	})
 
 	t.Run("server backdrop", func(t *testing.T) {
-		var libraryID int
-		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, TRUE) RETURNING id`, "poster-race-"+suffix).Scan(&libraryID); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, libraryID) })
-		id := "poster-race-" + suffix
-		if _, err := pool.Exec(ctx, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, id, libraryID); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, id) })
+		id, _ := newServerCollectionDB(t, pool)
 		store := &secondPutStore{Memory: blobstoretest.New()}
 		h := &LibraryCollectionHandler{repo: catalog.NewLibraryCollectionRepository(pool), ArtworkStore: store, ArtworkReservations: reservations}
+		// A selective restore starting during storage deletion must be
+		// refused before it can write the same objects.
+		store.onDelete = func() {
+			var path string
+			var keys []string
+			if err := pool.QueryRow(ctx, `SELECT original_path, object_keys FROM artwork_revision_gc_candidates WHERE original_path LIKE $1`,
+				adminCollectionImagePrefix+"/"+id+"/%").Scan(&path, &keys); err != nil {
+				t.Fatal(err)
+			}
+			held, err := reservations.Reserve(ctx, path, adminCollectionBackdrop, keys)
+			if err != nil || !held {
+				t.Errorf("reservation during delete = (%v, %v), want held", held, err)
+			}
+		}
 
 		err := run(t, store, adminCollectionImagePrefix, id, func() error {
 			return h.UploadAdminCollectionArtwork(ctx, id, adminCollectionBackdrop, testCollectionPosterJPEG(t))
@@ -111,6 +124,89 @@ func TestImageUploadDuringCollectionDeleteLeavesNoObjectsDB(t *testing.T) {
 			t.Errorf("upload error = %v, want ErrLibraryCollectionNotFound", err)
 		}
 	})
+
+	t.Run("restore writing the same revision", func(t *testing.T) {
+		testRestoredCollectionImage(t, pool, false)
+	})
+	t.Run("restore committed the same revision", func(t *testing.T) {
+		testRestoredCollectionImage(t, pool, true)
+	})
+}
+
+func newServerCollectionDB(t *testing.T, pool *pgxpool.Pool) (string, int) {
+	t.Helper()
+	ctx := t.Context()
+	id := "restore-race-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	var libraryID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, TRUE) RETURNING id`, id).Scan(&libraryID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, id)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, libraryID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, id, libraryID); err != nil {
+		t.Fatal(err)
+	}
+	return id, libraryID
+}
+
+func testRestoredCollectionImage(t *testing.T, pool *pgxpool.Pool, committed bool) {
+	ctx := t.Context()
+	id, libraryID := newServerCollectionDB(t, pool)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path LIKE $1`, adminCollectionImagePrefix+"/"+id+"/%")
+	})
+	store := newPutRecordingStore()
+	h := &LibraryCollectionHandler{repo: catalog.NewLibraryCollectionRepository(pool), ArtworkStore: store, ArtworkReservations: catalog.NewArtworkReservations(pool)}
+	data := testCollectionPosterJPEG(t)
+	if err := h.UploadAdminCollectionArtwork(ctx, id, collectionImagePoster, data); err != nil {
+		t.Fatal(err)
+	}
+	backup, keys := maps.Clone(store.Objects), store.written()
+	// Re-upload the same image, losing the collection during the write.
+	h.ArtworkStore = &secondPutStore{Memory: store.Memory, onSecondPut: func() {
+		if err := h.deleteServerCollection(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	path, _, err := h.processCollectionImage(ctx, id, collectionImagePoster, data)
+	if err != nil || backup[path] == nil {
+		t.Fatalf("re-upload path %q, error %v, want backed-up image", path, err)
+	}
+	if err := h.repo.Update(ctx, catalog.UpdateLibraryCollectionInput{ID: id, PosterURL: &path}); !errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+		t.Fatalf("upload update = %v, want collection gone", err)
+	}
+
+	// Like selective restore, reserve and copy the backup's objects before
+	// creating the collection with its old ID, all in one transaction.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if held, err := catalog.ReserveArtworkInTx(ctx, tx, path, collectionImagePoster, keys); err != nil || held {
+		t.Fatalf("restore reservation = (%v, %v), want free", held, err)
+	}
+	for _, key := range keys {
+		if err := store.Put(ctx, key, backup[key]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if committed {
+		if _, err := tx.Exec(ctx, `INSERT INTO library_collections (id, library_id, slug, title, collection_type, poster_url) VALUES ($1, $2, $1, $1, 'manual', $3)`, id, libraryID, path); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.removeAbandonedCollectionImage(ctx, id, path)
+	for _, key := range keys {
+		if _, err := store.Stat(ctx, key); err != nil {
+			t.Errorf("restored %s is gone: %v", key, err)
+		}
+	}
 }
 
 // newPersonalCollectionDB creates an account with one profile and one manual

@@ -297,7 +297,7 @@ func (h *UserCollectionImportHandler) storeBundledTemplatePoster(
 		PosterThumbhash:  &thumbhash,
 	}); err != nil {
 		if errors.Is(err, userstore.ErrCollectionNotFound) {
-			removeAbandonedCollectionImage(ctx, h.artworkBackend(), storedPath, collectionImagePoster)
+			removeAbandonedPersonalPoster(ctx, h.artworkBackend(), storedPath)
 		}
 		slog.WarnContext(ctx, "failed to persist bundled user collection poster", "component", "api",
 			"collection_id", collection.ID,

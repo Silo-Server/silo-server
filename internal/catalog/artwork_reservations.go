@@ -33,6 +33,38 @@ func NewArtworkReservations(pool *pgxpool.Pool) *ArtworkReservations {
 	return &ArtworkReservations{pool: pool}
 }
 
+// DeleteAbandonedImage removes a failed upload only while its collection is
+// still gone. A selective restore can reuse both the ID and the image keys.
+// It takes the same reservation lock before writing and holds it through the
+// collection insert. Leave a busy revision to the collector, and keep the
+// reservation intact in case storage deletion fails.
+func (r *LibraryCollectionRepository) DeleteAbandonedImage(ctx context.Context, id, original string, remove func(context.Context, []string) (int, error)) error {
+	return pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var keys []string
+		err := tx.QueryRow(ctx, `
+			SELECT object_keys FROM public.artwork_revision_gc_candidates
+			WHERE original_path = $1 AND locked_at IS NULL AND deleted_at IS NULL
+			FOR UPDATE SKIP LOCKED`, original).Scan(&keys)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// Read in a new snapshot after acquiring the lock, so a restore
+		// that committed during the lock query is visible too.
+		var restored bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collections WHERE id = $1)`, id).Scan(&restored); err != nil {
+			return err
+		}
+		if restored || len(keys) == 0 {
+			return nil
+		}
+		_, err = remove(ctx, keys)
+		return err
+	})
+}
+
 // Reserve queues original, with the exact keys the upload will write, at the
 // retention deadline from now. A path already queued starts over under the new
 // keys, including one whose objects the collector deleted. It reports held when

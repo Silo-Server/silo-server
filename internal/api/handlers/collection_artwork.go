@@ -501,19 +501,24 @@ func removeDeletedCollectionArtwork(ctx context.Context, store blobstore.Store, 
 	}
 }
 
-// removeAbandonedCollectionImage deletes the objects of one uploaded revision
-// whose collection was deleted before the upload could point it at them. Call
-// it only when the update found no collection. Deleting a collection removes its
-// uploads at once, but that cleanup may have run before the last object was
-// written. This names the upload's own keys, not the image directory, so it
-// cannot touch another revision. It outlives a canceled request; after a
-// failure, which only logs, the upload's reservation leaves the objects to the
-// revision collector.
-func removeAbandonedCollectionImage(ctx context.Context, store blobstore.Store, original, imageType string) {
+// An upload can finish writing after collection deletion cleared its directory.
+// When its update finds the collection gone, remove that revision under the
+// same lock a selective restore takes before copying the image.
+func (h *LibraryCollectionHandler) removeAbandonedCollectionImage(ctx context.Context, id, original string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
 	defer cancel()
-	if _, err := store.Delete(ctx, artworkkey.ObjectKeys(original, imageType)); err != nil {
+	if err := h.repo.DeleteAbandonedImage(ctx, id, original, h.ArtworkStore.Delete); err != nil {
 		slog.WarnContext(ctx, "collection upload: removing a deleted collection's image failed", "component", "api", "path", original, "error", err)
+	}
+}
+
+// A personal collection restore always copies posters under a new UUID.
+// Only this deleted collection can own the upload's revision.
+func removeAbandonedPersonalPoster(ctx context.Context, store blobstore.Store, original string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
+	defer cancel()
+	if _, err := store.Delete(ctx, artworkkey.ObjectKeys(original, collectionImagePoster)); err != nil {
+		slog.WarnContext(ctx, "collection upload: removing a deleted collection's poster failed", "component", "api", "path", original, "error", err)
 	}
 }
 

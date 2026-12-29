@@ -405,7 +405,7 @@ func (h *CollectionHandler) storeCollectionPoster(
 		PosterThumbhash:  &poster.variants.thumbhash,
 	}); err != nil {
 		if errors.Is(err, userstore.ErrCollectionNotFound) {
-			removeAbandonedCollectionImage(ctx, h.ArtworkStore, s3Path, collectionImagePoster)
+			removeAbandonedPersonalPoster(ctx, h.ArtworkStore, s3Path)
 		}
 		if refusal := personalCollectionUpdateRefusal(err); refusal != nil {
 			return refusal
