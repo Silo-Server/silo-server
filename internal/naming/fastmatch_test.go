@@ -24,7 +24,7 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		"hdtv", "pdtv", "nvenc", "720p", "2160p", "h264", "remastered", "uncut", "special", "collector", "black", "chrome", "Extended", "director's", "cut", "imax", "justice", "anniversary", "noir",
 		"Reſtored", "worKprint", "Juſtice Is Gray", "diſc", "ſ", "K", "é", "é", "シーズン", "\xff",
 		"S01E02", "Epiſode 4", "1998-01-02", "2020.03.18", "9_4_1998",
-		"S01E02-E03", "S01E02-03", "S01E02-S03", "1x02x03", "Remas{tmdb-1}tered",
+		"S01E02-E03", "S01E02-03", "E02-S03", "1x02x03", "Remas{tmdb-1}tered",
 	}
 	r := rand.New(rand.NewSource(1))
 	random := func() string {
