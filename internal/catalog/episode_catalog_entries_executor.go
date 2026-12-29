@@ -693,20 +693,13 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 		})
 	}
 
-	pageSQL := fmt.Sprintf(
-		`%sSELECT ece.episode_id, ece.added_at
+	pageSQL := func(orderBy string) string {
+		return fmt.Sprintf(`%sSELECT ece.episode_id, ece.added_at
 		%s%s
 		%s
 		%s
-		LIMIT $%d%s`,
-		withClause,
-		q.from,
-		q.sortJoin,
-		q.readWhere(offset+pageLimit),
-		q.orderBy,
-		limitArgIdx,
-		offsetClause,
-	)
+		LIMIT $%d%s`, withClause, q.from, q.sortJoin, q.readWhere(offset+pageLimit), orderBy, limitArgIdx, offsetClause)
+	}
 
 	var (
 		pageRows       []episodeCatalogEntryPageRow
@@ -736,16 +729,27 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 		)
 		pageRows, needsReconcile, err = e.queryEpisodeCatalogEntryPageWithReconcile(ctx, probeSQL, pageArgs...)
 		if err == nil && needsReconcile {
+			orderBy := q.orderBy
 			if recErr := e.reconcileEpisodeCatalogSpans(ctx, q.libraryID); recErr != nil {
-				if !episodeCatalogEntriesUnavailable(recErr) {
+				if ctx.Err() != nil {
+					return nil, 0, false, true, ctx.Err()
+				}
+				if episodeCatalogEntriesUnavailable(recErr) {
+					return nil, 0, false, false, nil
+				}
+				if !errors.Is(recErr, errSpanCleanup) && !isLockNotAvailable(recErr) {
 					return nil, 0, false, true, recErr
 				}
-			} else {
-				pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL, pageArgs...)
+				// A writer owns an entry or cleanup failed. Re-read using
+				// serving files for pending series, keeping the same access
+				// checks, tie breakers and bounds. The general cursor path
+				// only ranks directly linked files.
+				orderBy = episodeCatalogFileOrderBy(NormalizeQuerySort(def.Sort), q.libraryArgIdx)
 			}
+			pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL(orderBy), pageArgs...)
 		}
 	} else {
-		pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL, pageArgs...)
+		pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL(q.orderBy), pageArgs...)
 	}
 	if err != nil {
 		if episodeCatalogEntriesUnavailable(err) {
@@ -1237,15 +1241,28 @@ func (e *QueryExecutor) queryEpisodeCatalogEntryPageWithReconcile(
 
 const episodeCatalogSpanReconcileBatch = 100
 
+var errSpanCleanup = errors.New("clearing episode catalog span markers")
+
+// A preview can repair cached keys opportunistically, but a metadata edit
+// must not hold up the page. Keep the timeout local to this one write.
+func (e *QueryExecutor) writeEpisodeCatalogSpan(ctx context.Context, sql string, args ...any) error {
+	return pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '50ms'`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, sql, args...)
+		return err
+	})
+}
+
 // reconcileEpisodeCatalogSpans drains visible span-reconcile markers for
 // libraryID in bounded batches. Each batch resolves candidate targets and
 // filters to only those whose cached max_resolution_rank / max_bitrate differs
 // from live episode_serving_files (avoiding per-row refresh round-trips when
 // immediate triggers already left entries fresh), refreshes each genuinely
-// stale entry in its own autocommit statement (holding at most one
+// stale entry in its own short transaction (holding at most one
 // episode_catalog_entries row lock at a time so concurrent multi-row renumbers
-// cannot 40P01 deadlock), and clears the batch's marker IDs immediately so
-// caller cancellation never leaves already-verified batches behind.
+// cannot 40P01 deadlock), and clears only the completed batch's marker IDs.
 func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, libraryID int) error {
 	for {
 		var (
@@ -1338,15 +1355,13 @@ func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, librar
 			return nil
 		}
 		for _, epID := range staleTargetIDs {
-			if _, err := e.Pool.Exec(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID); err != nil {
+			if err := e.writeEpisodeCatalogSpan(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID); err != nil {
 				return fmt.Errorf("refreshing episode catalog entry %s for library %d: %w", epID, libraryID, err)
 			}
 		}
-		// Clear the verified/refreshed batch's markers with a short bounded
-		// context so caller cancellation right after work finishes does not
-		// leave already-clean markers in the backlog.
-		clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		_, clearErr := e.Pool.Exec(clearCtx, `
+		// A failed or cancelled cleanup leaves the batch available for retry.
+		clearCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		clearErr := e.writeEpisodeCatalogSpan(clearCtx, `
 			DELETE FROM public.episode_catalog_span_reconcile
 			WHERE id IN (
 				SELECT id
@@ -1358,7 +1373,7 @@ func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, librar
 			)`, libraryID, markerIDs)
 		cancel()
 		if clearErr != nil {
-			return fmt.Errorf("clearing episode catalog span markers for library %d: %w", libraryID, clearErr)
+			return fmt.Errorf("%w for library %d: %w", errSpanCleanup, libraryID, clearErr)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -1838,13 +1853,30 @@ func episodeCatalogEntryOrderBy(sortConfig QuerySort) (string, bool) {
 		return fmt.Sprintf("ORDER BY ece.rating_tmdb %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
 	case "rating_rt_critic", "rating_rt_audience":
 		return "ORDER BY ece.sort_key ASC, ece.episode_id ASC", true
-	case "resolution":
-		return fmt.Sprintf("ORDER BY ece.max_resolution_rank %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
-	case "bitrate":
-		return fmt.Sprintf("ORDER BY ece.max_bitrate %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
+	case querySortResolution, querySortBitrate:
+		return episodeCatalogFileOrderBy(sortConfig, 0), true
 	default:
 		return "", false
 	}
+}
+
+// A zero library argument selects the ordinary, index-backed ordering.
+func episodeCatalogFileOrderBy(sortConfig QuerySort, libraryArg int) string {
+	key, aggregate := "ece.max_bitrate", "MAX(mf.bitrate) FILTER (WHERE mf.bitrate > 0)"
+	if sortConfig.Field == querySortResolution {
+		key, aggregate = "ece.max_resolution_rank", "MAX(public.episode_catalog_resolution_rank(mf.resolution))"
+	}
+	if libraryArg != 0 {
+		key = fmt.Sprintf(`CASE WHEN ece.series_id IN (
+			SELECT series_id FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $%d
+		) THEN (SELECT %s FROM public.episode_serving_files(ece.episode_id, ece.media_folder_id) mf)
+		ELSE %s END`, libraryArg, aggregate, key)
+	}
+	dir := "DESC"
+	if sortConfig.Order == querySortAsc {
+		dir = "ASC"
+	}
+	return fmt.Sprintf("ORDER BY %s %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", key, dir)
 }
 
 func countSameFileTechnicalRules(rules []QueryRule) int {

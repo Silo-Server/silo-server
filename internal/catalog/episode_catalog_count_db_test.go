@@ -1041,6 +1041,59 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		// A sorted preview must not wait for a series edit to release the
+		// parked entry, or for another reader to finish clearing its marker.
+		for _, field := range []string{"bitrate", "resolution"} {
+			for _, lock := range []string{"entry", "marker"} {
+				t.Run(field+" with locked "+lock, func(t *testing.T) {
+					if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = false WHERE content_id = $1`, nextID); err != nil {
+						t.Fatal(err)
+					}
+					if err := altExec.reconcileEpisodeCatalogSpans(ctx, altLib); err != nil {
+						t.Fatal(err)
+					}
+					checkCodes(parkedID, "{}")
+					if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, nextID); err != nil {
+						t.Fatal(err)
+					}
+					writer, err := pool.Begin(ctx)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer func() { _ = writer.Rollback(context.Background()) }()
+					if lock == "entry" {
+						_, err = writer.Exec(ctx, `UPDATE media_items SET year = 2001 WHERE content_id = $1`, altOrderShow)
+					} else {
+						_, err = writer.Exec(ctx, `SELECT 1 FROM episode_catalog_span_reconcile WHERE media_folder_id = $1 FOR UPDATE`, altLib)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					preview := func(wantPending bool) {
+						t.Helper()
+						readCtx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+						defer cancel()
+						def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{altLib}, Sort: QuerySort{Field: field, Order: "desc"}}
+						items, total, more, err := altExec.PreviewPage(readCtx, def, altAccess, 1, 0, true)
+						if err != nil || total != 4 || !more || !slices.Equal(contentIDs(items), []string{parkedID}) {
+							t.Fatalf("first page = %v, total %d, more %t, err %v, want parked episode first of four", contentIDs(items), total, more, err)
+						}
+						var pending bool
+						if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_catalog_span_reconcile
+							WHERE media_folder_id = $1)`, altLib).Scan(&pending); err != nil || pending != wantPending {
+							t.Fatalf("pending = %t, want %t, err %v", pending, wantPending, err)
+						}
+					}
+					preview(true)
+					if err := writer.Rollback(ctx); err != nil {
+						t.Fatal(err)
+					}
+					preview(false)
+					checkCodes(parkedID, "{720p}")
+				})
+			}
+		}
+
 		// Trigger check: parking nextID (unlisted=true) removes the listed rival
 		// at S02E02, so parkedID now inherits S02E01-E02 (enqueued asynchronously
 		// so unlisted-only toggles never lock episode_catalog_entries before
@@ -1695,6 +1748,7 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		dlDeadline := time.Now().Add(5 * time.Second)
 		dlTicker := time.NewTicker(5 * time.Millisecond)
 		defer dlTicker.Stop()
+	waitForLock:
 		for {
 			var blocked bool
 			if err := pool.QueryRow(ctx, `
@@ -1714,7 +1768,17 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			}
 			select {
 			case err := <-prevDone:
-				t.Fatalf("preview finished before blocking on txRen (err=%v)", err)
+				// The short lock timeout can expire between polls. The
+				// first refresh must already have committed independently.
+				var bitrate int
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := pool.QueryRow(ctx, "SELECT max_bitrate FROM episode_catalog_entries WHERE episode_id = $1", dlEpA).Scan(&bitrate); err != nil || bitrate != 5000 {
+					t.Fatalf("first refresh before fallback = %d, err = %v", bitrate, err)
+				}
+				prevDone <- nil
+				break waitForLock
 			case <-ctx.Done():
 				t.Fatalf("context cancelled waiting for preview block: %v", ctx.Err())
 			case <-dlTicker.C:

@@ -120,6 +120,84 @@ func (f episodeCatalogRaceFixture) updateBehind(t *testing.T, holder int, sql st
 	}
 }
 
+func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
+	for _, change := range []string{"relist", "delete"} {
+		t.Run(change, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx := t.Context()
+			var series string
+			var folder int
+			if err := f.pool.QueryRow(ctx, "SELECT series_id, media_folder_id FROM episode_catalog_entries WHERE episode_id = $1", f.episode).Scan(&series, &folder); err != nil {
+				t.Fatal(err)
+			}
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			add := func(id string, number int, parked bool) {
+				t.Helper()
+				exec(`INSERT INTO episodes(content_id, series_id, season_number, episode_number,
+					file_season_number, file_episode_number, unlisted, metadata_source, title)
+					VALUES($1, $2, 1, $3, 1, 2, $4, 'provider', $1)`, id, series, number, parked)
+				exec("INSERT INTO episode_libraries(episode_id, media_folder_id) VALUES($1, $2)", id, folder)
+			}
+			drain := func() {
+				t.Helper()
+				if err := (&QueryExecutor{Pool: f.pool}).reconcileEpisodeCatalogSpans(ctx, folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const span = `INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path,
+				bitrate, multi_episode_start, multi_episode_end) VALUES($1, $2, $3, $1, 2000, 1, 2)`
+			target, rival := series+"-m", series+"-z"
+			add(target, 2, true)
+			if change == "relist" {
+				drain()
+				tx, _ := f.begin(t)
+				if _, err := tx.Exec(ctx, "UPDATE episodes SET unlisted = false WHERE content_id = $1", target); err != nil {
+					t.Fatal(err)
+				}
+				// Neither writer was visible at relist time. A preview can
+				// consume both markers while the target still looks parked.
+				exec(span, series, f.episode, folder)
+				add(rival, 3, false)
+				drain()
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				gateID := series + "-q"
+				add(gateID, 4, true)
+				add(rival, 3, false)
+				drain()
+				gate, pid := f.begin(t)
+				if _, err := gate.Exec(ctx, "SELECT 1 FROM episode_catalog_entries WHERE episode_id = $1 FOR UPDATE", gateID); err != nil {
+					t.Fatal(err)
+				}
+				// The file writer holds m and will need z after q. Deleting
+				// z must not wait on m while holding z's entry.
+				done := f.updateBehind(t, pid, span, series, f.episode, folder)
+				deleteCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				_, deleteErr := f.pool.Exec(deleteCtx, "DELETE FROM episodes WHERE content_id = $1", rival)
+				cancel()
+				if err := gate.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil || deleteErr != nil {
+					t.Fatalf("insert span = %v, delete rival = %v", err, deleteErr)
+				}
+			}
+			drain()
+			var bitrate int
+			if err := f.pool.QueryRow(ctx, "SELECT COALESCE(max_bitrate, 0) FROM episode_catalog_entries WHERE episode_id = $1", target).Scan(&bitrate); err != nil || bitrate != 2000 {
+				t.Fatalf("cached bitrate = %d, err = %v, want 2000", bitrate, err)
+			}
+		})
+	}
+}
+
 // Two transactions that change different files of one episode, one of which
 // then edits the episode, both commit, and the entry reflects both files and
 // the edit. Refreshes that only share-locked the episode deadlocked here, and

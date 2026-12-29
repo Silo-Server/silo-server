@@ -310,6 +310,67 @@ BEGIN
 END;
 $$;
 
+-- An ordinary position with no rival or span needs no work. Check that
+-- condition at commit: a new file and rival may both become visible while
+-- the listing transaction is open, after a preview drained their markers.
+-- Keep this separate from the immediate trigger so a relist never locks
+-- catalog entries ahead of the series air-date update.
+CREATE FUNCTION public.mark_episode_listing_change()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    new_file_season integer := COALESCE(NEW.file_season_number, NEW.season_number);
+    new_file_episode integer := COALESCE(NEW.file_episode_number, NEW.episode_number);
+BEGIN
+    INSERT INTO public.episode_catalog_span_reconcile (
+        media_folder_id, series_id, file_season, span_start, span_end
+    )
+    SELECT DISTINCT m.media_folder_id, NEW.series_id, new_file_season,
+           new_file_episode, new_file_episode
+    FROM (
+        SELECT el.media_folder_id
+        FROM public.episode_libraries el
+        WHERE el.episode_id = NEW.content_id
+          AND (EXISTS (
+              SELECT 1 FROM public.episodes rival
+              WHERE rival.series_id = NEW.series_id
+                AND rival.content_id <> NEW.content_id
+                AND COALESCE(rival.file_season_number, rival.season_number) = new_file_season
+                AND COALESCE(rival.file_episode_number, rival.episode_number) = new_file_episode
+          ) OR EXISTS (
+              SELECT 1 FROM public.episodes anchor
+              JOIN public.media_files mf ON mf.episode_id = anchor.content_id
+              WHERE anchor.series_id = NEW.series_id
+                AND COALESCE(anchor.file_season_number, anchor.season_number) = new_file_season
+                AND COALESCE(anchor.file_episode_number, anchor.episode_number)
+                    BETWEEN new_file_episode - 10 AND new_file_episode - 1
+                AND mf.media_folder_id = el.media_folder_id
+                AND mf.multi_episode_end > mf.multi_episode_start
+                AND new_file_episode BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+          ))
+        UNION ALL
+        SELECT el.media_folder_id
+        FROM public.episodes e
+        JOIN public.episode_libraries el ON el.episode_id = e.content_id
+        WHERE e.content_id <> NEW.content_id
+          AND e.series_id = NEW.series_id
+          AND e.unlisted
+          AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+          AND COALESCE(e.file_season_number, e.season_number) = new_file_season
+          AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
+    ) m
+    JOIN public.media_folders f ON f.id = m.media_folder_id;
+    RETURN NEW;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER trg_mark_episode_listing_change
+AFTER UPDATE OF unlisted, metadata_source ON public.episodes
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+WHEN (OLD.unlisted IS DISTINCT FROM NEW.unlisted OR
+      (NEW.unlisted AND (OLD.metadata_source IS DISTINCT FROM 'scanner_fallback')
+          IS DISTINCT FROM (NEW.metadata_source IS DISTINCT FROM 'scanner_fallback')))
+EXECUTE FUNCTION public.mark_episode_listing_change();
+
 CREATE OR REPLACE FUNCTION public.episode_catalog_entries_episodes_before_delete_trigger()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -327,6 +388,27 @@ BEGIN
     JOIN public.media_folders f ON f.id = mf.media_folder_id
     WHERE mf.episode_id = OLD.content_id
       AND mf.multi_episode_end > mf.multi_episode_start;
+
+    -- The foreign key can already hold the deleted entry when the AFTER
+    -- trigger runs. Do not acquire a parked sibling's entry in reverse order
+    -- to a concurrent file insert. Keep the old position for the next page.
+    IF NOT OLD.unlisted THEN
+        INSERT INTO public.episode_catalog_span_reconcile (
+            media_folder_id, series_id, file_season, span_start, span_end
+        )
+        SELECT DISTINCT el.media_folder_id, OLD.series_id,
+               COALESCE(OLD.file_season_number, OLD.season_number),
+               COALESCE(OLD.file_episode_number, OLD.episode_number),
+               COALESCE(OLD.file_episode_number, OLD.episode_number)
+        FROM public.episodes e
+        JOIN public.episode_libraries el ON el.episode_id = e.content_id
+        JOIN public.media_folders f ON f.id = el.media_folder_id
+        WHERE e.series_id = OLD.series_id
+          AND e.unlisted
+          AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+          AND COALESCE(e.file_season_number, e.season_number) = COALESCE(OLD.file_season_number, OLD.season_number)
+          AND COALESCE(e.file_episode_number, e.episode_number) = COALESCE(OLD.file_episode_number, OLD.episode_number);
+    END IF;
     RETURN OLD;
 END;
 $$;
@@ -359,10 +441,9 @@ DECLARE
 BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM public.episode_catalog_entries WHERE episode_id = OLD.content_id;
-        -- Refresh disappearing spans and newly uncovered parked episodes
-        -- together in the same entry lock order as a file edit.
+        -- Refresh the disappearing spans in the same order as a file edit.
         FOR rec IN
-            SELECT el.episode_id, el.media_folder_id
+            SELECT DISTINCT el.episode_id, el.media_folder_id
             FROM public.episode_catalog_span_reconcile m
             JOIN public.episodes e ON e.series_id = m.series_id
                  AND COALESCE(e.file_season_number, e.season_number) = m.file_season
@@ -370,16 +451,6 @@ BEGIN
             JOIN public.episode_libraries el ON el.episode_id = e.content_id
                  AND el.media_folder_id = m.media_folder_id
             WHERE m.episode_id = OLD.content_id AND m.file_season IS NOT NULL
-            UNION
-            SELECT el.episode_id, el.media_folder_id
-            FROM public.episodes e
-            JOIN public.episode_libraries el ON el.episode_id = e.content_id
-            WHERE NOT OLD.unlisted
-              AND e.series_id = OLD.series_id
-              AND e.unlisted
-              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
-              AND COALESCE(e.file_season_number, e.season_number) = COALESCE(OLD.file_season_number, OLD.season_number)
-              AND COALESCE(e.file_episode_number, e.episode_number) = COALESCE(OLD.file_episode_number, OLD.episode_number)
             ORDER BY episode_id, media_folder_id
         LOOP
             PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
@@ -446,52 +517,7 @@ BEGIN
 
     IF NOT span_state_changed THEN
         PERFORM public.refresh_episode_catalog_entries_for_episode(NEW.content_id);
-    ELSIF NOT direct_catalog_changed AND NOT file_place_changed THEN
-        -- Relisting must not lock entries before RefreshSeriesAirDates locks
-        -- the parent. Mark just this file position in each affected folder.
-        -- A concurrent file restore can have its own marker consumed before
-        -- this change commits. Keep collisions even without a visible file,
-        -- and possible spans even without a visible rival. Probe the anchor
-        -- including missing files, independent of media_files.content_id.
-        INSERT INTO public.episode_catalog_span_reconcile (
-            media_folder_id, series_id, file_season, span_start, span_end
-        )
-        SELECT DISTINCT m.media_folder_id, NEW.series_id, new_file_season,
-               new_file_episode, new_file_episode
-        FROM (
-            SELECT el.media_folder_id
-            FROM public.episode_libraries el
-            WHERE el.episode_id = NEW.content_id
-              AND (EXISTS (
-                  SELECT 1 FROM public.episodes rival
-                  WHERE rival.series_id = NEW.series_id
-                    AND rival.content_id <> NEW.content_id
-                    AND COALESCE(rival.file_season_number, rival.season_number) = new_file_season
-                    AND COALESCE(rival.file_episode_number, rival.episode_number) = new_file_episode
-              ) OR EXISTS (
-                  SELECT 1 FROM public.episodes anchor
-                  JOIN public.media_files mf ON mf.episode_id = anchor.content_id
-                  WHERE anchor.series_id = NEW.series_id
-                    AND COALESCE(anchor.file_season_number, anchor.season_number) = new_file_season
-                    AND COALESCE(anchor.file_episode_number, anchor.episode_number)
-                        BETWEEN new_file_episode - 10 AND new_file_episode - 1
-                    AND mf.media_folder_id = el.media_folder_id
-                    AND mf.multi_episode_end > mf.multi_episode_start
-                    AND new_file_episode BETWEEN mf.multi_episode_start AND mf.multi_episode_end
-              ))
-            UNION ALL
-            SELECT el.media_folder_id
-            FROM public.episodes e
-            JOIN public.episode_libraries el ON el.episode_id = e.content_id
-            WHERE e.content_id <> NEW.content_id
-              AND e.series_id = NEW.series_id
-              AND e.unlisted
-              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
-              AND COALESCE(e.file_season_number, e.season_number) = new_file_season
-              AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
-        ) m
-        JOIN public.media_folders f ON f.id = m.media_folder_id;
-    ELSE
+    ELSIF direct_catalog_changed OR file_place_changed THEN
         -- Arms 2 and 3 probe idx_media_files_multi_episode_anchor and
         -- idx_episodes_parked_file_place, keeping ordinary renumbers cheap
         -- while refreshing all affected rows in ascending lock order.
@@ -659,6 +685,8 @@ $$;
 -- trigger; already-backfilled episode_catalog_entries values remain until
 -- their next refresh.
 -- +goose StatementBegin
+DROP TRIGGER IF EXISTS trg_mark_episode_listing_change ON public.episodes;
+DROP FUNCTION IF EXISTS public.mark_episode_listing_change();
 DROP TABLE IF EXISTS public.episode_catalog_span_reconcile;
 DROP TRIGGER IF EXISTS trg_episode_catalog_entries_episodes_before_delete ON public.episodes;
 DROP FUNCTION IF EXISTS public.episode_catalog_entries_episodes_before_delete_trigger();
