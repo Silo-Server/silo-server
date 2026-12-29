@@ -432,10 +432,10 @@ func TestARefreshThatAddsChannelsAsksForTheGuideDB(t *testing.T) {
 		t.Errorf("a channel that came back asked a guide limited to another source")
 	}
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE id = 'guide-1'`) })
 	if _, err := f.pool.Exec(ctx, `INSERT INTO tv_epg_sources (id, name) VALUES ('guide-1', $1)`, f.prefix+"guide"); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE id = 'guide-1'`) })
 	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET enabled = true, guide_match = 'override', guide_source_id = 'guide-1', guide_channel_key = 'one'
 		WHERE source_id = $1 AND source_channel_id = 'id:1'`, src.ID); err != nil {
 		t.Fatal(err)

@@ -207,7 +207,7 @@ func TestALimitedGuideWinsARacedFirstMatchDB(t *testing.T) {
 // refreshes over a day have missed it, however soon another guide that lists
 // the channel is read; then the other gets it, also where the first still
 // lists the channel, with programs that are over.
-func TestALimitedGuideGivesAChannelUpAfterItsThirdMissDB(t *testing.T) {
+func TestALimitedGuideGivesAChannelUpByItsOwnRefreshesDB(t *testing.T) {
 	other := map[string]string{"two.example": "Two"}
 	for name, missing := range map[string]func(now time.Time) string{
 		"not listed": func(now time.Time) string { return hourlyDoc(now, 48, other) },
@@ -229,11 +229,13 @@ func TestALimitedGuideGivesAChannelUpAfterItsThirdMissDB(t *testing.T) {
 				f.refresh(guide)
 			}
 			read(own, full)
-			for _, later := range []time.Duration{time.Hour, 12 * time.Hour} {
-				f.now = f.now.Add(later)
+			// Enough misses within the day the listings are kept, and then
+			// none, as of a guide whose refreshes fail.
+			for range livetv.GuideKeepRefreshes {
+				f.now = f.now.Add(time.Hour)
 				read(own, missing)
 			}
-			f.now = f.now.Add(13 * time.Hour)
+			f.now = f.now.Add(livetv.GuideKeepFor)
 			read(wide, full)
 			f.requireGuide(channel, own)
 			read(own, missing)

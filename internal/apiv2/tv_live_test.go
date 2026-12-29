@@ -588,9 +588,11 @@ func TestAdminTVGuideSourceScope(t *testing.T) {
 		{`{"scope":"sources","source_ids":["` + strings.Repeat("x", 5000) + `"]}`, "body.source_ids"},
 		{`{"scope":"sources","source_ids":["a\u0000"]}`, "body.source_ids"},
 		{`{"scope":"sources","source_ids":[""]}`, "body.source_ids[0]"},
+		{`{"scope":"sources","source_ids":[null]}`, "body.source_ids[0]"},
 		{`{"scope":"sources","source_ids":null}`, "body.source_ids"},
 		{`{"scope":null}`, "body.scope"},
 		{`{"scope":"some"}`, "body.scope"},
+		{`{"scope":["all"]}`, "body.scope"},
 	} {
 		doc := requireProblem(t, send(http.MethodPatch, path, refused.body, star), TypeValidationFailed)
 		if !slices.ContainsFunc(doc.Errors, func(e ProblemError) bool { return e.Location == refused.at }) {

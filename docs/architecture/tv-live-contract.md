@@ -511,7 +511,8 @@ snapshot it reads the stations in, as `MappableChannel.Scopes`.
   serves the live source takes the stations it holds, by ID or by name, when it
   has programs ahead. The others keep their match and what is published. A
   manual refresh of the guide while it is off takes no station another guide
-  has matched. Turned on, it goes first again.
+  has matched. Turned on, it goes before the guides that serve all again, but
+  not before another limited one that took a station meanwhile.
 - A limited guide that is on but fails keeps its stations. A failed or held
   refresh counts no miss, so they stay with it after their listings have run
   out, until it is turned off or deleted, or its scope changes.
@@ -555,7 +556,8 @@ it no program that ends after now.
   `GuideKeepFor` (24 hours) the station is matched again from nothing and
   its future listings go. The step that records a refresh as successful
   counts the misses, so a failed or held refresh, or one whose publication
-  fails, counts none.
+  fails, counts none. `last_missed_at` is the latest, so that a limited guide
+  has given a station up by its own refreshes and not by time passing.
 - While a guide ID is missing, a guide channel of the same name does not
   take the station, unless the document lists it for the first time. The
   ID was then most likely renamed.

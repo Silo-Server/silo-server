@@ -564,10 +564,10 @@ func (s *Store) scanMappable(row pgx.CollectableRow) (livetv.MappableChannel, er
 		misses      guideMisses
 	)
 	err := row.Scan(&c.ID, &c.SourceID, &c.Absent, &c.GuideID, &c.Name, &c.Enabled, &c.Current.GuideSourceID, &c.Current.ChannelKey, &match, &placeholder,
-		&misses.count, &misses.since, &c.TakenFrom)
+		&misses.count, &misses.since, &misses.last, &c.TakenFrom)
 	c.Current.Match, c.Current.Placeholder = livetv.GuideMatch(match), time.Duration(placeholder)*time.Second
 	c.LastMiss = livetv.GuideMissesOver(misses.count+1, misses.since, s.now())
-	c.GivenUp = livetv.GuideMissesOver(misses.count, misses.since, s.now())
+	c.GivenUp = livetv.GuideMissesOver(misses.count, misses.since, misses.last)
 	c.Kept = misses.count > 0 && (c.Current.Match == livetv.GuideMatchID || c.Current.Match == livetv.GuideMatchName)
 	return c, err
 }

@@ -14,7 +14,13 @@ CREATE TABLE public.tv_epg_source_scope (
 );
 CREATE INDEX tv_epg_source_scope_source_idx ON public.tv_epg_source_scope (source_id);
 
+-- When the latest of the misses was: a limited guide source gives a channel up
+-- by its own refreshes, not by time passing. NULL for misses that a server
+-- from before this column counted.
+ALTER TABLE public.tv_channel_guide_misses ADD COLUMN last_missed_at timestamp with time zone;
+
 -- +goose Down
+ALTER TABLE public.tv_channel_guide_misses DROP COLUMN last_missed_at;
 -- A limited guide source gives listings to every live source again.
 DROP TABLE public.tv_epg_source_scope;
 ALTER TABLE public.tv_epg_sources DROP COLUMN scope;

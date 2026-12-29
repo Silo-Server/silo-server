@@ -188058,7 +188058,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. scope and source_ids are sent together and replace the scope whole. Channels matched to the guide automatically that the new scope leaves out lose it at once, with its programs from now on, and may be matched by another guide; a mapping chosen by hand stays. The guide, when it is turned on, and the guides that serve the channels it lost are read again by themselves.",
+        "summary": "Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. scope and source_ids are sent together and replace the scope whole. Channels matched to the guide automatically that the new scope leaves out lose it at once, with its programs from now on, and may be matched by another guide; a mapping chosen by hand stays. Turning a guide limited to some sources off lets the other guides that serve them match its channels. After either, the server asks for a refresh of the guide, when it is turned on, and of the guides that serve the channels left to them; that is best effort, and a guide with no refresh interval may need a refresh by hand.",
         "tags": [
           "tv"
         ],

@@ -340,9 +340,10 @@ type MappableChannel struct {
 	// which nothing is kept.
 	LastMiss bool
 	// GivenUp is a channel whose guide's applied refreshes have missed its
-	// guide channel for so long already (GuideMissesOver), where LastMiss
-	// looks one refresh ahead: another guide source may have the channel now,
-	// even one that had to leave it to the guide it has.
+	// guide channel for so long already (GuideMissesOver, at the last of
+	// them), where LastMiss looks one refresh ahead: another guide source may
+	// have the channel now, even one that had to leave it to the guide it has.
+	// Time alone does not get there: a guide that fails gives nothing up.
 	GivenUp bool
 	// Kept is a channel whose guide only keeps its listings, by guide id or
 	// name: the guide's last refresh did not have it. Another guide that has
