@@ -1230,7 +1230,7 @@ func TestTheMasterIsHeldForAPlayerThatTakesParts(t *testing.T) {
 func TestAChannelWithoutPartsKeepsItsHoldBack(t *testing.T) {
 	for name, hub := range map[string]func(w *world) livetv.Hub{
 		"packaged elsewhere": func(w *world) livetv.Hub { return w.hub },
-		"H.265":              func(w *world) livetv.Hub { return heldHub{w.hub} },
+		"H.265":              func(w *world) livetv.Hub { return heldHub{Hub: w.hub} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -1256,15 +1256,57 @@ func TestAChannelWithoutPartsKeepsItsHoldBack(t *testing.T) {
 	}
 }
 
+// The playlist of an H.265 copy names the longest target duration there could be. How far
+// behind a player stays goes by the channel's own when it came, and is not told anew.
+func TestAPlayerOfAnHEVCChannelStaysThreeTargetsBehind(t *testing.T) {
+	w := newWorld(t)
+	back := 15 * time.Second
+	w.parts.Hub = heldHub{Hub: w.hub, back: &back}
+	started, err := w.sessions.Start(t.Context(), livetv.StartRequest{Viewer: viewer, ChannelID: "ch-1", InstallationID: installation,
+		AttemptID: "a1", Capabilities: livetv.ClientCapabilities{QuickStart: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := w.hub.Rendition(started.IngestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	master := started.MasterPath.Reveal()
+	address := func() string {
+		lines := strings.Fields(w.fetch(http.MethodGet, master).Body.String())
+		return strings.TrimSuffix(master, livetv.MasterName) + lines[len(lines)-1]
+	}
+	first := address()
+	requireHoldBack := func(at, want string) {
+		t.Helper()
+		if body := w.fetch(http.MethodGet, at).Body.String(); strings.Count(body, "HOLD-BACK=") != 1 || !strings.Contains(body, ",HOLD-BACK="+want+"\n") {
+			t.Errorf("want a hold-back of %s:\n%s", want, body)
+		}
+	}
+	requireHoldBack(first, "15.0")
+	back = 18 * time.Second
+	requireHoldBack(first, "15.0")
+	requireHoldBack(address(), "18.0")
+	running.(*livetvfake.Rendition).Start = 20 * time.Second
+	requireHoldBack(first, "15.0")
+	requireHoldBack(address(), "20.0")
+}
+
 // heldHub gives sessions a copy of H.265, whose playlist can be held and lists no
 // parts.
-type heldHub struct{ *livetvfake.Hub }
+type heldHub struct {
+	*livetvfake.Hub
+	back *time.Duration // the playlist's HoldBack, if it has one
+}
 
-type heldRendition struct{ livetv.Rendition }
+type heldRendition struct {
+	livetv.Rendition
+	back *time.Duration
+}
 
 func (h heldHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
 	r, err := h.Hub.SessionRendition(sessionID)
-	return heldRendition{r}, err
+	return heldRendition{r, h.back}, err
 }
 
 func (r heldRendition) Plan() livetv.RenditionPlan {
@@ -1276,7 +1318,11 @@ func (r heldRendition) AwaitPart(context.Context, int64, string) bool { return f
 
 func (r heldRendition) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, _ livetv.Await) (livetv.Playlist, error) {
 	out, err := r.Playlist(ctx, epoch, window)
-	out.Body = bytes.Replace(out.Body, []byte("#EXT-X-TARGETDURATION"), []byte("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n#EXT-X-TARGETDURATION"), 1)
+	control := "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n"
+	if r.back != nil {
+		out.HoldBack, control = *r.back, "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=6.0\n"
+	}
+	out.Body = bytes.Replace(out.Body, []byte("#EXT-X-TARGETDURATION"), []byte(control+"#EXT-X-TARGETDURATION"), 1)
 	return out, err
 }
 

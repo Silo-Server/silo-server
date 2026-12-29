@@ -233,6 +233,10 @@ type Playlist struct {
 	// Hold is how far from live a player should be to last the channel's gaps,
 	// also while Body holds less than that; 0 for a source that sends evenly.
 	Hold time.Duration
+	// HoldBack is how far from live a player that comes now is to stay, where the target
+	// duration in Body is longer than the channel's; 0 elsewhere. It can change, and what a
+	// player was told may not (HoldBackAt).
+	HoldBack time.Duration
 }
 
 // Segment is one segment's bytes.

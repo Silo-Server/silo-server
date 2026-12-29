@@ -303,8 +303,9 @@ func (r *rendition) quickPlaylistLocked(ep *epochState, window time.Duration) li
 	}
 	if r.req.Plan.Output() == livetv.OutputHEVC {
 		// Whole segments, and held all the same. Its player is not to stay three of the target
-		// durations behind that it names. The number may not change (livetv.HoldBackAt), so one
-		// that has to stay further behind is told by its address, or by where it starts.
+		// durations behind that it names, but three of the channel's. That number can change and
+		// this one may not (livetv.HoldBackAt), so the player's address has it.
+		out.HoldBack = time.Duration(3*max(ep.target, copyCut)) * time.Second
 		control := fmt.Sprintf("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=%d.0\n", 3*copyCut)
 		out.Body = bytes.Replace(renderPlaylist(segs, r.quickTarget(), start), []byte(targetTag), []byte(control+targetTag), 1)
 		ep.quick[window] = out

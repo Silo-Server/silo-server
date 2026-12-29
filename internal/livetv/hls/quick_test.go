@@ -1849,7 +1849,11 @@ func TestTheHoldBackOfAnHEVCPlaylistDoesNotChange(t *testing.T) {
 	ep := &epochState{n: 1, target: 2, last: 1, version: 1, segs: []segment{{seq: 1, name: "seg_000001.m4s", duration: 2, run: &runDir{number: 1}}}}
 	for _, now := range []struct{ target, hold int }{{2, 0}, {3, 9}, {3, 14}, {5, 0}} {
 		ep.target, ep.hold, ep.version = now.target, now.hold, ep.version+1
-		body := r.quickPlaylistLocked(ep, time.Hour).Body
+		out := r.quickPlaylistLocked(ep, time.Hour)
+		body := out.Body
+		if want := time.Duration(3*now.target) * time.Second; out.HoldBack != want {
+			t.Errorf("with %+v one that comes now is to stay %s behind, want %s", now, out.HoldBack, want)
+		}
 		if !bytes.Contains(body, []byte("CAN-BLOCK-RELOAD=YES,HOLD-BACK=6.0\n")) {
 			t.Errorf("with %+v the playlist says:\n%s", now, body)
 		}

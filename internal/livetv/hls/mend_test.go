@@ -620,21 +620,41 @@ func TestRealFFmpegAPictureWithoutEndIsNotKept(t *testing.T) {
 }
 
 // Behind a mark that says that another stream begins, the last keyframe is of no use: it
-// shows the stream before. The mark can be on a packet without any of the picture, and the
-// clock can go on.
+// shows the stream before. The mark can be on a packet without any of the picture, or on
+// those of a clock that has its own, and the clock can go on.
 func TestRealFFmpegNoKeyframeStandsInAcrossABreak(t *testing.T) {
 	ffmpeg, _ := requireFFmpeg(t)
 	before, behind := keyedStream(t, ffmpeg, "testsrc2"), keyedStream(t, ffmpeg, "smptebars")
 	from, to := begins(before)[100]*188, begins(behind)[100]*188
-	seam := append([]byte{0x47, 0x01, 0x00, 0x20, 183, 0x80}, bytes.Repeat([]byte{0xFF}, 182)...)
+	const clockPID = 0x155
+	seam := func(pid uint16) []byte {
+		return tsPacket(pid, false, append([]byte{0x80}, bytes.Repeat([]byte{0xFF}, 182)...), nil)
+	}
+	// Tables that name a clock of its own, in the place of each that is in a stream.
+	program := pmtPacket([]testStream{{ptype: 0x1B, pid: 0x100}})
+	program[13], program[14] = 0xE0|clockPID>>8, clockPID&0xFF
+	ownClock := func(stream []byte) []byte {
+		out := slices.Concat(patPacket(), program)
+		for pkt := range slices.Chunk(stream, 188) {
+			if isOf(pkt, 0x100) {
+				out = append(out, pkt...)
+			}
+		}
+		return out
+	}
 	// The other stream begins at its keyframe, which lacks two packets.
 	lossy := slices.Concat(behind[to:to+188], behind[to+3*188:])
 	for name, tc := range map[string]struct {
-		seam    []byte
+		stream  []byte
 		repairs int
-	}{"marked": {seam, 0}, "not marked": {nil, 1}} {
+	}{
+		"marked":                       {slices.Concat(before[:from], seam(0x100), lossy), 0},
+		"not marked":                   {slices.Concat(before[:from], lossy), 1},
+		"marked on a clock of its own": {slices.Concat(ownClock(before[:from]), seam(clockPID), ownClock(lossy)), 0},
+		"another stream's mark":        {slices.Concat(ownClock(before[:from]), seam(clockPID+1), ownClock(lossy)), 1},
+	} {
 		m := stillMender()
-		m.flush(m.pass(slices.Concat(before[:from], tc.seam, lossy)))
+		m.flush(m.pass(tc.stream))
 		if m.repairs != tc.repairs {
 			t.Errorf("%s: %d repairs, want %d", name, m.repairs, tc.repairs)
 		}

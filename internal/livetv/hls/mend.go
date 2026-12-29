@@ -160,17 +160,17 @@ func (m *mender) pass(block []byte) []byte {
 			}
 			m.clock = clock
 		}
-		if m.pid != 0 && isOf(pkt, m.pid) {
-			if breaks(pkt) {
-				// What is held is of the stream before, if it is whole.
-				if m.ended || pkt[1]&0x40 != 0 {
-					out = m.flush(out)
-				}
-				m.jumped()
+		picture := m.pid != 0 && isOf(pkt, m.pid)
+		if (picture || isOf(pkt, m.tables.Current.PCRPID)) && breaks(pkt) {
+			// The clock can have packets of its own. What is held is of the stream before, if it
+			// is whole.
+			if m.ended || picture && pkt[1]&0x40 != 0 {
+				out = m.flush(out)
 			}
-			if start < 188 {
-				out = m.video(out, pkt)
-			}
+			m.jumped()
+		}
+		if picture && start < 188 {
+			out = m.video(out, pkt)
 		}
 		switch {
 		case m.open && m.passed:

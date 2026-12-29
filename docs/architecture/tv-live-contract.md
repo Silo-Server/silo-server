@@ -1463,8 +1463,11 @@ timing from parts and records a segment gap only when parts also had a gap.
 The HEVC output has whole segments only. A player that declared `quick_start`
 starts on the first segment and still has its playlist requests held. It can
 read a playlist before the keyframe spacing is known, so its playlist names the
-six-second cap as the target duration and always says six seconds from live in
-`HOLD-BACK`, or the number in its address when that has one. That leaves the target duration of everyone else open until one of
+six-second cap as the target duration and says the distance from live in
+`HOLD-BACK`. The master playlist puts that number in its address: three of the
+channel's own target durations when the player loads it, or the start position
+when that is more (`Playlist.HoldBack`). An address without a number says six
+seconds. That leaves the target duration of everyone else open until one of
 them reads a playlist. While an HEVC copy is starting, a player that set `max_bitrate` waits until this copy's
 bitrate is measured (when it is ready for whole-segment players), because an
 earlier copy's bitrate can be lower than the new one's and a viewer is not moved

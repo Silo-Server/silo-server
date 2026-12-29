@@ -557,7 +557,7 @@ func (h *Handler) master(w http.ResponseWriter, r *http.Request, rendition livet
 	// start position to name. One with parts says its own hold-back.
 	inParts := session.Quick && livetv.InParts(rendition)
 	if playlist, err := session.Playlist(r.Context(), rendition, rendition.Epoch(), livetv.Await{}); err == nil && !inParts {
-		body = livetv.HoldBackAt(body, playlist.StartOffset)
+		body = livetv.HoldBackAt(body, max(playlist.StartOffset, playlist.HoldBack))
 	}
 	writePlaylist(w, r, body)
 }
