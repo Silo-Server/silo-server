@@ -23,7 +23,7 @@ func (s *Scanner) releaseRemovedPathHolds(ctx context.Context, folder *models.Me
 	if len(scope) == 0 {
 		return nil
 	}
-	clauses, args := pathscope.CoverageClauses("mf.file_path", scope, 2)
+	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", scope, 2)
 	rows, err := s.fileRepo.pool.Query(ctx, `
 		SELECT mf.id, mf.media_folder_id, COALESCE(mf.content_id, ''), lib.type
 		FROM media_folders lib
