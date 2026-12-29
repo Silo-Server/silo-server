@@ -229,10 +229,10 @@ func (l *leftLocations) repair(ctx context.Context, pool *pgxpool.Pool, folderID
 // OSHash and modification time, and its old path is gone from a root that is
 // reachable and not empty. When several rows qualify, the one whose old path
 // parses to the same title as the new path wins; if that does not single one
-// out, nothing is relinked. A copy whose original is still in place and a file
-// under an offline root are new files as before. The bytes are compared by
-// OSHash, which samples the head and tail only, so this is a strong heuristic
-// rather than proof.
+// out, nothing is relinked. A copy whose original is still in place or behind
+// a dangling symlink and a file under an offline root are new files. The bytes
+// are compared by OSHash, which samples the head and tail only, so this is a
+// strong heuristic rather than proof.
 //
 // What the new path says about the title decides the row's links. They stay
 // when it parses to the same title, or when its provider ID tags agree with
@@ -675,11 +675,12 @@ func newMovedFileProbe() *movedFileProbe {
 // state reports whether a candidate's old path is gone from a library root
 // that answers and still holds entries. An unreachable root, or an empty one
 // (the signature of a lost mount), says nothing about whether the file is
-// still there, and neither does a probe that fails or times out. Both checks
-// go through rootcheck's bounded, per-path coalesced probe, so a dead mount
-// anywhere on the path cannot hang a scan worker. The root gets the scan's
-// library-root bounds: a share that lists its root slowly is reachable to the
-// scan, so it must be here too, or the move is lost to a new row.
+// still there, and neither does a dangling symlink on the path or a probe that
+// fails or times out. All checks go through rootcheck's bounded, per-path
+// coalesced probe, so a dead mount anywhere on the path cannot hang a scan
+// worker. The root gets the scan's library-root bounds: a share that lists its
+// root slowly is reachable to the scan, so it must be here too, or the move is
+// lost to a new row.
 func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedFileState {
 	healthy, probed := p.roots[c.libraryRoot]
 	if !probed {
@@ -694,7 +695,9 @@ func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedF
 	case rootcheck.ErrCodeNotFound:
 		// Stat follows symlinks. A dangling file or directory link can
 		// look like a move and give a backup the original's manual edits.
-		if missing, _ := p.directories.FileAbsence(ctx, c.file.FilePath, c.libraryRoot); missing {
+		// Moving the last file out of a folder empties it, linked or not.
+		missing, emptied := p.directories.FileAbsence(ctx, c.file.FilePath, c.libraryRoot)
+		if missing || emptied != nil {
 			return fileGone
 		}
 		return fileStateUnknown

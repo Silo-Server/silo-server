@@ -189,6 +189,13 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			to:   "Backup/Movie (2020)/Movie (2020).mkv",
 			copy: true, dangling: true, subtree: "Backup",
 		},
+		{
+			name:         "move that empties a symlinked folder",
+			from:         "Movie (2020)/Movie (2020).mkv",
+			to:           "Moved/Movie (2020)/Movie (2020).mkv",
+			linkedFolder: true,
+			wantSameRow:  true, wantLinks: true,
+		},
 	}
 	// Eight digits, so the IDs also make valid IMDb tags.
 	base := 10_000_000 + time.Now().UnixNano()%800_000*100
@@ -649,6 +656,9 @@ type relinkCase struct {
 	copy bool
 	// dangling makes the original temporarily unreachable through a symlink.
 	dangling bool
+	// linkedFolder makes the original's folder a symlink to one outside the
+	// library.
+	linkedFolder bool
 	// missingFirst scans once with the file gone from both paths, so the
 	// original row is already marked missing when the new path shows up.
 	missingFirst bool
@@ -871,6 +881,11 @@ func checkRelinkCase(t *testing.T, pool *pgxpool.Pool, tc relinkCase) {
 
 	from := tc.path(root, tc.from)
 	to := tc.path(toRoot, tc.to)
+	if tc.linkedFolder {
+		if err := os.Symlink(t.TempDir(), filepath.Dir(from)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	writeRelinkTestMedia(t, from, 1)
 	if tc.twin != "" {
 		twin := tc.path(root, tc.twin)
