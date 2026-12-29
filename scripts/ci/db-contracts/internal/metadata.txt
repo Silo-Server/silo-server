@@ -26,6 +26,9 @@
 # A new version joins a movie an Identify is just moving, and is lost for good:
 # in no library, and never matched again.
 ./internal/metadata TestNewVersionMovesWithTheMovieItJoinsDB
+./internal/metadata TestJoinedMovieIsNotStoredAgainAfterItMovedDB
+# A library clean-up removes a movie, or only its place in the library, while a
+# new version joins it, and the version is lost with it.
 ./internal/metadata TestNewVersionOutlivesTheMovieItJoinsDB
 # In a mixed library, or with the TV queue off, another job takes a film's file
 # while the film matches.

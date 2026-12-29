@@ -36,6 +36,8 @@ type unstoredItem struct {
 	skeleton models.MediaItem
 	// contentID is the item the file was linked to, "" until it is.
 	contentID string
+	// joined reports that this item was there before.
+	joined bool
 }
 
 var (
@@ -248,7 +250,9 @@ func (s *MetadataService) persistMatch(
 	switch {
 	case errors.Is(err, errUnstoredIDChanged):
 		// placeUnstored looks again: it links the file to the movie another
-		// server stored, or finds the ID free when the movie there went away.
+		// server stored, or finds the ID free when the movie there went away,
+		// even after the file was linked to it.
+		req.unstored.contentID, req.unstored.joined = "", false
 	case errors.Is(err, errUnstoredIDUsed):
 		// Only a stored movie can be renamed, which carries what refers to it.
 		if err := s.storeUnmatched(ctx, req); err != nil {
@@ -325,7 +329,7 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 	if err != nil {
 		return fmt.Errorf("linking a new movie file to %s: %w", contentID, err)
 	}
-	u.contentID = contentID
+	u.contentID, u.joined = contentID, true
 	return nil
 }
 
@@ -334,8 +338,8 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 // deleted or left alone, and its deletion looks for items to delete right after
 // it disabled the library, so it must see this one or stop it. The file's new
 // path can name another title, another library matches it by its own rules, a
-// link another writer made is theirs, and a movie without a present file belongs
-// in no library. The item comes last, as in the scanner's writers.
+// link another writer made is theirs unless its item is gone, and a movie
+// without a present file belongs in no library. The item comes last, as in the scanner's writers.
 //
 // contentID is the ID the movie is about to get. Any but its local ID would
 // leave behind what came to refer to the local ID since its check. That takes an
@@ -351,7 +355,7 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem, contentID
 	}
 	var linked, moved, extra, missing, recheck bool
 	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(content_id, '') <> '', file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL,
+		SELECT EXISTS (SELECT 1 FROM media_items i WHERE i.content_id = media_files.content_id), file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL,
 			updated_at <> $4 OR EXISTS (SELECT 1 FROM media_items WHERE content_id = $5)
 		FROM media_files
 		WHERE id = $1

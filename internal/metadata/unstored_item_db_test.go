@@ -2,10 +2,13 @@ package metadata_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -347,49 +350,77 @@ func TestSecondServerJoinsANewMovieAtOnceDB(t *testing.T) {
 	}
 }
 
-// TestNewVersionOutlivesTheMovieItJoinsDB covers a library clean-up that
-// removes a movie, its membership first, while a match links a new version to
-// it. The version becomes the movie at once.
+// TestNewVersionOutlivesTheMovieItJoinsDB covers a library clean-up that began
+// before a new version joined a movie, so it doesn't see that file. The version
+// must end up on a movie in its library, matched once.
 func TestNewVersionOutlivesTheMovieItJoinsDB(t *testing.T) {
-	movie := catalogMovie{tmdb: "9490015", imdb: "tt9490015", title: "Closing Juliet", year: 2015}
-	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
-	h := newIngestHarness(t, tmdb)
-	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
-	hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
-	h.ingest(t, folder)
-	contentID := h.expectMatched(t, hd, movie).contentID
-	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
+	const removeMembership, removeMovie = `DELETE FROM media_item_libraries WHERE content_id = $1`, `DELETE FROM media_items WHERE content_id = $1`
+	for i, tc := range []struct {
+		name string
+		// The clean-up runs first, waits until the match needs what that
+		// locked, and with linked until the file is on the movie, then runs then.
+		first, then string
+		linked      bool
+	}{
+		// The match must not hold the movie while it waits for the membership,
+		// or the two wait for each other.
+		{name: "movie removed before the link", first: removeMembership, then: removeMovie},
+		{name: "movie removed after the link", first: `SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, then: removeMovie, linked: true},
+		{name: "movie kept in another library", first: `SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, then: removeMembership, linked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			movie := catalogMovie{tmdb: fmt.Sprint(9490015 + 10*i), imdb: fmt.Sprint("tt", 9490015+10*i), title: "Closing Juliet", year: 2015}
+			tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+			h := newIngestHarness(t, tmdb)
+			folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+			hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
+			h.ingest(t, folder)
+			contentID := h.expectMatched(t, hd, movie).contentID
+			uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
 
-	removed := make(chan error, 1)
-	tmdb.meanwhile = func() {
-		tx, err := h.pool.Begin(context.Background())
-		if err == nil {
-			_, err = tx.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE content_id = $1`, contentID)
-		}
-		if err != nil {
-			removed <- err
-			return
-		}
-		go func() {
-			defer func() { _ = tx.Rollback(context.Background()) }()
-			h.waitForBlocked(t, 1)
-			_, err := tx.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
-			if err == nil {
-				err = tx.Commit(context.Background())
+			removed := make(chan error, 1)
+			tmdb.meanwhile = func() {
+				tx, err := h.pool.Begin(context.Background())
+				if err == nil {
+					_, err = tx.Exec(context.Background(), tc.first, contentID)
+				}
+				if err != nil {
+					removed <- err
+					return
+				}
+				go func() {
+					defer func() { _ = tx.Rollback(context.Background()) }()
+					if tc.linked {
+						h.eventually(t, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND content_id = $2)`, uhd, contentID)
+					}
+					h.waitForBlocked(t, 1)
+					// The match waits for this transaction, so waiting for the
+					// match would be a deadlock.
+					_, err := tx.Exec(context.Background(), `SET LOCAL lock_timeout = '200ms'`)
+					if err == nil {
+						_, err = tx.Exec(context.Background(), tc.then, contentID)
+					}
+					if err == nil {
+						err = tx.Commit(context.Background())
+					}
+					removed <- err
+				}()
 			}
-			removed <- err
-		}()
-	}
-	h.ingest(t, folder)
-	if tmdb.meanwhile != nil {
-		t.Fatal("the match never asked for the movie")
-	}
-	if err := <-removed; err != nil {
-		t.Fatal(err)
-	}
-	h.expectMatched(t, uhd, movie)
-	if n := h.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE last_error <> ''`); n != 0 {
-		t.Error("the version had to be matched again")
+			h.ingest(t, folder)
+			if tmdb.meanwhile != nil {
+				t.Fatal("the match never asked for the movie")
+			}
+			if err := <-removed; err != nil {
+				t.Fatal(err)
+			}
+			h.expectMatched(t, uhd, movie)
+			if n := h.count(t, libraryMembersSQL, contentID, folder.ID); n != 1 {
+				t.Errorf("the movie is in its library %d times, want once", n)
+			}
+			if n := h.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE last_error <> ''`); n != 0 {
+				t.Error("the version had to be matched again")
+			}
+		})
 	}
 }
 
@@ -446,6 +477,58 @@ func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 	}
 	h.retryMatches(t, folder)
 	h.expectMatched(t, hd, corrected)
+	h.expectMatched(t, uhd, corrected)
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, wrong); n != 0 {
+		t.Errorf("%s is back without a file", wrong)
+	}
+}
+
+// TestJoinedMovieIsNotStoredAgainAfterItMovedDB covers an Identify that moves a
+// movie, with the version that just joined it, before that version's match saves
+// it. Saved under its old ID, the movie would come back without a file.
+func TestJoinedMovieIsNotStoredAgainAfterItMovedDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490016", imdb: "tt9490016", title: "Moving Kilo", year: 2016}
+	corrected := catalogMovie{tmdb: "9490017", imdb: "tt9490017", title: "Moved Lima", year: 2016}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie, corrected}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Moving Kilo (2016)"), "Moving Kilo (2016).mkv")
+	h.ingest(t, folder)
+	wrong := h.expectMatched(t, hd, movie).contentID
+	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Moving Kilo (2016)"), "Moving Kilo (2016).mkv")
+
+	moved := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		membership := h.hold(t, `LOCK TABLE media_item_libraries IN SHARE MODE`)
+		go func() {
+			defer membership()
+			h.waitForBlocked(t, 1)
+			// The match reads the movie's provider IDs once it linked the file.
+			moved <- pgx.BeginFunc(context.Background(), h.pool, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(context.Background(), `LOCK TABLE media_item_provider_ids IN ACCESS EXCLUSIVE MODE`); err != nil {
+					return err
+				}
+				membership()
+				h.eventually(t, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND content_id = $2)`, uhd, wrong)
+				h.waitForBlocked(t, 1)
+				if _, err := tx.Exec(context.Background(), `SELECT silo_rename_content_ids(ARRAY[$1], ARRAY[$2])`, wrong, "movie-tmdb-"+corrected.tmdb); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(context.Background(), `DELETE FROM media_item_provider_ids WHERE content_id = $1`, "movie-tmdb-"+corrected.tmdb); err != nil {
+					return err
+				}
+				_, err := tx.Exec(context.Background(), `UPDATE media_items SET tmdb_id = $2, imdb_id = $3 WHERE content_id = $1`, "movie-tmdb-"+corrected.tmdb, corrected.tmdb, corrected.imdb)
+				return err
+			})
+		}()
+	}
+	h.ingest(t, folder)
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-moved; err != nil {
+		t.Fatal(err)
+	}
 	h.expectMatched(t, uhd, corrected)
 	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, wrong); n != 0 {
 		t.Errorf("%s is back without a file", wrong)

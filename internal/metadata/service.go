@@ -4194,8 +4194,9 @@ func (s *MetadataService) mergeAndPersist(
 	// site runs inside mergeAndPersist, so the item is known to be matched at
 	// this point; it uses the matched-only upsert as a secondary confirmation,
 	// on the status the write above just stored. A movie the match stored got
-	// its membership with its file link.
-	if req.Mode == ModeInitialMatch && req.FolderID != "" && req.unstored == nil {
+	// its membership with its file link. One it joined can have lost its
+	// membership to a clean-up that did not see that link yet.
+	if req.Mode == ModeInitialMatch && req.FolderID != "" && (req.unstored == nil || req.unstored.joined) {
 		folderID := 0
 		fmt.Sscanf(req.FolderID, "%d", &folderID)
 		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID, req.movieFileID); err != nil {
@@ -4463,7 +4464,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		return err
 	}
 	// A conversion to an extra may have removed the movie since the merge
-	// read it, or a rename may have moved the movie a new file joined. Hold the
+	// read it, or the movie a new file joined was renamed or deleted. Hold the
 	// existing row through the upsert, which would store the old ID again.
 	joined := steps.unstored != nil && !unstored
 	if steps.fieldsOnly || joined {
@@ -4472,6 +4473,9 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 			return err
 		}
 		if tag.RowsAffected() == 0 {
+			if joined {
+				return errUnstoredIDChanged
+			}
 			return catalog.ErrItemNotFound
 		}
 	}
