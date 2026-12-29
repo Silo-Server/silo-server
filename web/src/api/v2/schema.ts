@@ -33478,12 +33478,12 @@ export interface components {
       /** Format: int64 */
       refresh_interval_seconds: number;
       /**
-       * @description all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all
+       * @description all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all. Servers that predate it omit this and source_ids; read an absent value as all
        * @enum {string}
        */
-      scope: "all" | "sources";
+      scope?: "all" | "sources";
       /** @description The live sources the guide is limited to, in id order; empty, never null. Empty with scope all, and with scope sources once every one of them was deleted: the guide then matches no channel */
-      source_ids: string[];
+      source_ids?: string[];
       /**
        * @description A held refresh would remove most channels or programs, or replace future shows with an expired schedule. The held field gives the counts.
        * @enum {string}

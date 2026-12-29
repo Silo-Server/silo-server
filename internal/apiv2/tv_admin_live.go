@@ -193,8 +193,8 @@ type AdminTVGuideSource struct {
 	ETag                   string                  `json:"etag"`
 	Name                   string                  `json:"name"`
 	Enabled                bool                    `json:"enabled"`
-	Scope                  string                  `json:"scope" enum:"all,sources" doc:"all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all"`
-	SourceIDs              []ID                    `json:"source_ids" doc:"The live sources the guide is limited to, in id order; empty, never null. Empty with scope all, and with scope sources once every one of them was deleted: the guide then matches no channel"`
+	Scope                  string                  `json:"scope" required:"false" enum:"all,sources" doc:"all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all. Servers that predate it omit this and source_ids; read an absent value as all"`
+	SourceIDs              []ID                    `json:"source_ids" required:"false" doc:"The live sources the guide is limited to, in id order; empty, never null. Empty with scope all, and with scope sources once every one of them was deleted: the guide then matches no channel"`
 	ConfigPresent          bool                    `json:"config_present"`
 	AddressOrigin          string                  `json:"address_origin,omitempty" doc:"The scheme, host and port of the stored address, to tell which provider or device it is. The rest of the address, which can hold account details, is never returned. Absent for a file, and when no address is stored" example:"https://lists.example"`
 	AddressFile            string                  `json:"address_file,omitempty" doc:"The file the source is read from, by its path inside the server's TV import directory. Absent for a web address, and when no address is stored" example:"lists/home.m3u"`
@@ -232,7 +232,7 @@ type AdminTVGuideSourceBody struct {
 	RefreshIntervalSeconds *int              `json:"refresh_interval_seconds,omitempty" minimum:"0" maximum:"604800" doc:"0, or 900 to 604800; 43200 when a new source omits it"`
 	// Scope and SourceIDs are one thing too: sent together, they replace it.
 	Scope     *string `json:"scope,omitempty" enum:"all,sources" doc:"The live sources whose channels the guide is matched to: every one (all, what a new guide source without it gets) or those of source_ids alone (sources)"`
-	SourceIDs *[]ID   `json:"source_ids,omitempty" maxItems:"100" doc:"Sent with scope sources, and required there: at least one live source, each once. Replaces the list"`
+	SourceIDs *[]ID   `json:"source_ids,omitempty" maxItems:"1000" doc:"Sent with scope sources, and required there: at least one live source, each once. Replaces the list"`
 }
 
 // AdminTVGuideChannel is a channel as a guide document lists it.
