@@ -73,7 +73,6 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 	allowNumericSeason := normalizedLibraryType == seriesContentType && (libraryRoot == "" || len(directories) > 1)
 	episode, hasEpisode := parseEpisodeToken(nameNoExt, directories, libraryRoot != "", allowNumericSeason, normalizedLibraryType == seriesContentType)
 	ctx.HasEpisodePattern = hasEpisode
-	ctx.HasEpisodeCode = episode.hasCode
 
 	allowNumericSeasonDirs := ctx.HasEpisodePattern || normalizedLibraryType == "series"
 	hasStructure, seasonNum, numbered := scanSeasonStructure(directories, nameNoExt, episode.seriesTitle, allowNumericSeasonDirs, libraryRoot != "")
@@ -124,6 +123,8 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			ctx.SeasonNum = episode.season
 			ctx.SeasonKnown = episode.seasonKnown
 			ctx.EpisodeNum = episode.episode
+			ctx.IdentifiesEpisode = episode.episode > 0 && (episode.hasCode ||
+				(episode.seriesTitle != "" && strings.EqualFold(episode.seriesTitle, ctx.Title)))
 			if !ctx.SeasonKnown && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
 				ctx.SeasonNum, ctx.SeasonKnown = rootSeason, true
 			}

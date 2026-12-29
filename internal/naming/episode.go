@@ -274,7 +274,13 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		if compact := compactEpisodeMatch(name); compact != nil && compact[3] <= match[0] {
 			prefix := strings.ToLower(strings.ReplaceAll(name[compact[3]:match[2]], " ", ""))
 			if prefix == "-e" || prefix == "_e" {
-				return parseCompactEpisode(name, compact, season, hasSeason), true
+				// Even when the folder makes 301 an absolute number, the
+				// second episode in 301-E302 explicitly labels the range.
+				token := parseCompactEpisode(name, compact, season, hasSeason)
+				if token.episodeEnd > 0 {
+					token.hasCode = true
+				}
+				return token, true
 			}
 		}
 		if prefix := name[:match[0]]; hasASCIIDigit(prefix) && unhandledEpisodePrefixRe.MatchString(prefix) && (name[match[0]] == '-' || !technicalXTokenRe.MatchString(prefix)) {
