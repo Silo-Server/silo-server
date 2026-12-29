@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // ReleaseRepository owns episode_availability, notification_library_seed_state,
@@ -111,18 +113,30 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 		scopeConds = append(scopeConds,
 			fmt.Sprintf("(mf.file_path = $%d OR starts_with(mf.file_path, $%d || '/'))", idx, idx))
 	}
+	// A multi-episode file links only to its first episode. Use the same
+	// file-number mapping as the scanner for every later episode it serves.
 	query := `
+		WITH scoped AS MATERIALIZED (
+			SELECT mf.id, mf.episode_id, mf.multi_episode_end > mf.multi_episode_start AS spans
+			FROM media_files mf
+			WHERE mf.media_folder_id = $1
+			  AND mf.missing_since IS NULL
+			  AND mf.episode_id IS NOT NULL
+			  AND (` + strings.Join(scopeConds, " OR ") + `)
+		)
 		INSERT INTO episode_availability
 			(library_id, episode_id, series_id, season_number, episode_number, episode_key)
-		SELECT DISTINCT mf.media_folder_id, e.content_id, e.series_id, e.season_number, e.episode_number,
+		SELECT $1, e.content_id, e.series_id, e.season_number, e.episode_number,
 		       ` + availabilityKeyExpr + `
-		FROM media_files mf
-		JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.missing_since IS NULL
-		  AND mf.episode_id IS NOT NULL
+		FROM episodes e
+		WHERE e.content_id IN (
+			SELECT episode_id FROM scoped
+			UNION ALL
+			SELECT spanned.content_id FROM scoped src
+			CROSS JOIN LATERAL (` + catalog.SpannedEpisodesSQL("mf.id = src.id") + `) spanned
+			WHERE src.spans
+		)
 		  AND ` + availabilityOrdinalGuard + `
-		  AND (` + strings.Join(scopeConds, " OR ") + `)
 		ON CONFLICT DO NOTHING` + availabilityReturning
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, args)
 }
@@ -409,7 +423,19 @@ type newAvailability struct {
 // transaction, so an event is never created without its availability fact.
 // Rows are marked released whenever the library is seeded, whether or not
 // release events are enabled: Next Up and Returning Shows read released_at too.
-func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
+//
+// Overlapping scans and an episode renumber can write the same episodes in
+// another order and deadlock. The ingest does not run detection again, so the
+// transaction is retried here rather than losing its releases.
+func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (inserted, events int, err error) {
+	err = catalog.RetryOnDeadlock(ctx, func() error {
+		inserted, events, err = r.recordAvailabilityOnce(ctx, libraryID, emitEvents, query, args)
+		return err
+	})
+	return inserted, events, err
+}
+
+func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("begin availability tx: %w", err)

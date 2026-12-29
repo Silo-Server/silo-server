@@ -1597,7 +1597,8 @@ Top-level (and each node's own report):
 | `detected_backends` | object[] | One entry per backend that had candidate hardware, with the outcome of its FFmpeg verification (see below). |
 | `boot_id` | string | The host's kernel boot identity (Linux only). Pairs with a device's `pci_address` to distinguish the same GPU from the same slot after a reboot. |
 | `nvidia_gpu_uuids` | string[] | Every GPU `nvidia-smi` reports on this host, sorted. Independent of `render_device_details`, because a card is not always reachable through a DRM node — an NVIDIA container is routinely given `/dev/nvidia*` and the toolkit with no `/dev/dri` at all. Omitted where `nvidia-smi` is absent. |
-| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
+| `host_gpus` | object[] | Every Intel, NVIDIA and AMD graphics card on this machine's PCI bus, including any Silo cannot use (see below). A container sees the bus of the machine it runs on, so this separates "no graphics card" from "Silo was not given the card". Omitted when none are found, on macOS, and where the runtime hides sysfs. |
+| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, `host_gpus`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
 | `source` | string | `local` for a probe of this host. |
 | `node_url` | string | Set on a node's report: the configured address without credentials, query or fragment, or `[invalid URL]` when it does not parse. |
 | `probe_request_timeout_ms` | int | The probe budget this host advertises, which bounds a re-probe. |
@@ -1621,6 +1622,14 @@ Top-level (and each node's own report):
 | `devices` | string[] | Every candidate considered for this backend. |
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
 | `reason` | string | Why verification failed, attributed per device when several were tried. |
+
+`host_gpus` entries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vendor` | string | `intel`, `nvidia` or `amd`. |
+| `pci_address` | string | The card's PCI slot (e.g. `0000:03:00.0`). |
+| `access` | string | `available`: Silo can open the device, which says nothing about whether it works; read `detected_backends` for that. `not_shared`: the machine's driver is running, but Silo's container was not given the device. `no_permission`: the device is present, but Silo's account does not have permission to open it. `no_driver`: the machine has no video driver running for the card. NVIDIA cards are answered for together: when Silo can reach any of them, all are `available`. Treat an unknown value as unusable. |
 
 Each entry in `nodes` carries `node_url` and `node_name` plus either that
 node's `resolved`, `render_devices` and `render_device_details`, or an `error`
@@ -3694,13 +3703,14 @@ otherwise identical configuration.
 ## Setup completion marker
 
 `setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
+writes it as `true` in the same request as its last choices, and the public `GET
 /api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
+`needs_setup` is false). While it is false, every web admin page shows a banner
+that leads back to `/setup`; once it is true, `/setup` opens its last screen,
+`/setup/ready`. The migration that introduced the key set it for every
 install that already had an account, since those had finished or abandoned
 setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
+API reopens setup and pauses online marker lookups, which wait for it.
 
 ## Profile custom sections
 

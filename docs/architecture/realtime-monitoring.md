@@ -86,6 +86,17 @@ single-folder library, carries no path. `directories` is the sum across
 folders. When the folders use different backends, the row names `inotify` and
 the detail carries each folder's fallback reason.
 
+## Checking a folder before a library uses it
+
+`CheckFolder` answers what monitoring a folder would report, for
+`GET /libraries/realtime-monitoring/check`. It classifies the filesystem and puts
+one real watch on the folder, without visiting the folders below it, so a watch
+limit they exceed shows only in the library's status. A FUSE mount accepts the watch
+but hides changes made behind it, which only a change that arrives can rule out: with
+a wait, the check holds until an entry of the folder changes. Eight checks run at
+once. One stuck on a hung mount answers `root_unavailable` after 10 seconds and
+keeps its place until the kernel returns.
+
 ## Reconcile
 
 The monitor re-reads the library list and diffs the desired folders against the
