@@ -1,2 +1,2 @@
-# No way of sending shares one part of a split episode as the whole episode.
+# No way of sending shares a split part or a combined file as one whole episode.
 ./internal/markers TestContributionStoreLeavesOutPartsOfASplitEpisode

@@ -74,7 +74,13 @@ function ConnectionLoadError({ onRetry }: { onRetry: () => void }) {
       <SettingFieldStatus tone="warn">
         {t("web.admin.settings.ai.chatgptConnection.loadFailed")}
       </SettingFieldStatus>
-      <Button size="sm" variant="outline" className={WRAPPING_BUTTON} onClick={onRetry}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={WRAPPING_BUTTON}
+        onClick={onRetry}
+      >
         {t("common.retry")}
       </Button>
     </div>
@@ -330,6 +336,7 @@ function ChatGPTConnectionPanel({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          type="button"
           size="sm"
           onClick={() => void begin()}
           disabled={start.isPending || status.isLoading || status.isError}
@@ -340,6 +347,7 @@ function ChatGPTConnectionPanel({
           <div key={account.client_id} className="flex flex-wrap items-center gap-2">
             {!account.plan_ineligible && (!account.usage_limited || account.needs_login) ? (
               <Button
+                type="button"
                 size="sm"
                 variant="outline"
                 className={WRAPPING_BUTTON}
@@ -357,6 +365,7 @@ function ChatGPTConnectionPanel({
             ) : null}
             {account.client_id !== active?.client_id ? (
               <Button
+                type="button"
                 size="sm"
                 variant="outline"
                 className={WRAPPING_BUTTON}
@@ -385,6 +394,7 @@ function ChatGPTConnectionPanel({
         ))}
         {active ? (
           <Button
+            type="button"
             size="sm"
             variant="outline"
             disabled={disconnect.isPending}
@@ -474,7 +484,12 @@ function ChatGPTConnectionPanel({
           <p className="text-muted-foreground text-xs">
             {t("web.admin.settings.ai.chatgptConnection.deadline")}
           </p>
-          <Button variant="outline" disabled={complete.isPending} onClick={clearLogin}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={complete.isPending}
+            onClick={clearLogin}
+          >
             {t("common.cancel")}
           </Button>
         </DialogContent>
@@ -487,7 +502,7 @@ function ChatGPTConnectionPanel({
               {t("web.admin.settings.ai.chatgptConnection.welcomeDescription")}
             </DialogDescription>
           </DialogHeader>
-          <Button onClick={() => setWelcomeOpen(false)}>
+          <Button type="button" onClick={() => setWelcomeOpen(false)}>
             {t("web.admin.settings.ai.chatgptConnection.gotIt")}
           </Button>
         </DialogContent>
@@ -500,13 +515,18 @@ function ChatGPTConnectionPanel({
  * The ChatGPT plan's model picker in the Text model tile. Until an active
  * account can serve text, it says to connect one instead. Either way it points
  * to the plan's row under Providers, where the account is managed.
+ *
+ * First-run setup has no such row and shows ChatGPTConnection right above. With
+ * `besideConnection` this is only the picker, once there is an account to pick for.
  */
 export function ChatGPTModelField({
   model,
   onModelChange,
+  besideConnection = false,
 }: {
   model: string;
   onModelChange: (model: string) => void;
+  besideConnection?: boolean;
 }) {
   const t = useT();
   const status = useChatGPTStatus(false);
@@ -515,11 +535,11 @@ export function ChatGPTModelField({
   );
   const authenticated = !!active && isAuthenticated(active);
   const models = useChatGPTModels(active?.client_id ?? "", authenticated);
-  if (status.isPending) return null;
-  const loadError = status.isError ? (
+  if (status.isPending || (besideConnection && !authenticated)) return null;
+  const loadError = status.isError && !besideConnection ? (
     <ConnectionLoadError onRetry={() => void status.refetch()} />
   ) : null;
-  const accountNote = (
+  const accountNote = besideConnection ? null : (
     <p className="text-muted-foreground text-xs">
       {t("web.admin.settings.ai.text.chatgptAccount")}
     </p>
@@ -565,6 +585,7 @@ export function ChatGPTModelField({
             {t("web.admin.settings.ai.chatgptConnection.modelsFailed")}
           </SettingFieldStatus>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className={WRAPPING_BUTTON}
@@ -578,7 +599,7 @@ export function ChatGPTModelField({
           {t("web.admin.settings.ai.chatgptConnection.noModels")}
         </SettingFieldStatus>
       ) : null}
-      {active.usage_limited ? (
+      {active.usage_limited && !besideConnection ? (
         <SettingFieldStatus tone="warn">
           {t("web.admin.settings.ai.chatgptConnection.usagePaused")}
         </SettingFieldStatus>

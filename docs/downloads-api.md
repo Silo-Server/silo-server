@@ -67,7 +67,8 @@ follows its series.
 Ephemeral rows are one-shot convenience records: the server prunes them
 automatically about 7 days after their last update. Managed device entries are
 not auto-pruned, except a `revoked` entry whose device has not confirmed the
-deletion within 90 days of the revocation (§9.3).
+deletion within 90 days of the revocation (§9.3). Merging two movies on the
+server can also remove an entry, when one device holds both (§9.3).
 
 ### Quality vs delivery format
 
@@ -1388,7 +1389,12 @@ every page before reconciling absent subscriptions. The single read returns the 
 item shape plus an `ETag` response header; read responses are private and require
 revalidation, and a different account, profile, or device cannot read a monitor.
 Each item carries its `etag`; `created_at` is the cutoff for `future` mode and
-`target_season` the latest-season anchor.
+`target_season` the latest-season anchor. If the series has no available
+episodes when monitoring starts, the first sync that sees any sets the
+anchor to the highest available season. It skips older seasons and keeps
+that season and newer ones. The original validator still works for sync
+pages and retries until the next edit. Read the monitor again before
+editing or deleting it to get the updated validator.
 
 `PATCH` and `DELETE` require `If-Match`. `PATCH` is partial — absent fields stay
 unchanged and an explicit null is rejected:
@@ -1466,6 +1472,11 @@ files or existing download rows.
   entries whenever the app reads the registry, including background syncs.
 - Keep already-downloaded files playable when an entry stops being servable for any
   other reason.
+- An entry can disappear when the server merges two movies this device holds. The
+  merge keeps one entry: a `completed` one first, then one that has not failed or been
+  cancelled, then the one for the movie that remains. Keep a finished local file
+  playable and stop an unfinished transfer. The merge never removes a `revoked` entry,
+  but that entry's `content_id` may no longer name a title.
 - A `409 prepared_file_expired` from the file route is not an error to show: call
   `POST /api/v2/downloads/{id}/prepare`, wait for `ready`, then resume the transfer.
 - Do not automatically retry `POST /api/v2/downloads`. After an uncertain response,

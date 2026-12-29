@@ -153,8 +153,8 @@ func rankScored(items []ScoredItem) []ScoredItem {
 	return out
 }
 
-// merge normalizes raw ScoredItem scores into the given band and appends
-// them to the pool. First-seen (higher-band) items win on collision.
+// merge normalizes raw ScoredItem scores into the given band, a negative one
+// to its floor, and appends them to the pool. First-seen (higher-band) items win on collision.
 func (p *watchTonightPool) merge(items []ScoredItem, bandMin, bandMax float64) {
 	if len(items) == 0 {
 		return
@@ -175,7 +175,7 @@ func (p *watchTonightPool) merge(items []ScoredItem, bandMin, bandMax float64) {
 			continue
 		}
 		p.seen[item.MediaItemID] = struct{}{}
-		item.Score = bandMin + (item.Score/maxRaw)*(bandMax-bandMin)
+		item.Score = bandMin + max(0, item.Score/maxRaw)*(bandMax-bandMin)
 		p.items = append(p.items, item)
 	}
 }

@@ -57,12 +57,12 @@ export const WATCH_COMPANION_CAPABILITY_KEY = ["watch-companion", "capability"] 
 
 /**
  * The reset a settings save owes the capability. Its `state` follows the
- * server's Watch Companion switch. Its `recaps` and
+ * server's Understory switch. Its `recaps` and
  * `text_provider` follow the AI settings, and the library editor's consent text
  * reads them, so no screen may show a value from before such a save.
  */
 export function resetCompanionCapabilityAfter(queryClient: QueryClient, keys: readonly string[]) {
-  return keys.some((key) => key.startsWith("ai.") || key.startsWith("watch_companion."))
+  return keys.some((key) => key.startsWith("ai.") || key.startsWith("understory."))
     ? [queryClient.resetQueries({ queryKey: WATCH_COMPANION_CAPABILITY_KEY })]
     : [];
 }

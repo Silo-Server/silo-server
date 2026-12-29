@@ -14,8 +14,9 @@ exempt.
 
 New installations include TheIntroDB and default to online markers with local
 detection as a fallback (`markers.mode=both`). Online markers are saved to the
-library by default. The setup wizard offers separate controls for online lookup
-and local detection before automatic lookup begins. New TV and mixed libraries
+library by default. First-run setup asks about online lookup, which sends title
+IDs to other services, before any lookup begins; local detection is on Playback
+settings. New TV and mixed libraries
 created in the web UI enable local detection by default; new movie libraries
 leave it off, since movie credits are best effort. Existing library choices are
 preserved. Local detection only runs in libraries where it is enabled.
@@ -87,10 +88,10 @@ the numbering is that of the first TVDB or TMDB provider in the chain whose ID
 the episode carries. Automatic sharing skips specials, intro chapters preceded
 by a leading recap, and intros copied from another version; sharing a manually
 edited special's markers is allowed. Silo skips single parts of a split movie
-or episode across automatic sharing, manual saves, and
-`POST /api/v2/admin/files/{fileId}/contribute`, except during a brief window
-while a scan is updating the part. Saving markers on a part still works on the
-server, and players still use them.
+or episode, and files that combine several episodes, across automatic sharing,
+manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`, except during
+a brief window while a scan is updating the file. Saving markers on these files
+still works on the server, and players still use them.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 
@@ -132,10 +133,9 @@ admin changes stick, and a reinstall starts from the defaults again.
 `default_contribute_enabled` on the v2 provider configuration reports a provider
 whose manifest turns sharing on. The server setting `markers.share_by_default`
 (`true` or `false`) decides whether those defaults apply; they apply only when
-it is `true`. A new server leaves it unset until the admin saves the setup
-wizard's Features step, which shows sharing as on, so a server whose admin
-never saves that step starts every provider with sharing off. A migration
-stored `true` on servers set up before the wizard saved the choice. Changing it
+it is `true`. Setup does not ask, so a new server leaves it unset and starts
+every provider with sharing off; the admin turns sharing on for each provider.
+Servers set up earlier may have `true` or `false` stored. Changing it
 to `false` also turns contribution and automatic sharing off for existing
 providers whose manifest turns sharing on. That change commits
 with the setting: if it fails, the save fails and the setting keeps its old
