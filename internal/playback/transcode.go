@@ -212,6 +212,10 @@ type TranscodeOpts struct {
 	// unneeded); see resolveHardwareDeinterlace. Derived on every start.
 	hwDeinterlaceFilter   string
 	hwDeinterlaceResolved bool
+	// vtOrientation records the probed display orientation for anamorphic
+	// h264_videotoolbox encodes so quarter-turn autorotation adjusts SAR and
+	// uncertain orientation omits the override. Derived on every start.
+	vtOrientation vtSourceOrientation
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -735,6 +739,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, encoderErr
 	}
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
+		releaseHWDevice()
+		return nil, encoderErr
+	}
+	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
 	}
@@ -1384,6 +1392,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	opts = resolveNVENCOverlayCUDA(opts)
 	opts = resolveGPUTextSubtitle(opts)
 	opts = resolveSDRCapabilities(opts)
+	opts = resolveVideoToolboxSAROrientation(opts)
 
 	isVideoCopy := strings.EqualFold(opts.TargetCodecVideo, "copy")
 	isAudioCopy := opts.TargetCodecAudio == "copy"

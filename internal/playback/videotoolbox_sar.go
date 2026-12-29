@@ -1,10 +1,17 @@
 package playback
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/big"
+	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 )
 
 const (
@@ -24,14 +31,270 @@ const (
 	maxH264SARComponent = 65535
 
 	maxAspectRatioTermLen = 32
+
+	maxVTOrientationCacheEntries = 256
 )
+
+// vtSourceOrientation records whether an anamorphic source carries a display
+// rotation that swaps coded axes when FFmpeg autorotates decoded frames.
+// Derived at runtime on start, never frozen into recipe cards or stream tokens.
+type vtSourceOrientation uint8
+
+const (
+	vtOrientationUnset vtSourceOrientation = iota
+	vtOrientationUnrotated
+	vtOrientationQuarterTurn
+	vtOrientationUncertain
+)
+
+type vtOrientationCacheKey struct {
+	ffprobePath string
+	inputPath   string
+	revision    string
+}
+
+var (
+	vtOrientationCacheMu sync.RWMutex
+	vtOrientationCache   = map[vtOrientationCacheKey]vtSourceOrientation{}
+
+	// probeVideoToolboxSourceOrientation is the runtime orientation probe seam;
+	// tests replace it when building args for synthetic non-existent paths.
+	probeVideoToolboxSourceOrientation = probeVideoToolboxSourceOrientationFFprobe
+)
+
+// videoToolboxDecodesHardwareSurface reports whether appendHWAccelArgs asks
+// FFmpeg to keep decoded frames on videotoolbox_vld hardware surfaces. When
+// false, FFmpeg decodes to system memory and autorotates frames by any display
+// matrix before -vf runs.
+func videoToolboxDecodesHardwareSurface(opts TranscodeOpts) bool {
+	return opts.HWAccel == transcodeHWVideoToolbox && !opts.SoftwareVideoDecode && videoToolboxUsesHardwareSurface(opts)
+}
+
+func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
+	if opts.vtOrientation != vtOrientationUnset || opts.softwareEncode {
+		return false
+	}
+	if opts.HWAccel != transcodeHWVideoToolbox || effectiveTargetVideoCodec(opts) != transcodeCodecH264 {
+		return false
+	}
+	_, ok := parsePlausibleAnamorphicDAR(opts)
+	return ok
+}
+
+// resolveVideoToolboxSAROrientationContext checks the source's display matrix
+// once per start for anamorphic h264_videotoolbox encodes so quarter-turn
+// autorotation uses the rotated post-scale SAR and uncertain orientation safely
+// omits the bitstream filter instead of injecting an inverted SAR.
+func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
+	if !needsVideoToolboxSAROrientationProbe(opts) {
+		return opts, nil
+	}
+	orientation, err := probeVideoToolboxSourceOrientation(ctx, opts)
+	if ctx.Err() != nil {
+		return opts, ctx.Err()
+	}
+	if err != nil || orientation == vtOrientationUnset {
+		opts.vtOrientation = vtOrientationUncertain
+		return opts, nil
+	}
+	opts.vtOrientation = orientation
+	return opts, nil
+}
+
+// resolveVideoToolboxSAROrientation fills opts.vtOrientation lazily when
+// buildFFmpegArgs or buildPrepareFileArgs is invoked directly without an
+// earlier StartTranscode/PrepareFile resolution step.
+func resolveVideoToolboxSAROrientation(opts TranscodeOpts) TranscodeOpts {
+	resolved, _ := resolveVideoToolboxSAROrientationContext(context.Background(), opts)
+	return resolved
+}
+
+func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts TranscodeOpts) (vtSourceOrientation, error) {
+	inputPath := strings.TrimSpace(opts.InputPath)
+	if inputPath == "" {
+		return vtOrientationUncertain, nil
+	}
+	ffprobePath := mediaprobe.FFprobePathFromFFmpeg(ResolveFFmpegPath(opts.FFmpegPath))
+
+	probeCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)
+	defer cancel()
+
+	var cacheKey vtOrientationCacheKey
+	revision, revErr := copySeekRevision(probeCtx, inputPath)
+	if revErr == nil && revision != "" {
+		cacheKey = vtOrientationCacheKey{
+			ffprobePath: ffprobePath,
+			inputPath:   inputPath,
+			revision:    revision,
+		}
+		vtOrientationCacheMu.RLock()
+		cached, ok := vtOrientationCache[cacheKey]
+		vtOrientationCacheMu.RUnlock()
+		if ok {
+			return cached, nil
+		}
+	}
+
+	args := make([]string, 0, 20)
+	if !fspath.IsRelayed(inputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
+	args = append(args,
+		"-v", "error",
+		"-threads", "1",
+		"-select_streams", "V:0",
+		"-read_intervals", "%+#1",
+		"-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=side_data_type,rotation:frame_side_data=side_data_type,rotation",
+		"-of", "json",
+		"-i", inputPath,
+	)
+	data, err := fspath.CommandContext(probeCtx, ffprobePath, args...).Output()
+	if err != nil {
+		return vtOrientationUncertain, err
+	}
+	orientation := classifyVideoToolboxOrientation(data, opts.SourceVideoWidth, opts.SourceVideoHeight)
+	if cacheKey.revision != "" && (orientation == vtOrientationUnrotated || orientation == vtOrientationQuarterTurn) {
+		vtOrientationCacheMu.Lock()
+		if len(vtOrientationCache) >= maxVTOrientationCacheEntries {
+			clear(vtOrientationCache)
+		}
+		vtOrientationCache[cacheKey] = orientation
+		vtOrientationCacheMu.Unlock()
+	}
+	return orientation, nil
+}
+
+type vtOrientationProbeOutput struct {
+	Streams []vtOrientationProbeStream `json:"streams"`
+	Frames  []vtOrientationProbeFrame  `json:"frames"`
+}
+
+type vtOrientationProbeStream struct {
+	Width        int                     `json:"width"`
+	Height       int                     `json:"height"`
+	Tags         map[string]string       `json:"tags"`
+	SideDataList []vtOrientationSideData `json:"side_data_list"`
+}
+
+type vtOrientationProbeFrame struct {
+	SideDataList []vtOrientationSideData `json:"side_data_list"`
+}
+
+type vtOrientationSideData struct {
+	SideDataType string          `json:"side_data_type"`
+	Rotation     json.RawMessage `json:"rotation"`
+}
+
+// classifyVideoToolboxOrientation determines from ffprobe JSON whether the
+// primary video stream is unrotated (0°/±180°), quarter-turn rotated
+// (±90°/±270°), or uncertain (missing frame, stale coded dimensions,
+// non-90° rotation, or conflicting display matrices).
+func classifyVideoToolboxOrientation(data []byte, sourceWidth, sourceHeight int) vtSourceOrientation {
+	var parsed vtOrientationProbeOutput
+	if err := json.Unmarshal(data, &parsed); err != nil || len(parsed.Streams) != 1 || len(parsed.Frames) == 0 {
+		return vtOrientationUncertain
+	}
+	stream := parsed.Streams[0]
+	if stream.Width <= 0 || stream.Height <= 0 {
+		return vtOrientationUncertain
+	}
+	if sourceWidth > 0 && sourceHeight > 0 && (stream.Width != sourceWidth || stream.Height != sourceHeight) {
+		return vtOrientationUncertain
+	}
+
+	seenMatrix := false
+	matrixClass := vtOrientationUnrotated
+	checkSideData := func(list []vtOrientationSideData) bool {
+		for _, sd := range list {
+			if !isDisplayMatrixSideData(sd.SideDataType) {
+				continue
+			}
+			deg, ok := parseJSONRotationDegrees(sd.Rotation)
+			if !ok {
+				return false
+			}
+			class := classifyRotationDegrees(deg)
+			if class == vtOrientationUncertain {
+				return false
+			}
+			if seenMatrix && matrixClass != class {
+				return false
+			}
+			matrixClass = class
+			seenMatrix = true
+		}
+		return true
+	}
+	if !checkSideData(stream.SideDataList) || !checkSideData(parsed.Frames[0].SideDataList) {
+		return vtOrientationUncertain
+	}
+
+	for k, v := range stream.Tags {
+		if !strings.EqualFold(k, "rotate") {
+			continue
+		}
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			continue
+		}
+		deg, err := strconv.ParseFloat(trimmed, 64)
+		if err != nil {
+			return vtOrientationUncertain
+		}
+		tagClass := classifyRotationDegrees(deg)
+		if tagClass == vtOrientationUncertain {
+			return vtOrientationUncertain
+		}
+		if seenMatrix && matrixClass != tagClass {
+			return vtOrientationUncertain
+		}
+		matrixClass = tagClass
+		seenMatrix = true
+	}
+
+	if seenMatrix {
+		return matrixClass
+	}
+	return vtOrientationUnrotated
+}
+
+func isDisplayMatrixSideData(sideDataType string) bool {
+	return strings.EqualFold(sideDataType, "Display Matrix") || strings.EqualFold(sideDataType, "3x3 displaymatrix")
+}
+
+func parseJSONRotationDegrees(raw json.RawMessage) (float64, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
+	trimmed = strings.Trim(trimmed, "\"")
+	deg, err := strconv.ParseFloat(strings.TrimSpace(trimmed), 64)
+	if err != nil || math.IsNaN(deg) || math.IsInf(deg, 0) {
+		return 0, false
+	}
+	return deg, true
+}
+
+func classifyRotationDegrees(deg float64) vtSourceOrientation {
+	if math.IsNaN(deg) || math.IsInf(deg, 0) {
+		return vtOrientationUncertain
+	}
+	rem := math.Abs(math.Remainder(deg, 180))
+	if rem < 0.01 {
+		return vtOrientationUnrotated
+	}
+	if math.Abs(rem-90) < 0.01 {
+		return vtOrientationQuarterTurn
+	}
+	return vtOrientationUncertain
+}
 
 // videoToolboxH264SARBitstreamFilter returns an h264_metadata bitstream filter
 // that restores the output sample aspect ratio for anamorphic h264_videotoolbox
 // encodes. VideoToolbox omits the H.264 VUI SAR on macOS, so MPEG-TS segments
 // carry no pixel aspect ratio and players stretch non-square-pixel video.
-// Returns "" for square-pixel sources, unknown/unparseable aspect ratios, or
-// implausible metadata.
+// Returns "" for square-pixel sources, unknown/unparseable aspect ratios,
+// implausible metadata, or uncertain display rotation.
 func videoToolboxH264SARBitstreamFilter(opts TranscodeOpts) string {
 	num, den, ok := videoToolboxH264OutputSAR(opts)
 	if !ok {
@@ -60,30 +323,57 @@ func appendVideoBitstreamFilter(args []string, filter string) []string {
 	return append(args, "-bsf:v", filter)
 }
 
-// videoToolboxH264OutputSAR derives the encoded stream's sample aspect ratio
-// from the catalog display aspect ratio and the post-scale coded dimensions
-// (DAR * outHeight / outWidth), reduced to H.264's 16-bit Extended_SAR bounds.
-func videoToolboxH264OutputSAR(opts TranscodeOpts) (num, den int64, ok bool) {
+func parsePlausibleAnamorphicDAR(opts TranscodeOpts) (*big.Rat, bool) {
 	if opts.SourceVideoWidth <= 0 || opts.SourceVideoHeight <= 0 {
-		return 0, 0, false
+		return nil, false
 	}
 	dar, ok := parseAspectRatioRational(opts.SourceVideoAspectRatio)
 	if !ok {
-		return 0, 0, false
+		return nil, false
 	}
 	sourceSAR := new(big.Rat).Mul(dar, big.NewRat(int64(opts.SourceVideoHeight), int64(opts.SourceVideoWidth)))
 	sourceSARFloat, _ := sourceSAR.Float64()
 	if !isPlausibleAnamorphicSAR(sourceSARFloat) {
+		return nil, false
+	}
+	return dar, true
+}
+
+// videoToolboxH264OutputSAR derives the encoded stream's sample aspect ratio
+// from the catalog display aspect ratio, verified orientation, and post-scale
+// coded dimensions (DAR * outHeight / outWidth), reduced to H.264's 16-bit
+// Extended_SAR bounds.
+func videoToolboxH264OutputSAR(opts TranscodeOpts) (num, den int64, ok bool) {
+	dar, ok := parsePlausibleAnamorphicDAR(opts)
+	if !ok {
 		return 0, 0, false
 	}
 
-	outW, outH := opts.SourceVideoWidth, opts.SourceVideoHeight
-	if targetHeight, scaled := scaleTargetHeight(opts.TargetResolution); scaled {
-		outH = targetHeight
-		outW = max(2, scaledEvenWidth(opts.SourceVideoWidth, opts.SourceVideoHeight, targetHeight))
+	effW, effH := opts.SourceVideoWidth, opts.SourceVideoHeight
+	effDAR := dar
+	switch opts.vtOrientation {
+	case vtOrientationUnrotated:
+	case vtOrientationQuarterTurn:
+		// System-memory decode autorotates ±90°/±270° sources before -vf,
+		// swapping coded axes and inverting DAR/SAR. When frames remain on
+		// videotoolbox_vld hardware surfaces, omit the override rather than
+		// risking an inverted SAR if hardware autorotation differs.
+		if videoToolboxDecodesHardwareSurface(opts) {
+			return 0, 0, false
+		}
+		effW, effH = opts.SourceVideoHeight, opts.SourceVideoWidth
+		effDAR = new(big.Rat).Inv(dar)
+	default:
+		return 0, 0, false
 	}
 
-	outputSAR := new(big.Rat).Mul(dar, big.NewRat(int64(outH), int64(outW)))
+	outW, outH := effW, effH
+	if targetHeight, scaled := scaleTargetHeight(opts.TargetResolution); scaled {
+		outH = targetHeight
+		outW = max(2, scaledEvenWidth(effW, effH, targetHeight))
+	}
+
+	outputSAR := new(big.Rat).Mul(effDAR, big.NewRat(int64(outH), int64(outW)))
 	num, den, ok = reducePositiveRational(outputSAR, maxH264SARComponent)
 	if !ok || num <= 0 || den <= 0 || num == den {
 		return 0, 0, false

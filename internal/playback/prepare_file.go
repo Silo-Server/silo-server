@@ -479,6 +479,9 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
+	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		return fmt.Errorf("prepare-file: %w", err)
 	}
@@ -728,6 +731,7 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = resolveNVENCOverlayCUDA(opts)
 	opts = resolveGPUTextSubtitle(opts)
 	opts = resolveSDRCapabilities(opts)
+	opts = resolveVideoToolboxSAROrientation(opts)
 	isAudioCopy := opts.TargetCodecAudio == codecCopyV3
 	if opts.PreparedTracks != nil {
 		isAudioCopy = opts.PreparedTracks.AllAudioCopied()
