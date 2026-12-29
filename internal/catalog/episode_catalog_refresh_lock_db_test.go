@@ -262,6 +262,11 @@ func TestEpisodeFileSortConcurrentFirstLinkPostgres(t *testing.T) {
 // the oldest date. An edit can already own the other file before its
 // refresh needs the episode.
 func TestEpisodeFileSortHeldDateRestorePostgres(t *testing.T) {
+	t.Run("edit", func(t *testing.T) { testHeldDateRestore(t, false) })
+	t.Run("edit and link", func(t *testing.T) { testHeldDateRestore(t, true) })
+}
+
+func testHeldDateRestore(t *testing.T, linkFromWriter bool) {
 	f := newEpisodeCatalogRaceFixture(t)
 	ctx := t.Context()
 	if _, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since=now() WHERE episode_id=$1", f.episode); err != nil {
@@ -279,6 +284,11 @@ func TestEpisodeFileSortHeldDateRestorePostgres(t *testing.T) {
 	other := f.updateBehind(t, pid, restoreEpisodeLink, f.episode, folder)
 	if _, err := writer.Exec(ctx, "UPDATE media_files SET bitrate=3000 WHERE id=$1", f.files[1]); err != nil {
 		t.Fatal(err)
+	}
+	if linkFromWriter {
+		if _, err := writer.Exec(ctx, restoreEpisodeLink, f.episode, folder); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := writer.Commit(ctx); err != nil {
 		t.Fatal(err)

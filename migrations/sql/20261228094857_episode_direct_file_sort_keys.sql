@@ -370,18 +370,48 @@ $$;
 -- in its transaction. Waiting for it after INSERT would deadlock.
 -- +goose StatementBegin
 CREATE FUNCTION public.reserve_episode_catalog_link() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    held_ids bigint[];
+    busy_file bigint;
+    waiting boolean;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.episode_catalog_entries
                    WHERE media_folder_id = NEW.media_folder_id AND episode_id = NEW.episode_id) THEN
         -- The first-seen trigger clears every held date after insertion.
-        -- Take those files first, in the same order as a file writer that
-        -- needs the episode to refresh its sort keys.
-        PERFORM 1 FROM public.media_files
+        SELECT array_agg(id ORDER BY id) INTO held_ids FROM public.media_files
         WHERE episode_id = NEW.episode_id AND media_folder_id = NEW.media_folder_id
-          AND held_episode_first_seen_at IS NOT NULL
-        ORDER BY id FOR NO KEY UPDATE;
+          AND held_episode_first_seen_at IS NOT NULL;
 
-        PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+        IF held_ids IS NULL THEN
+            PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+            RETURN NEW;
+        END IF;
+
+        -- A file editor may also insert this link. Never wait for its file
+        -- while holding another file or the episode. On contention the
+        -- exception block releases this attempt's locks. Wait only for the
+        -- busy row on the next pass, then try the whole set again.
+        LOOP
+            BEGIN
+                waiting := true;
+                IF busy_file IS NULL THEN
+                    PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+                    waiting := false;
+                ELSE
+                    PERFORM 1 FROM public.media_files WHERE id = busy_file FOR NO KEY UPDATE;
+                    waiting := false;
+                    busy_file := NULL;
+                    PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE NOWAIT;
+                END IF;
+                FOREACH busy_file IN ARRAY held_ids LOOP
+                    PERFORM 1 FROM public.media_files WHERE id = busy_file FOR NO KEY UPDATE NOWAIT;
+                END LOOP;
+                EXIT;
+            EXCEPTION WHEN lock_not_available THEN
+                -- Respect lock_timeout on a blocking wait.
+                IF waiting THEN RAISE; END IF;
+            END;
+        END LOOP;
     END IF;
     RETURN NEW;
 END;
