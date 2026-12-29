@@ -5,6 +5,8 @@ episodes of series and mixed libraries with marker detection enabled, then end
 credits in movies of movie and mixed libraries with it enabled. Code lives in
 `internal/intromarkers`; its ffmpeg runs, capability check, and concurrency
 limit come from `internal/mediasample` (see [media sampling](media-sampling.md)).
+[`cmd/markerbench`](../../internal/markerbench/README.md) replays detection over
+exported evidence and scores its accuracy.
 Credits detection is described [below](#credits), and movies
 [after it](#movie-credits).
 
