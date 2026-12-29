@@ -5,6 +5,34 @@ import (
 	"testing"
 )
 
+func TestEpisodeCoordinateBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		stem   string
+		parent string
+	}{
+		{"Show.S01E01S01E02", "Show"},
+		{"Show - 01 - Preview", "Trailers"},
+		{"Show - 2024-03-15 - Title 2x4", "Show"},
+	} {
+		if token, ok := parseEpisodeToken(tc.stem, []string{tc.parent}, true, true, true); ok {
+			t.Errorf("%s/%s: unexpected episode %d", tc.parent, tc.stem, token.episode)
+		}
+	}
+}
+
+func TestDailyEpisodeTitleBoundaries(t *testing.T) {
+	if token, ok := parseEpisodeToken("News - 2024-03-15 - 2024x246", nil, false, false); !ok || token.season != 2024 || token.episode != 246 {
+		t.Errorf("coordinate directly after air date = %+v, %v", token, ok)
+	}
+	const stem = "News—2024-03-15 - The Update"
+	if date, end := parseAirDate(stem); date != "2024-03-15" || end != len("News") {
+		t.Errorf("date %q, title ends at %d, want 2024-03-15 after News", date, end)
+	}
+	if got := AirDateTitleSuffix(stem + ".mkv"); got != "The Update" {
+		t.Errorf("episode title = %q, want The Update", got)
+	}
+}
+
 func TestParseFilename(t *testing.T) {
 	tests := []struct {
 		name        string

@@ -111,7 +111,7 @@ func (s *MetadataService) resolveMovieTitleAmbiguity(ctx context.Context, file *
 		}
 		for _, known := range []map[string]string{stored, legacy} {
 			matches, conflicts := providerIDMergeEvidence(ids, known)
-			if len(conflicts) != 0 || (providerIDRichness(known) > 0 && matches == 0) {
+			if conflicts || (providerIDRichness(known) > 0 && matches == 0) {
 				return nil, nil
 			}
 		}
@@ -213,7 +213,7 @@ func confirmMovieTitleHypotheses(ctx context.Context, hypotheses []MatchIdentity
 		}
 		matches, _ := providerIDMergeEvidence(agreed, winner.ProviderIDs)
 		_, conflicts := providerIDMergeEvidence(seenIDs, winner.ProviderIDs)
-		if matches == 0 || len(conflicts) != 0 {
+		if matches == 0 || conflicts {
 			return nil, nil
 		}
 		maps.Copy(seenIDs, winner.ProviderIDs)
