@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
@@ -163,10 +164,90 @@ func TestCanonicalChaptersReadLikeTheRealTitles(t *testing.T) {
 			if tt.titles[0] == "Recap" {
 				file.RecapPrefix = 60
 			}
-			season := Season{OpeningNamed: tt.opening}
-			if canonical := season.canonicalChapters(&file); !season.chaptersReadAsExported(&file, canonical, false) {
-				t.Fatalf("%v read as %v, want intro %v and credits %v", tt.titles, canonical, file.TruthIntro, file.TruthCredits)
+			season := Season{OpeningNamed: tt.opening, Files: []File{file}}
+			if tt.opening && file.TruthIntro == nil {
+				// The opening song is another episode's, next to an Intro, where
+				// it gives that episode no intro either.
+				season.Files = append(season.Files, File{File: 1, Episode: "e2", Duration: file.Duration, Chapters: []Chapter{
+					{0, 60, "intro"}, {60, 120, "intro"}, {120, file.Duration, "other"},
+				}})
+			}
+			if n := season.misread(season.replayFiles(ModeReplay), false); n != 0 {
+				t.Fatalf("%v: %d files misread from %v, want intro %v and credits %v", tt.titles, n, season.canonicalChapters(), file.TruthIntro, file.TruthCredits)
 			}
 		})
+	}
+}
+
+// A comparison between runs over different evidence credits the detector with
+// what the evidence did. The scored file is the same in every run here: only a
+// partner's fingerprint, which nobody scores, is missing from one.
+func TestCompareRefusesRunsThatDifferInMoreThanTheDetector(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "seasons.jsonl")
+	writeSeasons(t, input, 2)
+	raw, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, edit func(*Season)) string {
+		t.Helper()
+		var out bytes.Buffer
+		for line := range bytes.Lines(raw) {
+			var season Season
+			if err := json.Unmarshal(line, &season); err != nil {
+				t.Fatal(err)
+			}
+			for i := range season.Files[1:] {
+				season.Files[i+1].TruthIntro = nil
+			}
+			edit(&season)
+			edited, err := json.Marshal(season)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Write(append(edited, '\n'))
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	execute := func(mode Mode, path string) *Run {
+		t.Helper()
+		run, err := Execute(RunOptions{Mode: mode, Seasons: []string{path}, Workers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	full := write("full", func(*Season) {})
+	base := execute(ModeHidden, full)
+	undated := *base
+	undated.Info.Input = ""
+	relabeled := casesOf(base)
+	relabeled[0].Label.Bounded = !relabeled[0].Label.Bounded
+	tests := []struct {
+		name  string
+		other *Run
+		cases []Case
+		want  string
+	}{
+		{"the same input", execute(ModeHidden, full), nil, ""},
+		{"an unscored partner without its fingerprint", execute(ModeHidden, write("stripped", func(s *Season) { s.Files[2].Artifacts.Intro = nil })), nil, "different input"},
+		{"another mode", execute(ModeReplay, full), nil, "different modes"},
+		{"other labels", base, relabeled, "labels differ"},
+		{"a run from before digests", &undated, nil, "run it again"},
+	}
+	for _, tt := range tests {
+		cases := tt.cases
+		if cases == nil {
+			cases = casesOf(tt.other)
+		}
+		_, _, err := Compare(base, tt.other, casesOf(base), cases)
+		if (err == nil) != (tt.want == "") || (err != nil && !strings.Contains(err.Error(), tt.want)) {
+			t.Errorf("%s: error %v, want %q", tt.name, err, tt.want)
+		}
 	}
 }

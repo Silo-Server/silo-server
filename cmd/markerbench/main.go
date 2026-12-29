@@ -180,13 +180,13 @@ func compare(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("A is a %s run, B a %s run\n", runA.Info.Mode, runB.Info.Mode)
-	if unlabeled > 0 {
-		fmt.Printf("%d scored files are not in the labels file and use the exported truth\n", unlabeled)
-	}
-	names, differences, err := markerbench.Compare(a, b)
+	names, differences, err := markerbench.Compare(runA, runB, a, b)
 	if err != nil {
 		return err
+	}
+	fmt.Printf("mode %s\n", runA.Info.Mode)
+	if unlabeled > 0 {
+		fmt.Printf("%d scored files are not in the labels file and use the exported truth\n", unlabeled)
 	}
 	return markerbench.WriteComparison(os.Stdout, names, differences)
 }

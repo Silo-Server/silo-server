@@ -1,6 +1,7 @@
 package markerbench
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -29,16 +30,41 @@ type Difference struct {
 // seriesChange is what one series adds to a measure.
 type seriesChange struct{ cases, change int }
 
-// Compare scores B against A. Both must hold the same files and truth.
-func Compare(a, b []Case) (names []string, differences [][]Difference, err error) {
-	if len(a) != len(b) {
-		return nil, nil, fmt.Errorf("the runs score different files: %d and %d", len(a), len(b))
+// comparableRuns returns why the scores of two runs cannot be compared, or nil. A
+// difference between them must come from the detector alone. A file that is not
+// scored still takes part in its season's comparison, so the whole input has to
+// be the same and not only the scored files.
+func comparableRuns(runA, runB *Run, a, b []Case) error {
+	switch {
+	case runA.Info.Input == "" || runB.Info.Input == "":
+		return errors.New("a run directory was written before runs recorded their input: run it again")
+	case runA.Info.Mode != runB.Info.Mode:
+		return fmt.Errorf("the runs have different modes: %s and %s", runA.Info.Mode, runB.Info.Mode)
+	case runA.Info.Input != runB.Info.Input:
+		return errors.New("the runs read different input")
+	case len(a) != len(b):
+		return fmt.Errorf("the labels score different files: %d and %d", len(a), len(b))
 	}
-	sameTruth := func(x, y *Range) bool { return x == y || (x != nil && y != nil && *x == *y) }
 	for i := range a {
-		if a[i].Row.key() != b[i].Row.key() || a[i].Row.Series != b[i].Row.Series || !sameTruth(a[i].Label.Truth, b[i].Label.Truth) {
-			return nil, nil, fmt.Errorf("the runs score different files or truth, first at file %d", a[i].Row.File)
+		if a[i].Row.key() != b[i].Row.key() || !a[i].Label.equal(b[i].Label) {
+			return fmt.Errorf("the labels differ, first at file %d (%s)", a[i].Row.File, a[i].Row.Kind)
 		}
+	}
+	return nil
+}
+
+func (l Label) equal(other Label) bool {
+	return l.Bounded == other.Bounded && l.Kept == other.Kept &&
+		equalValue(l.Truth, other.Truth) && equalValue(l.VisibleStart, other.VisibleStart)
+}
+
+func equalValue[T comparable](a, b *T) bool { return a == b || (a != nil && b != nil && *a == *b) }
+
+// Compare scores run B against run A, from their cases. It refuses runs that
+// differ in more than the detector.
+func Compare(runA, runB *Run, a, b []Case) (names []string, differences [][]Difference, err error) {
+	if err := comparableRuns(runA, runB, a, b); err != nil {
+		return nil, nil, err
 	}
 	left, right := sections(a), sections(b)
 	for i, s := range left {

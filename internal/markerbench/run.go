@@ -3,7 +3,9 @@ package markerbench
 import (
 	"bufio"
 	"cmp"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +57,7 @@ type Row struct {
 	Unchanged bool    `json:"unchanged,omitempty"`
 
 	HeldOut     bool   `json:"held_out,omitempty"`
+	Kept        bool   `json:"kept,omitempty"`
 	Episodes    int    `json:"episodes"`
 	Partners    int    `json:"partners"`
 	Fingerprint bool   `json:"fingerprint"`
@@ -81,10 +84,13 @@ func (r *Row) key() rowKey { return rowKey{r.File, r.Kind} }
 
 // Info describes a run.
 type Info struct {
-	Mode    Mode `json:"mode"`
-	Seasons int  `json:"seasons"`
-	Movies  int  `json:"movies"`
-	Files   int  `json:"files"`
+	Mode Mode `json:"mode"`
+	// Input identifies everything the run read: every line it included, with
+	// the files that have no truth. Two runs compare only when it is equal.
+	Input   string `json:"input_sha256"`
+	Seasons int    `json:"seasons"`
+	Movies  int    `json:"movies"`
+	Files   int    `json:"files"`
 	// ChaptersMisread counts files whose class titles did not give the
 	// exported intro, credits or recap. Replay only.
 	ChaptersMisread int `json:"chapters_misread"`
@@ -99,6 +105,9 @@ type Run struct {
 	Info    Info
 	Rows    []Row
 	Markers map[rowKey]Marker
+
+	// lines are the digests of the input lines read so far.
+	lines []string
 }
 
 // RunOptions selects what a run replays.
@@ -159,6 +168,7 @@ func Execute(opts RunOptions) (*Run, error) {
 	if err = errors.Join(err, firstErr); err != nil {
 		return nil, err
 	}
+	run.Info.Input = inputDigest(run.lines)
 	slices.SortFunc(run.Rows, func(a, b Row) int {
 		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Kind, b.Kind))
 	})
@@ -170,7 +180,30 @@ func Execute(opts RunOptions) (*Run, error) {
 	return run, nil
 }
 
+// lineDigest identifies a line of an export. A movie never equals a season.
+func lineDigest(j job) string {
+	kind := "season\n"
+	if j.movie {
+		kind = "movie\n"
+	}
+	sum := sha256.New()
+	sum.Write([]byte(kind))
+	sum.Write(j.line)
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// inputDigest combines line digests whatever order the lines were read in.
+func inputDigest(lines []string) string {
+	slices.Sort(lines)
+	sum := sha256.New()
+	for _, line := range lines {
+		sum.Write([]byte(line))
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
 func (r *Run) merge(part *Run) {
+	r.lines = append(r.lines, part.lines...)
 	r.Info.Seasons += part.Info.Seasons
 	r.Info.Movies += part.Info.Movies
 	r.Info.Files += part.Info.Files
@@ -188,18 +221,19 @@ func replayLine(j job, opts RunOptions) (*Run, error) {
 	if err := json.Unmarshal(j.line, season); err != nil {
 		return nil, err
 	}
+	if season.Series == "" && !j.movie {
+		// The bootstrap would take each of its episodes for a series.
+		return nil, fmt.Errorf("season %q has no series", season.Season)
+	}
 	run := &Run{Markers: map[rowKey]Marker{}}
 	if opts.Series != nil && !opts.Series[season.Series] {
 		return run, nil
 	}
+	run.lines = []string{lineDigest(j)}
 	files := season.replayFiles(opts.Mode)
 	run.Info.Files = len(files)
 	if opts.Mode == ModeReplay {
-		for i := range files {
-			if !season.chaptersReadAsExported(&season.Files[i], files[i].Candidate.Chapters, j.movie) {
-				run.Info.ChaptersMisread++
-			}
-		}
+		run.Info.ChaptersMisread = season.misread(files, j.movie)
 	}
 	if j.movie {
 		run.Info.Movies = 1
@@ -232,7 +266,7 @@ func (r *Run) add(season *Season, f *File, kind string, p intromarkers.ReplayPla
 		Set: cmp.Or(season.Set, "main"), Language: cmp.Or(f.AudioLanguage, "und"),
 		Duration: f.Duration, GenericTitles: f.GenericChapterTitles,
 		Truth: f.TruthCredits, Stored: f.StoredCredits, Unchanged: f.Unchanged,
-		HeldOut: p.HeldOut, Episodes: p.Episodes, Partners: p.Partners,
+		HeldOut: p.HeldOut, Kept: p.Kept, Episodes: p.Episodes, Partners: p.Partners,
 		Fingerprint: p.Fingerprint, Sample: Range{p.SampleStart, p.SampleEnd}, Silences: p.Silences,
 		Keyframes: p.Keyframes, TextRuns: p.TextRuns, Audio: p.Audio, StartFrom: p.StartFrom,
 	}

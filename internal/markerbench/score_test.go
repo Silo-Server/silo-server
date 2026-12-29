@@ -90,7 +90,8 @@ func TestCompareResamplesWholeSeries(t *testing.T) {
 		}
 		return cases
 	}
-	_, sections, err := Compare(build(false), build(true))
+	run := &Run{Info: Info{Mode: ModeHidden, Input: "same"}}
+	_, sections, err := Compare(run, run, build(false), build(true))
 	if err != nil {
 		t.Fatal(err)
 	}

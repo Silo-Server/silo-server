@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,9 +182,14 @@ func WriteFidelity(w io.Writer, run *Run) error {
 	for _, kind := range kinds {
 		byAlgorithm := map[string]*fidelity{}
 		var detector fidelity
+		kept := 0
 		for i := range run.Rows {
 			row := &run.Rows[i]
 			if row.Kind != kind || !row.comparable() {
+				continue
+			}
+			if row.Kept {
+				kept++
 				continue
 			}
 			marker, found := run.Markers[row.key()]
@@ -196,14 +202,17 @@ func WriteFidelity(w io.Writer, run *Run) error {
 				detector.add(row.Stored, marker, found)
 			}
 		}
-		if len(byAlgorithm) == 0 {
+		if len(byAlgorithm) == 0 && kept == 0 {
 			continue
 		}
 		r.printf("\n== %s\n\n", kind)
+		if kept > 0 {
+			r.printf("%d files left out: the server keeps a correction or a copy that this comparison does not make.\n\n", kept)
+		}
 		t := &table{}
-		t.add("stored algorithm", "files", "within 0.05 s", "0.05-0.5 s, kept by the writer", "farther", "no marker", "other algorithm")
+		t.add("stored algorithm", "files", "within 0.05 s", "to 0.5 s, kept by the writer", "to 0.5 s, not kept", "farther", "no marker", "other algorithm")
 		line := func(name string, f *fidelity) {
-			t.add(name, strconv.Itoa(f.files), percent(f.same, f.files), percent(f.kept, f.files),
+			t.add(name, strconv.Itoa(f.files), percent(f.same, f.files), percent(f.kept, f.files), percent(f.notKept, f.files),
 				percent(f.farther, f.files), percent(f.missing, f.files), percent(f.otherAlgorithm, f.files))
 		}
 		line("detector (chapters and copies left out)", &detector)
@@ -229,7 +238,7 @@ func (r *Row) comparable() bool {
 // marker writer keeps a stored marker when the new one has the same algorithm
 // and confidence and both edges within half a second, so those differences are
 // expected.
-type fidelity struct{ files, same, kept, farther, missing, otherAlgorithm int }
+type fidelity struct{ files, same, kept, notKept, farther, missing, otherAlgorithm int }
 
 const writerToleranceSeconds = 0.5
 
@@ -243,10 +252,13 @@ func (f *fidelity) add(stored *Stored, marker Marker, found bool) {
 	switch {
 	case apart <= timeTolerance:
 		f.same++
-	case apart <= writerToleranceSeconds && marker.Algorithm == stored.Algorithm:
+	case apart > writerToleranceSeconds:
+		f.farther++
+	// markers.csv holds a confidence to two decimals, as every detector gives it.
+	case marker.Algorithm == stored.Algorithm && stored.Confidence != nil && math.Abs(marker.Confidence-*stored.Confidence) < 0.005:
 		f.kept++
 	default:
-		f.farther++
+		f.notKept++
 	}
 	if marker.Algorithm != stored.Algorithm {
 		f.otherAlgorithm++

@@ -141,17 +141,16 @@ func ParseMode(name string) (Mode, error) {
 // replay, nothing the chapters or a stored marker say about the file is left.
 func (s *Season) replayFiles(mode Mode) []intromarkers.ReplayFile {
 	files := make([]intromarkers.ReplayFile, len(s.Files))
+	var chapters [][]models.MediaChapter
+	if mode == ModeReplay {
+		chapters = s.canonicalChapters()
+	}
 	for i := range s.Files {
 		f := &s.Files[i]
-		candidate := intromarkers.Candidate{
-			FileID: f.File, SeasonID: s.Season, SeasonNumber: s.SeasonNumber,
-			EpisodeID: f.Episode, EpisodeNumber: f.EpisodeNumber,
-			DurationSeconds: f.Duration, EditionKey: f.Edition, AudioLanguage: f.AudioLanguage,
-			CodecVideo: f.CodecVideo, CodecAudio: f.CodecAudio,
-		}
+		candidate := s.candidate(f)
 		switch mode {
 		case ModeReplay:
-			candidate.Chapters = s.canonicalChapters(f)
+			candidate.Chapters = chapters[i]
 			candidate.PreviewStart = f.PreviewStart
 			if m := f.StoredIntro; m != nil {
 				candidate.IntroStart, candidate.IntroEnd, candidate.IntroMarkersConfidence = m.Start, m.End, m.Confidence
@@ -189,6 +188,17 @@ func intervals(ranges []Range) []mediasample.Interval {
 	return converted
 }
 
+// candidate is what detection reads of a file besides its chapters, markers and
+// artifacts.
+func (s *Season) candidate(f *File) intromarkers.Candidate {
+	return intromarkers.Candidate{
+		FileID: f.File, SeasonID: s.Season, SeasonNumber: s.SeasonNumber,
+		EpisodeID: f.Episode, EpisodeNumber: f.EpisodeNumber,
+		DurationSeconds: f.Duration, EditionKey: f.Edition, AudioLanguage: f.AudioLanguage,
+		CodecVideo: f.CodecVideo, CodecAudio: f.CodecAudio,
+	}
+}
+
 func (f *File) namedChapters(title func(i int) string) []models.MediaChapter {
 	if len(f.Chapters) == 0 {
 		return nil
@@ -204,13 +214,67 @@ func (f *File) namedChapters(title func(i int) string) []models.MediaChapter {
 // under a title such as "Outro".
 const maximumOutroSeconds = 180
 
-// canonicalChapters gives each chapter a title the production rules read the
-// way they read the real one. A class leaves two readings open, and the
-// exported results settle them: in a season that names its opening song only
-// the intro itself is titled OP and any other intro-like chapter is a cold
-// open, and a credits chapter too long for a title such as "Outro" keeps that
-// title unless the real title gave credits.
-func (s *Season) canonicalChapters(f *File) []models.MediaChapter {
+// The titles canonicalChapters gives intro chapters: the opening song's, and
+// one a season that names its opening song uses for a cold open.
+const (
+	titleOpening = "OP"
+	titleIntro   = "Intro"
+)
+
+// canonicalChapters gives each chapter of the season's files a title the
+// production rules read the way they read the real one. A class leaves readings
+// open, and the exported results settle them: a credits chapter too long for a
+// title such as "Outro" keeps that title unless the real one gave credits, and
+// a season group that names its opening song needs a chapter that does.
+func (s *Season) canonicalChapters() [][]models.MediaChapter {
+	chapters := make([][]models.MediaChapter, len(s.Files))
+	candidates := make([]intromarkers.Candidate, len(s.Files))
+	for i := range s.Files {
+		chapters[i] = s.Files[i].canonicalChapters()
+		candidates[i] = s.candidate(&s.Files[i])
+	}
+	if s.OpeningNamed {
+		for _, group := range intromarkers.ReplayGroups(candidates) {
+			s.nameOpenings(group.Files, chapters)
+		}
+	}
+	return chapters
+}
+
+// nameOpenings titles the opening song chapters of one season group. Each file's
+// own intro is one. A group without any still names its opening song somewhere,
+// in a chapter that gives no intro, such as an OP right after an Intro: the
+// first chapter that can take the title without changing its file's intro gets
+// it. Without that the group's other Intro chapters would stop being cold opens.
+func (s *Season) nameOpenings(files []int, chapters [][]models.MediaChapter) {
+	named := false
+	for _, i := range files {
+		for c := range chapters[i] {
+			truth := s.Files[i].TruthIntro
+			if chapters[i][c].Title == titleIntro && truth != nil && near(truth[0], chapters[i][c].StartSeconds) {
+				chapters[i][c].Title, named = titleOpening, true
+			}
+		}
+	}
+	if named {
+		return
+	}
+	for _, i := range files {
+		for c := range chapters[i] {
+			if chapters[i][c].Title != titleIntro {
+				continue
+			}
+			chapters[i][c].Title = titleOpening
+			if s.Files[i].readsAsExported(chapters[i], false, true) {
+				return
+			}
+			chapters[i][c].Title = titleIntro
+		}
+	}
+}
+
+// canonicalChapters titles a file's chapters on their own.
+func (f *File) canonicalChapters() []models.MediaChapter {
 	recap := false
 	return f.namedChapters(func(i int) string {
 		chapter := f.Chapters[i]
@@ -219,10 +283,8 @@ func (s *Season) canonicalChapters(f *File) []models.MediaChapter {
 			end = f.Chapters[i+1].Start
 		}
 		switch {
-		case chapter.Title == chapterIntro && s.OpeningNamed && f.TruthIntro != nil && near(f.TruthIntro[0], chapter.Start):
-			return "OP"
 		case chapter.Title == chapterIntro:
-			return "Intro"
+			return titleIntro
 		case chapter.Title == chapterCredits:
 			if t := f.TruthCredits; end-chapter.Start > maximumOutroSeconds && (t == nil || chapter.Start < t[0]-timeTolerance || chapter.Start >= t[1]) {
 				return "Outro"
@@ -236,9 +298,27 @@ func (s *Season) canonicalChapters(f *File) []models.MediaChapter {
 	})
 }
 
-// chaptersReadAsExported reports whether the canonical titles give the intro,
-// credits and recap the real ones gave.
-func (s *Season) chaptersReadAsExported(f *File, chapters []models.MediaChapter, movie bool) bool {
+// misread counts the files whose canonical titles do not give the intro,
+// credits and recap the real ones gave, read against the groups detection forms.
+func (s *Season) misread(files []intromarkers.ReplayFile, movie bool) int {
+	candidates := make([]intromarkers.Candidate, len(files))
+	for i := range files {
+		candidates[i] = files[i].Candidate
+	}
+	n := 0
+	for _, group := range intromarkers.ReplayGroups(candidates) {
+		for _, i := range group.Files {
+			if !s.Files[i].readsAsExported(candidates[i].Chapters, movie, group.OpeningNamed) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// readsAsExported reports whether chapters give the intro, credits and recap the
+// real titles gave, in a season group that names its opening song or does not.
+func (f *File) readsAsExported(chapters []models.MediaChapter, movie, openingNamed bool) bool {
 	same := func(segment intromarkers.Segment, found bool, truth *Range) bool {
 		if !found || truth == nil {
 			return found == (truth != nil)
@@ -252,7 +332,7 @@ func (s *Season) chaptersReadAsExported(f *File, chapters []models.MediaChapter,
 	if movie {
 		return true
 	}
-	intro, introFound := intromarkers.DetectChapterIntro(chapters, s.OpeningNamed)
+	intro, introFound := intromarkers.DetectChapterIntro(chapters, openingNamed)
 	if !same(intro, introFound, f.TruthIntro) {
 		return false
 	}
