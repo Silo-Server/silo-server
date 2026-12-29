@@ -326,12 +326,17 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 // earlier would otherwise mark it missing. The probe can have run for a while,
 // so look at the file again: an older sighting would hide a deletion.
 func (s *Scanner) confirmAfterFailedProbe(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
-	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || !s.fullScanInProgress(ctx, folderID) {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped {
 		return
 	}
+	// Take the time before checking for a full scan, so that one starting in
+	// between, which walks the file itself, has a later inventory time.
 	observedAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: recording a file after a failed probe failed", "component", "scanner", "path", path, "error", err)
+		return
+	}
+	if !s.fullScanInProgress(ctx, folderID) {
 		return
 	}
 	// The storage may be why the probe failed, so a stat that hangs must not
