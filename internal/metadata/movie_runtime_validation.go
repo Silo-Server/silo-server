@@ -121,15 +121,7 @@ func movieRuntimeValidationContenders(hints *MatchHints, candidates []MatchCandi
 	if len(scored) < 2 {
 		return nil
 	}
-	if anyCandidateHasProviderIDs(scored) {
-		eligible := make([]scoredMatchCandidate, 0, len(scored))
-		for _, s := range scored {
-			if providerIDRichness(s.candidate.ProviderIDs) > 0 {
-				eligible = append(eligible, s)
-			}
-		}
-		scored = eligible
-	}
+	scored = eligibleMatchCandidates(scored)
 	if len(scored) < 2 || scored[0].score < automaticMatchAcceptanceFloor {
 		return nil
 	}
