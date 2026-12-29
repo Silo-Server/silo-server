@@ -92,6 +92,7 @@ const (
 	// commandSettleWindow is how long after a command's execute_at a member's
 	// reports may still describe the state before it. A report in that window
 	// is neither corrected nor, from the host, taken as a room decision.
+	// Nor does a paused seek in that window pause the room.
 	commandSettleWindow = 1500 * time.Millisecond
 	// namedCommandWait is how long a report naming an older command than the
 	// member was last sent is taken to predate that command. A client names
@@ -821,14 +822,13 @@ func (s *Service) handleTransportRequestForConnection(
 		s.mu.Unlock()
 		return snapshot, nil
 	}
+	waiting := live.room.PlaybackState == RoomPlaybackStateWaiting
+
 	// Every command carries the room's position at its execute_at, and the
 	// anchor is taken there too, so the room's model and the members it
 	// schedules agree. Anchoring at now while members start at now plus the
 	// lead left every member that lead behind the model.
 	now := s.now()
-	// A seek can arrive after the room has scheduled a resume but before
-	// members have run it. Their local pause still belongs to the barrier.
-	keepResumeOnSeek := live.room.PlaybackState == RoomPlaybackStateWaiting || live.room.AnchorUpdatedAt.After(now)
 	executeAt := s.nextExecuteAtLocked(live, now)
 	position := expectedPosition(live.room, executeAt)
 	// A limited guest's local playhead can lag behind the group. Their
@@ -871,7 +871,12 @@ func (s *Service) handleTransportRequestForConnection(
 			executeAt,
 		)
 	case TransportActionSeek:
-		if !keepResumeOnSeek {
+		// During an open barrier the requester is paused by the barrier, not
+		// by choice, so a further seek keeps whether the room resumes. So does
+		// a paused seek that may have been sent before the requester ran its
+		// latest command. An unpaused one asks the room to play: tvOS resumes
+		// from a paused scrub that way.
+		if !waiting && (!request.IsPaused || !s.commandSettlingLocked(live, member, StateReport{}, now)) {
 			live.room.ResumeOnReady = !request.IsPaused
 		}
 		live.room.IsPaused = true
