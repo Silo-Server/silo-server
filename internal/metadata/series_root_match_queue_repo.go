@@ -162,7 +162,7 @@ func (r *SeriesRootMatchQueueRepository) syncRoots(ctx context.Context, files, r
 		SELECT roots.media_folder_id, roots.observed_root_path,
 			` + seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language") + `,
 			` + strconv.Itoa(seriesMatcherRevision) + `, NOW() + '` + intervalLiteral(seriesRootQueueQuietWindow) + `'::interval, NOW()
-		FROM eligible_roots roots` + r.upsertSQL("media_folder_id, observed_root_path", ""), files.args}, queueFilter{`
+		FROM eligible_roots roots` + r.upsertSQL("media_folder_id, observed_root_path"), files.args}, queueFilter{`
 		DELETE FROM series_root_match_queue q
 		WHERE ` + rows.sql + `
 		  AND NOT ` + seriesRootClaimableSQL, rows.args})
