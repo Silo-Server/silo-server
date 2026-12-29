@@ -24,6 +24,7 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		"hdtv", "pdtv", "nvenc", "720p", "2160p", "h264", "remastered", "uncut", "special", "collector", "black", "chrome", "Extended", "director's", "cut", "imax", "justice", "anniversary", "noir",
 		"Reſtored", "worKprint", "Juſtice Is Gray", "diſc", "ſ", "K", "é", "é", "シーズン", "\xff",
 		"S01E02", "Epiſode 4", "1998-01-02", "2020.03.18", "9_4_1998",
+		"S01E02-E03", "S01E02-03", "S01E02-S03", "1x02x03", "Remas{tmdb-1}tered",
 	}
 	r := rand.New(rand.NewSource(1))
 	random := func() string {
@@ -61,6 +62,14 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 			if p.re.MatchString(s) && !p.may(s) {
 				t.Fatalf("%s prefilter rejects %q, which the pattern matches", p.name, s)
 			}
+		}
+		if token, ok := parseEpisodeToken(s, nil, false, false, true); ok && token.episodeEnd > token.episode && !mayHaveEpisodeRange(s) {
+			t.Fatalf("episode range prefilter rejects %q, which spans %d-%d", s, token.episode, token.episodeEnd)
+		}
+		edition := &VariantHints{}
+		parseVariantEdition(edition, "/"+s, s, nil, false, true)
+		if edition.EditionKey != "" && !mayHavePathEdition(s) {
+			t.Fatalf("path edition prefilter rejects %q, which names %q", s, edition.EditionKey)
 		}
 		date := airDateRe.FindStringSubmatchIndex(s)
 		if got := airDateOffset(s); (date == nil && got != -1) || (date != nil && got != date[2]) {

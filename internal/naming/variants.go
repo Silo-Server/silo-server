@@ -577,8 +577,8 @@ var comparisonSafeLiterals = func() *literalIndex {
 }()
 
 // editionRuleNeedles holds, for each editionRules entry, a lowercase literal
-// every match contains. It proves absence only for ASCII text (see
-// fastmatch.go).
+// every match contains. A plain search for it proves absence only for ASCII
+// text; literalIndex also allows for the non-ASCII runes that fold to ASCII.
 var editionRuleNeedles = func() []string {
 	needles := make([]string, len(editionRules))
 	for i, rule := range editionRules {
