@@ -2,6 +2,7 @@ package livetv
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -139,15 +140,24 @@ func TestGuideSuggestionsSpanGuideSources(t *testing.T) {
 // the matcher would keep it on that guide channel for its name (it
 // resembles an offer that is not a stray's, and the guide channel is not
 // one declared for unrelated channels), so every name the table loses for
-// its name is not offered.
+// its name is not offered. The guide channel sits among unrelated ones and
+// is found through the index: with few channels, or a scan of them all, a
+// kind of resemblance candidateKeys leaves out would go unseen.
 func TestGuideSuggestionsAgreeWithTheResemblanceTable(t *testing.T) {
 	refused := 0
+	var others []GuideChannel
+	for i, name := range distinctNames(256, "Unrelated%s Filler") {
+		others = append(others, GuideChannel{Key: fmt.Sprintf("unrelated%d.test", i), DisplayNames: []string{name}})
+	}
 	for _, row := range resemblanceTable() {
 		g := GuideChannel{Key: row.key, DisplayNames: row.names, Declarations: 1, Declared: row.names[:min(1, len(row.names))]}
 		if row.declared() {
 			g.Declarations, g.Declared = len(row.names), row.names
 		}
-		guide := NewGuideNames("g1", []GuideChannel{g})
+		guide := NewGuideNames("g1", append([]GuideChannel{g}, others...))
+		if guide.buckets == nil {
+			guide.indexCandidates(math.MaxInt64)
+		}
 		d := readDeclarations(g)
 		offered, stray := guideOffers(g, d)
 		var wrong []string
