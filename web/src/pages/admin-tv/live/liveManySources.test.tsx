@@ -278,6 +278,32 @@ it("asks for 400 guides without passing the server's rate limit", async () => {
   expect(busiest).toBeLessThanOrEqual(100);
 });
 
+it("asks again, after the wait the server names, for a guide the rate limit refused", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const refusedAt = new Map<string, number>();
+  const waited: number[] = [];
+  pending(guidesNamed(9), {
+    [REFRESH_GUIDE]: ({ path }) => {
+      const id = path!.guide_source_id!;
+      const refused = refusedAt.get(id);
+      if (refused === undefined && ["g2", "g7"].includes(id)) {
+        refusedAt.set(id, Date.now());
+        throw v2Problem(429, "rate_limited", "Too many requests.", { retryAfterSeconds: 3 });
+      }
+      if (refused !== undefined) waited.push(Date.now() - refused);
+      return guideJob("succeeded", id);
+    },
+  });
+  open("/admin/live/sources/s1");
+  await pressRefresh();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(calls(REFRESH_GUIDE)).toHaveLength(11);
+  expect(waited).toHaveLength(2);
+  expect(Math.min(...waited)).toBeGreaterThanOrEqual(3000);
+  expect(toast.success).toHaveBeenCalledTimes(1);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
 it("says a refresh failed when one guide's could not be started, and reads the others", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   pending(guidesNamed(6), {

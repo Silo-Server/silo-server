@@ -10,12 +10,18 @@ import {
   refreshAdminTvGuideSource,
   switchAdminTvSourceChannels,
   type AdminTvGuideSource,
+  type AdminTvJob,
   type AdminTvSource,
   type AdminTvSourceChannel,
   type AdminTvSourceChannelQuery,
   type AdminTvSourceChannelSwitch,
 } from "@/api/v2/adminTvLive";
-import { readableErrorText } from "@/api/v2/request";
+import {
+  readableErrorText,
+  V2ProblemError,
+  v2RetryDelayMs,
+  V2TransportError,
+} from "@/api/v2/request";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,6 +82,30 @@ const SEARCH_WAIT_MS = 300;
 const GUIDES_AT_ONCE = 4;
 /** The least time one request for a refresh takes: 400 guides stay under the server's rate limit. */
 const GUIDE_START_MS = 50;
+/** How often a refresh the rate limit refused is asked for again. */
+const GUIDE_START_RETRIES = 5;
+
+/**
+ * Asks for a guide's refresh; null when it could not be started. Another tab,
+ * or this page opened again while it still asks, shares the server's rate
+ * limit: a refused request waits as long as the server says.
+ */
+async function startGuideRefresh(
+  id: string,
+  authority: ReturnType<typeof captureAdminTvAuthority>,
+): Promise<AdminTvJob | null> {
+  for (let retries = 0; ; retries++) {
+    try {
+      return await refreshAdminTvGuideSource(id, authority);
+    } catch (error) {
+      const refused =
+        (error instanceof V2ProblemError || error instanceof V2TransportError) &&
+        error.status === 429;
+      if (!refused || retries === GUIDE_START_RETRIES) return null;
+      await new Promise((resolve) => setTimeout(resolve, v2RetryDelayMs(error, 1000)));
+    }
+  }
+}
 
 const STATE_TEXT: Record<SourceChannelState, MessageKey> = {
   all: "web.admin.tv.live.channels.state.all",
@@ -268,7 +298,7 @@ export function SourceChannelsPanel({
       const authority = captureAdminTvAuthority();
       const started = await mapLimit(refreshable, GUIDES_AT_ONCE, async (guide) => {
         const [job] = await Promise.all([
-          refreshAdminTvGuideSource(guide.id, authority).catch(() => null),
+          startGuideRefresh(guide.id, authority),
           new Promise((resolve) => setTimeout(resolve, GUIDE_START_MS)),
         ]);
         return job;
