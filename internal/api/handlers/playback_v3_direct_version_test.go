@@ -31,6 +31,14 @@ import (
 func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 	runDirectVersionCasesV3(t, []directVersionCaseV3{
 		{name: "video conversion"},
+		{name: "TV keeps the scheduled end", wantPosition: 1797, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			v.source.Duration, v.sibling.Duration = 3600, 3597
+			req.Origin, req.StartPosition = playback.PlayOriginTVV3, new(1800.0)
+		}},
+		{name: "library keeps the requested position", wantPosition: 1800, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			v.source.Duration, v.sibling.Duration = 3600, 3597
+			req.StartPosition = new(1800.0)
+		}},
 		{name: "only the audio is converted", want: playback.PlayRemux, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.Bitrate, v.source.VideoTracks[0].Bitrate = 8_000, 8_000
 			v.source.CodecAudio, v.source.AudioTracks[0].Codec = "ac3", "ac3"
@@ -376,6 +384,8 @@ type directVersionCaseV3 struct {
 	want playback.PlayMethod
 	// subtitle is the sibling's subtitle that must be selected when it plays.
 	subtitle int
+	// wantPosition checks a nonzero start on the selected sibling.
+	wantPosition float64
 }
 
 // runDirectVersionCasesV3 plans an Auto start of each case's pair, with the
@@ -405,6 +415,14 @@ func runDirectVersionCasesV3(t *testing.T, cases []directVersionCaseV3) {
 			}
 			ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{1}})
 			planned := planVideoConversionStartV3(t, ctx, handler, req, source)
+			if tt.wantPosition != 0 {
+				if planned.request.StartPosition == nil {
+					t.Fatal("missing sibling start position")
+				}
+				if got := *planned.request.StartPosition; got != tt.wantPosition {
+					t.Fatalf("sibling start = %v, want %v", got, tt.wantPosition)
+				}
+			}
 			plan := planned.result.Plan
 			t.Logf("requested file %d, plays file %d by %s", plan.RequestedMediaFileID, plan.EffectiveMediaFileID, planned.result.PlayMethod)
 			if tt.want != "" {
