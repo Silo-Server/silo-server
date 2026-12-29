@@ -255,10 +255,10 @@ func ResolveAIServiceTier(values map[string]string) string {
 	return resolveServiceTier(values, AIServiceTierSettingKey)
 }
 
-// ResolveWatchCompanionServiceTier applies the Watch Companion's saved tier by
+// ResolveUnderstoryServiceTier applies Understory's saved tier by
 // the same rule.
-func ResolveWatchCompanionServiceTier(values map[string]string) string {
-	return resolveServiceTier(values, WatchCompanionServiceTierSettingKey)
+func ResolveUnderstoryServiceTier(values map[string]string) string {
+	return resolveServiceTier(values, UnderstoryServiceTierSettingKey)
 }
 
 func resolveServiceTier(values map[string]string, key string) string {

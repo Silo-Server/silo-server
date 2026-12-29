@@ -27663,7 +27663,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Too mind kurssi“, saadab Silo selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“ (praegu "
+      "value": "Lubab selles meediakogus AI-kokkuvõtted ja vastused. Kui vaatajad vaatavad sisu või kasutavad funktsiooni Understory, saadab Silo subtiitrite teksti, osade kirjeldused ja vaatajate küsimused teenusepakkujale "
     },
     {
       "type": 1,
@@ -27671,39 +27671,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo koostab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Kui vaataja esitab vahekaardil „Küsi“ küsimuse, saadab Silo samale teenusepakkujale küsimuse ja subtiitrite teksti kuni kohani, kuhu vaataja on selles pealkirjas ja selle varasemates osades jõudnud. Silo ei salvesta küsimust ega vastust. „Just öeldi“ töötab ka ilma selleta."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Too mind kurssi“, saadab Silo selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“. Silo koostab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Kui vaataja esitab vahekaardil „Küsi“ küsimuse, saadab Silo samale teenusepakkujale küsimuse ja subtiitrite teksti kuni kohani, kuhu vaataja on selles pealkirjas ja selle varasemates osades jõudnud. Silo ei salvesta küsimust ega vastust. „Just öeldi“ töötab ka ilma selleta."
+      "value": "Lubab selles meediakogus AI-kokkuvõtted ja vastused. Kui vaatajad vaatavad sisu või kasutavad funktsiooni Understory, saadab Silo subtiitrite teksti, osade kirjeldused ja vaatajate küsimused tekstiteenusepakkujale, mis on määratud jaotises „AI-teenused“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialoogi töötlemine"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Vii mind kurssi“, saadab Silo jaotises „AI-teenused“ määratud tekstiteenusepakkujale (praegu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused. Silo kirjutab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Funktsioon „Äsja öeldud“ töötab ka ilma selleta."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kui keegi alustab osa vaatamist, peatab osa või filmi või avab vaate „Vii mind kurssi“, saadab Silo jaotises „AI-teenused“ määratud tekstiteenusepakkujale selle pealkirja ja kokkuvõttes käsitletavate varasemate osade subtiitrite teksti ning nende osade kirjeldused. Silo kirjutab kokkuvõtted, tõlgib need vaataja rakenduse keelde ja salvestab need selles serveris. Funktsioon „Äsja öeldud“ töötab ka ilma selleta."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50510,13 +50490,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Küsi"
+      "value": "Understory – Küsi"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companioni kokkuvõtted"
+      "value": "Understory kokkuvõtted"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -71129,7 +71109,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companioni mudel"
+      "value": "Understory mudel"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -71220,6 +71200,12 @@
       "value": "Tõlgib taotluse korral olemasoleva subtiitriraja teise keelde."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -71253,7 +71239,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Pakub vaatajatele mängijas vahelehte „Äsja öeldud“ viimati öeldud ridadega, ilma AI-ta. Kokkuvõtted ja küsimused vahelehel „Küsi“ vajavad lisaks tekstimudelit ning iga meediakogu seadetes sisse lülitatud valikut „Dialoogi töötlemine“."
+      "value": "Näitab loo kokkuvõtteid, viimati öeldud ridu ja vastuseid küsimustele. Kasutab AI-d ainult meediakogudes, kus on sisse lülitatud ka Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79780,6 +79766,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Leiti tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart, kuid Silo ei saa seda kasutada."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -161984,6 +161984,30 @@
       "value": "Transkodeerimine"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Kettapuhver"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ette"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -177138,6 +177162,24 @@
       "value": "Salvestatakse ainult selles brauseris. Teised brauserid ja rakendused säilitavad oma valiku."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Hoiab videopuhvrit kettal, et selle piires kerimine oleks kiirem ja esitus jätkuks, kui teie ühendus aeglustub või katkeb. Puhver tühjendatakse esituse lõppedes ning mõne faili puhul puhverdatakse vähem või puhvrit ei kasutata. Kehtib alates järgmisest käivitatavast videost."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Kettapuhver"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Väljas"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -182312,10 +182354,126 @@
       "value": "Looge administraatori konto"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Lisab pealkirjade lehtedele nupu „Tõlgi“, kui kirjeldus pole vaataja keeles."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Lõpeta ootamata"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Ühendage OpenAI, Gemini või oma käitatav teenusepakkuja, näiteks Ollama, ja valige seejärel, milleks Silo seda kasutab. See samm on valikuline; saate selle seadistada või seda hiljem muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Valige mudel."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Kasutatavad mudelid"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Ühtegi teenusepakkujat pole ühendatud. Seadistamise saate lõpetada ka ilma selleta."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-teenusepakkuja"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Soovitab pealkirju selle põhjal, mida iga inimene vaatab; soovitused koostatakse öö jooksul. Teenusepakkuja saab iga pealkirja nime, žanrid, näitlejad ja kirjelduse, kuid mitte teavet selle kohta, kes mida vaatas."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eemalda teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kui seadistamine lõpeb, taaskäivitub Silo mõneks sekundiks. Pooleli olev skannimine jätkub seejärel."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo taaskäivitub, et teie seaded rakendada. Seadistamine lõpeb, kui Silo on taas töös."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Teie seadete rakendamine…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-funktsioonid"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Kutsetes, e-kirjades ja teavitustes olevate linkide jaoks; jätke tühjaks, kui kasutate Silot ainult kodus. See ei ava Silot internetile; seda teeb teie domeen või pöördpuhverserver."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Sisestage täielik aadress, näiteks https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Veebiaadress kodust eemal"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Kasuta aadressi "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Lõpeta seadistamine"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfini jaoks loodud rakendused, nagu Infuse ja Swiftfin, saavad Silosse sisse logida ja sealt esitada. Vaikimisi sees; Silo enda rakendused seda ei vaja."
     }
   ],
   "web.setup.choices.lede": [
@@ -182342,16 +182500,34 @@
       "value": "Sissejuhatuste ja lõputiitrite vahelejätmine"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Luba"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ära luba"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Saadab teavitusi iOS-i ja Androidi rakendustesse Silo vahendusteenuse kaudu."
+      "value": "iOS-i ja Androidi rakendusteni jõudmiseks saadab Silo päringu Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa kunagi pealkirju, sõnumite teksti ega nimesid. Rakendus laadib sisu teie enda serverist."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobiiliteavitused"
+      "value": "Valige, kas lubada telefoni ja tahvelarvuti teavitused."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Kas lubada telefoni ja tahvelarvuti teavitused?"
     }
   ],
   "web.setup.choices.reload": [
@@ -182874,46 +183050,6 @@
       "value": "Lisage oma meedia"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lisa "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " meediakogu"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Lisa "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " meediakogu"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -183122,6 +183258,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Enamik faile esitatakse muutmata kujul. Kui seade ei suuda faili esitada, teisendab Silo selle vaatamise ajal. Graafikakaart muudab selle palju kiiremaks."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -183158,6 +183300,12 @@
       "value": "Riistvara tuvastamine…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Kasutajad saavad filme ja sarju võrguühenduseta vaatamiseks salvestada. Kui seade seda vajab, teeb Silo väiksema või paremini ühilduva koopia."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -183184,6 +183332,252 @@
       "value": "Rohkem valikuid jaotises Haldus › Seaded › Esitus."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Kõik seadmed ei suuda 4K-faile esitada. Nende teisendamine vaatamise ajal on Silo kõige raskem töö."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Luba"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ära luba"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Kui te seda ei luba, esitatakse 4K-faili ainult seda toetavates seadmetes, välja arvatud juhul, kui teil on ka madalama kvaliteediga versioon."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Valige, kas Silo võib 4K-videot teisendada."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Kas lubada Silol 4K-videot teisendada?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart muudab selle otstarbekaks, seega on lubamine soovitatav."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ilma graafikakaardita ei jõua enamik servereid sellega toime tulla, nii et esitus võib peatuda."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei saa teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaarti veel kasutada"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Graafikakaardi otsimine…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Seda, kuidas Silo videot teisendab, määravad teie esituse seadistused või transkodeerimissõlmed. Pärast seadistamist saate neid muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videoteisendus on juba seadistatud"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Peida viga"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Näita viga"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo näeb seda, kuid testteisendus ebaõnnestus. Kuni see pole parandatud, teisendab Silo videot protsessoril."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart ei läbinud testi"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart ei läbinud testi"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Loe kogu juhendit"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid selle draiver ei tööta. Seadistage serveris tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " draiver ja taaskäivitage seejärel Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid kontol, mille all Silo töötab, pole luba seda kasutada."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo teisendab videot protsessoril. See toimib, kuigi 4K-ga võib olla raskusi. Kui selles serveris on graafikakaart, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "andke Silole sellele juurdepääs"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Graafikakaarti ei leitud"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "See on selles serveris, kuid Silo konteineril pole sellele juurdepääsu."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo tegi testteisenduse ja kasutab seda video teisendamisel."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Teie tootja "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " graafikakaart on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Teie graafikakaart on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Eemaldage failis docker-compose.yml nende ridade eest märk #. Kui neid ridu pole, lisage need Silo teenuse alla:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Käivitage samas kaustas:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installige serverisse "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo taaskäivitub ja see leht värskendub ise."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei saanud graafikakaarti kontrollida"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -183206,6 +183600,12 @@
     {
       "type": 0,
       "value": "Kontrollitud riistvaralist toonivastendajat pole veel leitud; selle siin sisselülitamine ei tee kahju."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Esituse seadistamine"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -183306,6 +183706,12 @@
       "value": "Konto"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183322,6 +183728,12 @@
     {
       "type": 0,
       "value": "Meedia"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Esitus"
     }
   ],
   "web.setup.rail.account": [
@@ -183390,6 +183802,18 @@
       "value": "Lisa meediakogu"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Kodust eemal"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Kodus"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -183406,6 +183830,12 @@
     {
       "type": 0,
       "value": "Installige Silo rakendus, sisestage see aadress ja logige sisse äsja loodud kontoga."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installige Silo rakendus, sisestage üks neist aadressidest ja logige sisse äsja loodud kontoga."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -183432,6 +183862,12 @@
     {
       "type": 0,
       "value": "Mine avalehele"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Pealkirjad ilmuvad, samal ajal kui Silo laadib postreid alla. Vaatamist saate alustada kohe."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -183464,6 +183900,12 @@
       "value": "Teie meediakogud"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Teie pealkirjade otsimine…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -183488,6 +183930,12 @@
       "value": "Silo ei leidnud seda, seega teisendab see videot protsessoril"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kuni see pole seadistatud, teisendab Silo videot protsessoril"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -183510,6 +183958,18 @@
     {
       "type": 0,
       "value": "Andke igaühele oma konto"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Seadista teavitused"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-post, Discord, webhookid ja brauseri teavitused"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183582,16 +184042,80 @@
       "value": "Skannimine…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Postrid ilmuvad siia, kui Silo teie pealkirju leiab."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Alusta vaatamist"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testib ämbrit, salvestab need seaded ja taaskäivitub iseseisvalt, seejärel seadistamine jätkub. Kui soovite S3-salvestust, valige see kohe; hilisem üleminek tähendab failide kopeerimist."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Jätke avalik juurdepääs välja lülitatuks. Silo salvestab siia vaikimisi privaatsed failid ja jagab linke, mis aeguvad."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefonid, telerid ja brauserid laadivad postrid alla otse sellelt aadressilt. Ärge kasutage aadressi, millele pääseb juurde ainult see server."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valikuline. Silo loob selle sisse ühe kausta kujunduspiltide ja teise privaatsete failide jaoks; kui väli jääb tühjaks, luuakse need ämbri juurtasemele."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Sisestage juurdepääsuvõti ja salajane võti."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Rohkem valikuid"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Privaatsete failide ämber"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profiilipiltide ja probleemiaruannete jaoks; vajalik, kui põhiämbrit saab lugeda igaüks. Jätke tühjaks, et hoida neid samas ämbris eraldi kaustas."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Privaatsete failide ämbri test ebaõnnestus: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testi ja kasuta S3-salvestust"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Kujunduspiltide salvestamine S3-s"
     }
   ],
   "web.setup.server.footnote": [

@@ -7,6 +7,10 @@ file up to a point. "Just said" shows the last lines spoken. Ask answers a typed
 story up to the playhead. The recaps and the answers are written by the server's AI text provider from
 subtitle text; "Just said" reads a stored transcript and sends nothing.
 
+Understory covers Watch Companion in the player and Catch me up on title pages. Admin settings use
+that name, and their keys start with `understory.`. The code and API operations still use Watch
+Companion.
+
 The code is in `internal/dialogue/companion` (plan, prompts, worker, store, and Ask in the `ask*.go`
 files), the handlers in `internal/api/handlers/watch_companion.go` and `watch_companion_target.go`, and
 the operations in `internal/apiv2/watch_recaps.go` and `watch_ask.go`. The operations are documented in
@@ -16,8 +20,8 @@ the operations in `internal/apiv2/watch_recaps.go` and `watch_ask.go`. The opera
 
 Three conditions switch on the AI parts, and there is no other switch:
 
-- The `watch_companion.enabled` server setting (default off) turns on everything dialogue, including
-  the [dialogue transcripts](dialogue-transcripts.md) recaps read. It is the Watch Companion switch
+- The `understory.enabled` server setting (default off) turns on everything dialogue, including
+  the [dialogue transcripts](dialogue-transcripts.md) recaps read. It is the Understory switch
   under Admin > AI Services, applies to every node, and takes effect without a restart.
 - A library's `dialogue_processing_enabled` field (default off) lets that library's subtitle text go
   to the AI provider. It is the admin's consent.
@@ -40,11 +44,11 @@ read and are `true` only while a provider is set and working, so they can be `fa
 
 ### Its Own Model
 
-`watch_companion.chat_model` lets an admin set a separate model for recaps and Ask, with its own
+`understory.chat_model` lets an admin set a separate model for recaps and Ask, with its own
 reasoning effort and service tier. The provider stays the shared text provider, so the library
 switch's disclosure still names the one place subtitle text goes. The three values are read in the
-same snapshot as the provider (`chatgpt.Service.WatchCompanionTextConfig`), so a call never pairs one
-provider with a model picked for another. When `watch_companion.chat_model` is empty, recaps and Ask
+same snapshot as the provider (`chatgpt.Service.UnderstoryTextConfig`), so a call never pairs one
+provider with a model picked for another. When `understory.chat_model` is empty, recaps and Ask
 use the shared model, effort and tier.
 
 Changing the model stops runs in progress like any other destination change. Stored recaps stay: the

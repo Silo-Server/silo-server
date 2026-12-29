@@ -42314,7 +42314,7 @@ export interface components {
        */
       chapter_thumbnails_supported: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's watch_companion.enabled setting is on. Servers that predate it omit this, which reads as false
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's understory.enabled setting is on. Servers that predate it omit this, which reads as false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42557,7 +42557,7 @@ export interface components {
        */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42937,7 +42937,7 @@ export interface components {
       /** @example false */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
        * @example false
        */
       dialogue_processing_enabled?: boolean;

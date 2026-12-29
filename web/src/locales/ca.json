@@ -29837,7 +29837,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara "
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia a "
     },
     {
       "type": 1,
@@ -29845,39 +29845,19 @@
     },
     {
       "type": 0,
-      "value": "). Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": " el text dels subtítols, les descripcions dels episodis i les preguntes que fa."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia el text dels subtítols, les descripcions dels episodis i les preguntes que fa al proveïdor de text configurat a Serveis d’IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Processament dels diàlegs"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara, "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55876,13 +55856,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Pregunta"
+      "value": "Understory: Pregunta"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Resums de Watch Companion"
+      "value": "Understory: Resums"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77984,7 +77964,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model de Watch Companion"
+      "value": "Model d’Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -78075,6 +78055,12 @@
       "value": "Converteix una pista de subtítols existent a un altre idioma, quan es sol·licita."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78108,7 +78094,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Ofereix als espectadors «Acabat de dir» al reproductor per a les últimes frases pronunciades, sense IA. Els resums i les preguntes a «Pregunta» també necessiten el model de text i l’opció «Processament dels diàlegs» activada a la configuració de cada biblioteca."
+      "value": "Mostra resums de la història, les últimes frases pronunciades i respostes a preguntes. Només utilitza IA a les biblioteques on Understory també està activat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86833,6 +86819,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S’ha trobat una targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", però Silo no la pot utilitzar."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -175340,6 +175340,30 @@
       "value": "Transcodificació"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Memòria intermèdia al disc"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " per endavant"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -191232,6 +191256,24 @@
       "value": "Només es desa en aquest navegador. Els altres navegadors i aplicacions mantenen la seva pròpia opció."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Conserva una memòria intermèdia de vídeo al disc perquè avançar o retrocedir dins seu sigui més ràpid i la reproducció continuï si la connexió s’alenteix o es talla. S’esborra quan acaba la reproducció, i alguns fitxers n’utilitzen menys o no l’utilitzen. S’aplica a partir del pròxim vídeo que iniciïs."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Memòria intermèdia al disc"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Desactivat"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -196653,10 +196695,126 @@
       "value": "Crea el compte d’administrador"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Afegeix un botó Tradueix a les pàgines dels títols quan una descripció no és en l’idioma de qui la mira."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Acaba sense esperar"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Connecta OpenAI, Gemini o un proveïdor que gestionis tu, com ara Ollama, i després tria per a què el fa servir Silo. Aquest pas és opcional; configura’l o canvia’l més endavant a Administració."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Tria un model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Models que s’utilitzaran"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "No hi ha cap proveïdor connectat. Pots acabar la configuració sense cap."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Proveïdor d’IA"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Suggereix títols segons el que mira cada persona, preparats durant la nit. El proveïdor rep el nom, els gèneres, el repartiment i la descripció de cada títol, però no qui ha mirat què."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Treu el proveïdor "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo es reinicia durant uns segons quan acaba la configuració. Qualsevol escaneig en curs es reprendrà."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo s’està reiniciant per aplicar la configuració. La configuració inicial acabarà quan torni a estar en marxa."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "S’està aplicant la configuració…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funcions d’IA"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Per als enllaços de les invitacions, els correus electrònics i les notificacions; deixa-ho en blanc si només l’utilitzes a casa. Això no obre Silo a internet; ho fa el teu domini o el servidor intermediari invers."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Introdueix una adreça completa, com ara https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adreça web fora de casa"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Utilitza "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Acaba la configuració"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Les aplicacions fetes per a Jellyfin, com ara Infuse i Swiftfin, poden iniciar la sessió i reproduir contingut des de Silo. Està activat per defecte; les aplicacions pròpies de Silo no ho necessiten."
     }
   ],
   "web.setup.choices.lede": [
@@ -196683,16 +196841,34 @@
       "value": "Salta les introduccions i els crèdits"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permet"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "No ho permetis"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Envia notificacions a les aplicacions d’iOS i Android a través del servei de retransmissió de Silo."
+      "value": "Per arribar a les aplicacions d’iOS i Android, Silo envia una sol·licitud a través del servei de retransmissió push del projecte Silo i després a través d’Apple o Google. El servei de retransmissió mai no rep títols, text dels missatges ni noms. L’aplicació obté el contingut del teu propi servidor."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notificacions mòbils"
+      "value": "Tria si vols permetre les notificacions al telèfon i la tauleta."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Vols permetre les notificacions al telèfon i la tauleta?"
     }
   ],
   "web.setup.choices.reload": [
@@ -197227,61 +197403,6 @@
       "value": "Afegeix el teu contingut"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Afegeix "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteca"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Afegeix "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de biblioteques"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Afegeix "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteques"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -197486,6 +197607,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "La majoria de fitxers es reprodueixen tal com són. Quan un dispositiu no en pot reproduir un, Silo el converteix mentre el mires. Una targeta gràfica fa que això sigui molt més ràpid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197522,6 +197649,12 @@
       "value": "S’està detectant el maquinari…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Els usuaris poden desar pel·lícules i sèries per veure-les sense connexió. Silo en fa una còpia més petita o més compatible quan un dispositiu la necessita."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197548,6 +197681,248 @@
       "value": "Més opcions a Administració › Configuració › Reproducció."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "No tots els dispositius poden reproduir fitxers 4K. Convertir-los mentre els mires és la feina més pesada que fa Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permet"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "No ho permetis"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Si no ho permets, un fitxer 4K només es reprodueix als dispositius compatibles, tret que també en tinguis una versió de qualitat inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Tria si Silo pot convertir vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vols que Silo converteixi vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica ho fa viable, per això es recomana permetre-ho."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sense targeta gràfica, la majoria de servidors no poden seguir el ritme, i la reproducció es pot aturar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo encara no pot utilitzar la targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "S’està comprovant si hi ha una targeta gràfica…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "La configuració de reproducció o els nodes de transcodificació decideixen com converteix Silo el vídeo. Els pots canviar a Admin després de la configuració inicial."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "La conversió de vídeo ja està configurada"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Amaga l’error"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostra l’error"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo la detecta, però ha fallat una conversió de prova. Fins que no se solucioni, Silo converteix el vídeo amb el processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Llegeix la guia completa"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el seu controlador no s’està executant. Configura el controlador "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " al servidor i, després, reinicia Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el compte amb què s’executa Silo no té permís per utilitzar-la."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo converteix el vídeo amb el processador. Funciona, tot i que el 4K pot anar just. Si aquest servidor té una targeta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dona-hi accés a Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap targeta gràfica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el contenidor de Silo no hi té accés."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ha fet una conversió de prova i la utilitzarà per convertir vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml, treu el # del davant d’aquestes línies. Si no hi són, afegeix-les sota el servei de Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "A la mateixa carpeta, executa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instal·la "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " al servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo es reinicia i aquesta pàgina s’actualitza sola."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo no ha pogut comprovar si hi ha cap targeta gràfica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197570,6 +197945,12 @@
     {
       "type": 0,
       "value": "Encara no s’ha trobat cap mapador de tons de maquinari validat; activar-lo aquí no fa cap mal."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configura la reproducció"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197670,6 +198051,12 @@
       "value": "Compte"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197686,6 +198073,12 @@
     {
       "type": 0,
       "value": "Contingut"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reproducció"
     }
   ],
   "web.setup.rail.account": [
@@ -197754,6 +198147,18 @@
       "value": "Afegeix una biblioteca"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Fora de casa"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "A casa"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -197770,6 +198175,12 @@
     {
       "type": 0,
       "value": "Instal·la l’aplicació Silo, introdueix aquesta adreça i inicia la sessió amb el compte que acabes de crear."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instal·la l’aplicació Silo, introdueix una d’aquestes adreces i inicia la sessió amb el compte que acabes de crear."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -197796,6 +198207,12 @@
     {
       "type": 0,
       "value": "Ves a Inici"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Els títols van arribant mentre Silo obté els pòsters. Ja pots començar a mirar."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -197828,6 +198245,12 @@
       "value": "Les teves biblioteques"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "S’estan cercant els títols…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -197852,6 +198275,12 @@
       "value": "Silo no n’ha trobat cap, així que converteix el vídeo amb el processador"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Fins que no estigui configurada, Silo converteix el vídeo amb el processador"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -197874,6 +198303,18 @@
     {
       "type": 0,
       "value": "Dona a cadascú el seu propi compte"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configura les notificacions"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Correu electrònic, Discord, webhooks i notificacions del navegador"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -197946,16 +198387,80 @@
       "value": "S’està escanejant…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Els pòsters apareixeran aquí a mesura que Silo trobi els títols."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Comença a mirar"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo prova el bucket, desa aquesta configuració i es reinicia sol; després continua la configuració inicial. Tria S3 ara si el vols fer servir; canviar-ho més endavant implica copiar els fitxers."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Mantén desactivat l’accés públic. Per defecte, Silo hi desa els fitxers privats i proporciona enllaços que caduquen."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Els telèfons, les TV i els navegadors baixen els pòsters directament des d’aquesta adreça. No utilitzis una adreça a la qual només pugui accedir aquest servidor."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opcional. Silo hi crea una carpeta per a les imatges i una altra per als fitxers privats, o a l’arrel del bucket si ho deixes en blanc."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Introdueix la clau d’accés i la clau secreta."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Més opcions"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket per als fitxers privats"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Per a les fotos de perfil i els informes de problemes; és necessari si qualsevol persona pot llegir el bucket principal. Deixa-ho en blanc per desar-los en una carpeta pròpia al mateix bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Ha fallat la prova del bucket de fitxers privats: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Prova i utilitza S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Desa les imatges a S3"
     }
   ],
   "web.setup.server.footnote": [

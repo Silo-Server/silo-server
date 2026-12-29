@@ -29745,7 +29745,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI (în prezent, furnizorul "
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului "
     },
     {
       "type": 1,
@@ -29753,39 +29753,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": " textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI. Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului de text setat în Servicii AI textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Procesarea dialogului"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI (în prezent: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI. Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55800,13 +55780,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Întrebări"
+      "value": "Understory: Întrebări"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Rezumate Watch Companion"
+      "value": "Understory: Rezumate"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77988,7 +77968,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Model pentru Watch Companion"
+      "value": "Model pentru Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -78079,6 +78059,12 @@
       "value": "Traduce o pistă de subtitrări existentă în altă limbă, la cerere."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78112,7 +78098,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Oferă spectatorilor fila „Spus recent” în player, cu ultimele replici rostite, fără AI. Rezumatele și întrebările din „Întrebări” necesită, de asemenea, modelul text și activarea opțiunii „Procesarea dialogului” în setările fiecărei biblioteci."
+      "value": "Afișează recapitulări ale poveștii, ultimele replici rostite și răspunsuri la întrebări. Folosește AI doar în bibliotecile în care este activată și opțiunea Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86849,6 +86835,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S-a găsit o placă grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", dar Silo nu o poate folosi."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -175460,6 +175460,30 @@
       "value": "Transcodare"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer pe disc"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " în avans"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -191340,6 +191364,24 @@
       "value": "Se salvează doar în acest browser. Celelalte browsere și aplicații își păstrează propria alegere."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Păstrează un buffer video pe disc, astfel încât derularea în cadrul acestuia să fie mai rapidă, iar redarea să continue dacă conexiunea dvs. devine lentă sau se întrerupe. Se golește la încheierea redării, iar unele fișiere folosesc un buffer mai mic sau nu îl folosesc deloc. Se aplică de la următorul videoclip pe care îl porniți."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer pe disc"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Dezactivat"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -196749,10 +196791,126 @@
       "value": "Creați contul de administrator"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Adaugă un buton „Traduceți” pe paginile titlurilor atunci când o descriere nu este în limba utilizatorului."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Finalizați fără să așteptați"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Conectați OpenAI, Gemini sau un furnizor pe care îl rulați dvs., cum ar fi Ollama, apoi alegeți pentru ce îl folosește Silo. Acest pas este opțional; îl puteți configura sau modifica mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Alegeți un model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modele de folosit"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Niciun furnizor conectat. Puteți finaliza configurarea și fără unul."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Furnizor AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Sugerează titluri în funcție de ce vizionează fiecare persoană, pregătite peste noapte. Furnizorul primește numele, genurile, distribuția și descrierea fiecărui titlu, nu și cine ce a vizionat."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eliminați furnizorul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo repornește timp de câteva secunde când se finalizează configurarea. Orice scanare în curs se reia."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo repornește pentru a aplica setările. Configurarea se finalizează când serverul revine."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Se aplică setările"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funcții AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Pentru linkurile din invitații, e-mailuri și notificări; lăsați necompletat dacă folosiți serverul doar acasă. Acest câmp nu face Silo accesibil din internet; acest lucru îl face domeniul dvs. sau proxy-ul invers."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduceți o adresă completă, cum ar fi https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adresă web în afara casei"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Folosiți "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Finalizați configurarea"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplicațiile create pentru Jellyfin, cum ar fi Infuse și Swiftfin, se pot conecta și pot reda conținut din Silo. Opțiune activată implicit; aplicațiile Silo nu au nevoie de ea."
     }
   ],
   "web.setup.choices.lede": [
@@ -196779,16 +196937,34 @@
       "value": "Omiterea introducerilor și a genericelor"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Nu permiteți"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Trimite notificări către aplicațiile iOS și Android prin releul Silo."
+      "value": "Pentru a ajunge la aplicațiile iOS și Android, Silo trimite o cerere prin releul push al proiectului Silo, apoi prin Apple sau Google. Releul nu primește niciodată titluri, textul mesajelor sau nume. Aplicația preia conținutul de pe propriul dvs. server."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notificări pe mobil"
+      "value": "Alegeți dacă permiteți notificările pe telefon și tabletă."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Permiteți notificările pe telefon și tabletă?"
     }
   ],
   "web.setup.choices.reload": [
@@ -197323,61 +197499,6 @@
       "value": "Adăugați conținutul media"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adăugați "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotecă"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adăugați "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteci"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adăugați "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de biblioteci"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -197582,6 +197703,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Majoritatea fișierelor se redau așa cum sunt. Când un dispozitiv nu poate reda un fișier, Silo îl convertește în timp ce vizionați. O placă grafică face acest proces mult mai rapid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -197618,6 +197745,12 @@
       "value": "Se detectează hardware-ul…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Utilizatorii pot salva filme și seriale pentru a le viziona offline. Silo creează o copie mai mică sau mai compatibilă când un dispozitiv are nevoie de una."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -197644,6 +197777,248 @@
       "value": "Mai multe în Administrare › Setări › Redare."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nu orice dispozitiv poate reda fișiere 4K. Conversia lor în timp ce vizionați este cea mai solicitantă sarcină pe care o face Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nu permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Dacă nu permiteți, un fișier 4K se redă doar pe dispozitivele care îl acceptă, cu excepția cazului în care aveți și o versiune de calitate mai scăzută."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Alegeți dacă Silo poate converti video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permiteți ca Silo să convertească video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Placa dvs. grafică face acest lucru posibil în practică, așa că se recomandă să permiteți."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Fără o placă grafică, majoritatea serverelor nu pot ține pasul, așa că redarea se poate întrerupe."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu poate folosi încă placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Se caută o placă grafică…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Setările de redare sau nodurile de transcodare stabilesc modul în care Silo convertește video. Le puteți modifica în Admin după configurare."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Conversia video este deja configurată"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ascundeți eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Afișați eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo o poate detecta, dar o conversie de test nu a reușit. Până la remedierea problemei, Silo convertește video pe procesor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Citiți ghidul complet"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar driverul ei nu rulează. Configurați driverul "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " pe server, apoi reporniți Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar contul sub care rulează Silo nu are permisiunea de a o folosi."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo convertește video pe procesor. Funcționează, deși conversia 4K poate fi dificilă. Dacă acest server are o placă grafică, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "acordați-i acces serverului Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nu s-a găsit nicio placă grafică"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar containerul Silo nu are acces la ea."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo a rulat o conversie de test și va folosi placa la conversia video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "În fișierul docker-compose.yml, eliminați # din fața acestor rânduri. Dacă nu există, adăugați-le sub serviciul Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "În același dosar, rulați:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalați "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pe server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo repornește, iar această pagină se actualizează automat."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut verifica dacă există o placă grafică"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -197666,6 +198041,12 @@
     {
       "type": 0,
       "value": "Nu s-a găsit încă nicio mapare hardware a tonurilor validată; activarea opțiunii aici nu strică."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurați redarea"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -197766,6 +198147,12 @@
       "value": "Cont"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197782,6 +198169,12 @@
     {
       "type": 0,
       "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Redare"
     }
   ],
   "web.setup.rail.account": [
@@ -197850,6 +198243,18 @@
       "value": "Adăugați o bibliotecă"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "În afara casei"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Acasă"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -197866,6 +198271,12 @@
     {
       "type": 0,
       "value": "Instalați aplicația Silo, introduceți această adresă și conectați-vă cu contul pe care tocmai l-ați creat."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalați aplicația Silo, introduceți una dintre aceste adrese și conectați-vă cu contul pe care tocmai l-ați creat."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -197892,6 +198303,12 @@
     {
       "type": 0,
       "value": "Accesați ecranul Acasă"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titlurile apar pe măsură ce Silo preia afișele. Puteți începe vizionarea acum."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -197924,6 +198341,12 @@
       "value": "Bibliotecile dvs."
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Se caută titlurile…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -197948,6 +198371,12 @@
       "value": "Silo nu a găsit nicio placă grafică, deci convertește videoclipurile pe procesor"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Până la configurare, Silo convertește video pe procesor"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -197970,6 +198399,18 @@
     {
       "type": 0,
       "value": "Oferiți fiecărei persoane propriul cont"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configurați notificările"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notificări prin e-mail, Discord, webhookuri și în browser"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -198042,16 +198483,80 @@
       "value": "Se scanează…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Afișele apar aici pe măsură ce Silo găsește titlurile."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Începeți vizionarea"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testează bucketul, salvează aceste setări și repornește automat, apoi configurarea continuă. Alegeți S3 acum dacă doriți să îl folosiți; o mutare ulterioară înseamnă copierea fișierelor."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Păstrați accesul public dezactivat. Implicit, Silo stochează aici fișierele private și generează linkuri care expiră."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoanele, televizoarele și browserele descarcă afișele direct de la această adresă. Nu folosiți o adresă la care are acces doar acest server."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opțional. Silo creează în acest dosar un dosar pentru imagini și unul pentru fișierele private sau, dacă îl lăsați necompletat, în rădăcina bucketului."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Introduceți cheia de acces și cheia secretă."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Mai multe opțiuni"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket pentru fișiere private"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Pentru fotografiile de profil și rapoartele de probleme; necesar dacă oricine poate citi bucketul principal. Lăsați necompletat pentru a le păstra într-un dosar separat din același bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Testarea bucketului pentru fișiere private nu a reușit: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testați și folosiți S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Salvați imaginile în S3"
     }
   ],
   "web.setup.server.footnote": [
