@@ -168067,6 +168067,40 @@
       "value": "ฟีเจอร์ AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "ทำงานเวลา 04:00 ตามเขตเวลาของเซิร์ฟเวอร์ เก็บสำเนาไว้ 7 ชุด และสำรองข้อมูลก่อนอัปเกรด"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo สำรองฐานข้อมูล รวมถึงอาร์ตเวิร์ก อวาตาร์ และคำบรรยายที่อัปโหลด แต่ไม่สำรองไฟล์สื่อ คุณเปลี่ยนกำหนดการภายหลังได้ในส่วนผู้ดูแลระบบ"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าการสำรองข้อมูลของเซิร์ฟเวอร์ไม่ได้"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "ใช้บักเก็ต "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "สำรองข้อมูลเซิร์ฟเวอร์ไว้เสมอ"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -168119,6 +168153,12 @@
       "value": "โหลดการตั้งค่าของเซิร์ฟเวอร์ไม่ได้"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่แบบเต็มโดยไม่มีเส้นทาง เช่น http://192.168.1.20:8080"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -168146,7 +168186,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Silo ส่งคำขอผ่านรีเลย์การแจ้งเตือนแบบพุชของโปรเจกต์ Silo แล้วผ่าน Apple หรือ Google เพื่อส่งถึงแอป iOS และ Android รีเลย์จะไม่ได้รับชื่อเรื่อง เนื้อความ หรือชื่อบุคคล แอปจะดึงเนื้อหาจากเซิร์ฟเวอร์ของคุณเอง"
+      "value": "ใช้บริการ Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -168158,7 +168198,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "อนุญาตการแจ้งเตือนบนโทรศัพท์และแท็บเล็ตไหม"
+      "value": "การแจ้งเตือนแบบพุช"
     }
   ],
   "web.setup.choices.reload": [
@@ -168609,10 +168649,40 @@
       "value": "คลังของคุณ"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่องและภาพประกอบ"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "ผู้ให้บริการที่ Silo จะขอข้อมูล ลำดับการขอข้อมูล และจะอ่านไฟล์ที่บันทึกไว้ข้างไฟล์สื่อหรือไม่"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "คลังใหม่"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "ติดตามการเปลี่ยนแปลงไม่ได้"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "ภาพตัวอย่างและการตรวจหาช่วงที่ข้ามได้"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "ภาพขนาดย่อของบท ภาพตัวอย่างขณะกรอ และการค้นหาช่วงที่ข้ามได้ งานเหล่านี้ใช้โปรเซสเซอร์ในเบื้องหลัง"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -168667,6 +168737,12 @@
     {
       "type": 0,
       "value": "เพิ่มสื่อ"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "กำลังติดตามการเปลี่ยนแปลง"
     }
   ],
   "web.setup.media.addFailed": [
@@ -168773,6 +168849,18 @@
     {
       "type": 0,
       "value": "ไม่พบโฟลเดอร์สื่อ"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "ภาษาอื่น ๆ"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "ภาษาสำรองเมื่อเรื่องใดไม่มีข้อมูล และภาษาเพิ่มเติมที่จะบันทึกระหว่างการสแกนครั้งแรก"
     }
   ],
   "web.setup.media.overlaps": [
@@ -169319,6 +169407,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "ข้อมูลสำรอง"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -169507,6 +169601,24 @@
     {
       "type": 0,
       "value": "กำลังค้นหาเรื่อง…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "ตั้งค่า Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "ให้ Sonarr Radarr และแอปอื่น ๆ แจ้ง Silo เมื่อมีไฟล์ใหม่เข้ามา"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "ยืนยันคีย์ข้อมูลสำรอง"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -170319,6 +170431,172 @@
     {
       "type": 0,
       "value": "เว้นว่างไว้เพื่อใช้ชื่อผู้ใช้ที่บันทึกไว้"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "กำลังตรวจสอบว่า Silo ติดตามโฟลเดอร์เหล่านี้ได้หรือไม่…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo จะอัปเดตคลังนี้ภายในไม่กี่วินาทีเมื่อมีการเพิ่ม เปลี่ยนชื่อ หรือนำไฟล์ออก"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ติดตามโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "การสแกนทุกคืนจะยังพบไฟล์ใหม่ หากต้องการให้พบเร็วขึ้น ให้ตั้งค่า Autoscan หลังการตั้งค่าเสร็จ เพื่อให้ Sonarr Radarr และแอปอื่น ๆ แจ้ง Silo เมื่อมีไฟล์เข้ามา"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้ติดตามโฟลเดอร์ครบจำนวนสูงสุดแล้ว Silo จึงติดตามโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " อยู่ในไดรฟ์เครือข่าย ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") ซึ่งไม่แจ้งการเปลี่ยนแปลงให้ Silo ทราบ Silo จึงติดตามโฟลเดอร์นี้ไม่ได้"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "ผ่านไปหนึ่งนาทีแล้ว Silo ไม่พบการเปลี่ยนแปลงใด ๆ ในโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "จะพบไฟล์ใหม่ได้จากการสแกนทุกคืน Autoscan หรือ “สแกนทันที” เท่านั้น"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้อนุญาตให้ Silo ติดตามโฟลเดอร์เหล่านี้ได้ โปรดทดสอบเพื่อให้แน่ใจว่า Silo ได้รับการเปลี่ยนแปลง"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "การติดตามการเปลี่ยนแปลง"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "ทดสอบการติดตาม"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "ทดสอบอีกครั้ง"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "นับทุกการเปลี่ยนแปลงที่เกิดขึ้นในโฟลเดอร์นั้นโดยตรง Silo จะรอหนึ่งนาทีและอัปเดตที่นี่ทันทีที่พบการเปลี่ยนแปลง"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo เรียกใช้การทดสอบไม่ได้"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "สร้างโฟลเดอร์ใหม่ใน "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " อยู่ในไดรฟ์แบบรวมหรือแบบแชร์ ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") การเปลี่ยนแปลงที่เกิดขึ้นนอกจุดเมานต์นี้อาจไปไม่ถึง Silo โปรดทดสอบเพื่อให้แน่ใจ"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo พบการเปลี่ยนแปลงในโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว การติดตามจึงใช้งานได้ หากคุณสร้างโฟลเดอร์ทดสอบไว้ ตอนนี้ลบโฟลเดอร์นั้นได้แล้ว"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

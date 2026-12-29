@@ -13417,6 +13417,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/realtime-monitoring/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server. */
+    get: operations["checkRealtimeMonitoringFolder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/libraries/reorder": {
     parameters: {
       query?: never;
@@ -23927,6 +23944,8 @@ export interface components {
       boot_id?: string;
       capability_hash?: string;
       detected_backends?: components["schemas"]["DetectedBackend"][];
+      /** @description Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden */
+      host_gpus?: components["schemas"]["HostGPU"][];
       intel_detected: boolean;
       /** @description Configured address of the node that answered, with credentials removed, or [invalid URL] when it does not parse; not validated as a URI */
       node_url?: string;
@@ -41823,6 +41842,11 @@ export interface components {
       /** @description Empty, never null */
       sections: components["schemas"]["SectionLayoutEntry"][];
     };
+    HostGPU: {
+      access: string;
+      pci_address: string;
+      vendor: string;
+    };
     ImageCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
@@ -42400,6 +42424,11 @@ export interface components {
        * @example true
        */
       realtime_monitoring: boolean;
+      /**
+       * @description This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)
+       * @example true
+       */
+      realtime_monitoring_check?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -48147,6 +48176,35 @@ export interface components {
        */
       updated_at: string;
     };
+    RealtimeMonitoringCheck: {
+      /**
+       * @description Something changed directly in the folder while the request waited
+       * @example false
+       */
+      changed: boolean;
+      /**
+       * @description The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise
+       * @example
+       */
+      filesystem: string;
+      /**
+       * @description The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works
+       * @example false
+       */
+      outside_changes_missed: boolean;
+      /**
+       * @description What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited
+       * @example monitoring
+       * @enum {string}
+       */
+      state:
+        | "monitoring"
+        | "unsupported_filesystem"
+        | "unsupported_platform"
+        | "limit_reached"
+        | "root_unavailable"
+        | "error";
+    };
     RecipeCandidate: {
       /** @example Action */
       display_name: string;
@@ -50677,8 +50735,8 @@ export interface components {
        */
       request_origin?: string;
       /**
-       * @description Server build identity (short revision, +dirty when built from a modified tree, or "unavailable"). Diagnostic only: never feature-detect on it.
-       * @example 1.0.0-dev
+       * @description Server build identity: the release version for a release build (for example 0.24.0, 1.0.0-beta.1 or 1.0.0-rc.1), otherwise the short revision; +dirty when built from a modified tree, or "unavailable". Diagnostic only: never feature-detect on it.
+       * @example 1.0.0-rc.1
        */
       server_version: string;
     };
@@ -174420,6 +174478,117 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LibraryRealtimeMonitoring"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  checkRealtimeMonitoringFolder: {
+    parameters: {
+      query: {
+        /** @description Absolute folder path on the server */
+        path: string;
+        /** @description How long to wait for a change directly in the folder; 0 answers at once */
+        wait_seconds?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RealtimeMonitoringCheck"];
         };
       };
       /** @description Bad Request */

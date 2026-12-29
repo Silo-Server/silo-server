@@ -179092,6 +179092,44 @@
       "value": "Yapay zeka özellikleri"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Sunucunun saat diliminde 04:00’te çalışır, 7 kopya saklar ve yükseltmelerden önce yedek alır."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo medya dosyalarınızı değil; veritabanını ve yüklenen görselleri, avatarları ve altyazıları yedekler. Zamanlamayı daha sonra Yönetim alanından değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Sunucunun yedekleme ayarları yüklenemedi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Kullanılan bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sunucunuzun yedeğini düzenli alın"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -179144,6 +179182,12 @@
       "value": "Sunucunun ayarları yüklenemedi."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Yol içermeyen, http://192.168.1.20:8080 gibi tam bir adres girin."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -179171,7 +179215,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Silo, iOS ve Android uygulamalarına ulaşmak için önce Silo projesinin anlık bildirim aktarıcısı, ardından Apple veya Google üzerinden bir istek gönderir. Aktarıcı hiçbir zaman içerik adlarını, mesaj metinlerini veya kişi adlarını almaz. Uygulama içeriği kendi sunucunuzdan alır."
+      "value": "Silo Push Relay hizmetini kullanır"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -179183,7 +179227,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Telefon ve tablet bildirimlerine izin verilsin mi?"
+      "value": "Anlık bildirimleri etkinleştir"
     }
   ],
   "web.setup.choices.reload": [
@@ -179630,10 +179674,40 @@
       "value": "Kitaplıklarınız"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Başlıklar ve görseller"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo’nun hangi sağlayıcılara hangi sırayla başvuracağı ve medyanızın yanına kaydedilen dosyaları okuyup okumayacağı."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Yeni kitaplık"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Değişiklikler izlenemiyor"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Önizlemeler ve atlama algılama"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Sahne küçük resimleri, sarma önizlemeleri ve atlanacak kısımları bulma. Bunlar arka planda işlemcide çalışır."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -179700,6 +179774,12 @@
     {
       "type": 0,
       "value": "Medyanızı ekleyin"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Değişiklikler izleniyor"
     }
   ],
   "web.setup.media.addFailed": [
@@ -179806,6 +179886,18 @@
     {
       "type": 0,
       "value": "Medya klasörü bulunamadı"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Diğer diller"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bir başlık eksik olduğunda kullanılacak yedek dil ve ilk taramada kaydedilecek ek diller."
     }
   ],
   "web.setup.media.overlaps": [
@@ -180352,6 +180444,12 @@
       "value": "Yapay zeka"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Yedekler"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -180544,6 +180642,24 @@
     {
       "type": 0,
       "value": "İçerikleriniz aranıyor…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan’i ayarla"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Sonarr, Radarr ve diğer uygulamaların yeni dosyalar geldiğinde Silo’ya haber vermesini sağlayın"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Yedekleme anahtarınızı onayla"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -181364,6 +181480,168 @@
     {
       "type": 0,
       "value": "Kaydedilen kullanıcı adını korumak için boş bırakın."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Silo’nun bu klasörleri izleyip izleyemeyeceği denetleniyor…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Dosyalar eklendiğinde, yeniden adlandırıldığında veya kaldırıldığında Silo bu kitaplığı saniyeler içinde günceller."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo, "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasörünü izleyemiyor."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Gece taraması yeni dosyaları yine de bulur. Dosyaların daha erken alınması için kurulumdan sonra Autoscan’i ayarlayın; böylece Sonarr, Radarr ve diğer uygulamalar dosyalar geldiğinde Silo’ya haber verir."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Bu sunucu izlenen klasör sınırına ulaştı, bu nedenle Silo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasörünü izleyemiyor."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasörü, Silo’ya değişiklikleri bildirmeyen bir ağ sürücüsünde ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") bulunuyor; bu nedenle Silo bu klasörü izleyemiyor."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Bir dakika geçti ve Silo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasöründe hiçbir değişiklik görmedi."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Yeni dosyaları yalnızca gece taraması, Autoscan veya “Şimdi tara” bulur."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Bu sunucu, Silo’nun bu klasörleri izlemesine izin veriyor. Değişikliklerin ulaştığından emin olmak için test edin."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Değişiklikleri izle"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "İzlemeyi test et"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Yeniden test et"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Doğrudan o klasörde yapılan her değişiklik sayılır. Silo bir dakika bekler ve bir değişiklik görür görmez burayı günceller."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo testi çalıştıramadı."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasöründe yeni bir klasör oluşturun"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasörü, birleştirilmiş veya paylaşılan bir sürücüde ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") bulunuyor. Bu bağlama noktasının dışında yapılan değişiklikler Silo’ya ulaşmayabilir; emin olmak için test edin."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo, "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " klasöründeki değişikliği gördü; yani izleme çalışıyor. Bir test klasörü oluşturduysanız artık silebilirsiniz."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

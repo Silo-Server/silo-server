@@ -165529,6 +165529,44 @@
       "value": "AI機能"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "サーバーのタイムゾーンで04:00に実行され、7世代分を保持し、アップグレード前にもバックアップします。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Siloはデータベースと、アップロードされたアートワーク、アバター、字幕をバックアップします。メディアファイルはバックアップしません。スケジュールはあとで管理画面から変更できます。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "サーバーのバックアップ設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "バケット"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "を使用しています。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "サーバーを常にバックアップ"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -165581,6 +165619,12 @@
       "value": "サーバーの設定を読み込めませんでした。"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080のような、パスを含まない完全なアドレスを入力してください。"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -165608,7 +165652,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOSとAndroidのアプリに届けるため、SiloはSiloプロジェクトのプッシュリレーを経由し、AppleまたはGoogleを通じてリクエストを送信します。リレーがタイトル、メッセージ本文、名前を受け取ることはありません。アプリはコンテンツをご自身のサーバーから取得します。"
+      "value": "Silo Push Relayサービスを使用します"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -165620,7 +165664,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "スマートフォンとタブレットの通知を許可しますか？"
+      "value": "プッシュ通知を有効にする"
     }
   ],
   "web.setup.choices.reload": [
@@ -166067,10 +166111,40 @@
       "value": "ライブラリ一覧"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "タイトルとアートワーク"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Siloが問い合わせるプロバイダーとその順序、およびメディアと同じ場所に保存されたファイルを読み込むかどうかを設定します。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新しいライブラリ"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "変更を監視できません"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "プレビューとスキップ検出"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "チャプターのサムネイル、シークプレビュー、スキップする部分の検出を行います。これらはバックグラウンドでプロセッサーを使用して実行されます。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -166125,6 +166199,12 @@
     {
       "type": 0,
       "value": "メディアを追加"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "変更を監視中"
     }
   ],
   "web.setup.media.addFailed": [
@@ -166231,6 +166311,18 @@
     {
       "type": 0,
       "value": "メディアフォルダが見つかりません"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "その他の言語"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "タイトルがない場合に使う代替言語と、初回スキャン時に保存する追加の言語です。"
     }
   ],
   "web.setup.media.overlaps": [
@@ -166777,6 +166869,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "バックアップ"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -166969,6 +167067,24 @@
     {
       "type": 0,
       "value": "タイトルを探しています…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscanを設定"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "新しいファイルの追加をSonarr、RadarrなどのアプリからSiloに通知"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "バックアップキーを確認"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -167777,6 +167893,168 @@
     {
       "type": 0,
       "value": "保存済みのユーザー名を使う場合は空欄のままにしてください。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Siloがこれらのフォルダーを監視できるか確認しています…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "ファイルが追加、名前変更、削除されると、Siloは数秒以内にこのライブラリを更新します。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を監視できません。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "新しいファイルは毎晩のスキャンで引き続き検出されます。より早く取り込むには、セットアップ後にAutoscanを設定し、Sonarr、Radarrなどのアプリからファイルの追加をSiloに通知するようにしてください。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "このサーバーは監視できるフォルダー数の上限に達しているため、Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を監視できません。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "はネットワークドライブ（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上にあり、変更がSiloに通知されないため、Siloはこのフォルダーを監視できません。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "1分が経過しましたが、Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "で変更を検出しませんでした。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "新しいファイルは、毎晩のスキャン、Autoscan、または「今すぐスキャン」でのみ検出されます。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、Siloはこれらのフォルダーを監視できます。変更が確実に届くか、テストして確認してください。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "変更を監視"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "監視をテスト"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "もう一度テスト"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "そのフォルダーの直下で行われた変更であれば、どんな変更でも対象になります。Siloは1分間待機し、変更を検出するとすぐにここに表示します。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Siloはテストを実行できませんでした。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "に新しいフォルダーを作成してください"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "はプールドライブまたは共有ドライブ（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上にあります。このマウントの外で行われた変更はSiloに届かない場合があるため、テストして確認してください。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Siloが"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "の変更を検出したため、監視は機能しています。テスト用のフォルダーを作成した場合は、削除してかまいません。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

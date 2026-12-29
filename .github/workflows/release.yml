@@ -1,71 +1,217 @@
 name: Release
-run-name: Prepare ${{ inputs.version }}
+run-name: ${{ github.event_name == 'schedule' && 'Weekly release' || format('Release {0}', inputs.version || format('{0} bump', inputs.bump)) }}
+
+# Releases the commit the dev image tag holds: the newest main build that
+# passed CI and has a published image. A manual run drafts the release by
+# default, and publishing the draft runs release-published.yml, which tags
+# that commit's image with the version. With publish on, this run publishes
+# the release and tags the image itself, because a release published with
+# this workflow's token doesn't start other workflows.
+#
+# Every Sunday the schedule publishes the next minor release. The daily patch
+# releases are started by a maintainer's agent with bump set to patch. Both
+# skip the first release and any betas or release candidates, which are made by
+# hand. See docs/release-versioning.md.
 
 on:
+  schedule:
+    - cron: "0 15 * * 0" # Sundays, 15:00 UTC
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version tag (vMAJOR.MINOR.PATCH[-PRERELEASE][+BUILD])
-        required: true
+        description: "Version, for example 0.24.0, 1.0.0-beta.1 or 1.0.0-rc.1. A version with -beta.N or -rc.N is a prerelease. Leave empty to use bump."
+        required: false
         type: string
-      prerelease:
-        description: Mark this release as a prerelease
-        required: true
-        default: true
+      bump:
+        description: "Without a version: release the next patch or minor version after the newest release."
+        required: false
+        type: choice
+        options: [none, patch, minor]
+        default: none
+      commit:
+        description: "Optional: stop unless dev still holds this full commit SHA, so a release judged on one build can't ship a newer one."
+        required: false
+        type: string
+      publish:
+        description: "Publish the release and tag the image now, instead of leaving a draft."
+        required: false
         type: boolean
+        default: false
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
+
+# bash adds pipefail, so a failing command in a pipeline fails its step.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   release:
-    name: Prepare draft GitHub release
+    name: Prepare the GitHub release
+    if: github.repository == 'Silo-Server/silo-server'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SCHEDULED: ${{ github.event_name == 'schedule' }}
+      PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+    outputs:
+      tag: ${{ steps.create.outputs.tag }}
+      published: ${{ steps.create.outputs.published }}
     steps:
-      - name: Validate release request
-        shell: bash
-        env:
-          PRERELEASE: ${{ inputs.prerelease }}
-          VERSION: ${{ inputs.version }}
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "::error::Releases must be created from the main branch."
+          echo "::error::Releases are made from main."
+          exit 1
+
+      # A scheduled run that finds nothing to release ends here without
+      # failing. A manual run fails instead, so whoever started it sees why.
+      # A draft has no tag until it is published, so the version check can't
+      # see it. One draft at a time keeps a second one from repeating its
+      # version or drafting an older version on a newer commit. This runs
+      # before the checkout, so a draft published in between is already a tag
+      # there.
+      - name: Require no other draft release
+        id: drafts
+        run: |
+          drafts="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft) | if .tagName == "" then "(untagged)" else .tagName end] | join(", ")')"
+          if [[ -n "$drafts" ]]; then
+            if [[ "$SCHEDULED" == true ]]; then
+              echo "::warning::Skipping this week's release while the draft release ${drafts} is waiting."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Publish or delete the draft release ${drafts} first."
             exit 1
           fi
 
-          core_identifier='(0|[1-9][0-9]*)'
-          prerelease_identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-          build_identifier='[0-9A-Za-z-]+'
-          version_pattern="^v${core_identifier}\\.${core_identifier}\\.${core_identifier}(-${prerelease_identifier}(\\.${prerelease_identifier})*)?(\\+${build_identifier}(\\.${build_identifier})*)?$"
-
-          if [[ ! "$VERSION" =~ $version_pattern ]]; then
-            echo "::error::Version must use vMAJOR.MINOR.PATCH with optional prerelease and build metadata."
+      # docker.yml moves dev only after CI passed on the commit, and never
+      # back to an older build.
+      - name: Find the commit dev holds
+        if: steps.drafts.outputs.skip != 'true'
+        id: commit
+        env:
+          EXPECTED: ${{ inputs.commit }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          dev_image="$(docker buildx imagetools inspect "${image}:dev" --format '{{json .Image}}')"
+          commit="$(jq -r 'if has("linux/amd64") then ."linux/amd64" else . end | .config.Labels["org.opencontainers.image.revision"] // ""' <<< "$dev_image")"
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::${image}:dev has no commit in its org.opencontainers.image.revision label."
             exit 1
           fi
-
-          version_without_build="${VERSION%%+*}"
-
-          if [[ "$version_without_build" == *-* && "$PRERELEASE" != "true" ]]; then
-            echo "::error::A version with a prerelease suffix must be marked as a prerelease."
+          if [[ -n "$EXPECTED" && "$EXPECTED" != "$commit" ]]; then
+            echo "::error::dev now holds ${commit::9}, not ${EXPECTED::9}."
             exit 1
           fi
-
-          if [[ "$version_without_build" != *-* && "$PRERELEASE" == "true" ]]; then
-            echo "::error::A stable version cannot be marked as a prerelease."
-            exit 1
-          fi
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
 
       - name: Check out the release commit
+        if: steps.drafts.outputs.skip != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ steps.commit.outputs.commit }}
+          fetch-depth: 0 # every tag
+          persist-credentials: false
+
+      - name: Choose the version
+        if: steps.drafts.outputs.skip != 'true'
+        id: version
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          VERSION: ${{ inputs.version }}
+          BUMP: ${{ github.event_name == 'schedule' && 'minor' || (inputs.bump != 'none' && inputs.bump || '') }}
+        run: |
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::dev holds ${COMMIT::9}, which isn't on main."
+            exit 1
+          fi
+          if [[ -n "$VERSION" && -n "$BUMP" ]]; then
+            echo "::error::Give a version or a bump, not both."
+            exit 1
+          fi
+          if [[ -z "$VERSION" ]]; then
+            if [[ -z "$BUMP" ]]; then
+              echo "::error::Give a version, or a bump of patch or minor."
+              exit 1
+            fi
+            # next exits 3 when the next release is made by hand. Any other
+            # failure fails the run, scheduled or not.
+            status=0
+            VERSION="$(python3 scripts/release/release_version.py next "$BUMP" 2> "$RUNNER_TEMP/next.err")" || status=$?
+            if (( status != 0 )); then
+              if [[ "$SCHEDULED" == true && "$status" -eq 3 ]]; then
+                echo "::notice::No weekly release. $(sed 's/^::error:://' "$RUNNER_TEMP/next.err")"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              cat "$RUNNER_TEMP/next.err" >&2
+              exit 1
+            fi
+          fi
+          python3 scripts/release/release_version.py check "$VERSION" | tee "$RUNNER_TEMP/version.txt"
+          cat "$RUNNER_TEMP/version.txt" >> "$GITHUB_OUTPUT"
+          previous_tag="$(sed -n 's/^previous_tag=//p' "$RUNNER_TEMP/version.txt")"
+          # The notes start at this tag, so an empty range means a release with
+          # nothing new, such as a second beta on the same commit. A stable
+          # release's range starts at the previous stable one, so promoting a
+          # beta's or candidate's commit still passes.
+          new_commits=1
+          if [[ -n "$previous_tag" ]]; then
+            new_commits="$(git rev-list --count "${previous_tag}..${COMMIT}")"
+          fi
+          if [[ "$new_commits" -eq 0 ]]; then
+            if [[ "$SCHEDULED" == true ]]; then
+              echo "::notice::No weekly release: nothing merged since ${previous_tag}."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::${COMMIT::9} has no commits since ${previous_tag}."
+            exit 1
+          fi
+          # Generated notes need an earlier release to start from.
+          if [[ -z "$previous_tag" && "$PUBLISH" == true ]]; then
+            echo "::error::v${VERSION#v} has no earlier release to start its notes from, so they are written by hand. Draft it without publish."
+            exit 1
+          fi
+
+      # The release reuses this commit's image, so it must exist. docker.yml
+      # pushes the commit's SHA tag only after CI passed on that commit, so the
+      # tag also proves CI passed.
+      - name: Require the commit's image to be published
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${COMMIT}"
+          if ! docker buildx imagetools inspect "$image" > /dev/null; then
+            echo "::error::$image isn't published."
+            exit 1
+          fi
+
+      # Release published runs one at a time, and GitHub drops a waiting run
+      # when another one queues behind it, which leaves that release without
+      # its image tags. Refusing to release again until the previous release
+      # has its image keeps that from going unnoticed.
+      - name: Require the previous release's image
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        run: |
+          previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          if [[ -n "$previous" ]] && ! docker buildx imagetools inspect "ghcr.io/${GITHUB_REPOSITORY,,}:${previous#v}" > /dev/null; then
+            echo "::error::${previous} has no image yet. Run Release published for ${previous} first."
+            exit 1
+          fi
 
       - name: Stage the v2 OpenAPI artifact and its digest
-        shell: bash
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         run: |
           # The release carries the exact committed bytes of the v2 contract,
           # never a regenerated copy, so downstream copies can be verified
@@ -76,29 +222,59 @@ jobs:
             cd "$asset_dir"
             sha256sum openapi.json > openapi.json.sha256
             sha256sum -c openapi.json.sha256
-            echo "openapi.json sha256: $(cut -d ' ' -f 1 openapi.json.sha256)"
           )
           echo "ASSET_DIR=$asset_dir" >> "$GITHUB_ENV"
 
-      - name: Create release with generated notes
-        shell: bash
+      # A release with no earlier release to start from (the first one, or a
+      # stable release after only betas and release candidates) would get
+      # notes listing every pull request ever merged, so they are written by
+      # hand.
+      - name: Create the release
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
+        id: create
         env:
-          GH_TOKEN: ${{ github.token }}
-          PRERELEASE: ${{ inputs.prerelease }}
-          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
         run: |
-          args=(
-            --repo "$GITHUB_REPOSITORY"
-            --target "$GITHUB_SHA"
-            --draft
-            --generate-notes
-            --fail-on-no-commits
-          )
-
+          args=(--repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Silo $VERSION")
+          if [[ "$PUBLISH" != true ]]; then
+            args+=(--draft)
+          fi
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            args+=(--generate-notes --notes-start-tag "$PREVIOUS_TAG")
+          else
+            args+=(--notes "There is no earlier release to start the notes from: replace this line with release notes.")
+          fi
+          gh release create "$TAG" "${args[@]}" \
+            "$ASSET_DIR/openapi.json" "$ASSET_DIR/openapi.json.sha256"
+          {
+            echo "tag=${TAG}"
+            echo "published=${PUBLISH}"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$PUBLISH" == true ]]; then
+            echo "Published $TAG on ${COMMIT::9}. The next job tags this commit's Docker image as $VERSION." >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "Drafted $TAG on ${COMMIT::9}."
+              echo
+              echo "Edit the notes, including upgrade and compatibility impact, then publish the draft."
+              echo "Publishing tags this commit's Docker image as $VERSION."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-          gh release create "$VERSION" "${args[@]}" \
-            "$ASSET_DIR/openapi.json" \
-            "$ASSET_DIR/openapi.json.sha256"
+  tag-image:
+    name: Tag the image
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release-published.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
