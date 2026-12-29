@@ -267,6 +267,9 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	}
 	endsSoon := start.Add(time.Hour)
 	long, short, signingOut := signIn(start.Add(oldLimit)), signIn(endsSoon), signIn(start.Add(oldLimit))
+	// Created after the database's now, as when its clock is behind.
+	createdLater := signIn(start.Add(oldLimit))
+	jellyfin12Exec(t, pool, `UPDATE jellycompat_sessions SET created_at = now() + interval '1 day' WHERE token = $1`, createdLater)
 	signOut, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -290,6 +293,9 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	}
 	if got := expiry(short); !got.Equal(endsSoon) {
 		t.Errorf("session that ended sooner moved from %v to %v", endsSoon, got)
+	}
+	if got := expiry(createdLater); !got.Equal(start.Add(oldLimit)) {
+		t.Errorf("session created after the database's now moved to end %v after sign-in", got.Sub(start))
 	}
 
 	storedLater := signIn(start.Add(oldLimit))

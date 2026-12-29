@@ -277,11 +277,14 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 // server whose own clock is behind cannot end sessions other servers serve. It
 // never waits either, so it cannot deadlock with a sign-out or a token refresh:
 // it skips a session another transaction holds, which is being ended or is in
-// use and shortened by its next lookup.
+// use and shortened by its next lookup. A session created after now is left
+// alone: the database's clock is behind too, as on a board that starts before
+// its time is set, and the new end could already be over once it is.
 func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) error {
 	if _, err := r.pool.Exec(ctx, `
 		WITH long AS MATERIALIZED (
-			SELECT token FROM jellycompat_sessions WHERE expires_at > now() + make_interval(secs => $1)
+			SELECT token FROM jellycompat_sessions
+			WHERE expires_at > now() + make_interval(secs => $1) AND created_at <= now()
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE jellycompat_sessions s SET expires_at = now() + make_interval(secs => $1)
