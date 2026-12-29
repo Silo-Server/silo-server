@@ -162,6 +162,23 @@ export function subtitleLineWidth(frame: SubtitleFrame, x: number): number {
 }
 
 /**
+ * Where the block on screen is, to step from. Moved lines can wrap where the
+ * preset's don't, so it is measured as wrapped for the move: it grows away from
+ * the edge the preset holds, and that edge is what the step moves.
+ */
+export function measureDrawnSubtitle(
+  pane: SubtitlePane,
+  stack: HTMLElement,
+  { positionX = 0 }: SubtitlePlace,
+): DrawnSubtitle {
+  const { maxWidth } = stack.style;
+  stack.style.maxWidth = `${subtitleLineWidth(subtitleFrame(pane), positionX)}px`;
+  const drawn = drawnSubtitle(pane, stack.offsetTop, stack.offsetHeight);
+  stack.style.maxWidth = maxWidth;
+  return drawn;
+}
+
+/**
  * Centred on its anchor with `translate`, apart from the `transform` that lifts
  * it: the player animates that one, and only up and down.
  */

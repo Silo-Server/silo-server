@@ -182,12 +182,13 @@ function layOut(width: number, height: number) {
   });
 }
 
-// Two lines of Large text in a fullscreen player, and where the preset draws them.
+// Two lines of Large text in a fullscreen player held sideways, and where the preset draws them.
 it.each([
-  { screen: [390, 844], position: "top", block: 53, top: 328 },
-  { screen: [390, 844], position: "lower-third", block: 53, top: 452 },
-  { screen: [390, 844], position: "bottom", block: 53, top: 732 },
-  { screen: [768, 1024], position: "top", block: 73.25, top: 326 },
+  { screen: [390, 844], position: "top", block: 66.75, top: 27.3 },
+  { screen: [390, 844], position: "lower-third", block: 66.75, top: 276.45 },
+  { screen: [390, 844], position: "bottom", block: 66.75, top: 295.95 },
+  { screen: [844, 390], position: "bottom", block: 66.75, top: 295.95 },
+  { screen: [768, 1024], position: "top", block: 91.5, top: 136.3 },
   { screen: [1440, 900], position: "top", block: 119, top: 102 },
   { screen: [1440, 900], position: "lower-third", block: 119, top: 639 },
   { screen: [1440, 900], position: "bottom", block: 119, top: 718 },
@@ -197,7 +198,7 @@ it.each([
   "steps $position text from where a $screen screen draws it",
   async ({ screen: [width = 0, height = 0], position, block, top }) => {
     layOut(width, height);
-    const travel = height - block;
+    const travel = Math.min(width, height) - block;
     for (const [button, sign] of [
       ["Move up", -1],
       ["Move down", 1],

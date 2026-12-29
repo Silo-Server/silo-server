@@ -471,7 +471,7 @@ export function SubtitlePositionFields({
 }: {
   position: SubtitleAppearance["position"];
   place: SubtitlePlace;
-  /** Where the preview draws the text. */
+  /** Where the text is drawn in a player on this screen held sideways. */
   drawn: DrawnSubtitle;
   onChange: (place: SubtitlePlace) => void;
 }) {

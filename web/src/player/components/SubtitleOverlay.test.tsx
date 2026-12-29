@@ -68,6 +68,7 @@ describe("SubtitleOverlay", () => {
     cleanup();
     await Promise.resolve();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("moves every line on screen as one block, in order", () => {
@@ -191,7 +192,6 @@ describe("SubtitleOverlay", () => {
       });
     });
     afterEach(() => {
-      vi.restoreAllMocks();
       Object.assign(HTMLElement.prototype, {
         setPointerCapture: undefined,
         hasPointerCapture: undefined,
@@ -250,6 +250,24 @@ describe("SubtitleOverlay", () => {
       pointer("Move", 500, 200);
       expect(value()).toBe("Height 58");
     });
+  });
+
+  it("steps up from a preset whose long lines wrap once they are moved", () => {
+    const wrapped = (stack: HTMLElement) => stack.style.maxWidth.endsWith("px");
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    height.mockImplementation(function (this: HTMLElement) {
+      return wrapped(this) ? 240 : 120;
+    });
+    const top = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+    top.mockImplementation(function (this: HTMLElement) {
+      return 700 - 50 - (wrapped(this) ? 240 : 120);
+    });
+    render(<Harness cues={["a long line", "and its translation"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Move up" }));
+    // Its bottom edge was 50 px up, and one step of what 240 px leaves free is 4.6 px.
+    expect(screen.getByRole("status")).toHaveTextContent("Height 12");
   });
 
   it("limits how fast a held arrow moves the text, and leaves media keys alone", () => {

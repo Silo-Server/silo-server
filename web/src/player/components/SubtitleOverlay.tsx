@@ -12,6 +12,7 @@ import {
   drawnSubtitle,
   isMoved,
   keepSameDrawn,
+  measureDrawnSubtitle,
   subtitleBlockStyle,
   subtitleFrame,
   subtitleLineWidth,
@@ -103,7 +104,7 @@ export function SubtitleOverlay({
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!measuring || !stack || pane.height <= 0) return;
-    const { height, travels } = drawnSubtitle(pane, stack.offsetTop, stack.offsetHeight);
+    const { height, travels } = measureDrawnSubtitle(pane, stack, { positionX: x });
     setMeasured(keepSameDrawn({ height: y ?? height, travels }));
   }, [measuring, moving, text, x, y, pane, positionStyle, cueStyle, setMeasured]);
 

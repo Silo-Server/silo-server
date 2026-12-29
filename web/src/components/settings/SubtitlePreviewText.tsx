@@ -6,8 +6,8 @@ import {
   type SubtitleAppearance,
 } from "@/lib/subtitleAppearance";
 import {
-  drawnSubtitle,
   keepSameDrawn,
+  measureDrawnSubtitle,
   subtitleBlockStyle,
   UNMOVED,
   type DrawnSubtitle,
@@ -15,7 +15,7 @@ import {
 } from "@/lib/subtitlePosition";
 import { SUBTITLE_BLOCK, SubtitleLines } from "@/player/components/SubtitleLines";
 import { useSubtitlePane } from "@/player/hooks/useSubtitlePane";
-import { useScreenSize } from "@/hooks/useScreenSize";
+import { useSidewaysScreenSize } from "@/hooks/useSidewaysScreenSize";
 
 /** Preview height at which text draws at its full reference size. */
 const FULL_SIZE_HEIGHT = 360;
@@ -52,8 +52,7 @@ export function SubtitlePreviewText({
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!stack || !onMeasure || pane.height <= 0) return;
-    const drawn = drawnSubtitle(pane, stack.offsetTop, stack.offsetHeight);
-    onMeasure(keepSameDrawn(drawn));
+    onMeasure(keepSameDrawn(measureDrawnSubtitle(pane, stack, place)));
   });
   return (
     <div ref={setPaneElement} className="absolute inset-0">
@@ -77,12 +76,12 @@ export function SubtitlePreviewText({
 }
 
 /**
- * The same lines laid out unseen in a player that fills this screen, to measure
- * where this device draws them. A 16:9 preview can't tell: on another shape a
- * preset sits at another height.
+ * The same lines laid out unseen in a player that fills this screen held
+ * sideways, to measure where films on this device show them. A 16:9 preview
+ * can't tell: on another shape a preset sits at another height.
  */
 export function SubtitleScreenMeasure(props: SubtitlePreviewTextProps) {
-  const { width, height } = useScreenSize();
+  const { width, height } = useSidewaysScreenSize();
   return (
     <div aria-hidden="true" className="invisible absolute size-0 overflow-hidden">
       <div className="relative" style={{ width, height }}>
