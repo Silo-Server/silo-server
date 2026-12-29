@@ -77625,7 +77625,7 @@
             "type": "integer"
           },
           "quick_start": {
-            "description": "Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. A server without the live_quick_start capability refuses this field with 422 validation_failed",
+            "description": "Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. direct comes first when both are declared: a session whose delivery is direct has quick_start false too. A server without the live_quick_start capability refuses this field with 422 validation_failed",
             "type": "boolean"
           },
           "video_codecs": {
