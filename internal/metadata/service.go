@@ -4452,7 +4452,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 
 	unstored := steps.unstored.pending()
 	if unstored {
-		err = lockUnstoredFile(ctx, tx, steps.unstored)
+		err = lockUnstoredFile(ctx, tx, steps.unstored, item.ContentID)
 	} else {
 		err = guardMovieMatch(ctx, tx, steps.movieFileID)
 	}

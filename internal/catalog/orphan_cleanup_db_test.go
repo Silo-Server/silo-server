@@ -100,7 +100,7 @@ func TestUnusedContentIDsCoversEveryRenamedReferenceDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM movie_availability WHERE item_id = $1`, announced)
 	})
-	unused, err := NewItemRepository(pool).UnusedContentIDs(t.Context(), []string{"local-unused", announced})
+	unused, err := UnusedContentIDs(t.Context(), pool, []string{"local-unused", announced})
 	if err != nil || !slices.Equal(unused, []string{"local-unused"}) {
 		t.Errorf("unused IDs = %v, %v, want only local-unused", unused, err)
 	}

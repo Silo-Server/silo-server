@@ -497,6 +497,7 @@ func (w *MatchWorker) HasWork(ctx context.Context) (bool, error) {
 // ProcessBatch fetches and processes one batch of unmatched files. Returns the
 // number of files processed.
 func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err error) {
+	ctx = withNewMovieChecks(ctx)
 	if w.enableTVSeriesRootQueue && w.seriesClaimer != nil {
 		claimed := 0
 		for claimed < w.claimBatchSize() {
@@ -558,6 +559,7 @@ func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err erro
 // ProcessBatchByFolderAndPathPrefix processes unmatched files within a single
 // library subtree immediately instead of waiting for the periodic worker loop.
 func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) (processed int, err error) {
+	ctx = withNewMovieChecks(ctx)
 	useSeriesQueue, useMovieQueue, err := w.queueUsageForFolder(ctx, folderID)
 	if err != nil {
 		return 0, err
@@ -622,6 +624,7 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 // ProcessAllByFolderAndPathPrefix keeps draining scoped unmatched files until
 // the subtree is empty.
 func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) (processed int, err error) {
+	ctx = withNewMovieChecks(ctx)
 	if attemptBefore.IsZero() {
 		attemptBefore = time.Now().UTC()
 	}

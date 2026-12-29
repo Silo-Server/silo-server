@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,154 +27,67 @@ const HasVideoPlaybackSQL = `(mi.type IN ('movie', 'series') AND EXISTS (
 	   OR EXISTS (SELECT 1 FROM user_watch_progress p WHERE p.media_item_id = target.content_id)
 ))`
 
-const orphanedMediaItemSafetyConditions = `NOT EXISTS (
-	SELECT 1 FROM public.media_item_libraries mil
-	WHERE mil.content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.media_files mf
-	WHERE mf.content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.episodes e
-	WHERE e.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.seasons s
-	WHERE s.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.library_collection_items lci
-	WHERE lci.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.abs_bookmarks ab
-	WHERE ab.library_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.abs_playback_sessions aps
-	WHERE aps.content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.abs_rss_feeds arf
-	WHERE arf.library_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.downloads d
-	WHERE d.content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.admin_playback_history pha
-	WHERE pha.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.podcast_feeds pf
-	WHERE pf.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_favorites uf
-	WHERE uf.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_downloads ud
-	WHERE ud.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_history_hidden_items uhhi
-	WHERE uhhi.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_home_item_dismissals uhid
-	WHERE uhid.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_home_item_dismissals uhid_series
-	WHERE uhid_series.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_dropped_series uds
-	WHERE uds.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.profile_series_notification_mutes psnm
-	WHERE psnm.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_audio_preferences uap
-	WHERE uap.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_personal_collection_items upci
-	WHERE upci.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_ratings ur
-	WHERE ur.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_not_interested uni
-	WHERE uni.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_series_playback_preferences uspp
-	WHERE uspp.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_subtitle_preferences usp
-	WHERE usp.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_watch_history uwh
-	WHERE uwh.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_watch_progress uwp
-	WHERE uwp.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.user_watchlist uwl
-	WHERE uwl.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_provider_list_items wpli
-	WHERE wpli.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_provider_rating_items wpri
-	WHERE wpri.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_provider_dropped_items wpdi
-	WHERE wpdi.series_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_provider_history_exports wphe
-	WHERE wphe.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_provider_scrobble_sessions wpss
-	WHERE wpss.media_item_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_together_rooms wtr
-	WHERE wtr.selected_content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.watch_together_suggestions wts
-	WHERE wts.content_id = mi.content_id
-  )
-  AND NOT EXISTS (
-	SELECT 1 FROM public.webhook_sync_item_state wsis
-	WHERE wsis.media_item_id = mi.content_id
-  )`
+// contentIDColumn is a column that holds the content ID of a media item.
+type contentIDColumn struct{ table, column string }
 
-const orphanedProvisionalMediaItemConditions = `mi.status IN ('pending', 'unmatched', 'ambiguous')
+// mediaItemReferences keep an item without files: its children, and user and
+// sync state that names it.
+var mediaItemReferences = []contentIDColumn{
+	{"media_item_libraries", "content_id"},
+	{"media_files", "content_id"},
+	{"episodes", "series_id"},
+	{"seasons", "series_id"},
+	{"library_collection_items", "media_item_id"},
+	{"abs_bookmarks", "library_item_id"},
+	{"abs_playback_sessions", "content_id"},
+	{"abs_rss_feeds", "library_item_id"},
+	{"downloads", "content_id"},
+	{"admin_playback_history", "media_item_id"},
+	{"podcast_feeds", "media_item_id"},
+	{"user_favorites", "media_item_id"},
+	{"user_downloads", "media_item_id"},
+	{"user_history_hidden_items", "media_item_id"},
+	{"user_home_item_dismissals", "media_item_id"},
+	{"user_home_item_dismissals", "series_id"},
+	{"user_dropped_series", "series_id"},
+	{"profile_series_notification_mutes", "series_id"},
+	{"user_audio_preferences", "series_id"},
+	{"user_personal_collection_items", "media_item_id"},
+	{"user_ratings", "media_item_id"},
+	{"user_not_interested", "media_item_id"},
+	{"user_series_playback_preferences", "series_id"},
+	{"user_subtitle_preferences", "series_id"},
+	{"user_watch_history", "media_item_id"},
+	{"user_watch_progress", "media_item_id"},
+	{"user_watchlist", "media_item_id"},
+	{"watch_provider_list_items", "media_item_id"},
+	{"watch_provider_rating_items", "media_item_id"},
+	{"watch_provider_dropped_items", "series_id"},
+	{"watch_provider_history_exports", "media_item_id"},
+	{"watch_provider_scrobble_sessions", "media_item_id"},
+	{"watch_together_rooms", "selected_content_id"},
+	{"watch_together_suggestions", "content_id"},
+	{"webhook_sync_item_state", "media_item_id"},
+}
+
+// orphanedMediaItemSafetyConditions holds for a row of media_items (mi) that
+// nothing refers to.
+var orphanedMediaItemSafetyConditions = func() string {
+	conditions := make([]string, len(mediaItemReferences))
+	for i, ref := range mediaItemReferences {
+		conditions[i] = `NOT EXISTS (SELECT 1 FROM public.` + ref.table + ` ref WHERE ref.` + ref.column + ` = mi.content_id)`
+	}
+	return strings.Join(conditions, `
+  AND `)
+}()
+
+var orphanedProvisionalMediaItemConditions = `mi.status IN ('pending', 'unmatched', 'ambiguous')
   AND ` + orphanedMediaItemSafetyConditions
 
-const orphanedProvisionalMediaItemPredicate = `
+var orphanedProvisionalMediaItemPredicate = `
 	WHERE ` + orphanedProvisionalMediaItemConditions
 
-const deleteOrphanedProvisionalBatchSQL = `
+var deleteOrphanedProvisionalBatchSQL = `
 	WITH candidates AS (
 		SELECT mi.content_id
 		FROM public.media_items mi
@@ -186,7 +101,7 @@ const deleteOrphanedProvisionalBatchSQL = `
 	RETURNING mi.content_id
 `
 
-const deleteUnreferencedMediaItemSQL = `
+var deleteUnreferencedMediaItemSQL = `
 	DELETE FROM public.media_items mi
 	WHERE mi.content_id = $1
 	  AND ` + orphanedMediaItemSafetyConditions + `
@@ -222,29 +137,37 @@ func (r *ItemRepository) DeleteIfUnreferenced(ctx context.Context, contentID str
 	return len(deletedIDs) > 0, nil
 }
 
-// unusedContentIDsSQL adds, to the references that keep an orphaned item, the
-// item itself and what may go with an item but follows one that is renamed. Some
-// of those tables have no index on the ID, so each is read once for all IDs.
-const unusedContentIDsSQL = `
-	SELECT mi.content_id
-	FROM unnest($1::text[]) AS mi(content_id)
-	WHERE mi.content_id <> ALL (ARRAY(
-		SELECT content_id FROM public.media_items WHERE content_id = ANY($1)
-		UNION ALL SELECT item_id FROM public.movie_availability WHERE item_id = ANY($1)
-		UNION ALL SELECT content_id FROM public.media_transfers WHERE content_id = ANY($1)
-		UNION ALL SELECT content_id FROM public.playback_shuffle_items WHERE content_id = ANY($1)
-		UNION ALL SELECT media_item_id FROM public.playback_start_refusals WHERE media_item_id = ANY($1)
-		UNION ALL SELECT content_id FROM public.watch_together_dismissals WHERE content_id = ANY($1)
-		UNION ALL SELECT content_id FROM public.watch_together_history WHERE content_id = ANY($1)
-		UNION ALL SELECT media_item_id FROM public.watchlist_title_promotions WHERE media_item_id = ANY($1)
-	  ))
-	  AND ` + orphanedMediaItemSafetyConditions
+// unusedContentIDsSQL adds, to the references that keep an item, the item itself
+// and what may go with an item but follows one that is renamed.
+//
+// Some of those tables have no index on the ID. So this reads each table once
+// for all IDs, where anti-joins like the ones above read some once per ID.
+var unusedContentIDsSQL = func() string {
+	columns := slices.Concat(mediaItemReferences, []contentIDColumn{
+		{"media_items", "content_id"},
+		{"movie_availability", "item_id"},
+		{"media_transfers", "content_id"},
+		{"playback_shuffle_items", "content_id"},
+		{"playback_start_refusals", "media_item_id"},
+		{"watch_together_dismissals", "content_id"},
+		{"watch_together_history", "content_id"},
+		{"watchlist_title_promotions", "media_item_id"},
+	})
+	used := make([]string, len(columns))
+	for i, ref := range columns {
+		used[i] = `SELECT ` + ref.column + ` FROM public.` + ref.table + ` WHERE ` + ref.column + ` = ANY($1)`
+	}
+	return `SELECT id FROM unnest($1::text[]) AS id WHERE id <> ALL (ARRAY(
+	` + strings.Join(used, `
+	UNION ALL `) + `
+))`
+}()
 
 // UnusedContentIDs returns those of contentIDs that nothing refers to, so a
 // movie can take another ID without a rename. User state names a content ID
 // without a foreign key, and outlives an item deleted with its library.
-func (r *ItemRepository) UnusedContentIDs(ctx context.Context, contentIDs []string) ([]string, error) {
-	rows, err := r.pool.Query(ctx, unusedContentIDsSQL, contentIDs)
+func UnusedContentIDs(ctx context.Context, db searchQuerier, contentIDs []string) ([]string, error) {
+	rows, err := db.Query(ctx, unusedContentIDsSQL, contentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("finding unused content IDs: %w", err)
 	}

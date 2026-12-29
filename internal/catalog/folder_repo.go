@@ -1274,13 +1274,13 @@ func (r *FolderRepository) deleteFolderMembershipBatch(ctx context.Context, fold
 	return contentIDs, nil
 }
 
-const collectOrphanedProvisionalIDsByContentIDSQL = `
+var collectOrphanedProvisionalIDsByContentIDSQL = `
 	SELECT mi.content_id
 	FROM public.media_items mi
 	WHERE mi.content_id = ANY($1)
 	  AND ` + orphanedProvisionalMediaItemConditions
 
-const deleteOrphanedProvisionalIDsByContentIDSQL = `
+var deleteOrphanedProvisionalIDsByContentIDSQL = `
 	DELETE FROM public.media_items mi
 	WHERE mi.content_id = ANY($1)
 	  AND ` + orphanedProvisionalMediaItemConditions + `

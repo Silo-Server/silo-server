@@ -38,6 +38,11 @@
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
+# A new movie loses a favorite made while it was matched and another server had
+# it stored for a moment.
+./internal/metadata TestFavoriteMadeWhileProvidersAnsweredIsKeptDB
+# A new movie loses a favorite that was made while it was queued.
+./internal/metadata TestReferenceCheckCoversQueuedMoviesDB
 # A movie that comes back with its library loses the favorites it had.
 ./internal/metadata TestReturningMovieKeepsItsFavoriteDB
 # The refresh task refreshes a show in DVD or custom order again on every run,

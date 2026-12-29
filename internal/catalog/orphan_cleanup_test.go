@@ -12,20 +12,20 @@ func normalizePredicateSQL(s string) string {
 func TestOrphanedProvisionalPredicatePreservesDurableMediaItemReferences(t *testing.T) {
 	predicate := normalizePredicateSQL(orphanedProvisionalMediaItemPredicate)
 	for _, want := range []string{
-		"public.abs_bookmarks ab WHERE ab.library_item_id = mi.content_id",
-		"public.abs_playback_sessions aps WHERE aps.content_id = mi.content_id",
-		"public.abs_rss_feeds arf WHERE arf.library_item_id = mi.content_id",
-		"public.episodes e WHERE e.series_id = mi.content_id",
-		"public.podcast_feeds pf WHERE pf.media_item_id = mi.content_id",
-		"public.seasons s WHERE s.series_id = mi.content_id",
-		"public.user_audio_preferences uap WHERE uap.series_id = mi.content_id",
-		"public.user_home_item_dismissals uhid WHERE uhid.media_item_id = mi.content_id",
-		"public.user_home_item_dismissals uhid_series WHERE uhid_series.series_id = mi.content_id",
-		"public.user_personal_collection_items upci WHERE upci.media_item_id = mi.content_id",
-		"public.user_series_playback_preferences uspp WHERE uspp.series_id = mi.content_id",
-		"public.user_subtitle_preferences usp WHERE usp.series_id = mi.content_id",
-		"public.watch_provider_list_items wpli WHERE wpli.media_item_id = mi.content_id",
-		"public.watch_provider_rating_items wpri WHERE wpri.media_item_id = mi.content_id",
+		"public.abs_bookmarks ref WHERE ref.library_item_id = mi.content_id",
+		"public.abs_playback_sessions ref WHERE ref.content_id = mi.content_id",
+		"public.abs_rss_feeds ref WHERE ref.library_item_id = mi.content_id",
+		"public.episodes ref WHERE ref.series_id = mi.content_id",
+		"public.podcast_feeds ref WHERE ref.media_item_id = mi.content_id",
+		"public.seasons ref WHERE ref.series_id = mi.content_id",
+		"public.user_audio_preferences ref WHERE ref.series_id = mi.content_id",
+		"public.user_home_item_dismissals ref WHERE ref.media_item_id = mi.content_id",
+		"public.user_home_item_dismissals ref WHERE ref.series_id = mi.content_id",
+		"public.user_personal_collection_items ref WHERE ref.media_item_id = mi.content_id",
+		"public.user_series_playback_preferences ref WHERE ref.series_id = mi.content_id",
+		"public.user_subtitle_preferences ref WHERE ref.series_id = mi.content_id",
+		"public.watch_provider_list_items ref WHERE ref.media_item_id = mi.content_id",
+		"public.watch_provider_rating_items ref WHERE ref.media_item_id = mi.content_id",
 	} {
 		if !strings.Contains(predicate, normalizePredicateSQL(want)) {
 			t.Fatalf("cleanup predicate missing durable reference guard %q", want)

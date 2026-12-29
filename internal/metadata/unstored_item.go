@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -39,6 +42,7 @@ var (
 	errUnstoredFileLinked  = errors.New("media file was linked to another item while it was matched")
 	errUnstoredFileMissing = errors.New("media file went missing while it was matched")
 	errUnstoredIDTaken     = errors.New("another match stored the item first")
+	errUnstoredIDUsed      = errors.New("something came to refer to the movie's local ID while it was matched")
 )
 
 // pending reports whether the movie still has no row.
@@ -53,7 +57,7 @@ func (u *unstoredItem) as(contentID string) *models.MediaItem {
 
 type newMovieIDsKey struct{}
 
-// withNewMovieIDs marks ctx with the local IDs of the batch's movies that can be
+// withNewMovieIDs marks ctx with the local IDs of the jobs' movies that can be
 // matched before they are stored: nothing refers to the ID yet. Favorites and
 // history name an ID without a foreign key, so an earlier copy of the movie can
 // have left some, and only the rename carries those to the ID of the match.
@@ -66,26 +70,120 @@ func (w *MatchWorker) withNewMovieIDs(ctx context.Context, jobs []models.MovieMa
 	if !w.enableTVSeriesRootQueue || w.service == nil || w.service.dbPool == nil {
 		return ctx
 	}
-	items, ok := w.service.itemRepo.(*catalog.ItemRepository)
+	_, ok := w.service.itemRepo.(*catalog.ItemRepository)
 	if _, providerIDs := w.service.providerIDRepo.(*catalog.ProviderIDRepository); !ok || !providerIDs {
 		return ctx
 	}
-	var localIDs []string
+	var files []*models.MediaFile
 	for _, job := range jobs {
-		if job.File == nil || job.File.ContentID != "" || !w.matchFolderConfig(ctx, job.File.MediaFolderID, folders).movies {
-			continue
+		if job.File != nil && job.File.ContentID == "" && w.matchFolderConfig(ctx, job.File.MediaFolderID, folders).movies {
+			files = append(files, job.File)
 		}
-		localIDs = append(localIDs, contentid.ForLocal(job.File.FilePath))
 	}
-	if len(localIDs) == 0 {
+	if len(files) == 0 {
 		return ctx
 	}
-	unused, err := items.UnusedContentIDs(ctx, localIDs)
+	queue := w.movieClaimer
+	checks, ok := ctx.Value(newMovieChecksKey{}).(*newMovieChecks)
+	if !ok {
+		// No later job would use answers about the movies due next.
+		checks, queue = &newMovieChecks{}, nil
+	}
+	unused, err := checks.unused(ctx, w.service.dbPool, queue, files)
 	if err != nil {
-		slog.WarnContext(ctx, "metadata: storing the batch's new movies before matching them", "component", "metadata", "error", err)
+		slog.WarnContext(ctx, "metadata: storing new movies before matching them", "component", "metadata", "error", err)
 		return ctx
 	}
 	return context.WithValue(ctx, newMovieIDsKey{}, unused)
+}
+
+type newMovieChecksKey struct{}
+
+// withNewMovieChecks lets the movie jobs claimed under ctx share reference
+// checks.
+func withNewMovieChecks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, newMovieChecksKey{}, &newMovieChecks{})
+}
+
+// newMoviesPerCheck is how many queued movies are checked together. A check
+// reads whole tables of user data, however few IDs it is for.
+const newMoviesPerCheck = 256
+
+// newMovieChecks answers which local IDs nothing refers to. Each check also
+// covers the movies due next.
+//
+// Such an early answer holds while the file's row is unchanged and the ID has no
+// item. User data names items that exist. A local ID's item is stored for the
+// file at its path to be linked to, and every write that removes that link again
+// changes the row's updated_at. The write that stores the movie looks at both
+// once more (lockUnstoredFile).
+type newMovieChecks struct {
+	mu      sync.Mutex
+	answers map[string]newMovieCheck // by local ID, until its movie is claimed
+}
+
+type newMovieCheck struct {
+	fileUpdatedAt time.Time
+	unused        bool
+}
+
+// unused returns the local IDs of the claimed files that nothing refers to.
+func (c *newMovieChecks) unused(ctx context.Context, pool *pgxpool.Pool, queue MovieFileClaimer, claimed []*models.MediaFile) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	unanswered := slices.IndexFunc(claimed, func(file *models.MediaFile) bool {
+		return !c.answered(contentid.ForLocal(file.FilePath), file.UpdatedAt)
+	})
+	if unanswered >= 0 {
+		if err := c.check(ctx, pool, queue, claimed, claimed[unanswered].MediaFolderID); err != nil {
+			return nil, err
+		}
+	}
+	var unused []string
+	for _, file := range claimed {
+		localID := contentid.ForLocal(file.FilePath)
+		if c.answers[localID].unused {
+			unused = append(unused, localID)
+		}
+		delete(c.answers, localID)
+	}
+	return unused, nil
+}
+
+func (c *newMovieChecks) answered(localID string, fileUpdatedAt time.Time) bool {
+	answer, ok := c.answers[localID]
+	return ok && answer.fileUpdatedAt.Equal(fileUpdatedAt)
+}
+
+// check asks for the claimed files and for the next ones due in a library.
+func (c *newMovieChecks) check(ctx context.Context, pool *pgxpool.Pool, queue MovieFileClaimer, claimed []*models.MediaFile, folderID int) error {
+	if c.answers == nil || len(c.answers) > 4*newMoviesPerCheck {
+		// Other workers took most of these movies.
+		c.answers = make(map[string]newMovieCheck, newMoviesPerCheck)
+	}
+	fileUpdatedAt := make(map[string]time.Time, newMoviesPerCheck)
+	if queue, ok := queue.(*MovieMatchQueueRepository); ok {
+		next, err := queue.NextNewFiles(ctx, folderID, newMoviesPerCheck)
+		if err != nil {
+			return err
+		}
+		for _, file := range next {
+			if localID := contentid.ForLocal(file.Path); !c.answered(localID, file.UpdatedAt) {
+				fileUpdatedAt[localID] = file.UpdatedAt
+			}
+		}
+	}
+	for _, file := range claimed {
+		fileUpdatedAt[contentid.ForLocal(file.FilePath)] = file.UpdatedAt
+	}
+	unused, err := catalog.UnusedContentIDs(ctx, pool, slices.Collect(maps.Keys(fileUpdatedAt)))
+	if err != nil {
+		return err
+	}
+	for localID, updatedAt := range fileUpdatedAt {
+		c.answers[localID] = newMovieCheck{fileUpdatedAt: updatedAt, unused: slices.Contains(unused, localID)}
+	}
+	return nil
 }
 
 // unstoredMovie returns skeleton as an unstored item when the queue can match
@@ -114,7 +212,7 @@ func (s *MetadataService) storeUnmatched(ctx context.Context, req *ProcessReques
 	}
 	contentID := u.skeleton.ContentID
 	err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
-		if err := lockUnstoredFile(ctx, tx, u); err != nil {
+		if err := lockUnstoredFile(ctx, tx, u, contentID); err != nil {
 			return err
 		}
 		// The local ID is the file's own, so a row already there is its item.
@@ -167,7 +265,7 @@ func (s *MetadataService) placeUnstored(ctx context.Context, u *unstoredItem, pr
 func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, contentID string) error {
 	err := retryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
-			if err := lockUnstoredFile(ctx, tx, u); err != nil {
+			if err := lockUnstoredFile(ctx, tx, u, contentID); err != nil {
 				return err
 			}
 			if err := linkUnstoredFile(ctx, tx, u, contentID); err != nil {
@@ -190,7 +288,12 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 // path can name another title, another library matches it by its own rules, a
 // link another writer made is theirs, and a movie without a present file belongs
 // in no library. The item comes last, as in the scanner's writers.
-func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem) error {
+//
+// contentID is the ID the movie is about to get. Any but its local ID would
+// leave behind what came to refer to the local ID since its check. That takes an
+// item with that ID, or a write to the file's row that removed one
+// (newMovieChecks), so only then is the ID checked again.
+func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem, contentID string) error {
 	var enabled bool
 	if err := tx.QueryRow(ctx, `SELECT enabled FROM media_folders WHERE id = $1 FOR SHARE`, u.file.MediaFolderID).Scan(&enabled); err != nil {
 		return fmt.Errorf("locking library %d for a new movie: %w", u.file.MediaFolderID, err)
@@ -198,12 +301,13 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem) error {
 	if !enabled {
 		return fmt.Errorf("library %d is disabled for new items", u.file.MediaFolderID)
 	}
-	var linked, moved, extra, missing bool
+	var linked, moved, extra, missing, recheck bool
 	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(content_id, '') <> '', file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL
+		SELECT COALESCE(content_id, '') <> '', file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL,
+			updated_at <> $4 OR EXISTS (SELECT 1 FROM media_items WHERE content_id = $5)
 		FROM media_files
 		WHERE id = $1
-		FOR NO KEY UPDATE`, u.file.ID, u.file.FilePath, u.file.MediaFolderID).Scan(&linked, &moved, &extra, &missing)
+		FOR NO KEY UPDATE`, u.file.ID, u.file.FilePath, u.file.MediaFolderID, u.file.UpdatedAt, u.skeleton.ContentID).Scan(&linked, &moved, &extra, &missing, &recheck)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return scanner.ErrFileNotFound
@@ -217,6 +321,15 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem) error {
 		return errUnstoredFileLinked
 	case missing:
 		return errUnstoredFileMissing
+	}
+	if localID := u.skeleton.ContentID; recheck && contentID != localID {
+		unused, err := catalog.UnusedContentIDs(ctx, tx, []string{localID})
+		if err != nil {
+			return err
+		}
+		if len(unused) == 0 {
+			return errUnstoredIDUsed
+		}
 	}
 	return nil
 }

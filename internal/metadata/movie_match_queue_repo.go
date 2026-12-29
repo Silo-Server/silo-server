@@ -212,6 +212,37 @@ func (r *MovieMatchQueueRepository) HasDue(ctx context.Context) (bool, error) {
 	return r.hasDue(ctx, movieQueueDue)
 }
 
+// queuedMovieFile is what a reference check needs of a queued file.
+type queuedMovieFile struct {
+	Path      string
+	UpdatedAt time.Time
+}
+
+// NextNewFiles returns those of the next limit due files of a library that have
+// no item yet, in claim order and without claiming them. It doesn't narrow them
+// to a directory: that could read past a long backlog of other directories.
+func (r *MovieMatchQueueRepository) NextNewFiles(ctx context.Context, folderID, limit int) ([]queuedMovieFile, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.file_path, mf.updated_at
+		FROM (
+			SELECT media_file_id
+			FROM movie_match_queue
+			WHERE state = 'pending' AND available_at <= NOW() AND media_folder_id = $1
+			ORDER BY available_at ASC, last_attempted_at ASC NULLS FIRST, media_file_id ASC
+			LIMIT $2
+		) due
+		JOIN media_files mf ON mf.id = due.media_file_id
+		WHERE COALESCE(mf.content_id, '') = ''`, folderID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing the next queued movie files: %w", err)
+	}
+	files, err := pgx.CollectRows(rows, pgx.RowToStructByPos[queuedMovieFile])
+	if err != nil {
+		return nil, fmt.Errorf("reading the next queued movie files: %w", err)
+	}
+	return files, nil
+}
+
 func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
 	return r.claim(ctx, limit, "")
 }

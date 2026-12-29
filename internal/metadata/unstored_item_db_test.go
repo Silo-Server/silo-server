@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // interruptedTMDB runs meanwhile once, after the match chose its movie and
@@ -141,6 +142,66 @@ func TestReturningMovieKeepsItsFavoriteDB(t *testing.T) {
 	item := h.expectMatched(t, path, movie)
 	if n := h.count(t, `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND media_item_id = $2`, userID, item.contentID); n != 1 {
 		t.Error("the returning movie lost its favorite")
+	}
+}
+
+// TestFavoriteMadeWhileProvidersAnsweredIsKeptDB covers a new movie that another
+// server stores during its match. A favorite made then names the local ID, which
+// the queue had found unused.
+func TestFavoriteMadeWhileProvidersAnsweredIsKeptDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490011", imdb: "tt9490011", title: "Brief Alpha", year: 2011}
+	for _, tc := range []struct {
+		name string
+		// linked says whether the other server got to link the file. If so,
+		// something removes the item and the link again.
+		linked bool
+	}{
+		{name: "the item is gone again", linked: true},
+		{name: "the file is not linked yet", linked: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+			h := newIngestHarness(t, tmdb)
+			folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+			path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Brief Alpha (2011)"), "Brief Alpha (2011).mkv")
+			local := contentid.ForLocal(path)
+			var userID int
+			if err := h.pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, path).Scan(&userID); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = h.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+			tmdb.meanwhile = func() {
+				ctx, files := context.Background(), scanner.NewFileRepository(h.pool)
+				var fileID int
+				if err := h.pool.QueryRow(ctx, `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID); err != nil {
+					t.Error(err)
+					return
+				}
+				exec := func(query string, args ...any) {
+					if _, err := h.pool.Exec(ctx, query, args...); err != nil {
+						t.Error(err)
+					}
+				}
+				exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Brief Alpha', 'pending')`, local)
+				exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, 'profile', $2)`, userID, local)
+				if !tc.linked {
+					return
+				}
+				if err := files.UpdateContentID(ctx, fileID, path, local); err != nil {
+					t.Error(err)
+				}
+				exec(`DELETE FROM media_items WHERE content_id = $1`, local)
+				if unlinked, err := files.UnlinkContentID(ctx, fileID, local); err != nil || !unlinked {
+					t.Errorf("unlinking the file: %v, %v", unlinked, err)
+				}
+			}
+			h.ingest(t, folder)
+			h.retryMatches(t, folder)
+			item := h.expectMatched(t, path, movie)
+			if n := h.count(t, `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND media_item_id = $2`, userID, item.contentID); n != 1 {
+				t.Error("the movie lost its favorite")
+			}
+		})
 	}
 }
 
