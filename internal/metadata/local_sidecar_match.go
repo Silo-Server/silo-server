@@ -110,8 +110,8 @@ type matchSidecars struct {
 	// itemRecorded is set once the item's transaction committed with its
 	// record.
 	itemRecorded bool
-	// fillsEmpty is set for a refresh, which can leave the title from the file
-	// name in place. The next check applies the files it read.
+	// fillsEmpty is set for a scheduled refresh, which can leave the title from
+	// the file name in place. The next check applies the files it read.
 	fillsEmpty bool
 }
 

@@ -297,7 +297,12 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 			_, err := m.service.CheckLocalSidecars(t.Context(), m.folder.ID, m.folder.Paths[0], result.Sidecars)
 			checked <- err
 		}()
-		for waiting := false; !waiting && t.Context().Err() == nil; {
+		for waiting := false; !waiting; {
+			select {
+			case err := <-checked:
+				t.Fatalf("the check didn't wait for the movie: %v", err)
+			default:
+			}
 			if err := m.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
 				WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted)`).Scan(&waiting); err != nil {
 				t.Fatal(err)

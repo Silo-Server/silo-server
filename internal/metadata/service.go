@@ -2284,7 +2284,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		matchesMovie := contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status)
 		if matchesMovie {
 			if req.sidecarMatch = s.snapshotMatchSidecars(ctx, req.ContentID, searchQuery, scopeFolderID, nil); req.sidecarMatch != nil {
-				req.sidecarMatch.fillsEmpty = true
+				req.sidecarMatch.fillsEmpty = req.Mode == ModeScheduledRefresh
 			}
 		}
 		// Local metadata for a different title than the one kept is left

@@ -991,15 +991,16 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
   A scan's retry, or another refresh within one library, that matches a movie
-  records its files too. It fills only what the movie lacks, which can leave the
-  title from the file name, so the next check applies them. When another version joins a movie that is already matched, its record in
-  that library is marked for the next check. If the version's match also wrote to
-  the movie, that check applies the local files again even if they are the same
-  ones: the match did not read the other versions' files, and can have added the
-  providers' lists to those of an NFO or replaced local artwork. For a movie an
-  admin identified, or one that another library has local files for, only changed
-  files apply. The mark is part of the stored fingerprint, so a check that read
-  the record before the version joined does not write over it.
+  records its files too. A retry or scheduled refresh fills only what the movie
+  lacks, which can leave the title from the file name, so the next check applies
+  the files. When another version joins a movie that is already matched, its
+  record in that library is marked for the next check. If the version's match
+  also wrote to the movie, that check applies the local files again even if they
+  are the same ones: the match did not read the other versions' files, and can
+  have added the providers' lists to those of an NFO or replaced local artwork.
+  For a movie an admin identified, or one that another library has local files
+  for, only changed files apply. The mark is part of the stored fingerprint, so
+  a check that read the record before the version joined does not write over it.
   A scan of an item without a record, including one matched before upgrade,
   records the files without applying them. It covers all seasons and
   episodes even when the scan targets one season folder. An item whose
