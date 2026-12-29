@@ -42,6 +42,7 @@ func (p *lateProvider) GetMetadata(_ context.Context, req metadata.MetadataReque
 // A scan must not repeat the search for a title that waits in its match queue,
 // but has to try it at once when its own files changed, when a provider was
 // down, when an admin corrected it, when the queue is off, and once a week.
+// It takes about three seconds: each step runs a real retry on PostgreSQL.
 func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
