@@ -183,6 +183,24 @@ async function reloadItemEpisodeLists(queryClient: QueryClient, seriesId: string
   await queryClient.invalidateQueries(filters);
 }
 
+// Invalidation alone would reuse a first read that started before the
+// metadata changed. Older servers still have one query per On Deck card.
+async function cancelOnDeckReads(queryClient: QueryClient, contentId: string, replacedId?: string) {
+  await Promise.all([
+    queryClient.cancelQueries({
+      queryKey: catalogKeys.onDeck,
+      predicate: ({ queryKey }) => {
+        // If progress moves, the changed batch key cancels the old request.
+        // If the destination was already on deck, the IDs can stay the same.
+        if (!replacedId) return true;
+        const ids = queryKey[catalogKeys.onDeck.length];
+        return Array.isArray(ids) && ids.includes(contentId) && !ids.includes(replacedId);
+      },
+    }),
+    queryClient.cancelQueries({ queryKey: catalogKeys.onDeckDetail(contentId) }),
+  ]);
+}
+
 export function useRefreshItemMetadata() {
   const queryClient = useQueryClient();
   const { awaitAdminJob } = useRealtimeEventsActions();
@@ -237,6 +255,7 @@ export function useRefreshItemMetadata() {
         toast.success(t("web.item.toast.refreshed"), { id: context?.toastID });
       }
 
+      await cancelOnDeckReads(queryClient, item.content_id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
         queryClient.invalidateQueries({
@@ -736,6 +755,11 @@ export function useApplyItemMatch() {
         try {
           await onReplaced?.(result.content_id);
         } finally {
+          await cancelOnDeckReads(queryClient, result.content_id, item.content_id);
+          // The list refresh below only targets details for the old ID.
+          void queryClient.invalidateQueries({
+            queryKey: catalogKeys.onDeckDetail(result.content_id),
+          });
           // The lists still link to the old ID even if following it failed.
           // Home reads its rows through one-shot fetches, so it re-reads them
           // only when the refresh signal changes.
@@ -751,6 +775,7 @@ export function useApplyItemMatch() {
         return;
       }
 
+      await cancelOnDeckReads(queryClient, item.content_id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
         queryClient.invalidateQueries({

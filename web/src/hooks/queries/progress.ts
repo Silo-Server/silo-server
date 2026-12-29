@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
 import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
@@ -95,30 +95,33 @@ export function useContinueWatching(
   // A stale list is still on screen while it refreshes. Wait for the
   // current IDs before asking for their cards.
   const loadCards = !progress.isFetching && ids.length > 0;
+  // Once a replica rejects the batch, keep just the individual reads active
+  // for this post-roll. A catalog refresh would otherwise start both.
+  const [olderReplica, setOlderReplica] = useState(false);
+  if (!enabled && olderReplica) setOlderReplica(false);
+  const loadBatch = loadCards && supportsBatch && !olderReplica;
   const cards = useQuery({
     queryKey: [...catalogKeys.onDeck, ids],
     queryFn: ({ signal }) => fetchOnDeckCards(ids, signal),
-    enabled: loadCards && supportsBatch,
+    enabled: loadBatch,
     staleTime: 2 * 60 * 1000,
   });
+  if (loadBatch && cards.isSuccess && !cards.isFetching && cards.data === null) {
+    setOlderReplica(true);
+  }
 
   // On older servers, or when search discovery is unavailable, retain
   // individual reads. Never retry a missing batch ID as a detail.
   const individual = supportsBatch
-    ? cards.data === null
+    ? olderReplica
     : capabilities.isSuccess ||
       unsupportedRoute(capabilities.error) ||
       searchUnavailable(capabilities.error);
-  // A cached negative capability or unsupported response can be refreshing
-  // on a newer node. Don't start individual reads alongside that retry.
-  const loadDetails =
-    loadCards &&
-    !capabilities.isFetching &&
-    !cards.isFetching &&
-    (!supportsBatch || cards.isSuccess);
+  // A cached negative capability can be refreshing on a newer node.
+  const loadDetails = loadCards && !capabilities.isFetching && !cards.isFetching;
   const detailQueries = useQueries({
     queries: (individual ? entries : []).map((entry) => ({
-      queryKey: [...catalogKeys.itemDetail(entry.media_item_id), "on-deck"],
+      queryKey: catalogKeys.onDeckDetail(entry.media_item_id),
       queryFn: ({ signal }) =>
         fetchCatalogItemDetail(entry.media_item_id, undefined, { signal }, "onDeck"),
       enabled: loadDetails && !!entry.media_item_id,

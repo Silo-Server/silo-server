@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import detail from "../../../../contracts/api/v2/fixtures/get_catalog_item_ok.json";
 import capabilities from "../../../../contracts/api/v2/fixtures/get_catalog_search_capabilities_ok.json";
@@ -9,34 +9,85 @@ import progress from "../../../../contracts/api/v2/fixtures/list_progress_ok.jso
 import { setProfileId } from "@/api/client";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import { catalogKeys, personKeys, progressKeys } from "./keys";
+import { useApplyItemMatch } from "./items";
 import { useContinueWatching } from "./progress";
+
+let client: QueryClient;
+
+beforeEach(() => {
+  installPolicyStorageMocks();
+  setProfileId("viewer");
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 120_000 } } });
+});
 
 afterEach(() => {
   cleanup();
+  client.clear();
   vi.unstubAllGlobals();
 });
 
-function mountDeck(client: QueryClient) {
-  installPolicyStorageMocks();
-  setProfileId("viewer");
+function Wrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+function mountDeck() {
   return renderHook((enabled) => useContinueWatching(undefined, { enabled }), {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
+    wrapper: Wrapper,
     initialProps: false,
   });
 }
 
+it.each(["same ID", "existing destination", "existing destination on an older server"] as const)(
+  "discards a pending On Deck read when a match updates the title (%s)",
+  async (mode) => {
+    const legacy = mode.endsWith("older server");
+    const available = legacy ? { ...capabilities, items_batch: undefined } : capabilities;
+    client.setQueryData(progressKeys.list("in_progress"), progress);
+    client.setQueryData(personKeys.searchCapabilities(), available);
+    const item = { content_id: progress.items[0]!.media_item_id, type: "movie" };
+    const response = (title: string) =>
+      legacy
+        ? jsonResponse({ ...detail, ...item, title })
+        : jsonResponse({ items: [{ ...item, title }], missing_ids: [] });
+    let finishFirst!: (response: Response) => void;
+    const first = new Promise<Response>((resolve) => (finishFirst = resolve));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+      const path = new URL(String(url), "https://silo.test").pathname;
+      if (path.endsWith("/match/apply")) return jsonResponse(item);
+      if (path.endsWith("/progress")) return jsonResponse(progress);
+      if (path.endsWith("/capabilities")) return jsonResponse(available);
+      return response("New title");
+    });
+    fetch.mockReturnValueOnce(first);
+    vi.stubGlobal("fetch", fetch);
+    const { result } = renderHook(
+      () => ({ deck: useContinueWatching(), match: useApplyItemMatch() }),
+      { wrapper: Wrapper },
+    );
+    let saved!: Promise<unknown>;
+    await act(async () => {
+      saved = result.current.match.mutateAsync({
+        item: mode === "same ID" ? item : { ...item, content_id: "old-id" },
+        providerIds: { tmdb: "42" },
+      });
+    });
+    await act(async () => {
+      finishFirst(response("Old title"));
+      await saved;
+    });
+    await waitFor(() => expect(result.current.deck.items[0]?.detail?.title).toBe("New title"));
+  },
+);
+
 it.each(["batch", "older server", "search unavailable"] as const)(
   "keeps On Deck in progress order when a title disappeared (%s)",
   async (mode) => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // A previous post-roll can leave stale progress and a fresh capability.
     if (mode === "batch") {
-      client.setQueryData(progressKeys.list("in_progress"), progress);
+      client.setQueryData(progressKeys.list("in_progress"), progress, { updatedAt: 1 });
       client.setQueryData(personKeys.searchCapabilities(), capabilities);
     }
-    const ids = ["episode", "gone", ...Array.from({ length: 18 }, (_, i) => `movie-${i}`)];
+    const ids = ["episode", "gone", detail.content_id];
     const episode = {
       content_id: "episode",
       type: "episode",
@@ -50,7 +101,6 @@ it.each(["batch", "older server", "search unavailable"] as const)(
       poster_url: "/still",
       series_backdrop_url: "/series",
     };
-    const movies = ids.slice(2).map((id) => ({ content_id: id, type: "movie", title: id }));
     const reads: string[][] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), "https://silo.test").pathname;
@@ -74,23 +124,25 @@ it.each(["batch", "older server", "search unavailable"] as const)(
             503,
           );
         }
-        return jsonResponse({ ...capabilities, items_batch: mode !== "older server" || undefined });
+        return jsonResponse({ ...capabilities, items_batch: undefined });
       }
       if (path === "/api/v2/catalog/items/batch") {
         reads.push(JSON.parse(String(init?.body)).ids);
-        return jsonResponse({ items: [episode, ...movies], missing_ids: ["gone"] });
+        return jsonResponse({ items: [episode, detail], missing_ids: ["gone"] });
       }
       const id = path.split("/").at(-1)!;
       reads.push([id]);
       if (id === "gone") return jsonResponse({ status: 404, type: "about:blank" }, 404);
       return jsonResponse({
         ...detail,
-        ...(id === "episode" ? { ...episode, backdrop_url: "/series" } : { content_id: id }),
+        ...(id === "episode" && { ...episode, backdrop_url: "/series" }),
       });
     });
-    const { result, rerender } = mountDeck(client);
+    const { result, rerender } = mountDeck();
     rerender(true);
-    await waitFor(() => expect(result.current.items.at(-1)?.detail?.content_id).toBe("movie-17"));
+    await waitFor(() =>
+      expect(result.current.items[2]?.detail?.content_id).toBe(detail.content_id),
+    );
     expect(result.current.items[0]?.detail).toMatchObject({
       series_id: "series",
       air_date: "2026-01-01",
@@ -100,20 +152,18 @@ it.each(["batch", "older server", "search unavailable"] as const)(
     expect(result.current.items[1]?.detail).toBeUndefined();
     expect(result.current.items[2]?.progress.position_seconds).toBe(2);
     if (mode === "batch") expect(reads).toEqual([ids]);
-    else expect(reads.filter((read) => read.length === 1)).toHaveLength(ids.length);
-    client.clear();
+    else expect(reads).toHaveLength(ids.length);
   },
 );
 
-it("retries a previously unsupported batch without also starting individual reads", async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
+it("stays on individual reads until the next post-roll after an older replica rejects a batch", async () => {
   client.setQueryData(progressKeys.list("in_progress"), progress);
   client.setQueryData(personKeys.searchCapabilities(), capabilities);
+  let upgraded = false;
   let retry: AbortSignal | null | undefined;
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (String(url).endsWith("/batch")) {
+      if (!upgraded) return new Response(null, { status: 405 });
       retry = init?.signal;
       return new Promise<Response>((_, reject) => {
         retry?.addEventListener("abort", () => reject(retry?.reason), { once: true });
@@ -121,12 +171,15 @@ it("retries a previously unsupported batch without also starting individual read
     }
     return jsonResponse({ ...detail, content_id: progress.items[0]!.media_item_id });
   });
-  fetch.mockResolvedValueOnce(new Response(null, { status: 405 }));
   vi.stubGlobal("fetch", fetch);
-  const { result, rerender } = mountDeck(client);
+  const { result, rerender } = mountDeck();
   rerender(true);
   await waitFor(() => expect(result.current.items[0]?.detail).toBeDefined());
+  fetch.mockClear();
+  await act(() => client.invalidateQueries({ queryKey: catalogKeys.all }));
+  expect(fetch).toHaveBeenCalledTimes(1);
   rerender(false);
+  upgraded = true;
   await client.invalidateQueries({ queryKey: catalogKeys.all });
   fetch.mockClear();
   rerender(true);
@@ -134,13 +187,9 @@ it("retries a previously unsupported batch without also starting individual read
   expect(fetch).toHaveBeenCalledTimes(1);
   rerender(false);
   expect(retry?.aborted).toBe(true);
-  client.clear();
 });
 
 it("does not fan out to title details when refreshing a capability is throttled", async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
   client.setQueryData(progressKeys.list("in_progress"), progress);
   client.setQueryData(
     personKeys.searchCapabilities(),
@@ -151,12 +200,11 @@ it("does not fan out to title details when refreshing a capability is throttled"
     jsonResponse({ status: 429, title: "Busy", type: "about:blank" }, 429),
   );
   vi.stubGlobal("fetch", fetch);
-  const { result, rerender } = mountDeck(client);
+  const { result, rerender } = mountDeck();
   rerender(true);
   await waitFor(() =>
     expect(client.getQueryState(personKeys.searchCapabilities())?.status).toBe("error"),
   );
   await waitFor(() => expect(result.current.items[0]?.isLoading).toBe(false));
   expect(fetch).toHaveBeenCalledTimes(1);
-  client.clear();
 });
