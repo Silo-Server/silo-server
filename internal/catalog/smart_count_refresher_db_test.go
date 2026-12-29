@@ -160,6 +160,10 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	}
 
 	exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, added)
+	refresher.RefreshLibraries(ctx, []int{scanned}, false)
+	if n, got := smartMemberCount(ids["scanned"]), counts(); n != 0 || got["scanned"] != 1 {
+		t.Fatalf("refresh without counts after a removal: %d members and a count of %d, want no member and the old count of 1", n, got["scanned"])
+	}
 	refresher.RefreshLibraries(ctx, []int{scanned}, true)
 	if got := counts(); got["scanned"] != 0 || got["other"] != -1 {
 		t.Fatalf("after removing the title, counts are %v; want scanned 0, other untouched (-1)", got)

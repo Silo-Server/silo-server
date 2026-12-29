@@ -9,10 +9,11 @@ import (
 	"time"
 )
 
-// After counting, SmartCountScheduler counts nothing for smartCountRest times
-// as long as that took, at most smartCountMaxRest. Counting reads every title
-// of a collection again: with 200,000 films and 50 collections it takes
-// seconds, and autoscan can ask for it after every new file.
+// After a refresh with counts, SmartCountScheduler counts nothing for
+// smartCountRest times as long as that took, at most smartCountMaxRest.
+// Counting reads every title of a collection again: with 200,000 films and 50
+// collections it takes seconds, and autoscan can ask for it after every new
+// file.
 const (
 	smartCountRest    = 10
 	smartCountMaxRest = 15 * time.Minute
@@ -72,14 +73,14 @@ func (s *SmartCountScheduler) LibraryChanged(libraryID int) {
 	}
 }
 
-// Run refreshes the changed libraries' smart collections until ctx ends, delay
-// after the first change. A library that changes during a refresh is refreshed
-// again afterwards, and one that changes while counting rests is counted by the
-// first refresh after the rest.
+// Run refreshes the changed libraries' smart collections until ctx ends, within
+// delay of the first change. A library that changes during a refresh is
+// refreshed again afterwards, and one that changes while counting rests is
+// counted by the first refresh after the rest.
 func (s *SmartCountScheduler) Run(ctx context.Context) {
 	uncounted := map[int]struct{}{}
 	var restUntil time.Time
-	for {
+	for ctx.Err() == nil {
 		var rested <-chan time.Time
 		if len(uncounted) > 0 {
 			rested = time.After(time.Until(restUntil))
