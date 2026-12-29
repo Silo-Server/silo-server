@@ -30,6 +30,11 @@ func GenerateVariantsWithThumbhash([]byte, []int) (*VariantResult, string, error
 	return nil, "", errNodeBuild
 }
 
+// GenerateVariantsOnThread fails in a node build.
+func GenerateVariantsOnThread([]byte, []int) (*VariantResult, string, error) {
+	return nil, "", errNodeBuild
+}
+
 // TrimNativeMemory does nothing in a node build, which links no libvips.
 func TrimNativeMemory() {}
 
