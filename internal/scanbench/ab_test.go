@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/migrations"
 )
 
 func TestVerdict(t *testing.T) {
@@ -88,5 +91,21 @@ func TestWithDatabase(t *testing.T) {
 		if cfg.Database != "scanbench_1" || cfg.User != "bench" || cfg.TLSConfig != nil {
 			t.Errorf("%s: database %q, user %q, TLS %v", dsn, cfg.Database, cfg.User, cfg.TLSConfig != nil)
 		}
+	}
+}
+
+// Two builds share one database for the migrations both name. One that isn't
+// named would be missing from the build that adds it.
+func TestBuildInfoNamesEveryMigration(t *testing.T) {
+	info, err := ReadBuildInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions, err := database.MigrationVersions(migrations.FS, migrationsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Migrations) != len(versions) {
+		t.Errorf("named %d of %d migrations", len(info.Migrations), len(versions))
 	}
 }

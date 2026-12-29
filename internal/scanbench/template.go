@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -34,12 +35,17 @@ const migrationsDir = "sql"
 type BuildInfo struct {
 	Revision   string            `json:"revision"`
 	Harness    string            `json:"harness"`
-	Migrations map[string]string `json:"migrations"` // file name to content hash
+	Migrations map[string]string `json:"migrations"` // file name to content hash, see goMigration
 }
+
+// goMigration names a migration written in Go among the files. A binary tells
+// only its version, so that has to do for the content.
+const goMigration = "go/"
 
 // ReadBuildInfo describes this binary.
 func ReadBuildInfo() (*BuildInfo, error) {
 	info := &BuildInfo{Revision: buildRevision, Harness: harnessID, Migrations: make(map[string]string)}
+	files := make(map[string]bool) // the versions of the files
 	entries, err := fs.ReadDir(migrations.FS, migrationsDir)
 	if err != nil {
 		return nil, err
@@ -51,8 +57,16 @@ func ReadBuildInfo() (*BuildInfo, error) {
 		}
 		sum := sha256.Sum256(data)
 		info.Migrations[entry.Name()] = hex.EncodeToString(sum[:8])
+		version, _, _ := strings.Cut(entry.Name(), "_")
+		files[strings.TrimLeft(version, "0")] = true
 	}
-	return info, nil
+	versions, err := database.MigrationVersions(migrations.FS, migrationsDir)
+	for _, version := range versions {
+		if text := strconv.FormatInt(version, 10); !files[text] {
+			info.Migrations[goMigration+text] = "go"
+		}
+	}
+	return info, err
 }
 
 // comparedBuilds are the two sides of a comparison, ready to run.
@@ -97,13 +111,32 @@ func prepareBuilds(ctx context.Context, base, head, dir string, args []string) (
 	if dsn, ok := forwardedFlag(args, "db"); ok {
 		db = []string{"-db", dsn}
 	}
-	for _, binary := range []string{base, head} {
+	// A binary applies all its Go migrations whatever the list says. The first
+	// one makes the database both share, so it must have none the other lacks.
+	binaries := []string{base, head}
+	if builds.base.ownGoMigrations(shared) {
+		if builds.head.ownGoMigrations(shared) {
+			return nil, errors.New("each build has a migration in Go that the other lacks: merge one into the other's revision first")
+		}
+		slices.Reverse(binaries)
+	}
+	for _, binary := range binaries {
 		args := append([]string{"template", "-shared-migrations", builds.shared}, db...)
 		if out, err := gentleCommand(ctx, binary, args...).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("prepare the database of %s: %w\n%s", binary, err, lastLines(out, 5))
 		}
 	}
 	return builds, nil
+}
+
+// ownGoMigrations reports whether the build has Go migrations that aren't shared.
+func (b *BuildInfo) ownGoMigrations(shared []string) bool {
+	for name := range b.Migrations {
+		if strings.HasPrefix(name, goMigration) && !slices.Contains(shared, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // forwardedFlag finds a flag in the arguments for the runs, in any form package
@@ -123,7 +156,7 @@ func forwardedFlag(args []string, name string) (value string, found bool) {
 	return value, found
 }
 
-// sharedMigrations names the files both builds have with the same content.
+// sharedMigrations names what both builds have with the same content.
 func sharedMigrations(a, b map[string]string) []string {
 	var shared []string
 	for name, hash := range a {
@@ -185,7 +218,7 @@ func ensureTemplate(ctx context.Context, admin *pgxpool.Pool, base *pgxpool.Conf
 	return full, buildTemplate(ctx, admin, base, full, ancestor, migrations.FS)
 }
 
-// migrationFiles copies the named migrations into a directory of their own.
+// migrationFiles copies the named files into a directory of their own.
 func migrationFiles(names []string) (files fs.FS, remove func(), err error) {
 	dir, err := os.MkdirTemp("", "silo-scanbench-migrations-*")
 	if err != nil {
@@ -196,6 +229,9 @@ func migrationFiles(names []string) (files fs.FS, remove func(), err error) {
 	for _, name := range names {
 		if err != nil {
 			break
+		}
+		if strings.HasPrefix(name, goMigration) {
+			continue
 		}
 		var data []byte
 		if data, err = fs.ReadFile(migrations.FS, migrationsDir+"/"+name); err == nil {

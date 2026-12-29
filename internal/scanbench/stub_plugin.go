@@ -303,7 +303,8 @@ func (s *stubServer) Search(ctx context.Context, req *pluginv1.SearchMetadataReq
 	if own != "" || ids["imdb"].GetStringValue() != "" || ids[providerTMDB].GetStringValue() != "" || ids[providerTVDB].GetStringValue() != "" {
 		t := s.find(kind, own, req.GetProviderIds())
 		if own == "" {
-			if err := s.upstream(ctx, "find", kind+req.GetProviderIds().String()); err != nil {
+			// Not the message's own text: its spacing differs between two builds.
+			if err := s.upstream(ctx, "find", kind+fmt.Sprint(req.GetProviderIds().AsMap())); err != nil {
 				return nil, err
 			}
 		}
