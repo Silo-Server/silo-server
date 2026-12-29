@@ -391,3 +391,73 @@ func TestRealFFmpegALostKeyframeStillBeginsASegment(t *testing.T) {
 		})
 	}
 }
+
+// A picture that comes in two PES packets, with its slice cut in two, is not replaced in
+// part: what follows of it would be read as more of the new one.
+func TestRealFFmpegAPictureInPiecesIsNotReplacedInPart(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-t", "8", "-vf", "noise=alls=8:allf=t", "-c:v", "libx264", "-preset", "veryfast",
+		"-b:v", "2M", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	begin := begins(stream)
+	w := stillMender()
+	w.pid = 0x100
+	pieces := slices.Clone(stream[:begin[0]*188])
+	for i := range len(begin) - 1 {
+		head, es := elementary(nil, stream[begin[i]*188:begin[i+1]*188], w.pid)
+		if i < 60 {
+			pieces = w.replaced(pieces, nil, head, es)
+			continue
+		}
+		pieces = w.replaced(pieces, nil, head, es[:len(es)/2])
+		// The rest has a header, and no delimiter.
+		rest := w.replaced(nil, nil, head, es[len(es)/2:])
+		mark := bytes.Index(rest, []byte{0, 0, 0, 1, 9, 0xF0})
+		copy(rest[mark:mark+6], []byte{7, 7, 7, 7, 7, 7})
+		pieces = append(pieces, rest...)
+	}
+	m := stillMender()
+	if out := mended(m, pieces); !bytes.Equal(out, pieces) || m.repairs != 0 {
+		t.Errorf("a stream of pieces was changed, with %d repairs", m.repairs)
+	}
+	at := begins(pieces)
+	lossy := slices.Concat(pieces[:(at[100]+1)*188], pieces[(at[100]+2)*188:])
+	if n := lossesSeen(stillMender(), lossy); n != 1 {
+		t.Errorf("the watcher finds %d losses of 1", n)
+	}
+}
+
+// A time that is damaged with its picture is no hole to fill.
+func TestRealFFmpegADamagedTimeFillsNothing(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-t", "4", "-vf", "noise=alls=8:allf=t", "-c:v", "libx264", "-preset", "veryfast",
+		"-b:v", "2M", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	begin := begins(stream)
+	at := begin[20] * 188
+	pkt := stream[at : at+188]
+	head := pkt[payloadStart(pkt):]
+	copy(head, timed(head[:14], pcrHz*3600*3, pcrHz*3600*3)[:14])
+	head[7], head[8] = 0x80, 5
+	lossy := slices.Concat(stream[:at+188], stream[at+2*188:])
+	m := stillMender()
+	if n := len(begins(mended(m, lossy))) - len(begin); n > 2 {
+		t.Errorf("%d pictures more than there were", n)
+	}
+}
+
+// The first picture behind a hole can bring a parameter set. Those that fill the hole come
+// before it, and go by the last one's.
+func TestAHoleIsFilledByTheSetThatIsKnown(t *testing.T) {
+	m := stillMender()
+	m.sequence, _ = mpegts.ParseH264Sequence([]byte{66, 0, 30, 0xDA, 0x05, 0x06, 0x64})
+	m.pid, m.set, m.still, m.every, m.decodedAt, m.shownAt = 0x100, 0, true, 3600, 90_000, 90_000
+	head := timed([]byte{0, 0, 1, 0xE0, 0, 0, 0x80, 0x80, 5}, 90_000+3*3600, 90_000+3*3600)
+	out, ok := m.fill(nil, head, mpegts.H264Picture{}, 90_000+3*3600, 90_000+3*3600)
+	if n := len(begins(out)); !ok || n != 2 {
+		t.Fatalf("%d pictures in a hole of two, %t", n, ok)
+	}
+	_, es := elementary(nil, out[:188], m.pid)
+	slice, ok := m.read(es, false)
+	if !ok || slice.Set != 0 || slice.Number != 1 {
+		t.Errorf("%+v, %t", slice, ok)
+	}
+}
