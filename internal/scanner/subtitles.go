@@ -43,6 +43,15 @@ func IsSubtitleSidecar(path string) bool {
 	return (subtitleExtensions[ext] || ext == ".idx") && !SkippedFileName(path)
 }
 
+// isSubtitleEntry reports whether Detect would look at entry in a video's
+// folder; a folder without one holds no subtitles for its videos.
+func isSubtitleEntry(entry os.DirEntry) bool {
+	if entry.IsDir() {
+		return subtitleDirLabels[normalizeScannerDirLabel(entry.Name())]
+	}
+	return IsSubtitleSidecar(entry.Name())
+}
+
 // SubtitleFolderOwner returns the directory whose videos read the subtitles
 // in dir: the one holding dir when dir is a Subs/ or Subtitles/ folder, or
 // the one holding that folder when dir is inside it (Subs/<video>/). ok is
@@ -169,9 +178,13 @@ func (c *externalSubtitleDirCache) listing(dir string) (externalSubtitleDirListi
 //
 // The language and flags come from the name, as ParseSubtitleSuffix reads
 // them. When a subtitle folder can't be read, Detect returns the error with
-// the sidecars it found before it.
+// the sidecars it found before it. A folder the scan's walk listed without any
+// subtitles is not read again.
 func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
 	dir := filepath.Dir(mediaFilePath)
+	if c.walk.listedWithout(dir, lacksSubtitles) {
+		return nil, nil
+	}
 	mediaBase := stripExtension(filepath.Base(mediaFilePath))
 	top, err := c.listing(dir)
 	if err != nil {

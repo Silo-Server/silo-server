@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,6 +37,26 @@ func TestVideoSubtitleFolderKeepsTagsOfAMoreSpecificName(t *testing.T) {
 	got, err := newExternalSubtitleDirCache("movies").Detect(filepath.Join(dir, "Film.mkv"))
 	if err != nil || len(got) != 1 || got[0].Language != "de" || !got[0].Forced {
 		t.Fatalf("Detect = %+v, %v; want one forced German sidecar", got, err)
+	}
+}
+
+// The walk notes which folders hold no subtitles, so they aren't read again. A
+// folder whose only subtitles are in a Subs/ folder is not one of them.
+func TestDetectAfterAWalkFindsASubtitleFolder(t *testing.T) {
+	root := t.TempDir()
+	movie := filepath.Join(root, "Film", "Film.mkv")
+	writeTestFile(t, movie, "")
+	writeTestFile(t, filepath.Join(root, "Film", "Subs", "English.srt"), "")
+	listings := newWalkListings()
+	ctx := context.WithValue(t.Context(), walkListingsKey{}, listings)
+	if _, failures, err := collectLogicalFilePaths(ctx, []string{root}, "movies", []string{root}); err != nil || len(failures) != 0 {
+		t.Fatalf("walk: %v, failures: %v", err, failures)
+	}
+	cache := newExternalSubtitleDirCache("movies")
+	cache.walk = listings
+	got, err := cache.Detect(movie)
+	if err != nil || len(got) != 1 || got[0].Language != "en" {
+		t.Fatalf("Detect = %#v, %v; want the subtitle in Subs/", got, err)
 	}
 }
 
