@@ -241,21 +241,26 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           # The scripts come from the release's commit, which can predate notes_tag.
           NOTES_TAG: ${{ steps.version.outputs.notes_tag || steps.version.outputs.previous_tag }}
+          SUMMARIZE: ${{ endsWith(steps.version.outputs.version, '.0') && !inputs.summary }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
             -f target_commitish="$COMMIT" -f previous_tag_name="$NOTES_TAG" --jq .body > "$RUNNER_TEMP/generated.md"
           # Fifty descriptions a request. Without them the summary still has
-          # the titles.
+          # the titles. One edited after its merge is left out, since nobody
+          # may have looked at it since.
           echo '{}' > "$RUNNER_TEMP/bodies.json"
-          python3 scripts/release/release_notes.py numbers < "$RUNNER_TEMP/generated.md" | xargs -n 50 |
+          if [[ "$SUMMARIZE" != true ]]; then
+            exit 0
+          fi
+          python3 scripts/release/release_notes.py numbers < "$RUNNER_TEMP/generated.md" | xargs -r -n 50 |
             while read -r -a numbers; do
               fields=""
               for number in "${numbers[@]}"; do
-                fields+="p${number}: pullRequest(number: ${number}) {number body} "
+                fields+="p${number}: pullRequest(number: ${number}) {number body mergedAt lastEditedAt} "
               done
               if gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
                 -f query="query(\$owner: String!, \$name: String!) {repository(owner: \$owner, name: \$name) {${fields}}}" \
-                --jq '.data.repository | map({(.number | tostring): .body}) | add' > "$RUNNER_TEMP/page.json" < /dev/null; then
+                --jq '.data.repository | map(select(.lastEditedAt == null or .lastEditedAt <= .mergedAt) | {(.number | tostring): .body}) | add // {}' > "$RUNNER_TEMP/page.json" < /dev/null; then
                 jq -s add "$RUNNER_TEMP/bodies.json" "$RUNNER_TEMP/page.json" > "$RUNNER_TEMP/merged.json"
                 mv "$RUNNER_TEMP/merged.json" "$RUNNER_TEMP/bodies.json"
               else
@@ -327,7 +332,16 @@ jobs:
               --image "ghcr.io/${GITHUB_REPOSITORY,,}" --generated "$RUNNER_TEMP/generated.md" \
               --summary "$RUNNER_TEMP/summary.md" --usage "$RUNNER_TEMP/usage.txt" > "$RUNNER_TEMP/notes.md"; then
               echo "::warning::Couldn't lay out the notes (see above), so the release has GitHub's plain list."
-              cp "$RUNNER_TEMP/generated.md" "$RUNNER_TEMP/notes.md"
+              if grep -q '[^[:space:]]' "$RUNNER_TEMP/generated.md"; then
+                # GitHub refuses a release body over 125,000 characters.
+                head -c 120000 "$RUNNER_TEMP/generated.md" | iconv -c -f UTF-8 -t UTF-8 > "$RUNNER_TEMP/notes.md"
+              else
+                {
+                  echo "Docker image: ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+                  echo
+                  echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$NOTES_TAG...$TAG"
+                } > "$RUNNER_TEMP/notes.md"
+              fi
             fi
             args+=(--notes-file "$RUNNER_TEMP/notes.md")
           else

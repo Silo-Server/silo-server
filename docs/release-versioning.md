@@ -99,15 +99,17 @@ release covers the whole week, patch releases included. Any other release's
 notes start at the previous release.
 
 **The summary.** For an `X.Y.0` release, weekly or by hand, Release asks Claude
-for it. It sends the titles of the features, fixes and
-performance changes with each pull request's Problem section, nothing else. For
-other releases, pass the bullets in **summary**. The daily agent does that.
+for it. It sends the titles of the features, fixes, performance changes and
+breaking changes with each pull request's Problem section, nothing else. A
+description edited after its pull request merged is left out. For other
+releases, pass the bullets in **summary**. The daily agent does that.
 Update the product names and the features still in testing in
 `release_notes.py` when they change.
 
-A summary is published without review, so one with links, mentions, issue
-references or HTML is refused. If a summary is missing, refused or fails, the release goes out without
-one and the run shows a warning.
+A summary is published without review, so it can hold only bullets with a bold
+label. One with links, web addresses, mentions, issue references, code or HTML
+is refused. When Claude's fails or either is refused, the release goes out
+without one and the run shows a warning.
 
 **Key and cost.** The repository secret `ANTHROPIC_API_KEY` is optional. Without
 it, weekly notes have no summary. Each run's page shows the model, tokens and

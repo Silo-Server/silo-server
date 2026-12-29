@@ -13,8 +13,8 @@
         The whole release body.
 
 A summary is published without review, and pull request text can come from
-anyone, so bullets with links, mentions, HTML or images are refused. The caller
-then publishes the notes without a summary.
+anyone, so anything but plain labeled bullets is refused: links, mentions, HTML,
+web addresses and code. The caller then publishes the notes without a summary.
 """
 
 import argparse
@@ -22,19 +22,29 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
 MODEL = "claude-opus-5-6"
 # US dollars per million input and output tokens. A model that isn't listed is
 # reported without a cost.
-PRICES = {"claude-opus-5-6": (4, 20), "claude-opus-5-5": (4, 20)}
+PRICES = {
+    "claude-opus-5-6": (4, 20),
+    "claude-opus-5-5": (4, 20),
+    "claude-opus-5": (5, 25),
+    "claude-opus-4-8": (5, 25),
+}
 MAX_SUMMARY = 3000
 MAX_PROBLEM = 1200
+# Only the start of a description is read, so a huge one can't slow a release.
+MAX_DESCRIPTION = 20_000
 # GitHub refuses a release body over 125,000 characters.
 MAX_BODY = 120_000
 
-ENTRY = re.compile(r"^\* (?P<title>.+) by @\S+ in https://\S+/pull/\d+\s*$")
+ENTRY = re.compile(r"^\* (?P<title>.+?)(?: by @.*)? in \S+/pull/\d+\S*\s*$")
+BULLET = re.compile(r"- \*\*[^*\n]{1,60}:\*\* \S")
+DOMAIN = re.compile(r"\b[a-z0-9-]+\.(com|net|org|io|dev|app|sh|me|co|info|xyz|link|site|online|top|tv|gg|ly|ai|cc|ru|example)\b", re.I)
 # Whole lines only: a title can contain the same words.
 CONTRIBUTORS = re.compile(r"^## New Contributors[ \t]*\r?$", re.M)
 TITLE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
@@ -59,7 +69,7 @@ Write 3 to 8 Markdown bullets, fewer when little changed:
 - {IN_TESTING} are still in testing. Add "(in testing)" to the label when a bullet is about one of them.
 - Use only what the text says. Don't invent features, numbers or details.
 - Use plain, active words, and "you". No sales words, no em dashes, no emoji.
-- No headings, links, URLs, HTML, @names or pull request numbers. Stay under {MAX_SUMMARY * 8 // 10} characters.
+- No headings, links, web addresses, HTML, backticks, commands, @names or pull request numbers. Stay under {MAX_SUMMARY * 8 // 10} characters.
 
 If nothing would be noticed, write only "- **Maintenance:** Small fixes and upkeep."
 
@@ -71,17 +81,18 @@ class NotesError(Exception):
 
 
 def entries(generated):
-    """The pull requests listed before GitHub's New Contributors section.
+    """Every bullet before GitHub's New Contributors section.
 
-    One GitHub words differently keeps its line, so it is never dropped.
+    One GitHub words differently keeps its line, so no change is ever dropped.
     """
     found = []
-    for line in CONTRIBUTORS.split(generated)[0].splitlines():
-        # The link that ends the line: a title can mention another pull request.
-        number = re.search(r"/pull/(\d+)\s*$", line)
-        if line.startswith("* ") and number:
+    for line in CONTRIBUTORS.split(generated)[0].split("\n"):
+        if line.startswith("* "):
+            # The link that ends the line: a title can mention another pull request.
+            number = re.search(r"/pull/(\d+)\)?\s*$", line)
             match = ENTRY.match(line)
-            entry = {"line": line.rstrip(), "number": number[1], "title": match["title"] if match else line[2:]}
+            entry = {"line": line.rstrip(), "number": number[1] if number else "",
+                     "title": match["title"] if match else line[2:].strip()}
             title = TITLE.match(entry["title"])
             entry["type"] = title["type"] if title else ""
             entry["breaking"] = bool(title and title["breaking"])
@@ -91,7 +102,7 @@ def entries(generated):
 
 def problem(body):
     """The text of a pull request's Problem section, without the template's fields."""
-    body = re.sub(r"<!--.*?-->", "", (body or "").replace("\r\n", "\n"), flags=re.S)
+    body = re.sub(r"<!--.*?-->", "", (body or "")[:MAX_DESCRIPTION].replace("\r\n", "\n"), flags=re.S)
     match = re.search(r"^## Problem[ \t]*$(.*?)(?=^## |\Z)", body, re.S | re.M)
     if not match:
         return ""
@@ -118,20 +129,29 @@ def prompt(generated, bodies):
 
 
 def check_summary(text):
-    # GitHub's Run workflow form joins pasted lines with spaces.
-    text = re.sub(r" +(?=- \*\*)", "\n", text.strip())
+    text = text.strip()
+    if "\n" not in text:
+        # GitHub's Run workflow form joins pasted lines with spaces.
+        text = re.sub(r" +(?=- \*\*[^*]+:\*\*)", "\n", text)
     if not text:
         raise NotesError("The summary is empty.")
     if len(text) > MAX_SUMMARY:
         raise NotesError(f"The summary has {len(text)} characters; the limit is {MAX_SUMMARY}.")
     for line in text.splitlines():
-        if line.strip() and not line.startswith("- "):
-            raise NotesError("The summary has a line that isn't a bullet.")
+        if line.strip() and not BULLET.match(line):
+            raise NotesError("The summary has a line that isn't a bullet with a bold label.")
     # Whatever GitHub turns into a link or a notification: URLs, Markdown links,
     # @names and email addresses, issue references, and HTML or its entities.
     if re.search(r"://|www\.|\]\s*[\(\[:]|<[a-z/!]|@|#\d|\bGH-\d|&#?\w+;", text, re.I):
         raise NotesError("The summary contains a link, a mention, a reference or HTML.")
+    # Readers trust these notes, so they never tell anyone to run or visit something.
+    if "`" in text or DOMAIN.search(text):
+        raise NotesError("The summary contains code or a web address.")
     return text
+
+
+class Busy(NotesError):
+    """A failure that can pass on its own."""
 
 
 def call_claude(content, key):
@@ -160,20 +180,59 @@ def call_claude(content, key):
             detail = json.load(error)["error"]["message"]
         except (ValueError, KeyError, TypeError):
             detail = "no details"
-        raise NotesError(f"The Claude API request failed with HTTP {error.code}: {detail}") from None
+        kind = Busy if error.code in (408, 429) or error.code >= 500 else NotesError
+        raise kind(f"The Claude API request failed with HTTP {error.code}: {detail}") from None
     except (OSError, ValueError) as error:
-        raise NotesError(f"The Claude API request failed: {error}") from None
+        raise Busy(f"The Claude API request failed: {error}") from None
 
 
-def usage_line(response):
-    model = response.get("model", MODEL)
+def attempts(response):
+    """(model, input, output) for each model that worked on a response.
+
+    When one declines and another takes over, the top-level usage covers only
+    the last. A declined attempt isn't always billed, so the cost is at most this.
+    """
     usage = response.get("usage") or {}
-    read, written = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
-    line = f"{model}, {read:,} input tokens, {written:,} output tokens"
-    if model in PRICES:
-        cost = (read * PRICES[model][0] + written * PRICES[model][1]) / 1_000_000
-        line += f", ${cost:.2f}"
+    return [(part.get("model") or (MODEL if part.get("type") == "message" else response.get("model", MODEL)),
+             part.get("input_tokens", 0), part.get("output_tokens", 0))
+            for part in usage.get("iterations") or [{**usage, "model": response.get("model")}]]
+
+
+def usage_line(responses):
+    used = [attempt for response in responses for attempt in attempts(response)]
+    models = list(dict.fromkeys(model for model, _, _ in used))
+    line = (f"{' and '.join(models)}, {sum(u[1] for u in used):,} input tokens, "
+            f"{sum(u[2] for u in used):,} output tokens")
+    if all(model in PRICES for model in models):
+        cost = sum(read * PRICES[model][0] + written * PRICES[model][1] for model, read, written in used)
+        line += f", ${cost / 1_000_000:.2f}"
     return line
+
+
+def summarize(content, key, record, call=call_claude, wait=time.sleep):
+    """Claude's bullets, or NotesError.
+
+    Waits out a busy API, and asks once more when a reply is refused.
+    record gets every response so far, since a refused one costs money too.
+    """
+    responses, busy, refused = [], 0, 0
+    while True:
+        try:
+            responses.append(call(content, key))
+        except Busy:
+            busy += 1
+            if busy > 2:
+                raise
+            wait(20 * busy)
+            continue
+        record(responses)
+        try:
+            return summary_text(responses[-1])
+        except NotesError as error:
+            refused += 1
+            if refused > 1:
+                raise
+            print(f"{error} Asking once more.", file=sys.stderr)
 
 
 def summary_text(response):
@@ -211,9 +270,9 @@ def compose(version, image, generated, summary="", usage=""):
     # New Contributors and the Full Changelog link, as GitHub wrote them.
     contributors = CONTRIBUTORS.search(generated)
     if contributors:
-        tail = generated[contributors.start():].strip().splitlines()
+        tail = generated[contributors.start():].strip().split("\n")
     else:
-        tail = [line for line in generated.splitlines() if line.startswith("**Full Changelog**")]
+        tail = [line for line in generated.split("\n") if line.startswith("**Full Changelog**")]
     if usage:
         # A lasting record of what the summary cost: run logs expire.
         tail += ["", f"<!-- What's new {'written by' if summary else 'was refused, from'} {usage} -->"]
@@ -250,18 +309,19 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         if args.command == "numbers":
-            print("\n".join(e["number"] for e in entries(sys.stdin.read())))
+            print("\n".join(e["number"] for e in entries(sys.stdin.read()) if e["number"]))
         elif args.command == "check-summary":
             print(check_summary(sys.stdin.read()))
         elif args.command == "summarize":
             key = os.environ.get("ANTHROPIC_API_KEY")
             if not key:
                 raise NotesError("ANTHROPIC_API_KEY is not set.")
-            response = call_claude(prompt(read(args.generated), json.loads(read(args.bodies))), key)
-            # Written before the summary is checked: a refused one still cost this.
-            with open(args.usage, "w", encoding="utf-8") as handle:
-                handle.write(usage_line(response))
-            print(summary_text(response))
+
+            def record(responses):
+                with open(args.usage, "w", encoding="utf-8") as handle:
+                    handle.write(usage_line(responses))
+
+            print(summarize(prompt(read(args.generated), json.loads(read(args.bodies))), key, record))
         else:
             print(compose(args.version, args.image, read(args.generated),
                           read(args.summary).strip() if args.summary else "",

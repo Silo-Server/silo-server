@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import unittest
 
@@ -44,8 +46,13 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual([1, 1, 2, 1], [listed.count(f"/pull/{n}\n") for n in (1, 2, 3, 4)])
 
     def test_keeps_a_line_github_words_differently(self):
-        body = notes.compose("0.24.1", "i", f"* fix: a by @x with @Copilot in {URL}/2\n* fix: b in {URL}/3\n")
-        self.assertIn(f"### Fixes\n\n* fix: a by @x with @Copilot in {URL}/2\n* fix: b in {URL}/3", body)
+        odd = [f"* fix: a by @x with @Copilot in {URL}/2", f"* fix: b in {URL}/3", "* fix: no link at all",
+               f"* fix: c\u2028d by @x in {URL}/5"]
+        breaking = f"* feat!: e by @x in [#4]({URL}/4)"
+        body = notes.compose("0.24.1", "i", "\n".join([*odd, breaking]))
+        self.assertIn("### Fixes\n\n" + "\n".join(odd), body)
+        self.assertEqual(2, body.count(breaking))
+        self.assertEqual(["2", "3", "", "5", "4"], [e["number"] for e in notes.entries("\n".join([*odd, breaking]))])
 
     def test_a_title_cannot_pass_for_a_heading_or_another_pull_request(self):
         generated = GENERATED.replace("keep subtitles on after a seek", "read /pull/123 under ## New Contributors")
@@ -67,10 +74,11 @@ class ReleaseNotesTest(unittest.TestCase):
     # Summaries are published unreviewed, and pull request text can ask for anything.
     def test_refuses_links_mentions_html_and_prose(self):
         for text in ("", "Upgrade now.", "- See https://x.example", "- See www.x.example", "- [Get it](x)", "- [Get it][x]",
-                     "- Thanks @dev", "- _@dev_", "- help@evil.example", "- &#64;dev", "- See x/y#12", "- <img src=x>", "- ![a](b)", "- a\n## Heading", "- " + "x" * notes.MAX_SUMMARY):
+                     "- Thanks @dev", "- _@dev_", "- help@evil.example", "- &#64;dev", "- See x/y#12", "- <img src=x>", "- ![a](b)", "- **A:** b\n## Heading",
+                     "- **A:** see evil.com", "- **A:** Run `sh`", "- ## Heading", "- ---", "- no label", "- " + "x" * notes.MAX_SUMMARY):
             with self.assertRaises(notes.NotesError, msg=text):
                 notes.check_summary(text)
-        fine = "- **Ratings:** Rate from 1 to 10 [beta].\n- **Mail:** It < 5 minutes."
+        fine = "- **Ratings:** Rate 1 to 10 [beta].\n- **Files:** silo.yaml took < 5 minutes, e.g. HDR10 - **SDR** too."
         self.assertEqual(fine, notes.check_summary(f"\n{fine}\n"))
         self.assertEqual(fine, notes.check_summary(fine.replace("\n", " ")))
 
@@ -89,8 +97,37 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(1, sent.count("</pull_requests"))
 
     def test_reports_the_cost_only_for_a_known_price(self):
-        self.assertEqual("claude-opus-5-6, 50,000 input tokens, 5,000 output tokens, $0.30", notes.usage_line(response("")))
-        self.assertNotIn("$", notes.usage_line({**response(""), "model": "claude-other"}))
+        self.assertEqual("claude-opus-5-6, 50,000 input tokens, 5,000 output tokens, $0.30", notes.usage_line([response("")]))
+        self.assertNotIn("$", notes.usage_line([{**response(""), "model": "claude-other"}]))
+
+    def test_counts_a_model_that_declined_before_another_answered(self):
+        used = {"input_tokens": 50_000, "output_tokens": 5_000}
+        reply = {**response(""), "model": "claude-opus-4-8", "usage": {**used, "iterations": [
+            {"type": "message", **used}, {"type": "fallback_message", "model": "claude-opus-4-8", **used}]}}
+        self.assertEqual("claude-opus-5-6 and claude-opus-4-8, 100,000 input tokens, 10,000 output tokens, $0.68",
+                         notes.usage_line([reply]))
+
+    # The weekly release can't be made twice, so a passing failure must not cost it its summary.
+    def test_waits_out_a_busy_api_and_asks_again_after_a_refused_reply(self):
+        def run(*replies):
+            replies, waits, recorded = iter(replies), [], []
+
+            def call(content, key):
+                reply = next(replies)
+                if isinstance(reply, Exception):
+                    raise reply
+                return response(reply)
+            try:
+                return notes.summarize("p", "k", lambda r: recorded.append(len(r)), call, waits.append), waits, recorded
+            except notes.NotesError as error:
+                return str(error), waits, recorded
+        good = "- **A:** b"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual((good, [20, 40], [1]), run(notes.Busy("x"), notes.Busy("x"), good))
+            self.assertEqual(("x", [20, 40], []), run(*[notes.Busy("x")] * 3))
+            self.assertEqual((good, [], [1, 2]), run("- @dev", good))
+            self.assertEqual([1, 2], run("- @dev", "- @dev", good)[2])
+            self.assertEqual(("bad key", [], []), run(notes.NotesError("bad key"), good))
 
 
 if __name__ == "__main__":
