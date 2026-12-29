@@ -210,7 +210,8 @@ export function useLibrarySettings({
     (value: LibrarySettingsEdit[K]) =>
       onEdit({ ...edit, [key]: value });
 
-  const metadataLanguage = edit.metadataLanguage ?? library?.metadata_language ?? "en";
+  const savedMetadataLanguage = library?.metadata_language ?? "en";
+  const metadataLanguage = edit.metadataLanguage ?? savedMetadataLanguage;
   const autoTranslateMetadata =
     edit.autoTranslateMetadata ?? library?.auto_translate_metadata ?? false;
   const chapterThumbnailsEnabled =
@@ -347,6 +348,12 @@ export function useLibrarySettings({
     settingSupport,
     metadataLanguage,
     setMetadataLanguage: set("metadataLanguage"),
+    // Whether saving queues a refresh for the language. The server compares the
+    // same way, and that refresh skips books, which have no TMDB, TVDB or IMDb ID.
+    metadataLanguageChanged:
+      !!library &&
+      settingSupport.trailers &&
+      metadataLanguage.trim().toLowerCase() !== savedMetadataLanguage.trim().toLowerCase(),
     autoTranslateMetadata,
     setAutoTranslateMetadata: set("autoTranslateMetadata"),
     chapterThumbnailsEnabled,
