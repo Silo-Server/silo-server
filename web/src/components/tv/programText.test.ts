@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { t as format, type Translate } from "@/i18n";
-import { clockTimes, overviewText, startTime, upcomingTime } from "./programText";
+import { clockTimes, episodeParts, overviewText, startTime, upcomingTime } from "./programText";
+
+describe("episodeParts", () => {
+  it("names an untitled episode only when it has no season to give a code", () => {
+    const untitled = { episode_number: 2, subtitle: "Episode 2" };
+    expect(episodeParts(format as Translate, untitled)).toEqual({ code: "", name: "Episode 2" });
+    expect(episodeParts(format as Translate, { ...untitled, season_number: 1 }).name).toBe("");
+  });
+});
 
 describe("clockTimes", () => {
   it("gives the minutes of a span that crosses one", () => {

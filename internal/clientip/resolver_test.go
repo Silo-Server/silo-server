@@ -84,6 +84,7 @@ func TestClientIPForwardingHeaders(t *testing.T) {
 		{name: "IPv6 peer and entry", remote: "[::1]:1234", xff: []string{"2001:db8::66", "2001:db8::9"}, want: "2001:db8::9", unknown: true},
 		{name: "bracketed IPv6 entry with port", remote: "[::1]:1234", xff: []string{"2001:db8::66, [2001:db8::9]:443"}, want: "2001:db8::9", unknown: true},
 		{name: "IPv6 entry with zone", remote: "[::1]:1234", xff: []string{"fe80::1%eth0"}, want: "fe80::1"},
+		{name: "link-local peer with zone", remote: "[fe80::1%eth0]:1234", want: "fe80::1"},
 		{name: "IPv4 entry with a zone is not an address", remote: "127.0.0.1:1234", xff: []string{"203.0.113.9%x"}, want: "127.0.0.1", unknown: true},
 		{name: "X-Real-IP without XFF", remote: "127.0.0.1:1234", realIP: []string{"198.51.100.10"}, want: "198.51.100.10"},
 		{name: "X-Real-IP when XFF is empty", remote: "127.0.0.1:1234", xff: []string{""}, realIP: []string{"198.51.100.10"}, want: "198.51.100.10"},

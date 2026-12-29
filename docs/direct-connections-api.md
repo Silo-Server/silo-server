@@ -739,7 +739,8 @@ defaulting to `both`. An unrecognized value of one of these three turns that kno
 `off`, with reason `invalid`, as for the TCP knobs. These adjustments do not prevent
 process startup. `SILO_NET_DIRECT_RECEIVE_WINDOW` and
 `SILO_NET_DIRECT_ACK_DECIMATION` are client policy: the rows report the configured
-values, and no client receives them yet. They do not change the
+values, and the [capability document](#capability-document) sends the effective ones to
+clients as `receive_window_mib` and `ack_decimation`. They do not change the
 server's own engine or transport policy.
 
 The architecture and privilege invariants are in

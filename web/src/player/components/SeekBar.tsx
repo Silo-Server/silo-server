@@ -1,3 +1,4 @@
+import { joinRanges } from "../diskBuffer/policy";
 import { PreviewImage } from "./PreviewImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkerKind, MarkerRegionView, PlayerChapter } from "../types";
@@ -10,6 +11,10 @@ interface SeekBarProps {
   currentTime: number;
   duration: number;
   buffered: TimeRanges | null;
+  /** Stretches held on disk past the media buffer, as `[start, end]`. */
+  diskRanges?: [number, number][];
+  /** Where the stream both of those are timed on starts in the title, in seconds. */
+  bufferOffset?: number;
   chapters?: PlayerChapter[];
   /** Marker regions to highlight on the track (intro/recap/credits/preview). */
   regions?: MarkerRegionView[];
@@ -135,6 +140,8 @@ export function SeekBar({
   currentTime,
   duration,
   buffered,
+  diskRanges,
+  bufferOffset = 0,
   chapters = [],
   regions = [],
   editing = false,
@@ -393,10 +400,16 @@ export function SeekBar({
 
   // Calculate all buffered ranges as percentages.
   const bufferedRanges: Array<{ startPercent: number; widthPercent: number }> = [];
-  if (buffered && duration > 0) {
-    for (let i = 0; i < buffered.length; i++) {
-      const startPercent = (buffered.start(i) / duration) * 100;
-      const endPercent = (buffered.end(i) / duration) * 100;
+  if (duration > 0) {
+    // The media buffer usually lies inside a disk range. Overlapping
+    // translucent bars would show that part brighter, so they are joined.
+    const ranges = [...(diskRanges ?? [])];
+    for (let i = 0; buffered && i < buffered.length; i++) {
+      ranges.push([buffered.start(i), buffered.end(i)]);
+    }
+    for (const [start, end] of joinRanges(ranges)) {
+      const startPercent = ((start + bufferOffset) / duration) * 100;
+      const endPercent = ((end + bufferOffset) / duration) * 100;
       bufferedRanges.push({ startPercent, widthPercent: endPercent - startPercent });
     }
   }

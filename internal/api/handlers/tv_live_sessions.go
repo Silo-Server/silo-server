@@ -71,6 +71,9 @@ func (h *TVLiveSessions) HeartbeatTVLiveSession(ctx context.Context, scope acces
 	return h.Sessions.Heartbeat(ctx, tvLiveViewer(ctx, scope, ""), id, beat)
 }
 
-func (h *TVLiveSessions) StopTVLiveSession(ctx context.Context, scope access.Scope, id string) error {
+func (h *TVLiveSessions) StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error {
+	if release {
+		return h.Sessions.Release(ctx, tvLiveViewer(ctx, scope, ""), id)
+	}
 	return h.Sessions.Stop(ctx, tvLiveViewer(ctx, scope, ""), id)
 }

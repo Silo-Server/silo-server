@@ -3,3 +3,5 @@
 # Recommendations must respect viewing limits and fill a new profile's rows.
 ./internal/recommendations TestRelevanceRubricLeakagePostgres
 ./internal/recommendations TestRelevanceRubricNewProfileGetsRowsPostgres
+# A short model's padded embedding stays exact without storing its zero tail in full.
+./internal/recommendations TestPaddedEmbeddingStoragePostgres

@@ -19,8 +19,8 @@ import { REDIS_KEYS, type StagedRedisDb } from "./redisDraft";
 // Logging.
 const IDENTITY_KEYS = ["branding.server_name", "branding.login_subtitle"];
 
-// Trusted proxies sit beside the public URL, the way the setup wizard asks for
-// them: both are what an install behind a reverse proxy needs to get right.
+// Trusted proxies sit beside the public URL: both are what an install behind a
+// reverse proxy needs to get right.
 const TRUSTED_PROXIES_KEY = "clientip.trusted_proxies";
 // The local address covers what LAN discovery cannot reach: a Docker bridge
 // network, where the advert never leaves the container and names the wrong port.

@@ -22,6 +22,10 @@ import (
 //	/api/v2/tv/live/s/{token}/master.m3u8
 //	/api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8
 //	/api/v2/tv/live/s/{token}/e/{epoch}/{segment}        seg_000001.ts
+//	/api/v2/tv/live/s/{token}/stream.ts
+//
+// The last is for a session that is given the stream as it came
+// (Session.Direct), and the others for every other session.
 //
 // The H.265 copy's segments are seg_000001.m4s, behind init_000001.mp4, and
 // hold its picture alone. Its sound has a playlist of its own in the same
@@ -38,6 +42,7 @@ const (
 	MasterName       = "master.m3u8"
 	MediaName        = "index.m3u8"
 	SoundName        = "sound.m3u8"
+	StreamName       = "stream.ts"
 	ContentTypeHLS   = "application/vnd.apple.mpegurl"
 	ContentTypeTS    = "video/mp2t"
 	ContentTypeMP4   = "video/mp4"
@@ -82,6 +87,11 @@ const (
 // MasterPath is a session's master playlist path for a grant.
 func MasterPath(grant string) Secret {
 	return NewSecret(DeliveryPrefix + grant + "/" + MasterName)
+}
+
+// StreamPath is the path of a direct session's stream for its MasterPath.
+func StreamPath(master Secret) Secret {
+	return NewSecret(strings.TrimSuffix(master.Reveal(), MasterName) + StreamName)
 }
 
 // MediaPath is the path of an epoch's media playlist relative to the master
@@ -331,6 +341,9 @@ type Grants interface {
 // A fetch that passes extends the session as a heartbeat does.
 type FetchGuard interface {
 	Authorize(ctx context.Context, sessionID string) (Session, error)
+	// Recheck is Authorize for a response that goes on. It does not extend the
+	// session: only its player does that, with heartbeats and new fetches.
+	Recheck(ctx context.Context, sessionID string) (Session, error)
 }
 
 // Credentials says whether the credential a session was started with is

@@ -215,6 +215,80 @@ func TestFanoutSkipsSecondLibraryCopy(t *testing.T) {
 	}
 }
 
+// When a combined file arrives beside an existing E01, only E02 is news.
+// A file scan must deliver it now, without waiting for a full library scan,
+// even when a concurrent writer makes its first attempt deadlock.
+func TestScopedReleaseOfSpannedEpisodeDB(t *testing.T) {
+	pool := inboxPageDB(t)
+	ctx := t.Context()
+	c := seedAccessCatalog(t, pool)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_files WHERE media_folder_id = $1`, c.library)
+	})
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE release_events (LIKE public.release_events INCLUDING ALL);
+		CREATE TABLE profile_series_interest (LIKE public.profile_series_interest INCLUDING ALL);
+		CREATE TABLE profile_series_notification_mutes (LIKE public.profile_series_notification_mutes INCLUDING ALL);
+		CREATE TABLE episode_availability (LIKE public.episode_availability INCLUDING ALL);
+		CREATE TABLE notification_library_seed_state (LIKE public.notification_library_seed_state INCLUDING ALL)`); err != nil {
+		t.Fatal(err)
+	}
+	first := c.series + "-e1"
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		VALUES ($1, $2, 1, 1, 'One')`, first, c.series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO profile_series_interest
+		(user_id, profile_id, library_id, series_id, next_up_candidate, next_expected_episode_key)
+		VALUES (1, 'waiting', $1, $2, true, $3)`, c.library, c.series, EpisodeKey(1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	releases := NewReleaseRepository(pool)
+	original := "/" + first + ".mkv"
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, episode_id)
+		VALUES ($1, $2, $3)`, c.library, original, first); err != nil {
+		t.Fatal(err)
+	}
+	if inserted, _, err := releases.RecordAvailabilityForPaths(ctx, c.library, []string{original}, false); err != nil || inserted != 1 {
+		t.Fatalf("seed E01 = %d, %v", inserted, err)
+	}
+	// The first write of E02 loses a deadlock to another scan or a renumber.
+	if _, err := pool.Exec(ctx, `
+		CREATE SEQUENCE e02_writes;
+		CREATE FUNCTION deadlock_once() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF nextval('e02_writes') = 1 THEN
+				RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01';
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER deadlock_once BEFORE INSERT ON episode_availability
+			FOR EACH ROW WHEN (NEW.episode_number = 2) EXECUTE FUNCTION deadlock_once()`); err != nil {
+		t.Fatal(err)
+	}
+	combined := "/" + first + "-e2.mkv"
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, episode_id, multi_episode_start, multi_episode_end)
+		VALUES ($1, $2, $3, 1, 2)`, c.library, combined, first); err != nil {
+		t.Fatal(err)
+	}
+	for _, scan := range []struct {
+		path string
+		want int
+	}{{original, 0}, {combined, 1}, {combined, 0}} {
+		inserted, events, err := releases.RecordAvailabilityForPaths(ctx, c.library, []string{scan.path}, true)
+		if err != nil || inserted != scan.want || events != scan.want {
+			t.Fatalf("scan %s = %d new episodes and %d events, %v, want %d each", scan.path, inserted, events, err, scan.want)
+		}
+	}
+	worker := newAccessFanoutWorker(pool, scopeByProfile{"waiting": {}})
+	if _, err := worker.processBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryRecipients(t, pool, `release_event_id IN (SELECT id FROM release_events WHERE episode_number = 2)`); !slices.Equal(got, []string{"waiting"}) {
+		t.Fatalf("E02 recipients = %v, want [waiting]", got)
+	}
+}
+
 // TestFanoutNotifiesOnlyTheNextUpEpisode runs the Next Up rule through fanout
 // with real file availability. E01 to E05 are in the library when E06, E07
 // and E08 land in one batch: a profile caught up through E05 is told about

@@ -53,7 +53,7 @@ func newWatchCompanionHandler(t *testing.T, pool *pgxpool.Pool, viewers *dialogu
 	deps.CatalogAccess = viewers
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = catalogH
-	deps.DialogueEnabled = true
+	deps.UnderstoryEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	return newTestHandler(t, deps)
 }
@@ -184,4 +184,42 @@ func TestWatchDialogueLinesDB(t *testing.T) {
 			t.Fatalf("lines at 110 s = %v, want %v", texts(got), want)
 		}
 	})
+
+	t.Run("7 a file with no English text is read in its series' original language", func(t *testing.T) {
+		mustExec(t, pool, `UPDATE media_items SET original_language = 'ja' WHERE content_id = $1`, fx.s2)
+		mustExec(t, pool, `UPDATE media_files SET subtitle_tracks = $2::jsonb WHERE id = $1`, fx.v2, `[
+			{"index":2,"container_track_id":"3","language":"eng","codec":"hdmv_pgs_subtitle"},
+			{"index":3,"container_track_id":"4","language":"ara","codec":"subrip"},
+			{"index":4,"container_track_id":"5","language":"jpn","codec":"subrip"}]`)
+		if got := decodeWatchLines(t, get(dialogueP2, fx.episode, fx.v2, "10")); got.Language != "ja" || !got.Fallback {
+			t.Fatalf("answer = %+v, want the Japanese text and the fallback named", got)
+		}
+	})
+}
+
+// TestWatchCompanionFollowsLiveSetting: understory.enabled applies to a
+// running server, and off refuses the reads rather than only hiding them.
+func TestWatchCompanionFollowsLiveSetting(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	on := false
+	deps.UnderstoryEnabled = func() bool { return on }
+	deps.WatchCompanion = handlers.NewCatalogResourceHandler(nil)
+	h := newTestHandler(t, deps)
+	get := func(path string) *httptest.ResponseRecorder {
+		return do(t, h, http.MethodGet, "/api/v2"+path, "", with(bearer(memberToken), "X-Profile-Id", dialogueP2))
+	}
+	for _, step := range []struct {
+		on    bool
+		state string
+	}{{false, StateDisabled}, {true, StateAvailable}, {false, StateDisabled}} {
+		on = step.on
+		rec := get("/capabilities/watch-companion")
+		var got struct {
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.State != step.state {
+			t.Fatalf("setting %v: state %q (%v), want %q; body %s", step.on, got.State, err, step.state, rec.Body.String())
+		}
+	}
+	requireProblem(t, get("/watch/movie-1/dialogue/lines?file_id=1&at=10"), TypeCapabilityDisabled)
 }

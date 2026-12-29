@@ -148,7 +148,7 @@ func (p *Planner) UnsafeBecause(info livetv.StreamInfo, why string) {
 			delete(p.unsafe, k)
 		}
 	}
-	p.unsafe[info] = unsafeMark{at: now, why: why}
+	p.unsafe[videoOf(info)] = unsafeMark{at: now, why: why}
 	for len(p.unsafe) > maxUnsafe {
 		var oldest livetv.StreamInfo
 		var at time.Time
@@ -176,8 +176,15 @@ func (p *Planner) copyUnsafe(info livetv.StreamInfo) (unsafeMark, bool) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	mark, ok := p.unsafe[info]
+	mark, ok := p.unsafe[videoOf(info)]
 	return mark, ok && p.now().Sub(mark.at) <= copyUnsafeFor
+}
+
+// videoOf is info without the audio's details, which are not always waited for
+// (livetv.FeedTarget.Enough): whether a copy is safe is about the video.
+func videoOf(info livetv.StreamInfo) livetv.StreamInfo {
+	info.AudioChannels, info.AudioSampleRate, info.AudioProfile, info.AudioCoreProfile = 0, 0, "", ""
+	return info
 }
 
 // AudioSeen records what a copy found the audio of a stream with this info
