@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isServerOnlyAddress, suggestJellyfinAddress } from "./jellyfinCompat";
+import { isInvalidAddress, isServerOnlyAddress, suggestJellyfinAddress } from "./jellyfinCompat";
 
 describe("isServerOnlyAddress", () => {
   it.each(["http://127.0.0.1:8096", "localhost:8096", "http://[::1]", "http://0.0.0.0:8096"])(
@@ -24,5 +24,17 @@ describe("suggestJellyfinAddress", () => {
     ["http://192.168.1.20:8080", "", undefined],
   ])("from %s and %s gives %s", (publicURL, listen, want) =>
     expect(suggestJellyfinAddress(publicURL, listen)).toBe(want),
+  );
+});
+
+describe("isInvalidAddress", () => {
+  it.each([
+    "media.example.org:8096",
+    "https://user@media.example.org",
+    "https://media.example.org/?a=b",
+  ])("flags %s", (address) => expect(isInvalidAddress(address)).toBe(true));
+  it.each(["", "http://127.0.0.1:8096", "https://media.example.org/jellyfin"])(
+    "accepts %s",
+    (address) => expect(isInvalidAddress(address)).toBe(false),
   );
 });

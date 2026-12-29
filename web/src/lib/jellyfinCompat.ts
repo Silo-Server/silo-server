@@ -48,12 +48,20 @@ export function isServerOnlyAddress(raw: string): boolean {
 
 /**
  * Whether an address can never work, such as one with an impossible port or
- * a wildcard host, which older servers accepted. Blank is not invalid.
+ * a wildcard host, which older servers accepted. The server tells apps no
+ * address then (publicurl.Classify), so the admin has to see why. Blank is not invalid.
  */
 export function isInvalidAddress(raw: string): boolean {
   if (raw.trim() === "") return false;
   const url = parseAddress(raw);
-  return url === null || url.port === "0" || url.hostname.includes("*");
+  return (
+    url === null ||
+    !/^https?:\/\//i.test(raw.trim()) ||
+    url.port === "0" ||
+    url.hostname.includes("*") ||
+    url.username !== "" ||
+    /[?#]/.test(raw)
+  );
 }
 
 /**
