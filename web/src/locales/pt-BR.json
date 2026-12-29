@@ -30081,7 +30081,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa para "
     },
     {
       "type": 1,
@@ -30089,39 +30089,19 @@
     },
     {
       "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa ao provedor de texto definido em Serviços de IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Processar diálogos"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. O recurso “Acabou de ser dito” funciona sem isso."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. O recurso “Acabou de ser dito” funciona sem isso."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -34002,6 +33982,24 @@
     {
       "type": 0,
       "value": "Ver tudo"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Concluir configuração"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "O Silo não vai buscar online os tempos para pular aberturas e créditos até que a configuração seja concluída."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "A configuração não foi concluída"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -55902,13 +55900,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Perguntar do Watch Companion"
+      "value": "Perguntar do Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Resumos do Watch Companion"
+      "value": "Resumos do Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77923,6 +77921,44 @@
       "value": "Usado por Modelo de texto. Compatível apenas com chat, não com fala nem embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Usado para resumos e respostas. Usa o modelo de texto por padrão."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Modelo de texto ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testar modelo"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testando modelo…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Modelo do Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -78011,6 +78047,12 @@
       "value": "Converte uma faixa de legendas existente para outro idioma, sob solicitação."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78044,7 +78086,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Oferece aos espectadores “Últimas falas” no player, com as falas mais recentes, sem IA. Resumos e perguntas em “Perguntar” também exigem o modelo de texto e “Processar diálogos” ativado nas configurações de cada biblioteca."
+      "value": "Mostra resumos da história, as últimas falas e respostas a perguntas. Usa IA somente nas bibliotecas em que o Understory também está ativado."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86739,6 +86781,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " encontrada, mas o Silo não consegue usá-la."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -92534,6 +92590,18 @@
     {
       "type": 0,
       "value": "Outra pessoa alterou isso. Verifique as configurações e tente novamente."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importar configurações existentes"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia os servidores ativados do Silo para este plugin, incluindo as chaves de API, e as regras de roteamento compatíveis em uso, sem alterar os originais."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -112830,6 +112898,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer no início"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tempo para iniciar"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -174596,6 +174676,30 @@
       "value": "Transcodificação"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer em disco"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " à frente"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -190424,6 +190528,24 @@
       "value": "Salvo apenas neste navegador. Outros navegadores e apps mantêm a própria escolha."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Mantém um buffer do vídeo em disco para que os saltos dentro dele sejam mais rápidos e a reprodução continue se sua conexão ficar lenta ou cair. Ele é limpo quando a reprodução termina, e alguns arquivos usam um buffer menor ou não o usam. Vale a partir do próximo vídeo que você iniciar."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer em disco"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -195849,6 +195971,244 @@
       "value": "Crie a conta de administrador"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Adiciona um botão Traduzir às páginas dos títulos quando uma descrição não está no idioma de quem está vendo."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Concluir sem esperar"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Conecte a OpenAI, o Gemini ou um provedor que você mesmo executa, como o Ollama, e escolha para que o Silo vai usá-lo. Esta etapa é opcional; configure ou altere depois, no Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Escolha um modelo."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modelos a usar"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nenhum provedor conectado. Você pode concluir a configuração sem um."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Provedor de IA"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Sugere títulos com base no que cada pessoa assiste, preparados durante a noite. O provedor recebe o nome, os gêneros, o elenco e a descrição de cada título, não quem assistiu ao quê."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Remover "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "O Silo reinicia por alguns segundos quando a configuração termina. Qualquer varredura em andamento é retomada."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "O Silo está reiniciando para aplicar suas configurações. A configuração termina quando ele voltar."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Aplicando suas configurações"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Recursos de IA"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "É executado às 04:00 no fuso horário do servidor, mantém 7 cópias e faz backup antes das atualizações."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "O Silo faz backup do banco de dados e das artes, avatares e legendas enviados, não dos seus arquivos de mídia. Altere o agendamento depois, no Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as configurações de backup do servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Usando o bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantenha o backup do seu servidor em dia"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Para links em convites, e-mails e notificações; deixe em branco para usar só em casa. Isso não abre o Silo para a internet; quem faz isso é seu domínio ou proxy reverso."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Informe um endereço completo, como https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço web fora de casa"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Usar "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Concluir configuração"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apps feitos para o Jellyfin, como Infuse e Swiftfin, podem entrar e reproduzir do Silo. Ativado por padrão; os apps do próprio Silo não precisam disso."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Você pode alterar qualquer uma destas opções depois, no Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as configurações do servidor."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Informe um endereço completo, como http://192.168.1.20:8080, sem caminho."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "O Silo busca quando aberturas, recapitulações e créditos começam e terminam. Ele envia IDs de filmes e séries, não nomes de arquivos, para serviços online como o TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Pular aberturas e créditos"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Não permitir"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Usa o serviço Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Escolha se quer permitir notificações no celular e no tablet."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Ativar notificações push"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Carregar as configurações mais recentes"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível salvar suas escolhas."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Algumas escolhas"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -196279,10 +196639,40 @@
       "value": "Suas bibliotecas"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Títulos e artes"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Quais provedores o Silo consulta, em que ordem e se deve ler os arquivos salvos junto à sua mídia."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova biblioteca"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Não é possível monitorar alterações"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Prévias e detecção de trechos para pular"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniaturas de capítulos, prévias na barra de reprodução e detecção de trechos para pular. Isso é executado no processador em segundo plano."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196363,6 +196753,234 @@
       "value": "Adicione sua mídia"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Monitorando alterações"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível adicionar esta biblioteca."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Adicionar pastas"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Adicionando…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Verificar novamente"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Se os seus arquivos estão diretamente nesta pasta, use-a como está. Se você esperava encontrar pastas aqui, verifique o caminho MEDIA_ROOT no seu arquivo .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Nenhuma pasta em "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "O Silo não consegue ler esta pasta. Verifique se a conta com que ele é executado (PUID e PGID) tem acesso."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Uma biblioteca pode ter quantas pastas você quiser, em qualquer unidade."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Títulos e descrições em"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "A varredura começa assim que você adiciona uma biblioteca. Alterar isto depois significa buscar tudo novamente."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Adicionar mídia depois"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar suas bibliotecas."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crie uma biblioteca para cada tipo de mídia. O Silo apenas lê seus arquivos e nunca os altera, move ou exclui."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível ler as pastas deste servidor."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "As bibliotecas adicionadas agora podem ficar sem pôsteres ou descrições no início, porque os plugins que os buscam ainda não estão instalados. O Silo baixa esses plugins na primeira vez que é iniciado, o que exige conexão com a internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Se o Silo é executado no Docker, defina MEDIA_ROOT no seu arquivo .env como a pasta do seu servidor que contém sua mídia e recrie o contêiner. Se sua mídia estiver montada em outro lugar, escolha essa pasta."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nenhuma pasta de mídia encontrada"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Outros idiomas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternativo quando faltar um título e idiomas extras a salvar durante a primeira varredura."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Esta pasta se sobrepõe a "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Escolha uma delas."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Reiniciar o Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Pôsteres e artes são salvos neste servidor. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Usar o S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "As bibliotecas podem ser adicionadas após a reinicialização, para que as artes sejam salvas no lugar certo."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Reinicie o Silo para usar o novo armazenamento"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Pôsteres e artes são salvos no seu armazenamento S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Não foi possível verificar onde as artes serão salvas, então ainda não é possível adicionar bibliotecas."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Adicione sua mídia"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Escolha um tipo de biblioteca."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Defina PUID e PGID no seu arquivo .env como uma conta que possa ler sua mídia e recrie o contêiner."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "O Silo não consegue ler "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Usar "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A maioria dos arquivos é reproduzida como está. Quando um dispositivo não consegue reproduzir um arquivo, o Silo o converte enquanto você assiste. Uma placa de vídeo torna isso muito mais rápido."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -196399,6 +197017,12 @@
       "value": "Detectando hardware…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "As pessoas podem salvar filmes e séries para assistir offline. O Silo cria uma cópia menor ou mais compatível quando um dispositivo precisa."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -196425,6 +197049,248 @@
       "value": "Mais opções em Admin › Configurações › Reprodução."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem todo dispositivo consegue reproduzir arquivos 4K. Convertê-los enquanto você assiste é o trabalho mais pesado que o Silo faz."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Não permitir"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Se você não permitir, um arquivo 4K só será reproduzido em dispositivos compatíveis, a menos que você também tenha uma versão de qualidade inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Escolha se o Silo pode converter vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permitir que o Silo converta vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo torna isso viável, então é recomendável permitir."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sem uma placa de vídeo, a maioria dos servidores não consegue acompanhar, e a reprodução pode pausar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "O Silo ainda não consegue usar sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Procurando uma placa de vídeo…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Suas configurações de reprodução ou seus nós de transcodificação definem como o Silo converte vídeo. Você pode alterá-los em Admin depois da configuração."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A conversão de vídeo já está definida"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ocultar erro"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostrar erro"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "O Silo consegue detectá-la, mas uma conversão de teste falhou. Até que isso seja corrigido, o Silo converte vídeo no processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Ler o guia completo"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas o driver dela não está em execução. Configure o driver "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no servidor e reinicie o Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas a conta com que o Silo é executado não tem permissão para usá-la."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "O Silo converte vídeo no processador. Isso funciona, embora o 4K possa ter dificuldades. Se este servidor tiver uma placa, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dê ao Silo acesso a ela"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nenhuma placa de vídeo encontrada"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas o contêiner do Silo não tem acesso a ela."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "O Silo fez uma conversão de teste e vai usá-la ao converter vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "No docker-compose.yml, remova o # antes destas linhas. Se elas não estiverem lá, adicione-as no serviço do Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Na mesma pasta, execute:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instale o "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " no servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "O Silo reinicia e esta página se atualiza sozinha."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu procurar uma placa de vídeo"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -196447,6 +197313,12 @@
     {
       "type": 0,
       "value": "Nenhum mapeador de tons por hardware validado foi encontrado ainda; ativar esta opção aqui não causa problemas."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurar a reprodução"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -196541,6 +197413,48 @@
       "value": "Transcodificação de vídeo"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Conta"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backups"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Escolhas"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Progresso da configuração"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Mídia"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reprodução"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -196599,6 +197513,346 @@
     {
       "type": 0,
       "value": "Legendas"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Adicionar uma biblioteca"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Fora de casa"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Em casa"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Endereço copiado"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copiar endereço"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Instale o app Silo, informe este endereço e entre com a conta que você acabou de criar."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instale o app Silo, informe um destes endereços e entre com a conta que você acabou de criar."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Você está no próprio servidor, então o endereço deste navegador não vai funcionar em outros dispositivos. No app, use o endereço IP do servidor na sua rede com a porta "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Assista no celular, tablet ou TV"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Ir para o Início"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Os títulos estão chegando enquanto o Silo busca os pôsteres. Você já pode começar a assistir."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Sua mídia já está aqui. Hora de assistir a alguma coisa."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Só falta algo para assistir. Adicione uma biblioteca quando sua mídia estiver pronta."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "O Silo ainda não encontrou nenhum título. Verifique suas bibliotecas abaixo."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "O Silo está varrendo sua mídia. Você pode começar a assistir assim que os títulos aparecerem."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Suas bibliotecas"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Procurando seus títulos…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurar o Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permita que Sonarr, Radarr e outros apps avisem o Silo quando chegarem novos arquivos"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmar sua chave de backup"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Permitir downloads"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Salve filmes e séries para assistir offline"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Usar sua placa de vídeo"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "O Silo não encontrou uma, então converte os vídeos no processador"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Até que ela seja configurada, o Silo converte vídeo no processador"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Trazer seu histórico de exibição"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Do Plex, Jellyfin ou Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Convidar pessoas"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Dê a cada pessoa a própria conta"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configurar notificações"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notificações por e-mail, Discord, webhooks e no navegador"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Assistir fora de casa"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Defina o endereço que as pessoas usam fora da sua rede"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Encontrar legendas que faltam"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Conecte OpenSubtitles, SubDL ou SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Quando quiser"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Varredura concluída"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ainda sem varredura"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Varrer agora"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Varrendo, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Aguardando varredura"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Varrendo…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Começar a assistir"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "O Silo testa o bucket, salva essas configurações e reinicia sozinho; depois, a configuração continua. Escolha o S3 agora se quiser usá-lo; mudar depois significa copiar os arquivos."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Mantenha o acesso público desativado. Por padrão, o Silo guarda os arquivos privados aqui e fornece links que expiram."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Celulares, TVs e navegadores baixam os pôsteres direto deste endereço. Não use um endereço que só este servidor consegue acessar."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opcional. O Silo cria dentro dela uma pasta para as artes e outra para arquivos privados, ou na raiz do bucket se ficar em branco."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Informe a chave de acesso e a chave secreta."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Mais opções"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket para arquivos privados"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Para fotos de perfil e relatórios de problemas; necessário se qualquer pessoa puder ler o bucket principal. Deixe em branco para mantê-los em uma pasta própria no mesmo bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Falha no teste do bucket de arquivos privados: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testar e usar o S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Salvar artes no S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -197219,6 +198473,168 @@
     {
       "type": 0,
       "value": "Deixe em branco para manter o nome de usuário salvo."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Verificando se o Silo pode monitorar estas pastas…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "O Silo atualiza esta biblioteca em segundos quando arquivos são adicionados, renomeados ou removidos."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "O Silo não consegue monitorar "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "A varredura noturna ainda vai encontrar novos arquivos. Para detectá-los mais cedo, configure o Autoscan depois da configuração inicial, para que Sonarr, Radarr e outros apps avisem o Silo quando chegarem arquivos."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Este servidor atingiu o limite de pastas monitoradas, então o Silo não consegue monitorar "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está em uma unidade de rede ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), que não informa o Silo sobre alterações, então o Silo não consegue monitorar essa pasta."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Passou um minuto e o Silo não detectou nenhuma alteração em "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Só a varredura noturna, o Autoscan ou “Varrer agora” vão encontrar novos arquivos."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Este servidor permite que o Silo monitore estas pastas. Teste para ter certeza de que as alterações chegam."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Monitorar alterações"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testar monitoramento"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testar novamente"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Qualquer alteração diretamente nessa pasta vale. O Silo vai esperar um minuto e atualizar aqui assim que detectar uma."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu executar o teste."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Crie uma nova pasta em "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está em uma unidade agrupada ou compartilhada ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Alterações feitas fora deste ponto de montagem podem não chegar ao Silo, então teste para ter certeza."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "O Silo detectou a alteração em "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", então o monitoramento funciona. Se você criou uma pasta de teste, já pode excluí-la."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

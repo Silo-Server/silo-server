@@ -22,7 +22,9 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		"remux", "atmos", "dv", "edition", "[edition-", "(Edition-",
 		"hevc", "avc", "av1", "xvid", "divx", "mpeg-4", "eac3", "flac", "opus", "truehd", "uhd", "ultra hd", "sdr", "dvdrip",
 		"hdtv", "pdtv", "nvenc", "720p", "2160p", "h264", "remastered", "uncut", "special", "collector", "black", "chrome", "Extended", "director's", "cut", "imax", "justice", "anniversary", "noir",
-		"ſ", "K", "é", "é", "シーズン", "\xff",
+		"Reſtored", "worKprint", "Juſtice Is Gray", "diſc", "ſ", "K", "é", "é", "シーズン", "\xff",
+		"S01E02", "Epiſode 4", "1998-01-02", "2020.03.18", "9_4_1998",
+		"S01E02-E03", "S01E02-03", "E02-S03", "1x02x03", "Remas{tmdb-1}tered",
 	}
 	r := rand.New(rand.NewSource(1))
 	random := func() string {
@@ -38,27 +40,44 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		re   *regexp.Regexp
 		may  func(string) bool
 	}{
-		{"labeled episode", labeledEpisodeRe, func(s string) bool { return mayMatchEpisodeCoordinate(labeledEpisodeRe, s) }},
-		{"x episode", xEpisodeRe, func(s string) bool { return mayMatchEpisodeCoordinate(xEpisodeRe, s) }},
+		{"x episode", xEpisodeRe, mayMatchXEpisode},
+		{"episode only", episodeOnlyRe, mayMatchEpisodeOnly},
+		{"day-first date", dayFirstDateRe, mayHaveDayFirstDate},
 		{"technical suffix", inferTechnicalSuffixRe, mayHaveTechnicalSuffix},
 		{"episode technical", episodeTechnicalRe, mayHaveEpisodeTechnicalTerm},
 		{"release token", inferReleaseTokenRe, mayHaveReleaseToken},
-		{"air date", airDateRe, mayHaveAirDate},
 		{"folder tag", folderTagRe, mayHaveProviderTag},
 		{"edition tag", editionTagRe, mayHaveEditionTag},
 		{"provider tag", inferProviderTagRe, func(s string) bool { return strings.ContainsAny(s, "{[") && containsFoldASCII(s, "db") }},
 		{"season token", seasonDirectoryTokenRe, func(s string) bool { return !isASCIIText(s) || mayHaveSeasonLabel(s) }},
 		{"dotted acronym", nameAcronymRe, mayHaveDottedAcronym},
 		{"presentation part", presentationPartRe, mayHavePresentationPart},
-		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), func(s string) bool { return !isASCIIText(s) || mayNameEdition(s) }},
+		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), editionLiterals.mayMatch},
 	}
 	spaceRunRe, separatorRunRe := regexp.MustCompile(`\s+`), regexp.MustCompile(`[.\-_]+`)
-	for range 20000 {
-		s := random()
+	check := func(s string) {
 		for _, p := range prefilters {
 			if p.re.MatchString(s) && !p.may(s) {
 				t.Fatalf("%s prefilter rejects %q, which the pattern matches", p.name, s)
 			}
+		}
+		if token, ok := parseEpisodeToken(s, nil, false, false, true); ok && token.episodeEnd > token.episode && !mayHaveEpisodeRange(s) {
+			t.Fatalf("episode range prefilter rejects %q, which spans %d-%d", s, token.episode, token.episodeEnd)
+		}
+		edition := &VariantHints{}
+		parseVariantEdition(edition, "/"+s, s, nil, false, true)
+		if edition.EditionKey != "" && !mayHavePathEdition(s) {
+			t.Fatalf("path edition prefilter rejects %q, which names %q", s, edition.EditionKey)
+		}
+		// The leading separator belongs to the match, not the series title.
+		if m := labeledEpisodeRe.FindStringIndex(s); m != nil {
+			if start := labeledEpisodeStart(s); start < 0 || start > m[0] {
+				t.Fatalf("labeledEpisodeStart(%q) = %d, skipped match at %d", s, start, m[0])
+			}
+		}
+		date := airDateRe.FindStringSubmatchIndex(s)
+		if got := airDateOffset(s); (date == nil && got != -1) || (date != nil && got != date[2]) {
+			t.Fatalf("airDateOffset(%q) = %d, regexp match %v", s, got, date)
 		}
 		for _, squareToo := range []bool{false, true} {
 			re := inferTitleYearRe
@@ -85,6 +104,12 @@ func TestFastMatchersAgreeWithRegexps(t *testing.T) {
 		if got, want := collapseWhitespace(s), strings.Join(strings.Fields(s), " "); got != want {
 			t.Fatalf("collapseWhitespace(%q) = %q, want %q", s, got, want)
 		}
+	}
+	// The year pattern needs a nonempty title and its dot cannot cross a newline.
+	check(" (2020)")
+	check("\n(2020)")
+	for range 20000 {
+		check(random())
 	}
 }
 

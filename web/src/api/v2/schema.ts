@@ -12796,7 +12796,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs. */
+    /** Hide the targets' watches from the acting profile's history. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed. */
     post: operations["removeHistoryEntries"];
     delete?: never;
     options?: never;
@@ -13434,6 +13434,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/realtime-monitoring/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server. */
+    get: operations["checkRealtimeMonitoringFolder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/libraries/reorder": {
     parameters: {
       query?: never;
@@ -13531,6 +13548,23 @@ export interface paths {
     put?: never;
     /** Clear an item's provider identifiers and refresh its metadata in the background. */
     post: operations["rematchStaleId"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/libraries/unlinked-episode-files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path. */
+    get: operations["listUnlinkedEpisodeFiles"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -17491,6 +17525,24 @@ export interface paths {
     options?: never;
     /** The headers getTVLiveMasterPlaylist would answer, with no body. Checked and counted as a fetch is. */
     head: operations["headTVLiveMasterPlaylist"];
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/tv/live/s/{token}/stream.ts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The channel's MPEG transport stream as its source sends it, for a session with delivery direct. It begins at a picture, some seconds back when the server holds them, and goes on without a length. The body ends where the stream breaks, when the player reads too slowly, and when it opens another: ask again while the session lives, and begin anew with what comes. 503 with Retry-After while there is no picture to begin with; 410 tv_session_ended once the session has ended. A request extends the session, but reading on does not: send heartbeats. */
+    get: operations["getTVLiveStream"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody. */
+    head: operations["headTVLiveStream"];
     patch?: never;
     trace?: never;
   };
@@ -23924,6 +23976,8 @@ export interface components {
       boot_id?: string;
       capability_hash?: string;
       detected_backends?: components["schemas"]["DetectedBackend"][];
+      /** @description Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden */
+      host_gpus?: components["schemas"]["HostGPU"][];
       intel_detected: boolean;
       /** @description Configured address of the node that answered, with credentials removed, or [invalid URL] when it does not parse; not validated as a URI */
       node_url?: string;
@@ -33872,6 +33926,11 @@ export interface components {
       /** @description What the player said it is when the session started (X-Silo-Client) */
       client_name?: string;
       client_version?: string;
+      /**
+       * @description What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came
+       * @enum {string}
+       */
+      delivery?: "hls" | "direct";
       device_platform?: string;
       /**
        * @description Opaque identifier
@@ -33879,6 +33938,8 @@ export interface components {
        */
       ingest_id?: string;
       paused: boolean;
+      /** @description What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one */
+      playback?: components["schemas"]["TVLivePlayback"];
       /**
        * @description Opaque identifier
        * @example 1
@@ -33907,10 +33968,20 @@ export interface components {
        */
       stalled_ms: number;
       /**
+       * Format: int64
+       * @description For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own
+       */
+      start_buffer_ms?: number;
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+      /**
+       * Format: int64
+       * @description How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready
+       */
+      startup_ms?: number;
       /** @enum {string} */
       state: "starting" | "ready" | "reconnecting" | "ended";
       /**
@@ -41698,12 +41769,12 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, series, season or episode
+       * @description A movie, ebook, audiobook, manga, series, podcast, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, a series, podcast or season expanding to its episodes; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -41809,6 +41880,11 @@ export interface components {
       included_sections: components["schemas"]["Section"][];
       /** @description Empty, never null */
       sections: components["schemas"]["SectionLayoutEntry"][];
+    };
+    HostGPU: {
+      access: string;
+      pci_address: string;
+      vendor: string;
     };
     ImageCapabilities: {
       /** @description Whether the current principal may use the capability */
@@ -42266,7 +42342,7 @@ export interface components {
        */
       chapter_thumbnails_supported: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's understory.enabled setting is on. Servers that predate it omit this, which reads as false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42387,6 +42463,11 @@ export interface components {
        * @example true
        */
       realtime_monitoring: boolean;
+      /**
+       * @description This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)
+       * @example true
+       */
+      realtime_monitoring_check?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -42409,6 +42490,11 @@ export interface components {
        * @example true
        */
       trickplay_supported: boolean;
+      /**
+       * @description This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)
+       * @example true
+       */
+      unlinked_episode_files?: boolean;
     };
     LibraryCollection: {
       /** @description The page's items; empty, never null */
@@ -42504,7 +42590,7 @@ export interface components {
        */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -42884,7 +42970,7 @@ export interface components {
       /** @example false */
       chapter_thumbnails_enabled?: boolean;
       /**
-       * @description Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
+       * @description Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider
        * @example false
        */
       dialogue_processing_enabled?: boolean;
@@ -48129,6 +48215,35 @@ export interface components {
        */
       updated_at: string;
     };
+    RealtimeMonitoringCheck: {
+      /**
+       * @description Something changed directly in the folder while the request waited
+       * @example false
+       */
+      changed: boolean;
+      /**
+       * @description The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise
+       * @example
+       */
+      filesystem: string;
+      /**
+       * @description The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works
+       * @example false
+       */
+      outside_changes_missed: boolean;
+      /**
+       * @description What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited
+       * @example monitoring
+       * @enum {string}
+       */
+      state:
+        | "monitoring"
+        | "unsupported_filesystem"
+        | "unsupported_platform"
+        | "limit_reached"
+        | "root_unavailable"
+        | "error";
+    };
     RecipeCandidate: {
       /** @example Action */
       display_name: string;
@@ -48861,7 +48976,7 @@ export interface components {
       progress: number;
       /**
        * Format: date-time
-       * @description Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position.
+       * @description Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position.
        */
       updated_at: string;
     };
@@ -51093,6 +51208,8 @@ export interface components {
        * @description The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes
        */
       live_buffer_default_seconds?: number;
+      /** @description Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). Absent where it does not, as on an older server, which refuses the member: leave it out then. After a 422 to a start that carried it, read this again. Absent too when live is not in supported_modes */
+      live_direct?: boolean;
       /** @description Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes */
       live_hevc: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
@@ -51204,6 +51321,8 @@ export interface components {
       search_revision?: string;
     };
     TVClientCapabilities: {
+      /** @description What the player takes in the source's own transport stream. A channel that fits is given as it came, with delivery direct. Only for a server whose TV capability says live_direct: an older one refuses this member. Leave it out while the player needs what only the playlists give, such as video over AirPlay */
+      direct?: components["schemas"]["TVDirectCapabilities"];
       /** @description HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then */
       dynamic_ranges?: string[];
       /**
@@ -51256,6 +51375,16 @@ export interface components {
        * @example 120
        */
       uncollected_count: number;
+    };
+    TVDirectCapabilities: {
+      /** @description aac (ADTS, LC or HE, any number of channels), aac_latm, ac3, eac3, mp2. The player plays the first video and the first audio of the program map */
+      audio_codecs?: string[];
+      /** @description HDR the player shows in this form on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone, whatever it shows in playlists */
+      dynamic_ranges?: string[];
+      /** @description Whether it deinterlaces h264 and mpeg2video. Interlaced hevc is never given as it came */
+      interlaced?: boolean;
+      /** @description h264 (8-bit 4:2:0, any profile with those), hevc (Main and Main 10) and mpeg2video. HDR is given only for a range in this object's dynamic_ranges. max_width and max_height apply as well. A player with a max_bitrate is never given a channel as it came */
+      video_codecs?: string[];
     };
     TVGroup: {
       /**
@@ -51577,6 +51706,11 @@ export interface components {
        */
       channel_id: string;
       /**
+       * @description What the session was given, once it is ready. It never changes: a channel that stops fitting it ends the session as source_changed, and the next start is given another. hls: play master_url. direct: play stream_url, and master_url is empty. Absent from a server without live_direct, which means hls
+       * @enum {string}
+       */
+      delivery?: "hls" | "direct";
+      /**
        * @description Present when state is ended. After ingest_ended, upstream_lost or server_stopping a client may ask for a new session; after the others it shows why. stopped_by_admin: an administrator stopped the channel's stream; the viewer may start it again by hand, but a client does not on its own. outranked: the channel's source was full and its connection went to a stream that ranks above every viewer of this one (reserved before conditional, then the higher live stream priority); the viewer may start the channel again by hand, but a client does not on its own. repeating_clip: the channel's stream failed while its source looked to be sending a short clip in a loop, which usually means the account behind it has expired or is at its connection limit (a stream that keeps playing is never ended for this); the channel rests a while, and a client does not start it again on its own. expired: the player sent no heartbeat and fetched no media for 45 seconds, or stayed paused longer than the session's window reaches back (30 minutes with no window). A client shows a reason it does not know as the stream having ended
        * @enum {string}
        */
@@ -51633,6 +51767,11 @@ export interface components {
        * @enum {string}
        */
       state: "starting" | "ready" | "reconnecting" | "ended";
+      /**
+       * Format: uri-reference
+       * @description With delivery direct, the channel's MPEG transport stream as its source sends it. The path carries the session's grant, as master_url's does. See getTVLiveStream
+       */
+      stream_url?: string;
       /**
        * Format: int64
        * @description How far behind live this session may seek: the smallest of the server's window, the profile's, and what was asked for. 0 means the live edge only
@@ -52185,6 +52324,50 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
+    UnlinkedEpisodeFile: {
+      /**
+       * @description The series the file belongs to
+       * @example series:lost-2004
+       */
+      content_id: string;
+      /**
+       * @description Opaque identifier
+       * @example 42
+       */
+      file_id: string;
+      /** @example /media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv */
+      file_path: string;
+      /**
+       * @description Opaque identifier
+       * @example 2
+       */
+      library_id: string;
+      /** @example TV */
+      library_name: string;
+      /**
+       * @description The series title
+       * @example Lost
+       */
+      title: string;
+      /**
+       * Format: int64
+       * @description The series year, 0 when unknown
+       * @example 2004
+       */
+      year: number;
+    };
+    UnlinkedEpisodeFileCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["UnlinkedEpisodeFile"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Unlinked episode files matching the filter across every page
+       * @example 1
+       */
+      total: number;
+    };
     UnmatchedItem: {
       /** @example movie:heat-1995 */
       content_id: string;
@@ -52500,7 +52683,7 @@ export interface components {
       /** @description Whether episodes_read is below episodes_total */
       partial: boolean;
       /**
-       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
+       * @description The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone
        * @enum {string}
        */
       playing_subtitles: "ready" | "preparing" | "none" | "failed";
@@ -52754,7 +52937,7 @@ export interface components {
       text: string;
     };
     WatchDialogueLines: {
-      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read */
+      /** @description True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read */
       fallback: boolean;
       /**
        * @description The subtitle language read, as a BCP 47 tag
@@ -52764,7 +52947,7 @@ export interface components {
       /** @description Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null */
       lines: components["schemas"]["WatchDialogueLine"][];
       /**
-       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language
+       * @description ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read
        * @enum {string}
        */
       state: "ready" | "preparing" | "failed" | "no_subtitles";
@@ -53368,7 +53551,7 @@ export interface components {
        */
       retry_after_seconds?: number;
       /**
-       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
+       * @description not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point
        * @enum {string}
        */
       state: "not_started" | "preparing" | "ready" | "empty" | "failed" | "off";
@@ -174528,6 +174711,117 @@ export interface operations {
       };
     };
   };
+  checkRealtimeMonitoringFolder: {
+    parameters: {
+      query: {
+        /** @description Absolute folder path on the server */
+        path: string;
+        /** @description How long to wait for a change directly in the folder; 0 answers at once */
+        wait_seconds?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RealtimeMonitoringCheck"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   reorderLibraries: {
     parameters: {
       query?: never;
@@ -175291,6 +175585,119 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listUnlinkedEpisodeFiles: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Substring over series title, file path or library name */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnlinkedEpisodeFileCollection"];
+        };
       };
       /** @description Bad Request */
       400: {
@@ -209010,7 +209417,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209078,7 +209485,7 @@ export interface operations {
         epoch: string;
         /** @description A segment name from the media playlist. */
         segment: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209142,7 +209549,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209208,7 +209615,7 @@ export interface operations {
       path: {
         /** @description The packaging epoch, from the master playlist. */
         epoch: string;
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209267,7 +209674,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209328,7 +209735,127 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The session's grant, from master_url. A bearer credential: never log it. */
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getTVLiveStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Playlist text or segment bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "video/mp2t": string;
+        };
+      };
+      /** @description The grant or the segment name is unknown */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This server has no live channels */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  headTVLiveStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it. */
         token: string;
       };
       cookie?: never;
@@ -209965,7 +210492,10 @@ export interface operations {
   };
   stopTVLiveSession: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running */
+        release?: boolean;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -215327,7 +215857,7 @@ export interface operations {
         at: number;
         /** @description The file playing; it must be one the viewer may play under the item */
         file_id: string;
-        /** @description BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else the title's original language, else the one that translates best */
+        /** @description BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best */
         language?: string;
       };
       header: {

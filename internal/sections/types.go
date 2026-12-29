@@ -198,6 +198,10 @@ type ResolvedSection struct {
 	// set this; admin/home rendering leaves it false to keep next-up cards.
 	SuppressNextUp bool `json:"-"`
 
+	// ResumeItemTypes narrows the in-progress items before the row fills.
+	// A movie-only Resume request must page past newer episodes.
+	ResumeItemTypes map[string]bool `json:"-"`
+
 	// DisableTVEventGrouping keeps compatibility callers that require a flat
 	// list of series on the generic recently-added query path. Native TV rails
 	// leave this false to use scan-event-aware episode/series grouping.

@@ -5,10 +5,11 @@ subtitles and keeps it in `dialogue_transcripts`. [Watch Companion](watch-compan
 for "Just said" and for its recaps. Nothing is built until one of them asks, and nothing is written
 to a subtitle row, a kept track or a media file.
 
-Dialogue is off until the operator sets `SILO_DIALOGUE_ENABLED=true`. The variable is read once per
-process with `envutil.BoolDefault`; it is not an `internal/config` setting, so it is per node and
-not cluster-wide. While it is off, `getWatchCompanionCapability` answers `disabled` and no builder,
-queue or service exists. Every API server of a cluster should carry the same value.
+Dialogue is off until an admin turns on the `understory.enabled` server setting. Every node
+reads it live, so changing it needs no restart. While it is off, `getWatchCompanionCapability`
+answers `disabled` and the reads and requests answer 409, so no new transcript is queued. The
+builder and its queue exist either way, sitting idle while the setting is off. A build already
+queued when the setting is turned off finishes; it runs on the server and sends nothing.
 
 ## The Transcript
 
@@ -35,8 +36,9 @@ transcripts by cascade. An uncompressed payload is at most 64 MiB.
 ## Sources and Their Order
 
 For a file and a language, `Lister.Candidates` lists the sources in rank order: embedded text
-tracks, then text sidecars, then downloaded subtitles. A forced track, a commentary track, an image
-track and a source with no language tag whose key is the language are not candidates. Within a kind
+tracks, then text sidecars, then downloaded subtitles, then [picture tracks](#picture-tracks) the
+server can read. A forced track, a commentary track, any other image track and a source with no
+language tag whose key is the language are not candidates. Within a kind
 a regular track ranks before a hearing-impaired one, then the lowest stream index or row ID. Among
 downloaded subtitles, one Silo's AI made (provider `transcribed` or `translated`) ranks after every
 other one, from a subtitle provider or an upload, whatever its row ID or hearing-impaired flag;
@@ -48,10 +50,46 @@ A build reads the chosen source and falls to the next one in the same language w
 captures the descriptor before reading and stores that one, so a source that changes during the
 read leaves a descriptor that no longer matches and the next read rebuilds.
 
+### Picture Tracks
+
+Many discs carry English only as PGS, which stores each subtitle as a picture. `internal/pgstext`
+decodes a PGS track and reads its pictures with the `tesseract` command, which Silo's images
+install. A PGS track is a candidate when all of these hold:
+
+- the language is English, the only model shipped and the only language `Reader.Reads` accepts;
+- the file is Matroska, where the index finds PGS packets;
+- this server has `tesseract` and its English model. It checks once, when first asked.
+
+Every API server of a cluster should have it, as the same image gives them. A server without it
+uses a transcript another server read, or is reading, from pictures, and never claims that row. Until
+one has, it offers only the languages the file has as text, so it may write a recap in one of them.
+
+A display set becomes one picture, dark text on white, shown until the next set, or until its
+packet's duration ends when it has one. It holds the part
+of each object the set shows, at most two, and an object larger than a 4096x2304 frame is dropped. A
+set that only changes the palette is a fade of the same subtitle, drawn in the palette that shows
+the colours it uses brightest.
+Subtitles with the same text and at most 100 ms between them are one. The build fails the track, and
+tries the next source, when Tesseract's mean word confidence is under 70 of 100 or the track
+averages less than one subtitle in 45 seconds, as a track of signs and titles does.
+
+While a file's English row is failed on its present tracks and inside its backoff,
+`Lister.Languages` leaves out the English its pictures offered and `Service.Transcript` answers
+that the file has no English subtitles, so every reader goes on to a language the file has as text.
+The web app asks once for a recap in that language when it sees the change. A "So far" recap
+already asked for in English fails with the pictures. A "Previously on" one reads earlier episodes,
+so it can still finish and be stored beside the new one. Text subtitles never lose their language
+this way.
+
+Pictures are written to a temporary directory as they are drawn and removed after they are read, in
+batches of 64 pictures or 32 MiB, whichever comes first, with at most three batches on disk. A
+film takes about 40 seconds of CPU time on a 2024 server core; two processes run at once on a node,
+one thread each, at a lower priority than playback.
+
 ## Freshness
 
 A transcript answers only while the media file (hash, size, duration) and the chosen source are
-unchanged. A source's version is: for an embedded track, its stream index, container track ID and
+unchanged. A source's version is: for an embedded track, text or pictures, its stream index, container track ID and
 the file's modification time; for a sidecar, its path, size, modification time, content SHA-256 and
 the timing row's ID and revision; for a downloaded subtitle, its row ID, content hash and revision.
 A read builds the current descriptor of each file from the database and compares it with the
@@ -87,6 +125,11 @@ caller's, or it is `failed` with `retry_after` reached, or it is `building` with
 `service.go` reads the same clauses from the other side, and `TestClassifyAgreesWithClaimDB` runs
 both against every row state. A file a read queues is a file the claim takes.
 
+A build chooses its source from the row it read, so a claim over a different identity or `source`
+counts only while `updated_at` still is that row's. When another build has written the row since,
+the claim is refused and the next read decides again. Otherwise a server without Tesseract could
+replace a transcript just read from pictures with its own failure to read the text.
+
 For a file that still has a matching subtitle source, a row whose `payload_version` is above the
 server's is never claimed and counts failed on that server, whatever its state. For the same
 identity and source, a row whose `payload_version` is below the server's is missing unless it is
@@ -108,14 +151,17 @@ finishes writes its result or its failure, and the other writes nothing.
 
 ## Building
 
-Each node runs a queue of at most 512 files and 2 builds at a time. A full queue answers
+Each node runs a queue with two lanes, one for files read from text and one for files read from
+pictures, so slow picture builds never hold up text. A lane holds at most 512 files; text runs 2
+builds at a time and pictures 1, which uses both Tesseract processes. A full lane answers
 `ErrBusy`. A build is claimed before it reads: the claim sets `building`, the holder and a lease of
-`buildTimeout + 1 minute`, with `buildTimeout` 4 minutes, so a live build never loses its lease.
+`buildTimeout + 1 minute`, with `buildTimeout` 6 minutes, so a live build never loses its lease.
 A node that dies leaves its lease to expire and any node takes the file at the next read.
 
 Embedded tracks are read through the kept-track store when the playback side already holds the
-track, otherwise through `keptsub.IndexReader` (2 reads per node, 500 ms slow-read threshold,
-16 MiB cap, background priority). The index reader needs no kept-track store, so a server that has
+track, otherwise through `keptsub.IndexReader` (2 tracks at once per node, 500 ms slow-read
+threshold, 16 MiB cap, background priority). A PGS track is read through the index at normal
+priority with 8 reads in flight and a 128 MiB cap. The index reader needs no kept-track store, so a server that has
 none still builds. A sidecar read is at most 16 MiB and is cut off when the build's context ends,
 so a stalled network mount never holds a worker past the build timeout; the read's own goroutine
 outlives the build until the kernel returns the read. A downloaded subtitle is read as clients
@@ -139,10 +185,12 @@ file it may not play.
 
 | Limit | Value |
 |---|---|
-| Queue per node | 512 files, 2 builds at once |
-| Build timeout and lease | 4 minutes, and the timeout plus 1 minute |
+| Queue per node | text: 512 files, 2 builds at once; pictures: 512 files, 1 build |
+| Build timeout and lease | 6 minutes, and the timeout plus 1 minute |
 | Index reads per node | 2 |
 | Sidecar read | 16 MiB |
+| PGS track read | 128 MiB, 8 reads in flight |
+| Tesseract processes per node | 2, each on one thread |
 | Cue gap | 2 seconds |
 | Sidecar stats of one call | 5 seconds in all, 64 files at once |
 | `Retry-After` when the queue is full | 30 seconds |

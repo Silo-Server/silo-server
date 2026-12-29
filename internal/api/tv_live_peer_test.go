@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -155,4 +156,73 @@ func TestALiveSessionHasItsOwnBudgetOfFetches(t *testing.T) {
 			t.Error("a made-up grant passed")
 		}
 	})
+}
+
+// A stream that another server answers comes through as it is sent, outlasts what
+// any other forwarded request may take, and ends with this server.
+func TestAForwardedStreamLastsUntilTheServerStops(t *testing.T) {
+	gone := make(chan struct{})
+	owner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(gone)
+		w.Header().Set("Content-Type", livetv.ContentTypeTS)
+		w.Header().Set("X-Accel-Buffering", "no")
+		_, _ = w.Write([]byte("first"))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(owner.Close)
+	peer := peerOf(owner.URL, "owner", "shared")
+	peer.done = make(chan struct{})
+	here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ok, err := peer.forward(w, r); !ok || err != nil {
+			t.Errorf("forward: %t, %v", ok, err)
+		}
+	}))
+	t.Cleanup(here.Close)
+	request, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, here.URL+livetv.DeliveryPrefix+"grant/"+livetv.StreamName, nil)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	got := make([]byte, 5)
+	if _, err := io.ReadFull(response.Body, got); err != nil || string(got) != "first" || response.Header.Get("X-Accel-Buffering") != "no" {
+		t.Fatalf("%q, %v, %v", got, response.Header, err)
+	}
+	close(peer.done)
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		t.Errorf("it did not end as a whole one: %v", err)
+	}
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the owner still sends")
+	}
+}
+
+// A server that was lost sends nothing more and closes nothing: the player must be
+// let go to ask again.
+func TestAForwardedStreamEndsWhenItsOwnerFallsSilent(t *testing.T) {
+	owner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", livetv.ContentTypeTS)
+		_, _ = w.Write([]byte("first"))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(owner.Close)
+	peer := peerOf(owner.URL, "owner", "shared")
+	peer.done, peer.silence = make(chan struct{}), 50*time.Millisecond
+	here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = peer.forward(w, r) }))
+	t.Cleanup(here.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, here.URL+livetv.DeliveryPrefix+"grant/"+livetv.StreamName, nil)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if got, err := io.ReadAll(response.Body); err != nil || string(got) != "first" {
+		t.Errorf("%q, %v", got, err)
+	}
 }

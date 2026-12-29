@@ -70,9 +70,13 @@ var (
 	ErrProfileNotFound           = errors.New("profile not found")
 )
 
-// InvalidProfileExportError is a document that is not a valid profile
-// export.
-type InvalidProfileExportError struct{ Err error }
+// InvalidProfileExportError reports a document that cannot be imported.
+// DataType is a registered type ID, or empty for document-wide errors.
+// Err can contain private values from the document.
+type InvalidProfileExportError struct {
+	DataType string
+	Err      error
+}
 
 func (e *InvalidProfileExportError) Error() string {
 	return "not a valid profile export: " + e.Err.Error()
@@ -265,6 +269,13 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 	if doc.Items, err = describeItemRefs(ctx, tx, items, lookup); err != nil {
 		return nil, err
 	}
+	// The checks decode the whole document, so give the connection back first.
+	if err := tx.Rollback(ctx); err != nil {
+		return nil, err
+	}
+	if err := doc.validate(); err != nil {
+		return nil, err
+	}
 	out, err := json.Marshal(doc)
 	if err == nil && len(out) > MaxProfileImportBytes {
 		return nil, ErrProfileExportTooLarge
@@ -386,28 +397,37 @@ func ParseProfileExport(data []byte) (*ProfileExport, error) {
 	if err := decodeStrict(data, &doc); err != nil {
 		return nil, &InvalidProfileExportError{Err: err}
 	}
-	if err := refusePreferenceAccessFields(doc.Data[userdata.Preferences]); err != nil {
+	if err := doc.validate(); err != nil {
 		return nil, err
 	}
+	return &doc, nil
+}
+
+// Validate both directions so a profile never downloads data that an
+// importer would reject, such as an obsolete collection sort.
+func (doc *ProfileExport) validate() error {
+	if err := refusePreferenceAccessFields(doc.Data[userdata.Preferences]); err != nil {
+		return err
+	}
 	if len(doc.ProfileName) > maxAccountField || (doc.ServerID != "" && !validServerID(doc.ServerID)) {
-		return nil, &InvalidProfileExportError{Err: errors.New("the source is not valid")}
+		return &InvalidProfileExportError{Err: errors.New("the source is not valid")}
 	}
 	doc.summaries = map[string]userdata.Summary{}
 	for id, raw := range doc.Data {
 		dt, ok := userDataType(id)
 		if !ok {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("unknown data %q", id)}
+			return &InvalidProfileExportError{Err: fmt.Errorf("unknown data %q", id)}
 		}
 		sum, err := dt.Validate(raw)
 		if err != nil {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("%s: %w", id, err)}
+			return &InvalidProfileExportError{DataType: dt.ID(), Err: fmt.Errorf("%s: %w", id, err)}
 		}
 		doc.summaries[id] = sum
 	}
 	seen := map[string]bool{}
 	for _, r := range doc.Items {
 		if !userdata.ValidContentID(r.ContentID) || seen[r.ContentID] {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("item %q is not valid or is listed twice", r.ContentID)}
+			return &InvalidProfileExportError{Err: fmt.Errorf("item %q is not valid or is listed twice", r.ContentID)}
 		}
 		seen[r.ContentID] = true
 	}
@@ -423,9 +443,9 @@ func ParseProfileExport(data []byte) (*ProfileExport, error) {
 		}
 	}
 	if named > maxProfileItems {
-		return nil, &InvalidProfileExportError{Err: fmt.Errorf("names more than %d items", maxProfileItems)}
+		return &InvalidProfileExportError{Err: fmt.Errorf("names more than %d items", maxProfileItems)}
 	}
-	return &doc, nil
+	return nil
 }
 
 // refuseAccessFields refuses account and access fields among a document's

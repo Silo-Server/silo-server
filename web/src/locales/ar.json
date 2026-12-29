@@ -37230,7 +37230,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي (حاليًا "
+      "value": "يتيح الملخصات والإجابات بالذكاء الاصطناعي في هذه المكتبة. عندما يشاهد المشاهدون أو يستخدمون Understory، يرسل Silo نص الترجمة وأوصاف الحلقات وأسئلتهم إلى "
     },
     {
       "type": 1,
@@ -37238,39 +37238,19 @@
     },
     {
       "type": 0,
-      "value": "). ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "عندما يبدأ أحدهم حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ما فاتني»، يرسل Silo نص الترجمة من ذلك العمل ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي. ويكتب الملخصات ويترجمها إلى لغة التطبيق لدى المشاهد ويخزّنها على هذا الخادم. وعندما يطرح مشاهد سؤالًا في «اسأل»، يرسل Silo السؤال ونص الترجمة حتى موضعه في ذلك العمل وحلقاته السابقة إلى المزود نفسه. لا يخزّن Silo السؤال ولا الإجابة. تعمل «قيل للتو» من دون هذا."
+      "value": "يتيح الملخصات والإجابات بالذكاء الاصطناعي في هذه المكتبة. عندما يشاهد المشاهدون أو يستخدمون Understory، يرسل Silo نص الترجمة وأوصاف الحلقات وأسئلتهم إلى مزود النصوص المحدد في خدمات الذكاء الاصطناعي."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "معالجة الحوار"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "عندما يبدأ شخص ما حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ملخص ما فاتني»، يرسل Silo نص الترجمة من هذا العنوان ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود الذكاء الاصطناعي النصي المُعيَّن في خدمات الذكاء الاصطناعي (حاليًا "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). يكتب الملخصات، ويترجمها إلى لغة التطبيق لدى المشاهد، ويخزّنها على هذا الخادم. تعمل ميزة «ما قيل للتو» دون هذا الخيار."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "عندما يبدأ شخص ما حلقة، أو يوقف حلقة أو فيلمًا مؤقتًا، أو يفتح «ملخص ما فاتني»، يرسل Silo نص الترجمة من هذا العنوان ومن الحلقات السابقة التي يلخّصها، مع أوصاف تلك الحلقات، إلى مزود الذكاء الاصطناعي النصي المُعيَّن في خدمات الذكاء الاصطناعي. يكتب الملخصات، ويترجمها إلى لغة التطبيق لدى المشاهد، ويخزّنها على هذا الخادم. تعمل ميزة «ما قيل للتو» دون هذا الخيار."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -42473,6 +42453,24 @@
     {
       "type": 0,
       "value": "عرض الكل"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "إكمال الإعداد"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "لن يبحث Silo عبر الإنترنت عن أوقات تخطي المقدمة وشارة النهاية حتى يكتمل الإعداد."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "لم يكتمل الإعداد"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -71769,13 +71767,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "«اسأل» في Watch Companion"
+      "value": "«اسأل» في Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "ملخصات Watch Companion"
+      "value": "ملخصات Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -97941,6 +97939,44 @@
       "value": "يُستخدم في نموذج النص. يدعم المحادثة فقط، دون تحويل الكلام إلى نص أو التضمينات."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "يُستخدم للملخصات والإجابات. الافتراضي هو نموذج النص."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "نموذج النص ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "اختبار النموذج"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "جارٍ اختبار النموذج..."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "نموذج Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -98029,6 +98065,12 @@
       "value": "يحوّل مسار ترجمة موجودًا إلى لغة أخرى، عند الطلب."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -98062,7 +98104,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "يوفّر للمشاهدين «قيل للتو» في المشغّل لعرض آخر الأسطر المنطوقة، دون ذكاء اصطناعي. وتتطلب الملخصات والأسئلة في «اسأل» أيضًا نموذج النص وتفعيل «معالجة الحوار» في إعدادات كل مكتبة."
+      "value": "يعرض ملخصات القصة وآخر الأسطر المنطوقة والإجابات عن الأسئلة. لا يستخدم الذكاء الاصطناعي إلا في المكتبات التي فُعّل فيها Understory أيضًا."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -107306,6 +107348,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "تم العثور على بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "، لكن لا يمكن لـ Silo استخدامها."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -113377,6 +113433,18 @@
     {
       "type": 0,
       "value": "غيّر شخص آخر هذا. تحقق من الإعدادات وحاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "استيراد الإعدادات الحالية"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "ينسخ خوادم Silo المفعّلة لهذا المكون الإضافي، بما في ذلك مفاتيح API الخاصة بها، وقواعد التوجيه المتوافقة المستخدمة حاليًا، دون تغيير النسخ الأصلية."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -137034,6 +137102,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "المخزن المؤقت عند البدء"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "مدة البدء"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -212053,6 +212133,30 @@
       "value": "تحويل الترميز"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "التخزين المؤقت على القرص"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "، "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " إلى الأمام"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -230074,6 +230178,24 @@
       "value": "يُحفظ في هذا المتصفح فقط. تحتفظ المتصفحات والتطبيقات الأخرى باختيارها الخاص."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "الاحتفاظ بمخزن مؤقت للفيديو على القرص ليصبح التنقل داخله أسرع ويستمر التشغيل إذا تباطأ اتصالك أو انقطع. يُمسح عند انتهاء التشغيل، وتُخزَّن بعض الملفات مؤقتًا بقدر أقل أو لا تستخدمه. يُطبَّق بدءًا من الفيديو التالي الذي تشغّله."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "التخزين المؤقت على القرص"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "معطّل"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -236127,6 +236249,244 @@
       "value": "أنشئ حساب المسؤول"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "يضيف زر «ترجمة» إلى صفحات العناوين عندما لا يكون الوصف بلغة المشاهد."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "الإنهاء دون انتظار"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "اربط OpenAI أو Gemini أو مزودًا تشغّله بنفسك، مثل Ollama، ثم اختر ما يستخدمه Silo من أجله. هذه الخطوة اختيارية؛ يمكنك إعدادها أو تغييرها لاحقًا في الإدارة."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "اختر نموذجًا."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "النماذج المستخدمة"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "لا يوجد مزود متصل. يمكنك إكمال الإعداد بدونه."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "مزود الذكاء الاصطناعي"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "يقترح عناوين بناءً على ما يشاهده كل شخص، ويجهّزها خلال الليل. يتلقى المزود اسم كل عنوان وأنواعه وطاقم التمثيل ووصفه، لا من شاهد ماذا."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "إزالة "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo لبضع ثوانٍ عند انتهاء الإعداد، ويُستأنف أي فحص جارٍ."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo لتطبيق إعداداتك. يكتمل الإعداد عند عودته."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "جارٍ تطبيق إعداداتك"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "ميزات الذكاء الاصطناعي"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "تعمل في الساعة 04:00 بتوقيت الخادم، وتحتفظ بـ 7 نسخ، وتنشئ نسخة احتياطية قبل الترقيات."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "ينشئ Silo نسخة احتياطية من قاعدة البيانات والصور الفنية والصور الرمزية والترجمات المرفوعة، لا من ملفات الوسائط. غيّر الجدولة لاحقًا في الإدارة."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل إعدادات النسخ الاحتياطي على الخادم."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "تُستخدم حاوية S3 "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "احتفظ بنسخة احتياطية من خادمك"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "للروابط في الدعوات ورسائل البريد الإلكتروني والإشعارات، أو اتركه فارغًا للاستخدام داخل المنزل فقط. لا يفتح هذا Silo على الإنترنت؛ بل يفعل ذلك نطاقك أو الوكيل العكسي."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "أدخل عنوانًا كاملًا مثل https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "عنوان الويب خارج المنزل"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "استخدام "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "إكمال الإعداد"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "يمكن للتطبيقات المصممة لـ Jellyfin، مثل Infuse وSwiftfin، تسجيل الدخول والتشغيل من Silo. مفعّل افتراضيًا؛ ولا تحتاج تطبيقات Silo نفسها إليه."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "يمكنك تغيير أي منها لاحقًا في الإدارة."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل إعدادات الخادم."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "أدخل عنوانًا كاملًا مثل http://192.168.1.20:8080، دون مسار."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "يبحث Silo عن أوقات بدء المقدمات والملخصات وشارات النهاية وانتهائها. ويرسل معرّفات الأفلام والمسلسلات، لا أسماء الملفات، إلى خدمات عبر الإنترنت مثل TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "تخطي المقدمات وشارات النهاية"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "السماح"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "عدم السماح"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "يستخدم خدمة Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "اختر ما إذا كنت تريد السماح بإشعارات الهاتف والجهاز اللوحي."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "تفعيل الإشعارات الفورية"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "تحميل أحدث الإعدادات"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر حفظ اختياراتك."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "بعض الخيارات"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -236557,10 +236917,40 @@
       "value": "مكتباتك"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "العناوين والصور الفنية"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "المزودون الذين يستعلم منهم Silo وترتيبهم، وما إذا كان سيقرأ الملفات المحفوظة بجوار وسائطك."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "مكتبة جديدة"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "تتعذّر مراقبة التغييرات"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "المعاينات واكتشاف مقاطع التخطي"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "صور مصغّرة للفصول، ومعاينات عند التنقل في شريط التشغيل، والعثور على الأجزاء التي يمكن تخطيها. تعمل هذه المهام على المعالج في الخلفية."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -236677,6 +237067,234 @@
       "value": "إضافة وسائطك"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "جارٍ مراقبة التغييرات"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "تعذّرت إضافة هذه المكتبة."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "إضافة مجلدات"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "جارٍ الإضافة…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "إعادة الفحص"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "إذا كانت ملفاتك داخل هذا المجلد مباشرةً، فاستخدمه كما هو. وإذا كنت تتوقع وجود مجلدات هنا، فتحقق من مسار MEDIA_ROOT في ملف \u200E.env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "لا توجد مجلدات في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo قراءة هذا المجلد. تحقق من أن الحساب الذي يعمل به (PUID وPGID) لديه صلاحية الوصول."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "يمكن أن تضم المكتبة أي عدد تريده من المجلدات، على أي محرك أقراص."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "لغة العناوين والأوصاف"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "يبدأ الفحص فور إضافة مكتبة. وتغيير هذا لاحقًا يعني جلب كل شيء من جديد."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "إضافة الوسائط لاحقًا"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل مكتباتك."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "أنشئ مكتبة لكل نوع من الوسائط. يقرأ Silo ملفاتك فقط ولا يغيّرها أو ينقلها أو يحذفها أبدًا."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّرت قراءة المجلدات على هذا الخادم."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "قد لا تحتوي المكتبات التي تضيفها الآن على ملصقات أو أوصاف في البداية، لأن المكونات الإضافية التي تجلبها لم تُثبَّت بعد. يقوم Silo بتنزيل هذه المكونات الإضافية في أول تشغيل له، وهذا يتطلب اتصالًا بالإنترنت."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "إذا كان Silo يعمل في Docker، فاضبط MEDIA_ROOT في ملف \u200E.env على المجلد الذي يحتوي على وسائطك في الخادم، ثم أعد إنشاء الحاوية. وإذا كانت وسائطك مركّبة في مكان آخر، فاختر ذلك المجلد."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "لم يُعثر على مجلد وسائط"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "لغات أخرى"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "اللغة البديلة عند عدم توفر العنوان، ولغات إضافية تُحفظ خلال الفحص الأول."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "يتداخل هذا مع "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". اختر أحدهما."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "إعادة تشغيل Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "تُحفظ الملصقات والصور الفنية على هذا الخادم. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "استخدام S3 بدلًا من ذلك"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "يمكن إضافة المكتبات بعد إعادة التشغيل، لتُحفظ صورها الفنية في المكان الصحيح."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "أعد تشغيل Silo لاستخدام التخزين الجديد"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "تُحفظ الملصقات والصور الفنية في تخزين S3 الخاص بك."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "تعذّر التحقق من مكان حفظ الصور الفنية، لذا لا يمكن إضافة المكتبات بعد."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "أضف وسائطك"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "اختر نوع المكتبة."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "اضبط PUID وPGID في ملف \u200E.env على حساب يمكنه قراءة وسائطك، ثم أعد إنشاء الحاوية."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo قراءة "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "استخدام "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "تُشغَّل معظم الملفات كما هي. وعندما يتعذّر على جهاز تشغيل ملف ما، يحوّله Silo أثناء المشاهدة. وتجعل بطاقة الرسومات ذلك أسرع بكثير."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -236713,6 +237331,12 @@
       "value": "جارٍ اكتشاف العتاد…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "يمكن للمستخدمين حفظ الأفلام والمسلسلات لمشاهدتها دون اتصال. ويُنشئ Silo نسخة أصغر أو أكثر توافقًا عندما يحتاج الجهاز إليها."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -236739,6 +237363,252 @@
       "value": "المزيد في الإدارة › الإعدادات › التشغيل."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "لا يمكن لكل الأجهزة تشغيل ملفات 4K. وتحويلها أثناء المشاهدة هو أثقل عمل يقوم به Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "سماح"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "عدم السماح"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "إذا لم تسمح بذلك، فلن يُشغَّل ملف 4K إلا على الأجهزة التي تدعمه، ما لم تكن لديك أيضًا نسخة بجودة أقل."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "اختر ما إذا كان بإمكان Silo تحويل فيديو 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "هل تسمح لـ Silo بتحويل فيديو 4K؟"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "تجعل بطاقة الرسومات لديك ذلك عمليًا، لذا يُوصى بالسماح به."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "دون بطاقة رسومات، لا تستطيع معظم الخوادم مواكبة ذلك، لذا قد يتوقف التشغيل مؤقتًا."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "لا يمكن لـ Silo استخدام بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك بعد"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث عن بطاقة رسومات…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "تحدد إعدادات التشغيل أو عقد تحويل الترميز لديك كيفية تحويل Silo للفيديو. يمكنك تغييرها في «الإدارة» بعد الإعداد."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "تحويل الفيديو مُعدّ بالفعل"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "إخفاء الخطأ"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "عرض الخطأ"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "يمكن لـ Silo رؤيتها، لكن فشل تحويل تجريبي. وإلى أن يُصلح ذلك، يحوّل Silo الفيديو باستخدام المعالج."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "لم تجتز بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك الاختبار"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "لم تجتز بطاقة الرسومات لديك الاختبار"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "قراءة الدليل الكامل"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن برنامج تشغيلها لا يعمل. ثبّت برنامج تشغيل "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " على الخادم، ثم أعد تشغيل Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن الحساب الذي يعمل به Silo غير مسموح له باستخدامها."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "يحوّل Silo الفيديو باستخدام المعالج. وهذا يعمل، وإن كان 4K قد يتعثر. إذا كانت في هذا الخادم بطاقة، "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "فامنح Silo حق الوصول إليها"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "لم يتم العثور على بطاقة رسومات"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "البطاقة موجودة في هذا الخادم، لكن حاوية Silo لا تملك حق الوصول إليها."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "أجرى Silo تحويلًا تجريبيًا وسيستخدمها عند تحويل الفيديو."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "بطاقة رسومات "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " لديك جاهزة"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "بطاقة الرسومات لديك جاهزة"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "في docker-compose.yml، احذف علامة # من بداية هذه الأسطر. وإذا لم تكن موجودة، فأضفها ضمن خدمة Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "في المجلد نفسه، شغّل:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "ثبّت "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " على الخادم."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "يُعاد تشغيل Silo وتتحدث هذه الصفحة تلقائيًا."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo البحث عن بطاقة رسومات"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -236761,6 +237631,12 @@
     {
       "type": 0,
       "value": "لم يُعثر بعد على أداة عتادية مُتحقَّق منها لتعيين درجات الألوان؛ تفعيل الخيار هنا لا يضر."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "إعداد التشغيل"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -236855,6 +237731,48 @@
       "value": "تحويل ترميز الفيديو"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "الحساب"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "الذكاء الاصطناعي"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "النسخ الاحتياطية"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "الخيارات"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "تقدّم الإعداد"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "الوسائط"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "التشغيل"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -236913,6 +237831,346 @@
     {
       "type": 0,
       "value": "الترجمة"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "إضافة مكتبة"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "خارج المنزل"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "في المنزل"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "نُسخ العنوان"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "نسخ العنوان"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "ثبّت تطبيق Silo، وأدخل هذا العنوان، ثم سجّل الدخول بالحساب الذي أنشأته للتو."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "ثبّت تطبيق Silo، وأدخل أحد هذين العنوانين، ثم سجّل الدخول بالحساب الذي أنشأته للتو."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "أنت تستخدم الخادم نفسه، لذا لن يعمل عنوان هذا المتصفح على الأجهزة الأخرى. في التطبيق، استخدم عنوان IP الخاص بالخادم على شبكتك مع المنفذ "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "المشاهدة على الهاتف أو الجهاز اللوحي أو التلفزيون"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "الانتقال إلى الرئيسية"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "تصل العناوين بينما يجلب Silo الملصقات. يمكنك بدء المشاهدة الآن."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "أصبحت وسائطك جاهزة. حان وقت المشاهدة."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "لا ينقص سوى شيء لمشاهدته. أضف مكتبة عندما تجهز وسائطك."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "لم يعثر Silo على أي عناوين بعد. تحقق من مكتباتك أدناه."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "يفحص Silo وسائطك. يمكنك بدء المشاهدة فور ظهور العناوين."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "مكتباتك"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "جارٍ البحث عن عناوينك…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "إعداد Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "السماح لـ Sonarr وRadarr والتطبيقات الأخرى بإبلاغ Silo عند وصول ملفات جديدة"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "تأكيد مفتاح النسخ الاحتياطي"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "السماح بالتنزيلات"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "حفظ الأفلام والمسلسلات لمشاهدتها دون اتصال"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "استخدام بطاقة الرسومات"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "لم يعثر Silo على بطاقة، لذا يحوّل الفيديو باستخدام المعالج"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "إلى أن يتم إعدادها، يحوّل Silo الفيديو باستخدام المعالج"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "استيراد سجل المشاهدة"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "من Plex أو Jellyfin أو Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "دعوة الأشخاص"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "حساب خاص لكل شخص"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "إعداد الإشعارات"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "البريد الإلكتروني وDiscord وwebhooks وإشعارات المتصفح"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "المشاهدة خارج المنزل"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "تعيين العنوان الذي يستخدمه الآخرون خارج شبكتك"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "العثور على الترجمات الناقصة"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "ربط OpenSubtitles أو SubDL أو SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "عندما تكون جاهزًا"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "تم الفحص"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "لم يُفحص بعد"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "الفحص الآن"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "جارٍ الفحص، "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "في انتظار الفحص"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "جارٍ الفحص…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "بدء المشاهدة"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "يختبر Silo الحاوية ويحفظ هذه الإعدادات ثم يعيد التشغيل تلقائيًا، وبعدها يستمر الإعداد. اختر S3 الآن إن كنت تريده؛ فالانتقال لاحقًا يعني نسخ الملفات."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "أبقِ الوصول العام معطّلًا. يخزّن Silo الملفات الخاصة هنا افتراضيًا ويوزّع روابط تنتهي صلاحيتها."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "تنزل الهواتف وأجهزة التلفزيون والمتصفحات الملصقات مباشرةً من هذا العنوان. لا تستخدم عنوانًا لا يصل إليه إلا هذا الخادم."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "اختياري. ينشئ Silo داخله مجلدًا للصور الفنية وآخر للملفات الخاصة، أو في المستوى الأعلى من الحاوية إذا تُرك فارغًا."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "أدخل مفتاح الوصول والمفتاح السري."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "مزيد من الخيارات"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "حاوية الملفات الخاصة"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "لصور الملفات الشخصية وتقارير المشكلات؛ وهي مطلوبة إذا كان بإمكان أي شخص قراءة الحاوية الرئيسية. اتركه فارغًا لإبقائها في مجلد خاص بها داخل الحاوية نفسها."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "فشل اختبار حاوية الملفات الخاصة: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "اختبار S3 واستخدامه"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "حفظ الصور الفنية في S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -237569,6 +238827,176 @@
     {
       "type": 0,
       "value": "اتركه فارغًا للاحتفاظ باسم المستخدم المحفوظ."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "جارٍ التحقق مما إذا كان Silo يستطيع مراقبة هذه المجلدات…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "يحدّث Silo هذه المكتبة في غضون ثوانٍ عند إضافة الملفات أو إعادة تسميتها أو إزالتها."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo مراقبة "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "سيظل الفحص الليلي يعثر على الملفات الجديدة. لالتقاطها في وقت أقرب، أعدّ Autoscan بعد انتهاء الإعداد كي يُبلغ Sonarr وRadarr والتطبيقات الأخرى Silo عند وصول الملفات."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "بلغ هذا الخادم الحد الأقصى للمجلدات المراقَبة، لذا لا يستطيع Silo مراقبة "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "يقع "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " على محرك أقراص شبكي ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") لا يُبلغ Silo بالتغييرات، لذا لا يستطيع Silo مراقبته."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "مرت دقيقة ولم يرصد Silo أي تغيير في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "لن يعثر على الملفات الجديدة سوى الفحص الليلي أو Autoscan أو «الفحص الآن»."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "يسمح هذا الخادم لـ Silo بمراقبة هذه المجلدات. اختبر ذلك للتأكد من وصول التغييرات."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "مراقبة التغييرات"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "اختبار المراقبة"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "إعادة الاختبار"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "يُحتسب أي تغيير مباشر في ذلك المجلد. سينتظر Silo دقيقة واحدة ويحدّث هذه الصفحة فور رصد تغيير."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo تشغيل الاختبار."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "أنشئ مجلدًا جديدًا في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "يقع "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " على محرك أقراص مجمّع أو مشترك ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). قد لا تصل إلى Silo التغييرات التي تُجرى خارج نقطة التحميل هذه، لذا اختبره للتأكد."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "رصد Silo التغيير في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "، لذا فالمراقبة تعمل. إذا أنشأت مجلدًا للاختبار، يمكنك حذفه الآن."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

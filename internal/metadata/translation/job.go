@@ -107,6 +107,8 @@ type JobRequest struct {
 	// and manual values are never overwritten regardless.
 	Force       bool
 	RequestedBy *int
+	// automatic marks a job a refresh queued, which nobody is waiting for.
+	automatic bool
 }
 
 // JobRepository persists metadata translation jobs.
@@ -120,6 +122,10 @@ type JobRepository interface {
 	UpdateProgress(ctx context.Context, id int64, status JobStatus, progress float64, message string, fieldsDone, fieldsTotal int) error
 	CompleteJob(ctx context.Context, id int64, message string, fieldsDone, fieldsTotal int) error
 	FailJob(ctx context.Context, id int64, status JobStatus, message string) error
+	// CancelPendingJob and ClaimPendingJob report whether the job was still
+	// pending and is now cancelled or running.
+	CancelPendingJob(ctx context.Context, id int64, message string) (bool, error)
+	ClaimPendingJob(ctx context.Context, id int64) (bool, error)
 	Heartbeat(ctx context.Context, id int64) error
 	ResetStaleJobs(ctx context.Context, before time.Time, message string) (int64, error)
 }
@@ -133,6 +139,10 @@ type ItemText struct {
 	Overview        string
 	Tagline         string
 	DefaultLanguage string
+	// OverviewLanguage and TaglineLanguage are the languages the texts are
+	// written in, which fallback text makes differ from DefaultLanguage.
+	OverviewLanguage string
+	TaglineLanguage  string
 	// OverviewLocked is the admin's lock on the overview and tagline, which
 	// then show over a provider's text in every language.
 	OverviewLocked bool

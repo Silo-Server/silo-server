@@ -2,8 +2,11 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -70,12 +73,14 @@ type LibraryRealtimeMonitoringOutput struct {
 type LibraryCapabilities struct {
 	Capability
 	RealtimeMonitoring   bool `json:"realtime_monitoring" doc:"This build supports real-time library monitoring and its status read" example:"true"`
+	FolderCheck          bool `json:"realtime_monitoring_check,omitempty" required:"false" doc:"This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)" example:"true"`
 	Trickplay            bool `json:"trickplay" doc:"This build supports the per-library trickplay_enabled setting, which generates seek-bar previews" example:"true"`
 	TrickplaySidecars    bool `json:"trickplay_sidecars" doc:"This build imports seek-bar previews from Jellyfin .trickplay folders and Emby/Roku .bif files beside videos, and supports the per-library trickplay_generate setting" example:"true"`
 	TrickplaySupported   bool `json:"trickplay_supported" doc:"Whether public asset storage is configured so seek previews can be enabled, including before the first library is created" example:"true"`
 	IgnoreUnmatched      bool `json:"ignore_unmatched" doc:"This build supports marking unmatched items as intentionally unmatched with ignoreUnmatchedItem, and listing them with listUnmatchedItems' ignored filter" example:"true"`
 	BatchIgnoreUnmatched bool `json:"batch_ignore_unmatched,omitempty" required:"false" doc:"This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates" example:"true"`
 	BoxSets              bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
+	UnlinkedEpisodeFiles bool `json:"unlinked_episode_files,omitempty" required:"false" doc:"This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)" example:"true"`
 	EpisodeOrdering      bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
 }
 
@@ -89,6 +94,41 @@ type LibraryCapabilitiesOutput struct {
 	Body         LibraryCapabilities
 }
 
+// RealtimeMonitoringCheckInput is the checkRealtimeMonitoringFolder query.
+type RealtimeMonitoringCheckInput struct {
+	Path        string `query:"path" required:"true" minLength:"1" maxLength:"4096" doc:"Absolute folder path on the server" example:"/mnt/media/movies"`
+	WaitSeconds int    `query:"wait_seconds" default:"0" minimum:"0" maximum:"25" doc:"How long to wait for a change directly in the folder; 0 answers at once"`
+}
+
+// RealtimeMonitoringCheck is the checkRealtimeMonitoringFolder body.
+type RealtimeMonitoringCheck struct {
+	State                string `json:"state" enum:"monitoring,unsupported_filesystem,unsupported_platform,limit_reached,root_unavailable,error" doc:"What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited" example:"monitoring"`
+	Filesystem           string `json:"filesystem" doc:"The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise" example:""`
+	OutsideChangesMissed bool   `json:"outside_changes_missed" doc:"The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works" example:"false"`
+	Changed              bool   `json:"changed" doc:"Something changed directly in the folder while the request waited" example:"false"`
+}
+
+// RealtimeMonitoringCheckOutput is the checkRealtimeMonitoringFolder response.
+type RealtimeMonitoringCheckOutput struct {
+	Body RealtimeMonitoringCheck
+}
+
+func checkRealtimeMonitoringFolder(ctx context.Context, in *RealtimeMonitoringCheckInput) (*RealtimeMonitoringCheckOutput, error) {
+	if !filepath.IsAbs(in.Path) {
+		return nil, NewProblem(TypeValidationFailed, "path must be absolute.").
+			WithErrors(ProblemError{Location: "query.path", Code: "invalid", Detail: "Expected an absolute folder path."})
+	}
+	check, err := librarymonitor.CheckFolder(ctx, filepath.Clean(in.Path), time.Duration(in.WaitSeconds)*time.Second)
+	if errors.Is(err, librarymonitor.ErrFolderCheckBusy) {
+		return nil, unavailable("folder check")
+	}
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return &RealtimeMonitoringCheckOutput{Body: RealtimeMonitoringCheck{State: string(check.State), Filesystem: check.Filesystem,
+		OutsideChangesMissed: check.OutsideChangesMissed, Changed: check.Changed}}, nil
+}
+
 func registerLibraryMonitoring(reg *Registry) {
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/libraries/realtime-monitoring", "getLibraryRealtimeMonitoring", "libraries",
@@ -97,12 +137,20 @@ func registerLibraryMonitoring(reg *Registry) {
 		ServiceBacked: true,
 	}, reg.getLibraryRealtimeMonitoring)
 
+	check := Operation{
+		Operation: humaOp(http.MethodGet, Prefix+"/libraries/realtime-monitoring/check", "checkRealtimeMonitoringFolder", "libraries",
+			"Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server."),
+		Class: ClassActingAdmin,
+	}
+	check.Errors = []int{http.StatusServiceUnavailable}
+	Register(reg, check, checkRealtimeMonitoringFolder)
+
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/libraries/capabilities", "getLibraryCapabilities", "libraries",
 			"Discover library features supported by this build."),
 		Class: ClassActingAdmin,
 	}, func(context.Context, *CapabilityInput) (*LibraryCapabilitiesOutput, error) {
-		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
+		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, FolderCheck: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, UnlinkedEpisodeFiles: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
 	})
 }
 

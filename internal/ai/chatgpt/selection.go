@@ -31,7 +31,11 @@ var ErrUsageLimited = errors.New("ChatGPT plan usage is paused; use Test text mo
 
 // selectionKeys are read in one snapshot so a text request's authentication
 // mode, registration, and API-key provider always belong together.
-var selectionKeys = []string{CredentialsKey, authModeSetting, chatModelSetting, legacyChatModelSetting, reasoningEffortSetting, config.AIServiceTierSettingKey, config.AIProvidersSettingKey, config.AITextProviderSettingKey}
+var selectionKeys = []string{CredentialsKey, authModeSetting, chatModelSetting, legacyChatModelSetting, reasoningEffortSetting, config.AIServiceTierSettingKey, config.AIProvidersSettingKey, config.AITextProviderSettingKey,
+	config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey, config.UnderstoryServiceTierSettingKey}
+
+// reconciledKeys are the model settings an account activation may change.
+var reconciledKeys = []string{chatModelSetting, reasoningEffortSetting, config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey}
 
 type selectionReader interface {
 	GetMany(context.Context, ...string) (map[string]string, error)
@@ -95,7 +99,7 @@ func (s *Service) mutateSettingsWithSnapshot(ctx context.Context, fn func(*crede
 			return nil, err
 		}
 		writes := map[string]string{CredentialsKey: string(data)}
-		for _, key := range []string{chatModelSetting, reasoningEffortSetting} {
+		for _, key := range reconciledKeys {
 			if values[key] != before[key] {
 				writes[key] = values[key]
 				changed[key] = values[key]
@@ -109,7 +113,7 @@ func (s *Service) mutateSettingsWithSnapshot(ctx context.Context, fn func(*crede
 	if err == nil && s.OnSettingUpdated != nil && len(changed) > 0 {
 		notifyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		for _, key := range []string{chatModelSetting, reasoningEffortSetting} {
+		for _, key := range reconciledKeys {
 			if value, ok := changed[key]; ok {
 				s.OnSettingUpdated(notifyCtx, key, value)
 			}
@@ -121,6 +125,10 @@ func (s *Service) mutateSettingsWithSnapshot(ctx context.Context, fn func(*crede
 	return transition, nil
 }
 
+func offersModel(models []Model, id string) bool {
+	return slices.ContainsFunc(models, func(m Model) bool { return m.ID == id })
+}
+
 func reconcileModel(values map[string]string, models []Model) error {
 	effective := config.EffectiveAdminSettings(values)
 	if effective[authModeSetting] != authModeChatGPT {
@@ -130,12 +138,19 @@ func reconcileModel(values map[string]string, models []Model) error {
 		return ErrModelUnavailable
 	}
 	model := effective[chatModelSetting]
-	if !slices.ContainsFunc(models, func(m Model) bool { return m.ID == model }) {
+	if !offersModel(models, model) {
 		model = models[0].ID
 		values[chatModelSetting] = model
 	}
 	if reasoning.Validate(model, effective[reasoningEffortSetting]) != nil {
 		values[reasoningEffortSetting] = ""
+	}
+	// Understory falls back to the shared model when this account does
+	// not offer its own.
+	understory := effective[config.UnderstoryChatModelSettingKey]
+	if understory != "" && !offersModel(models, understory) {
+		values[config.UnderstoryChatModelSettingKey] = ""
+		values[config.UnderstoryReasoningEffortSettingKey] = ""
 	}
 	return nil
 }
@@ -174,16 +189,23 @@ func (s *Service) SelectAccountWithSettings(ctx context.Context, clientID string
 // independently of config watcher delays. Subscription credentials remain pinned
 // to this registration and are never installed in an API-key configuration.
 func (s *Service) TextConfig(ctx context.Context) (llm.Config, error) {
-	return s.textConfig(ctx, false)
+	return s.textConfig(ctx, false, false)
+}
+
+// UnderstoryTextConfig is TextConfig with Understory's own model,
+// reasoning effort and service tier while an administrator has set its model.
+// They come from the same snapshot as the provider they are asked at.
+func (s *Service) UnderstoryTextConfig(ctx context.Context) (llm.Config, error) {
+	return s.textConfig(ctx, false, true)
 }
 
 // CheckTextConfig binds an explicit usage check to the registration and pause
 // present at its start, including a draft switch from API-key authentication.
 func (s *Service) CheckTextConfig(ctx context.Context) (llm.Config, error) {
-	return s.textConfig(ctx, true)
+	return s.textConfig(ctx, true, false)
 }
 
-func (s *Service) textConfig(ctx context.Context, recheckUsage bool) (llm.Config, error) {
+func (s *Service) textConfig(ctx context.Context, recheckUsage, understory bool) (llm.Config, error) {
 	store, ok := s.store.(selectionReader)
 	if !ok {
 		return llm.Config{}, errors.New("text provider settings require atomic reads")
@@ -196,6 +218,11 @@ func (s *Service) textConfig(ctx context.Context, recheckUsage bool) (llm.Config
 	baseURL, apiKey := config.ResolveAIEndpoint(effective, config.AITextProviderSettingKey, config.AICapabilityChat)
 	cfg := llm.Config{AuthMode: effective[authModeSetting], ProviderID: strings.TrimSpace(effective[config.AITextProviderSettingKey]), BaseURL: baseURL, APIKey: apiKey, ChatModel: effective[chatModelSetting], ReasoningEffort: effective[reasoningEffortSetting]}
 	cfg.ServiceTier = config.ResolveAIServiceTier(effective)
+	if model := effective[config.UnderstoryChatModelSettingKey]; understory && model != "" {
+		cfg.ChatModel = model
+		cfg.ReasoningEffort = effective[config.UnderstoryReasoningEffortSettingKey]
+		cfg.ServiceTier = config.ResolveUnderstoryServiceTier(effective)
+	}
 	if recheckUsage {
 		cfg.AuthMode = authModeChatGPT
 	}
@@ -278,7 +305,8 @@ func (v *ModelValidation) Check(stored, prospective map[string]string) error {
 	if i < 0 || c.Accounts[i].NeedsLogin || c.Accounts[i].RefreshToken == "" {
 		return ErrSignInRequired
 	}
-	if !slices.ContainsFunc(v.models, func(model Model) bool { return model.ID == effective[chatModelSetting] }) {
+	understory := effective[config.UnderstoryChatModelSettingKey]
+	if !offersModel(v.models, effective[chatModelSetting]) || (understory != "" && !offersModel(v.models, understory)) {
 		return ErrModelUnavailable
 	}
 	return nil

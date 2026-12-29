@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -215,6 +215,46 @@ describe("request for So far", () => {
     expect(screen.queryByRole("region", CARD), "the card after a refusal").toBeNull();
   });
 
+  // English pictures that cannot be read: the recap in English is given up and the server names the
+  // file's Spanish text instead, which nobody has asked it to recap.
+  it("asks again when the server turns to another language, and shows that recap", async () => {
+    let so_far: unknown = { state: "not_started", language: "en" };
+    let previously: unknown = { state: "not_started", language: "en" };
+    const unwritten = () => answer(so_far, { previously });
+    serve({ base: unwritten, read: unwritten });
+    const { client, update } = renderCompanion({ playStarted: true });
+    pause(update, 1, 1213, { playStarted: true });
+    await advance(2_000);
+    await waitFor(() => expect(calls(POST)).toHaveLength(2));
+    await settled(client);
+
+    so_far = previously = { state: "not_started", language: "es" };
+    await client.invalidateQueries();
+    await waitFor(() => expect(calls(POST), "requests after the change").toHaveLength(4));
+
+    so_far = { ...soFar(1200, [event("Marlow left the harbor.")]), language: "es" };
+    await client.invalidateQueries();
+    expect(await screen.findByText("Marlow left the harbor.")).toBeInTheDocument();
+    await settled(client);
+    expect(calls(POST), "requests once it is ready").toHaveLength(4);
+  });
+
+  it("has a recap translated into the language it was first asked for in", async () => {
+    let previously: unknown = { state: "not_started", language: "en" };
+    const read = () => answer({ state: "off" }, { previously });
+    serve({ base: read, read });
+    const { client } = renderCompanion({ playStarted: true });
+    await waitFor(() => expect(calls(POST)).toHaveLength(1));
+
+    previously = {
+      ...previouslyReady,
+      language: "es",
+      translation: { state: "not_started", language: "en" },
+    };
+    await client.invalidateQueries();
+    await waitFor(() => expect(calls(POST), "requests with the translation's").toHaveLength(2));
+  });
+
   // A node that stops takes its writer with it: the read says `not_started` again. The request is
   // not sent twice for one attempt, so the recap must read as failed, not as being written.
   it("reads as failed, at the start of play and in So far, when its writer is lost", async () => {
@@ -366,6 +406,29 @@ describe("So far on the pause card", () => {
     expect(
       await screen.findByRole("button", { name: /^So far.*Up to 20:00.*The east side lost\./ }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the focus on an event that the later point still lists", async () => {
+    let reads = 0;
+    serve({
+      read: () =>
+        ++reads === 1
+          ? answer(soFar(1050, [event("Marlow left the harbor.")], "preparing", false))
+          : answer(
+              soFar(1200, [event("Marlow left the harbor."), event("The east side lost.", 900)]),
+            ),
+    });
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    fireEvent.click(await screen.findByRole("button", { name: /^So far.*Up to 17:30/ }));
+    const row = await screen.findByRole("button", { name: /Marlow left the harbor\./ });
+    row.focus();
+
+    await advance(3_000);
+
+    await screen.findByRole("button", { name: /The east side lost\./ });
+    expect(row).toHaveFocus();
   });
 
   it("keeps its list when a line is replayed and the playhead comes back", async () => {

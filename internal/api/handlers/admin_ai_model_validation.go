@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 const adminChatGPTSignInRequiredMessage = "Sign in with ChatGPT in AI Services settings."
@@ -21,7 +22,7 @@ func (h *AdminHandler) prepareAIModelValidation(ctx context.Context, changes map
 		return nil, nil
 	}
 	touched := false
-	for _, key := range []string{adminAIAuthModeKey, adminAIChatModelKey, adminAILegacyChatModelKey, adminAIReasoningEffortKey} {
+	for _, key := range []string{adminAIAuthModeKey, adminAIChatModelKey, adminAILegacyChatModelKey, adminAIReasoningEffortKey, config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey} {
 		if _, ok := changes[key]; ok {
 			touched = true
 			break

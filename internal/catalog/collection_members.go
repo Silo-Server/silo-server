@@ -40,6 +40,8 @@ var seasonCatalogColumnOverrides = map[string]string{
 	"runtime":              "0",
 	"overview":             "COALESCE(s.overview, '')",
 	"tagline":              "COALESCE(s.tagline, '')",
+	"overview_language":    "s.overview_language",
+	"tagline_language":     "''::text",
 	"rating_imdb":          "NULL::double precision",
 	"rating_tmdb":          "NULL::double precision",
 	"imdb_id":              "COALESCE(s.imdb_id, '')",

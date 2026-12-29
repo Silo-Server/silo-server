@@ -604,6 +604,12 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		cfg.MetadataAI.OnView = "off"
 	}
 
+	understoryEnabled, err := boolOr(m, UnderstoryEnabledSettingKey, false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Understory.Enabled = understoryEnabled
+
 	// Download
 	downloadEnabled, err := boolOr(m, "download.enabled", false)
 	if err != nil {

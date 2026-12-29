@@ -349,7 +349,7 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}{
 		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', 'Alpha Movie', 'matched', '{}'::text[]), ($2, 'series', 'Show', 'matched', '{}'::text[]), ($3, 'series', 'Hidden', 'matched', '{}'::text[])`, []any{movie, series, hiddenSeries}},
 		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $6)`, []any{movie, movies, series, tv, hiddenSeries, hidden}},
-		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1'), ($3, $2, 0, NULL)`, []any{season, series, specials}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title, overview_language) VALUES ($1, $2, 1, 'Season 1', ''), ($3, $2, 0, NULL, 'fr')`, []any{season, series, specials}},
 		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two'), ($4, $2, $5, 0, 1, 'Special')`, []any{episode, series, season, special, specials}},
 		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Hidden One')`, []any{hiddenEpisode, hiddenSeries}},
 		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, []any{episode, tv, hiddenEpisode, hidden, special}},
@@ -409,6 +409,9 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	if got := members[3].Title; got != "Specials" {
 		t.Errorf("specials member title = %q, want Specials", got)
+	}
+	if got := members[3].OverviewLanguage; got != "fr" {
+		t.Errorf("specials member overview language = %q, want the season's own", got)
 	}
 
 	checkShuffleDuringSync(t, pool, c.ID, viewer, episode, season, movie)

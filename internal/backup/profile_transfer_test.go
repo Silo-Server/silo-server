@@ -82,3 +82,28 @@ func TestImportedCollectionSourcesAreTheEditors(t *testing.T) {
 		}
 	}
 }
+
+// Values the collection and page editors store must pass the import checks.
+// An export runs those checks too, so one refused value would keep the
+// profile from downloading anything.
+func TestProfileExportChecksAcceptStoredEditorValues(t *testing.T) {
+	collection := func(name, sort, poster string) map[string]json.RawMessage {
+		return map[string]json.RawMessage{userdata.Collections: json.RawMessage(fmt.Sprintf(
+			`{"collections":[{"id":"c1","type":"manual","watch_filter":"all","media_filter":"all","items":[],"shared_with":[],"name":%q,"sort_config":%s,"poster":%q}]}`,
+			name, sort, poster))}
+	}
+	override := `{"scope":"home","is_user_added":true,"user_section_type":"favorites"}`
+	for name, data := range map[string]map[string]json.RawMessage{
+		"a blank name":          collection(" ", `{}`, ""),
+		"a sort with only pins": collection("A", `{"mode":"manual_pins","pins":["m1"]}`, ""),
+		"a long poster URL":     collection("A", `{}`, "https://img.example/"+strings.Repeat("p", 2000)),
+		"a full page of overrides": {userdata.Preferences: json.RawMessage(
+			`{"section_overrides":[` + strings.Repeat(override+",", 499) + override + `]}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := (&ProfileExport{Data: data}).validate(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

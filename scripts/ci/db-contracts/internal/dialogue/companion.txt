@@ -1,5 +1,7 @@
 # A source whose transcript failed or has no subtitles reads that episode's synopsis, or fails the recap with no call when there is none.
 ./internal/dialogue/companion TestARecapFallsBackToTheSynopsisOfAnUnusableTranscriptDB
+# A recap calls for its episode digests at the same time, and when one fails the others are left with no failure and no cooldown.
+./internal/dialogue/companion TestARecapReadsItsEpisodesSideBySideDB
 # A recap whose provider, endpoint, model, auth mode or service tier the admin changes between attempts sends nothing to the old destination and ends with no row and no cooldown, while a rotated key goes on.
 ./internal/dialogue/companion TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB
 # A recap run renews its claim while it waits, so a recap that outlives one lease is not taken over by a second worker.

@@ -27323,7 +27323,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut (nyt "
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset palvelulle "
     },
     {
       "type": 1,
@@ -27331,39 +27331,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut. Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogin käsittely"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle (nyt "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo kirjoittaa yhteenvedot, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle. Silo kirjoittaa yhteenvedot, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30762,6 +30742,24 @@
     {
       "type": 0,
       "value": "Näytä kaikki"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo ei hae alkutunnusten ja lopputekstien ohitusaikoja verkosta, ennen kuin käyttöönotto on valmis."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Käyttöönotto on kesken"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -50044,13 +50042,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Kysy"
+      "value": "Understory: Kysy"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion -yhteenvedot"
+      "value": "Understory-kertaukset"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70544,6 +70542,44 @@
       "value": "Käytössä: Tekstimalli. Tukee vain chattia, ei puhetta tai upotuksia."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Käytetään kertauksiin ja vastauksiin. Oletuksena käytetään tekstimallia."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstimalli ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testaa malli"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testataan mallia…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-malli"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70632,6 +70668,12 @@
       "value": "Kääntää olemassa olevan tekstitysraidan toiselle kielelle pyynnöstä."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70665,7 +70707,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Näyttää katsojille soittimessa ”Juuri sanottu” -välilehden, jossa ovat viimeksi puhutut repliikit, ilman tekoälyä. Kertaukset ja ”Kysy”-välilehden kysymykset vaativat lisäksi tekstimallin, ja ”Dialogin käsittely” on oltava päällä kunkin kirjaston asetuksissa."
+      "value": "Näyttää tarinan kertaukset, viimeksi puhutut repliikit ja vastaukset kysymyksiin. Käyttää tekoälyä vain kirjastoissa, joissa Understory-toiminto on myös päällä."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79170,6 +79212,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjain löytyi, mutta Silo ei voi käyttää sitä."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84882,6 +84938,18 @@
     {
       "type": 0,
       "value": "Joku muu muutti tätä. Tarkista asetukset ja yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nykyisten asetusten tuonti"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopioi tälle laajennukselle Silon käyttöön otetut palvelimet API-avaimineen sekä käytössä olevat yhteensopivat reitityssäännöt muuttamatta alkuperäisiä."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -103831,6 +103899,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puskuri alussa"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Käynnistyksen kesto"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -161102,6 +161182,30 @@
       "value": "Transkoodaus"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " eteenpäin"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176236,6 +176340,24 @@
       "value": "Tallennetaan vain tähän selaimeen. Muut selaimet ja sovellukset säilyttävät oman valintansa."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Säilytä videopuskuria levyllä, jotta kelaus puskurin sisällä on nopeampaa ja toisto jatkuu, jos yhteytesi hidastuu tai katkeaa. Puskuri tyhjennetään, kun toisto päättyy, ja jotkin tiedostot puskuroidaan vähemmän tai puskuria ei käytetä niille lainkaan. Tulee voimaan seuraavasta aloittamastasi videosta."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181398,6 +181520,244 @@
       "value": "Luo ylläpitäjän tili"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Lisää nimikesivuille Käännä-painikkeen, kun kuvaus ei ole katsojan kielellä."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Viimeistele odottamatta"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenAI, Gemini tai itse ylläpitämäsi palvelu, kuten Ollama, ja valitse sitten, mihin Silo sitä käyttää. Tämä vaihe on valinnainen; voit määrittää tai muuttaa sen myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Valitse malli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Käytettävät mallit"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Palvelua ei ole yhdistetty. Voit viimeistellä käyttöönoton ilman sitä."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Tekoälypalvelu"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Ehdottaa nimikkeitä sen perusteella, mitä kukin henkilö katsoo. Ehdotukset valmistellaan yön aikana. Palvelu saa kunkin nimikkeen nimen, lajityypit, näyttelijät ja kuvauksen, mutta ei tietoa siitä, kuka katsoi mitäkin."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Poista palvelu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen muutamaksi sekunniksi, kun käyttöönotto valmistuu. Kesken oleva skannaus jatkuu sen jälkeen."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen ottaakseen asetuksesi käyttöön. Käyttöönotto viimeistellään, kun Silo on taas käytettävissä."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Otetaan asetuksiasi käyttöön"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Tekoälyominaisuudet"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käynnistyy klo 04.00 palvelimen aikavyöhykkeen mukaan, säilyttää 7 kopiota ja tekee varmuuskopion ennen päivityksiä."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varmuuskopioi tietokannan sekä ladatut kuvitukset, profiilikuvat ja tekstitykset, mutta ei mediatiedostojasi. Voit muuttaa aikataulua myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen varmuuskopioasetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Käytössä on S3-säilö "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pidä palvelimesi varmuuskopioituna"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Käytetään kutsujen, sähköpostien ja ilmoitusten linkeissä. Jätä tyhjäksi, jos käytät Siloa vain kotona. Tämä ei avaa Siloa internetiin; sen tekee verkkotunnuksesi tai käänteinen välityspalvelin."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite, kuten https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Verkko-osoite kodin ulkopuolella"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Käytä osoitetta "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfinille tehdyt sovellukset, kuten Infuse ja Swiftfin, voivat kirjautua sisään Siloon ja toistaa sisältöä siitä. Päällä oletuksena; Silon omat sovellukset eivät tarvitse sitä."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Voit muuttaa mitä tahansa näistä myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen asetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite ilman polkua, kuten http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo hakee, milloin alkutunnukset, kertaukset ja lopputekstit alkavat ja päättyvät. Se lähettää verkkopalveluihin, kuten TheIntroDB:hen, elokuvien ja sarjojen tunnisteet, ei tiedostonimiä."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Alkutunnusten ja lopputekstien ohitus"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Käyttää Silo Push Relay -palvelua"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Valitse, sallitaanko ilmoitukset puhelimissa ja tableteissa."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Push-ilmoitukset"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Lataa uusimmat asetukset"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Valintojesi tallentaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Muutama valinta"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181828,10 +182188,40 @@
       "value": "Kirjastosi"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Nimikkeet ja kuvat"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Mistä palveluista Silo hakee tietoja, missä järjestyksessä ja luetaanko mediasi viereen tallennetut tiedostot."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Uusi kirjasto"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Muutoksia ei voi seurata"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Esikatselut ja ohitettavien osien tunnistus"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Lukujen pikkukuvat, kelauksen esikatselut ja ohitettavien osien etsiminen. Nämä suoritetaan taustalla suorittimella."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181900,6 +182290,234 @@
       "value": "Lisää mediasi"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Muutoksia seurataan"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tämän kirjaston lisääminen epäonnistui."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Lisää kansioita"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Lisätään…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Tarkista uudelleen"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jos tiedostosi ovat suoraan tässä kansiossa, käytä sitä sellaisenaan. Jos odotit täällä olevan kansioita, tarkista MEDIA_ROOT-polku .env-tiedostossasi."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Ei kansioita polussa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea tätä kansiota. Tarkista, että tilillä, jonka oikeuksilla Silo toimii (PUID ja PGID), on pääsy kansioon."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Kirjastossa voi olla niin monta kansiota kuin haluat, millä tahansa asemalla."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset kielellä"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Skannaus alkaa heti, kun lisäät kirjaston. Jos muutat tätä myöhemmin, kaikki tiedot haetaan uudelleen."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Lisää mediaa myöhemmin"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kirjastojesi lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Luo kirjasto kullekin mediatyypille. Silo vain lukee tiedostojasi eikä koskaan muuta, siirrä tai poista niitä."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tämän palvelimen kansioiden lukeminen epäonnistui."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Nyt lisäämissäsi kirjastoissa ei ehkä aluksi ole julisteita tai kuvauksia, koska niitä hakevia laajennuksia ei ole vielä asennettu. Silo lataa nämä laajennukset ensimmäisellä käynnistyskerralla, mikä vaatii internetyhteyden."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jos Silo toimii Dockerissa, aseta .env-tiedostossa MEDIA_ROOT palvelimesi kansioon, jossa mediasi on, ja luo sitten kontti uudelleen. Jos mediasi on liitetty muualle, valitse kyseinen kansio."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Mediakansiota ei löytynyt"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muut kielet"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varakieli, kun nimi puuttuu, ja lisäkielet, jotka tallennetaan ensimmäisen skannauksen aikana."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Tämä on päällekkäinen kansion "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " kanssa. Valitse niistä toinen."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Käynnistä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan tälle palvelimelle. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Käytä sen sijaan S3:a"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Kirjastoja voi lisätä uudelleenkäynnistyksen jälkeen, jotta niiden kuvitus tallentuu oikeaan paikkaan."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Ota uusi tallennustila käyttöön käynnistämällä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan S3-tallennustilaasi."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kuvituksen tallennuspaikkaa ei voitu tarkistaa, joten kirjastoja ei voi vielä lisätä."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Lisää mediasi"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Valitse kirjastotyyppi."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Aseta .env-tiedostossa PUID ja PGID tilille, joka voi lukea mediasi, ja luo sitten kontti uudelleen."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Käytä kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Useimmat tiedostot toistuvat sellaisenaan. Kun laite ei pysty toistamaan tiedostoa, Silo muuntaa sen katselun aikana. Näytönohjain nopeuttaa tätä huomattavasti."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181936,6 +182554,12 @@
       "value": "Tunnistetaan laitteistoa…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Käyttäjät voivat tallentaa elokuvia ja sarjoja katsottavaksi offline-tilassa. Silo tekee pienemmän tai yhteensopivamman kopion, kun laite tarvitsee sellaisen."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181962,6 +182586,252 @@
       "value": "Lisää kohdassa Ylläpito › Asetukset › Toisto."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Kaikki laitteet eivät pysty toistamaan 4K-tiedostoja. Niiden muuntaminen katselun aikana on Silon raskainta työtä."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jos et salli sitä, 4K-tiedosto toistuu vain sitä tukevilla laitteilla, ellei sinulla ole myös heikompilaatuista versiota."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Valitse, saako Silo muuntaa 4K-videota."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Saako Silo muuntaa 4K-videota?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi tekee tästä käytännöllistä, joten sallimista suositellaan."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ilman näytönohjainta useimmat palvelimet eivät pysy perässä, joten toisto saattaa pysähtyä."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi vielä käyttää valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaintasi"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Etsitään näytönohjainta…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Toistoasetuksesi tai transkoodaussolmusi määrittävät, miten Silo muuntaa videota. Voit muuttaa niitä Ylläpito-osiossa käyttöönoton jälkeen."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videon muuntaminen on jo määritetty"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Piilota virhe"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Näytä virhe"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo havaitsee sen, mutta testimuunnos epäonnistui. Kunnes ongelma on korjattu, Silo muuntaa videota suorittimella."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lue koko opas"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta sen ajuri ei ole käynnissä. Asenna valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ajuri palvelimelle ja käynnistä sitten Silo uudelleen."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta tilillä, jolla Silo toimii, ei ole lupaa käyttää sitä."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo muuntaa videota suorittimella. Se toimii, mutta 4K voi olla raskasta. Jos tässä palvelimessa on näytönohjain, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "anna Silolle käyttöoikeus siihen"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Näytönohjainta ei löytynyt"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta Silon säilöllä ei ole käyttöoikeutta siihen."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo teki testimuunnoksen ja käyttää sitä videota muunnettaessa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Poista tiedostossa docker-compose.yml #-merkki näiden rivien edestä. Jos rivejä ei ole, lisää ne Silon palvelun alle:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Suorita samassa kansiossa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Asenna "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " palvelimelle."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen, ja tämä sivu päivittyy itsestään."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voinut tarkistaa näytönohjainta"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181984,6 +182854,12 @@
     {
       "type": 0,
       "value": "Vahvistettua laitteistopohjaista sävykartoitinta ei ole vielä löytynyt; sen käyttöönotosta tässä ei ole haittaa."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Määritä toisto"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182078,6 +182954,48 @@
       "value": "Videon transkoodaus"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Tili"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "Tekoäly"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varmuuskopiot"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Valinnat"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Käyttöönoton eteneminen"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Toisto"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -182136,6 +183054,346 @@
     {
       "type": 0,
       "value": "Tekstitykset"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Lisää kirjasto"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Kotona"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Osoite kopioitu"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopioi osoite"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna tämä osoite ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna jokin näistä osoitteista ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Käytät palvelinta suoraan, joten tämän selaimen osoite ei toimi muilla laitteilla. Käytä sovelluksessa palvelimen IP-osoitetta verkossasi ja porttia "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Katso puhelimella, tabletilla tai televisiolla"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Siirry Etusivulle"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Nimikkeitä ilmestyy sitä mukaa, kun Silo hakee julisteita. Voit alkaa katsoa jo nyt."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Mediasi on lisätty. On aika katsoa jotain."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Enää puuttuu vain jotain katsottavaa. Lisää kirjasto, kun mediasi on valmiina."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo ei ole vielä löytänyt yhtään nimikettä. Tarkista kirjastosi alta."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo skannaa mediaasi. Voit alkaa katsoa heti, kun nimikkeitä ilmestyy."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Kirjastosi"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Etsitään nimikkeitäsi…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Määritä Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Anna Sonarrin, Radarrin ja muiden sovellusten kertoa Silolle, kun uusia tiedostoja saapuu"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Vahvista varmuuskopioavaimesi"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Salli lataukset"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Tallenna elokuvia ja sarjoja katsottavaksi offline-tilassa"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Käytä näytönohjaintasi"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo ei löytänyt näytönohjainta, joten se muuntaa videon suorittimella"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kunnes se on määritetty, Silo muuntaa videota suorittimella"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Tuo katseluhistoriasi"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plexistä, Jellyfinistä tai Embystä"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Kutsu muita"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Anna jokaiselle oma tili"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Määritä ilmoitukset"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Sähköposti-, Discord-, webhook- ja selainilmoitukset"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Katso kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Määritä osoite, jota käytetään verkkosi ulkopuolelta"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Etsi puuttuvia tekstityksiä"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenSubtitles, SubDL tai SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Kun olet valmis"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Skannattu"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ei vielä skannattu"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Skannaa nyt"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Skannataan, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Odottaa skannausta"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Skannataan…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Aloita katselu"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testaa säilön, tallentaa nämä asetukset ja käynnistyy itsestään uudelleen, minkä jälkeen käyttöönotto jatkuu. Valitse S3 nyt, jos haluat käyttää sitä; myöhempi siirto vaatii tiedostojen kopioimista."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Pidä julkinen käyttö pois päältä. Silo tallentaa yksityiset tiedostot oletuksena tänne ja jakaa niihin linkkejä, jotka vanhenevat."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Puhelimet, televisiot ja selaimet lataavat julisteet suoraan tästä osoitteesta. Älä käytä osoitetta, jonka vain tämä palvelin tavoittaa."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valinnainen. Silo luo tämän kansion sisään yhden kansion kuvamateriaalille ja toisen yksityisille tiedostoille, tai säilön juureen, jos kenttä jätetään tyhjäksi."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Anna käyttöavain ja salainen avain."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Lisää vaihtoehtoja"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Säilö yksityisille tiedostoille"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profiilikuville ja ongelmaraporteille; tarvitaan, jos kuka tahansa voi lukea pääsäilöä. Jätä tyhjäksi, jos haluat pitää ne omassa kansiossaan samassa säilössä."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Yksityisten tiedostojen säilön testi epäonnistui: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testaa ja käytä S3:a"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Tallenna kuvamateriaali S3:een"
     }
   ],
   "web.setup.server.footnote": [
@@ -182748,6 +184006,176 @@
     {
       "type": 0,
       "value": "Jätä tyhjäksi, jos haluat säilyttää tallennetun käyttäjänimen."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, voiko Silo seurata näitä kansioita…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo päivittää tämän kirjaston sekunneissa, kun tiedostoja lisätään, nimetään uudelleen tai poistetaan."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Yöllinen skannaus löytää uudet tiedostot edelleen. Jos haluat ne käyttöön nopeammin, määritä Autoscan käyttöönoton jälkeen, jotta Sonarr, Radarr ja muut sovellukset kertovat Silolle, kun tiedostoja saapuu."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin on saavuttanut seurattavien kansioiden enimmäismäärän, joten Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on verkkoasemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), joka ei ilmoita Silolle muutoksista, joten Silo ei voi seurata sitä."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minuutti kului, eikä Silo havainnut muutoksia kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Uudet tiedostot löytyvät vain yöllisellä skannauksella, Autoscanilla tai painikkeella ”Skannaa nyt”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin sallii Silon seurata näitä kansioita. Testaa seuranta varmistaaksesi, että muutokset välittyvät."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Muutosten seuranta"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testaa seuranta"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testaa uudelleen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Mikä tahansa muutos suoraan kyseisessä kansiossa kelpaa. Silo odottaa minuutin ja päivittää tämän näkymän heti, kun se havaitsee muutoksen."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Testin suorittaminen epäonnistui."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Luo uusi kansio kansioon "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on yhdistetyllä tai jaetulla asemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Tämän liitoksen ulkopuolella tehdyt muutokset eivät välttämättä välity Silolle, joten varmista asia testaamalla."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo havaitsi muutoksen kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", joten seuranta toimii. Jos loit testikansion, voit poistaa sen nyt."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

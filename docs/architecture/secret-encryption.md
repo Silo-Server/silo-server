@@ -119,8 +119,9 @@ bucket, can be restored into a new install:
    ```
 
    A backup taken with `backup.include_subtitles` off has no files for subtitles
-   downloaded from a provider: copy `subtitles/` from the old artwork directory
-   too, or they stay listed and fail to open.
+   downloaded from a provider, and an older one may also lack transcriptions and
+   translations: copy `subtitles/` from the old artwork directory too, or they
+   stay listed and fail to open.
 
    When it has finished, `docker compose restart silo` starts Silo again.
 
