@@ -104,14 +104,14 @@
 }
 
 :root:has(.setup) :is([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.55;
   color: color-mix(in srgb, var(--foreground) 78%, transparent);
   text-wrap: pretty;
 }
 
 :root:has(.setup) [data-slot="dialog-step"] {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: var(--font-weight-medium, 500);
   letter-spacing: normal;
   text-transform: none;
@@ -153,7 +153,7 @@
   min-height: 2.75rem;
   padding-inline: 1.25rem;
   border-radius: 0.625rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -163,7 +163,7 @@
   min-height: 2.5rem;
   padding-inline: 1.125rem;
   border-radius: 0.625rem;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -171,7 +171,7 @@
   height: auto;
   min-height: 2.75rem;
   border-radius: 0.625rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -193,7 +193,7 @@
   :is([data-slot="input"], [data-slot="select-trigger"]) {
   height: 2.875rem;
   padding-inline: 0.9375rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 /* A label over its field, as on the pages behind. */
@@ -275,7 +275,7 @@
 :root:has(.setup) [data-slot="choice-chip"] {
   min-height: 2.5rem;
   padding-inline: 1rem;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 :root:has(.setup) [data-slot="monogram"] {
@@ -306,7 +306,7 @@
 
   > button {
     padding-block: 0.625rem;
-    font-size: 0.9375rem;
+    font-size: 1rem;
   }
 }
 

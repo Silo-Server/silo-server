@@ -17,9 +17,10 @@
   --primary-foreground: #fff;
   --primary-hover: #1a4bff;
   --muted: #10141f;
-  --muted-foreground-base: #a3a7b4;
+  /* 11:1 on the page: the explanations are read here, not glanced at. */
+  --muted-foreground-base: #c3c8d4;
   --accent-base: #1a1f2d;
-  --border-base: #1c202b;
+  --border-base: #2c3343;
   /* The one edge a field has: 3:1 on the page and on the field itself. */
   --input-base: #5d6476;
   --surface-raised-base: #0b0e17;
@@ -28,6 +29,38 @@
   --settings-accent: #f4f5f8;
   --settings-accent-soft: rgb(255 255 255 / 0.06);
   --settings-accent-line: rgb(255 255 255 / 0.2);
+  /* Nothing here is smaller than 15px. */
+  --text-xs: 0.9375rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  /* Everything is sized in rem, so on a wide window it all grows with it, from
+     whatever text size the browser is set to. Without this, a form on a large
+     screen is a narrow strip of small type. */
+  font-size: clamp(100%, 75% + 0.28vw, 140%);
+}
+
+/* The face sets its words close; at text sizes they run together. Browsers
+   don't pass the spacing on to buttons and fields. */
+.setup,
+:root:has(.setup) :is([role="dialog"], [role="alertdialog"], [data-slot="select-content"]),
+:root:has(.setup) :is(button, input, textarea) {
+  word-spacing: 0.08em;
+}
+
+.setup [data-slot="label"] {
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+@media (prefers-contrast: more) {
+  :root:has(.setup) {
+    --muted-foreground-base: #e6e8ee;
+    --border-base: #6b7489;
+    --input-base: #aab1c2;
+  }
 }
 
 .setup {
@@ -369,7 +402,7 @@
   display: grid;
   min-height: 100dvh;
   place-items: center;
-  font-size: 0.875rem;
+  font-size: 1rem;
   color: var(--muted-foreground);
   animation: fade-in 0.3s 0.6s both;
 }
@@ -378,14 +411,14 @@
 @media (min-width: 56.25rem) {
   .setup-main {
     padding-block: clamp(0.75rem, 6dvh, 5rem) 4rem;
-    max-width: 32.5rem;
+    max-width: 36rem;
   }
   .setup-page:is([data-step="account"], [data-step="choices"], [data-step="ai"]) .setup-main {
     margin-inline-start: max(48%, calc(50% - 1.5rem));
   }
   .setup-page:is([data-step="media"], [data-step="playback"]) .setup-main {
     margin-inline-start: max(var(--setup-gutter), calc((100% - 75rem) / 2));
-    max-width: min(32.5rem, 54% - var(--setup-gutter));
+    max-width: min(36rem, 54% - var(--setup-gutter));
   }
   .setup-page[data-step="ready"] .setup-main {
     padding-top: 0.5rem;
@@ -411,7 +444,7 @@
   .setup-progress {
     grid-area: 2 / 1 / auto / -1;
     gap: 0.75rem clamp(0.625rem, 3vw, 2rem);
-    font-size: clamp(0.8125rem, 3.4vw, 1rem);
+    font-size: clamp(0.8125rem, 3.6vw, 1rem);
   }
   .setup-progress li::before {
     width: 100%;
@@ -473,7 +506,7 @@
   height: 3rem;
   padding-inline: 1.5rem;
   border-radius: 0.625rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -546,10 +579,10 @@
 
 .setup-heading p {
   margin-top: 0.75rem;
-  max-width: 34rem;
-  font-size: 1rem;
+  max-width: 36rem;
+  font-size: 1.0625rem;
   line-height: 1.55;
-  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -557,25 +590,26 @@
 .setup-form {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  margin-top: 1.5rem;
+  gap: 1.75rem;
+  margin-top: 1.875rem;
 }
 
 .setup-fields {
   display: grid;
-  gap: 1.0625rem;
+  gap: 1.375rem;
 }
 
 .setup-field {
   display: grid;
   gap: 0.5rem;
   overflow-wrap: anywhere;
+  gap: 0.5rem;
 }
 
 .setup-field input {
-  height: 2.875rem;
+  height: 3rem;
   padding-inline: 0.9375rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .setup-more {
@@ -585,7 +619,7 @@
   justify-self: start;
   padding-block: 0.25rem;
   border-radius: 0.375rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: var(--font-weight-medium, 500);
   color: var(--muted-foreground);
 }
@@ -623,14 +657,14 @@
 }
 
 .setup-subheading {
-  font-size: 0.875rem;
+  font-size: 1.125rem;
   font-weight: var(--font-weight-semibold, 600);
   margin-bottom: 0.75rem;
 }
 
 .setup-note {
   overflow-wrap: anywhere;
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.5;
   color: var(--muted-foreground);
 }
@@ -654,7 +688,7 @@
 
 .setup-editor {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.75rem;
 }
 
 .setup-editor .setup-subheading {
@@ -662,9 +696,9 @@
 }
 
 .setup-label {
-  font-size: 0.875rem;
-  line-height: 1;
-  font-weight: var(--font-weight-medium, 500);
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: var(--font-weight-semibold, 600);
 }
 
 .setup-label + .setup-note {
@@ -682,12 +716,12 @@
   display: grid;
   justify-items: center;
   gap: 0.4375rem;
-  padding: 0.75rem 0.25rem;
+  padding: 0.875rem 0.25rem;
   border: 1px solid var(--input);
   border-radius: 0.625rem;
   background: rgb(11 14 23 / 0.88);
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  color: var(--foreground);
+  font-size: 0.9375rem;
   font-weight: var(--font-weight-medium, 500);
   text-align: center;
   overflow-wrap: anywhere;
@@ -740,7 +774,7 @@
 
 .setup-path {
   margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -748,7 +782,7 @@
 }
 
 .setup-folder-error {
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--destructive);
 }
 
@@ -789,7 +823,7 @@
 
 .setup-watch {
   overflow-wrap: anywhere;
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.5;
   color: var(--muted-foreground);
 }
@@ -819,7 +853,7 @@
 
 .setup-watched {
   margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--muted-foreground);
 }
 
@@ -827,41 +861,86 @@
   color: var(--warning);
 }
 
+/* The heading's button covers the row: the whole of it opens the group. */
 .setup-group {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1.5rem;
-  width: 100%;
-  padding-block: 1.25rem;
-  text-align: start;
+  column-gap: 1.5rem;
+  padding-block: 1.5rem;
+
+  button {
+    font-size: 1.0625rem;
+    font-weight: var(--font-weight-semibold, 600);
+    text-align: start;
+  }
+
+  button::after {
+    content: "";
+    position: absolute;
+    inset: 0.5rem 0;
+    border-radius: 0.5rem;
+  }
+
+  button:focus-visible {
+    outline: none;
+  }
+
+  button:focus-visible::after {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  > svg {
+    grid-area: 1 / 2 / span 2;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--muted-foreground);
+  }
+
+  > svg[data-open] {
+    transform: rotate(180deg);
+  }
+
+  &:hover > svg {
+    color: var(--foreground);
+  }
 }
 
-.setup-group > svg {
-  color: var(--muted-foreground);
-}
-
-.setup-group:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 0.375rem;
-}
-
-.setup-group[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
-}
-
+/* What a group holds sits on a panel of its own, a level below the page. */
 .setup-group-body {
-  padding-bottom: 1.5rem;
+  margin-bottom: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: rgb(11 14 23 / 0.92);
 }
 
 .setup-group-body[hidden] {
   display: none;
 }
 
+@media (max-width: 40rem) {
+  .setup-group-body {
+    padding: 1.25rem 1rem;
+  }
+}
+
 /* The admin editor's own fields, set in this page's type and without its cards. */
+.setup-group-body :is(.space-y-5, .space-y-3) > * {
+  margin-block: 0;
+}
+
+.setup-group-body > :is(.space-y-5, .space-y-3) > * + * {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
 .setup-group-body .text-xs {
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
 
 .setup-group-body [data-slot="label"] + p {
@@ -875,14 +954,30 @@
   background: none;
 }
 
-.setup-group-body .space-y-3 > [data-slot="setting-card"] + [data-slot="setting-card"] {
-  margin-top: 1.25rem;
+.setup-group-body > .space-y-3 > [data-slot="setting-card"] + [data-slot="setting-card"],
+.setup-group-body > .space-y-5 > * + [data-slot="setting-card"] {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+/* A list, and the switch above one, keep clear of the text that explains them. */
+.setup-group-body p + :is([role="group"], .mb-3) {
+  margin-top: 1rem;
+}
+
+.setup-group-body p + .mb-3 {
+  margin-top: 1.5rem;
+}
+
+.setup-group-body [data-slot="provider-level"] {
+  margin-bottom: 1.25rem;
 }
 
 .setup-group-body [data-slot="provider-level"] > button {
   gap: 0.5rem;
+  min-height: 2.5rem;
   color: var(--foreground);
-  font-weight: var(--font-weight-medium, 500);
+  font-weight: var(--font-weight-semibold, 600);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -892,19 +987,43 @@
 }
 
 .setup-group-body [data-slot="provider-level"] [data-slot="button"] {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
 }
 
 .setup-group-body [data-slot="provider-level"] [data-slot="button"] svg {
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.setup-group-body label:has(> input[type="checkbox"]) {
+  min-height: 2.75rem;
+  gap: 0.75rem;
+  font-size: 1rem;
+}
+
+.setup-group-body input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 @media (pointer: coarse) {
   .setup-group-body [data-slot="provider-level"] [data-slot="button"] {
     width: 2.75rem;
     height: 2.75rem;
+  }
+}
+
+/* Its colours are gone here, and with them what is chosen and where setup is. */
+@media (forced-colors: active) {
+  .setup-type:has(:checked),
+  .setup-progress li[data-state="current"] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .setup-stage {
+    display: none;
   }
 }
 
@@ -918,7 +1037,7 @@
   padding: 1.125rem 1.25rem;
   border-radius: var(--radius-xl);
   background: var(--surface-raised);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
@@ -927,7 +1046,7 @@
 }
 
 .setup-notice h2 {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -953,7 +1072,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1.25rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .setup-steps {
@@ -964,7 +1083,7 @@
   margin: 0;
   padding-inline-start: 1.25rem;
   list-style: decimal;
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .setup-steps li::marker {
@@ -983,7 +1102,7 @@
     overflow-x: auto;
     border-radius: inherit;
     font-family: var(--font-mono, monospace);
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     line-height: 1.6;
   }
 
@@ -1016,14 +1135,14 @@
   display: flex;
   align-items: flex-start;
   gap: 1.5rem;
-  padding-block: 1.25rem;
+  padding-block: 1.5rem;
 }
 
 /* A choice that waits for an answer instead of starting out on. */
 .setup-question {
   display: grid;
   gap: 0.75rem;
-  padding-block: 1.25rem;
+  padding-block: 1.5rem;
 }
 
 .setup-question .setup-choice-about {
@@ -1063,8 +1182,8 @@
   overflow-wrap: anywhere;
   gap: 0.5rem;
   margin-top: 0.375rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.55;
   color: var(--muted-foreground);
 }
 
@@ -1115,7 +1234,7 @@
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.08),
     0 22px 44px -12px rgb(0 0 0 / 0.78);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.3;
 
   p {

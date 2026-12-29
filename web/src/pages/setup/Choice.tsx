@@ -25,7 +25,7 @@ export function Choice({
   return (
     <li className="setup-choice">
       <div className="min-w-0 flex-1">
-        <Label htmlFor={id} className="text-base">
+        <Label htmlFor={id} className="text-base leading-snug font-semibold">
           {label}
         </Label>
         <div id={`${id}-about`} className="setup-choice-about">
@@ -67,7 +67,7 @@ export function Question({
 }) {
   return (
     <li className="setup-question">
-      <p id={`${id}-title`} className="text-base font-medium">
+      <p id={`${id}-title`} className="text-base leading-snug font-semibold">
         {title}
       </p>
       <div id={`${id}-about`} className="setup-choice-about">

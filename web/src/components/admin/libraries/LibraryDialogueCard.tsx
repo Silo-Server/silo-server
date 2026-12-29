@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 import { useWatchCompanionCapability } from "@/player/companion/useWatchCompanion";
 
 import { SettingCard, SWITCH_TOUCH_TARGET } from "./SettingCard";
+import { settingDescriptionId } from "./settingDescriptionId";
 import type { LibrarySettingsController } from "./useLibrarySettings";
 
 /**
@@ -57,6 +58,7 @@ function DialogueSwitch({
     >
       <Switch
         id="dialogue-processing-switch"
+        aria-describedby={settingDescriptionId("dialogue-processing-switch")}
         className={SWITCH_TOUCH_TARGET}
         checked={enabled}
         disabled={noTextProvider && !enabled}

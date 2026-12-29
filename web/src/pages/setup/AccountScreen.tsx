@@ -70,6 +70,7 @@ export function AccountScreen() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{
+    username?: string;
     email?: string;
     password?: string;
     confirm?: string;
@@ -79,13 +80,14 @@ export function AccountScreen() {
   async function submit() {
     const problem = newPasswordFieldProblem(password, confirm, policy);
     const next = {
+      username: username.trim() === "" ? t("web.auth.invite.usernameRequired") : undefined,
       email: isValidEmail(email) ? undefined : invalidEmailMessage(),
       password: problem?.field === "password" ? problem.message : undefined,
       confirm:
         problem?.field === "confirmation" ? t("web.setup.account.passwordMismatch") : undefined,
     };
     setErrors(next);
-    if (next.email || next.password || next.confirm) return;
+    if (next.username || next.email || next.password || next.confirm) return;
     setBusy(true);
     try {
       // Stays busy: this screen goes away as soon as the account exists.
@@ -106,18 +108,21 @@ export function AccountScreen() {
         busy={busy}
         onSubmit={() => void submit()}
         actions={
-          <Button type="submit" size="lg" disabled={busy || username.trim() === ""}>
+          <Button type="submit" size="lg" disabled={busy}>
             {busy ? t("web.setup.account.creating") : t("web.auth.createAccount")}
           </Button>
         }
       >
         <div className="setup-fields">
-          <Field label={t("web.auth.username")}>
+          <Field label={t("web.auth.username")} error={errors.username}>
             {(props) => (
               <Input
                 {...props}
                 value={username}
-                onChange={(event) => setUsername(event.target.value)}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setErrors((prev) => ({ ...prev, username: undefined }));
+                }}
                 autoComplete="username"
                 autoFocus
                 required

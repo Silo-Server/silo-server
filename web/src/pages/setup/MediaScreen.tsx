@@ -681,7 +681,9 @@ function LibraryEditor({
         <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="setup-subheading">
           {isNew ? t("web.setup.library.newTitle") : t("web.setup.library.editLabel", { name })}
         </h2>
-      ) : null}
+      ) : (
+        <h2 className="sr-only">{t("web.setup.library.newTitle")}</h2>
+      )}
 
       {isNew ? (
         <div className="setup-field">

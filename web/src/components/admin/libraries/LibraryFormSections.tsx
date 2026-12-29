@@ -48,6 +48,7 @@ import {
 import { LibraryTranslatePanel } from "./LibraryTranslatePanel";
 import { LibraryDialogueCard } from "./LibraryDialogueCard";
 import { SettingCard, SWITCH_TOUCH_TARGET } from "./SettingCard";
+import { settingDescriptionId } from "./settingDescriptionId";
 
 // An example folder path, which is data in every language.
 const FOLDER_PATH_PLACEHOLDER = "/mnt/media/movies";
@@ -129,6 +130,7 @@ export function GeneralFields({
       >
         <Switch
           id="library-enabled-switch"
+          aria-describedby={settingDescriptionId("library-enabled-switch")}
           className={SWITCH_TOUCH_TARGET}
           checked={form.enabled}
           onCheckedChange={form.setEnabled}
@@ -268,6 +270,7 @@ export function RealtimeMonitoringFields({ form }: { form: LibrarySettingsContro
     >
       <Switch
         id="realtime-monitoring-switch"
+        aria-describedby={settingDescriptionId("realtime-monitoring-switch")}
         className={SWITCH_TOUCH_TARGET}
         checked={form.realtimeMonitoring}
         disabled={serverOff}
@@ -275,6 +278,11 @@ export function RealtimeMonitoringFields({ form }: { form: LibrarySettingsContro
       />
     </SettingCard>
   );
+}
+
+/** The two the interface names elsewhere by their names; any other as its plugin calls it. */
+function providerName(slug: string): string {
+  return PROVIDERS.some((provider) => provider === slug) ? providerLabel(slug) : slug;
 }
 
 function ProviderLevelSection({
@@ -292,6 +300,7 @@ function ProviderLevelSection({
   useAppLanguage();
   const t = useT();
   const [collapsed, setCollapsed] = useState(false);
+  const [moved, setMoved] = useState("");
 
   const moveItem = (index: number, direction: -1 | 1) => {
     const newItems = [...items];
@@ -299,6 +308,13 @@ function ProviderLevelSection({
     if (target < 0 || target >= newItems.length) return;
     [newItems[index], newItems[target]] = [newItems[target]!, newItems[index]!];
     onReorder(newItems);
+    setMoved(
+      t("web.common.sortable.over", {
+        name: providerName(items[index]!.provider_slug),
+        position: numberText(target + 1),
+        total: numberText(items.length),
+      }),
+    );
   };
 
   return (
@@ -332,17 +348,22 @@ function ProviderLevelSection({
                   className={CHECKBOX_SIZE}
                   style={{ accentColor: "var(--primary)" }}
                 />
-                <span className="min-w-0 font-mono text-xs break-all">{item.provider_slug}</span>
+                <span className="min-w-0 font-mono text-xs break-all">
+                  {providerName(item.provider_slug)}
+                </span>
               </label>
               <div className="flex gap-0.5">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-11 sm:size-5"
-                  disabled={i === 0}
+                  className="size-11 aria-disabled:opacity-40 sm:size-6"
+                  // Not disabled: that would drop the focus of whoever just moved it here.
+                  aria-disabled={i === 0 || undefined}
                   onClick={() => moveItem(i, -1)}
-                  aria-label={t("web.settings.interface.moveUp", { label: item.provider_slug })}
+                  aria-label={t("web.settings.interface.moveUp", {
+                    label: providerName(item.provider_slug),
+                  })}
                 >
                   <ArrowUp className="size-4 sm:size-2.5" />
                 </Button>
@@ -350,19 +371,27 @@ function ProviderLevelSection({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-11 sm:size-5"
-                  disabled={i === items.length - 1}
+                  className="size-11 aria-disabled:opacity-40 sm:size-6"
+                  // Not disabled: that would drop the focus of whoever just moved it here.
+                  aria-disabled={i === items.length - 1 || undefined}
                   onClick={() => moveItem(i, 1)}
-                  aria-label={t("web.settings.interface.moveDown", { label: item.provider_slug })}
+                  aria-label={t("web.settings.interface.moveDown", {
+                    label: providerName(item.provider_slug),
+                  })}
                 >
                   <ArrowDown className="size-4 sm:size-2.5" />
                 </Button>
               </div>
-              <span className="text-muted-foreground/70 font-mono text-[0.625rem]">{i + 1}</span>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {numberText(i + 1)}
+              </span>
             </div>
           ))}
         </div>
       )}
+      <p role="status" className="sr-only">
+        {moved}
+      </p>
     </div>
   );
 }
@@ -381,12 +410,16 @@ function BoxSetFields({ form }: { form: LibrarySettingsController }) {
           <Label htmlFor="box-sets-enabled">
             {t("web.admin.common.libraryEditor.boxSets.title")}
           </Label>
-          <p className="text-muted-foreground text-xs leading-relaxed">
+          <p
+            id={settingDescriptionId("box-sets-enabled")}
+            className="text-muted-foreground text-xs leading-relaxed"
+          >
             {t("web.admin.common.libraryEditor.boxSets.description")}
           </p>
         </div>
         <Switch
           id="box-sets-enabled"
+          aria-describedby={settingDescriptionId("box-sets-enabled")}
           className={SWITCH_TOUCH_TARGET}
           checked={form.boxSetsEnabled}
           onCheckedChange={form.setBoxSetsEnabled}
@@ -433,12 +466,16 @@ function BoxSetFields({ form }: { form: LibrarySettingsController }) {
               <Label htmlFor="box-sets-in-search">
                 {t("web.admin.common.libraryEditor.boxSets.inSearch")}
               </Label>
-              <p className="text-muted-foreground text-xs">
+              <p
+                id={settingDescriptionId("box-sets-in-search")}
+                className="text-muted-foreground text-xs"
+              >
                 {t("web.admin.common.libraryEditor.boxSets.inSearchHelp")}
               </p>
             </div>
             <Switch
               id="box-sets-in-search"
+              aria-describedby={settingDescriptionId("box-sets-in-search")}
               className={SWITCH_TOUCH_TARGET}
               checked={form.boxSetsInSearch}
               onCheckedChange={form.setBoxSetsInSearch}
@@ -562,12 +599,16 @@ export function MetadataFields({
           <Label htmlFor="auto-translate-metadata">
             {t("web.admin.common.libraryEditor.metadata.autoTranslate")}
           </Label>
-          <p className="text-muted-foreground text-xs">
+          <p
+            id={settingDescriptionId("auto-translate-metadata")}
+            className="text-muted-foreground text-xs"
+          >
             {t("web.admin.common.libraryEditor.metadata.autoTranslateHelp")}
           </p>
         </div>
         <Switch
           id="auto-translate-metadata"
+          aria-describedby={settingDescriptionId("auto-translate-metadata")}
           className={SWITCH_TOUCH_TARGET}
           checked={form.autoTranslateMetadata}
           onCheckedChange={form.setAutoTranslateMetadata}
@@ -637,6 +678,7 @@ export function MetadataFields({
                   >
                     <Switch
                       id="local-metadata-switch"
+                      aria-describedby={settingDescriptionId("local-metadata-switch")}
                       className={SWITCH_TOUCH_TARGET}
                       checked={form.localMetadataEnabled}
                       onCheckedChange={form.toggleLocalMetadata}
@@ -702,6 +744,7 @@ export function AdvancedFields({
         >
           <Switch
             id="chapter-thumbnails-switch"
+            aria-describedby={settingDescriptionId("chapter-thumbnails-switch")}
             className={SWITCH_TOUCH_TARGET}
             checked={form.chapterThumbnailsEnabled}
             disabled={!chapterThumbnailsSupported}
@@ -724,6 +767,7 @@ export function AdvancedFields({
         >
           <Switch
             id="trickplay-switch"
+            aria-describedby={settingDescriptionId("trickplay-switch")}
             className={SWITCH_TOUCH_TARGET}
             checked={form.trickplayEnabled}
             disabled={!trickplaySupported && !form.trickplayEnabled}
@@ -739,6 +783,7 @@ export function AdvancedFields({
         >
           <Switch
             id="trickplay-generate-switch"
+            aria-describedby={settingDescriptionId("trickplay-generate-switch")}
             className={SWITCH_TOUCH_TARGET}
             checked={form.trickplayGenerate}
             onCheckedChange={form.setTrickplayGenerate}
@@ -752,6 +797,7 @@ export function AdvancedFields({
         >
           <Switch
             id="intro-detection-switch"
+            aria-describedby={settingDescriptionId("intro-detection-switch")}
             className={SWITCH_TOUCH_TARGET}
             checked={form.introDetectionEnabled}
             onCheckedChange={form.setIntroDetectionEnabled}

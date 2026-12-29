@@ -69,19 +69,24 @@ function Group({
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <button
-        type="button"
-        className="setup-group"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((shown) => !shown)}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-medium">{title}</span>
-          <span className="setup-choice-about block">{hint}</span>
-        </span>
-        <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
-      </button>
+      <div className="setup-group">
+        <h3>
+          {/* Covers the hint and the arrow too, so the whole row opens it. */}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            aria-describedby={`${id}-hint`}
+            onClick={() => setOpen((shown) => !shown)}
+          >
+            {title}
+          </button>
+        </h3>
+        <p id={`${id}-hint`} className="setup-choice-about">
+          {hint}
+        </p>
+        <ChevronDown data-open={open || undefined} aria-hidden="true" />
+      </div>
       <div id={id} hidden={!open} className="setup-group-body">
         {open ? children : null}
       </div>

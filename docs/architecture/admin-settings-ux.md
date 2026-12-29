@@ -122,6 +122,12 @@ card passes its test; without a working card, the admin has to choose. Turning
 on downloads also turns on converted copies, because without them a device can
 only save files it already plays.
 
+Setup is read, not skimmed. Its text is 15px or larger, explanations have at
+least 10:1 contrast, and the root text size grows with the window, so a form on a
+large screen isn't a narrow strip of small type. Settings inside an opened group
+sit on a panel of their own. A setting's switch points to its explanation, and
+moving a provider keeps the focus and is announced.
+
 Setup never sends the admin out to a settings page to finish a step. Artwork
 storage is one line on Media until the admin asks for S3; its form opens in
 place, tests the bucket, saves, and waits for the restart there. By default it
