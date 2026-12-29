@@ -407,7 +407,9 @@ function TitleRow({
       </span>
       <Poster url={row.info?.posterUrl} />
       <span className="min-w-0">
-        <span className="block truncate text-[0.90625rem] font-semibold">{label}</span>
+        <span className="block text-[0.90625rem] font-semibold wrap-anywhere max-sm:line-clamp-3 sm:truncate">
+          {label}
+        </span>
         <span className="text-muted-foreground block truncate text-[0.78125rem]">
           {metaOf(t, row.info)}
         </span>
