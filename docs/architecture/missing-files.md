@@ -103,10 +103,10 @@ file to another title does not carry the old date over.
 
 `scanner.empty_trash_after_scan` (default `true`) controls whether a scan
 deletes missing file rows once the grace has passed. It also widens a scan of
-one folder: when on, that scan checks every missing file in the library, so it
-can delete an expired title from another folder. When off, it checks only the
-titles in its own folder. Turning it off does not keep titles: a full library
-scan still deletes an orphaned item after the grace.
+one folder, except in ebook libraries: when on, that scan checks every missing
+file in the library, so it can delete an expired title from another folder.
+When off, it checks only the titles in its own folder. Turning it off does not keep titles: a full library scan still deletes an
+orphaned item after the grace.
 
 The trash sweep (`FileRepository.DeleteMissingByFolder`) keeps the rows of an
 item that exists without any membership, whatever their age, except for movies
