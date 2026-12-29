@@ -478,9 +478,25 @@ function SourceDialog({
             </>
           )}
 
-          <div className="flex items-center gap-3">
-            <Switch id="src-enabled" checked={enabled} onCheckedChange={setEnabled} />
-            <Label htmlFor="src-enabled">{t("web.admin.historyImport.sourceDialog.enabled")}</Label>
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="src-enabled"
+                checked={enabled}
+                onCheckedChange={setEnabled}
+                aria-describedby="src-enabled-hint"
+              />
+              <Label htmlFor="src-enabled">
+                {t("web.admin.historyImport.sourceDialog.enabled")}
+              </Label>
+            </div>
+            {/* People can pick a saved Emby or Plex server for their own import. Personal
+                Jellyfin imports always ask for an address. */}
+            <p id="src-enabled-hint" className="text-muted-foreground text-xs">
+              {sourceType === "jellyfin"
+                ? t("web.admin.historyImport.sourceDialog.enabledHintJellyfin")
+                : t("web.admin.historyImport.sourceDialog.enabledHint")}
+            </p>
           </div>
         </div>
         <DialogFooter>
