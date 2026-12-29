@@ -277,13 +277,6 @@ export default function Home() {
   }, [completedIds, inFlightIds, layout, queryClient]);
   useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
-  // Background widgets in the shell wait for this (see startupPriority).
-  const hasFirstContent =
-    completedIds.size > 0 || isError || (data !== undefined && layout.length === 0);
-  useEffect(() => {
-    if (hasFirstContent) markCriticalContentLoaded();
-  }, [hasFirstContent]);
-
   const visibleSections = useDedupedSections(layout, loadedSections, shownCounts);
 
   const viewModel = buildHomeSectionViewModel({
@@ -291,6 +284,20 @@ export default function Home() {
     loadedSections: visibleSections,
     failedIds,
   });
+
+  // An empty row or a row below the fold can finish before the first cards.
+  // Only the rows that render eagerly can release background reads early.
+  const hasFirstContent =
+    isError ||
+    viewModel.hero?.state === "ready" ||
+    viewModel.rows
+      .filter((row) => row.state !== "empty")
+      .slice(0, EAGER_HOME_ROW_COUNT)
+      .some((row) => row.state === "ready") ||
+    (data !== undefined && layout.every(({ id }) => completedIds.has(id)));
+  useEffect(() => {
+    if (hasFirstContent) markCriticalContentLoaded();
+  }, [hasFirstContent]);
 
   // Refetches one section in place through the regular loader, keeping its
   // current items on screen; the Featured hero uses it while an on-view

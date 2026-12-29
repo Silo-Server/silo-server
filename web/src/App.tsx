@@ -1039,6 +1039,8 @@ function AdminRealtimeEventChannels() {
   useEventChannel("settings");
   useEventChannel("download_preparations");
   useEventChannel("downloads");
+  const contentLoaded = useCriticalContentLoaded();
+  if (!contentLoaded) return null;
   // A background helper on every page: if its chunk fails to load, go without
   // it rather than take the page down.
   return (
@@ -1102,7 +1104,8 @@ function PlaybackCapabilityPrewarmer() {
  */
 export function BandwidthProbePrewarmer() {
   const { user, profile } = useAuth();
-  const profileId = user ? profile?.id : undefined;
+  const contentLoaded = useCriticalContentLoaded();
+  const profileId = user && contentLoaded ? profile?.id : undefined;
   useEffect(() => {
     if (!profileId) return;
     let cancelled = false;

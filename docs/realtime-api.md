@@ -206,6 +206,16 @@ interval. Read the current rows from the Home sections API. Socket delivery is
 best effort, so clients should also re-read when they reconnect or return to
 Home after being away.
 
+When a profile login socket subscribes to `user_state`, the `subscribed` frame may include
+a `user_state_marker` JSON string. This opaque value is tied to the server process,
+account, and profile for equality only. On the first subscription, a nonempty match with
+`X-Silo-User-State-Marker` from `GET /api/v2/home/layout` (`include_items > 0`) means this
+process saw no `user_state` event for that profile between observations, letting Web keep
+its fresh opening layout and row requests. This additive performance hint needs no new
+credentials or parameters. A difference, eviction, new process, or absence does not
+establish what changed. Keep ordinary cached Home catch-up on missing or differing values,
+reconnects, or missed events. Events remain best effort.
+
 ### Catalog item changes
 
 On the `catalog` channel, `catalog.item.changed` reports a change to one item.

@@ -3460,6 +3460,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			events.SetTVLineups(tvProjector)
 		}
 		v2deps.EventsCapability = events
+		v2deps.UserStateMarker = deps.EventsHub.UserStateMarker
 		if sessionRepo != nil && userRepo != nil {
 			var socketKeys handlers.SocketAPIKeys
 			if apiKeyRepo != nil {

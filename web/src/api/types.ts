@@ -3120,6 +3120,7 @@ export interface EventsRejectedChannel {
 
 export interface EventsSubscribedMessage {
   type: "subscribed";
+  user_state_marker?: string;
   request_id?: string;
   channels: EventChannel[];
   rejected?: EventsRejectedChannel[];
@@ -4579,6 +4580,8 @@ export interface ResolvedSectionLayout extends SectionTitleKey {
 
 export interface HomeLayoutResponse {
   sections: ResolvedSectionLayout[];
+  /** Opaque response header for the initial user_state subscription. */
+  userStateMarker?: string;
 }
 
 export interface LibraryLayoutResponse {

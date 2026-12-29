@@ -222,3 +222,48 @@ func TestResolveChannelSelectionRefusesPluginsChannel(t *testing.T) {
 		})
 	}
 }
+
+// The two selection paths must report the same point in the profile's
+// user_state stream, even when no socket was open during a change.
+func TestUserStateMarkerOnSubscription(t *testing.T) {
+	h, _ := socketTestHandler()
+	conn, read := dialEventsSocketV2(t, h, "user", "?channels=catalog")
+	read("hello")
+	if _, ok := read("subscribed")["user_state_marker"]; ok {
+		t.Fatal("a catalog-only subscriber learned about profile changes")
+	}
+	read("snapshot")
+	if err := conn.WriteJSON(evt.EventsSubscribeMessage{Type: "subscribe", Channels: []evt.EventChannel{evt.ChannelUserState}}); err != nil {
+		t.Fatal(err)
+	}
+	readMarker := func(next func(string) map[string]json.RawMessage) string {
+		t.Helper()
+		var marker string
+		if err := json.Unmarshal(next("subscribed")["user_state_marker"], &marker); err != nil || marker == "" {
+			t.Fatalf("expected a nonempty user state marker, decode error: %v", err)
+		}
+		return marker
+	}
+	initial := readMarker(read)
+	declared := func() string {
+		_, next := dialEventsSocketV2(t, h, "user", "?channels=user_state")
+		next("hello")
+		return readMarker(next)
+	}
+	for _, event := range []evt.Envelope{
+		{Channel: evt.ChannelUserState, UserID: 7, ProfileID: "b"},
+		{Channel: evt.ChannelUserState, UserID: 8, ProfileID: "a"},
+		{Channel: evt.ChannelCatalog, UserID: 7, ProfileID: "a"},
+	} {
+		if err := h.Events.hub.Publish(t.Context(), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if declared() != initial {
+		t.Fatal("a different viewer or channel invalidated Home")
+	}
+	publishUserStateEvent(t.Context(), h.Events.hub, 7, "a", "movie-1", "", "progress", userStateEventState{})
+	if declared() == initial {
+		t.Fatal("a progress change left the opening layout current")
+	}
+}

@@ -17,6 +17,16 @@ let loaded = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
+// The picker can stay open past the original fallback. Give the chosen
+// profile its own window, including when an earlier profile already loaded.
+export function beginHomeLoad() {
+  if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+  fallbackTimer = setTimeout(markCriticalContentLoaded, STARTUP_DEFER_FALLBACK_MS);
+  if (!loaded) return;
+  loaded = false;
+  for (const listener of listeners) listener();
+}
+
 /** Mark the page's first content as loaded; deferred widgets start now. */
 export function markCriticalContentLoaded() {
   if (loaded) return;

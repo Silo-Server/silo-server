@@ -456,6 +456,8 @@ type Dependencies struct {
 	// HomeSections answers the home page to viewers
 	// (*handlers.SectionHandler).
 	HomeSections HomeSectionService
+	// UserStateMarker identifies the local event stream position before a Home read.
+	UserStateMarker func(userID int, profileID string) string
 	// Recipes answers the section recipe gallery (*handlers.RecipeHandler).
 	Recipes RecipeService
 	// SeasonalThemes is the holiday catalog listSeasonalThemes serves; nil
