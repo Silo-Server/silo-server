@@ -22,11 +22,12 @@ import (
 // orders the result. So the window is the page the native API lists for the
 // same viewer and sort, and per-request work stays proportional to the page.
 //
-// The total and the window read one repeatable-read snapshot, as does the
-// check for episode and season members that picks how they are read, so a sync
-// that replaces the membership between them cannot shift the window against
-// the total. A sort on viewer state the selected user store does not hold answers
-// ErrCatalogStorageUnsupported, unwrapped, before any query.
+// The total and the window read one repeatable-read snapshot, so a sync that
+// replaces the membership between them cannot shift the window against the
+// total. The check for episode and season members, which picks how they are
+// read, uses the same snapshot. A sort on viewer state the selected user store
+// does not hold answers ErrCatalogStorageUnsupported, unwrapped, before any
+// query.
 func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
 		return nil, 0, errors.New("library collection page requires a database pool")

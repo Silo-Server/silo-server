@@ -43,8 +43,8 @@ func AssignedCollectionPoster(c *models.LibraryCollection) (CollectionPoster, bo
 // member list, so a collage never shows a member that list leaves out. An
 // episode or season member lends its season's or series' poster, and a
 // poster already chosen is not repeated, so a list of one show's episodes
-// shows that show once (collageSourceWideWindow bounds how far it looks). Collections with no such member are absent from the
-// result.
+// shows that show once (collageSourceWideWindow bounds how far it looks).
+// Collections with no such member are absent from the result.
 func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.Context, collectionIDs []string, access AccessFilter) (map[string][]string, error) {
 	sources := make(map[string][]string, len(collectionIDs))
 	if len(collectionIDs) == 0 || (access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0) {

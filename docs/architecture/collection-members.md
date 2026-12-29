@@ -3,8 +3,8 @@
 A library collection holds titles (movies and series). A synced MDBList
 collection can also hold episodes and seasons, because an MDBList list can
 name them (a list of Christmas episodes, say), and an admin can add one to a
-manual collection through the API. This note records how that
-works; the client contract is in
+manual collection through the API. This note records how that works; the client
+contract is in
 [catalog-api.md](../catalog-api.md#episode-and-season-members).
 
 ## Storage
@@ -24,6 +24,13 @@ works; the client contract is in
   episode members by ID. A whole-series rebind also moves selected seasons
   to existing seasons with the same number on the destination series.
   If both are already selected, the destination keeps its position.
+- A manual collection has no sync to restore a member. It loses an episode or
+  season for good when a whole-series rebind finds no such episode or season
+  on the destination series, or when a correction to a different show deletes
+  it.
+- An episode order change that empties a season keeps the season's row while a
+  manual collection holds it, so switching back restores the pick. Season lists
+  and the collection leave the empty season out until then.
 - A unique index on `(collection_id, media_item_id)` stays beside the primary
   key for servers of the previous release during a rolling upgrade: their
   title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
@@ -61,7 +68,9 @@ works; the client contract is in
   constraints after the first migration commits, then builds the indexes
   concurrently. It switches primary keys only after the new index is ready.
   Downgrade refuses to restore the title-only key while any episode or
-  season members remain.
+  season members remain. Keep upgraded servers stopped until a downgrade
+  completes: an interrupted one can leave no unique index on
+  `(collection_id, member_id)`, and their title merges then fail.
 
 ## Sync
 

@@ -201,7 +201,7 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsPage(ctx context.Context,
 	if err != nil {
 		return page, err
 	}
-	// A converted list can hold episodes and seasons, which GetByIDs lacks.
+	// A manual collection can hold episodes and seasons, which GetByIDs lacks.
 	if page.Titles, err = h.itemRepo.EpisodeAndSeasonNames(ctx, ids); err != nil {
 		return page, err
 	}

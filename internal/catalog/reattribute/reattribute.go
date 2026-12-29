@@ -302,8 +302,9 @@ var itemStateColumns = [][2]string{
 func HasUserStateSQL(idExpr string) string {
 	refs := slices.Clone(itemStateColumns)
 	for _, intent := range intentTables {
-		// A library collection's members are foreign keys that cascade, and
-		// a synced list rebuilds them, so they hold no row in place.
+		// A library collection's members are foreign keys that cascade, so
+		// they hold no row in place. A synced list adds them again at its
+		// next sync; a manual collection loses them for good.
 		if intent.idColumn != colSeriesID && intent.table != collectionItemsTable {
 			refs = append(refs, [2]string{intent.table, intent.idColumn})
 		}
@@ -648,8 +649,9 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	}
 	// A collection's episode member references a real episode, so a pair
 	// onto an ID the target series has not created yet leaves the member
-	// where it is: it goes with the source episode, and the list's next sync
-	// adds the target's episode once it exists.
+	// where it is: it goes with the source episode. A synced list adds the
+	// target's episode at a sync once it exists; a manual collection loses
+	// the member for good.
 	existingTarget := ""
 	if table == collectionItemsTable && idColumn == colEpisodeID {
 		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
