@@ -1139,7 +1139,8 @@ func writeCompatTranscodeError(w http.ResponseWriter, err error) {
 		errors.Is(err, errAudioDownmixCapabilityUnavailable),
 		errors.Is(err, errCompatRecipeSourceMismatch),
 		errors.Is(err, playback.ErrToneMapSourceValidationUnavailable),
-		errors.Is(err, playback.ErrToneMapExecutorUnavailable):
+		errors.Is(err, playback.ErrToneMapExecutorUnavailable),
+		errors.Is(err, playback.ErrTranscodeCleanupFailed):
 		slog.Warn("compat transcode unavailable", "component", "jellycompat", "error", err)
 		writeError(w, http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable")
 	case errors.Is(err, tonemap.ErrSourceRevisionChanged):
@@ -1662,7 +1663,7 @@ func hlsSegmentErrorResponse(err error) (status int, code, message string) {
 		return http.StatusUnsupportedMediaType, "TranscodeUnsupported", "The media source changed; refresh playback information"
 	case errors.Is(err, playback.ErrToneMapSourceValidationUnavailable):
 		return http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable"
-	case errors.Is(err, playback.ErrToneMapExecutorUnavailable):
+	case errors.Is(err, playback.ErrToneMapExecutorUnavailable), errors.Is(err, playback.ErrTranscodeCleanupFailed):
 		return http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable"
 	case errors.Is(err, playback.ErrManifestNotReady):
 		return http.StatusServiceUnavailable, "NotReady", "Transcode playlist not ready"
@@ -3316,10 +3317,12 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// transcode. Either the play has already ended, or its session expired
 		// and the play can still resume, which a teardown here would prevent by
 		// deleting its row.
-		// Temporary file lookup and keyframe read failures need the same
-		// play and recipe when the client retries the manifest.
+		// Temporary file lookup, keyframe read, and stale-output cleanup
+		// failures need the same play and recipe when the client retries the
+		// manifest.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
 			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
+			!errors.Is(err, playback.ErrTranscodeCleanupFailed) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}
@@ -3440,9 +3443,12 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
 			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
-				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
-				// A fresh start could bypass tone-map validation or replace the
-				// player's planned playlist with different segment boundaries.
+				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume ||
+					errors.Is(reconstructErr, playback.ErrKeyframePlanChanged) ||
+					errors.Is(reconstructErr, playback.ErrTranscodeCleanupFailed)) {
+				// A fresh start could bypass tone-map validation, replace the
+				// player's planned playlist with different segment boundaries,
+				// or inherit uncleaned stale segments in the same output dir.
 				return nil, reconstructErr
 			} else if reconstructed != nil && compatTranscodeSessionUsesToneMapMode(reconstructed, requiredToneMapMode) {
 				// ReconstructTranscodeWithError may return a runtime that raced into

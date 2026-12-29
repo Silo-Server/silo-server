@@ -421,6 +421,13 @@ const (
 	nvencFilterDeviceAlias = "cu"
 )
 
+// ErrTranscodeCleanupFailed reports that stale or inherited transcode output
+// could not be removed before starting a reconstructed or replacement
+// generation. Callers must propagate this failure rather than falling through
+// to a fresh start in the same output directory or tearing down retryable
+// playback state.
+var ErrTranscodeCleanupFailed = errors.New("clean transcode output failed")
+
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
 	high10Frame          *boundedTailBuffer
@@ -880,7 +887,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		if err := s.cleanStaleSegmentsErr(0); err != nil {
 			cancel()
 			releaseHWDevice()
-			return nil, fmt.Errorf("clean inherited transcode output: %w", err)
+			return nil, fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, err)
 		}
 	}
 	args := buildFFmpegArgs(opts)
@@ -6821,7 +6828,7 @@ func (s *TranscodeSession) restart(
 		s.waitErr = cleanErr
 		s.mu.Unlock()
 		close(flight.done)
-		return fmt.Errorf("clean stale transcode output: %w", cleanErr)
+		return fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
 	}
 
 	// The previous process released its reservation before closing done. Keep

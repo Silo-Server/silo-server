@@ -592,3 +592,309 @@ func TestHLSRemuxAdmissionAfterRestart(t *testing.T) {
 		}
 	}
 }
+
+func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	writeFakeVTTools := func(t *testing.T) (ffmpegPath, argsLog string) {
+		t.Helper()
+		binDir := t.TempDir()
+		ffmpegPath = filepath.Join(binDir, "ffmpeg")
+		ffprobePath := filepath.Join(binDir, "ffprobe")
+		argsLog = filepath.Join(binDir, "args.log")
+
+		ffprobeScript := "#!/bin/sh\n" +
+			"printf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+		if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ffmpegScript := "#!/bin/sh\n" +
+			"for arg in \"$@\"; do\n" +
+			"  case \"$arg\" in\n" +
+			"    -h) exit 0;;\n" +
+			"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+			"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+			"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+			"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+			"  esac\n" +
+			"done\n" +
+			"printf '%s\\n' \"$*\" >> " + argsLog + "\n" +
+			"exit 0\n"
+		if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return ffmpegPath, argsLog
+	}
+
+	modes := []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "0500_remove_denied", perm: 0o500},
+		{name: "0300_readdir_denied", perm: 0o300},
+	}
+
+	for _, mode := range modes {
+		t.Run("sdr_anamorphic_"+mode.name, func(t *testing.T) {
+			transcodeDir := t.TempDir()
+			mediaPath := filepath.Join(t.TempDir(), "anamorphic.mkv")
+			if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ffmpegPath, argsLog := writeFakeVTTools(t)
+
+			const (
+				playSessionID     = "play-vt-cleanup"
+				upstreamSessionID = "upstream-vt-cleanup"
+			)
+			outDir := filepath.Join(transcodeDir, upstreamSessionID)
+			if err := os.MkdirAll(outDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			for _, name := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+				if err := os.WriteFile(filepath.Join(outDir, name), []byte("stale-no-sar"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			version := testCompatVersion()
+			version.Duration = 120
+			version.VideoTracks = []models.VideoTrack{{
+				Codec: "h264", Profile: "High 10", BitDepth: 10,
+				Width: 720, Height: 576, AspectRatio: "16:9",
+			}}
+			source := testCompatSource(NewResourceIDCodec(), version)
+			source.TargetVideoCodec = "h264"
+			source.TargetResolution = "480p"
+			source.TargetBitrateKbps = 2000
+
+			file := &models.MediaFile{
+				ID:          version.FileID,
+				FilePath:    mediaPath,
+				VideoTracks: version.VideoTracks,
+				AudioTracks: version.AudioTracks,
+			}
+
+			card := playback.NewRecipeCard(7, "profile-1", file.ID, "", playback.TranscodeOpts{
+				SessionID:              upstreamSessionID,
+				InputPath:              mediaPath,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				AudioTrackIndex:        compatAudioTrackIndexOrDefault(source),
+				RequireAudioTrack:      compatRequiresAudioTrack(source),
+				SourceAudioChannels:    compatHLSRecipeSourceAudioChannels(source),
+				SegmentDuration:        2,
+				StartSegmentNumber:     3,
+				SeekSeconds:            6.0,
+			})
+			store := NewPlaybackSessionStore(time.Hour, nil)
+			store.Put(PlaybackSession{
+				ID:                 playSessionID,
+				CompatToken:        "tok",
+				UpstreamSessionID:  upstreamSessionID,
+				UpstreamPlayMethod: "transcode",
+				MediaSources:       []PlaybackMediaSource{source},
+				Recipe:             &card,
+			})
+			sessionMgr := &testCompatSessionManager{sessions: map[string]*playback.Session{
+				upstreamSessionID: {
+					ID: upstreamSessionID, UserID: 7, ProfileID: "profile-1",
+					MediaFileID: file.ID, PlayMethod: playback.PlayTranscode,
+				},
+			}}
+			tm := keyedTranscodeManager()
+			tm.Config = func() playback.TranscodeRuntimeConfig {
+				return playback.TranscodeRuntimeConfig{
+					TranscodeDir: transcodeDir,
+					FFmpegPath:   ffmpegPath,
+					HWAccel:      "videotoolbox",
+				}
+			}
+			t.Cleanup(func() { tm.CloseTranscodeSession(upstreamSessionID, "") })
+
+			handler := &PlaybackHandler{
+				playbackStore: store,
+				sessionMgr:    sessionMgr,
+				fileResolver:  testCompatFileResolver{file: file},
+				TranscodeDir:  transcodeDir,
+				FFmpegPath:    ffmpegPath,
+				HWAccel:       "videotoolbox",
+				tm:            tm,
+			}
+			compatSession := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			// Cleanup failure on ordinary SDR reconstruction must propagate
+			// without falling through to a fresh StartTranscode or tearing down
+			// the play session needed for retry.
+			_, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+			if !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+				t.Fatalf("ensureTranscodeManifest under %o error = %v, want ErrTranscodeCleanupFailed", mode.perm, err)
+			}
+			if got := tm.GetTranscodeSession(upstreamSessionID); got != nil {
+				t.Fatalf("published transcode runtime %v despite cleanup error under %o", got, mode.perm)
+			}
+			if logged, readErr := os.ReadFile(argsLog); readErr == nil && strings.TrimSpace(string(logged)) != "" {
+				t.Fatalf("fell through to fresh ffmpeg start despite cleanup error: %s", string(logged))
+			}
+			if ps, ok := store.Get(playSessionID); !ok || ps.Recipe == nil {
+				t.Fatalf("play session/recipe was torn down on retryable cleanup error: ok=%v recipe=%v", ok, ps.Recipe)
+			}
+
+			// Restore permissions and retry the manifest: reconstruction must
+			// purge stale segment 4 and keep it absent after a matching restart
+			// at segment 2 while preserving compatible segments.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if _, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source); err != nil {
+				t.Fatalf("retry ensureTranscodeManifest after restore: %v", err)
+			}
+			rebuilt := tm.GetTranscodeSession(upstreamSessionID)
+			if rebuilt == nil {
+				t.Fatal("expected reconstructed transcode session after retry")
+			}
+			<-rebuilt.Done()
+
+			if lease, openErr := playback.OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00004.ts", playback.SegmentRecoveryOptions{
+				SessionID: upstreamSessionID,
+			}); !errors.Is(openErr, playback.ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("post-recovery OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", openErr)
+			}
+
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00010.ts"), []byte("verified-64-45"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := rebuilt.Restart(context.Background(), 4.0, 2); err != nil {
+				t.Fatalf("rebuilt.Restart(2) error: %v", err)
+			}
+			<-rebuilt.Done()
+
+			if lease, openErr := playback.OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00004.ts", playback.SegmentRecoveryOptions{
+				SessionID: upstreamSessionID,
+			}); !errors.Is(openErr, playback.ErrSegmentNotFound) {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				t.Fatalf("post-restart OpenSegmentWithRecovery(seg_00004.ts) = %v, want ErrSegmentNotFound", openErr)
+			}
+			if lease, openErr := playback.OpenSegmentWithRecovery(context.Background(), rebuilt, "seg_00010.ts", playback.SegmentRecoveryOptions{
+				SessionID: upstreamSessionID,
+			}); openErr != nil {
+				t.Fatalf("compatible seg_00010.ts lost after matching restart: %v", openErr)
+			} else {
+				_ = lease.Close()
+			}
+
+			logged, err := os.ReadFile(argsLog)
+			if err != nil {
+				t.Fatalf("read args log: %v", err)
+			}
+			if !strings.Contains(string(logged), "-bsf:v h264_metadata=sample_aspect_ratio=64/45") {
+				t.Fatalf("reconstructed ffmpeg invocations missing 64/45 SAR BSF: %s", string(logged))
+			}
+		})
+	}
+
+	t.Run("unrelated_sdr_reconstruction_failure_still_falls_back_to_fresh_start", func(t *testing.T) {
+		transcodeDir := t.TempDir()
+		mediaPath := filepath.Join(t.TempDir(), "square.mkv")
+		if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ffmpegPath, _ := writeFakeVTTools(t)
+
+		const (
+			playSessionID     = "play-sdr-fallback"
+			upstreamSessionID = "upstream-sdr-fallback"
+		)
+		version := testCompatVersion()
+		version.Duration = 120
+		source := testCompatSource(NewResourceIDCodec(), version)
+		source.TargetVideoCodec = "h264"
+		source.TargetResolution = "480p"
+		source.TargetBitrateKbps = 2000
+
+		file := &models.MediaFile{
+			ID:          version.FileID,
+			FilePath:    mediaPath,
+			VideoTracks: version.VideoTracks,
+			AudioTracks: version.AudioTracks,
+		}
+
+		// Saved SDR recipe fails reconstruction with a non-cleanup error
+		// (missing ffmpeg path in tm.Config) so ordinary SDR must still fall
+		// through to a fresh StartTranscode using handler.FFmpegPath.
+		card := playback.NewRecipeCard(7, "profile-1", file.ID, "", playback.TranscodeOpts{
+			SessionID:           upstreamSessionID,
+			InputPath:           mediaPath,
+			TargetCodecVideo:    "h264",
+			TargetCodecAudio:    "aac",
+			TargetResolution:    "480p",
+			TargetBitrateKbps:   2000,
+			AudioTrackIndex:     compatAudioTrackIndexOrDefault(source),
+			RequireAudioTrack:   compatRequiresAudioTrack(source),
+			SourceAudioChannels: compatHLSRecipeSourceAudioChannels(source),
+			SegmentDuration:     2,
+		})
+
+		store := NewPlaybackSessionStore(time.Hour, nil)
+		store.Put(PlaybackSession{
+			ID:                 playSessionID,
+			CompatToken:        "tok",
+			UpstreamSessionID:  upstreamSessionID,
+			UpstreamPlayMethod: "transcode",
+			MediaSources:       []PlaybackMediaSource{source},
+			Recipe:             &card,
+		})
+		tm := keyedTranscodeManager()
+		tm.Config = func() playback.TranscodeRuntimeConfig {
+			return playback.TranscodeRuntimeConfig{
+				TranscodeDir: transcodeDir,
+				FFmpegPath:   filepath.Join(t.TempDir(), "missing-ffmpeg"),
+				HWAccel:      playback.HWAccelNone,
+			}
+		}
+		t.Cleanup(func() { tm.CloseTranscodeSession(upstreamSessionID, "") })
+
+		handler := &PlaybackHandler{
+			playbackStore: store,
+			sessionMgr: &testCompatSessionManager{sessions: map[string]*playback.Session{
+				upstreamSessionID: {
+					ID: upstreamSessionID, UserID: 7, ProfileID: "profile-1",
+					MediaFileID: file.ID, PlayMethod: playback.PlayTranscode,
+				},
+			}},
+			fileResolver: testCompatFileResolver{file: file},
+			TranscodeDir: transcodeDir,
+			FFmpegPath:   ffmpegPath,
+			HWAccel:      playback.HWAccelNone,
+			tm:           tm,
+		}
+
+		session, err := handler.ensureTranscodeSession(context.Background(), playSessionID, upstreamSessionID, source)
+		if err != nil || session == nil {
+			t.Fatalf("unrelated SDR fallback got (%v, %v), want fresh transcode session", session, err)
+		}
+		<-session.Done()
+	})
+}
