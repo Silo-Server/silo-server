@@ -99,9 +99,12 @@ type Capability struct {
 // from the request-scoped resolver methods below; a path alone is never an
 // authorization grant.
 type FileTarget struct {
-	Path                         string
-	DownloadID                   string
-	MediaFileID                  int
+	Path        string
+	DownloadID  string
+	MediaFileID int
+	// EpisodeID is the episode the download names, which can be a later one
+	// than a combined file links to. Empty means the file's own.
+	EpisodeID                    string
 	ArtifactID                   string
 	OriginNodeID                 int
 	OriginNodeURL                string
@@ -442,11 +445,7 @@ func (s *Service) Create(ctx context.Context, userID int, req CreateRequest, fil
 	if err != nil {
 		return nil, err
 	}
-	// A lookup by episode also returns a multi-episode file linked to an
-	// earlier episode of its range. That file serves the requested episode,
-	// and its download is registered under the file's first episode, as a
-	// season download registers it.
-	if req.StrictIdentity && (file.ContentID != req.ContentID || (req.EpisodeID != "" && req.FileID > 0 && file.EpisodeID != req.EpisodeID)) {
+	if req.StrictIdentity && file.ContentID != req.ContentID {
 		return nil, catalog.ErrItemNotFound
 	}
 	if err := s.itemAccess.EnsureAccessible(ctx, file.ContentID, filter); err != nil {
@@ -457,21 +456,22 @@ func (s *Service) Create(ctx context.Context, userID int, req CreateRequest, fil
 	if err != nil {
 		return nil, err
 	}
+	item := req.singleItem(file)
 	if decision.RequiresArtifact {
 		d, err := s.createArtifactDownload(ctx, userID, req, file, decision)
 		if err != nil {
 			return nil, err
 		}
-		s.forgetMonitorDeletes(ctx, userID, req, file.ContentID, file.EpisodeID)
+		s.forgetMonitorDeletes(ctx, userID, req, file.ContentID, item.episodeID)
 		return d, nil
 	}
 
 	if req.DeviceID != "" {
-		rows, err := s.ensureManaged(ctx, userID, req, []managedItem{{file: file, contentID: file.ContentID, episodeID: file.EpisodeID}}, decision, "")
+		rows, err := s.ensureManaged(ctx, userID, req, []managedItem{item}, decision, "")
 		if err != nil {
 			return nil, err
 		}
-		s.forgetMonitorDeletes(ctx, userID, req, file.ContentID, file.EpisodeID)
+		s.forgetMonitorDeletes(ctx, userID, req, file.ContentID, item.episodeID)
 		return rows[0], nil
 	}
 
@@ -490,7 +490,7 @@ func (s *Service) Create(ctx context.Context, userID int, req CreateRequest, fil
 			UserID:           userID,
 			MediaFileID:      file.ID,
 			ContentID:        file.ContentID,
-			EpisodeID:        file.EpisodeID,
+			EpisodeID:        item.episodeID,
 			Kind:             KindQueued,
 			Status:           StatusQueued,
 			Format:           FormatOriginal,
@@ -514,6 +514,7 @@ func (s *Service) Create(ctx context.Context, userID int, req CreateRequest, fil
 // otherwise preparing until the encode worker completes it. Handles both managed
 // (idempotent per device) and ephemeral rows.
 func (s *Service) createArtifactDownload(ctx context.Context, userID int, req CreateRequest, file *models.MediaFile, decision QualityDecision) (*Download, error) {
+	item := req.singleItem(file)
 	managed := req.DeviceID != ""
 	if managed && req.ProfileID == "" {
 		return nil, ErrProfileRequired
@@ -523,7 +524,7 @@ func (s *Service) createArtifactDownload(ctx context.Context, userID int, req Cr
 	// place instead of creating a download.
 	var existing *Download
 	if managed {
-		ex, err := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, file.EpisodeID)
+		ex, err := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, item.episodeID)
 		switch {
 		case err == nil:
 			existing = ex
@@ -548,7 +549,7 @@ func (s *Service) createArtifactDownload(ctx context.Context, userID int, req Cr
 			// Another request may have replaced the entry while this one
 			// waited. Check the guard against the entry as it is now, before
 			// anything is counted or an encode is queued.
-			current, err := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, file.EpisodeID)
+			current, err := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, item.episodeID)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
@@ -573,7 +574,7 @@ func (s *Service) createArtifactDownload(ctx context.Context, userID int, req Cr
 				return err
 			}
 			status, size := artifactRowStatus(artifact, file)
-			replacement := buildManagedDownload(userID, req.ProfileID, req.DeviceID, managedItem{file: file, contentID: file.ContentID, episodeID: file.EpisodeID}, decision, "", status, size, artifact.ID)
+			replacement := buildManagedDownload(userID, req.ProfileID, req.DeviceID, item, decision, "", status, size, artifact.ID)
 			d, err = s.reuseOrReplaceManaged(ctx, current, replacement, req.ExpectedRevision, req.ExpectedDownloadID)
 			return err
 		})
@@ -644,7 +645,7 @@ func (s *Service) createArtifactDownload(ctx context.Context, userID int, req Cr
 			UserID:            userID,
 			MediaFileID:       file.ID,
 			ContentID:         file.ContentID,
-			EpisodeID:         file.EpisodeID,
+			EpisodeID:         item.episodeID,
 			Kind:              KindQueued,
 			Status:            status,
 			Format:            decision.DeliveryFormat,
@@ -663,8 +664,8 @@ func (s *Service) createArtifactDownload(ctx context.Context, userID int, req Cr
 		}
 		if err := s.repo.Create(ctx, d); err != nil {
 			if managed && !errors.Is(err, errFileNotRegistrable) {
-				if existing, gerr := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, file.EpisodeID); gerr == nil {
-					replacement := buildManagedDownload(userID, req.ProfileID, req.DeviceID, managedItem{file: file, contentID: file.ContentID, episodeID: file.EpisodeID}, decision, "", status, size, artifact.ID)
+				if existing, gerr := s.repo.GetManagedEntry(ctx, userID, req.ProfileID, req.DeviceID, file.ContentID, item.episodeID); gerr == nil {
+					replacement := buildManagedDownload(userID, req.ProfileID, req.DeviceID, item, decision, "", status, size, artifact.ID)
 					row, rerr := s.reuseOrReplaceManaged(ctx, existing, replacement, req.ExpectedRevision, req.ExpectedDownloadID)
 					if rerr != nil {
 						return rerr
@@ -936,6 +937,17 @@ type managedItem struct {
 	file      *models.MediaFile
 	contentID string
 	episodeID string
+}
+
+// A single download follows the episode the client chose, even when the
+// selected file starts at an earlier episode. Batch pages still count the
+// file once under its first episode.
+func (r CreateRequest) singleItem(file *models.MediaFile) managedItem {
+	episodeID := file.EpisodeID
+	if r.StrictIdentity && r.EpisodeID != "" {
+		episodeID = r.EpisodeID
+	}
+	return managedItem{file: file, contentID: file.ContentID, episodeID: episodeID}
 }
 
 // forgetMonitorDeletes clears the device's monitor exclusions for episodes of
@@ -1658,7 +1670,9 @@ func translateFileLookupError(err error) error {
 // resolveFile returns the requested file, or the profile's preferred version
 // of the movie or episode when the request names none (see versionPreference).
 func (s *Service) resolveFile(ctx context.Context, userID int, req CreateRequest, filter catalog.AccessFilter) (*models.MediaFile, error) {
-	if req.FileID > 0 {
+	// For an explicit episode and file, match against the same serving
+	// files as automatic selection, including combined episodes.
+	if req.FileID > 0 && (!req.StrictIdentity || req.EpisodeID == "") {
 		file, err := s.fileRepo.GetByID(ctx, req.FileID)
 		if err != nil {
 			return nil, translateFileLookupError(err)
@@ -1680,6 +1694,14 @@ func (s *Service) resolveFile(ctx context.Context, userID int, req CreateRequest
 	}
 	if err != nil {
 		return nil, fmt.Errorf("resolving files: %w", err)
+	}
+	if req.FileID > 0 {
+		for _, file := range files {
+			if file.ID == req.FileID && file.MissingSince == nil {
+				return file, nil
+			}
+		}
+		return nil, catalog.ErrItemNotFound
 	}
 	if len(files) == 0 {
 		return nil, catalog.ErrItemNotFound
@@ -1754,6 +1776,7 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 			Path:                         artifact.OutputPath,
 			DownloadID:                   dl.ID,
 			MediaFileID:                  file.ID,
+			EpisodeID:                    dl.EpisodeID,
 			ArtifactID:                   artifact.ID,
 			OriginNodeID:                 artifact.OriginNodeID,
 			OriginNodeURL:                artifact.OriginNodeURL,
@@ -1770,7 +1793,7 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 	if !catalog.FileAllowedByAccess(file, filter) {
 		return nil, catalog.ErrItemNotFound
 	}
-	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, ProxyEligible: sourceProxyEligible}, nil
+	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, EpisodeID: dl.EpisodeID, ProxyEligible: sourceProxyEligible}, nil
 }
 
 // proxyDeliveryAllowed reports whether a download may go through a proxy. An

@@ -149,6 +149,14 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true,
 		},
 		{
+			name:        "reverted retitle restores the second episode download",
+			folderType:  "series",
+			from:        "Show/Season 1/Show S01E01-E02.mkv",
+			to:          "Another Show/Season 1/Another Show S01E01.mkv",
+			revert:      true,
+			wantSameRow: true,
+		},
+		{
 			name:        "reverted retitle gives the row its path back",
 			from:        "Movie (2020)/Movie (2020).mkv",
 			to:          "Other Film (2019)/Other Film (2019).mkv",
@@ -914,7 +922,15 @@ func checkRelinkCase(t *testing.T, pool *pgxpool.Pool, tc relinkCase) {
 			t.Fatal(err)
 		}
 	}
-	download := seedRelinkDownload(t, pool, original.ID, contentID, episodeID)
+	downloadEpisode := episodeID
+	if tc.revert && tc.folderType == "series" {
+		downloadEpisode = contentID + "-1-2"
+		if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number)
+			VALUES ($1, $2, 1, 2)`, downloadEpisode, contentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	download := seedRelinkDownload(t, pool, original.ID, contentID, downloadEpisode)
 	if tc.unlinked {
 		// A successful retry must leave the stand-in eligible for the
 		// ordinary trash sweep, even if the source had a move hold.

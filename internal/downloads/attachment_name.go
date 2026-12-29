@@ -39,7 +39,7 @@ func (s *Service) AttachmentName(ctx context.Context, target *FileTarget) string
 	if fileNamesVisible(ctx) {
 		return sanitizeFilename(own)
 	}
-	title := s.downloadTitle(ctx, target.MediaFileID)
+	title := s.downloadTitle(ctx, target.MediaFileID, target.EpisodeID)
 	if title == "" {
 		title = "Download"
 	}
@@ -47,15 +47,21 @@ func (s *Service) AttachmentName(ctx context.Context, target *FileTarget) string
 }
 
 // downloadTitle names the media file's item: "Title (Year)" for a movie and
-// "Series - S01E01 - Episode" for an episode. It is empty when the item cannot
-// be found, as for a local extra.
-func (s *Service) downloadTitle(ctx context.Context, fileID int) string {
+// "Series - S01E01 - Episode" for an episode: episodeID, the one the download
+// names, or the file's own when that is empty or gone. It is empty when the
+// item cannot be found, as for a local extra.
+func (s *Service) downloadTitle(ctx context.Context, fileID int, episodeID string) string {
 	if s == nil || s.fileRepo == nil || s.itemRepo == nil || fileID <= 0 {
 		return ""
 	}
 	file, err := s.fileRepo.GetByID(ctx, fileID)
 	if err != nil || file == nil {
 		return ""
+	}
+	if episodeID != "" {
+		if title := s.episodeDownloadTitle(ctx, episodeID); title != "" {
+			return title
+		}
 	}
 	if file.EpisodeID != "" {
 		return s.episodeDownloadTitle(ctx, file.EpisodeID)

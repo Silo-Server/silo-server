@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
@@ -313,7 +314,14 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 			stand_in_for_file_id = NULL,
 			updated_at = NOW()
 		WHERE id = (SELECT id FROM previous)
-		RETURNING id
+		RETURNING id, content_id, episode_id, multi_episode_start, multi_episode_end
+	),
+	-- Use the restored range from RETURNING. Reading media_files here
+	-- would see the row under its previous title.
+	displaced AS (
+		SELECT d.id FROM downloads d JOIN moved mf ON d.media_file_id = mf.id
+		WHERE d.content_id IS DISTINCT FROM mf.content_id
+		   OR (d.episode_id IS DISTINCT FROM mf.episode_id AND NOT `+catalog.FileSpansEpisodeSQL("d.episode_id")+`)
 	),
 	left_behind AS (
 		INSERT INTO media_files (
@@ -343,10 +351,7 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 		  AND (
 			((p.content_id IS NOT NULL OR p.episode_id IS NOT NULL)
 			  AND (p.content_id, p.episode_id) IS DISTINCT FROM ($35::text, $36::text))
-			OR EXISTS (
-				SELECT 1 FROM downloads d
-				WHERE d.media_file_id = p.id AND (d.content_id, d.episode_id) IS DISTINCT FROM ($35::text, $36::text)
-			)
+			OR EXISTS (SELECT 1 FROM displaced)
 		  )
 		RETURNING id
 	),
@@ -356,9 +361,8 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 	-- rows were reused.
 	parked_downloads AS (
 		UPDATE downloads d SET media_file_id = (SELECT id FROM left_behind), updated_at = NOW()
-		WHERE d.media_file_id = $1
+		WHERE d.id IN (SELECT id FROM displaced)
 		  AND EXISTS (SELECT 1 FROM left_behind)
-		  AND (d.content_id, d.episode_id) IS DISTINCT FROM ($35::text, $36::text)
 		RETURNING d.id
 	)
 	SELECT count(*)::int FROM moved`, args...).Scan(&count)

@@ -392,7 +392,14 @@ unless a `quality` preset brings the download under the ceiling.
 
 A client that shows a version to the user should send its `media_file_id`, so
 the download is the file the user saw. An explicit `episode_id` or
-`media_file_id` must belong to the title named by `content_id`.
+`media_file_id` must belong to the title named by `content_id`. A single
+download can name any file serving the requested episode, including a combined
+file that starts at an earlier episode. The entry keeps the requested episode
+ID. Season batches, series batches and monitors register a combined file under
+its first episode. A single download of a later episode is therefore a separate
+entry from one a batch or monitor registers, even though both name the same
+`media_file_id`. A device can hold both. Each entry counts separately toward the
+period quota and a monitor's storage limit.
 
 On a managed single item, `expected_revision: 0` requires that no entry exists
 for the title on this device. A positive value with `expected_download_id` names
@@ -661,9 +668,11 @@ local files.
 Deleting a `revoked` entry is how the app confirms it removed its copy; the server
 records that in the administrator's history.
 
-Deleting an episode of a series this device monitors also stops that monitor from
-registering the episode again. Creating a download for the episode, its season or its
-series re-allows it. Deleting the monitor, or creating it again, forgets these
+Deleting an episode of a series this device monitors also stops that monitor
+from registering the episode again. Creating a download for the episode, its
+season or its series re-allows it. Deleting the entry for a later episode of a
+combined file does not stop the monitor from registering that file under its
+first episode. Deleting the monitor, or creating it again, forgets these
 deletions (section 8).
 
 ### 4.5 Serve the media file

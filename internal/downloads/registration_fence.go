@@ -24,15 +24,17 @@ var downloadInsertTypes = strings.Fields(`text int text text int text
 	timestamptz timestamptz timestamptz inet inet timestamptz`)
 
 // registrableFile is the condition, on the media_files row mf, under which a
-// download of (content, episode) may name it: the file is present and still
-// linked to that title. The writes lock mf FOR SHARE in the statement that
+// download of (content, episode) may name it: the file is present, linked to
+// that title, and serves the episode directly or through its range. The writes lock mf FOR SHARE in the statement that
 // writes the download, so a retitle (which takes the row FOR UPDATE before it
 // moves the row's downloads, see scanner.FileRepository.RetitleMovedFile)
 // either waits for the download to commit and then moves it with the old
 // title, or commits first, and the write, rechecking this condition on the
 // row it waited for, writes nothing.
 func registrableFile(contentID, episodeID string) string {
-	return `mf.missing_since IS NULL AND mf.content_id = ` + contentID + ` AND mf.episode_id IS NOT DISTINCT FROM ` + episodeID
+	return `mf.missing_since IS NULL AND mf.content_id = ` + contentID + `
+		AND (mf.episode_id IS NOT DISTINCT FROM ` + episodeID + `
+		     OR (mf.multi_episode_end > mf.multi_episode_start AND ` + catalog.FileSpansEpisodeSQL(episodeID) + `))`
 }
 
 // errFileNotRegistrable is a download write refused by registrableFile. It
@@ -192,7 +194,7 @@ func (r managedRegistryStore) createManagedEntries(ctx context.Context, ds []*Do
 // is present and linked to the entry's title (see registrableFile).
 func (r *Repository) ReplaceManagedEntry(ctx context.Context, existing *Download, replacement *Download) (*Download, error) {
 	query := `WITH mf AS (
-			SELECT id, missing_since, content_id, episode_id FROM media_files
+			SELECT id, missing_since, content_id, episode_id, multi_episode_start, multi_episode_end FROM media_files
 			WHERE id = $6 FOR SHARE
 		)
 		UPDATE downloads SET

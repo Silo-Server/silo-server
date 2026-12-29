@@ -1,6 +1,8 @@
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# A combined file cannot be downloaded for its second episode.
+./internal/downloads TestDownloadSpannedEpisodeDB
 # Downloading both movie cards on one device blocks merging duplicates, or the
 # merge loses a removal the device has not confirmed.
 ./internal/downloads TestMergeDuplicateDeviceDownloadsDB

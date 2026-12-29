@@ -54,9 +54,16 @@ func statusEventTestRepo(t *testing.T) *Repository {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Registration writes a download only for a present file linked to the
-	// download's title, so the schema keeps the columns it checks.
-	_, err = pool.Exec(t.Context(), `CREATE TABLE media_files(id integer PRIMARY KEY,content_id text,episode_id text,missing_since timestamptz)`)
+	// Registration checks direct links and the range of a combined file.
+	_, err = pool.Exec(t.Context(), `
+		CREATE TABLE media_files (
+			id integer PRIMARY KEY, content_id text, episode_id text, missing_since timestamptz,
+			multi_episode_start integer, multi_episode_end integer
+		);
+		CREATE TABLE episodes (
+			content_id text PRIMARY KEY, series_id text, season_number integer, episode_number integer,
+			file_season_number integer, file_episode_number integer, unlisted boolean, metadata_source text
+		)`)
 	if err != nil {
 		t.Fatal(err)
 	}

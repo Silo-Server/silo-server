@@ -45,12 +45,24 @@ var spannedEpisodeJoinSQL = spannedEpisodeJoin("AND mf.missing_since IS NULL")
 // condition on media_files mf starting with AND, in place of its presence
 // check.
 func spannedEpisodeJoin(fileCondition string) string {
+	return spanJoinSQL("JOIN media_files mf ON mf.episode_id = first.content_id " + fileCondition)
+}
+
+// FileSpansEpisodeSQL checks a media_files row mf supplied by the caller.
+// Use its locked values directly: a second scan can see a stale range after
+// waiting for a concurrent file update.
+func FileSpansEpisodeSQL(episodeExpr string) string {
+	return `EXISTS (SELECT 1 FROM episodes covered` + spanJoinSQL("AND mf.episode_id = first.content_id") +
+		` WHERE covered.content_id = ` + episodeExpr + `)`
+}
+
+// fileJoin either joins media_files or refers to the outer query's file.
+func spanJoinSQL(fileJoin string) string {
 	return fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
 	     AND %[2]s = %[3]s
 	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
-	JOIN media_files mf ON mf.episode_id = first.content_id
-	     %[6]s
+	%[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
 	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
 	     AND (NOT covered.unlisted OR covered.metadata_source = 'scanner_fallback'
@@ -62,7 +74,7 @@ func spannedEpisodeJoin(fileCondition string) string {
 	                AND %[7]s = %[3]s
 	                AND %[8]s = %[5]s))`, MaxEpisodeSpan,
 		EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
-		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileCondition,
+		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileJoin,
 		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"))
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +120,52 @@ func TestRegistrationRefusesAFileOfAnotherTitleDB(t *testing.T) {
 		}
 		refused(t, f.repo.Create(ctx, f.fenceDownload("fence-missing", keptFile, oldTitle, false)), "fence-missing")
 	})
+}
+
+func TestDownloadSpannedEpisodeDB(t *testing.T) {
+	ctx := t.Context()
+	f := seedMonitorFixture(t, 0, false)
+	f.svc.fileRepo = scanner.NewFileRepository(f.pool)
+	f.svc.limiter = NewQuantityLimiter(f.repo, 0, 0, 0)
+	combined := f.files.files[f.episodes[0]]
+	if _, err := f.pool.Exec(ctx, `UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2,
+		resolution = '2160p' WHERE id = $1`, combined); err != nil {
+		t.Fatal(err)
+	}
+	req := CreateRequest{StrictIdentity: true, ContentID: f.seriesID, EpisodeID: f.episodes[1],
+		FileID: combined, ProfileID: f.profileA, DeviceID: f.deviceA, ExpectedRevision: new(0)}
+	d, err := f.svc.Create(ctx, f.userID, req, catalog.AccessFilter{})
+	if err != nil || d.EpisodeID != req.EpisodeID || d.MediaFileID != combined {
+		t.Fatalf("explicit download of episode 2: %+v, %v", d, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE episodes SET title = 'Title' WHERE series_id = $1`, f.seriesID); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.episodeRepo = catalog.NewEpisodeRepository(f.pool)
+	target, err := f.svc.ResolveManagedFile(ctx, f.userID, f.profileA, f.deviceA, d.ID, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := f.svc.AttachmentName(ctx, target); !strings.Contains(name, "S01E02") {
+		t.Fatalf("saved file name = %q, want episode 2's", name)
+	}
+	req.EpisodeID = f.episodes[2]
+	if _, err := f.svc.Create(ctx, f.userID, req, catalog.AccessFilter{}); !errors.Is(err, catalog.ErrItemNotFound) {
+		t.Fatalf("episode 3 is outside the range: %v", err)
+	}
+	req.EpisodeID, req.FileID, req.DeviceID, req.ExpectedRevision = f.episodes[1], 0, "", nil
+	d, err = f.svc.Create(ctx, f.userID, req, catalog.AccessFilter{})
+	if err != nil || d.EpisodeID != req.EpisodeID || d.MediaFileID != combined {
+		t.Fatalf("automatic download of episode 2: %+v, %v", d, err)
+	}
+	// A rescan can narrow the file's range between selection and registration.
+	if _, err := f.pool.Exec(ctx, `UPDATE media_files SET multi_episode_start = NULL, multi_episode_end = NULL WHERE id = $1`, combined); err != nil {
+		t.Fatal(err)
+	}
+	d.ID = uuid.NewString()
+	if err := f.repo.Create(ctx, d); !errors.Is(err, catalog.ErrItemNotFound) {
+		t.Fatalf("registered a file that no longer covers episode 2: %v", err)
+	}
 }
 
 func seedGrantDevice(t *testing.T) managedFixture {
