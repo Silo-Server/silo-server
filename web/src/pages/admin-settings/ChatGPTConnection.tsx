@@ -80,6 +80,8 @@ function modelChanges(
 export function ChatGPTConnection(props: {
   model: string;
   onModelChange: (model: string) => void;
+  /** The saved text provider is the plan, so disconnecting its account asks first. */
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -97,11 +99,13 @@ export function ChatGPTConnection(props: {
 function ChatGPTConnectionPanel({
   model,
   onModelChange,
+  inUse = true,
   onConnectionConfirmed,
   onSettingsTransitionStarted,
 }: {
   model: string;
   onModelChange: (model: string) => void;
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -194,6 +198,9 @@ function ChatGPTConnectionPanel({
   );
   // The confirmation is about the account in use, so it closes when that changes.
   if (disconnecting && disconnecting !== active?.client_id) setDisconnecting("");
+  // Until the accounts reload after a switch, the list can show the account now
+  // in use as an idle one, which disconnects without a question.
+  const disconnectBlocked = disconnect.isPending || select.isPending || status.isError;
   const connected = active?.connected === true;
   const authenticated =
     !!active &&
@@ -431,7 +438,7 @@ function ChatGPTConnectionPanel({
                 size="sm"
                 variant="outline"
                 className={WRAPPING_BUTTON}
-                disabled={disconnect.isPending}
+                disabled={disconnectBlocked}
                 onClick={() => void signOut(account.client_id)}
               >
                 {account.email
@@ -459,8 +466,10 @@ function ChatGPTConnectionPanel({
             type="button"
             size="sm"
             variant="outline"
-            disabled={disconnect.isPending}
-            onClick={() => setDisconnecting(active.client_id)}
+            disabled={disconnectBlocked}
+            onClick={() =>
+              inUse ? setDisconnecting(active.client_id) : void signOut(active.client_id)
+            }
           >
             {t("web.admin.settings.ai.chatgptConnection.disconnect")}
           </Button>

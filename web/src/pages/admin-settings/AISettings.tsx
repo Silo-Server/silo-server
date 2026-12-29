@@ -244,6 +244,7 @@ function PendingSaveNote({ dirty }: { dirty: boolean }) {
 
 function TextModelTile({
   authMode,
+  planServesText,
   providerID,
   providers,
   reasoningEffort,
@@ -272,6 +273,8 @@ function TextModelTile({
   onCollapse,
 }: {
   authMode: string;
+  /** The saved settings use the ChatGPT plan, whatever the form has selected. */
+  planServesText: boolean;
   providerID: string;
   providers: AIProvider[];
   reasoningEffort: string;
@@ -387,6 +390,7 @@ function TextModelTile({
         <ChatGPTConnection
           model={chatModel}
           onModelChange={(next) => onChange("ai.chat_model", next)}
+          inUse={planServesText}
           onConnectionConfirmed={onConnectionConfirmed}
           onSettingsTransitionStarted={onSettingsTransitionStarted}
         />
@@ -949,6 +953,7 @@ export default function AISettings() {
           <ProviderTileGrid>
             <TextModelTile
               authMode={authMode}
+              planServesText={form.getPersistedValue("ai.auth_mode") === "chatgpt"}
               providerID={textProviderID}
               providers={providers}
               reasoningEffort={reasoningEffort}

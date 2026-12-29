@@ -32,6 +32,8 @@ let server: {
   active: string;
   connectedAttempt: string;
   deletes: string[];
+  /** Holds back the status read that follows an account change. */
+  statusRefresh?: Promise<Response | undefined>;
 };
 
 function reply(body: unknown, headers: Record<string, string> = {}, status = 200) {
@@ -83,21 +85,23 @@ async function handle(input: string, init?: RequestInit) {
     server.deletes.push(path.split("/").at(-1)!);
     return reply({ revocation_confirmed: true });
   }
+  if (path.endsWith("/admin/ai/chatgpt") && server.active === "two" && server.statusRefresh)
+    return (await server.statusRefresh) ?? reply(status());
   return reply(status());
 }
 
-function Page() {
+function Page({ inUse }: { inUse: boolean }) {
   return useAdminServerSettings().data ? (
-    <ChatGPTConnection model="" onModelChange={vi.fn()} />
+    <ChatGPTConnection model="" onModelChange={vi.fn()} inUse={inUse} />
   ) : null;
 }
 
 let client: QueryClient;
-async function open() {
+async function open({ inUse = true } = {}) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <Page />
+      <Page inUse={inUse} />
     </QueryClientProvider>,
   );
   return screen.findByRole("combobox", { name: "ChatGPT account" });
@@ -211,3 +215,37 @@ it("disconnects the account in use only after confirmation", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Disconnect one@example.test" }));
   await waitFor(() => expect(server.deletes).toEqual(["two", "one"]));
 });
+
+it("disconnects without a question while the saved text provider isn't the plan", async () => {
+  await open({ inUse: false });
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await waitFor(() => expect(server.deletes).toEqual(["one"]));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it.each(["arrives late", "fails"])(
+  "won't disconnect an account a switch just activated while the refresh %s",
+  async (refresh) => {
+    let settle!: (response?: Response) => void;
+    server.statusRefresh = new Promise((resolve) => (settle = resolve));
+    await switchAccount();
+    await waitFor(() => expect(server.active).toBe("two"));
+    // The page still lists the first account as the one in use.
+    const destination = screen.getByRole("button", { name: "Disconnect two@example.test" });
+    await userEvent.click(destination);
+    expect(server.deletes).toEqual([]);
+
+    const failed = refresh === "fails";
+    await act(async () => settle(failed ? reply({ status: 503 }, {}, 503) : undefined));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    if (failed) {
+      await userEvent.click(destination);
+      expect(server.deletes).toEqual([]);
+      server.statusRefresh = undefined;
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    }
+    await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await screen.findByRole("alertdialog");
+    expect(server.deletes).toEqual([]);
+  },
+);
