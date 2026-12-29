@@ -109,6 +109,10 @@ updates that finish after the scan returns.
 - `-provider-delay 150ms` sets the median provider delay, with varied waits per
   request. The same request always waits the same time across runs.
   `-provider-rate 40` adds the per-provider rate limit of the real TMDB plugin.
+  Like the real TMDB and TVDB plugins, the stub plugins cache title details and
+  episode lists for five minutes up to a size limit, but never searches,
+  lookups by another provider's ID, or season artwork. Every scan starts with an
+  empty cache, because on a real server the next scan usually comes hours later.
 - `-library-dir` keeps the generated files for reuse. Runs that add no files
   (`-passes` without `new_file` and `new_season`) can share it. `-prepare`
   generates the files in `-library-dir` and migrates the template database
