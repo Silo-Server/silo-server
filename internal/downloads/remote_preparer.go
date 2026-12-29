@@ -203,18 +203,19 @@ func (p *NodeAwarePreparer) prepareFile(ctx context.Context, artifactID string, 
 	request := downloadprepare.NewRequest(artifactID, opts)
 	node, release, storageRejected := p.reserveNode(ctx, artifactID, request, opts, storageFull)
 	if node == nil {
-		prepared, err := p.prepareLocally(ctx, artifactID, opts, outputPath)
-		if !errors.Is(err, errFallbackDisabled) {
-			return prepared, err
-		}
-		if storageRejected {
+		fallbackErr := p.checkLocalFallback(ctx)
+		switch {
+		case fallbackErr == nil:
+			return p.prepareLocally(ctx, artifactID, opts, outputPath)
+		case storageRejected:
 			return PreparedArtifact{}, ErrStorageFull
+		case refusals == 0 && errors.Is(fallbackErr, errFallbackDisabled):
+			return PreparedArtifact{}, errNoTranscodeNode
+		default:
+			// A node refused this attempt, or the setting could not be read:
+			// the attempt counts against the retry limit.
+			return PreparedArtifact{}, fallbackErr
 		}
-		// A node that refused this attempt still counts against the retry limit.
-		if refusals > 0 {
-			return PreparedArtifact{}, err
-		}
-		return PreparedArtifact{}, errNoTranscodeNode
 	}
 
 	grant, err := nodesource.GrantFile(ctx, p.sourceGrants, node.ID, &models.MediaFile{ID: opts.MediaFileID, FilePath: opts.InputPath})

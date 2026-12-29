@@ -119,10 +119,24 @@ func newPoolPreparer(local EncodePreparer, nodes ...*nodepool.Node) *NodeAwarePr
 	return preparer
 }
 
-type remoteOnlySettings struct{}
+type remoteOnlySettings struct{ err error }
 
-func (remoteOnlySettings) GetAll(context.Context) (map[string]string, error) {
-	return map[string]string{config.DownloadLocalTranscodeFallbackSettingKey: "false"}, nil
+func (s remoteOnlySettings) GetAll(context.Context) (map[string]string, error) {
+	return map[string]string{config.DownloadLocalTranscodeFallbackSettingKey: "false"}, s.err
+}
+
+// A job held back only for storage space keeps waiting for it, uncounted,
+// while the fallback setting cannot be read.
+func TestPreparationWaitsForStorageWhenFallbackSettingUnreadable(t *testing.T) {
+	local := &recordingEncodePreparer{}
+	preparer := newPoolPreparer(local, &nodepool.Node{ID: 1, URL: "http://transcode", Enabled: true, Healthy: true})
+	preparer.remote = &recordingRemotePreparer{}
+	preparer.SetStorageGate(func(int) bool { return true })
+	preparer.SetSettingsReader(remoteOnlySettings{err: errors.New("settings unavailable")})
+	_, err := preparer.PrepareFile(t.Context(), "artifact-1", playback.TranscodeOpts{}, "/tmp/out.mp4")
+	if !errors.Is(err, ErrStorageFull) || local.calls != 0 {
+		t.Fatalf("err = %v, local calls = %d; want a wait for storage", err, local.calls)
+	}
 }
 
 func TestRemoteOnlyPreparationWaitsForPlacementDB(t *testing.T) {

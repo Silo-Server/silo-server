@@ -799,15 +799,21 @@ function ProgressCell({ prep }: { prep: AdminDownloadPreparation }) {
     }
     case "queued":
       return (
-        <div className="text-muted-foreground flex items-center gap-1.5 text-[0.6875rem]">
-          <Clock className="h-3 w-3" aria-hidden="true" />
-          {prep.queue_position === 1
-            ? t(`${K}.progress.queuedNext`)
-            : prep.queue_position
-              ? t(`${K}.progress.queuedPosition`, {
-                  position: prep.queue_position.toLocaleString(formatLocale()),
-                })
-              : t(`${K}.progress.queuedWaiting`)}
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-muted-foreground flex items-center gap-1.5 text-[0.6875rem]">
+            <Clock className="h-3 w-3" aria-hidden="true" />
+            {prep.queue_position === 1
+              ? t(`${K}.progress.queuedNext`)
+              : prep.queue_position
+                ? t(`${K}.progress.queuedPosition`, {
+                    position: prep.queue_position.toLocaleString(formatLocale()),
+                  })
+                : t(`${K}.progress.queuedWaiting`)}
+          </div>
+          {/* Why its last try ended, until the next one starts. */}
+          {prep.error && (
+            <div className="text-muted-foreground line-clamp-2 text-[0.625rem]">{prep.error}</div>
+          )}
         </div>
       );
     case "retrying":

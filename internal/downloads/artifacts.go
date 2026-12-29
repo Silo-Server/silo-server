@@ -1118,7 +1118,7 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 			slog.WarnContext(ctx, "download artifact encode aborted; lease lost or job stopped", "component", "downloads", "artifact_id", a.ID)
 			return
 		case errors.Is(err, errNoTranscodeNode):
-			m.deferJob(ctx, a.ID, "Waiting for a compatible transcode node", time.Minute)
+			m.deferJob(ctx, a.ID, "Waiting for a free transcode node that supports this file", time.Minute)
 			return
 		case errors.Is(err, ErrStorageFull):
 			m.deferJob(ctx, a.ID, "Waiting for space: prepared-file storage is full where this job can be prepared", storageFullRetryDelay)
