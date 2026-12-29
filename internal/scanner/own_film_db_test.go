@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -42,6 +43,7 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		{kind: "mixed", path: "Show: Miami (2005)/Show - Miami (2005).skip.mkv", want: shows},
 		{kind: "mixed", path: "Law & Show (2005)/The Law and Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show/Show (2005) - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "The Show (2005-2010)/Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005) [tt0123456]/Show (2005) {imdb-tt0123456}.skip.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Extra {tmdb-0}.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Show - 2019-01-05.mkv", want: shows},
@@ -79,5 +81,74 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 	}
 	if files, err := repo.ListSeriesFilesByPathPrefix(t.Context(), folders["mixed"], forced); err != nil || len(files) != 0 {
 		t.Errorf("a file forced to be a film counts as an episode: %v, %v", files, err)
+	}
+}
+
+// What a stray video or an extra in a show's folder belongs to when it is found
+// after the show.
+func TestShowOfStrayVideosAndExtrasDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	repo := NewFileRepository(pool)
+	const library = "/late-strays"
+	folder := seedDeadRootTestFolder(t, pool, "mixed", "Late strays")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, genres) VALUES
+		('stray-show', 'series', 'Show', 'matched', '{}'), ('stray-second', 'series', 'Second', 'matched', '{}'),
+		('stray-pending', 'series', 'Pending', 'pending', '{}'), ('stray-film', 'movie', 'Film', 'matched', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE 'stray-%'`)
+	})
+	add := func(name, contentID string) (id int) {
+		t.Helper()
+		path := library + "/" + name
+		assignment := newScanRootInference("mixed", library).add([]string{path})[path]
+		group := naming.InferGroupIdentity(path, "mixed", assignment)
+		if err := pool.QueryRow(t.Context(), `INSERT INTO media_files (media_folder_id, file_path, file_size, canonical_root_path, observed_root_path, base_type, identity_json, content_id)
+			VALUES ($1, $2, 1, $3, $4, $5, $6, NULLIF($7, '')) RETURNING id`,
+			folder, path, assignment.RootPath, group.ObservedRootPath, group.BaseType, group.EvidenceJSON, contentID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add("Show (2005)/Season 01/Show - S01E01.mkv", "stray-show")
+	add("Show (2005)/Show (1996).mkv", "stray-film")
+	add("Show (2005)/Heat {tmdb-949}.mkv", "stray-film")
+	add("Two (2005)/Season 01/Two - S01E01.mkv", "stray-show")
+	add("Two (2005)/Season 02/Two - S02E01.mkv", "stray-second")
+	add("Pending (2005)/Season 01/Pending - S01E01.mkv", "stray-pending")
+	add("Downloads/Show - S01E01.mkv", "stray-show")
+	add("The Show/Season 01/Show - S01E01.mkv", "stray-show")
+	add("Show - S01E01.mkv", "stray-show")
+
+	for name, want := range map[string]string{
+		"Show (2005)/003.mkv":         "stray-show",
+		"Show (2005)/Heat (1995).mkv": "",
+		"Two (2005)/003.mkv":          "", // which one?
+		"Pending (2005)/003.mkv":      "",
+		"The Show/Show.skip.mkv":      "stray-show",
+		"The Show/Heat.mkv":           "", // without a year or an ID, the folder gives no file its title
+		"Downloads/Heat.mkv":          "",
+		"Heat.mkv":                    "",
+	} {
+		if got, err := repo.ShowOfStrayVideo(t.Context(), add(name, "")); err != nil || got != want {
+			t.Errorf("%s belongs to %q, %v, want %q", name, got, err, want)
+		}
+	}
+	if files, err := repo.ListSeriesFilesByObservedRootPath(t.Context(), folder, library+"/Downloads"); err != nil || len(files) != 1 {
+		t.Errorf("the show's job takes %d files of a folder with one episode and one film, %v", len(files), err)
+	}
+	for stem, want := range map[string]string{
+		"":                        "stray-show", // in a folder for extras
+		"Show (2005)":             "stray-show", // names another year than the film "Show (1996)"
+		"Show (1996)":             "",
+		"Show - Making Of":        "", // the show's or the film's
+		"Heat - Making Of":        "",
+		"heat (1995) - Making Of": "",
+		"Behind the Scenes":       "stray-show",
+	} {
+		if got, err := findShowOfFolder(t.Context(), pool, folder, library+"/Show (2005)", stem, nil); err != nil || got != want {
+			t.Errorf("the extra %q belongs to %q, %v, want %q", stem, got, err, want)
+		}
 	}
 }

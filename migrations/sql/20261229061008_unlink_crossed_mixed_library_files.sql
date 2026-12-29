@@ -32,21 +32,21 @@ WITH unlinked AS (
       AND mf.identity_json->>'has_episode_shape' = 'false'
       AND mf.file_path !~ '[0-9]{4}[-. _][0-9]{2}[-. _][0-9]{2}([^0-9/][^/]*)?$'
       AND mf.identity_json->>'stem_title' <> ''
-      AND ((
-        regexp_replace(lower(mf.identity_json->>'stem_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]+', '', 'g')
-          <> regexp_replace(lower(mf.identity_json->>'parent_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]+', '', 'g')
-        AND EXISTS (
+      AND EXISTS (
+        SELECT 1 FROM (SELECT
+          regexp_replace(lower(mf.identity_json->>'stem_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]*\([0-9]{4}-([0-9]{4})?\)|[[:space:][:punct:]]+', '', 'g') AS own,
+          regexp_replace(lower(mf.identity_json->>'parent_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]*\([0-9]{4}-([0-9]{4})?\)|[[:space:][:punct:]]+', '', 'g') AS folder
+        ) AS title
+        WHERE (title.own <> title.folder AND EXISTS (
           SELECT 1 FROM regexp_match(mf.file_path,
             '(?i)[[({](?:(tmdb|tvdb|imdb)(?:id)?[-=]|(?=tt[0-9]{7}))([a-z0-9]*[1-9][a-z0-9]*)[])}][^/]*$') AS tag
           WHERE regexp_replace(mf.file_path, '[^/]*$', '') !~* ('[[({]'
             || CASE WHEN tag[2] ILIKE 'tt%' THEN '(imdb(id)?[-=])?' ELSE tag[1] || '(id)?[-=]' END || tag[2] || '[])}]')
-        )
-      ) OR (
-        mf.identity_json->>'stem_year' NOT IN ('0', mf.identity_json->>'parent_year')
-        AND (regexp_replace(lower(mf.identity_json->>'stem_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]+', '', 'g')
-            <> regexp_replace(lower(mf.identity_json->>'parent_title'), '\m(the|a|an|and)\M|[[:space:][:punct:]]+', '', 'g')
-          OR (mf.identity_json->>'parent_year' <> '0' AND mf.identity_json->>'stem_remainder' = ''))
-      ))))
+        )) OR (mf.identity_json->>'stem_year' NOT IN ('0', mf.identity_json->>'parent_year') AND (
+          title.own <> title.folder
+          OR (mf.identity_json->>'parent_year' <> '0' AND mf.identity_json->>'stem_remainder' = '')
+        ))
+      )))
     AND mf.extra_id IS NULL
     AND NOT EXISTS (
       SELECT 1 FROM media_group_overrides o

@@ -3495,9 +3495,11 @@ const groupOverrideSQL = `
 // show in the same folder leaves out. An admin can say so with an override.
 // Otherwise the name must, with a provider ID its folder doesn't have or with a
 // title and year. The folder's own title and year count only when nothing
-// follows them, as "Show (2005) - Pilot" is the show's. A stray video (a sample,
-// a number, an episode code or air date beside a film-like name) stays with the
-// show. The migration 20261229061008 has a stricter copy of this rule.
+// follows them, as "Show (2005) - Pilot" is the show's. A folder with neither
+// year nor ID, such as "Downloads", isn't the canonical root of the videos in it:
+// there, any name that doesn't begin like the folder's counts. A stray video (a
+// sample, a number, an episode code or air date beside a film-like name) stays
+// with the show. The migration 20261229061008 has a stricter copy of this rule.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 	mf.identity_json ? 'identity_override'
 	OR EXISTS (` + groupOverrideSQL + `)
@@ -3511,29 +3513,32 @@ const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 		)
 		OR (mf.identity_json->>'stem_title' <> '' AND mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'stem_remainder' = ''
-			OR regexp_replace(lower(mf.identity_json->>'stem_title'), ` + titleNoiseSQL + `, '', 'g')
-				<> regexp_replace(lower(mf.identity_json->>'parent_title'), ` + titleNoiseSQL + `, '', 'g')
+			OR regexp_replace(lower(mf.identity_json->>'stem_title'), ` + titleNoiseSQL + `, '', 'g') <> ` + parentTitleSQL + `
 			OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
 		))
+		OR (mf.canonical_root_path NOT IN ('', mf.observed_root_path) AND NOT COALESCE(starts_with(
+			regexp_replace(lower(regexp_replace(mf.file_path, '^.*/', '')), ` + titleNoiseSQL + `, '', 'g'),
+			NULLIF(` + parentTitleSQL + `, '')), false))
 	)), false))`
 
 // titleNoiseSQL matches what may differ between two spellings of a title, such as
-// "Law & Order: Miami" and "Law and Order - Miami".
-const titleNoiseSQL = `'\m(the|a|an|and)\M|[[:space:][:punct:]]+'`
+// "Law & Order: Miami" and "Law and Order - Miami", or the years a show ran.
+const titleNoiseSQL = `'\m(the|a|an|and)\M|[[:space:][:punct:]]*\([0-9]{4}-([0-9]{4})?\)|[[:space:][:punct:]]+'`
 
-// ShowOfStrayVideo returns the show whose folder a mixed library's stray video
-// (see ownFilmSQL) lies in, or "" for any other file.
+const parentTitleSQL = `regexp_replace(lower(mf.identity_json->>'parent_title'), ` + titleNoiseSQL + `, '', 'g')`
+
+// ShowOfStrayVideo returns the matched show whose folder a mixed library's stray
+// video (see ownFilmSQL) lies in, or "" for any other file.
 func (r *FileRepository) ShowOfStrayVideo(ctx context.Context, fileID int) (string, error) {
 	var showID string
 	err := r.pool.QueryRow(ctx, `
-		SELECT show.content_id
+		SELECT CASE WHEN min(show.content_id) = max(show.content_id) THEN min(show.content_id) ELSE '' END
 		FROM media_files mf
 		JOIN media_files sibling ON sibling.media_folder_id = mf.media_folder_id
-			AND sibling.observed_root_path = mf.observed_root_path AND sibling.id <> mf.id AND sibling.missing_since IS NULL
-		JOIN media_items show ON show.content_id = sibling.content_id AND show.type = 'series'
-		WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`
-		ORDER BY lower(trim(show.status)) = 'matched' DESC, sibling.id LIMIT 1`, fileID).Scan(&showID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			AND sibling.observed_root_path = mf.observed_root_path AND sibling.missing_since IS NULL
+		JOIN media_items show ON show.content_id = sibling.content_id AND show.type = 'series' AND lower(trim(show.status)) = 'matched'
+		WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL, fileID).Scan(&showID)
+	if err != nil {
 		return "", fmt.Errorf("finding the show of a stray video: %w", err)
 	}
 	return showID, nil
@@ -3834,16 +3839,18 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 // findExtraParentForDir without a single owner, but the extras are the show's.
 // Not an extra beside a film that shares its name, as "Film (2001)-trailer.mkv"
 // does with "Film (2001) {tmdb-1}.mkv". The scanner reads no title from a name
-// without a year, so then what precedes the tag counts. stem is the extra's name
-// without its suffix, or "" for one in a supplemental folder.
+// without a year, so then what precedes the tag counts. An extra that names
+// another year isn't the film's. stem is the extra's name without its suffix, or
+// "" for one in a supplemental folder.
 func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir, stem string, excludePaths []string) (string, error) {
 	var showID string
 	err := db.QueryRow(ctx, `
 		SELECT CASE WHEN min(show.content_id) = max(show.content_id)
 			AND NOT COALESCE(bool_or(show.content_id IS NULL AND $4 <> '' AND (
 				starts_with(mf.file_path, $2 || '/' || $4)
-				OR starts_with(lower($4), lower(COALESCE(NULLIF(mf.identity_json->>'stem_title', ''),
-					rtrim(substring(mf.file_path FROM '([^/[({]+)[[({][^/]*$')))))
+				OR (starts_with(lower($4), lower(COALESCE(NULLIF(mf.identity_json->>'stem_title', ''),
+						substring(mf.file_path FROM '([^/[({]*[^[:space:]/[({])[[:space:]]*[[({][^/]*$'))))
+					AND mf.identity_json->>'stem_year' IN ('0', COALESCE(substring($4 FROM '\(([0-9]{4})\)'), mf.identity_json->>'stem_year')))
 			)), false)
 			THEN min(show.content_id) ELSE '' END
 		FROM media_files mf

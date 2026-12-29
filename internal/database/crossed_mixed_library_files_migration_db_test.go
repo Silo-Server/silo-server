@@ -62,6 +62,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			('The Show (2005) - Pilot.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "The Show", "stem_year": 2005, "stem_remainder": "- Pilot"}'),
 			('The Show (2010) - Special.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "The Show", "stem_year": 2010, "stem_remainder": "- Special"}'),
 			('Show (2010) - Special.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2010, "stem_remainder": "- Special"}'),
+			('Show (2005) - Range.mkv', '{"has_episode_shape": false, "parent_title": "The Show (2005-2010)", "parent_year": 0, "stem_title": "Show", "stem_year": 2005, "stem_remainder": "- Range"}'),
 			('Sample/sample.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
 			('Show Special (2010) - 2010-12-25.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show Special", "stem_year": 2010, "stem_remainder": "- 2010-12-25"}'),
 			('Linked Special (2010).mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Linked Special", "stem_year": 2010, "stem_remainder": ""}'),
@@ -113,7 +114,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			"/901/Show/Tagged (2005) {tmdb-5}.mkv": "", "/901/Show/Show {tvdb-6}.mkv": "show", "/901/Show/Show (2005) - S03E03 [2160p].mp4": "show", "/901/Show/Show (2005).skip.mkv": "show",
 			"/901/Show/The Show (2005) - Pilot.mkv": "show", "/901/Show/Show (2010) - Special.mkv": "show", "/901/Show/The Show (2010) - Special.mkv": "show",
 			"/901/Show/Show Special (2010) - 2010-12-25.mkv": "show", "/901/Show/Linked Special (2010).mkv": "show",
-			"/901/Show/Sample/sample.mkv": "show", "/901/Show/Untagged {tmdb-0}.mkv": "show", "/901/Show/Unknown.mkv": "show",
+			"/901/Show/Show (2005) - Range.mkv": "show", "/901/Show/Sample/sample.mkv": "show", "/901/Show/Untagged {tmdb-0}.mkv": "show", "/901/Show/Unknown.mkv": "show",
 			"/902/Show/Stale.mkv": "show"}},
 		{"group claims", `SELECT content_group_key, content_id FROM media_item_groups`, map[string]string{
 			"v1|movie|own": "film", "v1|movie|forced": "show", "v1|movie|ignored": "ignored"}},

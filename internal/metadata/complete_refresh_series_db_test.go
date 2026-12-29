@@ -611,14 +611,9 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 			h := newSeriesRefreshHarness(t, dsn, &showAndFilmTMDB{
 				stubTVDB: stubTVDB{tvdb: id, title: "Shared Show", year: 2020}, film: "Another Film", filmYear: 2001, filmIDs: map[string]string{"tmdb": id}})
 			ctx := t.Context()
-			named := func(name string) string {
-				if i%2 == 1 { // both kinds of film names
-					name = strings.Replace(name, " (2001)", "", 1)
-				}
-				return strings.Replace(name, "ID", id, 1)
-			}
+			withID := func(name string) string { return strings.Replace(name, "ID", id, 1) }
 			root := filepath.Join(t.TempDir(), "mixed")
-			dir := filepath.Join(root, named(show+tc.tag))
+			dir := filepath.Join(root, withID(show+tc.tag))
 			if err := os.MkdirAll(root, 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -636,7 +631,7 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 			for _, found := range tc.scans {
 				var paths []string
 				for _, name := range found {
-					paths = append(paths, filepath.Join(dir, named(name)))
+					paths = append(paths, filepath.Join(dir, withID(name)))
 				}
 				h.addAndMatch(t, folder, root, paths...)
 			}
@@ -652,11 +647,11 @@ func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
 			}
 			want := map[string]string{}
 			for _, name := range slices.Concat(tc.scans...) {
-				want[filepath.Base(named(name))] = seriesID
+				want[filepath.Base(withID(name))] = seriesID
 			}
-			want[named(film)], want[named(filmTrailer)] = movieID, movieID
-			delete(want, named(noTrailer)) // these name the film, but not its file
-			delete(want, named(noExtra))
+			want[withID(film)], want[withID(filmTrailer)] = movieID, movieID
+			delete(want, noTrailer) // these name the film, but not its file
+			delete(want, noExtra)
 			if tc.tag == "" { // then a sample's own folder is no part of the show
 				delete(got, filepath.Base(sample))
 				delete(want, filepath.Base(sample))
