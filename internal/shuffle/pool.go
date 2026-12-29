@@ -404,14 +404,16 @@ func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled 
 	if libraryID > 0 && !sampled {
 		return key + ` IN (SELECT ` + fileKey + files + `)`
 	}
-	direct := `EXISTS (SELECT 1` + files + ` AND ` + fileKey + ` = ` + key + `)`
+	direct := `EXISTS (SELECT 1` + files + ` AND ` + fileKey + ` = ` + key
 	if len(spanIDs) == 0 {
-		return direct
+		return direct + `)`
 	}
 	// Recheck the spanning version at pick time under the same file rules
 	// as a direct link. A new version can have arrived since scope resolution.
+	// OFFSET 0 keeps the direct check a probe per episode: under an OR,
+	// PostgreSQL may otherwise hash every file on the server.
 	spanning := `EXISTS (SELECT 1` + files + ` AND mf.id IN (` + catalog.SpanningFilesSQL(key) + `))`
-	return "(" + direct + " OR (" + key + " = ANY(" + bind(args, spanIDs) + ") AND " + spanning + "))"
+	return "(" + direct + " OFFSET 0) OR (" + key + " = ANY(" + bind(args, spanIDs) + ") AND " + spanning + "))"
 }
 
 // bind appends value to args and returns its placeholder.

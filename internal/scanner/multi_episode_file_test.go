@@ -136,6 +136,27 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(episodeIDs[1])
+		// The season list keeps that row when the standalone E01 is in a
+		// switched-off library, so the shuffle does too.
+		var offID int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, false) RETURNING id`, seriesID+"-off").Scan(&offID); err != nil {
+			t.Fatal(err)
+		}
+		move := func(ctx context.Context, folder int) error {
+			_, err := pool.Exec(ctx, `UPDATE media_files SET media_folder_id = $2 WHERE id = $1`, direct.ID, folder)
+			return err
+		}
+		t.Cleanup(func() {
+			ctx := context.WithoutCancel(ctx)
+			if err := move(ctx, folderID); err != nil {
+				t.Error(err)
+			}
+			_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, offID)
+		})
+		if err := move(ctx, offID); err != nil {
+			t.Fatal(err)
+		}
+		check(episodeIDs[1])
 	})
 
 	if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[1], 1, 2); err != nil {
