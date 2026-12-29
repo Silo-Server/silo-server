@@ -103662,6 +103662,62 @@
       "value": "\u200F\u202ENew virtual channel\u202C"
     }
   ],
+  "web.admin.tv.builder.preview.above1080p": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E program in this preview is scheduled from a 4K file, so profiles limited to 1080p can’t watch it.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E programs in this preview are scheduled from 4K files, so profiles limited to 1080p can’t watch them.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.builder.preview.above1080pFix": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETo schedule smaller versions where they exist, choose “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "choice"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”. It leaves out anything that exists only in 4K.\u202C"
+    }
+  ],
   "web.admin.tv.builder.preview.airtime": [
     {
       "type": 0,
