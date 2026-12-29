@@ -686,6 +686,7 @@ func providersFromCapabilities(ctx context.Context, caps []CapabilityInfo, resol
 			)
 			continue
 		}
+		provider.bulkLookupLimit = c.BulkLookupLimit
 		providers = append(providers, provider)
 	}
 	return append(local, providers...)
