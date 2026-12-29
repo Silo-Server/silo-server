@@ -78,6 +78,41 @@ LANGUAGE sql STABLE AS $$
       )
 $$;
 
+CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entries_for_episode(p_episode_id text)
+RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    rec record;
+BEGIN
+    FOR rec IN
+        SELECT el.episode_id, el.media_folder_id
+        FROM public.episode_libraries el
+        WHERE el.episode_id = p_episode_id
+        ORDER BY el.episode_id, el.media_folder_id
+    LOOP
+        PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
+    END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entries_for_series(p_series_id text)
+RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    rec record;
+BEGIN
+    FOR rec IN
+        SELECT el.episode_id, el.media_folder_id
+        FROM public.episode_libraries el
+        JOIN public.episodes e ON e.content_id = el.episode_id
+        WHERE e.series_id = p_series_id
+        ORDER BY el.episode_id, el.media_folder_id
+    LOOP
+        PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
+    END LOOP;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.refresh_spanned_episode_catalog_entries(
     p_episode_id text, p_media_folder_id integer, p_start integer, p_end integer)
 RETURNS void
@@ -140,7 +175,14 @@ BEGIN
         END IF;
         IF TG_OP = 'UPDATE' AND
            (OLD.episode_id IS DISTINCT FROM NEW.episode_id OR OLD.media_folder_id IS DISTINCT FROM NEW.media_folder_id) THEN
-            PERFORM public.refresh_episode_catalog_entry(OLD.episode_id, OLD.media_folder_id);
+            IF ROW(OLD.episode_id, OLD.media_folder_id) < ROW(NEW.episode_id, NEW.media_folder_id) THEN
+                PERFORM public.refresh_episode_catalog_entry(OLD.episode_id, OLD.media_folder_id);
+                PERFORM public.refresh_episode_catalog_entry(NEW.episode_id, NEW.media_folder_id);
+            ELSE
+                PERFORM public.refresh_episode_catalog_entry(NEW.episode_id, NEW.media_folder_id);
+                PERFORM public.refresh_episode_catalog_entry(OLD.episode_id, OLD.media_folder_id);
+            END IF;
+            RETURN NEW;
         END IF;
         PERFORM public.refresh_episode_catalog_entry(NEW.episode_id, NEW.media_folder_id);
         RETURN NEW;
@@ -297,6 +339,7 @@ EXECUTE FUNCTION public.episode_catalog_entries_episodes_before_delete_trigger()
 CREATE OR REPLACE FUNCTION public.episode_catalog_entries_episodes_trigger()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
+    direct_catalog_changed boolean;
     catalog_changed boolean;
     overview_changed boolean := false;
     file_place_changed boolean := false;
@@ -376,13 +419,14 @@ BEGIN
     new_parked := NEW.unlisted AND NEW.metadata_source IS DISTINCT FROM 'scanner_fallback';
     parked_changed := old_parked IS DISTINCT FROM new_parked;
     span_state_changed := file_place_changed OR unlisted_toggled OR parked_changed;
-    catalog_changed := span_state_changed OR
-        ROW(NEW.content_id, NEW.title, NEW.sort_title,
+    direct_catalog_changed :=
+        ROW(NEW.content_id, NEW.series_id, NEW.title, NEW.sort_title,
             NEW.episode_number, NEW.air_date, NEW.runtime, NEW.rating_imdb,
             NEW.rating_tmdb, NEW.created_at)
-        IS DISTINCT FROM ROW(OLD.content_id, OLD.title, OLD.sort_title,
+        IS DISTINCT FROM ROW(OLD.content_id, OLD.series_id, OLD.title, OLD.sort_title,
             OLD.episode_number, OLD.air_date, OLD.runtime, OLD.rating_imdb,
             OLD.rating_tmdb, OLD.created_at);
+    catalog_changed := span_state_changed OR direct_catalog_changed;
     overview_changed := NEW.overview IS DISTINCT FROM OLD.overview;
     IF NOT catalog_changed THEN
         IF overview_changed THEN
@@ -396,6 +440,41 @@ BEGIN
 
     IF NOT span_state_changed THEN
         PERFORM public.refresh_episode_catalog_entries_for_episode(NEW.content_id);
+    ELSIF NOT direct_catalog_changed AND NOT file_place_changed THEN
+        -- Unlisted/parked-only transitions (such as default-order relisting
+        -- before RefreshSeriesAirDates locks the parent media_items row) must
+        -- not synchronously lock episode_catalog_entries ahead of media_items;
+        -- record uncontended span-reconcile markers only when a present
+        -- multi-episode file exists in the series and folder.
+        INSERT INTO public.episode_catalog_span_reconcile (
+            media_folder_id, series_id, episode_id, file_season, span_start, span_end
+        )
+        SELECT DISTINCT m.media_folder_id, NEW.series_id, m.episode_id,
+               NULL::integer, NULL::integer, NULL::integer
+        FROM (
+            SELECT el.media_folder_id, NEW.content_id AS episode_id
+            FROM public.episode_libraries el
+            WHERE el.episode_id = NEW.content_id
+            UNION ALL
+            SELECT el.media_folder_id, e.content_id AS episode_id
+            FROM public.episodes e
+            JOIN public.episode_libraries el ON el.episode_id = e.content_id
+            WHERE e.content_id <> NEW.content_id
+              AND e.series_id = NEW.series_id
+              AND e.unlisted
+              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+              AND COALESCE(e.file_season_number, e.season_number) = new_file_season
+              AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
+        ) m
+        JOIN public.media_folders f ON f.id = m.media_folder_id
+        WHERE EXISTS (
+            SELECT 1
+            FROM public.media_files mf
+            WHERE mf.media_folder_id = m.media_folder_id
+              AND mf.content_id = NEW.series_id
+              AND mf.missing_since IS NULL
+              AND mf.multi_episode_end > mf.multi_episode_start
+        );
     ELSE
         -- Arms 2 and 3 probe idx_media_files_multi_episode_anchor and
         -- idx_episodes_parked_file_place, keeping ordinary renumbers cheap
@@ -588,6 +667,23 @@ LANGUAGE sql STABLE AS $$
          AND mf.multi_episode_end > mf.multi_episode_start
          AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end
     WHERE covered.content_id = p_episode_id
+$$;
+
+CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entries_for_episode(p_episode_id text)
+RETURNS void
+LANGUAGE sql AS $$
+    SELECT public.refresh_episode_catalog_entry(el.episode_id, el.media_folder_id)
+    FROM public.episode_libraries el
+    WHERE el.episode_id = p_episode_id;
+$$;
+
+CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entries_for_series(p_series_id text)
+RETURNS void
+LANGUAGE sql AS $$
+    SELECT public.refresh_episode_catalog_entry(el.episode_id, el.media_folder_id)
+    FROM public.episode_libraries el
+    JOIN public.episodes e ON e.content_id = el.episode_id
+    WHERE e.series_id = p_series_id;
 $$;
 
 CREATE OR REPLACE FUNCTION public.refresh_spanned_episode_catalog_entries(

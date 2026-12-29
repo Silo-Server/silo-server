@@ -867,10 +867,23 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		}
 
 		// Trigger check: parking nextID (unlisted=true) removes the listed rival
-		// at S02E02, so parkedID now inherits S02E01-E02; moving nextID to file
-		// (-1,-1) drops nextID's spanned coverage; restoring nextID drops parkedID's.
+		// at S02E02, so parkedID now inherits S02E01-E02 (enqueued asynchronously
+		// so unlisted-only toggles never lock episode_catalog_entries before
+		// parent media_items); moving nextID to file (-1,-1) drops nextID's
+		// spanned coverage; restoring nextID drops parkedID's.
 		if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, nextID); err != nil {
 			t.Fatal(err)
+		}
+		if items, total, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+			MediaScope: "episode",
+			LibraryIDs: []int{altLib},
+			Match:      "all",
+			Groups:     allGroup(rule("resolution", "is", "720p")),
+			Sort:       QuerySort{Field: "resolution", Order: "desc"},
+		}, altAccess, 10, 0, true); err != nil {
+			t.Fatalf("preview after parking nextID: %v", err)
+		} else if total != 3 || !slices.Contains(contentIDs(items), parkedID) {
+			t.Fatalf("after parking nextID, 720p preview = total %d items %v; want parkedID %s included", total, contentIDs(items), parkedID)
 		}
 		checkCodes(parkedID, "{720p}")
 		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = -1, file_episode_number = -1 WHERE content_id = $1`, nextID); err != nil {

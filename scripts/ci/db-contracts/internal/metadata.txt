@@ -47,6 +47,14 @@
 # Unlisting fileless episodes in default-order listing must not pre-lock
 # unrelated catalog entries before RefreshSeriesAirDates locks media_items.
 ./internal/metadata TestDefaultOrderListingNoDeadlockWithSeriesUpdateDB
+# Relisting an unlisted episode with an existing episode_libraries row must not
+# synchronously lock episode_catalog_entries ahead of RefreshSeriesAirDates'
+# media_items lock against concurrent series year updates.
+./internal/metadata TestDefaultOrderRelistLinkedEpisodeNoDeadlockWithSeriesUpdateDB
+# Series metadata updates refreshing episode_catalog_entries must lock entries
+# in ascending (episode_id, media_folder_id) order matching shared-file bitrate
+# updates so display-order anchor/covered swaps cannot deadlock SQLSTATE 40P01.
+./internal/metadata TestSeriesUpdateNoDeadlockWithSharedFileBitrateUpdateDB
 # Episode renumber and relink paths must keep parent media_items locked before
 # episodes so concurrent show correction (clearPreviousShowChildren) cannot
 # deadlock SQLSTATE 40P01.

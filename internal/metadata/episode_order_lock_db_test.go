@@ -265,3 +265,344 @@ func TestEpisodeOrderNoDeadlockWithShowCorrectionDB(t *testing.T) {
 		return tx.Commit(ctx)
 	})
 }
+
+// Regression for #7274: relisting an unlisted episode that already has an
+// episode_libraries row in reconcileDefaultOrderListing must not synchronously
+// lock episode_catalog_entries before RefreshSeriesAirDates locks the parent
+// media_items row; otherwise a concurrent series year edit (locking media_items
+// then episode_catalog_entries via trg_episode_catalog_entries_series)
+// deadlocks with SQLSTATE 40P01. Covers both single-episode and multi-episode
+// files.
+func TestDefaultOrderRelistLinkedEpisodeNoDeadlockWithSeriesUpdateDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+
+	runSubcase := func(name string, seedOffset int64, sharedFile bool) {
+		t.Helper()
+		series, _, nonce := insertRenumberTestSeries(t, pool, seedOffset, "Relist Linked Year Lock "+name)
+		var folder int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+			fmt.Sprintf("relist-linked-%s-%d", name, nonce)).Scan(&folder); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder); err != nil {
+				t.Errorf("cleanup folder %d: %v", folder, err)
+			}
+		})
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+			t.Fatal(err)
+		}
+
+		ep1 := series + "-s1e1"
+		ep2 := series + "-s1e2-relist"
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, unlisted, title, air_date, metadata_source)
+			  VALUES ($1, $3, 1, 1, false, 'Ep 1', '2024-01-01', 'provider'),
+			         ($2, $3, 1, 2, true,  'Ep 2 Linked Unlisted', '2024-01-08', 'provider')`, []any{ep1, ep2, series}},
+			{`INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at)
+			  VALUES ($1, $3, NOW()), ($2, $3, NOW())`, []any{ep1, ep2, folder}},
+		} {
+			if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if sharedFile {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, bitrate, multi_episode_start, multi_episode_end)
+				VALUES ($1, $2, $3, $4, '1080p', 4000, 1, 2)`,
+				series, ep1, folder, "/"+series+"/S01E01-E02.mkv"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, bitrate)
+				VALUES ($1, $2, $4, $5, '1080p', 4000),
+				       ($1, $3, $4, $6, '1080p', 4000)`,
+				series, ep1, ep2, folder, "/"+series+"/S01E01.mkv", "/"+series+"/S01E02.mkv"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Name the AFTER UPDATE trigger with a zzz_ prefix so it fires AFTER
+		// trg_episode_catalog_entries_episodes (and before RefreshSeriesAirDates).
+		// If trg_episode_catalog_entries_episodes locked ep2's catalog entry,
+		// yearTx below blocks on ep2's entry and deadlocks 40P01 on gate release.
+		lockKey := int64(727501000) + int64(folder)
+		suffix := fmt.Sprintf("%d_%d", folder, time.Now().UnixNano()%1000000000)
+		gateFn := "test_7274_relist_linked_gate_" + suffix
+		gateTrig := "zzz_test_7274_relist_linked_gate_" + suffix
+		t.Cleanup(func() {
+			bg := context.Background()
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON public.episodes`, gateTrig))
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP FUNCTION IF EXISTS public.%s()`, gateFn))
+		})
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE FUNCTION public.%s() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				PERFORM pg_advisory_xact_lock(%d);
+				RETURN NEW;
+			END;
+			$$`, gateFn, lockKey)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE TRIGGER %s
+			AFTER UPDATE ON public.episodes
+			FOR EACH ROW
+			WHEN (NEW.content_id = '%s' AND NOT NEW.unlisted)
+			EXECUTE FUNCTION public.%s()`, gateTrig, ep2, gateFn)); err != nil {
+			t.Fatal(err)
+		}
+
+		gateTx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = gateTx.Rollback(context.Background()) }()
+		var gatePID int
+		if err := gateTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&gatePID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := gateTx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockKey); err != nil {
+			t.Fatal(err)
+		}
+
+		svc := &MetadataService{dbPool: pool}
+		listDone := make(chan error, 1)
+		go func() {
+			listing := defaultOrderListing{
+				listed: []EpisodeResult{
+					{SeasonNumber: 1, EpisodeNumber: 1},
+					{SeasonNumber: 1, EpisodeNumber: 2},
+				},
+				loadedSeasons: []int32{1},
+				shownSeasons:  []int32{1},
+			}
+			listDone <- svc.reconcileDefaultOrderListing(ctx, series, listing, false)
+		}()
+		_ = waitAnyPIDBlockedBy(t, ctx, pool, gatePID, name+" relist gate", listDone)
+
+		yearTx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = yearTx.Rollback(context.Background()) }()
+		var yearPID int
+		if err := yearTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&yearPID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := yearTx.Exec(ctx, `UPDATE media_items SET year = 2026 WHERE content_id = $1`, series); err != nil {
+			t.Fatalf("%s: series year update failed (possible 40P01): %v", name, err)
+		}
+
+		if err := gateTx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		_ = waitAnyPIDBlockedBy(t, ctx, pool, yearPID, name+" RefreshSeriesAirDates on media_items", listDone)
+
+		if err := yearTx.Commit(ctx); err != nil {
+			t.Fatalf("%s: commit yearTx: %v", name, err)
+		}
+		if err := <-listDone; err != nil {
+			t.Fatalf("%s: reconcileDefaultOrderListing failed (possible 40P01): %v", name, err)
+		}
+
+		var unlisted bool
+		var year int
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE content_id = $1`, ep2).Scan(&unlisted); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT year FROM media_items WHERE content_id = $1`, series).Scan(&year); err != nil {
+			t.Fatal(err)
+		}
+		if unlisted || year != 2026 {
+			t.Fatalf("%s: post-commit state: ep2 unlisted=%v, series year=%d; want false, 2026", name, unlisted, year)
+		}
+	}
+
+	runSubcase("single", 683_000_000, false)
+	runSubcase("shared", 684_000_000, true)
+}
+
+// Regression for #7274: when file-order anchor a is displayed second (S01E02)
+// and covered episode z is displayed first (S01E01),
+// refresh_episode_catalog_entries_for_series (fired by UPDATE media_items SET
+// year = ...) must refresh catalog entries in ascending (episode_id,
+// media_folder_id) order (a then z), matching
+// episode_catalog_entries_media_files_trigger so concurrent shared-file bitrate
+// updates cannot deadlock with SQLSTATE 40P01.
+func TestSeriesUpdateNoDeadlockWithSharedFileBitrateUpdateDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+
+	series, _, nonce := insertRenumberTestSeries(t, pool, 685_000_000, "Series Refresh Lock Order Show")
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+		fmt.Sprintf("series-refresh-lock-%d", nonce)).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder); err != nil {
+			t.Errorf("cleanup folder %d: %v", folder, err)
+		}
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+
+	epA := series + "-a-anchor"
+	epZ := series + "-z-covered"
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, title, metadata_source)
+		  VALUES ($1, $3, 1, 2, 1, 1, 'Anchor Displayed Second', 'provider'),
+		         ($2, $3, 1, 1, 1, 2, 'Covered Displayed First', 'provider')`, []any{epA, epZ, series}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at)
+		  VALUES ($1, $3, NOW()), ($2, $3, NOW())`, []any{epA, epZ, folder}},
+		{`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, bitrate, multi_episode_start, multi_episode_end)
+		  VALUES ($1, $2, $3, $4, '1080p', 4000, 1, 2)`, []any{series, epA, folder, "/" + series + "/S01E01-E02.mkv"}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Gate after updating epZ (reproduces the unordered display-order refresh
+	// bug where z locked before a) and after updating epA (deterministically
+	// verifies aligned a -> z ordering right between the two refreshes).
+	runGate := func(name, gateEp string, targetYear, targetBitrate int) {
+		t.Helper()
+		lockKey := int64(727502000) + int64(folder) + int64(targetYear)
+		suffix := fmt.Sprintf("%s_%d_%d", name, folder, time.Now().UnixNano()%1000000000)
+		gateFn := "test_7274_series_gate_" + suffix
+		gateTrig := "trg_test_7274_series_gate_" + suffix
+		t.Cleanup(func() {
+			bg := context.Background()
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON public.episode_catalog_entries`, gateTrig))
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP FUNCTION IF EXISTS public.%s()`, gateFn))
+		})
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE FUNCTION public.%s() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				PERFORM pg_advisory_xact_lock(%d);
+				RETURN NEW;
+			END;
+			$$`, gateFn, lockKey)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE TRIGGER %s
+			AFTER UPDATE ON public.episode_catalog_entries
+			FOR EACH ROW
+			WHEN (NEW.episode_id = '%s' AND NEW.year = %d)
+			EXECUTE FUNCTION public.%s()`, gateTrig, gateEp, targetYear, gateFn)); err != nil {
+			t.Fatal(err)
+		}
+
+		gateTx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = gateTx.Rollback(context.Background()) }()
+		var gatePID int
+		if err := gateTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&gatePID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := gateTx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockKey); err != nil {
+			t.Fatal(err)
+		}
+
+		yearPIDCh := make(chan int, 1)
+		yearDone := make(chan error, 1)
+		go func() {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				yearDone <- err
+				return
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			var pid int
+			if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+				yearDone <- err
+				return
+			}
+			yearPIDCh <- pid
+			if _, err := tx.Exec(ctx, `UPDATE media_items SET year = $2 WHERE content_id = $1`, series, targetYear); err != nil {
+				yearDone <- err
+				return
+			}
+			yearDone <- tx.Commit(ctx)
+		}()
+
+		var yearPID int
+		select {
+		case yearPID = <-yearPIDCh:
+		case err := <-yearDone:
+			t.Fatalf("%s: year update exited before reporting PID: %v", name, err)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: timed out waiting for year update PID", name)
+		}
+		waitPIDBlockedBy(t, ctx, pool, yearPID, gatePID, name+" year gate", yearDone)
+
+		filePIDCh := make(chan int, 1)
+		fileDone := make(chan error, 1)
+		go func() {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				fileDone <- err
+				return
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			var pid int
+			if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+				fileDone <- err
+				return
+			}
+			filePIDCh <- pid
+			if _, err := tx.Exec(ctx, `UPDATE media_files SET bitrate = $2 WHERE episode_id = $1`, epA, targetBitrate); err != nil {
+				fileDone <- err
+				return
+			}
+			fileDone <- tx.Commit(ctx)
+		}()
+
+		var filePID int
+		select {
+		case filePID = <-filePIDCh:
+		case err := <-fileDone:
+			t.Fatalf("%s: bitrate update exited before reporting PID: %v", name, err)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: timed out waiting for bitrate update PID", name)
+		}
+		waitPIDBlockedBy(t, ctx, pool, filePID, yearPID, name+" bitrate update on epA", fileDone)
+
+		if err := gateTx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-yearDone; err != nil {
+			t.Fatalf("%s: year update failed (possible 40P01): %v", name, err)
+		}
+		if err := <-fileDone; err != nil {
+			t.Fatalf("%s: bitrate update failed (possible 40P01): %v", name, err)
+		}
+
+		for _, ep := range []string{epA, epZ} {
+			var gotYear, gotBitrate int
+			if err := pool.QueryRow(ctx, `SELECT year, max_bitrate FROM episode_catalog_entries WHERE media_folder_id = $1 AND episode_id = $2`, folder, ep).Scan(&gotYear, &gotBitrate); err != nil {
+				t.Fatalf("%s: read entry %s: %v", name, ep, err)
+			}
+			if gotYear != targetYear || gotBitrate != targetBitrate {
+				t.Fatalf("%s: entry %s = (year=%d, bitrate=%d), want (%d, %d)", name, ep, gotYear, gotBitrate, targetYear, targetBitrate)
+			}
+		}
+	}
+
+	runGate("gate_z", epZ, 2026, 6000)
+	runGate("gate_a", epA, 2027, 7000)
+}
