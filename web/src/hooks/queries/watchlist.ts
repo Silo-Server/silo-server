@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   captureProfileRequestContext,
-  isCapturedProfileAuthorityActive,
+  isProfileRequestContextCurrent,
   StaleApiRequestContextError,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { t } from "@/i18n";
 import {
   cancelItemDetailQueries,
+  isItemDetailQueryKey,
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
@@ -17,12 +18,20 @@ import {
   personalStateMutationOptions,
 } from "./personalStateWrites";
 
+type UpdateMenu = (saved: boolean) => void;
+
 // Cards and detail pages share one queue per profile and item. A profile
 // switch clears the mutation cache, but must not strand an already queued
 // removal or send it with the new profile's credentials.
-const queues = new WeakMap<QueryClient, Map<string, Promise<void>>>();
+interface WatchlistQueue {
+  tail: Promise<void>;
+  confirmed: boolean;
+  menus: Set<UpdateMenu>;
+}
 
-function queueToggle(client: QueryClient, itemId: string, saved: boolean) {
+const queues = new WeakMap<QueryClient, Map<string, WatchlistQueue>>();
+
+function queueToggle(client: QueryClient, itemId: string, saved: boolean, updateMenu?: UpdateMenu) {
   const authority = captureProfileRequestContext();
   if (!authority) {
     toast.error(t("web.library.watchlist.updateFailed"));
@@ -30,66 +39,91 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean) {
   }
 
   const key = JSON.stringify([authority.authContextVersion, authority.profileId, itemId]);
-  const pending = queues.get(client) ?? new Map<string, Promise<void>>();
+  const pending = queues.get(client) ?? new Map<string, WatchlistQueue>();
   queues.set(client, pending);
+  const queue = pending.get(key) ?? {
+    tail: Promise.resolve(),
+    confirmed: saved,
+    menus: new Set<UpdateMenu>(),
+  };
+  pending.set(key, queue);
+  if (updateMenu) queue.menus.add(updateMenu);
 
-  const run = async () => {
-    const active = () => isCapturedProfileAuthorityActive(authority);
-    let previous: boolean | undefined;
-    const setSaved = (value: boolean) => {
-      updateCatalogItemDetail(client, itemId, (detail) => {
-        previous ??= detail.user_state?.in_watchlist ?? saved;
-        return {
-          ...detail,
-          user_state: {
-            ...detail.user_state,
-            played: detail.user_state?.played ?? detail.user_data?.played ?? false,
-            is_favorite: detail.user_state?.is_favorite ?? false,
-            in_watchlist: value,
-          },
-        };
-      });
-    };
+  // Re-entering a PIN changes the request token but keeps the profile's cache.
+  const current = () =>
+    queue.tail === result &&
+    isProfileRequestContextCurrent(authority) &&
+    captureProfileRequestContext()?.profileId === authority.profileId;
 
-    // Wait for the preceding rollback before taking our own starting value.
-    if (active()) {
-      await cancelItemDetailQueries(client, itemId);
-      if (active()) setSaved(!saved);
-    }
-    try {
-      const options = {
-        path: { item_id: itemId },
-        profileContext: authority,
-        timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
-      };
-      if (saved) await v2("DELETE /api/v2/watchlist/{item_id}", options);
-      else await v2("PUT /api/v2/watchlist/{item_id}", options);
-      if (active()) {
-        toast.success(
-          saved ? t("web.library.watchlist.removed") : t("web.library.watchlist.added"),
-        );
-      }
-    } catch (error) {
-      if (active()) {
-        if (previous !== undefined) setSaved(previous);
-        toast.error(t("web.library.watchlist.updateFailed"));
-      }
-      throw error;
-    } finally {
-      if (active()) {
-        scheduleMediaSurfaceInvalidation(client, {
-          itemId,
-          skipItemDetail: true,
-          skipSimilarItems: true,
-        });
-      }
-    }
+  const show = (value: boolean) => {
+    updateCatalogItemDetail(client, itemId, (detail) => ({
+      ...detail,
+      user_state: {
+        ...detail.user_state,
+        played: detail.user_state?.played ?? detail.user_data?.played ?? false,
+        is_favorite: detail.user_state?.is_favorite ?? false,
+        in_watchlist: value,
+      },
+    }));
   };
 
-  const result = (pending.get(key) ?? Promise.resolve()).then(run, run).finally(() => {
-    if (pending.get(key) === result) pending.delete(key);
+  // Start the optimistic update now, even when an earlier request is pending.
+  const optimistic = cancelItemDetailQueries(client, itemId).then(() => {
+    if (current()) show(!saved);
   });
-  pending.set(key, result);
+
+  const send = async () => {
+    await optimistic;
+    const options = {
+      path: { item_id: itemId },
+      profileContext: authority,
+      timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
+    };
+    if (saved) await v2("DELETE /api/v2/watchlist/{item_id}", options);
+    else await v2("PUT /api/v2/watchlist/{item_id}", options);
+    queue.confirmed = !saved;
+  };
+
+  const settle = async (failed: boolean) => {
+    if (!current()) return;
+    // A detail may have loaded (or been cleared and reloaded) during the write.
+    // Only the last intent can replace it, including on rollback.
+    await cancelItemDetailQueries(client, itemId);
+    if (!current()) return;
+    show(queue.confirmed);
+    // Cancelling a first read leaves no detail to patch. Restart it for a
+    // page that opened while the write was pending.
+    void client.refetchQueries({
+      type: "active",
+      predicate: (query) =>
+        query.state.status === "pending" && isItemDetailQueryKey(query.queryKey, itemId),
+    });
+    // Cards with their own list state must also follow the last choice.
+    for (const update of queue.menus) update(queue.confirmed);
+    if (failed) toast.error(t("web.library.watchlist.updateFailed"));
+    else {
+      toast.success(saved ? t("web.library.watchlist.removed") : t("web.library.watchlist.added"));
+    }
+    scheduleMediaSurfaceInvalidation(client, {
+      itemId,
+      skipItemDetail: true,
+      skipSimilarItems: true,
+    });
+  };
+
+  const result: Promise<void> = queue.tail
+    .then(send, send)
+    .then(
+      () => settle(false),
+      async (error) => {
+        await settle(true);
+        throw error;
+      },
+    )
+    .finally(() => {
+      if (queue.tail === result) pending.delete(key);
+    });
+  queue.tail = result;
   return result;
 }
 
@@ -102,7 +136,8 @@ export function useToggleWatchlist(itemId: string) {
   });
   return {
     isPending: toggle.isPending,
-    mutate: (saved: boolean) => toggle.mutate(queueToggle(client, itemId, saved)),
+    mutate: (saved: boolean, updateMenu?: UpdateMenu) =>
+      toggle.mutate(queueToggle(client, itemId, saved, updateMenu)),
     mutateAsync: (saved: boolean) => toggle.mutateAsync(queueToggle(client, itemId, saved)),
   };
 }

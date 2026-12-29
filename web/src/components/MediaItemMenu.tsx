@@ -1359,21 +1359,9 @@ function MediaItemMenuEngine({
       }
       case "toggleWatchlist": {
         if (!currentUserState || watchlistMutation.isPending) return;
-        const saved = currentUserState.in_watchlist;
-        const authority = captureProfileRequestContext();
-        // Set, not flipped: a card that follows the item's cached detail
-        // already shows the new state by now.
-        let inWatchlist = !saved;
-        try {
-          await watchlistMutation.mutateAsync(saved);
-        } catch {
-          // The mutation reports the failure.
-          inWatchlist = saved;
-        }
-        // After a profile switch the card shows the new profile's state.
-        if (!authority || isCapturedProfileAuthorityActive(authority)) {
+        watchlistMutation.mutate(currentUserState.in_watchlist, (inWatchlist) => {
           setCurrentUserState((prev) => (prev ? { ...prev, in_watchlist: inWatchlist } : prev));
-        }
+        });
         return;
       }
       case "loadListState": {

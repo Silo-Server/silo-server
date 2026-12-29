@@ -1,7 +1,13 @@
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { setAccessToken, setProfileId } from "@/api/client";
+import { toast } from "sonner";
+import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import type { ItemDetail } from "@/api/types";
 import { catalogKeys } from "./keys";
 import { useToggleWatchlist } from "./watchlist";
@@ -13,6 +19,8 @@ vi.mock("@/api/v2/request", async (importOriginal) => ({
 }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  setProfileToken(null);
   setAccessToken(null);
   setProfileId(null);
   onlineManager.setOnline(true);
@@ -63,16 +71,90 @@ it("sends a removal from the page after the card's add, even when reported offli
   const { result, inWatchlist } = setup(false);
   onlineManager.setOnline(false);
   let finish!: () => void;
-  request.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  let finishRemoval!: () => void;
+  request
+    .mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    .mockReturnValueOnce(new Promise<void>((resolve) => (finishRemoval = resolve)));
   act(() => result.current.card.mutate(false));
   await waitFor(() => expect(inWatchlist()).toBe(true));
   await act(async () => result.current.page.mutate(true));
   expect(request).toHaveBeenCalledOnce();
+  expect(inWatchlist()).toBe(false);
 
   await act(async () => finish());
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(request.mock.calls[1]?.[0]).toBe("DELETE /api/v2/watchlist/{item_id}");
   expect(inWatchlist()).toBe(false);
+  await act(async () => finishRemoval());
+});
+
+it("uses each click's visible state for add, remove, add while the first add is pending", async () => {
+  const { result, inWatchlist } = setup(false);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  const click = () => act(async () => result.current.page.mutate(inWatchlist()!));
+  await click();
+  await click();
+  await click();
+  await act(async () => finish());
+
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(request.mock.calls.map(([operation]) => operation.split(" ")[0])).toEqual([
+    "PUT",
+    "DELETE",
+    "PUT",
+  ]);
+  expect(inWatchlist()).toBe(true);
+});
+
+it("keeps a newer choice through failures and rolls back to the last confirmed state", async () => {
+  const { result, inWatchlist } = setup(false);
+  let finish!: () => void;
+  let fail!: () => void;
+  request
+    .mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    .mockRejectedValueOnce(new Error("remove failed"))
+    .mockReturnValueOnce(
+      new Promise((_, reject) => (fail = () => reject(new Error("add failed")))),
+    );
+  await act(async () => result.current.card.mutate(false));
+  await act(async () => result.current.page.mutate(true));
+  expect(inWatchlist()).toBe(false);
+  await act(async () => result.current.page.mutate(false));
+  expect(inWatchlist()).toBe(true);
+  await act(async () => finish());
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(inWatchlist()).toBe(true);
+  await act(async () => fail());
+  expect(inWatchlist()).toBe(true);
+});
+
+it("rolls back a failed removal after PIN reentry on the same profile", async () => {
+  const { result, inWatchlist } = setup(true);
+  const error = vi.spyOn(toast, "error");
+  let fail!: () => void;
+  request.mockReturnValueOnce(
+    new Promise((_, reject) => (fail = () => reject(new Error("offline")))),
+  );
+  await act(async () => result.current.card.mutate(true));
+  expect(inWatchlist()).toBe(false);
+  setProfileToken("renewed");
+  await act(async () => fail());
+  expect(inWatchlist()).toBe(true);
+  expect(error).toHaveBeenCalledOnce();
+});
+
+it("reconciles detail reloaded after switching away and back during an add", async () => {
+  const { client, result, inWatchlist } = setup(false);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  await act(async () => result.current.page.mutate(false));
+  setProfileId("profile-b");
+  client.clear();
+  setProfileId("profile-a");
+  client.setQueryData(key, detail(false));
+  await act(async () => finish());
+  expect(inWatchlist()).toBe(true);
 });
 
 it("keeps a queued removal bound to the profile that chose it", async () => {
@@ -89,4 +171,26 @@ it("keeps a queued removal bound to the profile that chose it", async () => {
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(request.mock.calls[1]?.[1].profileContext?.profileId).toBe("profile-a");
   expect(inWatchlist()).toBe(true);
+});
+
+it("finishes a detail page's first read when it opens during a watchlist write", async () => {
+  const { client, result } = setup(false);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  await act(async () => result.current.card.mutate(false));
+
+  let finishOldRead!: () => void;
+  const oldRead = new Promise((resolve) => (finishOldRead = () => resolve(detail(false))));
+  const page = new QueryObserver(client, {
+    queryKey: catalogKeys.itemDetail("episode-1", 7),
+    queryFn: vi.fn().mockReturnValueOnce(oldRead).mockResolvedValue(detail(true)),
+  });
+  const unsubscribe = page.subscribe(() => undefined);
+  try {
+    await act(async () => finish());
+    await act(async () => finishOldRead());
+    await waitFor(() => expect(page.getCurrentResult().data).toEqual(detail(true)));
+  } finally {
+    unsubscribe();
+  }
 });
