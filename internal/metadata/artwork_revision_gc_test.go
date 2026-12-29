@@ -365,6 +365,32 @@ func TestArtworkRevisionGCDormantSweep(t *testing.T) {
 	if got := dormantCandidateVersion(t, pool, referencedPath); got != referencedVersion {
 		t.Fatalf("referenced dormant row was rewritten: row version %s, want %s", got, referencedVersion)
 	}
+
+	// A second upload between selection and requeue keeps the revision
+	// parked. The sweep must not count it as requeued.
+	if _, err := pool.Exec(ctx, `UPDATE artwork_revision_gc_candidates
+		SET next_attempt_at = NULL, updated_at = NOW() - interval '2 days'
+		WHERE original_path = $1`, orphanPath); err != nil {
+		t.Fatal(err)
+	}
+	placeDormantCursor(t, pool, dormantCandidateID(t, pool, orphanPath)-1)
+	retracked := false
+	sweepPool := smallPool(t, 1, queryHook(func(_ string, args []any) {
+		if len(args) != 1 {
+			return
+		}
+		if paths, ok := args[0].([]string); ok && slices.Contains(paths, orphanPath) {
+			retracked = true
+			tracker := catalog.NewArtworkRevisionTracker(pool)
+			if err := tracker.TrackArtworkRevision(ctx, orphanPath, "poster", []string{orphanPath}); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	checked, requeued, err = NewArtworkRevisionGarbageCollector(sweepPool, deleter).sweepDormant(ctx, 1)
+	if err != nil || !retracked || checked != 1 || requeued != 0 {
+		t.Fatalf("sweep during upload: retracked %t, checked %d, requeued %d, err %v; want true, 1, 0, nil", retracked, checked, requeued, err)
+	}
 }
 
 func dormantCandidateID(t *testing.T, pool *pgxpool.Pool, path string) int64 {

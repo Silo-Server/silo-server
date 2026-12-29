@@ -549,16 +549,17 @@ func (g *ArtworkRevisionGarbageCollector) sweepDormant(ctx context.Context, limi
 		if len(requeue) > 0 {
 			// A row that changed since it was read is being stored or
 			// published again and waits for the next cycle.
-			if _, err := g.pool.Exec(ctx, `
+			tag, err := g.pool.Exec(ctx, `
 				UPDATE artwork_revision_gc_candidates
 				SET next_attempt_at = GREATEST(not_before, NOW()),
 					updated_at = NOW()
 				WHERE id = ANY($1) AND next_attempt_at IS NULL
 				  AND updated_at < NOW() - ($2 * interval '1 second')`,
-				requeue, int64(artworkRevisionDormantRecheck/time.Second)); err != nil {
+				requeue, int64(artworkRevisionDormantRecheck/time.Second))
+			if err != nil {
 				return checked, 0, fmt.Errorf("artwork revision GC: requeue dormant revisions: %w", err)
 			}
-			requeued = len(requeue)
+			requeued = int(tag.RowsAffected())
 		}
 	}
 
