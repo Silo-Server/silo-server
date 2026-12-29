@@ -167349,6 +167349,44 @@
       "value": "AI功能"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "在服务器所在时区的04:00运行，保留7份副本，并在升级前进行备份。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo会备份数据库以及上传的图片、头像和字幕，但不会备份你的媒体文件。你之后可以在管理中更改计划。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的备份设置。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "正在使用存储桶"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "让你的服务器始终有备份"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -167401,6 +167439,12 @@
       "value": "无法加载服务器的设置。"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如http://192.168.1.20:8080，不要包含路径。"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -167428,7 +167472,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "为了将通知送达iOS和Android应用，Silo会通过Silo项目的推送中继服务发送请求，再经由Apple或Google送达。中继服务绝不会收到作品名称、消息文本或人名。应用会从你自己的服务器获取内容。"
+      "value": "使用Silo Push Relay服务"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167440,7 +167484,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "允许手机和平板电脑通知？"
+      "value": "开启推送通知"
     }
   ],
   "web.setup.choices.reload": [
@@ -167891,10 +167935,40 @@
       "value": "你的媒体库"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "标题和图片"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo向哪些提供商获取信息、按什么顺序，以及是否读取保存在媒体旁的文件。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新建媒体库"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "无法监视更改"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "预览和跳过检测"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "章节缩略图、进度条预览，以及查找可跳过的片段。这些任务在后台使用处理器运行。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -167949,6 +168023,12 @@
     {
       "type": 0,
       "value": "添加你的媒体"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "正在监视更改"
     }
   ],
   "web.setup.media.addFailed": [
@@ -168055,6 +168135,18 @@
     {
       "type": 0,
       "value": "未找到媒体文件夹"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "其他语言"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "作品缺少标题时使用的备用语言，以及首次扫描时额外保存的语言。"
     }
   ],
   "web.setup.media.overlaps": [
@@ -168609,6 +168701,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "备份"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168801,6 +168899,24 @@
     {
       "type": 0,
       "value": "正在查找你的作品……"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "设置Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "让Sonarr、Radarr和其他应用在有新文件时通知Silo"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "确认你的备份密钥"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -169609,6 +169725,172 @@
     {
       "type": 0,
       "value": "留空则保留已保存的用户名。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "正在检查Silo能否监视这些文件夹……"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "添加、重命名或移除文件后，Silo会在几秒内更新此媒体库。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "每晚的扫描仍会找到新文件。如需更快发现新文件，请在设置完成后设置Autoscan，让Sonarr、Radarr和其他应用在有新文件时通知Silo。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "此服务器监视的文件夹数量已达上限，因此Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于网络驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上，该驱动器不会向Silo通知更改，因此Silo无法监视它。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "已过去一分钟，Silo未在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中发现任何更改。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "只有每晚的扫描、Autoscan或“立即扫描”才会找到新文件。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "此服务器允许Silo监视这些文件夹。请测试一下，确保能收到更改。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "监视更改"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "测试监视"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "再次测试"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "直接在该文件夹中进行的任何更改都算数。Silo会等待一分钟，一旦发现更改就会在此处更新。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo无法运行测试。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中新建一个文件夹"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于合并或共享驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上。在此挂载点之外进行的更改可能无法通知到Silo，请测试一下以确认。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo发现了"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中的更改，说明监视功能正常。如果你创建了测试文件夹，现在可以将其删除。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

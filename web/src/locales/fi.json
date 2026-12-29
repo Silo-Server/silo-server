@@ -181602,6 +181602,44 @@
       "value": "Tekoälyominaisuudet"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käynnistyy klo 04.00 palvelimen aikavyöhykkeen mukaan, säilyttää 7 kopiota ja tekee varmuuskopion ennen päivityksiä."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varmuuskopioi tietokannan sekä ladatut kuvitukset, profiilikuvat ja tekstitykset, mutta ei mediatiedostojasi. Voit muuttaa aikataulua myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen varmuuskopioasetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Käytössä on S3-säilö "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pidä palvelimesi varmuuskopioituna"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181654,6 +181692,12 @@
       "value": "Palvelimen asetusten lataaminen epäonnistui."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite ilman polkua, kuten http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181681,7 +181725,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Tavoittaakseen iOS- ja Android-sovellukset Silo lähettää pyynnön Silo-projektin push-välityspalvelun kautta ja sieltä Applelle tai Googlelle. Välityspalvelu ei koskaan saa nimikkeitä, viestien tekstiä tai nimiä. Sovellus hakee sisällön omalta palvelimeltasi."
+      "value": "Käyttää Silo Push Relay -palvelua"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181693,7 +181737,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Sallitaanko ilmoitukset puhelimissa ja tableteissa?"
+      "value": "Push-ilmoitukset"
     }
   ],
   "web.setup.choices.reload": [
@@ -182144,10 +182188,40 @@
       "value": "Kirjastosi"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Nimikkeet ja kuvat"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Mistä palveluista Silo hakee tietoja, missä järjestyksessä ja luetaanko mediasi viereen tallennetut tiedostot."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Uusi kirjasto"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Muutoksia ei voi seurata"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Esikatselut ja ohitettavien osien tunnistus"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Lukujen pikkukuvat, kelauksen esikatselut ja ohitettavien osien etsiminen. Nämä suoritetaan taustalla suorittimella."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182214,6 +182288,12 @@
     {
       "type": 0,
       "value": "Lisää mediasi"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Muutoksia seurataan"
     }
   ],
   "web.setup.media.addFailed": [
@@ -182320,6 +182400,18 @@
     {
       "type": 0,
       "value": "Mediakansiota ei löytynyt"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muut kielet"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varakieli, kun nimi puuttuu, ja lisäkielet, jotka tallennetaan ensimmäisen skannauksen aikana."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182874,6 +182966,12 @@
       "value": "Tekoäly"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varmuuskopiot"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183066,6 +183164,24 @@
     {
       "type": 0,
       "value": "Etsitään nimikkeitäsi…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Määritä Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Anna Sonarrin, Radarrin ja muiden sovellusten kertoa Silolle, kun uusia tiedostoja saapuu"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Vahvista varmuuskopioavaimesi"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183890,6 +184006,176 @@
     {
       "type": 0,
       "value": "Jätä tyhjäksi, jos haluat säilyttää tallennetun käyttäjänimen."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, voiko Silo seurata näitä kansioita…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo päivittää tämän kirjaston sekunneissa, kun tiedostoja lisätään, nimetään uudelleen tai poistetaan."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Yöllinen skannaus löytää uudet tiedostot edelleen. Jos haluat ne käyttöön nopeammin, määritä Autoscan käyttöönoton jälkeen, jotta Sonarr, Radarr ja muut sovellukset kertovat Silolle, kun tiedostoja saapuu."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin on saavuttanut seurattavien kansioiden enimmäismäärän, joten Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on verkkoasemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), joka ei ilmoita Silolle muutoksista, joten Silo ei voi seurata sitä."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minuutti kului, eikä Silo havainnut muutoksia kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Uudet tiedostot löytyvät vain yöllisellä skannauksella, Autoscanilla tai painikkeella ”Skannaa nyt”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin sallii Silon seurata näitä kansioita. Testaa seuranta varmistaaksesi, että muutokset välittyvät."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Muutosten seuranta"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testaa seuranta"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testaa uudelleen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Mikä tahansa muutos suoraan kyseisessä kansiossa kelpaa. Silo odottaa minuutin ja päivittää tämän näkymän heti, kun se havaitsee muutoksen."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Testin suorittaminen epäonnistui."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Luo uusi kansio kansioon "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on yhdistetyllä tai jaetulla asemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Tämän liitoksen ulkopuolella tehdyt muutokset eivät välttämättä välity Silolle, joten varmista asia testaamalla."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo havaitsi muutoksen kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", joten seuranta toimii. Jos loit testikansion, voit poistaa sen nyt."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
