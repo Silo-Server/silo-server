@@ -190,17 +190,19 @@ func TestMatchLeavesAMovieStoredMeanwhileAloneDB(t *testing.T) {
 	if err := <-stored; err != nil {
 		t.Fatal(err)
 	}
-	const theirsSQL = `SELECT COUNT(*) FROM media_items mi JOIN media_item_provider_ids p ON p.content_id = mi.content_id AND p.provider = 'tvdb'
-		WHERE mi.content_id = 'movie-imdb-tt9490006' AND mi.title = 'Titre original' AND mi.overview = 'Leur description' AND mi.default_metadata_language = 'fr'`
-	if n := h.count(t, theirsSQL); n != 1 {
+	const theirsSQL = `SELECT COUNT(*) FROM media_items mi
+		JOIN media_item_provider_ids p ON p.content_id = mi.content_id AND (p.provider, p.provider_id) IN (('imdb', 'tt9490006'), ('tvdb', '949006'))
+		WHERE mi.content_id = 'movie-imdb-tt9490006' AND mi.title = 'Titre original' AND mi.overview = 'Leur description' AND mi.default_metadata_language = 'fr'
+			AND mi.imdb_id = 'tt9490006' AND mi.locked_fields = '{1}'`
+	if n := h.count(t, theirsSQL); n != 2 {
 		t.Error("the match wrote over the movie the other server stored")
 	}
 	h.retryMatches(t, folder)
 	if got := h.itemOf(t, path); got.contentID != "movie-imdb-tt9490006" {
 		t.Errorf("the retry put the file on %+v, want the other server's movie", got)
 	}
-	if n := h.count(t, theirsSQL); n != 1 {
-		t.Error("the retry replaced the text or IDs of the movie it joined")
+	if n := h.count(t, theirsSQL); n != 2 {
+		t.Error("the retry replaced the text, IDs or locks of the movie it joined")
 	}
 }
 
