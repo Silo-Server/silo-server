@@ -90,7 +90,7 @@ func TestRebindDeletesSourceMatchedMeanwhileDB(t *testing.T) {
 }
 
 // A pass writing the source's episodes locks them and then the source, while
-// the rebind locks the source and its delete then takes the episodes. When
+// the rebind locks the source and then, to delete it, the episodes. When
 // Postgres aborts the rebind for that deadlock, it must try again: otherwise
 // both shows stay matched and later passes refuse to merge them. The test takes
 // over a second because Postgres waits that long before it looks for a deadlock.
@@ -134,12 +134,12 @@ func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 	writerPID := writer.Conn().PgConn().PID()
 	written := make(chan error, 1)
 
-	deletes := 0
+	locks := 0
 	rebinder := newIdentifyLockFixture(smallPool(t, 2, queryHook(func(sql string, _ []any) {
-		if !strings.Contains(sql, "DELETE FROM media_items") {
+		if !strings.Contains(sql, "FROM episodes WHERE series_id = $1 ORDER BY content_id FOR UPDATE") {
 			return
 		}
-		if deletes++; deletes > 1 {
+		if locks++; locks > 1 {
 			return
 		}
 		writing.Go(func() {
@@ -159,8 +159,8 @@ func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 	if err := rebinder.service.rebindItemOnto(ctx, source, target, false); err != nil {
 		t.Fatalf("rebind: %v", err)
 	}
-	if deletes != 2 {
-		t.Fatalf("rebind reached its delete %d times, want 2: one aborted by the deadlock and one retry", deletes)
+	if locks != 2 {
+		t.Fatalf("rebind locked the episodes %d times, want 2: one aborted by the deadlock and one retry", locks)
 	}
 	if err := <-written; err != nil {
 		t.Fatalf("episode writer: %v", err)

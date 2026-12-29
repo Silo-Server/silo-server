@@ -20,10 +20,10 @@
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
-# A season added to a collection while its series merges into another vanishes,
-# or the add reports a season the merge then deletes.
-./internal/metadata TestPickOfASeasonBeingMergedAwayIsNotFoundDB
-./internal/metadata TestRebindMovesSeasonPickedMeanwhileDB
+# A season or episode added to a collection while its series merges into another
+# vanishes, or the add reports a member the merge then deletes.
+./internal/metadata TestPickOfAMemberBeingMergedAwayIsNotFoundDB
+./internal/metadata TestRebindMovesMemberPickedMeanwhileDB
 # Changing a show's episode order and back drops a season an admin picked for a
 # collection, or the season it empties hides the show's Complete badge.
 ./internal/metadata TestReorderKeepsHandPickedSeasonDB

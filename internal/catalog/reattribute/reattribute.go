@@ -211,6 +211,24 @@ func moveCollectionSeasons(ctx context.Context, tx pgx.Tx, from, to string) (int
 	return moveIntentPairs(ctx, tx, collectionItemsTable, "season_id", []string{colCollectionID}, fromIDs, toIDs)
 }
 
+// MoveLateCollectionEpisodes moves the episode members that reached a
+// collection after Run moved the others. A caller that deletes the source
+// series calls it right before that: locking the episodes waits for a member
+// being added, which is then seen, and a later add waits and finds no episode.
+// The delete takes the same locks, so taking them this late holds up episode
+// writers no longer than it does.
+func MoveLateCollectionEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, pairs []IDPair) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE series_id = $1 ORDER BY content_id FOR UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("reattribute: locking episodes: %w", err)
+	}
+	fromIDs, toIDs := make([]string, len(pairs)), make([]string, len(pairs))
+	for i, pair := range pairs {
+		fromIDs[i], toIDs[i] = pair.From, pair.To
+	}
+	_, err := moveIntentPairs(ctx, tx, collectionItemsTable, colEpisodeID, []string{colCollectionID}, fromIDs, toIDs)
+	return err
+}
+
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
 const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS to_id) p`
 

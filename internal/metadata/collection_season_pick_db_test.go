@@ -59,6 +59,8 @@ func newSeasonPickFixture(t *testing.T, seasons int) seasonPickFixture {
 	return f
 }
 
+func (f seasonPickFixture) episode() string { return f.series + "-e1" }
+
 func (f seasonPickFixture) season(n int) string { return fmt.Sprintf("%s-s%d", f.series, n) }
 
 // reorder applies an episode order that has only season 1.
@@ -82,11 +84,11 @@ func (f seasonPickFixture) seasonsLeft(t *testing.T) []int {
 	return left
 }
 
-// expectPicks checks the seasons the hand-picked collection holds.
+// expectPicks checks the members the hand-picked collection holds.
 func (f seasonPickFixture) expectPicks(t *testing.T, want ...string) {
 	t.Helper()
-	rows, err := f.pool.Query(t.Context(), `SELECT season_id FROM library_collection_items
-		WHERE collection_id = $1 AND season_id IS NOT NULL ORDER BY position`, f.manual)
+	rows, err := f.pool.Query(t.Context(), `SELECT member_id FROM library_collection_items
+		WHERE collection_id = $1 ORDER BY position`, f.manual)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func (f seasonPickFixture) expectPicks(t *testing.T, want ...string) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(picks, want) {
-		t.Fatalf("hand-picked seasons = %v, want %v", picks, want)
+		t.Fatalf("hand-picked members = %v, want %v", picks, want)
 	}
 }
 
@@ -170,13 +172,13 @@ func TestReorderKeepsHandPickedSeasonDB(t *testing.T) {
 // waits for it and then sees it.
 func TestReorderKeepsSeasonPickedMeanwhileDB(t *testing.T) {
 	f := newSeasonPickFixture(t, 2)
-	f.pickDuring(t, func(ctx context.Context) error { return f.reorder(ctx) })
+	f.pickDuring(t, "season_id", f.season(2), func(ctx context.Context) error { return f.reorder(ctx) })
 	f.expectPicks(t, f.season(2))
 }
 
-// pickDuring picks season 2 by hand, starts change before the pick commits,
-// and commits it once change waits for it.
-func (f seasonPickFixture) pickDuring(t *testing.T, change func(context.Context) error) {
+// pickDuring picks a season or episode by hand (column says which), starts
+// change before the pick commits, and commits it once change waits for it.
+func (f seasonPickFixture) pickDuring(t *testing.T, column, id string, change func(context.Context) error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -185,8 +187,8 @@ func (f seasonPickFixture) pickDuring(t *testing.T, change func(context.Context)
 		t.Fatal(err)
 	}
 	defer func() { _ = add.Rollback(context.Background()) }()
-	if _, err := add.Exec(ctx, `INSERT INTO library_collection_items (collection_id, season_id, position) VALUES ($1, $2, 1)`,
-		f.manual, f.season(2)); err != nil {
+	if _, err := add.Exec(ctx, `INSERT INTO library_collection_items (collection_id, `+column+`, position) VALUES ($1, $2, 1)`,
+		f.manual, id); err != nil {
 		t.Fatal(err)
 	}
 	changed := make(chan error, 1)
