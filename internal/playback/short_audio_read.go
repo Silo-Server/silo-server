@@ -134,6 +134,12 @@ func (s *TranscodeSession) startWithAudioCheckpoint(ctx context.Context, cmd *ex
 		if err := useAudioSource(cmd, path, source); err != nil {
 			return nil, err
 		}
+	} else if input.unboundLocal && input.revision != "" && s.opts.subtitleFilterInputPath != "" {
+		// A slot may have freed up during staging. Binding only the video
+		// now would certify a track and fonts read through the path.
+		if err := checkAudioSource(ctx, path, input.revision); err != nil {
+			return nil, err
+		}
 	} else {
 		var err error
 		source, err = s.bindLaunchAudioSource(ctx, cmd, path, input.revision, optionalOpenUntil)

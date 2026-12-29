@@ -15,6 +15,160 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
+func TestShortAudioStagingClosesSource(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ffmpeg, _ := realFFmpeg(t)
+	source := relayedTestSource(t, ffmpeg)
+	revision, err := audioSourceRevision(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := openAudioRevision
+	defer func() { openAudioRevision = open }()
+	opened := make(chan *os.File, 1)
+	openAudioRevision = func(path, expected string) (*os.File, error) {
+		file, err := open(path, expected)
+		opened <- file
+		return file, err
+	}
+	for _, refused := range []bool{false, true} {
+		opts := burnInTestOpts(t, ffmpeg, source)
+		if refused {
+			opts.SubtitleCodec = "subrip"
+			if err := os.Symlink("unexpected", filepath.Join(opts.OutputDir, subtitleFilterAliasName)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		input := sessionAudioSource{revision: revision}
+		budget := shortAudioProbeTimeout
+		err := prepareLaunchSubtitles(t.Context(), &opts, &input, false, false, &budget)
+		if (err != nil) != refused {
+			t.Fatalf("refused=%v, staging error: %v", refused, err)
+		}
+		select {
+		case file := <-opened:
+			if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+				t.Fatalf("refused=%v, staging left the source open: %v", refused, err)
+			}
+		default:
+			t.Fatal("staging never opened the movie")
+		}
+	}
+}
+
+func TestShortAudioStagingKeepsVerifiedMovie(t *testing.T) {
+	if !audioSourceFD() {
+		t.Skip("requires Linux procfs")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	defer cancel()
+	ffmpeg, probe := realFFmpeg(t)
+	dir, font := swappedSubtitleFixture(t, ffmpeg)
+	opts := burnInTestOpts(t, ffmpeg, filepath.Join(dir, "movie.mkv"))
+	opts.TotalDuration, opts.SegmentDuration = 12, 2
+	control, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Close() }()
+	want := burnedFrameHash(ctx, t, control)
+
+	// The index has been read when the font probe starts. Restore the
+	// original directory before the launch verifies the movie again.
+	bin := t.TempDir()
+	opts.OutputDir, opts.FFmpegPath = t.TempDir(), filepath.Join(bin, "ffmpeg")
+	if err := os.Symlink(ffmpeg, opts.FFmpegPath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MOVIE_DIR", dir)
+	t.Setenv("REAL_PROBE", probe)
+	script := `#!/bin/sh
+set -e
+case "$*" in
+  *stream_tags=filename,mimetype*)
+    if test -d "$MOVIE_DIR.other"; then
+      mv "$MOVIE_DIR" "$MOVIE_DIR.original"
+      mv "$MOVIE_DIR.other" "$MOVIE_DIR"
+    fi ;;
+esac
+exec "$REAL_PROBE" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", func() {
+		restoreMovie(t, dir)
+	}}
+	s, err := StartTranscode(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	for _, phase := range []string{"start", "restart"} {
+		if phase == "restart" {
+			if err := s.Restart(ctx, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := burnedFrameHash(ctx, t, s); got != want {
+			t.Errorf("%s burned %x, want %x", phase, got, want)
+		}
+		staged := s.Opts()
+		data, err := os.ReadFile(staged.subtitleFilterInputPath)
+		if err != nil || !bytes.Contains(data, []byte("Second line")) {
+			t.Errorf("%s lost original cue: %v", phase, err)
+		}
+		data, err = os.ReadFile(filepath.Join(staged.subtitleFilterFontsDir, "font-3.ttf"))
+		if err != nil || !bytes.Equal(data, font) {
+			t.Errorf("%s lost original font: %v", phase, err)
+		}
+	}
+}
+
+// Keep size, packet offsets and mtime identical. Neither a cached index
+// nor a stat before and after staging can distinguish these two reads.
+func swappedSubtitleFixture(t *testing.T, ffmpeg string) (string, []byte) {
+	t.Helper()
+	original := relayedTestSource(t, ffmpeg)
+	font, err := os.ReadFile(testFontFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset := bytes.Index(data, font)
+	if offset < 0 || !bytes.Contains(data, []byte("Second line")) {
+		t.Fatal("missing fixture font or cue")
+	}
+	data[offset+len(font)-1] ^= 1
+	data = bytes.Replace(data, []byte("Second line"), []byte("Swapped cue"), 1)
+	dir := filepath.Join(t.TempDir(), "movie")
+	for _, name := range []string{dir, dir + ".other"} {
+		if err := os.Mkdir(name, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(original, filepath.Join(dir, "movie.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir+".other", "movie.mkv")
+	if err := os.WriteFile(other, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "movie.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(other, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	return dir, font
+}
+
 func TestBindFallbackSubtitle(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "movie")
 	if err != nil {

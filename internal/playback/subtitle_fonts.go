@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -77,7 +79,7 @@ func ListAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath string
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	streams, _, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false)
+	streams, _, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +198,7 @@ func probeSubtitleFontStreams(ctx context.Context, inputPath, ffmpegPath string)
 	if strings.TrimSpace(inputPath) == "" {
 		return nil, -1, errors.New("subtitle fonts: input path is required")
 	}
-	return probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false)
+	return probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath), false, nil)
 }
 
 func resolveFontFFmpeg(ffmpegPath string) string {
@@ -311,9 +313,22 @@ func attachmentDumpOutputArgs(videoStream int) []string {
 	return append(args, "-c", codecCopyV3, "-f", ffmpegNullMuxer, "-")
 }
 
+// Keep the normal input restrictions for both the font probe and the
+// fallback format check. The child reopens the same movie as the reader.
+func subtitleInputProbe(ctx context.Context, bin string, args []string, path string, file *os.File) (*exec.Cmd, error) {
+	if file == nil {
+		return fspath.CommandContext(ctx, bin, append(args, path)...), nil
+	}
+	cmd := fspath.CommandContext(ctx, bin, append(args, "-i", path)...)
+	if err := useAudioSource(cmd, path, file); err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
 // probeFontAttachmentStreams returns the source's font attachments and the
 // index of its first video stream, or -1.
-func probeFontAttachmentStreams(ctx context.Context, inputPath, ffprobePath string, headerOnly bool) ([]attachmentProbeStream, int, error) {
+func probeFontAttachmentStreams(ctx context.Context, inputPath, ffprobePath string, headerOnly bool, file *os.File) ([]attachmentProbeStream, int, error) {
 	bin := ffprobePath
 	if strings.TrimSpace(bin) == "" {
 		bin = "ffprobe"
@@ -328,7 +343,10 @@ func probeFontAttachmentStreams(ctx context.Context, inputPath, ffprobePath stri
 		// Probing media packets adds no data used by font staging.
 		args = append(args, "-nofind_stream_info")
 	}
-	cmd := fspath.CommandContext(ctx, bin, append(args, inputPath)...)
+	cmd, err := subtitleInputProbe(ctx, bin, args, inputPath, file)
+	if err != nil {
+		return nil, -1, err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, -1, err

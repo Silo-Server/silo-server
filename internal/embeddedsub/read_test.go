@@ -190,6 +190,38 @@ func TestParseBlockRejectsBadLacing(t *testing.T) {
 	}
 }
 
+func TestVerifiedSubtitleFileSurvivesPathReplacement(t *testing.T) {
+	path := writeFixture(t, libraryFixture(t).build())
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	cache := NewCache(1 << 20)
+	byPath, err := cache.Index(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := cache.IndexFile(t.Context(), file, "original")
+	if err != nil || idx == byPath {
+		t.Fatalf("index must come from the open file: %v", err)
+	}
+	again, err := cache.IndexFile(t.Context(), file, "original")
+	if err != nil || again != idx {
+		t.Fatalf("verified index was not reused: %v", err)
+	}
+	res, err := ReadPackets(t.Context(), path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{File: file})
+	if err != nil || len(res.Packets) == 0 || string(res.Packets[0].Data) != "First" {
+		t.Fatalf("read from the open file: %v", err)
+	}
+	if _, err := file.Stat(); err != nil {
+		t.Fatalf("reader closed the caller's file: %v", err)
+	}
+}
+
 func TestCacheKeysOnFileVersion(t *testing.T) {
 	path, _ := readFixture(t, libraryFixture(t))
 	c := NewCache(1 << 20)

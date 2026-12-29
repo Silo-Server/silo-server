@@ -82,16 +82,61 @@ type stagedBurnInSubtitle struct {
 	fontsDir  string
 }
 
+type subtitleMovie struct {
+	file     *os.File
+	revision string
+}
+
+// The launch checks the movie again after staging. A path can point at
+// another movie for just the duration of staging, so that check alone
+// cannot identify the track and fonts that will survive a seek.
+func prepareLaunchSubtitles(ctx context.Context, opts *TranscodeOpts, input *sessionAudioSource, optional, recovered bool, budget *time.Duration) error {
+	if !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || NeedsBurnIn(opts.SubtitleCodec) ||
+		input.revision == "" || !audioSourceFD() {
+		return prepareSubtitleFilterInput(ctx, opts)
+	}
+	optional = optional && !fillsShortAudio(*opts) && !inheritedAudioOutput(opts.OutputDir)
+	started := time.Now()
+	openCtx := ctx
+	if optional || recovered {
+		var cancel context.CancelFunc
+		openCtx, cancel = context.WithTimeout(ctx, *budget)
+		defer cancel()
+	}
+	file, err := openAudioSource(openCtx, opts.InputPath, input.revision)
+	*budget -= time.Since(started)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if optional && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fspath.ErrOpensBusy)) {
+			// Keep the fresh, unpadded path fallback unverified even if
+			// the descriptor pool recovers before the encoder starts.
+			input.unboundLocal = true
+			return prepareSubtitleFilterInput(ctx, opts)
+		}
+		return fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
+	}
+	defer func() { _ = file.Close() }()
+	return prepareSubtitleFromSource(ctx, opts, subtitleMovie{file, input.revision})
+}
+
 // stageBurnInSubtitle writes the burn-in track of opts and the source's
 // attached fonts into a new staging directory in opts.OutputDir. An error
 // means the track can't be staged and libass reads the media file as before;
 // it is ctx's error when ctx ended.
-func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInSubtitle, error) {
+func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts, movie subtitleMovie) (stagedBurnInSubtitle, error) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, stageSubtitleTimeout)
 	defer cancel()
 
-	idx, err := SubtitleIndexes().Index(ctx, opts.InputPath)
+	var idx *embeddedsub.Index
+	var err error
+	if movie.file != nil {
+		idx, err = SubtitleIndexes().IndexFile(ctx, movie.file, movie.revision)
+	} else {
+		idx, err = SubtitleIndexes().Index(ctx, opts.InputPath)
+	}
 	if err != nil {
 		return stagedBurnInSubtitle{}, err
 	}
@@ -123,7 +168,7 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 		trackPath: filepath.Join(dir, stagedSubtitleTrackName),
 		fontsDir:  filepath.Join(dir, stagedSubtitleFontsDir),
 	}
-	if err := stageBurnInSubtitleFiles(ctx, opts, idx, track, staged); err != nil {
+	if err := stageBurnInSubtitleFiles(ctx, opts, idx, track, staged, movie); err != nil {
 		_ = os.RemoveAll(dir)
 		return stagedBurnInSubtitle{}, err
 	}
@@ -134,14 +179,14 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 
 // stageBurnInSubtitleFiles writes the fonts, then the track, of a staging.
 // Fonts go first: a source staging refuses is found from its header.
-func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track, staged stagedBurnInSubtitle) error {
+func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track, staged stagedBurnInSubtitle, movie subtitleMovie) error {
 	if err := os.Mkdir(staged.fontsDir, 0o700); err != nil {
 		return err
 	}
-	if err := writeAttachedSubtitleFonts(ctx, opts.InputPath, opts.FFmpegPath, staged.fontsDir); err != nil {
+	if err := writeAttachedSubtitleFonts(ctx, opts.InputPath, opts.FFmpegPath, staged.fontsDir, movie.file); err != nil {
 		return err
 	}
-	packets, err := readStagedSubtitlePackets(ctx, opts.InputPath, idx, track.Number)
+	packets, err := readStagedSubtitlePackets(ctx, opts.InputPath, idx, track.Number, movie)
 	if err != nil {
 		// A damaged track also comes back here: FFmpeg demuxing the source
 		// may read more of it.
@@ -162,14 +207,14 @@ func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embe
 // with every other start staging it now. The read runs to its own deadline
 // when the start that began it gives up, so the starts that joined it, or a
 // retry of the same start, still get its packets.
-func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64) ([]embeddedsub.Packet, error) {
-	key := fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, idx.Size, idx.ModTime.UnixNano(), number)
+func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64, movie subtitleMovie) ([]embeddedsub.Packet, error) {
+	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", path, movie.revision, idx.Size, idx.ModTime.UnixNano(), number)
 	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleTimeout)
 		defer cancel()
 		for {
 			res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
-				embeddedsub.ReadOptions{MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
+				embeddedsub.ReadOptions{File: movie.file, MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {
 				if err != nil {
 					return nil, err
@@ -201,15 +246,15 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 // writeAttachedSubtitleFonts stages a Matroska source's fonts using their
 // stream indexes as file names. Try to read the attachments without first
 // analyzing media packets, then retry with stream analysis if needed.
-func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir string) error {
+func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir string, file *os.File) error {
 	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
 	ffprobePath := ffprobePathFromFFmpeg(ffmpegPath)
-	streams, videoStream, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePath, true)
+	streams, videoStream, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePath, true, file)
 	headerOnly := err == nil && videoStream >= 0
 	if !headerOnly && ctx.Err() == nil {
 		// Some custom probes reject -nofind_stream_info. A missing video
 		// stream also needs the normal probe before mapping the output.
-		streams, videoStream, err = probeFontAttachmentStreams(ctx, inputPath, ffprobePath, false)
+		streams, videoStream, err = probeFontAttachmentStreams(ctx, inputPath, ffprobePath, false, file)
 	}
 	if err != nil {
 		return err
@@ -240,11 +285,20 @@ func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir 
 	if headerOnly {
 		dumpArgs = append([]string{"-nofind_stream_info"}, args...)
 	}
-	out, err := fspath.CommandContext(ctx, ffmpegPath, dumpArgs...).CombinedOutput()
+	dump := func(args []string) ([]byte, error) {
+		cmd := fspath.CommandContext(ctx, ffmpegPath, args...)
+		if file != nil {
+			if err := useAudioSource(cmd, inputPath, file); err != nil {
+				return nil, err
+			}
+		}
+		return cmd.CombinedOutput()
+	}
+	out, err := dump(dumpArgs)
 	if err != nil && headerOnly && ctx.Err() == nil {
 		// Missing video dimensions can prevent even a zero frame output
 		// from opening. Retry with stream analysis and overwrite any files.
-		out, err = fspath.CommandContext(ctx, ffmpegPath, args...).CombinedOutput()
+		out, err = dump(args)
 	}
 	if err != nil {
 		if ctx.Err() != nil {

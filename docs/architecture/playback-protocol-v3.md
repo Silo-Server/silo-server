@@ -1375,21 +1375,29 @@ parent directory cannot redirect those reads. A track switch opens the
 verified input before stopping the previous encoder or removing its
 playlist and segments. If the open fails, the old run remains in place.
 The replacement uses that same open file even if the pool fills up before
-launch. When libass needs the whole movie for subtitle burn-in, the server
-still validates the media alias during preparation. At launch it gives the
-filter the same inherited descriptor as the video input, so a directory
-swap cannot change the burned cues. A staged track keeps its own file and
-fonts. Without procfs, the server rechecks the path at launch, before
-serving segments and before recording the result. A detected mismatch
-leaves that session's output untrusted.
+launch.
 
-The audio probe and the optional Linux descriptor open share two seconds.
-Staging a text track and its fonts between those steps uses a separate
-deadline. On a fresh unpadded start, a stalled open or a full pool of opens
+For text burn-in, the server opens the verified movie before staging.
+The subtitle index and cue reader use that file directly. The font probe
+and extractor inherit it. Shared reads include the revision in their keys.
+The server closes the staging file and verifies the same revision again
+when it opens the encoder input. Replacing the directory only during
+staging cannot change the track or fonts retained for a seek. When libass
+needs the whole movie, the format probe checks the verified file and the
+filter uses the same inherited descriptor as the video input. Without
+procfs, the server rechecks the path at launch, before serving segments
+and before recording the result. A swap restored between checks can escape
+detection on those hosts.
+
+The audio probe and the optional Linux descriptor opens share two seconds.
+Reading a text track and its fonts uses a separate deadline.
+On a fresh unpadded start, a stalled open or a full pool of opens
 can exhaust the audio budget. If the directory is empty or contains only
 this launch's subtitle input, the server then rechecks the path revision
-and lets FFmpeg open the path itself. If the first revision lookup times
-out, a fresh encode can still play the file without padding.
+and lets FFmpeg open the path itself. If staging used the path, this run
+remains unverified even when an open slot becomes available before launch.
+If the first revision lookup times out, a fresh encode can still play the
+file without padding.
 
 Inherited media requires a verified descriptor even without a checkpoint.
 If the first lookup failed, the server checks the local movie's revision

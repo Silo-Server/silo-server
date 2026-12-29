@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -47,9 +48,10 @@ type Cache struct {
 }
 
 type cacheKey struct {
-	path  string
-	size  int64
-	mtime int64
+	path     string
+	size     int64
+	mtime    int64
+	revision string
 }
 
 type cacheEntry struct {
@@ -87,7 +89,33 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 		return nil, err
 	}
 	key := cacheKey{path: path, size: info.Size(), mtime: info.ModTime().UnixNano()}
+	return c.index(ctx, key, func(ctx context.Context) (*Index, error) {
+		return c.readIndex(ctx, path)
+	})
+}
 
+// IndexFile reads a caller's verified movie without reopening its path.
+// Keep these entries separate from path reads, even for equal size and
+// modification time. A descriptor number alone can be reused after close.
+func (c *Cache) IndexFile(ctx context.Context, file *os.File, revision string) (*Index, error) {
+	if revision == "" {
+		return nil, ErrFileChanged
+	}
+	key := cacheKey{path: file.Name(), revision: revision}
+	return c.index(ctx, key, func(ctx context.Context) (*Index, error) {
+		start := time.Now()
+		info, err := file.Stat()
+		if err != nil {
+			return nil, err
+		}
+		return readFileIndex(ctx, file, info, start)
+	})
+}
+
+func (c *Cache) index(ctx context.Context, key cacheKey, readIndex func(context.Context) (*Index, error)) (*Index, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
 		c.touch(e)
@@ -110,7 +138,7 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 	if !loading {
 		// The read is shared and runs on its own, so any caller, the first
 		// included, can give up on it without failing the others.
-		go c.load(context.WithoutCancel(ctx), key, load)
+		go c.load(context.WithoutCancel(ctx), key, load, readIndex)
 	}
 	select {
 	case <-load.done:
@@ -124,7 +152,7 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 // load, within indexLoadTimeout. A panic fails them rather than leaving them
 // waiting. A read still blocked at the deadline is left to finish on its own
 // and its result dropped; its entry and slot remain held until it finishes.
-func (c *Cache) load(ctx context.Context, key cacheKey, load *cacheLoad) {
+func (c *Cache) load(ctx context.Context, key cacheKey, load *cacheLoad, readIndex func(context.Context) (*Index, error)) {
 	release := func() {
 		c.mu.Lock()
 		delete(c.loading, key)
@@ -144,7 +172,7 @@ func (c *Cache) load(ctx context.Context, key cacheKey, load *cacheLoad) {
 				read <- result{err: fmt.Errorf("embeddedsub: index read panicked: %v", r)}
 			}
 		}()
-		idx, err := c.readIndex(ctx, key.path)
+		idx, err := readIndex(ctx)
 		read <- result{idx: idx, err: err}
 	}()
 	var res result
@@ -157,7 +185,11 @@ func (c *Cache) load(ctx context.Context, key cacheKey, load *cacheLoad) {
 	}
 	c.mu.Lock()
 	if res.err == nil {
-		c.add(cacheKey{path: key.path, size: res.idx.Size, mtime: res.idx.ModTime.UnixNano()}, res.idx)
+		stored := key
+		if key.revision == "" {
+			stored.size, stored.mtime = res.idx.Size, res.idx.ModTime.UnixNano()
+		}
+		c.add(stored, res.idx)
 	}
 	c.mu.Unlock()
 	load.idx, load.err = res.idx, res.err

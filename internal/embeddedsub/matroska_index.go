@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"slices"
 	"strconv"
@@ -66,6 +67,10 @@ func ReadIndex(ctx context.Context, path string) (*Index, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	return readFileIndex(ctx, f, info, start)
+}
+
+func readFileIndex(ctx context.Context, f io.ReaderAt, info fs.FileInfo, start time.Time) (*Index, error) {
 	r := newFileReader(ctx, f, 0)
 	idx, err := readIndex(r, info.Size())
 	if err != nil {

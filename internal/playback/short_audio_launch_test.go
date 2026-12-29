@@ -48,7 +48,7 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 	}
 	ffmpeg, probe := realFFmpeg(t)
 	source := relayedTestSource(t, ffmpeg)
-	for _, mode := range []string{"slow fonts", "busy", "busy alias", "busy inherited"} {
+	for _, mode := range []string{"slow fonts", "busy", "busy until staged", "busy alias", "busy inherited"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
@@ -70,6 +70,9 @@ func TestShortAudioOpenAfterSubtitleStaging(t *testing.T) {
 				}
 			} else {
 				release = occupyAudioOpens(t)
+				if mode == "busy until staged" {
+					opts.FFmpegLogSink = swapAtLaunch{NewSlogFFmpegLogSink(nil, ""), "ffmpeg process starting", release}
+				}
 				if mode == "busy alias" {
 					opts.SubtitleCodec = "subrip" // mismatched index forces the libass alias
 				}

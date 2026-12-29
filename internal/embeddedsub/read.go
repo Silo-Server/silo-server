@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -14,6 +15,9 @@ import (
 
 // ReadOptions tunes ReadPackets. The zero value uses the defaults.
 type ReadOptions struct {
+	// File borrows the same open movie used for IndexFile. Only random
+	// reads are made. The caller owns the file and its lifetime.
+	File *os.File
 	// Concurrency bounds the reads in flight; 0 means DefaultConcurrency.
 	Concurrency int
 	// Lookback is how far before a window's start ReadPackets looks for
@@ -307,11 +311,23 @@ func ReadPackets(ctx context.Context, path string, idx *Index, number uint64, fr
 // Only runPacketRead may stop waiting for this operation on cancellation.
 func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, to time.Duration, opts ReadOptions) (*Result, error) {
 	start := time.Now()
-	f, info, err := openFile(ctx, path)
+	var f io.ReaderAt
+	var info os.FileInfo
+	var err error
+	if opts.File != nil {
+		f = opts.File
+		info, err = opts.File.Stat()
+	} else {
+		file, stat, openErr := openFile(ctx, path)
+		if openErr != nil {
+			return nil, openErr
+		}
+		defer func() { _ = file.Close() }()
+		f, info = file, stat
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
 	if info.Size() != idx.Size || !info.ModTime().Equal(idx.ModTime) {
 		return nil, ErrFileChanged
 	}

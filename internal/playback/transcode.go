@@ -766,8 +766,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	optionalOpen := !opts.Reconstructed && !unpaddedRetry && opts.retryAudioRevision == ""
 	probeStarted := time.Now()
 	opts, sourceRevision := initialShortAudio(ctx, opts)
-	// Only the audio probe and descriptor open share this budget. Staging
-	// subtitles between them has its own deadline.
+	// The audio probe and optional descriptor opens share this budget.
+	// Reading the subtitle track and fonts has its own deadline.
 	openBudget := shortAudioProbeTimeout - time.Since(probeStarted)
 	if fillsShortAudio(opts) {
 		// shortAudioRead needs the stdout that a High 10 check reports on. As
@@ -809,7 +809,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		optionalOpen = false
 		openBudget = shortAudioProbeTimeout - time.Since(start)
 	}
-	if err := prepareSubtitleFilterInput(ctx, &opts); err != nil {
+	if err := prepareLaunchSubtitles(ctx, &opts, &input, optionalOpen, recoverRevision, &openBudget); err != nil {
 		releaseHWDevice()
 		// A start refused here wrote nothing. Drop the directory it made,
 		// which a node that hands the start back would otherwise keep until
@@ -4531,11 +4531,15 @@ func mediaSubtitleOptions(path string, track int) string {
 // it was escaped for the subtitles filter. Both are retained for seek
 // restarts with the rest of TranscodeOpts.
 func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error {
+	return prepareSubtitleFromSource(ctx, opts, subtitleMovie{})
+}
+
+func prepareSubtitleFromSource(ctx context.Context, opts *TranscodeOpts, movie subtitleMovie) error {
 	if !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || NeedsBurnIn(opts.SubtitleCodec) {
 		return nil
 	}
 
-	staged, err := stageBurnInSubtitle(ctx, *opts)
+	staged, err := stageBurnInSubtitle(ctx, *opts, movie)
 	if err == nil {
 		opts.subtitleFilterInputPath = staged.trackPath
 		opts.subtitleFilterFontsDir = staged.fontsDir
@@ -4577,9 +4581,13 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 
 	// libass opens subtitleFilterInputPath through avformat_open_input without
 	// inheriting FFmpeg's -format_whitelist or -protocol_whitelist. Verify the
-	// alias itself probes as an admitted container before handing it to libass.
-	if _, statErr := fspath.Stat(opts.InputPath); statErr == nil {
-		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath); err != nil {
+	// movie itself probes as an admitted container before handing it to libass.
+	var statErr error
+	if movie.file == nil {
+		_, statErr = fspath.Stat(opts.InputPath)
+	}
+	if statErr == nil {
+		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath, movie.file); err != nil {
 			if createdAlias {
 				_ = os.Remove(aliasPath)
 			}
@@ -4608,7 +4616,7 @@ func localMediaInputRestrictions() []string {
 
 // validateSubtitleFilterFallbackInput checks that aliasPath probes under the
 // file protocol and cataloged container demuxers before libass opens it.
-func validateSubtitleFilterFallbackInput(ctx context.Context, ffmpegPath, aliasPath string) error {
+func validateSubtitleFilterFallbackInput(ctx context.Context, ffmpegPath, aliasPath string, file *os.File) error {
 	probeCtx, cancel := context.WithTimeout(ctx, subtitleFilterFallbackProbeTimeout)
 	defer cancel()
 	ffprobeBin := ffprobePathFromFFmpeg(ResolveFFmpegPath(ffmpegPath))
@@ -4617,8 +4625,10 @@ func validateSubtitleFilterFallbackInput(ctx context.Context, ffmpegPath, aliasP
 		"-show_entries", "format=format_name",
 		"-of", "default=noprint_wrappers=1:nokey=1",
 	}, localMediaInputRestrictions()...)
-	args = append(args, aliasPath)
-	cmd := fspath.CommandContext(probeCtx, ffprobeBin, args...)
+	cmd, err := subtitleInputProbe(probeCtx, ffprobeBin, args, aliasPath, file)
+	if err != nil {
+		return err
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
