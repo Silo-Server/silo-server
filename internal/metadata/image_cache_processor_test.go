@@ -7,6 +7,7 @@ import (
 
 	"slices"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -517,14 +518,7 @@ func TestImageCacheProcessorPausesWhileStorageIsDown(t *testing.T) {
 		// A manual refresh tries one page and leaves the rest to the queue,
 		// also when the page ends long after its last failure.
 		target := &targetImageCacheJobs{targetClaims: [][]*models.MetadataImageCacheJob{jobs.claimed, jobs.claimed}}
-		down := &fakeImageCacher{err: blobstore.ErrThrottled}
-		down.after = func() {
-			if len(down.reqs) == queued {
-				time.Sleep(2 * imageCacheStorageDownPause) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
-				down.err = errors.New("imagecache: invalid image")
-			}
-		}
-		refresh := NewImageCacheProcessorWithTargets(&deferringTargetImageCacheJobs{targetImageCacheJobs: target}, down, resolver, ImageCacheProcessorTargets{})
+		refresh := NewImageCacheProcessorWithTargets(&deferringTargetImageCacheJobs{targetImageCacheJobs: target}, &lastImageLateCacher{images: queued}, resolver, ImageCacheProcessorTargets{})
 		if err := refresh.CacheTargetArtwork(t.Context(), "series-1"); !errors.Is(err, ErrTargetArtworkPending) || target.targetCalls != 1 {
 			t.Fatalf("manual refresh during an outage: %d claims, %v; want one and pending artwork", target.targetCalls, err)
 		}
@@ -649,6 +643,21 @@ func (c *splitImageCacher) EncodeImageBytes(_ []byte, req CacheImageRequest) (*E
 func (c *splitImageCacher) StoreEncodedImage(_ context.Context, encoded *EncodedImage) (*CacheImageResult, error) {
 	<-c.proceed
 	return &CacheImageResult{OriginalPath: "tmdb/series/1396/poster/original.webp", Thumbhash: encoded.Thumbhash, UploadedVariants: 1}, nil
+}
+
+// lastImageLateCacher meets an outage with every image but the last of images,
+// which fails by itself long after.
+type lastImageLateCacher struct {
+	images int32
+	calls  atomic.Int32
+}
+
+func (c *lastImageLateCacher) CacheImage(context.Context, CacheImageRequest) (*CacheImageResult, error) {
+	if c.calls.Add(1) < c.images {
+		return nil, blobstore.ErrThrottled
+	}
+	time.Sleep(2 * imageCacheStorageDownPause) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
+	return nil, errors.New("imagecache: invalid image")
 }
 
 // stalledImageCacher never finishes a store before its deadline.
