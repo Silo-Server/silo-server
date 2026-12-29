@@ -2341,8 +2341,15 @@ func (s *Scanner) applyScopedScan(
 
 	// Delete directly: marking missing first would advance updated_at past
 	// the inventory cutoff, just like a concurrent scan restoring the file.
+	held := s.handOffUnseenFiles(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, optionalTime(inventoryAt))
+	if len(held) > 0 {
+		scope.result.Errors++
+	}
 	ids := make([]int, 0, len(scope.unseenExisting))
 	for _, existing := range scope.unseenExisting {
+		if held[existing.ID] {
+			continue
+		}
 		if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
 			scope.result.MissingSkippedProtected++
 			continue
@@ -2398,6 +2405,9 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 // incomplete tells us nothing about whether its files exist, and hiding them
 // on that basis turns a storage blip into a library outage.
 //
+// A file still on disk that another library shares goes to that library
+// instead (handOffUnseenFiles).
+//
 // Shared by the folder scan and the scoped scan so the two cannot drift.
 func (s *Scanner) markMissingExcludingProtected(
 	ctx context.Context,
@@ -2412,6 +2422,10 @@ func (s *Scanner) markMissingExcludingProtected(
 	// A subtree or incomplete inventory may miss a move's destination.
 	protectMoves := inventoryAt.IsZero() || len(protectedRoots) != 0
 	before := optionalTime(inventoryAt)
+	held := s.handOffUnseenFiles(ctx, folderID, existingFiles, seenPaths, protectedRoots, before)
+	if len(held) > 0 {
+		result.Errors++
+	}
 	for _, existing := range existingFiles {
 		if seenPaths[existing.FilePath] {
 			continue
@@ -2422,7 +2436,7 @@ func (s *Scanner) markMissingExcludingProtected(
 		}
 		// A file already marked by an earlier scan is waiting out the removal
 		// grace period; it is not news to this scan, so it is not counted.
-		if existing.MissingSince != nil {
+		if existing.MissingSince != nil || held[existing.ID] {
 			continue
 		}
 		err := s.fileRepo.markMissing(ctx, folderID, existing.ID, existing.FilePath, now, before, protectMoves)
@@ -2441,6 +2455,32 @@ func (s *Scanner) markMissingExcludingProtected(
 		result.Missing++
 	}
 	logProtectedMissingSkips(ctx, folderID, result.MissingSkippedProtected, protectedRoots)
+}
+
+// handOffUnseenFiles gives the files a walk did not see, but that are still on
+// disk, to a library that shares and admits them. A scan calls it before it
+// retires unseen files. When the transfer fails it returns the files the scan
+// must leave alone; the next scan tries again.
+func (s *Scanner) handOffUnseenFiles(ctx context.Context, folderID int, existing []scanPresence, seenPaths map[string]bool, protectedRoots []string, before *time.Time) map[int]bool {
+	var ids []int
+	for _, file := range existing {
+		if file.MissingSince == nil && !seenPaths[file.FilePath] && !pathWithinAnyRoot(file.FilePath, protectedRoots) {
+			ids = append(ids, file.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	left, err := catalog.HandOffSharedFiles(ctx, s.fileRepo.Pool(), folderID, ids, before)
+	if err != nil {
+		slog.ErrorContext(ctx, "scanner: handing files to an overlapping library failed", "component", "scanner",
+			"folder_id", folderID, "files", len(left), "error", err)
+	}
+	held := make(map[int]bool, len(left))
+	for _, id := range left {
+		held[id] = true
+	}
+	return held
 }
 
 // reprobeScopeRoots checks the configured children folded into a populated

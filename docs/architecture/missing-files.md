@@ -422,7 +422,9 @@ When library folders overlap, a path still has one `media_files` row, owned by
 the last library to scan it (`media_folder_id`). `shared_library_ids` keeps the
 other libraries that scanned it, and file access accepts either
 (`catalog.FileInLibraries` and its SQL form). Only the owner marks the file
-missing. A library's full scan drops its claim on files that are gone from disk
+missing. Before it does, a file its walk did not see but that is still on disk,
+as after a new ignore rule, goes to a library that shares and admits it
+(`catalog.HandOffSharedFiles`). A library's full scan drops its claim on files that are gone from disk
 or that its folders or ignore rules no longer admit, except under a root it could
 not reach. A moved file keeps only the claims of libraries whose folders contain
 the new path.

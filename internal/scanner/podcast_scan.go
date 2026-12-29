@@ -523,8 +523,19 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 	handled := make(map[string]bool)
 	for _, root := range roots {
 		owner := scopeLibraryRoot(root, folder.Paths)
+		var shown []scanPresence
 		for _, mf := range cataloged[root] {
-			if seenPaths[mf.path] || pathWithinAnyRoot(mf.path, protected) || handled[mf.path] {
+			if fullScan || scopeLibraryRoot(mf.path, folder.Paths) == owner {
+				file := scanPresence{ID: mf.id, FilePath: mf.path}
+				if mf.missing {
+					file.MissingSince = &now
+				}
+				shown = append(shown, file)
+			}
+		}
+		held := s.handOffUnseenFiles(ctx, folder.ID, shown, seenPaths, protected, nil)
+		for _, mf := range cataloged[root] {
+			if seenPaths[mf.path] || held[mf.id] || pathWithinAnyRoot(mf.path, protected) || handled[mf.path] {
 				continue
 			}
 			handled[mf.path] = true

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -211,7 +212,7 @@ func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, i
 	filter := "media_folder_id = $1" + guard + fmt.Sprintf(" AND id = ANY($%d)", len(args)+2)
 	var deleted int
 	for batch := range slices.Chunk(ids, folderChildDeleteBatch) {
-		n, err := removeLibraryFileBatch(ctx, pool, folderID, batch, filter, args)
+		n, err := removeLibraryFileBatch(ctx, pool, folderID, batch, filter, args, false)
 		if err != nil {
 			return deleted, err
 		}
@@ -220,7 +221,45 @@ func RemoveLibraryFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, i
 	return deleted, nil
 }
 
-func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, filter string, args []any) (int, error) {
+// HandOffSharedFiles gives the files among ids that are still on disk to another
+// library that lists their title and admits them. A scan of library folderID
+// calls it before it retires files its walk did not see: a new ignore rule there
+// says nothing about the libraries that share the file. Rows written at or after
+// before, when set, are left to the scan that wrote them. A file nobody takes
+// stays as it is. On error it returns the files on disk, which the caller must not
+// retire.
+func HandOffSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, before *time.Time) ([]int, error) {
+	const filter = `media_folder_id = $1 AND shared_library_ids <> '{}' AND missing_since IS NULL
+		AND ($2::timestamptz IS NULL OR updated_at < $2)
+		AND NOT (identity_json ?| ARRAY['pending_move', 'pending_departure']) AND id = ANY($3)`
+	rows, err := pool.Query(ctx, "SELECT id, file_path FROM media_files WHERE "+filter+" ORDER BY id", folderID, before, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing unseen shared files: %w", err)
+	}
+	shared, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (f fileLibrary, err error) {
+		err = row.Scan(&f.id, &f.path)
+		return f, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing unseen shared files: %w", err)
+	}
+	var present []int
+	for _, f := range shared {
+		if _, err := fspath.StatContext(ctx, f.path); err == nil {
+			present = append(present, f.id)
+		}
+	}
+	for batch := range slices.Chunk(present, folderChildDeleteBatch) {
+		if _, err := removeLibraryFileBatch(ctx, pool, folderID, batch, filter, []any{before}, true); err != nil {
+			return present, fmt.Errorf("handing off shared files: %w", err)
+		}
+	}
+	return nil, nil
+}
+
+// removeLibraryFileBatch transfers the shared files of one batch and, unless
+// keepRest is set, deletes the others.
+func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID int, ids []int, filter string, args []any, keepRest bool) (int, error) {
 	lockArgs := append([]any{folderID}, args...)
 	lockArgs = append(lockArgs, ids)
 	sourceRemains := len(args) != 0
@@ -250,7 +289,7 @@ func removeLibraryFileBatch(ctx context.Context, pool *pgxpool.Pool, folderID in
 				if !slices.Equal(choices, current) {
 					return errFileLibrariesChanged
 				}
-				if err := transferSharedFiles(ctx, tx, folderID, locked, destinations, sourceRemains); err != nil {
+				if err := transferSharedFiles(ctx, tx, folderID, locked, destinations, sourceRemains); err != nil || keepRest {
 					return err
 				}
 				return tx.QueryRow(ctx, `WITH deleted AS (

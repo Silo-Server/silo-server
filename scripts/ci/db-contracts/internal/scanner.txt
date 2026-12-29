@@ -57,6 +57,9 @@
 # A title in two overlapping libraries plays for viewers of either, whichever scanned last.
 ./internal/scanner TestOverlappingLibrariesKeepSharedFilesPlayableDB
 
+# A title stays playable in the inner library after the outer one starts ignoring it.
+./internal/scanner TestOverlappingLibraryKeepsFileItsOwnerIgnoresDB
+
 # Two servers reading one ebook end with one item that says what its info file says now.
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.

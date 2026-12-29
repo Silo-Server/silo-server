@@ -396,3 +396,147 @@ func TestOverlappingLibrariesDropGoneTitlesDB(t *testing.T) {
 		t.Errorf("a full Kids scan after the file was deleted still lists its title in %v", got)
 	}
 }
+
+// The parent owns the shared file when a new ignore rule leaves the Kids folder
+// out of it. Its next scan gives the file to Kids, which plays it without a scan
+// of its own. A file gone from disk is still marked missing for both.
+func TestOverlappingLibraryKeepsFileItsOwnerIgnoresDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, itemType, ext string
+		// emptied leaves the parent nothing else to walk, and its cleanup is
+		// confirmed, which deletes unseen files at once.
+		emptied bool
+	}{
+		{name: "movies", kind: "movies", itemType: "movie", ext: ".mkv"},
+		{name: "movies, confirmed empty cleanup", kind: "movies", itemType: "movie", ext: ".mkv", emptied: true},
+		{name: "series", kind: "series", itemType: "series", ext: ".mkv"},
+		{name: "ebooks", kind: "ebooks", itemType: "ebook", ext: ".epub"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			pool := newScannerTestPool(t)
+			root := t.TempDir()
+			kidsRoot := filepath.Join(root, "Kids")
+			shared, gone := filepath.Join(kidsRoot, "Shared (1995)", "Shared (1995)"+tc.ext), filepath.Join(kidsRoot, "Gone (1996)", "Gone (1996)"+tc.ext)
+			if tc.itemType == "series" {
+				shared = filepath.Join(kidsRoot, "Shared", "Season 01", "Shared - S01E01.mkv")
+				gone = filepath.Join(kidsRoot, "Gone", "Season 01", "Gone - S01E01.mkv")
+			}
+			paths := []string{shared, gone}
+			if !tc.emptied {
+				paths = append(paths, filepath.Join(root, "Other (1990)", "Other (1990)"+tc.ext))
+			}
+			for i, path := range paths {
+				if tc.itemType != "ebook" {
+					writeRelinkTestMedia(t, path, byte(i+1))
+				} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				} else if err := os.WriteFile(path, testEbookBytes(t, fmt.Sprintf("Book %d", i), "Hal Writer"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			prefix := fmt.Sprintf("overlap-ignore-%d", time.Now().UnixNano())
+			repo := NewFileRepository(pool)
+			scanner := NewScanner(repo, "", nil, 2, false, time.Hour)
+			library := func(name, path string) *models.MediaFolder {
+				id := seedDeadRootTestFolder(t, pool, tc.kind, prefix+name)
+				if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, path); err != nil {
+					t.Fatal(err)
+				}
+				return &models.MediaFolder{ID: id, Type: tc.kind, Paths: []string{path}, Enabled: true}
+			}
+			parent, kids := library("-parent", root), library("-kids", kidsRoot)
+			scan := func(folder *models.MediaFolder) {
+				t.Helper()
+				scan := scanner.ScanFolder
+				if tc.itemType == "ebook" {
+					scan = scanner.ScanEbookFolder
+				}
+				if result, err := scan(ctx, folder); err != nil || result.Errors != 0 {
+					t.Fatalf("scan library %d: %v, result %+v", folder.ID, err, result)
+				}
+			}
+			scan(kids)
+			scan(parent)
+			for i, path := range []string{shared, gone} {
+				if tc.itemType == "ebook" {
+					break // the scan itself catalogs books
+				}
+				id := fmt.Sprintf("%s-%d", prefix, i)
+				if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, $2, $1, 'matched', '{}')`, id, tc.itemType); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id) })
+				file, err := repo.GetByPath(ctx, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := repo.UpdateContentID(ctx, file.ID, path, id); err != nil {
+					t.Fatal(err)
+				}
+				if err := catalog.NewLibraryItemRepository(pool).Upsert(ctx, id, parent.ID, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				if tc.itemType == "series" {
+					if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1 || '-e1', $1, 1, 1, 'One')`, id); err != nil {
+						t.Fatal(err)
+					}
+					if err := repo.UpdateEpisodeLink(ctx, file.ID, path, id+"-e1", 1, 1); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			before, err := repo.GetByPath(ctx, shared)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if before.MediaFolderID != parent.ID {
+				t.Fatalf("library %d owns the shared file, want the parent %d", before.MediaFolderID, parent.ID)
+			}
+
+			if err := os.WriteFile(filepath.Join(root, ".siloignore"), []byte("Kids\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+			if tc.emptied {
+				if _, err := pool.Exec(ctx, `UPDATE media_folders SET allow_empty_cleanup_once = true WHERE id = $1`, parent.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			scan(parent)
+
+			after, err := repo.GetByPath(ctx, shared)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.ID != before.ID || after.MissingSince != nil ||
+				!catalog.FileAllowedByAccess(after, catalog.AccessFilter{AllowedLibraryIDs: []int{kids.ID}}) {
+				t.Errorf("Kids lost the file the parent now ignores: %+v", after)
+			}
+			if catalog.FileInLibraries(after, []int{parent.ID}) {
+				t.Error("the parent still holds a file it ignores")
+			}
+			var listed []int
+			if err := pool.QueryRow(ctx, `SELECT array_agg(media_folder_id) FROM media_item_libraries WHERE content_id = $1`, before.ContentID).Scan(&listed); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(listed, []int{kids.ID}) {
+				t.Errorf("the title is listed in %v, want only Kids (%d)", listed, kids.ID)
+			}
+			if tc.itemType == "series" {
+				if err := pool.QueryRow(ctx, `SELECT array_agg(media_folder_id) FROM episode_libraries WHERE episode_id = $1`, before.ContentID+"-e1").Scan(&listed); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(listed, []int{kids.ID}) {
+					t.Errorf("the episode is listed in %v, want only Kids (%d)", listed, kids.ID)
+				}
+			}
+			if file, err := repo.GetByPath(ctx, gone); err == nil && file.MissingSince == nil {
+				t.Errorf("a file gone from disk is still present: %+v", file)
+			}
+		})
+	}
+}
