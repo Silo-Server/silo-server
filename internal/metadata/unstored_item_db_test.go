@@ -475,7 +475,7 @@ func TestNewVersionOutlivesAMovieRemovedOnceItJoinedDB(t *testing.T) {
 
 // TestNewVersionMovesWithTheMovieItJoinsDB covers a new version that joins a
 // movie while an admin's Identify gives that movie another ID. A version left on
-// the old ID would be in no library, and no match looks at it again.
+// the old ID would be in no library until the next scan.
 func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
 	movie := catalogMovie{tmdb: "9490013", imdb: "tt9490013", title: "Leaving Hotel", year: 2013}
 	corrected := catalogMovie{tmdb: "9490014", imdb: "tt9490014", title: "Arriving India", year: 2013}

@@ -313,9 +313,9 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 			}
 			// A library that already has the item adds no membership, so nothing
 			// has looked at the item yet. It can have been renamed, as by an
-			// Identify, or deleted, and the file would stay on an ID without an
-			// item, which no match looks at again. The library clean-up locks the
-			// membership first too.
+			// Identify, or deleted, and the file would be on an ID without an item
+			// until the next scan. The library clean-up locks the membership first
+			// too.
 			tag, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR KEY SHARE`, contentID)
 			if err != nil {
 				return fmt.Errorf("locking the item: %w", err)
@@ -381,6 +381,8 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem, contentID
 		if linked {
 			return errUnstoredFileLinked
 		}
+		// That item can have been stored under the local ID.
+		recheck = true
 	}
 	if missing {
 		return errUnstoredFileMissing
