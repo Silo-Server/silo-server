@@ -211930,6 +211930,44 @@
       "value": "Функції ШІ"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Запускається о 04:00 за часовим поясом сервера, зберігає 7 копій і створює резервну копію перед оновленнями."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo створює резервні копії бази даних і завантажених обкладинок, аватарів і субтитрів, але не ваших медіафайлів. Розклад можна змінити пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування резервного копіювання сервера."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Використовується бакет "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Регулярно створюйте резервні копії сервера"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -211980,6 +212018,12 @@
     {
       "type": 0,
       "value": "Не вдалося завантажити налаштування сервера."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Введіть повну адресу без шляху, як-от http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -212714,6 +212758,18 @@
       "value": "Папку з медіа не знайдено"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Інші мови"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Запасна мова, якщо назви бракує, і додаткові мови, які зберігаються під час першого сканування."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -213262,6 +213318,12 @@
       "value": "ШІ"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Резервні копії"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213466,6 +213528,12 @@
     {
       "type": 0,
       "value": "Нехай Sonarr, Radarr та інші застосунки повідомляють Silo про нові файли"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Підтвердити ключ резервного копіювання"
     }
   ],
   "web.setup.ready.nextDownloads": [

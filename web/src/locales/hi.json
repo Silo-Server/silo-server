@@ -180162,6 +180162,44 @@
       "value": "AI सुविधाएँ"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "सर्वर के टाइम ज़ोन में 04:00 बजे चलता है, 7 कॉपी रखता है, और अपग्रेड से पहले बैकअप लेता है।"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo डेटाबेस और अपलोड किए गए आर्टवर्क, अवतार और सबटाइटल का बैकअप लेता है, आपकी मीडिया फ़ाइलों का नहीं। शेड्यूल बाद में एडमिन में बदला जा सकता है।"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "सर्वर की बैकअप सेटिंग लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "बकेट "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल हो रहा है।"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "अपने सर्वर का बैकअप रखें"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180212,6 +180250,12 @@
     {
       "type": 0,
       "value": "सर्वर की सेटिंग लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "पूरा पता डालें, जैसे http://192.168.1.20:8080, बिना किसी पाथ के।"
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -180926,6 +180970,18 @@
       "value": "कोई मीडिया फ़ोल्डर नहीं मिला"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "दूसरी भाषाएँ"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "जब किसी टाइटल की जानकारी न मिले, तब के लिए फ़ॉलबैक भाषा, और पहले स्कैन के दौरान सेव की जाने वाली अतिरिक्त भाषाएँ।"
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -181482,6 +181538,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "बैकअप"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181686,6 +181748,12 @@
     {
       "type": 0,
       "value": "नई फ़ाइलें आने पर Sonarr, Radarr और दूसरे ऐप Silo को बता सकें"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "अपनी बैकअप कुंजी की पुष्टि करें"
     }
   ],
   "web.setup.ready.nextDownloads": [

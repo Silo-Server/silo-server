@@ -180112,6 +180112,44 @@
       "value": "AI-functies"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Draait om 04:00 in de tijdzone van de server, bewaart 7 kopieën en maakt een back-up vóór upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo maakt een back-up van de database en van geüploade afbeeldingen, avatars en ondertitels, niet van je mediabestanden. Wijzig de planning later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de back-upinstellingen van de server niet laden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wordt gebruikt."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zorg voor back-ups van je server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180162,6 +180200,12 @@
     {
       "type": 0,
       "value": "Kan de instellingen van de server niet laden."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals http://192.168.1.20:8080, zonder pad."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -180864,6 +180908,18 @@
       "value": "Geen mediamap gevonden"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andere talen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservetaal als een titel ontbreekt, en extra talen om op te slaan tijdens de eerste scan."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -181420,6 +181476,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Back-ups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181624,6 +181686,12 @@
     {
       "type": 0,
       "value": "Laat Sonarr, Radarr en andere apps aan Silo doorgeven wanneer er nieuwe bestanden binnenkomen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Je back-upsleutel bevestigen"
     }
   ],
   "web.setup.ready.nextDownloads": [

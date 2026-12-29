@@ -180610,6 +180610,44 @@
       "value": "MI-funkciók"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Minden nap 04:00-kor fut a szerver időzónája szerint, 7 példányt őriz meg, és frissítések előtt is készít biztonsági mentést."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "A Silo az adatbázisról és a feltöltött képekről, profilképekről és feliratokról készít biztonsági mentést, a médiafájlokról nem. Az ütemezést később módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver biztonsági mentési beállításait."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Használt bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Készítsen rendszeresen biztonsági mentést a szerverről"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180660,6 +180698,12 @@
     {
       "type": 0,
       "value": "Nem sikerült betölteni a szerver beállításait."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet elérési út nélkül, például: http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -181366,6 +181410,18 @@
       "value": "Nem található médiamappa"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "További nyelvek"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Tartalék nyelv arra az esetre, ha egy cím hiányzik, valamint az első beolvasáskor mentendő további nyelvek."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -181918,6 +181974,12 @@
       "value": "MI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentés"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182122,6 +182184,12 @@
     {
       "type": 0,
       "value": "A Sonarr, a Radarr és más alkalmazások jelezhetik a Silónak, ha új fájlok érkeznek"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentési kulcs megerősítése"
     }
   ],
   "web.setup.ready.nextDownloads": [

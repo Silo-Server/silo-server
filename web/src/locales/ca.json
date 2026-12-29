@@ -196777,6 +196777,44 @@
       "value": "Funcions d’IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "S’executa a les 04:00 segons la zona horària del servidor, conserva 7 còpies i fa una còpia de seguretat abans de les actualitzacions."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo fa una còpia de seguretat de la base de dades i de les imatges, els avatars i els subtítols penjats, però no dels fitxers de contingut. Pots canviar la programació més endavant a Administració."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració de còpia de seguretat del servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "S’utilitza el bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantén una còpia de seguretat del servidor"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196827,6 +196865,12 @@
     {
       "type": 0,
       "value": "No s’ha pogut carregar la configuració del servidor."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introdueix una adreça completa, com ara http://192.168.1.20:8080, sense cap camí."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -197545,6 +197589,18 @@
       "value": "No s’ha trobat cap carpeta de contingut"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Altres idiomes"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternatiu quan falta un títol i idiomes addicionals que es desen durant el primer escaneig."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -198093,6 +198149,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Còpies"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -198297,6 +198359,12 @@
     {
       "type": 0,
       "value": "Permet que Sonarr, Radarr i altres aplicacions avisin Silo quan arribin fitxers nous"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirma la clau de les còpies de seguretat"
     }
   ],
   "web.setup.ready.nextDownloads": [

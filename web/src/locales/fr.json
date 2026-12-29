@@ -195631,6 +195631,44 @@
       "value": "Fonctionnalités d’IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "S’exécute à 04:00 dans le fuseau horaire du serveur, conserve 7 copies et effectue une sauvegarde avant les mises à jour."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sauvegarde la base de données ainsi que les illustrations, avatars et sous-titres importés, mais pas vos fichiers multimédias. Modifiez la planification plus tard dans Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les paramètres de sauvegarde du serveur."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Utilise le bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Gardez votre serveur sauvegardé"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -195681,6 +195719,12 @@
     {
       "type": 0,
       "value": "Impossible de charger les paramètres du serveur."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Saisissez une adresse complète, comme http://192.168.1.20:8080, sans chemin."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -196399,6 +196443,18 @@
       "value": "Aucun dossier de médias trouvé"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Autres langues"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Langue de repli lorsqu’un titre manque, et langues supplémentaires à enregistrer lors de la première analyse."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -196947,6 +197003,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sauvegardes"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197151,6 +197213,12 @@
     {
       "type": 0,
       "value": "Permettez à Sonarr, Radarr et d’autres applications de prévenir Silo de l’arrivée de nouveaux fichiers"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmer votre clé de sauvegarde"
     }
   ],
   "web.setup.ready.nextDownloads": [

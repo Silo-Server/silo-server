@@ -214419,6 +214419,44 @@
       "value": "DI funkcijos"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Vykdoma 04:00 serverio laiko juostoje, saugomos 7 kopijos, o prieš naujinimus sukuriama atsarginė kopija."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "„Silo“ sukuria duomenų bazės ir įkeltų paveikslėlių, avatarų bei subtitrų atsargines kopijas, bet ne jūsų medijos failų. Tvarkaraštį vėliau galėsite pakeisti skiltyje „Administravimas“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti serverio atsarginių kopijų nustatymų."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Naudojama saugykla "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Kurkite serverio atsargines kopijas"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -214469,6 +214507,12 @@
     {
       "type": 0,
       "value": "Nepavyko įkelti serverio nustatymų."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Įveskite visą adresą be kelio, pvz., http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -215211,6 +215255,18 @@
       "value": "Medijos aplankas nerastas"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Kitos kalbos"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Atsarginė kalba, kai trūksta pavadinimo, ir papildomos kalbos, kurios bus išsaugotos per pirmąjį nuskaitymą."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -215763,6 +215819,12 @@
       "value": "DI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Atsarginės kopijos"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -215967,6 +216029,12 @@
     {
       "type": 0,
       "value": "Leiskite „Sonarr“, „Radarr“ ir kitoms programoms pranešti „Silo“, kai atsiranda naujų failų"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Patvirtinti atsarginių kopijų raktą"
     }
   ],
   "web.setup.ready.nextDownloads": [

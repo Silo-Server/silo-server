@@ -181122,6 +181122,44 @@
       "value": "AI-funksjoner"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Kjører kl. 04:00 i serverens tidssone, beholder 7 kopier og tar sikkerhetskopi før oppgraderinger."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sikkerhetskopierer databasen og opplastede bilder, avatarer og undertekster, men ikke mediefilene dine. Endre tidsplanen senere i Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn serverens innstillinger for sikkerhetskopi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bruker bøtten "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sørg for at serveren din sikkerhetskopieres"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181172,6 +181210,12 @@
     {
       "type": 0,
       "value": "Kunne ikke laste inn serverens innstillinger."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel http://192.168.1.20:8080, uten bane."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -181878,6 +181922,18 @@
       "value": "Fant ingen mediemappe"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andre språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservespråk når en tittel mangler, og flere språk som skal lagres under den første skanningen."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182422,6 +182478,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sikkerhetskopier"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182626,6 +182688,12 @@
     {
       "type": 0,
       "value": "La Sonarr, Radarr og andre apper si fra til Silo når nye filer kommer"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekreft sikkerhetskopinøkkelen din"
     }
   ],
   "web.setup.ready.nextDownloads": [

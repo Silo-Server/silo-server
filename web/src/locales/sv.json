@@ -181012,6 +181012,44 @@
       "value": "AI-funktioner"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Körs kl. 04:00 i serverns tidszon, sparar 7 kopior och säkerhetskopierar före uppgraderingar."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo säkerhetskopierar databasen och uppladdade bilder, avatarer och undertexter, men inte dina mediefiler. Ändra schemat senare under Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in serverns inställningar för säkerhetskopiering."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Använder bucketen "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Håll din server säkerhetskopierad"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181062,6 +181100,12 @@
     {
       "type": 0,
       "value": "Det gick inte att läsa in serverns inställningar."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Ange en fullständig adress, till exempel http://192.168.1.20:8080, utan sökväg."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -181768,6 +181812,18 @@
       "value": "Ingen mediemapp hittades"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andra språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservspråk när en titel saknas och extra språk att spara vid den första genomsökningen."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182320,6 +182376,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Säkerhetskopior"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182524,6 +182586,12 @@
     {
       "type": 0,
       "value": "Låt Sonarr, Radarr och andra appar meddela Silo när nya filer kommer in"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekräfta din nyckel för säkerhetskopiering"
     }
   ],
   "web.setup.ready.nextDownloads": [

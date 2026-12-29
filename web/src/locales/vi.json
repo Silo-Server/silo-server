@@ -181688,6 +181688,44 @@
       "value": "Tính năng AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Chạy lúc 04:00 theo múi giờ của máy chủ, giữ 7 bản sao và sao lưu trước khi nâng cấp."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sao lưu cơ sở dữ liệu cùng hình ảnh, ảnh đại diện và phụ đề đã tải lên, không sao lưu các tệp nội dung của bạn. Bạn có thể thay đổi lịch sao lưu sau, trong trang Quản trị."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt sao lưu của máy chủ."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Đang dùng bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Luôn sao lưu máy chủ của bạn"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181738,6 +181776,12 @@
     {
       "type": 0,
       "value": "Không thể tải cài đặt của máy chủ."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ đầy đủ, chẳng hạn http://192.168.1.20:8080, không kèm đường dẫn."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -182444,6 +182488,18 @@
       "value": "Không tìm thấy thư mục nội dung"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ khác"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ dự phòng khi thiếu tiêu đề, và các ngôn ngữ bổ sung sẽ lưu trong lần quét đầu tiên."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182996,6 +183052,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sao lưu"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183200,6 +183262,12 @@
     {
       "type": 0,
       "value": "Để Sonarr, Radarr và các ứng dụng khác báo cho Silo khi có tệp mới"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Xác nhận khóa sao lưu"
     }
   ],
   "web.setup.ready.nextDownloads": [

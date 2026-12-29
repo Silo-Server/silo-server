@@ -179092,6 +179092,44 @@
       "value": "Yapay zeka özellikleri"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Sunucunun saat diliminde 04:00’te çalışır, 7 kopya saklar ve yükseltmelerden önce yedek alır."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo medya dosyalarınızı değil; veritabanını ve yüklenen görselleri, avatarları ve altyazıları yedekler. Zamanlamayı daha sonra Yönetim alanından değiştirebilirsiniz."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Sunucunun yedekleme ayarları yüklenemedi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Kullanılan bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sunucunuzun yedeğini düzenli alın"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -179142,6 +179180,12 @@
     {
       "type": 0,
       "value": "Sunucunun ayarları yüklenemedi."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Yol içermeyen, http://192.168.1.20:8080 gibi tam bir adres girin."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -179844,6 +179888,18 @@
       "value": "Medya klasörü bulunamadı"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Diğer diller"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bir başlık eksik olduğunda kullanılacak yedek dil ve ilk taramada kaydedilecek ek diller."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -180388,6 +180444,12 @@
       "value": "Yapay zeka"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Yedekler"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -180592,6 +180654,12 @@
     {
       "type": 0,
       "value": "Sonarr, Radarr ve diğer uygulamaların yeni dosyalar geldiğinde Silo’ya haber vermesini sağlayın"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Yedekleme anahtarınızı onayla"
     }
   ],
   "web.setup.ready.nextDownloads": [

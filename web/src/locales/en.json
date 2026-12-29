@@ -181150,6 +181150,44 @@
       "value": "AI features"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Runs at 04:00 in the server’s time zone, keeps 7 copies, and backs up before upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo backs up the database and uploaded artwork, avatars, and subtitles, not your media files. Change the schedule later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the server’s backup settings."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Using bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Keep your server backed up"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181200,6 +181238,12 @@
     {
       "type": 0,
       "value": "Couldn’t load the server’s settings."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Enter a full address such as http://192.168.1.20:8080, with no path."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -181906,6 +181950,18 @@
       "value": "No media folder found"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Other languages"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Fallback language when a title is missing, and extra languages to save during the first scan."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182458,6 +182514,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182662,6 +182724,12 @@
     {
       "type": 0,
       "value": "Let Sonarr, Radarr and other apps tell Silo when new files arrive"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirm your backup key"
     }
   ],
   "web.setup.ready.nextDownloads": [

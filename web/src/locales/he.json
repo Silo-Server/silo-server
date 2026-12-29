@@ -194844,6 +194844,44 @@
       "value": "תכונות AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "הגיבוי מתבצע בשעה 04:00 לפי אזור הזמן של השרת, נשמרים 7 עותקים, ולפני שדרוגים מתבצע גיבוי נוסף."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "הגיבוי של Silo כולל את מסד הנתונים ואת האיורים, תמונות הפרופיל והכתוביות שהועלו, אבל לא את קובצי המדיה שלך. אפשר לשנות את לוח הזמנים מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הגדרות הגיבוי של השרת."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "נעשה שימוש ב-bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "גיבוי שוטף של השרת"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -194894,6 +194932,12 @@
     {
       "type": 0,
       "value": "לא ניתן היה לטעון את ההגדרות של השרת."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "יש להזין כתובת מלאה, כמו http://192.168.1.20:8080, בלי נתיב."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -195608,6 +195652,18 @@
       "value": "לא נמצאה תיקיית מדיה"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "שפות אחרות"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "שפה חלופית כשחסר שם של פריט, ושפות נוספות לשמירה במהלך הסריקה הראשונה."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -196156,6 +196212,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "גיבויים"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -196360,6 +196422,12 @@
     {
       "type": 0,
       "value": "אפשרות ל-Sonarr, ל-Radarr ולאפליקציות אחרות לעדכן את Silo כשמגיעים קבצים חדשים"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "אישור מפתח הגיבוי"
     }
   ],
   "web.setup.ready.nextDownloads": [

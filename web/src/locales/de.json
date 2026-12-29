@@ -180479,6 +180479,44 @@
       "value": "KI-Funktionen"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Läuft um 04:00 in der Zeitzone des Servers, behält 7 Kopien und erstellt vor Upgrades eine Sicherung."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sichert die Datenbank sowie hochgeladene Bilder, Avatare und Untertitel, aber nicht deine Mediendateien. Den Zeitplan kannst du später unter Admin ändern."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Die Sicherungseinstellungen des Servers konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wird verwendet."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Deinen Server regelmäßig sichern"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180529,6 +180567,12 @@
     {
       "type": 0,
       "value": "Die Einstellungen des Servers konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Gib eine vollständige Adresse ohne Pfad ein, z. B. http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -181231,6 +181275,18 @@
       "value": "Kein Medienordner gefunden"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Weitere Sprachen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Ersatzsprache, wenn ein Titel fehlt, und zusätzliche Sprachen, die beim ersten Scan gespeichert werden."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -181787,6 +181843,12 @@
       "value": "KI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sicherung"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181991,6 +182053,12 @@
     {
       "type": 0,
       "value": "Sonarr, Radarr und andere Apps Silo mitteilen lassen, wenn neue Dateien ankommen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Sicherungsschlüssel bestätigen"
     }
   ],
   "web.setup.ready.nextDownloads": [

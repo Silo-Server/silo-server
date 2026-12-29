@@ -167003,6 +167003,40 @@
       "value": "AI 기능"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "서버 시간대 기준 04:00에 실행되고, 사본을 7개까지 보관하며, 업그레이드 전에도 백업해요."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo는 데이터베이스와 업로드한 아트워크, 아바타, 자막을 백업하며 미디어 파일은 백업하지 않아요. 일정은 나중에 관리에서 변경할 수 있어요."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "서버의 백업 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " 버킷을 사용해요."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "서버를 꾸준히 백업하세요"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -167053,6 +167087,12 @@
     {
       "type": 0,
       "value": "서버 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080 같은 전체 주소를 경로 없이 입력하세요."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -167747,6 +167787,18 @@
       "value": "미디어 폴더를 찾을 수 없어요"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "기타 언어"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "제목이 없을 때 사용할 대체 언어와 첫 스캔 때 함께 저장할 추가 언어를 설정해요."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 1,
@@ -168291,6 +168343,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "백업"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168495,6 +168553,12 @@
     {
       "type": 0,
       "value": "새 파일이 추가되면 Sonarr, Radarr 등 다른 앱에서 Silo에 알리도록 설정"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "백업 키 확인"
     }
   ],
   "web.setup.ready.nextDownloads": [

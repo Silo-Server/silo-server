@@ -199275,6 +199275,44 @@
       "value": "MI funkcijas"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Darbojas plkst. 04:00 servera laika joslā, glabā 7 kopijas un izveido dublējumu pirms jaunināšanas."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo dublē datubāzi un augšupielādētos attēlus, avatārus un subtitrus, bet ne jūsu multivides failus. Grafiku vēlāk varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt servera dublēšanas iestatījumus."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Tiek izmantots kauss "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Regulāri dublējiet savu serveri"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -199325,6 +199363,12 @@
     {
       "type": 0,
       "value": "Neizdevās ielādēt servera iestatījumus."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Ievadiet pilnu adresi bez ceļa, piemēram, http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -200055,6 +200099,18 @@
       "value": "Multivides mape nav atrasta"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Citas valodas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Rezerves valoda, ja trūkst nosaukuma, un papildu valodas, ko saglabāt pirmās skenēšanas laikā."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -200607,6 +200663,12 @@
       "value": "MI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Dublējumi"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -200811,6 +200873,12 @@
     {
       "type": 0,
       "value": "Ļaujiet Sonarr, Radarr un citām lietotnēm paziņot Silo, kad pienāk jauni faili"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Apstiprināt dublējumu atslēgu"
     }
   ],
   "web.setup.ready.nextDownloads": [

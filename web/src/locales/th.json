@@ -168067,6 +168067,40 @@
       "value": "ฟีเจอร์ AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "ทำงานเวลา 04:00 ตามเขตเวลาของเซิร์ฟเวอร์ เก็บสำเนาไว้ 7 ชุด และสำรองข้อมูลก่อนอัปเกรด"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo สำรองฐานข้อมูล รวมถึงอาร์ตเวิร์ก อวาตาร์ และคำบรรยายที่อัปโหลด แต่ไม่สำรองไฟล์สื่อ คุณเปลี่ยนกำหนดการภายหลังได้ในส่วนผู้ดูแลระบบ"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าการสำรองข้อมูลของเซิร์ฟเวอร์ไม่ได้"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "ใช้บักเก็ต "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "สำรองข้อมูลเซิร์ฟเวอร์ไว้เสมอ"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -168117,6 +168151,12 @@
     {
       "type": 0,
       "value": "โหลดการตั้งค่าของเซิร์ฟเวอร์ไม่ได้"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่แบบเต็มโดยไม่มีเส้นทาง เช่น http://192.168.1.20:8080"
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -168811,6 +168851,18 @@
       "value": "ไม่พบโฟลเดอร์สื่อ"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "ภาษาอื่น ๆ"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "ภาษาสำรองเมื่อเรื่องใดไม่มีข้อมูล และภาษาเพิ่มเติมที่จะบันทึกระหว่างการสแกนครั้งแรก"
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -169355,6 +169407,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "ข้อมูลสำรอง"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -169555,6 +169613,12 @@
     {
       "type": 0,
       "value": "ให้ Sonarr Radarr และแอปอื่น ๆ แจ้ง Silo เมื่อมีไฟล์ใหม่เข้ามา"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "ยืนยันคีย์ข้อมูลสำรอง"
     }
   ],
   "web.setup.ready.nextDownloads": [

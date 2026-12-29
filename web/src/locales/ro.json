@@ -196873,6 +196873,44 @@
       "value": "Funcții AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Rulează la 04:00, în fusul orar al serverului, păstrează 7 copii și face backup înainte de actualizări."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo face backup pentru baza de date și pentru imaginile, avatarurile și subtitrările încărcate, nu pentru fișierele media. Puteți modifica programul mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările de backup ale serverului."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Se folosește bucketul "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Păstrați copii de rezervă ale serverului"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196923,6 +196961,12 @@
     {
       "type": 0,
       "value": "Nu s-au putut încărca setările serverului."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduceți o adresă completă, cum ar fi http://192.168.1.20:8080, fără cale."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -197641,6 +197685,18 @@
       "value": "Nu s-a găsit niciun dosar media"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Alte limbi"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă atunci când lipsește un titlu și limbile suplimentare de salvat la prima scanare."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -198189,6 +198245,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -198393,6 +198455,12 @@
     {
       "type": 0,
       "value": "Permiteți aplicațiilor Sonarr, Radarr și altora să anunțe Silo când apar fișiere noi"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmați cheia de backup"
     }
   ],
   "web.setup.ready.nextDownloads": [

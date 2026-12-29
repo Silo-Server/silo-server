@@ -212786,6 +212786,44 @@
       "value": "Funkcie AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Spúšťa sa o 04:00 podľa časového pásma servera, uchováva 7 kópií a zálohuje pred aktualizáciami."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo zálohuje databázu a nahrané obrázky, avatary a titulky, nie vaše mediálne súbory. Plán môžete neskôr zmeniť v časti Správa."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať nastavenia zálohovania servera."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Používa sa bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zálohujte svoj server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212836,6 +212874,12 @@
     {
       "type": 0,
       "value": "Nepodarilo sa načítať nastavenia servera."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadajte úplnú adresu bez cesty, napríklad http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -213570,6 +213614,18 @@
       "value": "Nenašiel sa žiadny priečinok s médiami"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Ďalšie jazyky"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Náhradný jazyk, keď chýba názov, a ďalšie jazyky, ktoré sa uložia počas prvého skenovania."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -214118,6 +214174,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Zálohy"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -214322,6 +214384,12 @@
     {
       "type": 0,
       "value": "Umožnite aplikáciám Sonarr, Radarr a ďalším informovať Silo o nových súboroch"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potvrdiť kľúč zálohovania"
     }
   ],
   "web.setup.ready.nextDownloads": [

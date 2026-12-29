@@ -181602,6 +181602,44 @@
       "value": "Tekoälyominaisuudet"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käynnistyy klo 04.00 palvelimen aikavyöhykkeen mukaan, säilyttää 7 kopiota ja tekee varmuuskopion ennen päivityksiä."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varmuuskopioi tietokannan sekä ladatut kuvitukset, profiilikuvat ja tekstitykset, mutta ei mediatiedostojasi. Voit muuttaa aikataulua myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen varmuuskopioasetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Käytössä on S3-säilö "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pidä palvelimesi varmuuskopioituna"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181652,6 +181690,12 @@
     {
       "type": 0,
       "value": "Palvelimen asetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite ilman polkua, kuten http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -182358,6 +182402,18 @@
       "value": "Mediakansiota ei löytynyt"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muut kielet"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varakieli, kun nimi puuttuu, ja lisäkielet, jotka tallennetaan ensimmäisen skannauksen aikana."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182910,6 +182966,12 @@
       "value": "Tekoäly"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varmuuskopiot"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183114,6 +183176,12 @@
     {
       "type": 0,
       "value": "Anna Sonarrin, Radarrin ja muiden sovellusten kertoa Silolle, kun uusia tiedostoja saapuu"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Vahvista varmuuskopioavaimesi"
     }
   ],
   "web.setup.ready.nextDownloads": [

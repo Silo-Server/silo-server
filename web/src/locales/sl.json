@@ -211953,6 +211953,44 @@
       "value": "Funkcije UI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Izvaja se ob 04:00 po časovnem pasu strežnika, hrani 7 kopij in pred nadgradnjami ustvari varnostno kopijo."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varnostno kopira zbirko podatkov ter naložene slike, avatarje in podnapise, ne pa vaših datotek z vsebino. Urnik lahko pozneje spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti nastavitev varnostnih kopij strežnika."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Uporablja se vedro "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Poskrbite za varnostne kopije strežnika"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212003,6 +212041,12 @@
     {
       "type": 0,
       "value": "Ni bilo mogoče naložiti nastavitev strežnika."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Vnesite celoten naslov brez poti, na primer http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -212737,6 +212781,18 @@
       "value": "Ni mape z vsebino"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Drugi jeziki"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik, kadar naslov manjka, in dodatni jeziki, ki se shranijo med prvim pregledom."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -213285,6 +213341,12 @@
       "value": "UI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varnostne kopije"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213489,6 +213551,12 @@
     {
       "type": 0,
       "value": "Naj Sonarr, Radarr in druge aplikacije obvestijo Silo, ko prispejo nove datoteke"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potrdite ključ za varnostne kopije"
     }
   ],
   "web.setup.ready.nextDownloads": [

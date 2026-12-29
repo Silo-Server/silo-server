@@ -165983,6 +165983,44 @@
       "value": "Ciri AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Berjalan pada pukul 04:00 mengikut zon waktu pelayan, menyimpan 7 salinan dan membuat sandaran sebelum naik taraf."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo membuat sandaran pangkalan data serta karya seni, avatar dan sari kata yang dimuat naik, bukan fail media anda. Tukar jadual kemudian dalam Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan sandaran pelayan."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Menggunakan baldi "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pastikan pelayan anda sentiasa disandarkan"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -166033,6 +166071,12 @@
     {
       "type": 0,
       "value": "Tidak dapat memuatkan tetapan pelayan."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat penuh seperti http://192.168.1.20:8080, tanpa laluan."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -166727,6 +166771,18 @@
       "value": "Tiada folder media ditemui"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Bahasa lain"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bahasa sandaran apabila tajuk tiada, dan bahasa tambahan untuk disimpan semasa imbasan pertama."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -167279,6 +167335,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sandaran"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167483,6 +167545,12 @@
     {
       "type": 0,
       "value": "Benarkan Sonarr, Radarr dan apl lain memberitahu Silo apabila fail baharu tiba"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Sahkan kunci sandaran anda"
     }
   ],
   "web.setup.ready.nextDownloads": [

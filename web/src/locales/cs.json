@@ -212422,6 +212422,44 @@
       "value": "Funkce AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Spouští se v 04:00 podle časového pásma serveru, uchovává 7 kopií a před upgradem vytvoří zálohu."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo zálohuje databázi a nahranou grafiku, avatary a titulky, ne vaše mediální soubory. Plán můžete později změnit v části Správa."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nastavení záloh serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Používá se bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zálohujte svůj server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212472,6 +212510,12 @@
     {
       "type": 0,
       "value": "Nastavení serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadejte úplnou adresu bez cesty, například http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -213206,6 +213250,18 @@
       "value": "Nenalezena žádná složka s médii"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Další jazyky"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Záložní jazyk pro případ, že název chybí, a další jazyky, které se uloží při prvním prohledávání."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -213754,6 +213810,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Zálohy"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213958,6 +214020,12 @@
     {
       "type": 0,
       "value": "Nechte Sonarr, Radarr a další aplikace upozorňovat Silo na nové soubory"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potvrdit klíč pro zálohy"
     }
   ],
   "web.setup.ready.nextDownloads": [

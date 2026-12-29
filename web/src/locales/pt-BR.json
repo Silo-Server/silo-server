@@ -196053,6 +196053,44 @@
       "value": "Recursos de IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "É executado às 04:00 no fuso horário do servidor, mantém 7 cópias e faz backup antes das atualizações."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "O Silo faz backup do banco de dados e das artes, avatares e legendas enviados, não dos seus arquivos de mídia. Altere o agendamento depois, no Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as configurações de backup do servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Usando o bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantenha o backup do seu servidor em dia"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196103,6 +196141,12 @@
     {
       "type": 0,
       "value": "Não foi possível carregar as configurações do servidor."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Informe um endereço completo, como http://192.168.1.20:8080, sem caminho."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -196821,6 +196865,18 @@
       "value": "Nenhuma pasta de mídia encontrada"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Outros idiomas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternativo quando faltar um título e idiomas extras a salvar durante a primeira varredura."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -197369,6 +197425,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197573,6 +197635,12 @@
     {
       "type": 0,
       "value": "Permita que Sonarr, Radarr e outros apps avisem o Silo quando chegarem novos arquivos"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmar sua chave de backup"
     }
   ],
   "web.setup.ready.nextDownloads": [

@@ -236331,6 +236331,44 @@
       "value": "ميزات الذكاء الاصطناعي"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "تعمل في الساعة 04:00 بتوقيت الخادم، وتحتفظ بـ 7 نسخ، وتنشئ نسخة احتياطية قبل الترقيات."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "ينشئ Silo نسخة احتياطية من قاعدة البيانات والصور الفنية والصور الرمزية والترجمات المرفوعة، لا من ملفات الوسائط. غيّر الجدولة لاحقًا في الإدارة."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل إعدادات النسخ الاحتياطي على الخادم."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "تُستخدم حاوية S3 "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "احتفظ بنسخة احتياطية من خادمك"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -236381,6 +236419,12 @@
     {
       "type": 0,
       "value": "تعذّر تحميل إعدادات الخادم."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "أدخل عنوانًا كاملًا مثل http://192.168.1.20:8080، دون مسار."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -237135,6 +237179,18 @@
       "value": "لم يُعثر على مجلد وسائط"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "لغات أخرى"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "اللغة البديلة عند عدم توفر العنوان، ولغات إضافية تُحفظ خلال الفحص الأول."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -237687,6 +237743,12 @@
       "value": "الذكاء الاصطناعي"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "النسخ الاحتياطية"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -237891,6 +237953,12 @@
     {
       "type": 0,
       "value": "السماح لـ Sonarr وRadarr والتطبيقات الأخرى بإبلاغ Silo عند وصول ملفات جديدة"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "تأكيد مفتاح النسخ الاحتياطي"
     }
   ],
   "web.setup.ready.nextDownloads": [

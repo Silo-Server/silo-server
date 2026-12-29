@@ -165529,6 +165529,44 @@
       "value": "AI機能"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "サーバーのタイムゾーンで04:00に実行され、7世代分を保持し、アップグレード前にもバックアップします。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Siloはデータベースと、アップロードされたアートワーク、アバター、字幕をバックアップします。メディアファイルはバックアップしません。スケジュールはあとで管理画面から変更できます。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "サーバーのバックアップ設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "バケット"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "を使用しています。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "サーバーを常にバックアップ"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -165579,6 +165617,12 @@
     {
       "type": 0,
       "value": "サーバーの設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080のような、パスを含まない完全なアドレスを入力してください。"
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -166269,6 +166313,18 @@
       "value": "メディアフォルダが見つかりません"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "その他の言語"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "タイトルがない場合に使う代替言語と、初回スキャン時に保存する追加の言語です。"
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 1,
@@ -166813,6 +166869,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "バックアップ"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167017,6 +167079,12 @@
     {
       "type": 0,
       "value": "新しいファイルの追加をSonarr、RadarrなどのアプリからSiloに通知"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "バックアップキーを確認"
     }
   ],
   "web.setup.ready.nextDownloads": [

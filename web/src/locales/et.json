@@ -182436,6 +182436,44 @@
       "value": "AI-funktsioonid"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käivitub kell 04:00 serveri ajavööndis, säilitab 7 koopiat ja teeb varukoopia enne versiooniuuendusi."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varundab andmebaasi ning üleslaaditud pildid, avatarid ja subtiitrid, kuid mitte teie meediafaile. Ajakava saate hiljem muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Serveri varukoopiate seadete laadimine ebaõnnestus."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Kasutatakse ämbrit "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Varundage oma serverit regulaarselt"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -182486,6 +182524,12 @@
     {
       "type": 0,
       "value": "Serveri seadete laadimine ebaõnnestus."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Sisestage täielik aadress ilma teeta, näiteks http://192.168.1.20:8080."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -183196,6 +183240,18 @@
       "value": "Meediakausta ei leitud"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muud keeled"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varukeel, kui pealkiri puudub, ja lisakeeled, mida esimesel skannimisel salvestada."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -183748,6 +183804,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varukoopiad"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183952,6 +184014,12 @@
     {
       "type": 0,
       "value": "Laske Sonarril, Radarril ja teistel rakendustel Silole teada anda, kui saabuvad uued failid"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Kinnita varukoopia võti"
     }
   ],
   "web.setup.ready.nextDownloads": [

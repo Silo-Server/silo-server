@@ -196268,6 +196268,44 @@
       "value": "Funciones de IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Se ejecuta a las 04:00 en la zona horaria del servidor, conserva 7 copias y hace una copia de seguridad antes de las actualizaciones."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo hace una copia de seguridad de la base de datos y de las ilustraciones, avatares y subtítulos subidos, no de tus archivos multimedia. Cambia la programación más adelante en Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la configuración de copias de seguridad del servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Usando el bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantén una copia de seguridad de tu servidor"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196318,6 +196356,12 @@
     {
       "type": 0,
       "value": "No se pudo cargar la configuración del servidor."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduce una dirección completa, como http://192.168.1.20:8080, sin ruta."
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -197036,6 +197080,18 @@
       "value": "No se encontró ninguna carpeta de contenido"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Otros idiomas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternativo cuando falta un título e idiomas adicionales que guardar durante el primer escaneo."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -197584,6 +197640,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Copias"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197788,6 +197850,12 @@
     {
       "type": 0,
       "value": "Permitir que Sonarr, Radarr y otras apps avisen a Silo cuando lleguen archivos nuevos"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmar tu clave de copia de seguridad"
     }
   ],
   "web.setup.ready.nextDownloads": [

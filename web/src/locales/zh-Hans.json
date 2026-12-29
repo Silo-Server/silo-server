@@ -167349,6 +167349,44 @@
       "value": "AI功能"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "在服务器所在时区的04:00运行，保留7份副本，并在升级前进行备份。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo会备份数据库以及上传的图片、头像和字幕，但不会备份你的媒体文件。你之后可以在管理中更改计划。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的备份设置。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "正在使用存储桶"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "让你的服务器始终有备份"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -167399,6 +167437,12 @@
     {
       "type": 0,
       "value": "无法加载服务器的设置。"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如http://192.168.1.20:8080，不要包含路径。"
     }
   ],
   "web.setup.choices.onlineDescription": [
@@ -168093,6 +168137,18 @@
       "value": "未找到媒体文件夹"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "其他语言"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "作品缺少标题时使用的备用语言，以及首次扫描时额外保存的语言。"
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -168645,6 +168701,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "备份"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168849,6 +168911,12 @@
     {
       "type": 0,
       "value": "让Sonarr、Radarr和其他应用在有新文件时通知Silo"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "确认你的备份密钥"
     }
   ],
   "web.setup.ready.nextDownloads": [
