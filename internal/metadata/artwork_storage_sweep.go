@@ -214,8 +214,8 @@ func (s *ArtworkStorageSweeper) referencedOriginals(ctx context.Context, paths [
 // to tell a page of queued garbage apart from a broken reference check, and
 // leaves such a page to the GC.
 //
-// Live artwork the GC has confirmed is parked with next_attempt_at NULL and
-// does not match here, so a reference check that stops seeing live artwork
+// Stored artwork is parked with next_attempt_at NULL until it is displaced or
+// the GC's dormant sweep misses its reference, and does not match here, so a reference check that stops seeing live artwork
 // still produces an unexplained, lopsided page and still stops the sweep.
 func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []string) (map[string]struct{}, error) {
 	scheduled := make(map[string]struct{}, len(paths))

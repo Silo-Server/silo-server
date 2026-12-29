@@ -121,18 +121,21 @@ func TestArtworkRevisionGCSerializesDeletionWithRetracking(t *testing.T) {
 	}
 
 	var storedKeys []string
-	var nextAttempt time.Time
+	var notBefore time.Time
+	var parked bool
 	if err := pool.QueryRow(ctx, `
-		SELECT published_keys, next_attempt_at
+		SELECT published_keys, not_before, next_attempt_at IS NULL
 		FROM artwork_revision_gc_candidates
-		WHERE original_path = $1`, originalPath).Scan(&storedKeys, &nextAttempt); err != nil {
+		WHERE original_path = $1`, originalPath).Scan(&storedKeys, &notBefore, &parked); err != nil {
 		t.Fatalf("load retracked revision: %v", err)
 	}
 	if !slices.Equal(storedKeys, newKeys) {
 		t.Fatalf("stored manifest = %v, want %v", storedKeys, newKeys)
 	}
-	if !nextAttempt.After(time.Now().Add(23 * time.Hour)) {
-		t.Fatalf("next attempt = %v, want refreshed publication grace", nextAttempt)
+	// Were it never published, the dormant sweep would arm it no earlier than
+	// not_before.
+	if !parked || !notBefore.After(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("parked = %v, not before %v; want it parked with a refreshed publication grace", parked, notBefore)
 	}
 }
 
