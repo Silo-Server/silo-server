@@ -48,7 +48,7 @@ it("holds a private address until the admin confirms that address", async () => 
     "server.public_url_private_confirmed": "http://192.168.1.21:8080",
   });
   render(<PublicUrlFields form={fake} label="Public URL" />);
-  expect(screen.getByText(/until you confirm/)).toBeInTheDocument();
+  expect(screen.getByText(/once you confirm/)).toBeInTheDocument();
   const toggle = screen.getByRole("switch", { name: /Everyone uses this network/ });
   expect(toggle).not.toBeChecked();
   await userEvent.click(toggle);
