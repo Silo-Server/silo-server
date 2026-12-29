@@ -22,13 +22,14 @@ go build -trimpath -o /tmp/markerbench ./cmd/markerbench
 
 To compare a change to the detector, build the tool before and after the change
 and run both over the same input. `run.json` holds a digest of every line a run
-included, also for files that are not scored, because those still take part in
+included, including files that are not scored, because those still take part in
 their season's comparison. `compare` refuses runs with different digests, modes
-or labels, and run directories written before the digest existed.
+or labels, as well as run directories written before the digest existed.
 
 `-series FILE` limits `run`, `score` and `compare` to the series listed in
-`FILE`, one per line. `-seasons` and `-movies` can be repeated. `score -cases FILE` also writes each file's result and cause.
-The same input gives byte-identical output for any `-workers` value.
+`FILE`, one per line. `-seasons` and `-movies` can be repeated.
+`score -cases FILE` also writes each file's result and cause. The same input
+gives byte-identical output for any `-workers` value.
 
 ## Modes
 
@@ -55,21 +56,24 @@ the media again or are not replayed:
 - A chapter intro keeps its authored end. The server may extend it to a silence
   (`chapter:silence:v2`).
 - Markers copied from another version of an episode are not replayed. A file
-  that holds one keeps it.
-- The server keeps some corrected intros when a later comparison no longer finds
-  them. `replay` makes the same decision, and the file keeps its stored marker.
+  that holds one keeps it unless a fresh intro chapter or comparison replaces
+  or withdraws it.
+- The server keeps some corrected intros when a later comparison does not
+  repeat them. `replay` makes the same decision, and the file keeps its stored
+  marker.
 - Two provider timings that contradict each other let the server compare a file
   it would otherwise leave alone. The export has no such pairs, so `replay`
   holds these files out.
 
 `fidelity` therefore reports chapter markers separately from the detector's own
-results. It leaves out files that keep a copy or a correction, because comparing
-a stored marker with itself proves nothing, and says how many there are.
+results. It leaves out files that keep a copy or a correction and prints how
+many there are, because comparing a stored marker with itself proves nothing.
 
 Otherwise `replay` follows the server's precedence: a chapter rated above a
-provider's marker replaces it, a marker a person set or cleared stays, and a
-comparison can correct or withdraw a chapter. A file whose marker stays with
-another source gets no result.
+provider's marker replaces it, a marker a person set or cleared stays, the
+chapter pass withdraws stale chapter intros, and a comparison can correct a
+chapter or withdraw an unmatched comparison intro. A file whose marker stays
+with another source gets no marker.
 
 ## Input
 
@@ -79,8 +83,8 @@ Times are in seconds and IDs are random.
 
 - A line must hold every file of the season, because the whole season determines
   how files are grouped.
-- A season needs a `series`, which `compare` draws by. A movie without one counts
-  as its own series.
+- A season needs a `series`, which `compare` resamples by. A movie without one
+  counts as its own series.
 - `artifacts` holds stored payloads as they are in the database, still packed.
   An artifact is used only when it is complete and its format, duration and
   window match what the detector currently asks for. `hidden` and `renamed` runs
@@ -160,7 +164,7 @@ intro, it is every file known to have none.
 |---|---|
 | found | A marker was placed. |
 | precise 2 s, 5 s | Intros: both edges within that distance. Credits: only the start. |
-| wrong | The marker does not overlap the truth. Such a marker counts as neither early nor over. |
+| wrong | The marker does not overlap the truth. It is not counted as early, over or short. |
 | early | It starts more than 5 seconds before the truth. For credits with a `visible_start`, only when it also starts before that. |
 | early unchecked | The part of `early` that has no `visible_start` and is counted as `early` to err on the safe side. |
 | over | It ends more than 5 seconds after the truth. For credits, only when `bounded` is `true`. |
