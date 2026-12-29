@@ -141,6 +141,10 @@ func (s *ImportStatistics) analyzeChanged(ctx context.Context) (bool, error) {
 	}
 	var failed error
 	for _, table := range tables {
+		if ctx.Err() != nil {
+			// The time is up. The tables left are due in the next refresh.
+			break
+		}
 		// The lock ANALYZE takes stops no read or write, and a table another
 		// session vacuums or analyzes is skipped.
 		_, err := lock.Conn().Exec(ctx, `ANALYZE (SKIP_LOCKED) `+table.Name)

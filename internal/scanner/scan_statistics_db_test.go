@@ -85,6 +85,8 @@ func TestImportStatisticsFollowChangesDB(t *testing.T) {
 	}
 	refresh(true, before+added, "after the other server")
 
+	// The update makes up for files that other tests left in the table.
+	exec(`UPDATE media_files SET file_size = file_size + 1 WHERE media_folder_id = $1`, folderID)
 	exec(`DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
 	refresh(true, before, "after the files left")
 
@@ -106,6 +108,14 @@ func TestImportStatisticsFollowChangesDB(t *testing.T) {
 	if _, err := statistics.analyzeChanged(canceled); err == nil {
 		t.Fatal("the canceled refresh finished")
 	}
+	// A larger table comes after media_files, and gets no turn before the limit.
+	exec(`INSERT INTO skipped_media_roots (media_folder_id, root_path, reason, sample_file_path, file_count)
+		SELECT $1, '/test/import-statistics/' || n, 'no_provider_id', '', 1 FROM generate_series(1, $2::int) n`, folderID, 2*importStatisticsMin)
+	exec(`SELECT pg_restore_relation_stats('schemaname', 'public', 'relname', 'skipped_media_roots', 'relpages', 1000000, 'reltuples', 0::real), pg_stat_force_next_flush()`)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM skipped_media_roots WHERE media_folder_id = $1`, folderID)
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `ANALYZE skipped_media_roots`)
+	})
 	limited, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 	if _, err := statistics.analyzeChanged(limited); err == nil {
@@ -113,6 +123,13 @@ func TestImportStatisticsFollowChangesDB(t *testing.T) {
 	}
 	slow("0")
 	refresh(true, before, "right after the time limit")
+	var roots int
+	if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'skipped_media_roots'::regclass`).Scan(&roots); err != nil {
+		t.Fatal(err)
+	}
+	if roots < 2*importStatisticsMin {
+		t.Errorf("Postgres counts %d skipped roots after the next refresh, want at least %d: the table was held back for another one's time limit", roots, 2*importStatisticsMin)
+	}
 	add(before + 2*importStatisticsMin)
 	refresh(true, before+2*(before+2*importStatisticsMin), "with twice the changes")
 }
