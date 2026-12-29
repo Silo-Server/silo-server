@@ -440,7 +440,6 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 
 	disambiguated := map[string]bool{}
 	claimedAsCurrent := map[string]bool{}
-	claimedAsLegacy := map[string]bool{}
 	superseded := map[string]bool{}
 	seenCheck := map[string]bool{}
 	var checkKeys []string
@@ -461,17 +460,23 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 			addCheck(ch.BaseKey)
 		}
 		if ch.LegacyKey != "" {
-			claimedAsLegacy[ch.LegacyKey] = true
 			if ch.LegacyKey != ch.Key || persistedLegacySuperseded[ch.LegacyKey] {
 				superseded[ch.LegacyKey] = true
 			}
 			addCheck(ch.LegacyKey)
 		}
-		if ch.KeyMethod == livetv.KeyLocator && ch.Key != "" && ch.BaseKey == "" && ch.HostKey != "" {
-			// Inspect an existing base-key row when a single-host entry claims
-			// it, so a duplicate base row inserted by an older server beside an
-			// existing host-qualified row cannot be inherited by another host.
-			if hasLocatorRow(existing, ch.Key) {
+		if ch.KeyMethod == livetv.KeyLocator && ch.Key != "" && ch.BaseKey == "" {
+			// Check persisted legacy supersession against ch.Key too (for
+			// example, a percent-encoded filename whose stream ID equals a
+			// superseded query-only legacy key while LegacyKey is empty).
+			if persistedLegacySuperseded[ch.Key] {
+				superseded[ch.Key] = true
+				addCheck(ch.Key)
+			} else if ch.HostKey != "" && hasLocatorRow(existing, ch.Key) {
+				// Inspect an existing base-key row when a single-host entry
+				// claims it, so a duplicate base row inserted by an older
+				// server beside an existing host-qualified row cannot be
+				// inherited by another host.
 				currentLocator[ch.Key] = ch.Locator
 				addCheck(ch.Key)
 			}
@@ -527,11 +532,34 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		existing[p.dest] = p.old
 	}
 
+	// Build the legacy-sibling index lazily at most once per refresh so
+	// restoring many rows with missing locators stays O(N) instead of O(N^2).
+	var storedLegacySiblings map[string]bool
+	hasStoredLegacySibling := func(legacyKey string) bool {
+		if storedLegacySiblings == nil {
+			storedLegacySiblings = make(map[string]bool)
+			for _, c := range existing {
+				if c.keyMethod != string(livetv.KeyLocator) || c.locator == "" {
+					continue
+				}
+				addr, err := s.cipher.Decrypt(c.locator, locatorAAD(c.id))
+				if err != nil {
+					continue
+				}
+				base, legacy, _ := livetv.LocatorIdentities(livetv.NewSecret(addr))
+				if legacy != "" && base != "" && base != legacy {
+					storedLegacySiblings[legacy] = true
+				}
+			}
+		}
+		return storedLegacySiblings[legacyKey]
+	}
+
 	// Pass B: Reconcile legacy query-only rows and unverified superseded rows.
 	for _, p := range otherResolutions {
 		switch p.res {
 		case keyUnverified:
-			if superseded[p.oldKey] || (claimedAsLegacy[p.oldKey] && s.hasStoredLegacySibling(existing, p.oldKey)) {
+			if superseded[p.oldKey] || hasStoredLegacySibling(p.oldKey) {
 				retire(p.old)
 			}
 		case keyMoveLegacy:
@@ -552,27 +580,6 @@ func (s *Store) resolveLegacyKeys(existing map[string]importedChannel, lineup *l
 		}
 	}
 	return nil
-}
-
-// hasStoredLegacySibling reports whether another stored locator row in existing
-// has a readable locator whose legacy query-only key equals legacyKey while its
-// current base key differs, proving legacyKey was superseded by a folder-scoped
-// channel in this source.
-func (s *Store) hasStoredLegacySibling(existing map[string]importedChannel, legacyKey string) bool {
-	for key, c := range existing {
-		if key == legacyKey || c.keyMethod != string(livetv.KeyLocator) || c.locator == "" {
-			continue
-		}
-		addr, err := s.cipher.Decrypt(c.locator, locatorAAD(c.id))
-		if err != nil {
-			continue
-		}
-		base, legacy, _ := livetv.LocatorIdentities(livetv.NewSecret(addr))
-		if legacy == legacyKey && base != "" && base != legacyKey {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Store) resolveStoredKey(old importedChannel, existing map[string]importedChannel, disambiguated map[string]bool) (string, keyResolution) {

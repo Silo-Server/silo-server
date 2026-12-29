@@ -276,12 +276,20 @@ be moved onto an unoccupied destination — because its locator is missing
 after a restore, unreadable, or its destination is already occupied —
 `resolveLegacyKeys` retires that row's key to an unmatchable key so it goes
 absent and neither this nor a later refresh can reuse its ID, enabled state
-or overrides for another station. A genuinely query-only row keeps its key
-when its intact locator confirms it or when neither the refresh nor
-persisted/stored folder history supersedes that key. An occupied destination
-keeps its row, and conflicting reuse of an occupied legacy query-only key by
-another station in the same refresh fails the refresh. Reconciliation runs
-before the hold decision.
+or overrides for another station. A genuinely query-only row keeps its key when its intact locator confirms
+it or when neither the refresh nor persisted/stored folder history
+supersedes that key. Persisted legacy supersession and stored folder-sibling
+checks apply to `ch.Key` as well as `ch.LegacyKey` (covering entries such as
+percent-encoded filenames whose current stream ID matches a superseded
+legacy key with an empty `LegacyKey`), and the stored sibling index is built
+at most once per refresh. If a source has never recorded a host-qualified
+collision and a full backup restore removes every stored locator before a
+refresh lists only a root query-only station, no persisted collision history
+or readable sibling locator remains to distinguish a pre-existing unmigrated
+legacy row from a genuinely query-only row (pre-existing behavior). An
+occupied destination keeps its row, and conflicting reuse of an occupied
+legacy query-only key by another station in the same refresh fails the
+refresh. Reconciliation runs before the hold decision.
 
 `BoundKey` caps both lineup keys and XMLTV IDs at 512 bytes by substituting
 a digest and keeping a short method prefix. Matching applies it to both

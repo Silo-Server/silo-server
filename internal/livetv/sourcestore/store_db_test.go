@@ -2012,5 +2012,113 @@ func TestPlaylistRefreshKeepsChannelWhenDifferentHostCollidesDB(t *testing.T) {
 				t.Fatalf("expected both retired legacy row (%t) and new Station X (%t)", sawLegacy, sawX)
 			}
 		})
+
+		// Percent-encoded filename whose stream ID equals a superseded legacy
+		// query-only key (while LegacyKey is empty) must still see persisted
+		// legacy supersession after a full restore and must not inherit the
+		// legacy row's ID or settings.
+		t.Run("percent_encoded_current_key_matches_superseded_legacy_key", func(t *testing.T) {
+			s := newSubPlaylist(t, "encoded-legacy-x")
+			ab, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{sampleA, sampleB})
+			if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: ab}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{legacySampleRow}}); err != nil {
+				t.Fatal(err)
+			}
+			var legacyRowID string
+			for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+				if c.SourceChannelID == legacySampleRow.Key {
+					legacyRowID = c.ID
+					break
+				}
+			}
+			if legacyRowID == "" {
+				t.Fatal("missing legacy row")
+			}
+			if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My Encoded Legacy A', name_overridden = true, enabled = true WHERE id = $1`, legacyRowID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id IN (SELECT id FROM tv_channels WHERE source_id = $1)`, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			encodedX := livetv.PlaylistEntry{
+				Name:    "Encoded X",
+				GuideID: "encoded-x.example",
+				Address: livetv.NewSecret("https://other.example/%3Fquality=hd.m3u8"),
+			}
+			xLineup, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{encodedX})
+			if len(xLineup) != 1 || xLineup[0].LegacyKey != "" || xLineup[0].Key != legacySampleRow.Key {
+				t.Fatalf("unexpected encoded X keying: %+v (want empty LegacyKey and Key=%s)", xLineup, legacySampleRow.Key)
+			}
+			if _, err := f.store.ApplyLineup(ctx, s.ID, s.ConfigGeneration, livetv.Lineup{Channels: xLineup}); err != nil {
+				t.Fatal(err)
+			}
+			var sawLegacy, sawX bool
+			for _, c := range readAll(t, f, s.ID, livetv.SourceChannelQuery{}) {
+				switch {
+				case c.ID == legacyRowID:
+					sawLegacy = true
+					if c.Present || !c.Enabled || c.Name != "My Encoded Legacy A" {
+						t.Fatalf("restored legacy row was reused by encoded X: %+v", c)
+					}
+				case c.SourceName == "Encoded X":
+					sawX = true
+					if c.ID == legacyRowID || !c.Present || c.Enabled || c.Name != "Encoded X" {
+						t.Fatalf("Encoded X inherited restored legacy row: %+v", c)
+					}
+				}
+			}
+			if !sawLegacy || !sawX {
+				t.Fatalf("expected both retired legacy row (%t) and new Encoded X (%t)", sawLegacy, sawX)
+			}
+		})
+
+		// Scaling: restoring 2,000 query-only channels where half are missing
+		// locators must build the stored legacy-sibling index at most once per
+		// refresh (O(N), not O(N^2)).
+		t.Run("unverified_query_only_restore_scales_linearly", func(t *testing.T) {
+			const n = 2000
+			existing := make(map[string]importedChannel, n)
+			entries := make([]livetv.PlaylistEntry, n)
+			for i := range n {
+				addr := fmt.Sprintf("https://scale.example/index.m3u8?quality=q%d", i)
+				entries[i] = livetv.PlaylistEntry{
+					Name:    fmt.Sprintf("Query %d", i),
+					Address: livetv.NewSecret(addr),
+				}
+				key, _ := livetv.LocatorKeys(entries[i].Address)
+				id := fmt.Sprintf("ch-%d", i)
+				var loc string
+				if i%2 == 0 {
+					enc, err := f.store.cipher.Encrypt(addr, locatorAAD(id))
+					if err != nil {
+						t.Fatal(err)
+					}
+					loc = enc
+				}
+				existing[key] = importedChannel{
+					id:        id,
+					key:       key,
+					keyMethod: string(livetv.KeyLocator),
+					present:   true,
+					locator:   loc,
+				}
+			}
+			chans, _ := livetv.ChannelKeys(entries)
+			lineup := livetv.Lineup{Channels: chans}
+			start := time.Now()
+			if err := f.store.resolveLegacyKeys(existing, &lineup); err != nil {
+				t.Fatal(err)
+			}
+			elapsed := time.Since(start)
+			if len(existing) != n {
+				t.Fatalf("expected %d rows preserved, got %d", n, len(existing))
+			}
+			// O(N) should complete in tens of milliseconds; O(N^2) took ~4.7s.
+			if elapsed > 500*time.Millisecond {
+				t.Fatalf("resolveLegacyKeys on %d half-restored query-only channels took %v (want linear O(N) < 500ms)", n, elapsed)
+			}
+		})
 	})
 }
