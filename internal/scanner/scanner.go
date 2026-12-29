@@ -3619,7 +3619,7 @@ func (s *Scanner) processFile(
 	batch, _ := ctx.Value(batchConfirmationKey{}).(bool)
 	scoped, _ := ctx.Value(scopedScanKey{}).(bool)
 	var observedAt time.Time
-	if scoped && !batch && existingByPath[filePath] != nil {
+	if stored := existingByPath[filePath]; scoped && stored != nil && (!batch || markedForProbe(stored)) {
 		at, err := s.scanInventoryTime(ctx)
 		if err != nil {
 			return 0, nil, err
@@ -3736,6 +3736,11 @@ func (s *Scanner) processFile(
 			if s.confirmUnchangedFilesAt(ctx, folder.ID, []string{filePath}, &observedAt) {
 				return actionUnchanged, nil, nil
 			}
+			updateReasons = append(updateReasons, "was_missing")
+		} else if markedForProbe(existing) && slices.Equal(updateReasons, []string{"probe_repair"}) &&
+			!s.confirmUnchangedFilesAt(ctx, folder.ID, []string{filePath}, &observedAt) {
+			// Only a migration's mark sets this row apart from one confirmed
+			// above, so it gets the same sighting, before a probe that can fail.
 			updateReasons = append(updateReasons, "was_missing")
 		}
 
@@ -4262,6 +4267,12 @@ func scanStateNeedsProbeRepair(existing *scanStateFile, fileSize int64, fileModi
 func probeRejectionStands(existing *scanStateFile, fileSize int64, fileModifiedAt time.Time) bool {
 	return existing != nil && existing.ProbeFailedAt != nil && existing.ProbeUpdatedAt == nil &&
 		existing.FileSize == fileSize && sameFileModifiedAt(existing.FileModifiedAt, fileModifiedAt)
+}
+
+// markedForProbe reports that a migration blanked the probe source of a row
+// with a complete probe, so that the file is probed again.
+func markedForProbe(file *scanStateFile) bool {
+	return file.ProbeUpdatedAt != nil && strings.TrimSpace(file.ProbeSource) == ""
 }
 
 func needsCriticalProbeRepairScanState(file *scanStateFile) bool {
