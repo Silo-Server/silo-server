@@ -289,10 +289,10 @@ What the new path says about the title decides the row's links:
   download past the move: every statement that writes a download's file (in
   `internal/downloads/registration_fence.go`) locks the file row
   `FOR SHARE` in that statement and writes only while the file is present
-  and serves the download's title and episode. A combined file serves
-  the episodes in its range, including when a rename is reversed.
-  A file outside that range returns the same error as a missing file.
-  A request that registers several
+  and serves the download's title and episode. A combined file serves every
+  episode in its range, so undoing a rename keeps a later episode's download on
+  the restored file. A download whose episode is outside the file's range gets
+  the same not-found error as a missing file. A request that registers several
   downloads at once (a season, a series, or a managed batch) writes none of
   its new downloads when one is refused; a monitor sync skips the refused
   episode and registers it on a later sync, as it does an episode with no
