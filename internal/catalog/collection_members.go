@@ -273,7 +273,7 @@ func collectionEpisodeAndSeasonMembersSQL(selectList, memberMatch, tail string, 
 	for _, rel := range collectionMemberRelations {
 		sql.WriteString("\nUNION ALL\n(SELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
 			rel.from + " ON mi.content_id = lci." + rel.memberColumn +
-			"\nWHERE lci.media_item_id IS NULL AND " + memberMatch)
+			"\nWHERE lci.media_item_id IS NULL AND lci." + rel.memberColumn + " IS NOT NULL AND " + memberMatch)
 		for _, condition := range rel.accessConditions(access, args, argIdx) {
 			sql.WriteString("\n  AND " + condition)
 		}
