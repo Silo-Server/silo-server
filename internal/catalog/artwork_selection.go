@@ -57,23 +57,35 @@ func NewArtworkRevisionTracker(pool *pgxpool.Pool) *ArtworkRevisionTracker {
 	return &ArtworkRevisionTracker{pool: pool, gracePeriod: defaultArtworkGCGracePeriod}
 }
 
-// TrackArtworkRevision records an immutable revision's object manifest. Image
-// caching first supplies an empty manifest before uploading, so it serializes
-// with a collector that may already be deleting an older, unreferenced copy;
-// the image type lets GC expand that pending manifest if an upload only partly
-// succeeds. The cacher replaces it with exact keys only after every upload
-// succeeds. Revisions parked as referenced stay dormant: a re-cache of live
-// artwork is not garbage, and displacement triggers re-arm the row if the
-// reference later moves away.
+// StartArtworkRevision records an immutable revision with an empty manifest
+// before its objects are uploaded, so it serializes with a collector that may
+// already be deleting an older, unreferenced copy; the image type lets GC
+// expand that pending manifest if an upload only partly succeeds. created
+// reports that no upload of the revision was on record, so its objects are not
+// in the store unless they predate tracking.
+func (t *ArtworkRevisionTracker) StartArtworkRevision(ctx context.Context, originalPath, imageType string) (created bool, err error) {
+	return t.track(ctx, originalPath, imageType, nil)
+}
+
+// TrackArtworkRevision records an immutable revision's object manifest. The
+// cacher replaces the empty one of StartArtworkRevision with exact keys only
+// after every upload succeeds. Revisions parked as referenced stay dormant: a
+// re-cache of live artwork is not garbage, and displacement triggers re-arm the
+// row if the reference later moves away.
 func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, originalPath, imageType string, objectKeys []string) error {
+	_, err := t.track(ctx, originalPath, imageType, objectKeys)
+	return err
+}
+
+func (t *ArtworkRevisionTracker) track(ctx context.Context, originalPath, imageType string, objectKeys []string) (created bool, err error) {
 	if t == nil || t.pool == nil {
-		return fmt.Errorf("catalog: artwork revision tracking is not configured")
+		return false, fmt.Errorf("catalog: artwork revision tracking is not configured")
 	}
 	originalPath = strings.TrimSpace(originalPath)
 	imageType = strings.ToLower(strings.TrimSpace(imageType))
 	keys := compactArtworkObjectKeys(objectKeys)
 	if originalPath == "" || strings.Contains(originalPath, "://") || (len(keys) == 0 && imageType == "") {
-		return nil
+		return false, nil
 	}
 	notBefore := time.Now().Add(t.gracePeriod)
 	// The list is stored once, in published_keys. object_keys holds keys only
@@ -86,7 +98,7 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 	// deleted_at is cleared because this upsert precedes a re-upload of the
 	// exact manifest: the objects exist again once the cacher finishes.
 	// Exact keys arrive only after every upload succeeded.
-	_, err := t.pool.Exec(ctx, `
+	err = t.pool.QueryRow(ctx, `
 		INSERT INTO artwork_revision_gc_candidates (
 			original_path, image_type, object_keys, published_keys, not_before, next_attempt_at
 		) VALUES ($1, $2, $3, $4, $5, $5)
@@ -113,11 +125,12 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 			locked_at = NULL,
 			locked_by = '',
 			last_error = '',
-			updated_at = NOW()`, originalPath, imageType, untypedKeys, keys, notBefore)
+			updated_at = NOW()
+		RETURNING xmax = 0`, originalPath, imageType, untypedKeys, keys, notBefore).Scan(&created)
 	if err != nil {
-		return fmt.Errorf("catalog: track artwork revision: %w", err)
+		return false, fmt.Errorf("catalog: track artwork revision: %w", err)
 	}
-	return nil
+	return created, nil
 }
 
 // ArtworkSelection describes a manually selected, already-cached artwork
