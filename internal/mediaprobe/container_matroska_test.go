@@ -72,12 +72,12 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if keyframe {
 			f.clusterEnd += 10 << 20
 			reader.reads = 0
-			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.oversizedTail || reader.reads != 1 {
+			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.handOver || reader.reads != 1 {
 				t.Fatalf("oversized tail verified=%v with %d reads, want a combined seek after reading just the cues", got, reader.reads)
 			}
 			// A compact read from a distant keyframe can consume the
 			// entire file even when ordinary packet output would be capped.
-			if _, got := f.confirmTail(t.Context(), 180, true); got || f.oversizedTail {
+			if _, got := f.confirmTail(t.Context(), 180, true); got || f.handOver {
 				t.Fatal("offered a combined seek from a keyframe 168 seconds early")
 			}
 			// Two TrueHD tracks can fill the packet limit even with
@@ -87,10 +87,10 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 					Number: n, Type: matroska.TrackTypeAudio, CodecID: "A_TRUEHD",
 				}})
 			}
-			if f.confirmTail(t.Context(), 41, true); f.oversizedTail {
+			if f.confirmTail(t.Context(), 41, true); f.handOver {
 				t.Fatal("offered a combined seek through over 70,000 audio packets")
 			}
-			if f.confirmTail(t.Context(), 13, true); !f.oversizedTail {
+			if f.confirmTail(t.Context(), 13, true); !f.handOver {
 				t.Fatal("skipped a nearby cue with two TrueHD tracks")
 			}
 		}
@@ -153,6 +153,22 @@ func (r badMiddleReader) ReadAt(p []byte, off int64) (int, error) {
 	return len(p), nil
 }
 
+func TestAC3LeavesOtherServicesToFFprobe(t *testing.T) {
+	frame := make([]byte, 768) // 192 kb/s stereo at 48 kHz
+	copy(frame, "\x0b\x77\x00\x00\x14\x40\x40")
+	s, ok := ac3Sample(bytes.NewReader(frame), byteSpan{end: int64(len(frame))})
+	if !ok || !matchesAC3Box([]byte{0x10, 0x11, 0x40}, s) {
+		t.Fatalf("main service read=%v %+v, want it to match its MP4 box", ok, s)
+	}
+	frame[5] |= 5
+	if _, ok := ac3Sample(bytes.NewReader(frame), byteSpan{end: int64(len(frame))}); ok {
+		t.Error("read a commentary service, whose flags FFmpeg changes")
+	}
+	if matchesAC3Box([]byte{0x10, 0x91, 0x40}, s) {
+		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
+	}
+}
+
 func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	// Build a minimal 6-block 48kHz 5.1 (acmod=7, lfe=1) 640kbps E-AC-3 frame (2560 bytes, frmsiz=1279=0x4FF).
 	// Bits after 0x0b77: strmtyp=0(2), substreamid=0(3), frmsiz=1279(11) -> 0x04 0xFF
@@ -174,6 +190,27 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	frame[6] = 0x04
 	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
 		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
+	}
+	// Info metadata (0x08) names the service in its first three bits. FFmpeg changes the track's flags for commentary (5).
+	for service, want := range map[byte]bool{0: true, 5: false} {
+		frame[6] = 0x08 | service
+		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
+			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
+		}
+		// FFmpeg takes the service from every packet it reads.
+		later := bytes.Clone(frame)
+		later[6] = 0x08
+		f := mkvProbeFile{r: bytes.NewReader(append(later, frame...)), tracks: []mkvProbeTrack{
+			{entry: matroska.TrackEntry{Type: matroska.TrackTypeVideo}},
+			{entry: matroska.TrackEntry{Type: matroska.TrackTypeAudio, CodecID: codecEAC3}},
+		}}
+		for at := int64(0); at < 2; at++ {
+			block := byteSpan{at * int64(len(frame)), (at + 1) * int64(len(frame))}
+			f.readOpening(&f.tracks[1], block, block, 0)
+		}
+		if ok := f.tracks[1].ac3.CodecName != ""; ok != want {
+			t.Fatalf("E-AC-3 changing to service %d read=%v, want %v", service, ok, want)
+		}
 	}
 }
 
