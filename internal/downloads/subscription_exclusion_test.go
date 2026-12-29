@@ -130,6 +130,34 @@ func (fx monitorFixture) deleteEpisode(t *testing.T, episodeID string) {
 	}
 }
 
+// An empty catalog leaves the monitor without a season until the first
+// sync that sees files. Backfilling old seasons must not fill the device.
+func TestLatestSeasonMonitorBeforeFirstEpisodeDB(t *testing.T) {
+	fx := seedMonitorFixture(t, 0, false)
+	ctx := t.Context()
+	if _, err := fx.pool.Exec(ctx, `UPDATE download_subscriptions SET mode = 'latest_season', target_season = NULL WHERE id = $1`, fx.monitor.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows := fx.pager.rows
+	fx.pager.rows = nil
+	if n := fx.syncPage(t); n != 0 {
+		t.Fatalf("empty monitor registered %d episodes", n)
+	}
+	rows[0].SeasonNumber, rows[1].SeasonNumber, rows[2].SeasonNumber = 0, 1, 8
+	fx.pager.rows = rows
+	if n := fx.syncPage(t); n != 1 || fx.entry(t, fx.episodes[2]) == nil {
+		t.Fatalf("first sync registered %d episodes, want only season 8", n)
+	}
+	stored, err := fx.subRepo.GetByID(ctx, fx.monitor.ID, fx.userID, fx.profileA, fx.deviceA)
+	if err != nil || stored.TargetSeason == nil || *stored.TargetSeason != 8 {
+		t.Fatalf("monitor did not keep season 8: %+v, %v", stored, err)
+	}
+	rows[1].SeasonNumber = 9
+	if n := fx.sync(t); n != 1 || fx.entry(t, fx.episodes[1]) == nil || fx.entry(t, fx.episodes[0]) != nil {
+		t.Fatalf("next sync registered %d episodes, want only season 9", n)
+	}
+}
+
 // TestMonitorSyncKeepsDeletedEpisodesDeletedPostgres is the guardrail for
 // sync -> delete -> sync: a deleted episode must not be registered again.
 func TestMonitorSyncKeepsDeletedEpisodesDeletedPostgres(t *testing.T) {
