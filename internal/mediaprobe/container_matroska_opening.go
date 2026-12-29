@@ -2,7 +2,9 @@ package mediaprobe
 
 import (
 	"context"
+	"io"
 	"slices"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
@@ -50,6 +52,10 @@ func (f *mkvProbeFile) expectOpening() {
 // first cluster can end before that: FFmpeg starts a new one at a keyframe.
 // When it can't, openingRead stays false and FFprobe describes the tracks.
 func (f *mkvProbeFile) readOpeningClusters(ctx context.Context) {
+	if f.hasAC3() {
+		defer func(r io.ReaderAt) { f.r = r }(f.r)
+		f.r = &openingReader{ReaderAt: f.r, end: f.clusterEnd, buffer: make([]byte, 128<<10)}
+	}
 	at := f.clusterStart
 	for range 4 {
 		if f.openingRead() || at >= f.clusterEnd {
@@ -61,6 +67,37 @@ func (f *mkvProbeFile) readOpeningClusters(ctx context.Context) {
 		}
 		at = body.end
 	}
+}
+
+// openingReader serves the opening pass from a few large reads. Beside AC-3 the
+// pass takes some bytes of many packets, and a read for each is a round trip on
+// network storage.
+type openingReader struct {
+	io.ReaderAt
+	end            int64 // of what may be read ahead, 0 to stop
+	offset         int64 // of window
+	window, buffer []byte
+}
+
+func (r *openingReader) ReadAt(dst []byte, offset int64) (int, error) {
+	length := int64(len(dst))
+	if offset < r.offset || offset+length > r.offset+int64(len(r.window)) {
+		size := min(int64(len(r.buffer)), r.end-offset)
+		start := time.Now()
+		if size < length || !readAt(r.ReaderAt, r.buffer[:size], offset) {
+			// What can't be read may lie beyond the requested bytes. Don't
+			// run into it again.
+			r.window, r.end = nil, 0
+			return r.ReaderAt.ReadAt(dst, offset)
+		}
+		r.window, r.offset = r.buffer[:size], offset
+		if time.Since(start) > 100*time.Millisecond {
+			// Slow storage gets through more packets with small reads in
+			// the time the scanner gives a file.
+			r.end = 0
+		}
+	}
+	return copy(dst, r.window[offset-r.offset:]), nil
 }
 
 // readOpening notes one block of the opening pass. The first frame of a laced
