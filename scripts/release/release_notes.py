@@ -35,6 +35,8 @@ MAX_PROBLEM = 1200
 MAX_BODY = 120_000
 
 ENTRY = re.compile(r"^\* (?P<title>.+) by @\S+ in https://\S+/pull/\d+\s*$")
+# Whole lines only: a title can contain the same words.
+CONTRIBUTORS = re.compile(r"^## New Contributors[ \t]*\r?$", re.M)
 TITLE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
 SECTIONS = [("Features", {"feat"}), ("Fixes", {"fix"}), ("Performance", {"perf"})]
 VISIBLE = {"feat", "fix", "perf"}
@@ -74,8 +76,9 @@ def entries(generated):
     One GitHub words differently keeps its line, so it is never dropped.
     """
     found = []
-    for line in generated.split("## New Contributors")[0].splitlines():
-        number = re.search(r"/pull/(\d+)", line)
+    for line in CONTRIBUTORS.split(generated)[0].splitlines():
+        # The link that ends the line: a title can mention another pull request.
+        number = re.search(r"/pull/(\d+)\s*$", line)
         if line.startswith("* ") and number:
             match = ENTRY.match(line)
             entry = {"line": line.rstrip(), "number": number[1], "title": match["title"] if match else line[2:]}
@@ -206,9 +209,9 @@ def compose(version, image, generated, summary="", usage=""):
     if other:
         out += ["### Other changes", "", *lines(other), ""]
     # New Contributors and the Full Changelog link, as GitHub wrote them.
-    tail = []
-    if "## New Contributors" in generated:
-        tail = ("## New Contributors" + generated.split("## New Contributors", 1)[1]).strip().splitlines()
+    contributors = CONTRIBUTORS.search(generated)
+    if contributors:
+        tail = generated[contributors.start():].strip().splitlines()
     else:
         tail = [line for line in generated.splitlines() if line.startswith("**Full Changelog**")]
     if usage:

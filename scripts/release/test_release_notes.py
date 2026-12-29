@@ -47,6 +47,11 @@ class ReleaseNotesTest(unittest.TestCase):
         body = notes.compose("0.24.1", "i", f"* fix: a by @x with @Copilot in {URL}/2\n* fix: b in {URL}/3\n")
         self.assertIn(f"### Fixes\n\n* fix: a by @x with @Copilot in {URL}/2\n* fix: b in {URL}/3", body)
 
+    def test_a_title_cannot_pass_for_a_heading_or_another_pull_request(self):
+        generated = GENERATED.replace("keep subtitles on after a seek", "read /pull/123 under ## New Contributors")
+        self.assertEqual(["1", "2", "3", "4"], [e["number"] for e in notes.entries(generated)])
+        self.assertEqual(1, notes.compose("0.25.0", "i", generated).count("\n## New Contributors"))
+
     def test_leaves_out_empty_parts(self):
         body = notes.compose("0.24.1", "i", f"* fix: a by @dev in {URL}/2\n")
         for heading in ("Before you upgrade", "What's new", "Features", "Other changes", "<!--"):
