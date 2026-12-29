@@ -74234,6 +74234,12 @@
       "value": "\u200F\u202EDisconnect\u202C"
     }
   ],
+  "web.admin.settings.ai.chatgptConnection.disconnectDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFeatures that use this ChatGPT plan will stop working until you choose a connected account or another text provider.\u202C"
+    }
+  ],
   "web.admin.settings.ai.chatgptConnection.disconnectEmail": [
     {
       "type": 0,
@@ -74258,6 +74264,12 @@
     {
       "type": 1,
       "value": "number"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.disconnectTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDisconnect ChatGPT?\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.disconnected": [
@@ -74296,6 +74308,20 @@
       "value": "\u200F\u202EManage usage\u202C"
     }
   ],
+  "web.admin.settings.ai.chatgptConnection.modelChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe saved text model is now \u202C"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.settings.ai.chatgptConnection.modelsFailed": [
     {
       "type": 0,
@@ -74318,6 +74344,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis account cannot share ChatGPT plan usage. Check ChatGPT usage settings.\u202C"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.reasoningReset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe saved reasoning level is now Provider default.\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.reconnectEmail": [
@@ -74380,6 +74412,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn’t switch ChatGPT accounts. Reload the page and try again.\u202C"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.understoryReset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnderstory now uses the text model.\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.usagePaused": [

@@ -76626,6 +76626,12 @@
       "value": "⟦Đîšçöññéçţ~~~~⟧"
     }
   ],
+  "web.admin.settings.ai.chatgptConnection.disconnectDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ƒéåţûŕéš ţĥåţ ûšé ţĥîš ÇĥåţĜÞŢ þļåñ ŵîļļ šţöþ ŵöŕķîñĝ ûñţîļ ýöû çĥööšé å çöññéçţéđ åççöûñţ öŕ åñöţĥéŕ ţéẋţ þŕöṽîđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.ai.chatgptConnection.disconnectEmail": [
     {
       "type": 0,
@@ -76658,6 +76664,12 @@
     {
       "type": 0,
       "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.disconnectTitle": [
+    {
+      "type": 0,
+      "value": "⟦Đîšçöññéçţ ÇĥåţĜÞŢ?~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.disconnected": [
@@ -76696,6 +76708,20 @@
       "value": "⟦Ṁåñåĝé ûšåĝé~~~~~⟧"
     }
   ],
+  "web.admin.settings.ai.chatgptConnection.modelChanged": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šåṽéđ ţéẋţ ɱöđéļ îš ñöŵ "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.ai.chatgptConnection.modelsFailed": [
     {
       "type": 0,
@@ -76718,6 +76744,12 @@
     {
       "type": 0,
       "value": "⟦Ţĥîš åççöûñţ çåññöţ šĥåŕé ÇĥåţĜÞŢ þļåñ ûšåĝé. Çĥéçķ ÇĥåţĜÞŢ ûšåĝé šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.reasoningReset": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šåṽéđ ŕéåšöñîñĝ ļéṽéļ îš ñöŵ Þŕöṽîđéŕ đéƒåûļţ.~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.reconnectEmail": [
@@ -76788,6 +76820,12 @@
     {
       "type": 0,
       "value": "⟦Çöûļđñ’ţ šŵîţçĥ ÇĥåţĜÞŢ åççöûñţš. Ŕéļöåđ ţĥé þåĝé åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.ai.chatgptConnection.understoryReset": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđéŕšţöŕý ñöŵ ûšéš ţĥé ţéẋţ ɱöđéļ.~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.usagePaused": [
