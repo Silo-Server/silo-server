@@ -9,6 +9,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import type { ItemDetail } from "@/api/types";
+import { V2TimeoutError } from "@/api/v2/request";
+import { useCatalogItemDetail } from "./catalogRead";
 import { catalogKeys } from "./keys";
 import { useToggleWatchlist } from "./watchlist";
 
@@ -171,6 +173,80 @@ it("keeps a queued removal bound to the profile that chose it", async () => {
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(request.mock.calls[1]?.[1].profileContext?.profileId).toBe("profile-a");
   expect(inWatchlist()).toBe(true);
+});
+
+it("keeps the pending choice on a detail page opened during the write", async () => {
+  const { client, result } = setup(false);
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  await act(async () => result.current.card.mutate(false));
+  request.mockResolvedValueOnce({
+    ...detail(false),
+    content_id: "episode-1",
+    title: "Pilot",
+    cast: [],
+    crew: [],
+    versions: [],
+    subtitles: [],
+  });
+  const page = renderHook(() => useCatalogItemDetail("episode-1", 7), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(page.result.current.data?.title).toBe("Pilot"));
+  expect(page.result.current.data?.user_state?.in_watchlist).toBe(true);
+  await act(async () => finish());
+});
+
+it("checks a timed-out add against the server and marks inactive copies stale", async () => {
+  const { client, result, inWatchlist } = setup(false);
+  const otherKey = catalogKeys.itemDetail("episode-1", 7);
+  client.setQueryData(otherKey, detail(false));
+  const read = vi.fn(async () => detail(true));
+  const page = new QueryObserver(client, { queryKey: key, queryFn: read, staleTime: Infinity });
+  const unsubscribe = page.subscribe(() => undefined);
+  try {
+    request.mockRejectedValueOnce(new V2TimeoutError("addToWatchlist", 10_000));
+    await act(async () => result.current.card.mutate(false));
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(inWatchlist()).toBe(true);
+    expect(client.getQueryState(otherKey)?.isInvalidated).toBe(true);
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("defers a failed write's detail check offline and cancels it for a newer write", async () => {
+  const { client, result, inWatchlist } = setup(false);
+  let finishOldRead!: () => void;
+  const oldRead = new Promise<ReturnType<typeof detail>>(
+    (resolve) => (finishOldRead = () => resolve(detail(false))),
+  );
+  const read = vi.fn(async () => detail(true)).mockReturnValueOnce(oldRead);
+  const page = new QueryObserver(client, { queryKey: key, queryFn: read, staleTime: Infinity });
+  const unsubscribe = page.subscribe(() => undefined);
+  try {
+    onlineManager.setOnline(false);
+    request.mockRejectedValueOnce(new TypeError("offline"));
+    await act(async () => result.current.card.mutate(false));
+    expect(inWatchlist()).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    let finishAdd!: () => void;
+    request.mockReturnValueOnce(new Promise<void>((resolve) => (finishAdd = resolve)));
+    await act(async () => result.current.card.mutate(false));
+    await act(async () => finishOldRead());
+    expect(inWatchlist()).toBe(true);
+    expect(read).toHaveBeenCalledOnce();
+    // The cancelled check still owes a fresh read after the new write.
+    await act(async () => finishAdd());
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(inWatchlist()).toBe(true);
+  } finally {
+    unsubscribe();
+  }
 });
 
 it("finishes a detail page's first read when it opens during a watchlist write", async () => {

@@ -5,12 +5,14 @@ import {
   type ProfileRequestContextSnapshot,
   StaleApiRequestContextError,
 } from "@/api/client";
+import type { ItemDetail } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 import {
   cancelItemDetailQueries,
   isItemDetailQueryKey,
+  refetchDetailWhenWritesSettle,
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
@@ -91,6 +93,23 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
     if (current()) show(queue.desired);
   });
 
+  // A newly opened page or a prefetch may read the old value before the
+  // server applies this write. Keep the rest of that response intact.
+  const stopWatching = client.getQueryCache().subscribe((event) => {
+    if (
+      event.type !== "updated" ||
+      event.action.type !== "success" ||
+      !isItemDetailQueryKey(event.query.queryKey, itemId) ||
+      !current()
+    ) {
+      return;
+    }
+    client.setQueryData<ItemDetail>(event.query.queryKey, (detail) => {
+      if (!detail?.user_state || detail.user_state.in_watchlist === queue.desired) return;
+      return { ...detail, user_state: { ...detail.user_state, in_watchlist: queue.desired } };
+    });
+  });
+
   const send = async () => {
     await optimistic;
     const options = {
@@ -104,19 +123,26 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
   };
 
   const settle = async (failed: boolean) => {
+    stopWatching();
     if (!current()) return;
     // A detail may have loaded (or been cleared and reloaded) during the write.
     // Only the last intent can replace it, including on rollback.
     await cancelItemDetailQueries(client, itemId);
     if (!current()) return;
     show(queue.confirmed);
-    // Cancelling a first read leaves no detail to patch. Restart it for a
-    // page that opened while the write was pending.
-    void client.refetchQueries({
-      type: "active",
-      predicate: (query) =>
-        query.state.status === "pending" && isItemDetailQueryKey(query.queryKey, itemId),
-    });
+    if (failed) {
+      // A lost response can hide a committed write. Recheck active details
+      // after other writes finish and leave inactive copies stale.
+      refetchDetailWhenWritesSettle(client, itemId);
+    } else {
+      // Cancelling a first read leaves no detail to patch. Restart it for a
+      // page that opened while the write was pending.
+      void client.refetchQueries({
+        type: "active",
+        predicate: (query) =>
+          query.state.status === "pending" && isItemDetailQueryKey(query.queryKey, itemId),
+      });
+    }
     // Cards with their own list state must also follow the last choice.
     for (const update of queue.menus) update(queue.confirmed);
     if (failed) toast.error(t("web.library.watchlist.updateFailed"));

@@ -123,7 +123,7 @@ export function updateCatalogItemDetail(
 // detail is invalidated once no personal-state write is pending: overlapping
 // writes share one refetch after the last of them, and a patch with no write
 // behind it, such as a realtime event's, refetches at once.
-function refetchDetailWhenWritesSettle(queryClient: QueryClient, itemId: string) {
+export function refetchDetailWhenWritesSettle(queryClient: QueryClient, itemId: string) {
   const waiting = owedDetailRefreshes.get(queryClient);
   if (waiting) {
     waiting.add(itemId);

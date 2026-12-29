@@ -78,11 +78,11 @@ afterEach(() => {
   mocks.v2.mockReset();
 });
 
-function openWatchlist(retry = 0) {
+function openWatchlist(retry = 0, filters = "") {
   const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 0 } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/catalog?source=watchlist"]}>
+      <MemoryRouter initialEntries={[`/catalog?source=watchlist${filters}`]}>
         <Catalog />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -92,6 +92,33 @@ function openWatchlist(retry = 0) {
 const EPISODES_FAILED = "Couldn't load episodes.";
 const count = () => screen.getByRole("status").textContent;
 const saysEmpty = () => screen.queryByText("No items found.") !== null;
+
+it.each([
+  ["", null, null],
+  ["&sort=release_date&order=asc", "release_date", "asc"],
+  ["&sort=latest_episode_added&order=desc", "title", "asc"],
+])("keeps episode filters and ordering in Explore all with %s", async (filters, sort, order) => {
+  titles = async () => list(0);
+  episodes = async () => ({ ...list(1), total: 20, page: { has_more: true } });
+  openWatchlist(0, `&library_id=7&q=Pilot${filters}`);
+  const link = await screen.findByRole("link", { name: "Explore all Episodes" });
+  const params = new URL((link as HTMLAnchorElement).href).searchParams;
+  expect(Object.fromEntries(params)).toMatchObject({
+    source: "watchlist",
+    type: "episode",
+    library_id: "7",
+    q: "Pilot",
+  });
+  expect(params.get("sort")).toBe(sort);
+  expect(params.get("order")).toBe(order);
+  const row = mocks.v2.mock.calls.find(([, args]) => args?.body?.type === "episode");
+  expect(row?.[1]?.body).toMatchObject({
+    sort: sort ?? undefined,
+    order: order ?? undefined,
+    library_id: "7",
+    q: "Pilot",
+  });
+});
 
 it("shows the episodes row while titles are ready and hides it once known empty", async () => {
   let finish!: () => void;
