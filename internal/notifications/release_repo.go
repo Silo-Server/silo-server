@@ -37,28 +37,40 @@ func (r *ReleaseRepository) IsLibrarySeeded(ctx context.Context, libraryID int) 
 }
 
 // MarkLibrarySeeded records that availability seeding completed for the
-// library. The mark is the time seeding started: a file added since can still
-// be a release (newReleaseWindow). When the seedings of two scans overlap, the
-// earlier time stays, whichever ends first.
-func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int, started time.Time) error {
-	return r.markSeeded(ctx, started, `
+// library. Idempotent.
+func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int) error {
+	_, err := r.pool.Exec(ctx, `
 		INSERT INTO notification_library_seed_state (library_id, seeded_at)
-		VALUES ($1, now() - ($2 * interval '1 second'))
-		ON CONFLICT (library_id) DO UPDATE
-		SET seeded_at = LEAST(notification_library_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID)
+		VALUES ($1, now())
+		ON CONFLICT (library_id) DO NOTHING`, libraryID)
+	return err
 }
 
-// markSeeded runs a query that takes the seconds since started as its last
-// argument. The database's clock counts back from there, as it dates files too.
-func (r *ReleaseRepository) markSeeded(ctx context.Context, started time.Time, query string, args ...any) error {
-	// Waiting for a connection must not move the mark.
+// MarkFirstScanEnded marks the library seeded for the kind and stores ended as
+// the end of its first full scan (newReleaseWindow). Later scans change
+// nothing, and neither does a library that was already marked without a time.
+func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kind string, ended time.Time) error {
+	// The database's clock dates the files, so it dates the scan too. Waiting
+	// for a connection must not move the time.
 	conn, err := r.pool.Acquire(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("mark first scan ended: %w", err)
 	}
 	defer conn.Release()
-	_, err = conn.Exec(ctx, query, append(args, time.Since(started).Seconds())...)
-	return err
+	query, args := `
+		INSERT INTO notification_library_seed_state (library_id, first_scan_ended_at)
+		VALUES ($1, now() - ($2 * interval '1 second'))
+		ON CONFLICT (library_id) DO NOTHING`, []any{libraryID, time.Since(ended).Seconds()}
+	if kind != EventKindEpisode {
+		query, args = `
+		INSERT INTO notification_content_seed_state (library_id, first_scan_ended_at, kind)
+		VALUES ($1, now() - ($2 * interval '1 second'), $3)
+		ON CONFLICT (library_id, kind) DO NOTHING`, append(args, kind)
+	}
+	if _, err := conn.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("mark first scan ended: %w", err)
+	}
+	return nil
 }
 
 // availabilityInsertColumns is shared by the library-wide and path-scoped
@@ -74,9 +86,9 @@ const availabilityReturning = ` RETURNING episode_id, series_id, season_number, 
 // after the file.
 //
 // The window never reaches back past the end of the library's first full scan
-// (seeded_at). That scan can end while titles it found still wait for a match,
-// because another server holds them or a provider is down, and those are back
-// catalog however late they match.
+// (first_scan_ended_at, where one is recorded). That scan can end while titles
+// it found still wait for a match, because another server holds them or a
+// provider is down, and those are back catalog however late they match.
 const newReleaseWindow = 14 * 24 * time.Hour
 
 // availabilityOrdinalGuard excludes episode rows whose ordinals cannot fold
@@ -251,16 +263,17 @@ func (r *ReleaseRepository) IsContentSeeded(ctx context.Context, libraryID int, 
 	return seeded, err
 }
 
-// MarkContentSeeded is MarkLibrarySeeded for the library and content kind.
-func (r *ReleaseRepository) MarkContentSeeded(ctx context.Context, libraryID int, kind string, started time.Time) error {
+// MarkContentSeeded records that availability seeding completed for the
+// library and content kind. Idempotent.
+func (r *ReleaseRepository) MarkContentSeeded(ctx context.Context, libraryID int, kind string) error {
 	if kind == EventKindEpisode {
-		return r.MarkLibrarySeeded(ctx, libraryID, started)
+		return r.MarkLibrarySeeded(ctx, libraryID)
 	}
-	return r.markSeeded(ctx, started, `
+	_, err := r.pool.Exec(ctx, `
 		INSERT INTO notification_content_seed_state (library_id, kind, seeded_at)
-		VALUES ($1, $2, now() - ($3 * interval '1 second'))
-		ON CONFLICT (library_id, kind) DO UPDATE
-		SET seeded_at = LEAST(notification_content_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, kind)
+		VALUES ($1, $2, now())
+		ON CONFLICT (library_id, kind) DO NOTHING`, libraryID, kind)
+	return err
 }
 
 // RecordItemAvailabilityForLibrary inserts availability rows for every item
@@ -522,9 +535,9 @@ func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryI
 // markReleasedAvailability sets released_at on the newly inserted rows that
 // are releases and returns them. Nothing is a release until the library's
 // first full scan has seeded it, and an episode whose file was added before
-// that or before newReleaseWindow is a late match, not news. A caller emitting
-// events has already found the library seeded; otherwise the seed state is read
-// here, since releases are marked even while release events are off.
+// that scan ended or before newReleaseWindow is a late match, not news. A caller
+// emitting events has already found the library seeded; otherwise the seed state
+// is read here, since releases are marked even while release events are off.
 func markReleasedAvailability(ctx context.Context, tx pgx.Tx, libraryID int, seeded bool, inserted []newAvailability) ([]newAvailability, error) {
 	if !seeded {
 		if err := tx.QueryRow(ctx,
@@ -566,7 +579,7 @@ func markReleasedAvailability(ctx context.Context, tx pgx.Tx, libraryID int, see
 }
 
 // episodesAddedBeforeWindow returns the episodes whose library membership
-// began before newReleaseWindow or before the library was seeded.
+// began before newReleaseWindow or before its first full scan ended.
 // episode_libraries.first_seen_at is the catalog's added time: the scanner
 // takes it from the earliest linked file, not from when the link was made. An
 // episode without a membership row is treated as new.
@@ -575,23 +588,25 @@ func episodesAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, ep
 		SELECT episode_id FROM episode_libraries
 		WHERE media_folder_id = $1 AND episode_id = ANY($2)
 		  AND first_seen_at < GREATEST(now() - ($3 * interval '1 second'),
-			(SELECT seeded_at FROM notification_library_seed_state WHERE library_id = $1))`,
+			(SELECT first_scan_ended_at FROM notification_library_seed_state WHERE library_id = $1))`,
 		libraryID, episodeIDs, newReleaseWindow.Seconds())
 }
 
-// itemsAddedBeforeWindow returns the flat items of a kind whose earliest
-// present file in the library appeared before newReleaseWindow or before the
-// library was seeded for the kind. Library membership is not used: a late match
-// creates the media_item_libraries row with the match time. An item without a
-// present file is treated as new.
+// itemsAddedBeforeWindow returns the flat items of a kind whose earliest file
+// in the library appeared before newReleaseWindow or before the library's first
+// full scan for the kind ended. Present files count first: a missing one only
+// dates an item that has no other. Library membership is not used: a late match
+// creates the media_item_libraries row with the match time. An item without any
+// file is treated as new.
 func itemsAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, kind string, itemIDs []string) (map[string]struct{}, error) {
 	return collectIDSet(ctx, tx, `
 		SELECT content_id FROM media_files
 		WHERE media_folder_id = $1 AND content_id = ANY($2)
-		  AND episode_id IS NULL AND missing_since IS NULL
+		  AND episode_id IS NULL
 		GROUP BY content_id
-		HAVING min(created_at) < GREATEST(now() - ($3 * interval '1 second'),
-			(SELECT seeded_at FROM notification_content_seed_state WHERE library_id = $1 AND kind = $4))`,
+		HAVING COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))
+			< GREATEST(now() - ($3 * interval '1 second'),
+				(SELECT first_scan_ended_at FROM notification_content_seed_state WHERE library_id = $1 AND kind = $4))`,
 		libraryID, itemIDs, newReleaseWindow.Seconds(), kind)
 }
 

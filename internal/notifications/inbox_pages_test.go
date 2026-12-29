@@ -65,7 +65,6 @@ func schemaDB(t *testing.T, prefix string) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
-	cfg.ConnConfig.RuntimeParams["application_name"] = schema
 	cfg.MaxConns = 4
 	p, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {

@@ -22,6 +22,10 @@ until a parser fix or metadata correction. Content added more than 14 days
 before it became available is therefore recorded without a release event. The
 same holds for content already present when the library's first full scan ended,
 because that scan can end while titles it found are still waiting for a match.
+The scan stores when it ended (`first_scan_ended_at`) before it counts as
+completed, retries that write for up to a minute, and otherwise fails, so a later
+scan can't be taken for the first one. Libraries first scanned by an older build
+have no such time, and only the 14 days apply to them.
 The added time is the catalog's: `episode_libraries.first_seen_at` (taken from
 the earliest linked file) for episodes, and the earliest present file in the
 library for flat items. The window leaves room for new episodes
