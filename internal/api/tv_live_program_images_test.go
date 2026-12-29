@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
+	"github.com/Silo-Server/silo-server/internal/livetv/hls"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -46,9 +47,14 @@ func TestProgramImagesWithoutTheCipherSayTheyAreOff(t *testing.T) {
 
 func TestLiveTVImageDirs(t *testing.T) {
 	tempRoot := t.TempDir()
+	resolvedTempRoot, err := filepath.EvalSymlinks(tempRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("TMPDIR", tempRoot)
 	t.Setenv(ChannelLogoDirEnv, "")
 	t.Setenv(ProgramImageDirEnv, "")
+	t.Setenv(hls.ScratchDirEnv, "")
 
 	resolve := func(dirEnv, name, transcodeDir string) (string, string) {
 		dir, fallbackFn := liveTVImageConfig(dirEnv, name, transcodeDir)
@@ -66,7 +72,6 @@ func TestLiveTVImageDirs(t *testing.T) {
 		{ProgramImageDirEnv, "tv-program-images"},
 	} {
 		t.Run(cache.name, func(t *testing.T) {
-			wantFallback := filepath.Join(tempRoot, cache.name)
 			cases := []struct {
 				name         string
 				envVal       string
@@ -75,16 +80,16 @@ func TestLiveTVImageDirs(t *testing.T) {
 				wantFallback string
 			}{
 				{
-					name:         "top-level mount gets temp fallback outside transcode dir",
+					name:         "top-level mount gets temp fallback parent outside transcode dir",
 					transcodeDir: "/transcode-ram",
 					wantDir:      "/" + cache.name,
-					wantFallback: wantFallback,
+					wantFallback: resolvedTempRoot,
 				},
 				{
 					name:         "trailing slash on top-level mount is cleaned",
 					transcodeDir: "/transcode-ram/",
 					wantDir:      "/" + cache.name,
-					wantFallback: wantFallback,
+					wantFallback: resolvedTempRoot,
 				},
 				{
 					name:         "explicit env path disables fallback",
@@ -101,21 +106,9 @@ func TestLiveTVImageDirs(t *testing.T) {
 					wantFallback: "",
 				},
 				{
-					name:         "sibling already in temp dir skips duplicate fallback",
-					transcodeDir: filepath.Join(tempRoot, "silo-transcode"),
-					wantDir:      wantFallback,
-					wantFallback: "",
-				},
-				{
 					name:         "transcode dir equal to temp dir does not nest fallback inside transcode dir",
 					transcodeDir: tempRoot,
 					wantDir:      filepath.Join(filepath.Dir(tempRoot), cache.name),
-					wantFallback: "",
-				},
-				{
-					name:         "transcode dir inside fallback cache dir rejects fallback",
-					transcodeDir: filepath.Join(wantFallback, "transcode"),
-					wantDir:      filepath.Join(wantFallback, cache.name),
 					wantFallback: "",
 				},
 			}
@@ -345,10 +338,13 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		if core.logos == nil || core.programImages == nil {
 			t.Fatalf("expected both caches to start on fallback, got logos=%v programImages=%v", core.logos != nil, core.programImages != nil)
 		}
+		var created []string
 		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
-			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); err != nil {
-				t.Errorf("fallback cache %q was not created: %v", name, err)
+			matches, globErr := filepath.Glob(filepath.Join(fallbackRoot, name+"-*"))
+			if globErr != nil || len(matches) != 1 {
+				t.Fatalf("expected one fresh fallback cache for %q under %q, got %v (err=%v)", name, fallbackRoot, matches, globErr)
 			}
+			created = append(created, matches[0])
 			if _, err := os.Stat(filepath.Join(transcodeDir, name)); !os.IsNotExist(err) {
 				t.Errorf("cache %q must not live inside transcode dir", name)
 			}
@@ -357,9 +353,17 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		if _, err := playback.CleanupOrphanedTranscodeDirs(transcodeDir, nil, 0); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
-			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); err != nil {
-				t.Errorf("fallback cache %q disappeared after transcode cleanup: %v", name, err)
+		for _, dir := range created {
+			if _, err := os.Stat(dir); err != nil {
+				t.Errorf("fallback cache %q disappeared after transcode cleanup: %v", dir, err)
+			}
+		}
+		// Closing both services removes their ephemeral fallback directories.
+		_ = closeLiveTVLogos(context.Background(), core)
+		_ = closeLiveTVProgramImages(context.Background(), core)
+		for _, dir := range created {
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Errorf("ephemeral fallback cache %q was not removed on Close", dir)
 			}
 		}
 	})
@@ -401,8 +405,8 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(parent, name)); err != nil {
 				t.Errorf("sibling cache %q was not used: %v", name, err)
 			}
-			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); !os.IsNotExist(err) {
-				t.Errorf("fallback cache %q should not be created when sibling works", name)
+			if matches, _ := filepath.Glob(filepath.Join(fallbackRoot, name+"*")); len(matches) != 0 {
+				t.Errorf("fallback cache %v should not be created when sibling works", matches)
 			}
 		}
 	})
@@ -481,8 +485,8 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 			t.Fatalf("explicit unwritable cache dirs should not fall back, got logos=%v programImages=%v", coreRO.logos != nil, coreRO.programImages != nil)
 		}
 		for _, name := range []string{"tv-channel-logos", "tv-program-images"} {
-			if _, err := os.Stat(filepath.Join(fallbackRoot, name)); !os.IsNotExist(err) {
-				t.Errorf("fallback cache %q should not be created when explicit env dir is set", name)
+			if matches, _ := filepath.Glob(filepath.Join(fallbackRoot, name+"*")); len(matches) != 0 {
+				t.Errorf("fallback cache %v should not be created when explicit env dir is set", matches)
 			}
 		}
 	})
@@ -579,30 +583,24 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		}
 	})
 
-	t.Run("fallback containing transcode dir is rejected and preserves transcode segments for both caches", func(t *testing.T) {
+	t.Run("fallback isolates from transcode dir under TMPDIR cache name and preserves segments for both caches", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
-			env   string
 			build func(Dependencies, *liveTV) error
 			start func(context.Context, *liveTV) error
 			close func(context.Context, *liveTV) error
-			got   func(*liveTV) bool
 		}{
 			{
 				name:  "tv-channel-logos",
-				env:   ChannelLogoDirEnv,
 				build: buildLiveTVLogos,
 				start: startLiveTVLogos,
 				close: closeLiveTVLogos,
-				got:   func(c *liveTV) bool { return c.logos != nil },
 			},
 			{
 				name:  "tv-program-images",
-				env:   ProgramImageDirEnv,
 				build: buildLiveTVProgramImages,
 				start: startLiveTVProgramImages,
 				close: closeLiveTVProgramImages,
-				got:   func(c *liveTV) bool { return c.programImages != nil },
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -637,9 +635,6 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = tc.close(context.Background(), core) })
 
-				if tc.got(core) {
-					t.Fatalf("%s: fallback containing transcode dir must be rejected", tc.name)
-				}
 				data, err := os.ReadFile(segmentPath)
 				if err != nil {
 					t.Fatalf("%s: disposable transcode segment was deleted or unreadable: %v", tc.name, err)
@@ -652,9 +647,11 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 	})
 }
 
-// Live TV image fallback must preserve the configured playback.transcode_dir
-// path across direct, parent, and indirect symlinks traversing the fallback
-// cache directory, while still allowing disjoint fallback.
+// Live TV image fallback isolates itself in a fresh private directory under
+// os.TempDir (removed on Close) while refusing to place that directory inside
+// playback.transcode_dir or SILO_LIVETV_SCRATCH_DIR, preserving configured
+// playback paths, live HLS scratch segments, and raw TMPDIR traversal across
+// all symlink and nested-path layouts.
 func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 	modes := []string{
 		"prior",
@@ -669,9 +666,10 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 	caches := []struct {
 		env  string
 		name string
+		kind channellogo.Kind
 	}{
-		{ChannelLogoDirEnv, "tv-channel-logos"},
-		{ProgramImageDirEnv, "tv-program-images"},
+		{ChannelLogoDirEnv, "tv-channel-logos", channellogo.LogoKind},
+		{ProgramImageDirEnv, "tv-program-images", channellogo.ProgramImageKind},
 	}
 
 	for _, cache := range caches {
@@ -747,19 +745,26 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				}
 
 				t.Setenv("TMPDIR", tempDir)
+				t.Setenv(hls.ScratchDirEnv, "")
 				t.Setenv(cache.env, "")
 				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, configured)
 				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				svc := channellogo.New(channellogo.Config{Kind: cache.kind, Dir: dir, FallbackParent: fallbackFn, Secret: "fixture"})
 				err := svc.Start(t.Context())
 				if err == nil {
 					t.Cleanup(func() { _ = svc.Close() })
 				}
-				wantStart := mode == "disjoint"
-				if (err == nil) != wantStart {
-					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				switch mode {
+				case "resolved-out", "dangling":
+					if err == nil {
+						t.Errorf("mode %s must reject fallback inside transcode dir or dangling symlink", mode)
+					}
+				case "disjoint":
+					if err != nil {
+						t.Errorf("disjoint fallback failed: %v", err)
+					}
 				}
 				verify(actual)
 				if mode != "dangling" {
@@ -774,6 +779,9 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 			t.Run(cache.name+"/"+dotdotMode, func(t *testing.T) {
 				root := t.TempDir()
 				tempDir := filepath.Join(root, "temp")
+				if err := os.MkdirAll(tempDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
 				storage := filepath.Join(tempDir, cache.name)
 				if dotdotMode == "symlink-dotdot-disjoint" {
 					storage = filepath.Join(root, "work")
@@ -810,19 +818,18 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				verify(configured)
 
 				t.Setenv("TMPDIR", tempDir)
+				t.Setenv(hls.ScratchDirEnv, "")
 				t.Setenv(cache.env, "")
 				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, configured)
 				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				svc := channellogo.New(channellogo.Config{Kind: cache.kind, Dir: dir, FallbackParent: fallbackFn, Secret: "fixture"})
 				err := svc.Start(t.Context())
 				if err == nil {
 					t.Cleanup(func() { _ = svc.Close() })
-				}
-				wantStart := dotdotMode == "symlink-dotdot-disjoint"
-				if (err == nil) != wantStart {
-					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				} else if dotdotMode == "symlink-dotdot-disjoint" {
+					t.Errorf("disjoint fallback failed: %v", err)
 				}
 				verify(actual)
 				verify(configured)
@@ -867,22 +874,129 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				}
 
 				t.Setenv("TMPDIR", tmp)
+				t.Setenv(hls.ScratchDirEnv, "")
 				t.Setenv(cache.env, "")
 				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, playbackDir)
 				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				svc := channellogo.New(channellogo.Config{Kind: cache.kind, Dir: dir, FallbackParent: fallbackFn, Secret: "fixture"})
 				err := svc.Start(t.Context())
 				if err == nil {
 					t.Cleanup(func() { _ = svc.Close() })
-				}
-				wantStart := usedMode == "path-used-disjoint"
-				if (err == nil) != wantStart {
-					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				} else if usedMode == "path-used-disjoint" {
+					t.Errorf("disjoint fallback failed: %v", err)
 				}
 				if data, readErr := os.ReadFile(segment); readErr != nil || string(data) != "seed" {
 					t.Errorf("playback segment lost (cache start err=%v): %v", err, readErr)
+				}
+			})
+		}
+
+		for _, otherMode := range []string{"scratch", "scratch-contains-temp", "scratch-disjoint", "temp-hop", "temp-dotdot", "temp-disjoint"} {
+			t.Run(cache.name+"/"+otherMode, func(t *testing.T) {
+				root := t.TempDir()
+				tempDir := filepath.Join(root, "temp")
+				cacheDir := filepath.Join(tempDir, cache.name)
+				playbackDir := filepath.Join(root, "work", "transcode")
+				if err := os.MkdirAll(playbackDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(tempDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				scratch := filepath.Join(root, "live")
+				switch otherMode {
+				case "scratch":
+					scratch = filepath.Join(cacheDir, "live")
+				case "scratch-contains-temp":
+					scratch = tempDir
+				case "temp-dotdot":
+					target := filepath.Join(cacheDir, "current")
+					if err := os.MkdirAll(target, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(target, filepath.Join(tempDir, "active")); err != nil {
+						t.Fatal(err)
+					}
+					tempDir = filepath.Join(tempDir, "active") + string(filepath.Separator) + ".."
+				case "temp-hop", "temp-disjoint":
+					parent := cacheDir
+					if otherMode == "temp-disjoint" {
+						parent = filepath.Join(root, "other")
+					}
+					if err := os.MkdirAll(parent, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(tempDir, filepath.Join(parent, "alias")); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(filepath.Join(parent, "alias"), filepath.Join(root, "active")); err != nil {
+						t.Fatal(err)
+					}
+					tempDir = filepath.Join(root, "active")
+				}
+
+				t.Setenv("TMPDIR", tempDir)
+				t.Setenv(hls.ScratchDirEnv, scratch)
+				t.Setenv(cache.env, "")
+
+				live := hls.NewScratch(hls.DefaultScratchRoot(playbackDir), nil, nil)
+				if err := live.WipeOrphans(); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = live.Close() })
+				instances, err := filepath.Glob(filepath.Join(scratch, "i-*"))
+				if err != nil || len(instances) != 1 {
+					t.Fatalf("instances = %v (err=%v)", instances, err)
+				}
+				segment := filepath.Join(instances[0], "ingest", "main", "1", "seg_000001.ts")
+				if err := os.MkdirAll(filepath.Dir(segment), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(segment, []byte("seed"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				beforeTmp, err := os.Stat(os.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				tempFile, err := os.CreateTemp("", "disposable-*")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := tempFile.Close(); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(tempFile.Name()) })
+
+				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, playbackDir)
+				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				svc := channellogo.New(channellogo.Config{Kind: cache.kind, Dir: dir, FallbackParent: fallbackFn, Secret: "fixture"})
+				startErr := svc.Start(t.Context())
+				if startErr == nil {
+					t.Cleanup(func() { _ = svc.Close() })
+				}
+				switch otherMode {
+				case "scratch-contains-temp":
+					if startErr == nil {
+						t.Errorf("fallback must be rejected when TMPDIR is inside SILO_LIVETV_SCRATCH_DIR")
+					}
+				case "scratch-disjoint", "temp-disjoint":
+					if startErr != nil {
+						t.Fatalf("disjoint fallback failed: %v", startErr)
+					}
+				}
+				if data, err := os.ReadFile(segment); err != nil || string(data) != "seed" {
+					t.Errorf("live segment lost (cache start err=%v): %v", startErr, err)
+				}
+				if afterTmp, err := os.Stat(os.TempDir()); err != nil || !os.SameFile(beforeTmp, afterTmp) {
+					t.Errorf("TMPDIR lost (cache start err=%v): %v", startErr, err)
+				}
+				if _, err := os.Stat(tempFile.Name()); err != nil {
+					t.Errorf("temporary file unreachable: %v", err)
 				}
 			})
 		}

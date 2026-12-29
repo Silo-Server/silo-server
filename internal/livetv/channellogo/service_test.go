@@ -540,42 +540,47 @@ func TestServiceStartFallsBackWhenPrimaryDirCannotOpen(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(roParent, 0o700) })
 
 	primary := filepath.Join(roParent, "tv-channel-logos")
-	fallback := filepath.Join(t.TempDir(), "tv-channel-logos")
+	fallbackParent := t.TempDir()
 
 	var logs bytes.Buffer
 	svc := New(Config{
-		Dir:         primary,
-		FallbackDir: func() string { return fallback },
-		Secret:      "secret",
-		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
+		Dir:            primary,
+		FallbackParent: func() string { return fallbackParent },
+		Secret:         "secret",
+		Log:            slog.New(slog.NewTextHandler(&logs, nil)),
 	})
 	if err := svc.Start(t.Context()); err != nil {
-		t.Fatalf("Start with writable fallback failed: %v", err)
+		t.Fatalf("Start with writable fallback parent failed: %v", err)
 	}
-	t.Cleanup(func() { _ = svc.Close() })
 
-	if svc.cfg.Dir != fallback {
-		t.Errorf("active dir = %q, want %q", svc.cfg.Dir, fallback)
+	activeDir := svc.cfg.Dir
+	if filepath.Dir(activeDir) != fallbackParent || !strings.HasPrefix(filepath.Base(activeDir), "tv-channel-logos-") {
+		t.Errorf("active dir = %q, want fresh directory under %q", activeDir, fallbackParent)
 	}
-	if _, err := os.Stat(fallback); err != nil {
+	if _, err := os.Stat(activeDir); err != nil {
 		t.Errorf("fallback dir was not created: %v", err)
 	}
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if _, err := os.Stat(activeDir); !os.IsNotExist(err) {
+		t.Errorf("ephemeral fallback dir %q was not removed on Close", activeDir)
+	}
 
-	// When both primary and fallback cannot be opened, Start returns an error
-	// naming both attempts.
-	badFallback := filepath.Join(roParent, "fallback-logos")
+	// When both primary and fallback parent cannot be opened, Start returns an
+	// error naming both attempts.
 	failing := New(Config{
-		Dir:         primary,
-		FallbackDir: func() string { return badFallback },
-		Secret:      "secret",
-		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
+		Dir:            primary,
+		FallbackParent: func() string { return roParent },
+		Secret:         "secret",
+		Log:            slog.New(slog.NewTextHandler(&logs, nil)),
 	})
 	err := failing.Start(t.Context())
 	if err == nil {
 		_ = failing.Close()
-		t.Fatal("Start succeeded when both primary and fallback were unwritable")
+		t.Fatal("Start succeeded when both primary and fallback parent were unwritable")
 	}
-	if !strings.Contains(err.Error(), primary) || !strings.Contains(err.Error(), badFallback) {
-		t.Errorf("error should report both primary and fallback paths: %v", err)
+	if !strings.Contains(err.Error(), primary) || !strings.Contains(err.Error(), roParent) {
+		t.Errorf("error should report both primary and fallback parent paths: %v", err)
 	}
 }
