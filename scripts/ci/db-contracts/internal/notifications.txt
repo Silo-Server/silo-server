@@ -1,2 +1,4 @@
+# Two scans of one library can deadlock, and a new title is then not announced.
+./internal/notifications TestAvailabilityIsRecordedInIDOrderDB
 # A scoped scan announces the newly playable episode of a shared file exactly once.
 ./internal/notifications TestScopedReleaseOfSpannedEpisodeDB
