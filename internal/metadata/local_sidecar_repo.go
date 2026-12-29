@@ -118,7 +118,10 @@ func NewLocalSidecarRepository(pool *pgxpool.Pool) *LocalSidecarRepository {
 	return repo
 }
 
-const localSidecarContentColumns = `mf.media_folder_id, mf.content_id, mi.type, mf.file_path, COALESCE(mf.observed_root_path, '')`
+// The listings need any fixed order of a title's files. Bytewise is far cheaper
+// than the database's language rules for a whole library, and selecting the path
+// as it is sorted keeps one copy of it in the sort.
+const localSidecarContentColumns = `mf.media_folder_id, mf.content_id, mi.type, mf.file_path COLLATE "C", COALESCE(mf.observed_root_path, '')`
 
 const localSidecarContentFilter = `mf.missing_since IS NULL AND mf.extra_id IS NULL AND mi.status = 'matched'`
 
@@ -135,7 +138,7 @@ func (r *LocalSidecarRepository) ListScopeContents(ctx context.Context, folderID
 		JOIN scoped ON scoped.content_id = mf.content_id
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.media_folder_id = $1 AND ` + localSidecarContentFilter + `
-		ORDER BY mf.content_id, mf.file_path`
+		ORDER BY mf.content_id, mf.file_path COLLATE "C"`
 	return r.listContents(ctx, query, append([]any{folderID}, args...)...)
 }
 
@@ -146,7 +149,7 @@ func (r *LocalSidecarRepository) ListContents(ctx context.Context, contentID str
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.content_id = $1 AND ` + localSidecarContentFilter + `
-		ORDER BY mf.media_folder_id, mf.file_path`
+		ORDER BY mf.media_folder_id, mf.file_path COLLATE "C"`
 	return r.listContents(ctx, query, contentID)
 }
 
