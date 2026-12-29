@@ -4550,8 +4550,12 @@ func scanStateGroupAssignmentChanged(existing *scanStateFile, assignment fileGro
 	return !identityEvidenceEqual(existing.IdentityJSON, assignment.EvidenceJSON)
 }
 
+// identityEvidenceEqual compares a row's stored evidence with the evidence of
+// this scan. Every unchanged file gets here, so naming writes the evidence the
+// way PostgreSQL returns it and the two normally differ only in spacing. The
+// rest, such as evidence an override rewrote, is parsed.
 func identityEvidenceEqual(existing, expected []byte) bool {
-	if bytes.Equal(existing, expected) {
+	if sameJSONText(existing, expected) {
 		return true
 	}
 	if len(bytes.TrimSpace(existing)) == 0 || len(bytes.TrimSpace(expected)) == 0 {
@@ -4568,6 +4572,33 @@ func identityEvidenceEqual(existing, expected []byte) bool {
 	}
 
 	return reflect.DeepEqual(existingValue, expectedValue)
+}
+
+// sameJSONText reports whether two valid JSON documents have the same text,
+// ignoring spaces between tokens.
+func sameJSONText(a, b []byte) bool {
+	inString, escaped := false, false
+	for {
+		if !inString {
+			a, b = bytes.TrimLeft(a, " "), bytes.TrimLeft(b, " ")
+		}
+		if len(a) == 0 || len(b) == 0 {
+			return len(a) == len(b)
+		}
+		c := a[0]
+		if c != b[0] {
+			return false
+		}
+		switch {
+		case escaped:
+			escaped = false
+		case inString && c == '\\':
+			escaped = true
+		case c == '"':
+			inString = !inString
+		}
+		a, b = a[1:], b[1:]
+	}
 }
 
 // applyProbeData copies normalized probe facts onto a media file.
