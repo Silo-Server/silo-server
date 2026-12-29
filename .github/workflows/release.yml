@@ -32,6 +32,10 @@ on:
         description: "Optional: stop unless dev still holds this full commit SHA, so a release judged on one build can't ship a newer one."
         required: false
         type: string
+      summary:
+        description: "Optional: the What's new bullets for the notes. A weekly or minor release without them gets Claude's."
+        required: false
+        type: string
       publish:
         description: "Publish the release and tag the image now, instead of leaving a draft."
         required: false
@@ -57,6 +61,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # create the release
+      pull-requests: read # the notes' pull requests
     env:
       GH_TOKEN: ${{ github.token }}
       SCHEDULED: ${{ github.event_name == 'schedule' }}
@@ -229,6 +234,75 @@ jobs:
       # stable release after only betas and release candidates) would get
       # notes listing every pull request ever merged, so they are written by
       # hand.
+      - name: Collect the release's pull requests
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.notes_tag != ''
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES_TAG: ${{ steps.version.outputs.notes_tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$COMMIT" -f previous_tag_name="$NOTES_TAG" --jq .body > "$RUNNER_TEMP/generated.md"
+          # Fifty descriptions a request. Without them the summary still has
+          # the titles.
+          echo '{}' > "$RUNNER_TEMP/bodies.json"
+          python3 scripts/release/release_notes.py numbers < "$RUNNER_TEMP/generated.md" | xargs -n 50 |
+            while read -r -a numbers; do
+              fields=""
+              for number in "${numbers[@]}"; do
+                fields+="p${number}: pullRequest(number: ${number}) {number body} "
+              done
+              if gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+                -f query="query(\$owner: String!, \$name: String!) {repository(owner: \$owner, name: \$name) {${fields}}}" \
+                --jq '.data.repository | map({(.number | tostring): .body}) | add' > "$RUNNER_TEMP/page.json" < /dev/null; then
+                jq -s add "$RUNNER_TEMP/bodies.json" "$RUNNER_TEMP/page.json" > "$RUNNER_TEMP/merged.json"
+                mv "$RUNNER_TEMP/merged.json" "$RUNNER_TEMP/bodies.json"
+              else
+                echo "::warning::Couldn't read some pull request descriptions, so the summary has only their titles."
+              fi
+            done
+
+      # The key exists only in this step. Nothing here can stop a release: when
+      # the summary is missing or refused, the notes go out without one. The
+      # daily patch releases pass their own summary, so they never use the key.
+      - name: Write What's new
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.notes_tag != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ (github.event_name == 'schedule' || inputs.bump == 'minor') && secrets.ANTHROPIC_API_KEY || '' }}
+          SUMMARY: ${{ inputs.summary }}
+          WANTED: ${{ github.event_name == 'schedule' || inputs.bump == 'minor' }}
+        run: |
+          : > "$RUNNER_TEMP/usage.txt"
+          written=""
+          if [[ -n "$SUMMARY" ]]; then
+            if python3 scripts/release/release_notes.py check-summary <<< "$SUMMARY" > "$RUNNER_TEMP/summary.md"; then
+              written="given to this run"
+            fi
+          elif [[ "$WANTED" == true ]]; then
+            if python3 scripts/release/release_notes.py summarize --generated "$RUNNER_TEMP/generated.md" \
+              --bodies "$RUNNER_TEMP/bodies.json" --usage "$RUNNER_TEMP/usage.txt" > "$RUNNER_TEMP/summary.md"; then
+              written="written by Claude"
+            fi
+          fi
+          if [[ -z "$written" ]]; then
+            : > "$RUNNER_TEMP/summary.md"
+            if [[ -n "$SUMMARY" || "$WANTED" == true ]]; then
+              echo "::warning::The notes have no What's new summary (see above)."
+            fi
+          fi
+          {
+            echo "### What's new"
+            echo
+            echo "Summary: ${written:-none}."
+            if [[ -s "$RUNNER_TEMP/usage.txt" ]]; then
+              echo
+              echo "Used: $(cat "$RUNNER_TEMP/usage.txt")"
+            fi
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create the release
         if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true'
         id: create
@@ -237,7 +311,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+          NOTES_TAG: ${{ steps.version.outputs.notes_tag }}
         run: |
           args=(--repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Silo $VERSION")
           if [[ "$PUBLISH" != true ]]; then
@@ -246,8 +320,14 @@ jobs:
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi
-          if [[ -n "$PREVIOUS_TAG" ]]; then
-            args+=(--generate-notes --notes-start-tag "$PREVIOUS_TAG")
+          if [[ -n "$NOTES_TAG" ]]; then
+            if ! python3 scripts/release/release_notes.py compose --version "$VERSION" \
+              --image "ghcr.io/${GITHUB_REPOSITORY,,}" --generated "$RUNNER_TEMP/generated.md" \
+              --summary "$RUNNER_TEMP/summary.md" --usage "$RUNNER_TEMP/usage.txt" > "$RUNNER_TEMP/notes.md"; then
+              echo "::warning::Couldn't lay out the notes (see above), so the release has GitHub's plain list."
+              cp "$RUNNER_TEMP/generated.md" "$RUNNER_TEMP/notes.md"
+            fi
+            args+=(--notes-file "$RUNNER_TEMP/notes.md")
           else
             args+=(--notes "There is no earlier release to start the notes from: replace this line with release notes.")
           fi

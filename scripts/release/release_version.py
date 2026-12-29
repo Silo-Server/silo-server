@@ -67,14 +67,19 @@ def check(tags, version):
         raise ReleaseError(f"v{text(key)} already exists.")
     if existing and key < existing[-1]:
         raise ReleaseError(f"v{text(key)} is older than the newest release, v{text(existing[-1])}.")
-    # A beta's or release candidate's notes start at the previous release of any kind;
-    # a stable release's notes cover everything since the previous stable one.
+    # A beta or release candidate follows the previous release of any kind; a
+    # stable release follows the previous stable one.
     older = [k for k in existing if k < key and (not is_stable(key) or is_stable(k))]
+    # An X.Y.0 release's notes cover everything since the last X.Y.0, the patch
+    # releases in between included.
+    minors = [k for k in older if k[2] == 0] if is_stable(key) and key[2] == 0 else []
+    notes_from = minors or older
     return {
         "version": text(key),
         "tag": f"v{text(key)}",
         "prerelease": "false" if is_stable(key) else "true",
         "previous_tag": f"v{text(older[-1])}" if older else "",
+        "notes_tag": f"v{text(notes_from[-1])}" if notes_from else "",
     }
 
 
