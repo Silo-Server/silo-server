@@ -87,17 +87,18 @@ export function GuideScopeField({
         <span
           id={`${base}-${id}-name`}
           dir="auto"
+          className="line-clamp-2 min-w-0 flex-1 text-sm wrap-anywhere"
           title={name}
-          className="min-w-0 flex-1 truncate text-sm"
         >
           {name}
         </span>
-        {id === added?.id ? (
-          <Badge variant="secondary">{t("web.admin.tv.live.guide.scope.added")}</Badge>
-        ) : null}
         {kind ? (
           <span id={`${base}-${id}-kind`} className="text-muted-foreground shrink-0 text-xs">
-            {t(KIND_TEXT[kind])}
+            {id === added?.id ? (
+              <Badge variant="secondary">{t("web.admin.tv.live.guide.scope.added")}</Badge>
+            ) : (
+              t(KIND_TEXT[kind])
+            )}
           </span>
         ) : null}
       </label>
@@ -140,6 +141,12 @@ export function GuideScopeField({
           </span>
         </label>
       ))}
+      {/* Over the list: under it, a long one would leave it out of view. */}
+      {error ? (
+        <div className="sm:ps-6.5">
+          <TvFieldError id={errorId}>{error}</TvFieldError>
+        </div>
+      ) : null}
       {value ? (
         <div className="max-w-xl space-y-2 sm:ps-6.5">
           {searchable ? (
@@ -205,7 +212,6 @@ export function GuideScopeField({
           </div>
         </div>
       ) : null}
-      <TvFieldError id={errorId}>{error}</TvFieldError>
     </fieldset>
   );
 }
