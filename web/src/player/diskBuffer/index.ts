@@ -9,6 +9,7 @@ import type {
   LoaderConfiguration,
   LoaderStats,
 } from "hls.js";
+import { hasStreamEndMarker, STREAM_END_HEADER } from "../utils/hlsMediaEnd";
 import {
   joinRanges,
   nextSegment,
@@ -265,7 +266,12 @@ export class DiskBuffer {
             ...callbacks,
             onSuccess: (response, stats, ctx, details) => {
               this.leaveNetwork();
-              if (key !== null && response.data instanceof ArrayBuffer) {
+              // Disk hits have no response headers, which hls.js needs to detect the end.
+              if (
+                key !== null &&
+                response.data instanceof ArrayBuffer &&
+                !hasStreamEndMarker(details)
+              ) {
                 buffer.keep(context.frag, response.data);
               }
               callbacks.onSuccess(response, stats, ctx, details);
@@ -478,6 +484,11 @@ export class DiskBuffer {
         headers: to ? { Range: `bytes=${from}-${to - 1}` } : undefined,
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (response.headers.get(STREAM_END_HEADER) === "1") {
+        // Let hls.js fetch the response itself, including its end marker.
+        this.failures++;
+        return null;
+      }
       const first = performance.now();
       const data = await response.arrayBuffer();
       transport.onDownload(response, data.byteLength, first, performance.now());

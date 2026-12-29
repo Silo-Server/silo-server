@@ -40,6 +40,11 @@ function stream(count: number) {
 
 /** hls.js's own loader; each load is one request to the server. */
 const networkLoads: string[] = [];
+const streamEndHeaders = { "X-Silo-Stream-End": "1" };
+const streamEndDetails = {
+  getResponseHeader: (name: string) => new Headers(streamEndHeaders).get(name),
+};
+let networkDetails: typeof streamEndDetails | null;
 class NetworkLoader {
   stats = { loading: {} };
   load(
@@ -48,7 +53,7 @@ class NetworkLoader {
     callbacks: { onSuccess: (...args: unknown[]) => void },
   ) {
     networkLoads.push(context.url);
-    callbacks.onSuccess({ data: new ArrayBuffer(10 * MIB) }, this.stats, context, null);
+    callbacks.onSuccess({ data: new ArrayBuffer(10 * MIB) }, this.stats, context, networkDetails);
   }
   abort() {}
   destroy() {}
@@ -85,6 +90,7 @@ describe("DiskBuffer", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     networkLoads.length = 0;
+    networkDetails = null;
     opened = Promise.resolve();
     puts = [];
     store = {
@@ -97,6 +103,48 @@ describe("DiskBuffer", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("passes the stream-end marker through on every foreground load", async () => {
+    networkDetails = streamEndDetails;
+    const { buffer, hls, load } = start(500 * MIB, 1);
+    hls.mainForwardBufferInfo.len = 0;
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      for (let n = 0; n < 2; n++) {
+        const onSuccess = load(0);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(onSuccess.mock.calls[0]?.[3]).toBe(streamEndDetails);
+      }
+      expect(networkLoads).toHaveLength(2);
+      expect(puts).toHaveLength(0);
+    } finally {
+      buffer.destroy();
+    }
+  });
+
+  it.each([
+    { state: "completed", delay: 0 },
+    { state: "in-flight", delay: 20 },
+  ])("passes the stream-end marker through after $state prefetch", async ({ delay }) => {
+    networkDetails = streamEndDetails;
+    const fetch = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return new Response(new ArrayBuffer(1), { headers: streamEndHeaders });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, load } = start(500 * MIB, 1);
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetch).toHaveBeenCalledOnce();
+      const onSuccess = load(0);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(onSuccess.mock.calls[0]?.[3]).toBe(streamEndDetails);
+      expect(networkLoads).toHaveLength(1);
+      expect(puts).toHaveLength(0);
+    } finally {
+      buffer.destroy();
+    }
   });
 
   it("lets hls.js ask the server when a download it waits on stalls", async () => {

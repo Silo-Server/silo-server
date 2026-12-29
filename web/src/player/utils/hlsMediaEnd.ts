@@ -11,7 +11,13 @@ import type {
 
 // The server sets this to 1 on a segment past the end of the media
 // (StreamEndHeader in internal/playback/past_end_segment.go).
-const STREAM_END_HEADER = "X-Silo-Stream-End";
+export const STREAM_END_HEADER = "X-Silo-Stream-End";
+
+export function hasStreamEndMarker(networkDetails: unknown): boolean {
+  // hls.js loads segments with XMLHttpRequest.
+  const request = networkDetails as Partial<XMLHttpRequest> | null;
+  return request?.getResponseHeader?.(STREAM_END_HEADER) === "1";
+}
 
 // How much of a playlist's end may turn out to hold no media. Further from the
 // end the server's mark is left alone: if it were ever wrong, finishing there
@@ -262,9 +268,7 @@ export function createHlsMediaEnd(
       if (frag.type !== "main") return;
       empty.delete(frag);
       removedGaps.delete(frag);
-      // hls.js loads segments with XMLHttpRequest.
-      const request = networkDetails as Partial<XMLHttpRequest> | null;
-      markedEnd = request?.getResponseHeader?.(STREAM_END_HEADER) === "1" ? frag : null;
+      markedEnd = hasStreamEndMarker(networkDetails) ? frag : null;
     },
 
     /**
