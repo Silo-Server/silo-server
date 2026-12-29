@@ -2402,6 +2402,7 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		return planned
 	}
 	channels := playback.StartAudioOutcomeFromResultV3(planned.result).Channels
+	retry := keyRetryFromContext(ctx)
 	for _, file := range reachableVersionsV3(checkCtx, alternates) {
 		candidate := alternateCandidateV3{file: file, request: planned.request, audioIndex: remapAudioIndexV3(source, file, planned.audioIndex)}
 		alignEndV3(&candidate.request, source, file)
@@ -2437,7 +2438,7 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
 			keepsTracksV3(planned, candidate, !p.serverAudio) && h.directRouteOpenV3(r, candidate) &&
 			reachableSelectedSidecarV3(checkCtx, file, candidate.request.SubtitleTrackIndex) {
-			if playback.HLSClientCacheV3(candidate.request) {
+			if playback.HLSClientCacheV3(candidate.request) && (retry == nil || !retry.ignoreClientCache) {
 				input.IgnoreClientCache = false
 				candidate.result = plan(candidate.audioIndex)
 			}
@@ -2839,9 +2840,10 @@ func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input p
 }
 
 var errPreferredDirectVersionUnavailableV3 = errors.New("no suitable direct-play version is available on the chosen route")
+var errRecheckOriginalRouteV3 = errors.New("the original file needs its own connection budget after a refused HLS copy")
 
-// startPlaybackWithRetryV3 replans when a pinned proxy disappears, which is
-// allowed once, or when an optional version or the conversion it was to replace
+// startPlaybackWithRetryV3 replans once for a lost proxy pin or a refused
+// cache copy, and when an optional version or the conversion it was to replace
 // cannot start. Each of those leaves one route fewer to try, so this ends. The
 // search for a version also ends with the request's file-check deadline.
 func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
@@ -2850,6 +2852,8 @@ func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte)
 	for {
 		response, err := h.startPlaybackApplicationV3(r, body)
 		switch {
+		case errors.Is(err, errRecheckOriginalRouteV3):
+			retry.pinned, retry.ignoreClientCache = false, true
 		case errors.Is(err, errPreferredDirectVersionUnavailableV3):
 			retry.pinned, retry.unkeyed = false, retry.unkeyed || retry.apiHostLeft()
 		case errors.Is(err, errPinnedRouteLostV3) && !retry.unkeyed:
@@ -3212,6 +3216,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		if fallback, ok := h.replanWithoutOptionalRouteV3(r.Context(), headerAuthenticatedMediaV3(req.ClientFeatures), func() (playback.PlannerInputV3, bool) {
 			return h.plannerInputV3(r.Context(), planning, req, effectiveFile, audioIndex), true
 		}, result, statusErr); ok {
+			// The copy and the original can use different hosts. A refused
+			// copy may not even have resolved a host to preview. Let the
+			// original choose its route and version from the initial request.
+			if result.ClientCacheCopy && fallback.Plan.Delivery == playback.DeliveryOriginalHTTPV3 &&
+				!retry.ignoreClientCache && !retry.unkeyed &&
+				h.connectionKeyV3(r.Context(), mediaHostAPI) != h.connectionKeyV3(r.Context(), mediaHostProxy) {
+				return playback.DecisionResponseV3{}, errRecheckOriginalRouteV3
+			}
 			appendStartWarningsV3(&fallback, warnings)
 			result, tried = fallback, append(tried, fallback.Plan)
 			response, statusErr = h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)

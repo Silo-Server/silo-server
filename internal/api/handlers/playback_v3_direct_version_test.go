@@ -489,6 +489,12 @@ func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
 	}
 }
 
+func enableVersionClientCacheV3(req *playback.StartRequestV3) {
+	hls := req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]
+	hls.Features = []string{playback.FeatureHLSClientCacheV3}
+	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = hls
+}
+
 func TestStartPlaybackV2DirectVersionWithClientCache(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -500,9 +506,7 @@ func TestStartPlaybackV2DirectVersionWithClientCache(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source, sibling := videoConversionVersionsV3(t)
 			_, req := videoConversionStartV3(t, source)
-			hls := req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]
-			hls.Features = []string{playback.FeatureHLSClientCacheV3}
-			req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = hls
+			enableVersionClientCacheV3(&req)
 			handler := audioLimitsHandlerV3(playback.SessionLimits{}, source, source, sibling)
 			cfg := playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())()
 			cfg.Routing = config.DefaultPlaybackRoutingPolicy()
@@ -611,12 +615,14 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		fail     bool
+		noWorker bool
 		fileID   int
 		subtitle *int
 		sidecars bool
 		change   func(source, first, lower *models.MediaFile)
 	}{
 		{name: "a different sibling fits", fileID: 85},
+		{name: "a different sibling fits after the HLS copy is refused", noWorker: true, fileID: 85},
 		{name: "different sibling cannot obtain grant", fail: true, fileID: 42},
 		{name: "same sibling retains the selected title", fileID: 84, subtitle: new(1), change: func(source, first, _ *models.MediaFile) {
 			first.Bitrate, first.VideoTracks[0].Bitrate = 8_500, 8_500
@@ -659,6 +665,13 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 				grants.putErr = errors.New("grant store unavailable")
 			}
 			handler := proxyGrantVersionHandlerV3(t, grants, source, first, lower)
+			if tc.noWorker {
+				enableVersionClientCacheV3(&req)
+				req.AudioTrackIndex = new(0)
+				cfg := handler.PlaybackConfig()
+				cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+				handler.PlaybackConfig = func() config.PlaybackConfig { return cfg }
+			}
 			ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
 			started, err := handler.StartPlaybackV2(ctx, caller, req)
 			if started.SessionID != "" {
@@ -670,6 +683,14 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 			}
 			if plan.EffectiveMediaFileID != tc.fileID {
 				t.Fatalf("played file %d by %s, want file %d", plan.EffectiveMediaFileID, plan.Delivery, tc.fileID)
+			}
+			if tc.noWorker {
+				if plan.Delivery != playback.DeliveryOriginalHTTPV3 || plan.MediaTransport != playback.MediaTransportRegularV3 {
+					t.Fatalf("played by %s via %s, want HTTP through the proxy", plan.Delivery, plan.MediaTransport)
+				}
+				if audio := plan.SelectedTracks.Audio; audio == nil || audio.ID != playback.TrackIDV3(lower.ID, "audio", 0) {
+					t.Fatalf("selected audio %+v, want the lower sibling's AAC track", audio)
+				}
 			}
 			if tc.fileID == source.ID && (plan.Delivery != playback.DeliveryTranscodeHLSV3 || plan.MediaTransport != playback.MediaTransportDirectV3) {
 				t.Fatalf("original played by %s via %s, want conversion over the API host's direct path", plan.Delivery, plan.MediaTransport)

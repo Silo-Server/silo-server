@@ -501,6 +501,9 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
+	// After a refused HLS copy, plan the original under its own host's key
+	// without changing the client's preferences for later replans.
+	ignoreClientCache bool
 	// The conversion of the requested file that a direct version was to
 	// replace, set once no such version could start. From then on the request
 	// plans the requested file under its route's key, without recording the
@@ -659,6 +662,9 @@ func (k *keyRetryV3) versionTried(fileID int) bool {
 // plan plans input without the routes that failed. It marks those attempted on
 // input, so the planner goes on to the version's next route.
 func (k *keyRetryV3) plan(input *playback.PlannerInputV3) playback.PlannerResultV3 {
+	if k != nil && k.ignoreClientCache {
+		input.IgnoreClientCache = true
+	}
 	for {
 		result := playback.PlanPlaybackV3(*input)
 		if k == nil || result.Plan == nil || !k.routeFailed(versionRouteOfV3(result.Plan, input.AudioTrackIndex)) {
@@ -696,7 +702,8 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
-	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: !retry.keepsConversion()})
+	writes := retry == nil || !retry.keepsConversion() && !retry.ignoreClientCache
+	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: writes})
 	if proxyKey == apiKey {
 		return first, r
 	}
