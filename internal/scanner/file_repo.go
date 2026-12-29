@@ -3978,6 +3978,14 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // links. Lock files in the same order as Match Item. The snapshot also keeps
 // a newly scanned file out of the later UPDATE if it was not checked here.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
+	// A concurrent membership restore can invalidate the snapshot. Check
+	// ownership again in the same transaction as each unlink attempt.
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return r.clearSeriesForRefreshOnce(ctx, folderID, pathPrefix, root, seriesID, jobID)
+	})
+}
+
+func (r *FileRepository) clearSeriesForRefreshOnce(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err

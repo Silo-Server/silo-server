@@ -6,6 +6,9 @@
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
 
+# A series refresh retries if an episode membership returns during the unlink.
+./internal/scanner TestClearSeriesDuringMembershipRestoreDB
+
 # An ebook file that leaves or moves takes along what only it or its info file gave.
 ./internal/scanner TestEbookFileLeavesWithItsInfoDB
 
