@@ -270,6 +270,9 @@ func RowOf(s livetv.Session) livetv.LiveHistoryRow {
 		row.Source = p.Decision.Source
 		// What the session itself saw: restarts and redials since it joined.
 		row.Epochs, row.Redials = s.SinceJoin()
+		if row.Redials > 0 {
+			row.IngestID, row.JoinRedials = s.IngestID, s.Watch.JoinRedials
+		}
 		row.OutageSecs = s.OutageSinceJoin()
 		row.BitrateKbps = int(cmp.Or(p.Stats.OutputBitrate, p.Health.InputBitrate) / 1000)
 	}
@@ -459,14 +462,15 @@ func (r *Recorder) insert(ctx context.Context, rows ...livetv.LiveHistoryRow) er
 			INSERT INTO tv_live_history (session_id, user_id, profile_id, profile_name, channel_id, channel_name, channel_number,
 				source_kind, programs, started_at, ended_at, watched_seconds, outcome, end_reason, refusal, play_method, reasons,
 				replanned, source_facts, client_name, client_version, device_id, device_platform, epochs, redials, outage_seconds,
-				bitrate_kbps, reason_codes, stall_count, stalled_ms)
+				bitrate_kbps, reason_codes, stall_count, stalled_ms, ingest_id, join_redials)
 			SELECT $1, p.user_id, p.id, p.name, $4::text, COALESCE(c.name, ''), COALESCE(c.number, ''), COALESCE(s.kind, ''),
 				COALESCE((
 					SELECT jsonb_agg(span || jsonb_build_object('title', COALESCE(e.title, '')) ORDER BY ord)
 					FROM jsonb_array_elements($5::jsonb) WITH ORDINALITY AS spans(span, ord)
 					LEFT JOIN tv_epg_programs e ON e.id = span->>'program_id'
 				), '[]'::jsonb),
-				$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26
+				$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+				NULLIF($27, ''), $28
 			FROM user_profiles p
 			LEFT JOIN tv_channels c ON c.id = $4::text
 			LEFT JOIN tv_sources s ON s.id = c.source_id
@@ -477,7 +481,8 @@ func (r *Recorder) insert(ctx context.Context, rows ...livetv.LiveHistoryRow) er
 			row.StartedAt, row.EndedAt, row.WatchedSeconds, row.Outcome, row.EndReason, row.Refusal, row.PlayMethod,
 			encodeReasons(row.Reasons), encodeReplan(row.Replanned), encodeSource(row.Source), clamp(row.Client.Name),
 			clamp(row.Client.Version), clamp(row.Client.DeviceID), clamp(row.Client.DevicePlatform), row.Epochs,
-			row.Redials, row.OutageSecs, row.BitrateKbps, reasonCodes(row.Reasons), stallCount, stalledMS)
+			row.Redials, row.OutageSecs, row.BitrateKbps, reasonCodes(row.Reasons), stallCount, stalledMS,
+			row.IngestID, row.JoinRedials)
 	}
 	return r.db.SendBatch(ctx, &batch).Close()
 }

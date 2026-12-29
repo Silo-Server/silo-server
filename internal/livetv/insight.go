@@ -495,6 +495,10 @@ type LiveHistoryRow struct {
 	Redials     int
 	OutageSecs  float64
 	BitrateKbps int
+	// IngestID and JoinRedials identify the redials this session saw for
+	// channel performance. Only needed when writing a row with redials.
+	IngestID    string
+	JoinRedials int
 	// Stalls is nil from a player that does not count them.
 	Stalls *Stalls
 }

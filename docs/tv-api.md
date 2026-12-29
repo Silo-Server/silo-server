@@ -2002,7 +2002,11 @@ stopping, once that stop is made.
 watched in the last 7 days, known to arrive unevenly or given a fixed delay, those
 that stalled most for the time they were watched first. `gap_seconds` is the
 longest the server measured between two deliveries of the channel, and
-`gap_remembered_until` how long it reckons with that. `stall_count` and
+`gap_remembered_until` how long it reckons with that. `redials` counts each
+reconnect once per ingest, even when several viewers saw it. The report uses
+completed sessions that started in the period and had positive watch time.
+Older history without an ingest ID contributes each session's count because
+it cannot identify shared reconnects. `stall_count` and
 `stalled_ms` come from the players of `counted_sessions` sessions; older apps don't
 report them. A viewer's own network causes stalls too, so stalls without a gap
 need not be the channel's. Viewers start `automatic_delay_seconds` behind live, or

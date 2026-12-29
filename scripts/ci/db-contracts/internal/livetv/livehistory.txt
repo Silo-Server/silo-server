@@ -1,6 +1,8 @@
 # Each live TV viewing is kept once, survives a burst of writes, goes with its
 # profile and is read by account through its own index.
 ./internal/livetv/livehistory TestARowRacingItsProfilesDeleteIsNotKeptDB
+# Viewers of a shared live feed must not multiply the channel's redials.
+./internal/livetv/livehistory TestChannelRedialsCountSharedReconnectsOnceDB
 ./internal/livetv/livehistory TestLiveHistoryKeepsWhatWasWatchedDB
 ./internal/livetv/livehistory TestLiveHistoryPagesAnAccountByItsOwnIndexDB
 ./internal/livetv/livehistory TestLiveHistoryRetriesASharedStreamBurstDB
