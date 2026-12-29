@@ -6,6 +6,39 @@ import (
 	"testing"
 )
 
+func TestSidecarBelongsToMostSpecificVideo(t *testing.T) {
+	videos := []string{"Film.2010", "Film.2010.CD1", "Film.2010.cd1", "Film.2010.CD2"}
+	for base, owner := range map[string]string{
+		"Film.2010.CD2.en": "Film.2010.CD2",
+		"Film.2010.cd2.en": "Film.2010.CD2",
+		"Film.2010.cd1.en": "Film.2010.cd1", // only an exact match breaks a tie
+	} {
+		for _, video := range videos {
+			suffix, ok := sidecarSuffix(video, base, videos)
+			if ok != (video == owner) || ok && suffix != ".en" {
+				t.Errorf("sidecarSuffix(%q, %q) = %q, %t", video, base, suffix, ok)
+			}
+		}
+	}
+}
+
+func TestVideoSubtitleFolderKeepsTagsOfAMoreSpecificName(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"Film.mkv", "Film.CD2.mkv", "Subs/Film/Film.CD2.de.forced.srt"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := newExternalSubtitleDirCache("movies").Detect(filepath.Join(dir, "Film.mkv"))
+	if err != nil || len(got) != 1 || got[0].Language != "de" || !got[0].Forced {
+		t.Fatalf("Detect = %+v, %v; want one forced German sidecar", got, err)
+	}
+}
+
 func TestExternalSubtitleDirCacheKeepsSidecarsWhenASubtitleFolderFails(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"Movie.mkv", "Movie.en.srt", "Subs/English.srt"} {

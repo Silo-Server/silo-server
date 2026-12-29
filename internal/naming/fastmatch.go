@@ -15,8 +15,7 @@ import (
 //
 // Case-insensitive (?i) patterns fold a few ASCII letters to non-ASCII runes
 // ('k' to U+212A KELVIN SIGN, 's' to U+017F LONG S). A literal needle that
-// contains 'k' or 's' therefore proves absence only for ASCII input; callers
-// with such needles check isASCIIText first.
+// contains 'k' or 's' must allow for those runes or defer to the regexp.
 
 // Shared separator replacers. strings.Replacer is safe for concurrent use and
 // expensive to build, so it is constructed once.
@@ -82,18 +81,6 @@ func containsFoldASCII(s, needle string) bool {
 			}
 		}
 		if matched {
-			return true
-		}
-	}
-	return false
-}
-
-// containsAnyFoldASCII reports whether ASCII text s contains any of needles,
-// which are lowercase ASCII, under ASCII case folding.
-func containsAnyFoldASCII(s string, needles []string) bool {
-	lower := strings.ToLower(s)
-	for _, needle := range needles {
-		if strings.Contains(lower, needle) {
 			return true
 		}
 	}
@@ -201,10 +188,10 @@ func isShortDigits(s string) bool {
 // mayHaveTechnicalSuffix is a necessary condition for inferTechnicalSuffixRe:
 // every alternative contains a digit or one of these literals.
 func mayHaveTechnicalSuffix(s string) bool {
-	if !isASCIIText(s) || hasDigitSuffixLetter(s, "kKpPiI") || hasDigitXDigit(s) {
+	if hasDigitSuffixLetter(s, "kKpPiI") || hasDigitXDigit(s) {
 		return true
 	}
-	return containsAnyFoldASCII(s, releaseDetailNeedles)
+	return releaseDetails.mayMatch(s)
 }
 
 // releaseDetailNeedles holds a literal from every alternative of
@@ -218,6 +205,38 @@ func mayHaveTechnicalSuffix(s string) bool {
 var releaseDetailNeedles = []string{
 	"hd", "sdr", "blu", "rip", "dvd", "web", "remux", "264", "265", "vc", "av1", "xvid", "divx", "mpeg",
 	"ac", "dd", "dts", "opus", "dtv", "nvenc", "dv", "2160p", "1080p", "720p", "atmos",
+}
+
+var releaseDetails = indexLiterals(releaseDetailNeedles)
+
+// Index mandatory lowercase literals by initial byte. One pass can rule
+// out all the patterns without allocating a lowercase copy.
+type literalIndex [utf8.RuneSelf][]string
+
+func indexLiterals(terms []string) *literalIndex {
+	var index literalIndex
+	for _, term := range terms {
+		index[term[0]] = append(index[term[0]], term)
+	}
+	return &index
+}
+
+func (index *literalIndex) mayMatch(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			// Only these two non-ASCII runes can match ASCII letters.
+			if strings.HasPrefix(s[i:], "ſ") || strings.HasPrefix(s[i:], "K") {
+				return true
+			}
+			continue
+		}
+		for _, term := range index[lowerASCII(s[i])] {
+			if len(s)-i >= len(term) && strings.EqualFold(s[i+1:i+len(term)], term[1:]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasDigitSuffixLetter reports an ASCII digit immediately followed by one of
@@ -244,26 +263,28 @@ func hasDigitXDigit(s string) bool {
 // mayHaveEpisodeTechnicalTerm is a necessary condition for
 // episodeTechnicalRe.
 func mayHaveEpisodeTechnicalTerm(s string) bool {
-	if !isASCIIText(s) || hasDigitSuffixLetter(s, "pPiI") {
+	if hasDigitSuffixLetter(s, "pPiI") {
 		return true
 	}
-	return containsAnyFoldASCII(s, releaseDetailNeedles)
+	return releaseDetails.mayMatch(s)
 }
 
-// mayHaveAirDate is a necessary condition for airDateRe: a 19xx or 20xx year,
-// a separator, a month digit pair, a separator, and a day digit pair.
-func mayHaveAirDate(s string) bool {
+// airDateOffset returns the start of the first year captured by airDateRe.
+// Checking both digit boundaries keeps a longer number from supplying a date.
+// Only parseAirDate checks whether that date exists on the calendar.
+func airDateOffset(s string) int {
 	for i := 0; i+10 <= len(s); i++ {
 		if (s[i] != '1' || s[i+1] != '9') && (s[i] != '2' || s[i+1] != '0') {
 			continue
 		}
-		if isASCIIDigit(s[i+2]) && isASCIIDigit(s[i+3]) && isAirDateSeparator(s[i+4]) &&
+		if (i == 0 || !isASCIIDigit(s[i-1])) && isASCIIDigit(s[i+2]) && isASCIIDigit(s[i+3]) && isAirDateSeparator(s[i+4]) &&
 			s[i+5] >= '0' && s[i+5] <= '1' && isASCIIDigit(s[i+6]) && isAirDateSeparator(s[i+7]) &&
-			s[i+8] >= '0' && s[i+8] <= '3' && isASCIIDigit(s[i+9]) {
-			return true
+			s[i+8] >= '0' && s[i+8] <= '3' && isASCIIDigit(s[i+9]) &&
+			(i+10 == len(s) || !isASCIIDigit(s[i+10])) {
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 func isAirDateSeparator(b byte) bool {
@@ -334,15 +355,8 @@ func matchTitleYear(s string, squareToo bool) (titleYearLoc, bool) {
 	if !strings.Contains(s, "(") && (!squareToo || !strings.Contains(s, "[")) {
 		return titleYearLoc{}, false
 	}
-	for titleEnd := 1; titleEnd < len(s); titleEnd++ {
-		if s[titleEnd-1] == '\n' {
-			return titleYearLoc{}, false
-		}
-		open := titleEnd
-		for open < len(s) && isRegexpSpace(s[open]) {
-			open++
-		}
-		if open+6 > len(s) || !isTitleYearOpen(s[open], squareToo) {
+	for open := 1; open+6 <= len(s); open++ {
+		if !isTitleYearOpen(s[open], squareToo) {
 			continue
 		}
 		digits := open + 1
@@ -351,6 +365,15 @@ func matchTitleYear(s string, squareToo bool) (titleYearLoc, bool) {
 		}
 		if !isTitleYearClose(s[digits+4], squareToo) {
 			continue
+		}
+		// Only scan the separator once we know the bracket holds a year.
+		// The title must keep at least one rune even when it is all spaces.
+		titleEnd := open
+		for titleEnd > 1 && isRegexpSpace(s[titleEnd-1]) {
+			titleEnd--
+		}
+		if strings.Contains(s[:titleEnd], "\n") {
+			return titleYearLoc{}, false
 		}
 		return titleYearLoc{titleEnd: titleEnd, digits: digits, end: digits + 5}, true
 	}
@@ -396,14 +419,6 @@ func findReversedSeasonDirectory(segment string) []int {
 	return reversedSeasonDirectoryRe.FindStringSubmatchIndex(segment)
 }
 
-// findAirDate is airDateRe.FindStringIndex.
-func findAirDate(s string) []int {
-	if !mayHaveAirDate(s) {
-		return nil
-	}
-	return airDateRe.FindStringIndex(s)
-}
-
 // matchReleaseToken is inferReleaseTokenRe.MatchString.
 func matchReleaseToken(s string) bool {
 	return mayHaveReleaseToken(s) && inferReleaseTokenRe.MatchString(s)
@@ -412,10 +427,7 @@ func matchReleaseToken(s string) bool {
 // mayHaveReleaseToken is a necessary condition for inferReleaseTokenRe: each
 // alternative contains one of releaseDetailNeedles.
 func mayHaveReleaseToken(s string) bool {
-	if !isASCIIText(s) {
-		return true
-	}
-	return containsAnyFoldASCII(s, releaseDetailNeedles)
+	return releaseDetails.mayMatch(s)
 }
 
 // singleSpacedASCII reports ASCII text whose words are already separated by
@@ -433,13 +445,26 @@ func singleSpacedASCII(value string) bool {
 	return true
 }
 
-// mayHavePresentationPart is a necessary condition for presentationPartRe: a
-// digit and, in ASCII text, one of cd, disc, part, or pt.
+// Each part label (cd, disc, part, pt) ends in d, c, or t, followed by
+// optional separators and a digit. None of those letters folds outside ASCII.
 func mayHavePresentationPart(s string) bool {
-	return hasASCIIDigit(s) && (!isASCIIText(s) || containsAnyFoldASCII(s, presentationPartNeedles))
+	for i := 1; i < len(s); i++ {
+		if !isASCIIDigit(s[i]) {
+			continue
+		}
+		j := i - 1
+		for j >= 0 && (isDotDashUnderscore(s[j]) || isRegexpSpace(s[j])) {
+			j--
+		}
+		if j >= 0 {
+			switch lowerASCII(s[j]) {
+			case 'd', 'c', 't':
+				return true
+			}
+		}
+	}
+	return false
 }
-
-var presentationPartNeedles = []string{"cd", "disc", "part", "pt"}
 
 // requiredLiteral returns, lowercased, the longest literal that a top-level
 // concatenation of re requires in every match. It panics when there is none,
