@@ -503,11 +503,19 @@ snapshot it reads the stations in, as `MappableChannel.Scopes`.
 - The guide that serves all does not take such a station back while the
   limited one holds it by ID or name, even while its listings are only kept: a
   gap in the right guide must not bring back the wrong one. Once the limited
-  guide's misses are over the station is open again under the rules below.
-  Meanwhile the station still counts among those that share its guide ID in
-  the other guide, so a neighbor is not trusted for being alone on it.
-- A disabled limited guide has no precedence. Two limited guides, or two that
-  serve all, are equals.
+  guide's own applied refreshes have missed the station for as long as
+  listings are kept, the station is open again under the rules below.
+  Meanwhile it still counts among those that share its guide ID in the other
+  guide, so a neighbor is not trusted for being alone on it.
+- Turning a limited guide off undoes its precedence. Any other guide that
+  serves the live source takes the stations it holds, by ID or by name, when it
+  has programs ahead. The others keep their match and what is published. A
+  manual refresh of the guide while it is off takes no station another guide
+  has matched. Turned on, it goes first again.
+- A limited guide that is on but fails keeps its stations. A failed or held
+  refresh counts no miss, so they stay with it after their listings have run
+  out, until it is turned off or deleted, or its scope changes.
+- Two limited guides, or two that serve all, are equals.
 
 An edit of the scope releases, in its transaction, the stations the guide
 held automatically outside the new one: their match, its future programs and
@@ -515,7 +523,11 @@ its misses go, and the program on air ends. Then the guide itself is asked for
 a refresh when it is on, with every guide that serves a live source that lost
 stations or that the guide no longer goes first for. The guide's
 `config_generation` stays: it is the same address, and what is published
-stands. Turning a limited guide on asks for its refresh too.
+stands. Turning a limited guide on asks for its refresh too, and turning one
+off for that of every guide that serves its live sources. These requests are
+best effort: they are held in memory, and one lost to a restart or an error is
+not repeated. A guide with a schedule catches up at its next refresh; one
+without (`refresh_interval_seconds` 0) needs a manual refresh.
 
 `SetMatched` locks the guides a match maps to and takes from, and answers
 `ErrStale` when the scope of one is not the one the match read. The refresher
@@ -524,9 +536,11 @@ limited guide lost stations to another server's refresh between its match and
 its write. Writes lock live sources, then guide sources, then stations.
 Deleting a live source gives the guides limited to it a new revision.
 
-While servers are being upgraded, one that does not know scopes can still
-match outside them. The next refresh by an upgraded server puts that right,
-but an override made through the old server stays.
+Finish upgrading every server before limiting a guide. An older server does
+not know scopes and can still match outside them. Its automatic matches are put
+right at the guide's next applied refresh on an upgraded server, so not while
+the guide's refreshes fail or are held, or before a manual refresh of a guide
+that is off or has no schedule. An override made through the old server stays.
 
 #### Guide channels missing from a document
 

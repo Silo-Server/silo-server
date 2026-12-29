@@ -2873,10 +2873,19 @@ live source (the scheduled channels' source is none) answers `422` on
 `source_ids`. For its live sources a limited guide that is on goes before a
 guide with scope `all`: it takes over the channels it has programs for, by
 guide id or name, whichever guide was read first, and the other one gets a
-channel only while the limited guide does not list it or once it has given
-the channel up. Channels an edit leaves out that the guide held automatically
-lose it at once: the program on air ends, later ones go, and guides that serve
-them are read again soon. A mapping chosen by hand stays. Deleting a live
+channel only if the limited guide never listed it or has given it up, after
+three applied refreshes over a day without it. A limited guide whose refreshes
+fail keeps its channels, also once their listings have run out, until it is
+turned off or deleted, or its scope changes. Turning it off lets the other
+guides that serve its live sources take its channels, by guide id or name,
+where they have programs ahead; turning it on takes them back. Channels an edit
+leaves out that the guide held automatically lose it at once: the program on
+air ends and later ones go. A mapping chosen by hand stays. After an edit of
+the scope, or one that turns a limited guide on or off, the server asks the
+guides concerned for a refresh. That is best effort: if it does not come, a
+guide with a `refresh_interval_seconds` of 0 needs a manual refresh. Upgrade every server before limiting a guide, since an older
+one ignores the scope; what it matched wrongly by itself is put right at the
+guide's next applied refresh on an upgraded server. Deleting a live
 source takes it out of `source_ids` and gives the guide source a new `etag`; a
 guide whose last one was deleted keeps scope `sources` with an empty list and
 matches no channel.
