@@ -75,7 +75,7 @@ type sidecarStamp struct {
 	episodes map[episodeResultKey]string
 }
 
-// matchSidecars is one initial match's view of its local sidecar files: the
+// matchSidecars is one match's view of its local sidecar files: the
 // stamp taken before its reads and what it decided to record after them. A nil
 // *matchSidecars records nothing: settle and storeChildRecords accept it.
 type matchSidecars struct {
@@ -101,19 +101,19 @@ type matchSidecars struct {
 	itemRecorded bool
 }
 
-// snapshotMatchSidecars takes the first stamp of an initial match: the
-// fingerprints of the files its local provider is about to read, and the IDs
-// they declare. It returns nil, which records nothing, when the match is not an
-// initial match in a library with local providers, or when any read fails (the
-// scan's first check then records the item, as it does today).
-func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) *matchSidecars {
-	if req.Mode != ModeInitialMatch || req.Hints == nil || s.localSidecars == nil || folderID <= 0 {
+// snapshotMatchSidecars takes the first stamp of a match: the fingerprints of
+// the files its local provider is about to read for query, and the IDs they
+// declare. It returns nil, which records nothing, in a library without local
+// providers, or when any read fails (the scan's first check then records the
+// item, as it does today).
+func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, contentID string, query SearchQuery, folderID int, libraryRoots []string) *matchSidecars {
+	if s.localSidecars == nil || folderID <= 0 {
 		return nil
 	}
-	m, err := s.newMatchSidecars(ctx, req, contentType, folderID, libraryRoots)
+	m, err := s.newMatchSidecars(ctx, contentID, query, folderID, libraryRoots)
 	if err != nil {
 		slog.DebugContext(ctx, "metadata: match recorded no local sidecar fingerprint", "component", "metadata",
-			"folder_id", folderID, "content_id", req.ContentID, "error", err)
+			"folder_id", folderID, "content_id", contentID, "error", err)
 		return nil
 	}
 	if m == nil {
@@ -124,29 +124,28 @@ func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req Process
 	return m
 }
 
-func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) (*matchSidecars, error) {
+func (s *MetadataService) newMatchSidecars(ctx context.Context, contentID string, query SearchQuery, folderID int, libraryRoots []string) (*matchSidecars, error) {
 	hasProviders, err := s.libraryHasLocalSidecarProviders(ctx, folderID)
 	if err != nil || !hasProviders {
 		return nil, err
 	}
-	hints := req.Hints
 	m := &matchSidecars{
 		s:         s,
 		folderID:  folderID,
-		contentID: req.ContentID,
-		isSeries:  contentType == matchContentTypeSeries,
+		contentID: contentID,
+		isSeries:  query.ContentType == matchContentTypeSeries,
 		// The request the match's own local reads send (processInternal).
 		itemReq: MetadataRequest{
-			ContentType:               contentType,
-			Language:                  req.Language,
-			FilePath:                  hints.FilePath,
-			RepresentativeFilePath:    hints.RepresentativeFilePath,
-			ObservedRootPath:          hints.ObservedRootPath,
-			AllGroupFilePaths:         hints.AllGroupFilePaths,
-			PrimarySidecarSearchPaths: hints.PrimarySidecarSearchPaths,
+			ContentType:               query.ContentType,
+			Language:                  query.Language,
+			FilePath:                  query.FilePath,
+			RepresentativeFilePath:    query.RepresentativeFilePath,
+			ObservedRootPath:          query.ObservedRootPath,
+			AllGroupFilePaths:         query.AllGroupFilePaths,
+			PrimarySidecarSearchPaths: query.PrimarySidecarSearchPaths,
 		},
 	}
-	if m.itemSources, err = s.localSidecarProviders(ctx, folderID, providerChainContentLevel(contentType)); err != nil {
+	if m.itemSources, err = s.localSidecarProviders(ctx, folderID, providerChainContentLevel(query.ContentType)); err != nil {
 		return nil, err
 	}
 	if m.isSeries {
@@ -157,8 +156,8 @@ func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessReque
 			return nil, err
 		}
 		m.childCtx = buildSeriesChildLocalContext(
-			hints.PrimarySidecarSearchPaths,
-			append(append([]string(nil), hints.RepresentativeFilePath), hints.AllGroupFilePaths...),
+			query.PrimarySidecarSearchPaths,
+			append(append([]string(nil), query.RepresentativeFilePath), query.AllGroupFilePaths...),
 			libraryRoots...,
 		)
 	}

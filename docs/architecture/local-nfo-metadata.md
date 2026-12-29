@@ -127,6 +127,10 @@ it rejects silently counts as "no NFO".
   same guard sidecar artwork uses), so a stray `movie.nfo` in a flat
   multi-movie folder applies to none of its movies. A show's NFO is only ever
   `tvshow.nfo`, so episode files are not probed for it.
+- **Several versions of a movie:** an NFO or image beside any version describes
+  the movie. When several versions bring one, the version whose path sorts first
+  supplies it. A match reads the files of its own version only, so the check
+  after the scan settles this (see "First sight records").
 - **Limits:** files over 4 MiB, symlinked leaves, and non-regular files are
   skipped with a warning, as for sidecar artwork. A file replaced between the
   check and the read (an editor's atomic save) is read if it is still a
@@ -984,6 +988,13 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   the child write failed. A later scan treats an unrecorded child as new if
   its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
+  A refresh or a scan's retry that matches a movie records its files the same
+  way. When another version joins a movie that is already matched, its record in
+  that library is marked for the next check. If the version's match also wrote to
+  the movie, that check applies the local files again even if they are the same
+  ones: the match did not read the other versions' files, and can have added the
+  providers' lists to those of an NFO or replaced local artwork. For a movie an
+  admin identified, only changed files apply.
   A scan of an item without a record, including one matched before upgrade,
   records the files without applying them. It covers all seasons and
   episodes even when the scan targets one season folder. An item whose

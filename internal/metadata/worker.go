@@ -930,6 +930,12 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 			// matched or changed, and the job is complete.
 			changedID = contentID
 		}
+	} else if store := w.service.localSidecars; store != nil && skeleton.Type == matchContentTypeMovie {
+		// The file joined a movie that was matched already.
+		if err := store.RecheckJoinedMovie(ctx, file.MediaFolderID, skeleton.ContentID); err != nil {
+			slog.WarnContext(ctx, "metadata: local files of a movie's new version wait for their next change", "component", "metadata",
+				"file_id", file.ID, "content_id", skeleton.ContentID, "error", err)
+		}
 	}
 	return w.finishQueuedMovie(ctx, job, changedID)
 }

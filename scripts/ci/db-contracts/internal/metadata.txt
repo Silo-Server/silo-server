@@ -39,3 +39,6 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A movie takes its NFO and artwork from any of its versions, whichever one a
+# scan, a retry or another server matches first.
+./internal/metadata TestMovieUsesLocalFilesOfEveryVersionDB

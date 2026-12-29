@@ -915,6 +915,11 @@ func (s *MetadataService) storeLockedItemRecord(ctx context.Context, item *model
 	if outcome != localReapplyRefreshed && strings.EqualFold(item.Type, matchContentTypeSeries) {
 		record.FolderDigest = childBaselinePrefix(previous.FolderDigest, record.FolderDigest)
 	}
+	if outcome != localReapplyRefreshed && previous.ContentID != "" {
+		// A match can add a version to a movie without this lock. The record
+		// it marked (recheckJoinedMovie) stays for the next check.
+		record.ifFingerprint = &previous.Fingerprint
+	}
 	return s.localSidecars.Upsert(ctx, []localSidecarRecord{record})
 }
 
