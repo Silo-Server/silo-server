@@ -88,7 +88,7 @@ function itemOfPlaying(playing: TVPlaying): TVOnNowItem | undefined {
 }
 
 /**
- * Live TV's landing view: what every channel shows now, as cards, as shelves
+ * Live TV's On Now view: what every channel shows now, as cards, as shelves
  * of cards by collection, or as a dense list. It reads On Now in blocks of 50
  * channels by their place in the list, as many as are drawn, so the first
  * screen is one read at any lineup size and the lineup is never read through.

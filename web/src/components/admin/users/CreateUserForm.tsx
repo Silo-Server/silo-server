@@ -61,7 +61,8 @@ const DIALOG_TAB_CLASS = "flex-none px-1 max-sm:h-11 max-sm:px-3";
  */
 const PHONE_TOUCH_FIELDS_CLASS = cn(
   "max-sm:[&_[data-slot=input]]:h-11",
-  "max-sm:[&_[data-slot=select-trigger]]:min-h-11!",
+  // Keeps the select's minimum-font-size floor, which this min-h replaces.
+  "max-sm:[&_[data-slot=select-trigger]]:min-h-[max(2.75rem,calc(1lh+2px))]!",
   "max-sm:[&_:has(>[data-slot=switch])]:min-h-11",
   "max-sm:[&_[data-slot=switch]]:relative max-sm:[&_[data-slot=switch]]:after:absolute max-sm:[&_[data-slot=switch]]:after:-inset-x-1.5 max-sm:[&_[data-slot=switch]]:after:-inset-y-[13px]",
 );

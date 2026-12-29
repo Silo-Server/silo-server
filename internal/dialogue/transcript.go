@@ -59,7 +59,9 @@ type Transcript struct {
 // one of each serves the process.
 var (
 	transcriptEncoder = sync.OnceValues(func() (*zstd.Encoder, error) {
-		return zstd.NewWriter(nil, zstd.WithEncoderLevel(zstdLevel))
+		// Each best-compression worker retains about 34 MiB of tables.
+		// Share one across transcript builds instead of one per CPU.
+		return zstd.NewWriter(nil, zstd.WithEncoderLevel(zstdLevel), zstd.WithEncoderConcurrency(1))
 	})
 	transcriptDecoder = sync.OnceValues(func() (*zstd.Decoder, error) {
 		return zstd.NewReader(nil, zstd.WithDecoderMaxMemory(maxDecodedBytes))

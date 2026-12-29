@@ -53,6 +53,7 @@ import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useTVRealtime } from "@/hooks/queries/tv";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
+import { MetadataActionProvider } from "@/components/MediaItemMenu";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
 import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
@@ -646,7 +647,9 @@ function ReactiveAppRoutes() {
 function UICustomizedLayout({ children }: { children: ReactNode }) {
   return (
     <UICustomizationProvider>
-      <Layout>{children}</Layout>
+      <MetadataActionProvider>
+        <Layout>{children}</Layout>
+      </MetadataActionProvider>
     </UICustomizationProvider>
   );
 }
@@ -658,6 +661,7 @@ function AppRoutes() {
       <Route path="/login/oauth-complete" element={<OAuthComplete />} />
       <Route path="/activate" element={<ActivateDevice />} />
       <Route path="/setup" element={<SetupWizard />} />
+      <Route path="/setup/ready" element={<SetupWizard ready />} />
       <Route path="/signup" element={<Signup />} />
       {/* The link's token is out of the address by now; see lib/linkToken. */}
       <Route path="/invite" element={<InviteClaim />} />
@@ -761,17 +765,17 @@ function AppRoutes() {
                   <Route path="policy" element={<AdminPolicyLayout />} />
                   <Route path="recommendations" element={<AdminRecommendations />} />
                   <Route path="api-keys" element={<AdminApiKeys />} />
-                  <Route path="tv/channels" element={<AdminTvChannels />} />
+                  <Route path="live/channels" element={<AdminTvChannels />} />
                   {/* One page from /new to /:id, so Create keeps the builder mounted. */}
                   <Route element={<AdminTvChannelEditor />}>
-                    <Route path="tv/channels/new" />
-                    <Route path="tv/channels/:id" />
+                    <Route path="live/channels/new" />
+                    <Route path="live/channels/:id" />
                   </Route>
-                  <Route path="tv/collections" element={<AdminTvCollections />} />
-                  <Route path="tv/collections/:id" element={<AdminTvCollectionDetail />} />
-                  <Route path="tv/sources" element={<AdminTvSources />} />
-                  <Route path="tv/sources/:id" element={<AdminTvSourceDetail />} />
-                  <Route path="tv/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
+                  <Route path="live/collections" element={<AdminTvCollections />} />
+                  <Route path="live/collections/:id" element={<AdminTvCollectionDetail />} />
+                  <Route path="live/sources" element={<AdminTvSources />} />
+                  <Route path="live/sources/:id" element={<AdminTvSourceDetail />} />
+                  <Route path="live/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
                   <Route path="subtitles" element={<AdminSubtitles />} />
                   <Route path="tasks" element={<AdminTasks />} />
                   <Route path="tasks/:key" element={<AdminTaskDetail />} />
@@ -1057,6 +1061,15 @@ function PlaybackCapabilityPrewarmer() {
         // failed warm-up only costs that probe's wait when playback starts.
       });
   }, []);
+  useEffect(() => {
+    // A page closed mid-playback leaves its disk buffer behind. Signed in or
+    // not: signing out in one tab removes what another left.
+    return scheduleWhenIdle(() => {
+      void import("@/player/diskBuffer/segmentStore")
+        .then(({ deleteAbandonedStores }) => deleteAbandonedStores())
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
   useEffect(() => {
     // The browser decoder probe can start a GPU process and compile shaders,
     // which takes seconds on some drivers. Only a signed-in session can play,

@@ -1,13 +1,34 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { V2ProblemError } from "@/api/v2/request";
-
-import { FILE, LIVE, POST, READ, calls, notAPremiere, type Args } from "./recaps.test-support";
-import { useCompanion } from "./useCompanion";
-import type { PauseReceipt } from "./usePlayStarted";
+import { FILE, LIVE, POST, calls, type Args } from "./recaps.test-support";
+import {
+  LINES,
+  CONTENT,
+  CARD,
+  deferred,
+  event,
+  soFar,
+  noThread,
+  previouslyReady,
+  answer,
+  noSubtitles,
+  serve,
+  pointsRead,
+  soFarAsks,
+  type HarnessProps,
+  renderCompanion,
+  advance,
+  settled,
+  SECOND_PAUSE_AT,
+  pause,
+  resume,
+  refused,
+  pausedAt,
+  justSaid,
+} from "./soFar.test-support";
 
 const mocks = vi.hoisted(() => ({
   v2: vi.fn<(operation: string, args: Args) => Promise<unknown>>(),
@@ -17,216 +38,6 @@ vi.mock("@/api/v2/request", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/v2/request")>()),
   v2: mocks.v2,
 }));
-
-const CAPABILITY = "GET /api/v2/capabilities/watch-companion";
-const LINES = "GET /api/v2/watch/{id}/dialogue/lines";
-
-const CONTENT = "episode:s12e10";
-const CARD = { name: "Catch me up" };
-
-/** A promise the test settles by hand, so a reply can arrive late. */
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
-const line = (text: string, start: number) => ({ text, start_seconds: start });
-const event = (text: string, start = 250) => ({ text, line: line("Cut the rope.", start) });
-const soFar = (
-  upTo: number,
-  events: ReturnType<typeof event>[],
-  state = "ready",
-  exact = state === "ready",
-) => ({ state, up_to_seconds: upTo, exact, events });
-
-const noThread = { state: "empty", reason: "nothing_earlier" };
-const episodeRef = (number: number) => ({ id: `episode:s12e${number}`, season: 12, number });
-const previouslyReady = {
-  state: "ready",
-  bullets: [
-    { text: "Ines was put ashore.", episode: episodeRef(4), line: line("Hand in your keys.", 90) },
-    { text: "The south crew won.", episode: episodeRef(9), line: line("South takes it.", 30) },
-  ],
-};
-
-/** What the read answers for a point: the sections of an episode that is not a premiere. */
-const answer = (so_far?: unknown, over: Record<string, unknown> = {}) => ({
-  previously: noThread,
-  last_season: notAPremiere,
-  chip_hidden: true,
-  earlier_available: false,
-  ...(so_far === undefined ? {} : { so_far }),
-  ...over,
-});
-
-const justSaid = {
-  state: "ready",
-  fallback: false,
-  language: "en",
-  lines: [{ text: "The tide turns soon, cast off!", start_seconds: 1210, end_seconds: 1212 }],
-};
-const noSubtitles = { state: "no_subtitles", fallback: false, language: "", lines: [] };
-
-interface Server {
-  /** The read of the file's sections, which the start chip makes and which says whether the library is on. */
-  base?: () => unknown;
-  /** The read for a paused point. */
-  read?: (query: Record<string, unknown>) => unknown;
-  /** The answer to a request for a recap. */
-  post?: (body: Record<string, unknown>) => unknown;
-  lines?: () => unknown;
-  recaps?: boolean;
-}
-
-function serve({
-  base = () => answer(),
-  read = () => answer(soFar(1200, [event("Marlow left the harbor.")])),
-  post = () => ({ state: "preparing" }),
-  lines = () => justSaid,
-  recaps = true,
-}: Server = {}) {
-  mocks.v2.mockImplementation(async (operation, args) => {
-    switch (operation) {
-      case CAPABILITY:
-        return { state: "available", allowed: true, just_said: true, recaps, revision: "r1" };
-      case READ: {
-        const query = args.query ?? {};
-        // The start chip reads the sections of the file with no point; only a point asks for So far.
-        return query.at === undefined ? base() : read(query);
-      }
-      case POST:
-        return post(args.body ?? {});
-      case LINES:
-        return lines();
-      default:
-        throw new Error(`unexpected request ${operation}`);
-    }
-  });
-}
-
-/** The points the So far read was asked for, in order. */
-function pointsRead() {
-  return calls(READ)
-    .map(([, args]) => args.query?.at)
-    .filter((at) => at !== undefined);
-}
-
-/** The requests for So far. */
-function soFarAsks() {
-  return calls(POST).filter(([, args]) => args.body?.kind === "so_far");
-}
-
-interface HarnessProps {
-  paused?: boolean;
-  /** The number of the pause the player began last, as the player gives it before the pause's report is sent. */
-  pauseId?: number;
-  receipt?: PauseReceipt | null;
-  currentTime?: number;
-  canReplay?: boolean;
-  splitFilm?: boolean;
-  /** True once the server accepted the first report of play: the start of play then asks. */
-  playStarted?: boolean;
-}
-
-function Harness({
-  paused = false,
-  pauseId = 0,
-  receipt = null,
-  currentTime = 1213,
-  canReplay = true,
-  splitFilm = false,
-  playStarted = false,
-  onReplay,
-}: HarnessProps & { onReplay: (seconds: number) => void }) {
-  const companion = useCompanion({
-    contentId: CONTENT,
-    fileId: FILE,
-    currentTime,
-    subtitleLanguage: "en",
-    canReplay,
-    onReplay,
-    enabled: true,
-    ...LIVE,
-    playStarted,
-    paused,
-    pauseId,
-    pauseReceipt: receipt,
-    splitFilm,
-  });
-  return (
-    <>
-      {companion.button}
-      {companion.chip}
-      {companion.panel}
-      {companion.card}
-    </>
-  );
-}
-
-function renderCompanion(
-  props: HarnessProps = {},
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-) {
-  const onReplay = vi.fn();
-  const ui = (next: HarnessProps) => (
-    <QueryClientProvider client={client}>
-      <Harness {...next} onReplay={onReplay} />
-    </QueryClientProvider>
-  );
-  const rendered = render(ui(props));
-  return {
-    client,
-    onReplay,
-    unmount: rendered.unmount,
-    update: (next: HarnessProps) => rendered.rerender(ui(next)),
-  };
-}
-
-/** Lets the fake clock run, and with it the replies and the renders they cause. */
-const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-
-/** Waits until every read is answered and drawn, so a thing still missing is not one still to come. */
-async function settled(client: QueryClient) {
-  await waitFor(() => expect(client.isFetching()).toBe(0));
-  await advance(0);
-}
-
-const SECOND_PAUSE_AT = 1813;
-/** The props of a player that is paused in pause number `pauseId`, whose own report the server accepted at `position`. */
-const pausedAt = (pauseId: number, position: number): HarnessProps => ({
-  paused: true,
-  pauseId,
-  receipt: { pauseId, position },
-});
-
-/**
- * The viewer pauses at `position`: the player numbers the pause and the video
- * stops, and a moment later the server accepts the report of that pause.
- */
-function pause(
-  update: (props: HarnessProps) => void,
-  pauseId: number,
-  position: number,
-  extra: HarnessProps = {},
-) {
-  update({ paused: true, pauseId, receipt: null, ...extra });
-  update({ ...pausedAt(pauseId, position), ...extra });
-}
-
-/** The viewer plays on: the video runs and the report of the pause is no longer the last. */
-const resume = (update: (props: HarnessProps) => void, pauseId: number) =>
-  update({ paused: false, pauseId, receipt: null });
-
-const refused = (status: number) =>
-  new V2ProblemError(POST, {
-    type: `https://siloserver.org/docs/api/v2/problems/status_${status}`,
-    title: "Refused",
-    status,
-    detail: "Refused.",
-  } as never);
 
 beforeEach(() => {
   mocks.v2.mockReset();
@@ -404,6 +215,46 @@ describe("request for So far", () => {
     expect(screen.queryByRole("region", CARD), "the card after a refusal").toBeNull();
   });
 
+  // English pictures that cannot be read: the recap in English is given up and the server names the
+  // file's Spanish text instead, which nobody has asked it to recap.
+  it("asks again when the server turns to another language, and shows that recap", async () => {
+    let so_far: unknown = { state: "not_started", language: "en" };
+    let previously: unknown = { state: "not_started", language: "en" };
+    const unwritten = () => answer(so_far, { previously });
+    serve({ base: unwritten, read: unwritten });
+    const { client, update } = renderCompanion({ playStarted: true });
+    pause(update, 1, 1213, { playStarted: true });
+    await advance(2_000);
+    await waitFor(() => expect(calls(POST)).toHaveLength(2));
+    await settled(client);
+
+    so_far = previously = { state: "not_started", language: "es" };
+    await client.invalidateQueries();
+    await waitFor(() => expect(calls(POST), "requests after the change").toHaveLength(4));
+
+    so_far = { ...soFar(1200, [event("Marlow left the harbor.")]), language: "es" };
+    await client.invalidateQueries();
+    expect(await screen.findByText("Marlow left the harbor.")).toBeInTheDocument();
+    await settled(client);
+    expect(calls(POST), "requests once it is ready").toHaveLength(4);
+  });
+
+  it("has a recap translated into the language it was first asked for in", async () => {
+    let previously: unknown = { state: "not_started", language: "en" };
+    const read = () => answer({ state: "off" }, { previously });
+    serve({ base: read, read });
+    const { client } = renderCompanion({ playStarted: true });
+    await waitFor(() => expect(calls(POST)).toHaveLength(1));
+
+    previously = {
+      ...previouslyReady,
+      language: "es",
+      translation: { state: "not_started", language: "en" },
+    };
+    await client.invalidateQueries();
+    await waitFor(() => expect(calls(POST), "requests with the translation's").toHaveLength(2));
+  });
+
   // A node that stops takes its writer with it: the read says `not_started` again. The request is
   // not sent twice for one attempt, so the recap must read as failed, not as being written.
   it("reads as failed, at the start of play and in So far, when its writer is lost", async () => {
@@ -557,6 +408,29 @@ describe("So far on the pause card", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the focus on an event that the later point still lists", async () => {
+    let reads = 0;
+    serve({
+      read: () =>
+        ++reads === 1
+          ? answer(soFar(1050, [event("Marlow left the harbor.")], "preparing", false))
+          : answer(
+              soFar(1200, [event("Marlow left the harbor."), event("The east side lost.", 900)]),
+            ),
+    });
+    const { update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    fireEvent.click(await screen.findByRole("button", { name: /^So far.*Up to 17:30/ }));
+    const row = await screen.findByRole("button", { name: /Marlow left the harbor\./ });
+    row.focus();
+
+    await advance(3_000);
+
+    await screen.findByRole("button", { name: /The east side lost\./ });
+    expect(row).toHaveFocus();
+  });
+
   it("keeps its list when a line is replayed and the playhead comes back", async () => {
     const asked = deferred<unknown>();
     serve({
@@ -574,7 +448,7 @@ describe("So far on the pause card", () => {
     expect(onReplay).toHaveBeenCalledWith(250);
 
     // The player now plays from 4:10 and reports it, paused, as it does every ten seconds.
-    update({ ...pausedAt(1, 250), currentTime: 250 });
+    update({ ...pausedAt(1, 250), currentTime: 250, seek: { to: 250, replay: true } });
     await advance(3_000);
     update({ ...pausedAt(1, 1213), currentTime: 1213 });
     // The answer to the request for the pause arrives late.
@@ -723,7 +597,7 @@ describe("rows of the pause card", () => {
     pause(update, 1, 1213);
     await advance(2_000);
     const row = await screen.findByRole("button", { name: /^Just said/ });
-    update({ ...pausedAt(1, 250), currentTime: 250 });
+    update({ ...pausedAt(1, 1290), currentTime: 1290 });
 
     await user.click(row);
     await screen.findByRole("heading", { name: "Just said" });

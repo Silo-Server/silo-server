@@ -57,7 +57,7 @@ async function pastPolls(polls: number, shown: () => HTMLElement | null) {
 describe("a source's page", () => {
   it("names the file a source is read from", async () => {
     serve({ [GET_SOURCE]: () => source({ address_file: "lists/home.m3u" }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     // In Status, without opening the settings, and in the settings.
     expect(await screen.findByText("lists/home.m3u")).toBeVisible();
     fireEvent.click(screen.getByText("Source settings"));
@@ -69,7 +69,7 @@ describe("a source's page", () => {
       [GET_SOURCE]: () => source({ address_origin: "https://lists.example" }),
       [PATCH_SOURCE]: () => source({ name: "Renamed", etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     // In Status, and in the settings.
     expect(await screen.findAllByText("https://lists.example")).toHaveLength(2);
     fireEvent.click(screen.getByText("Source settings"));
@@ -89,7 +89,7 @@ describe("a source's page", () => {
       [GET_SOURCE]: () => source(),
       [PATCH_SOURCE]: () => source({ number_mode: "list_order", number_start: 100, etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.click(await screen.findByRole("combobox", { name: "Channel numbers" }));
@@ -124,7 +124,7 @@ describe("a source's page", () => {
       "GET /api/v2/admin/tv/sources": () => page([listed]),
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
@@ -160,10 +160,10 @@ describe("a source's page", () => {
   });
 
   it.each([
-    ["source", "/admin/tv/sources/s1", GET_SOURCE, PATCH_SOURCE, source()],
+    ["source", "/admin/live/sources/s1", GET_SOURCE, PATCH_SOURCE, source()],
     [
       "guide source",
-      "/admin/tv/guide-sources/g1",
+      "/admin/live/guide-sources/g1",
       "GET /api/v2/admin/tv/guide-sources/{guide_source_id}",
       "PATCH /api/v2/admin/tv/guide-sources/{guide_source_id}",
       guideSource({ enabled: false }),
@@ -209,7 +209,7 @@ describe("a source's page", () => {
         throw refused;
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     const address = screen.getByLabelText("Source URL");
@@ -244,7 +244,7 @@ describe("a source's page", () => {
     });
     // The job is asked about every second and a half: the clock is moved, not waited for.
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(await screen.findByText("Not refreshed yet")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
@@ -276,7 +276,7 @@ describe("a source's page", () => {
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     await pastPolls(1, () => screen.queryByRole("alert"));
@@ -304,7 +304,7 @@ describe("a source's page", () => {
       [REFRESH]: () => job("succeeded"),
       [PATCH_SOURCE]: () => source({ name: "Mine", stream_limit: 5, etag: '"s3"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     await waitFor(() => expect(screen.getByLabelText("Concurrent streams")).toHaveValue("5"));
@@ -325,7 +325,7 @@ describe("a source's page", () => {
       [GET_SOURCE]: () => (reads++ === 0 ? source() : source({ stream_limit: 5, etag: '"s2"' })),
       [REFRESH]: () => job("succeeded"),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Mine" } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
@@ -343,7 +343,7 @@ describe("a source's page", () => {
       [GET_SOURCE]: () => (reads++ === 0 ? source() : new Promise((resolve) => (finish = resolve))),
       [REFRESH]: () => job("succeeded"),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     await waitFor(() => expect(calls(GET_SOURCE)).toHaveLength(2));
@@ -361,7 +361,7 @@ describe("a source's page", () => {
       [REFRESH]: () => job("succeeded"),
       [PATCH_SOURCE]: () => source({ name: "Saved", etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     await waitFor(() => expect(calls(GET_SOURCE)).toHaveLength(2));
@@ -385,7 +385,7 @@ describe("a source's page", () => {
       [GET_SOURCE]: () => source(),
       [REFRESH]: () => job("failed", { failure: "blocked_address" }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     expect(
@@ -406,7 +406,7 @@ describe("a source's page", () => {
         }),
       [REFRESH]: () => job("succeeded"),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(
       await screen.findByText(/would mark 180 of 200 channels as unlisted \(20 found\)/),
@@ -435,7 +435,7 @@ describe("a source's page", () => {
           held: { listed: 250, absent: 200, new: 250, since: "2026-01-02T09:00:00.000Z" },
         }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     expect(
       await screen.findByText(/All channels were replaced \(200 unlisted, 250 new\)/),
@@ -466,7 +466,7 @@ describe("a source's page", () => {
         }),
       [REFRESH]: () => job("failed", { failure: "unreachable", forced: true }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Apply anyway" }));
     fireEvent.click(
@@ -490,7 +490,7 @@ describe("a source's page", () => {
           },
         }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
     expect(
@@ -508,7 +508,7 @@ describe("a source's page", () => {
         throw v2Problem(412, "precondition_failed", "changed");
       },
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Mine" } });
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
@@ -517,7 +517,7 @@ describe("a source's page", () => {
 
   it("treats a stream limit that cannot be sent as an unsaved edit, and says what is wrong with it", async () => {
     serve({ [GET_SOURCE]: () => source() });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.change(await screen.findByLabelText("Concurrent streams"), {
@@ -536,7 +536,7 @@ describe("a source's page", () => {
       [run]: () => new Promise((resolve) => (finish = resolve)),
       [PATCH_SOURCE]: () => source({ etag: '"s2"' }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByText("Source settings"));
     fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
@@ -565,7 +565,7 @@ describe("a source's page", () => {
         rejected: [],
       }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
@@ -597,7 +597,7 @@ describe("a source's page", () => {
         truncated: false,
       }),
     });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
@@ -609,7 +609,7 @@ describe("a source's page", () => {
 
   it("offers the private network switch for a playlist file too: its streams may be on one", async () => {
     serve({ [GET_SOURCE]: () => source(), [PATCH_SOURCE]: () => source({ etag: '"s2"' }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     fireEvent.click(screen.getByRole("radio", { name: "File on server" }));
@@ -625,7 +625,7 @@ describe("a source's page", () => {
 
   it("says where a playlist source's request headers are sent", async () => {
     serve({ [GET_SOURCE]: () => source() });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
@@ -638,7 +638,7 @@ describe("a source's page", () => {
 
   it("shows a tuner's stream limit without letting it be typed", async () => {
     serve({ [GET_SOURCE]: () => source({ kind: "tuner", stream_limit: 4 }) });
-    open("/admin/tv/sources/s1");
+    open("/admin/live/sources/s1");
     fireEvent.click(await screen.findByText("Source settings"));
 
     expect(

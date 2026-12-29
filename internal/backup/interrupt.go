@@ -45,6 +45,15 @@ var interruptedWork = []struct{ table, sql string }{
 	// server has, if any (InterruptWork).
 	{"storage_transition_checkpoints", `DELETE FROM storage_transition_checkpoints WHERE $1 <> ''`},
 	{"storage_transition_cursors", `DELETE FROM storage_transition_cursors WHERE $1 <> ''`},
+	// An older backup writer can dump an upgraded schema but omit the
+	// fingerprints, leaving the source server's packing totals behind.
+	{tableMarkerPackingCursor, `DELETE FROM marker_packing_cursor
+		WHERE $1 <> '' AND NOT EXISTS (SELECT FROM media_intro_fingerprints)`},
+	// A retained checkpoint moves with its fingerprints. Its source
+	// filesystem and disk readings do not move with it.
+	{tableMarkerPackingCursor, `UPDATE marker_packing_cursor
+		SET requires_space_check = false, space_retry_at = NULL
+		WHERE $1 <> '' AND (requires_space_check OR space_retry_at IS NOT NULL)`},
 	// Stores kept outside Postgres whose bookkeeping is in it. The search
 	// engine's index holds the live catalog, not the restored one, and its
 	// change events are not in the dump: without its state the indexer
@@ -155,8 +164,9 @@ func interruptWork(ctx context.Context, loader DatabaseLoader, dbURL, liveURL st
 		return fmt.Errorf("ending the backup's unfinished work: %w", err)
 	}
 	if len(changed) > 0 {
-		_, _ = fmt.Fprintf(out, "Ended the work that was queued or running when the backup was taken, and marked what is rebuilt from the restored data (%s): "+
-			"none of it runs by itself after the restore, and the search index and recommendations are rebuilt when Silo starts.\n",
+		_, _ = fmt.Fprintf(out, "Ended jobs that were queued or running when the backup was taken and marked data to rebuild (%s). "+
+			"Those jobs stay stopped after restore. "+
+			"When Silo starts, it rebuilds search and recommendations, and any pending marker packing can resume if marker analysis was included.\n",
 			strings.Join(changed, ", "))
 	}
 	return nil

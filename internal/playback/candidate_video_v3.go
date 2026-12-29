@@ -107,7 +107,7 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	f.clientManagedRange = clientManagesOriginalDynamicRangeV3(source, request)
 	f.dvBase, f.dvBaseRange = clientDVBaseLayerFallbackV3(source, request)
 	audioOK, passthrough, audioClaims := audioEligibilityV3(source, request)
-	f.originalAudioOK = audioSelectionUsesContainerDefaultV3(file, in.AudioTrackIndex) || clientSelectsOriginalAudioTrackV3(request)
+	f.originalAudioOK = originalPlaysAudioV3(file, source, in.AudioTrackIndex, request)
 	// Video-only media has no audio to adapt.
 	f.noAudioTrack = source.AudioCodec == "" && len(file.AudioTracks) == 0
 	if !audioOK && f.noAudioTrack {

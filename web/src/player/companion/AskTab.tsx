@@ -9,7 +9,13 @@ import { formatTime } from "../utils/formatTime";
 import { linePlayStart } from "./linePlayStart";
 import { Notice } from "./Notice";
 import { ScrollFade } from "./ScrollFade";
-import { REPLAY_LEAD_SECONDS, type AskResponse, type AskSession, type AskSource } from "./useAsk";
+import {
+  QUESTION_MAX,
+  REPLAY_LEAD_SECONDS,
+  type AskResponse,
+  type AskSession,
+  type AskSource,
+} from "./useAsk";
 
 /** What the Ask tab needs from the player. */
 export interface CompanionAskState {
@@ -157,7 +163,7 @@ export function AskTab({
             aria-label={t("web.player.companion.ask.placeholder")}
             placeholder={t("web.player.companion.ask.placeholder")}
             value={session.draft}
-            onChange={(event) => session.setDraft(event.target.value)}
+            onChange={(event) => session.setDraft(withinLimit(event.target.value))}
           />
           <button
             type="submit"
@@ -171,6 +177,12 @@ export function AskTab({
       </div>
     </>
   );
+}
+
+/** The text, cut where it passes the longest question the server takes, which counts code points. */
+function withinLimit(text: string): string {
+  const points = Array.from(text);
+  return points.length > QUESTION_MAX ? points.slice(0, QUESTION_MAX).join("") : text;
 }
 
 /** Why there is no answer. The typed question stays in the field, to send again. */

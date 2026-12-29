@@ -104,6 +104,7 @@ type AdminTVScheduleRule struct {
 	Sources  AdminTVScheduleSourcesRead `json:"sources"`
 	Filter   AdminTVScheduleFilterRead  `json:"filter"`
 	Episodes *AdminTVScheduleEpisodes   `json:"episodes,omitempty" doc:"Which episodes play; absent, all"`
+	Versions string                     `json:"versions,omitempty" enum:"any,skip_4k_only,has_4k" doc:"Which movies and episodes play by the versions they have; absent, any"`
 	Rotation *AdminTVScheduleRotation   `json:"rotation,omitempty" doc:"How a shuffle takes turns. Absent from a rule that repeats one fixed order, as every rule stored before rotations does, and from one that is not shuffled"`
 	Selector AdminTVScheduleSelector    `json:"selector" doc:"Deprecated: the rule as it was written before sources and filter, for a rule stored that way; empty for any other. sources and filter say the same for every rule"`
 	Ordering string                     `json:"ordering" enum:"shuffle,shuffle_shows,oldest_first,newest_first,added,collection_order"`
@@ -116,8 +117,9 @@ type AdminTVScheduleRuleBody struct {
 	Sources  *AdminTVScheduleSources  `json:"sources,omitempty" doc:"Where the titles come from; omitted, the whole catalog"`
 	Filter   *AdminTVScheduleFilter   `json:"filter,omitempty" doc:"Which of them play; omitted, all"`
 	Episodes *AdminTVScheduleEpisodes `json:"episodes,omitempty" doc:"Which episodes of the series play; omitted, all"`
+	Versions string                   `json:"versions,omitempty" enum:"any,skip_4k_only,has_4k" doc:"Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets"`
 	Rotation *AdminTVScheduleRotation `json:"rotation,omitempty" doc:"Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering"`
-	Selector *AdminTVScheduleSelector `json:"selector,omitempty" doc:"Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"`
+	Selector *AdminTVScheduleSelector `json:"selector,omitempty" doc:"Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"`
 	Ordering string                   `json:"ordering" enum:"shuffle,shuffle_shows,oldest_first,newest_first,added,collection_order,aired" doc:"aired is the earlier name of oldest_first and is stored as it"`
 	Seed     *int64                   `json:"seed,omitempty" minimum:"0" maximum:"9007199254740991" doc:"Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles"`
 	AnchorAt *Instant                 `json:"anchor_at,omitempty" doc:"Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write"`
@@ -156,6 +158,7 @@ func adminTVScheduleRuleOf(rule tv.Rule) *AdminTVScheduleRule {
 		out.Sources.Match = content.Sources.Match
 	}
 	out.Episodes = adminTVEpisodesOf(content.Episodes)
+	out.Versions = string(content.Versions)
 	if r := content.Rotation; r != nil {
 		out.Rotation = &AdminTVScheduleRotation{Balance: r.Balance, EpisodesPerTurn: r.EpisodesPerTurn, Start: r.Start}
 	}
@@ -212,13 +215,13 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 	if b.AnchorAt != nil {
 		edit.AnchorAt = &b.AnchorAt.Time
 	}
-	if b.Sources == nil && b.Filter == nil && b.Selector == nil && b.Episodes == nil && b.Rotation == nil {
+	if b.Sources == nil && b.Filter == nil && b.Selector == nil && b.Episodes == nil && b.Versions == "" && b.Rotation == nil {
 		// Neither shape: a rule of sources and a filter that names nothing,
 		// refused as one.
 		edit.Content = &tv.Content{}
 		return edit, nil
 	}
-	if b.Sources == nil && b.Filter == nil && b.Episodes == nil && b.Rotation == nil {
+	if b.Sources == nil && b.Filter == nil && b.Episodes == nil && b.Versions == "" && b.Rotation == nil {
 		edit.Selector = tv.Selector{Genres: b.Selector.Genres, SeriesID: string(b.Selector.SeriesID), LibraryCollectionID: string(b.Selector.LibraryCollectionID)}
 		var p *Problem
 		edit.Selector.LibraryIDs, p = adminTVLibraryNumbers(b.Selector.LibraryIDs, at+".selector.library_ids")
@@ -226,9 +229,9 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 	}
 	if b.Selector != nil {
 		return tv.RuleEdit{}, NewProblem(TypeValidationFailed, validationSummary).
-			WithErrors(ProblemError{Location: at + ".selector", Code: codeInvalid, Detail: "send sources, filter, episodes and rotation, or selector, not both"})
+			WithErrors(ProblemError{Location: at + ".selector", Code: codeInvalid, Detail: "send sources, filter, episodes, versions and rotation, or selector, not both"})
 	}
-	content := &tv.Content{Episodes: b.Episodes.choice()}
+	content := &tv.Content{Episodes: b.Episodes.choice(), Versions: tv.VersionChoice(b.Versions)}
 	if r := b.Rotation; r != nil {
 		content.Rotation = &tv.Rotation{Balance: r.Balance, EpisodesPerTurn: r.EpisodesPerTurn, Start: r.Start}
 	}
@@ -262,6 +265,9 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 
 // adminTVRuleNulls refuses a null where a rule body takes a value.
 func adminTVRuleNulls(raw []byte, at string) *Problem {
+	if p := rejectNullsAt(raw, at, nil); p != nil {
+		return p
+	}
 	var members map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &members) // the framework already judged the shape
 	for _, name := range []string{"selector", "sources", "filter", "episodes", "rotation"} {

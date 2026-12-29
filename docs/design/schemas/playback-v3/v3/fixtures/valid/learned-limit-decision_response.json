@@ -41,6 +41,7 @@
     "codec_managed_dynamic_range_v1",
     "h264_8bit_only_v1",
     "multipart_item_timeline_v1",
+    "hls_client_cache_v1",
     "aac_without_xhe_v1"
   ],
   "outcome": "playable",

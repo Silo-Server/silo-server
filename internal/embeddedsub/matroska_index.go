@@ -119,7 +119,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	scale, ok := parseTimestampScale(el.info)
+	scale, writingApp, ok := parseSegmentInfo(el.info)
 	if !ok {
 		return nil, fmt.Errorf("%w: Matroska Info has an invalid TimestampScale", ErrMalformed)
 	}
@@ -129,14 +129,14 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 	if idx.Tracks, err = subtitleTracks(el.tracks, privateBudget); err != nil {
 		return nil, err
 	}
-	frames := make(map[uint64]int64, len(idx.Tracks))
+	frames := make(map[uint64]frameCount, len(idx.Tracks))
 	for _, t := range idx.Tracks {
 		if t.UID != 0 {
-			frames[t.UID] = -1
+			frames[t.UID] = frameCount{count: -1}
 		}
 	}
 	for _, tags := range el.tags {
-		parseFrameCounts(tags, frames)
+		parseFrameCounts(tags, writingApp, frames)
 	}
 	if el.cues != nil {
 		cueBudget := newBudgetWithin(maxIndexCues*(int64(unsafe.Sizeof(Cue{}))+maxPackedCue), indexConstructionBytes)
@@ -155,7 +155,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 	for i := range idx.Tracks {
 		t := &idx.Tracks[i]
 		if n, ok := frames[t.UID]; ok && t.UID != 0 {
-			t.FrameCount = n
+			t.FrameCount, t.FrameCountCopied = n.count, n.copied
 		}
 		t.Completeness = completeness(t.Cues.Len(), t.FrameCount)
 	}
@@ -409,22 +409,25 @@ func readTopElement(r io.ReaderAt, head []byte, at int64, want uint64, limit int
 	return data, nil
 }
 
-// parseTimestampScale reads Info's TimestampScale, defaulting when absent.
+// parseSegmentInfo reads WritingApp and defaults a missing TimestampScale.
 // An explicit zero, or one that malformed data might have hidden, isn't
 // usable: every timestamp depends on it.
-func parseTimestampScale(info []byte) (int64, bool) {
+func parseSegmentInfo(info []byte) (int64, string, bool) {
+	var writingApp string
 	scale, ok := int64(matroska.DefaultTimestampScale), true
 	complete := matroska.ChildrenComplete(info, func(id uint64, v []byte) {
-		if id != matroska.IDTimestampScale {
-			return
-		}
-		if s := matroska.Uint(v); s > 0 && s <= math.MaxInt32 {
-			scale = int64(s)
-		} else {
-			ok = false
+		switch id {
+		case matroska.IDWritingApp:
+			writingApp = strings.TrimSpace(matroska.String(v))
+		case matroska.IDTimestampScale:
+			if s := matroska.Uint(v); s > 0 && s <= math.MaxInt32 {
+				scale = int64(s)
+			} else {
+				ok = false
+			}
 		}
 	})
-	return scale, ok && complete
+	return scale, writingApp, ok && complete
 }
 
 // isSubtitleTrack reports whether FFmpeg makes a subtitle stream of the
@@ -539,14 +542,20 @@ func decompressPrivate(t *Track, c *Compression, privateBudget *budget) error {
 	return nil
 }
 
+type frameCount struct {
+	count  int64
+	copied bool
+}
+
 // parseFrameCounts updates NUMBER_OF_FRAMES for the TrackUIDs already in
 // counts. Its caller seeds only indexed subtitle tracks, bounding the map.
-func parseFrameCounts(tags []byte, counts map[uint64]int64) {
+func parseFrameCounts(tags []byte, writingApp string, counts map[uint64]frameCount) {
 	matroska.Children(tags, func(id uint64, tag []byte) {
 		if id != matroska.IDTag {
 			return
 		}
 		frames := int64(-1)
+		var statsApp string
 		matroska.Children(tag, func(id uint64, v []byte) {
 			if id != matroska.IDSimpleTag {
 				return
@@ -560,7 +569,10 @@ func parseFrameCounts(tags []byte, counts map[uint64]int64) {
 					value = matroska.String(v)
 				}
 			})
-			if name == "NUMBER_OF_FRAMES" {
+			switch name {
+			case "_STATISTICS_WRITING_APP":
+				statsApp = strings.TrimSpace(value)
+			case "NUMBER_OF_FRAMES":
 				if n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil && n >= 0 {
 					frames = n
 				}
@@ -569,6 +581,7 @@ func parseFrameCounts(tags []byte, counts map[uint64]int64) {
 		if frames < 0 {
 			return
 		}
+		copied := strings.HasPrefix(writingApp, "Lavf") && statsApp != "" && statsApp != writingApp
 		// Targets may precede the statistic. Visit them after finding its
 		// value without retaining a list that a crafted tag could expand.
 		matroska.Children(tag, func(id uint64, v []byte) {
@@ -582,7 +595,7 @@ func parseFrameCounts(tags []byte, counts map[uint64]int64) {
 				uid := matroska.Uint(v)
 				// A zero TagTrackUID targets every track, not one.
 				if _, ok := counts[uid]; ok && uid != 0 {
-					counts[uid] = frames
+					counts[uid] = frameCount{count: frames, copied: copied}
 				}
 			})
 		})

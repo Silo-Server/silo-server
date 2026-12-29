@@ -75,7 +75,10 @@ type GuideNames struct {
 	// list of shared.
 	byName map[string]int32
 	shared [][]int32
-	bytes  int64
+	// Each hash bucket spans candidates[buckets[b]:buckets[b+1]].
+	buckets    []int
+	candidates []int32
+	bytes      int64
 }
 
 type namedGuideChannel struct {
@@ -92,7 +95,7 @@ type namedGuideChannel struct {
 func NewGuideNames(guideSourceID string, guide []GuideChannel) *GuideNames {
 	x := &GuideNames{guideSourceID: guideSourceID, channels: make([]namedGuideChannel, len(guide)),
 		byKey: make(map[string]int32, len(guide)), byFolded: map[string][]int32{}, byName: make(map[string]int32, len(guide))}
-	tokens := map[string]string{}
+	tokens := make(map[string]string, len(guide))
 	intern := func(s string) string {
 		if s == "" {
 			return ""
@@ -104,6 +107,7 @@ func NewGuideNames(guideSourceID string, guide []GuideChannel) *GuideNames {
 		x.bytes += int64(len(s)) + int64(unsafe.Sizeof(s))
 		return s
 	}
+	var saved int64
 	for i, g := range guide {
 		d := readDeclarations(g)
 		n := namedGuideChannel{key: g.Key, names: g.DisplayNames, ambiguous: d.ambiguous}
@@ -113,12 +117,11 @@ func NewGuideNames(guideSourceID string, guide []GuideChannel) *GuideNames {
 		}
 		if !d.ambiguous {
 			offered, stray := guideOffers(g, d)
-			n.offered, n.stray = make([]parsedName, len(offered)), stray
-			for k, p := range offered {
-				n.offered[k] = compactName(p, intern)
-				x.bytes += namedBytes(n.offered[k])
+			n.offered, n.stray = trimGuideSlice(offered), trimGuideSlice(stray)
+			x.bytes += int64(len(n.stray))
+			for k := range n.offered {
+				saved += x.internName(&n.offered[k], intern)
 			}
-			x.bytes += int64(len(stray))
 		}
 		x.channels[i] = n
 		x.byKey[g.Key] = int32(i)
@@ -141,7 +144,19 @@ func NewGuideNames(guideSourceID string, guide []GuideChannel) *GuideNames {
 			}
 		}
 	}
+	x.indexCandidates(saved)
 	return x
+}
+
+// Some display names give no tokens, or the key adds an offer. Keep
+// only the slots used, even when all the names were dropped.
+func trimGuideSlice[T any](s []T) []T {
+	if len(s) == cap(s) {
+		return s
+	}
+	out := make([]T, len(s))
+	copy(out, s)
+	return out
 }
 
 // mapEntryBytes is about what one map entry costs beside its key's bytes.
@@ -192,34 +207,21 @@ func (x *GuideNames) keyed(id string) []int32 {
 	return out
 }
 
-// compactName is p with its token strings shared through intern and its
-// four token lists in one backing array, its bare reading likewise.
-func compactName(p parsedName, intern func(string) string) parsedName {
-	all := make([]string, 0, len(p.words)+len(p.numbers)+len(p.raw)+len(p.coreTokens))
-	take := func(list []string) []string {
-		start := len(all)
-		for _, s := range list {
-			all = append(all, intern(s))
-		}
-		return all[start:len(all):len(all)]
+// internName counts the parsed name and returns the bytes saved by
+// overlapping its four token lists, including any bare reading.
+func (x *GuideNames) internName(p *parsedName, intern func(string) string) int64 {
+	all := p.coreTokens[:cap(p.coreTokens)]
+	for k, s := range all {
+		all[k] = intern(s)
 	}
-	p.words, p.numbers, p.raw, p.coreTokens = take(p.words), take(p.numbers), take(p.raw), take(p.coreTokens)
 	p.core, p.code = intern(p.core), intern(p.code)
+	const tokenBytes = int64(unsafe.Sizeof(""))
+	x.bytes += int64(unsafe.Sizeof(*p)) + tokenBytes*int64(len(all))
+	saved := tokenBytes * int64(len(p.words)+len(p.numbers)+len(p.raw)+len(p.coreTokens)-len(all))
 	if p.bare != nil {
-		bare := compactName(*p.bare, intern)
-		p.bare = &bare
+		saved += x.internName(p.bare, intern)
 	}
-	return p
-}
-
-// namedBytes estimates what a compacted parsed name holds beside the token
-// strings it shares.
-func namedBytes(p parsedName) int64 {
-	n := int64(unsafe.Sizeof(p)) + int64(unsafe.Sizeof(""))*int64(len(p.words)+len(p.numbers)+len(p.raw)+len(p.coreTokens))
-	if p.bare != nil {
-		n += namedBytes(*p.bare)
-	}
-	return n
+	return saved
 }
 
 // Bytes estimates the memory the names hold.
@@ -278,14 +280,18 @@ func SuggestGuideChannels(c SuggestionFor, limit int, guides ...*GuideNames) []G
 				add(i, 1, 0, GuideSuggestedBySameName)
 			}
 		}
-		for i, g := range guide.channels {
-			if len(g.offered) == 0 || offered[int32(i)] {
-				continue
-			}
-			if d, ok := closest(parsed, g.offered, g.stray); ok {
-				add(int32(i), 2, d, GuideSuggestedBySimilarName)
-			}
+		if len(offered) == len(guide.channels) {
+			continue
 		}
+		guide.eachCandidate(parsed, func(i int32) {
+			if offered[i] {
+				return
+			}
+			g := guide.channels[i]
+			if d, ok := closest(parsed, g.offered, g.stray); ok {
+				add(i, 2, d, GuideSuggestedBySimilarName)
+			}
+		})
 	}
 	slices.SortFunc(found, func(a, b ranked) int {
 		return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(a.distance, b.distance), cmp.Compare(a.guide, b.guide),

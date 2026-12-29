@@ -49,7 +49,7 @@ function CollectionsPage() {
   };
   const created = (collection: AdminTvCollection) => {
     void invalidate();
-    navigate(`/admin/tv/collections/${encodeURIComponent(collection.id)}`);
+    navigate(`/admin/live/collections/${encodeURIComponent(collection.id)}`);
   };
   const newButton = useRef<HTMLButtonElement>(null);
 
@@ -125,7 +125,7 @@ function CollectionRow({ collection }: { collection: AdminTvCollection }) {
   const Icon = collection.groups.length > 0 ? Link2 : Layers;
   return (
     <Link
-      to={`/admin/tv/collections/${encodeURIComponent(collection.id)}`}
+      to={`/admin/live/collections/${encodeURIComponent(collection.id)}`}
       className="hover:bg-surface-hover focus-visible:ring-ring/60 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
     >
       <span

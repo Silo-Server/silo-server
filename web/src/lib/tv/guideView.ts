@@ -1,14 +1,11 @@
 import { GUIDE_COLOR_BY, type GuideColorBy } from "./guideColor";
 import { storage } from "@/utils/storage";
 
-/** The two ways Live TV lists what is on: the On Now cards and the time grid. */
-export type GuideView = "on-now" | "grid";
+/** The two ways Live TV lists what is on: the time grid and the On Now cards. */
+export type GuideView = "grid" | "on-now";
 
-/**
- * The view Live TV opens in the first time, before the viewer has chosen
- * one. Change this one line to open in the Full Guide instead.
- */
-export const DEFAULT_GUIDE_VIEW: GuideView = "on-now";
+/** The view Live TV opens in until the viewer has chosen one. */
+export const DEFAULT_GUIDE_VIEW: GuideView = "grid";
 
 /** How On Now lists the channels: cards, shelves of cards by collection, or a dense list. */
 export type OnNowLayout = "cards" | "shelves" | "list";
@@ -21,7 +18,7 @@ export type OnNowLayout = "cards" | "shelves" | "list";
  */
 export type GuideFilter = { collection: string } | { favorites: true };
 
-const GUIDE_VIEWS: readonly GuideView[] = ["on-now", "grid"];
+const GUIDE_VIEWS: readonly GuideView[] = ["grid", "on-now"];
 const ON_NOW_LAYOUTS: readonly OnNowLayout[] = ["cards", "shelves", "list"];
 // A lineup longer than this opens in shelves: a wall of cards that long is
 // slow to find a channel in.

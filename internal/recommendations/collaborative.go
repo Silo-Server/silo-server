@@ -321,9 +321,9 @@ func (e *Engine) similarUsersLiked(ctx context.Context, builder rowBuilder, user
 		if err != nil {
 			return nil, fmt.Errorf("get taste profile for user %d profile %s: %w", userID, profileID, err)
 		}
-		results, _ = builder.withAversion(results, embMap, taste)
+		results, _ = builder.withAversion(results, floatEmbeddings(embMap), taste)
 	}
-	results = applyMMR(results, embMap, builder.lambda, limit)
+	results = applyMMR(results, floatEmbeddings(embMap), builder.lambda, limit)
 
 	// Keep any one genre from taking over the served window.
 	genres, _ := e.repo.GetItemAllGenres(ctx, resultIDs)

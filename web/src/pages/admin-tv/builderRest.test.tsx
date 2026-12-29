@@ -72,9 +72,9 @@ function serve(
 function open(entry: string) {
   const router = createMemoryRouter(
     [
-      { path: "/admin/tv/channels", element: <AdminTvChannels /> },
-      { path: "/admin/tv/channels/:id", element: <p>The channel builder</p> },
-      { path: "/admin/tv/collections/:id", element: <AdminTvCollectionDetail /> },
+      { path: "/admin/live/channels", element: <AdminTvChannels /> },
+      { path: "/admin/live/channels/:id", element: <p>The channel builder</p> },
+      { path: "/admin/live/collections/:id", element: <AdminTvCollectionDetail /> },
     ],
     { initialEntries: [entry] },
   );
@@ -125,7 +125,7 @@ it("duplicates a channel from its row and goes to the copy, which is off", async
         number_used_by: [],
       }),
   });
-  const router = open("/admin/tv/channels");
+  const router = open("/admin/live/channels");
 
   // The page says where a new channel would land.
   expect(await screen.findByText(/3 channels · 2 enabled · next number 4/)).toBeVisible();
@@ -138,7 +138,7 @@ it("duplicates a channel from its row and goes to the copy, which is off", async
   await user.click(screen.getByRole("button", { name: "More actions for Alpha" }));
   await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/channels/9"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/channels/9"));
   const sent = vi.mocked(v2).mock.calls.find(([op]) => op === duplicate)![1] as unknown as {
     path: { channel_id: string };
   };
@@ -166,7 +166,7 @@ it("says nothing of what is on a channel its read of the lineup did not reach", 
       });
     },
   });
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
   await screen.findByText("Alpha");
   const playing = () => cellIn(channelRow("Alpha"), "Now playing");
   // In lineup order the read starts at the page's own first channel: nothing is on.
@@ -219,7 +219,7 @@ it("builds one channel per genre from a dry run: counts, numbers, ticks, then on
       });
     },
   });
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
 
   fireEvent.click(await screen.findByRole("button", { name: "Add channels" }));
   fireEvent.click(await screen.findByRole("button", { name: /One channel per genre/ }));
@@ -326,7 +326,7 @@ it.each([
       });
     },
   });
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
   fireEvent.click(await screen.findByRole("button", { name: "Add channels" }));
   fireEvent.click(await screen.findByRole("button", { name: /One channel per genre/ }));
   const dialog = within(await screen.findByRole("dialog", { name: "One channel per genre" }));
@@ -477,7 +477,7 @@ it("adds several channels to a collection at once and grants it to several profi
       return reply(options, { collection_id: "3", profiles: held });
     },
   });
-  open("/admin/tv/collections/3");
+  open("/admin/live/collections/3");
 
   // Every channel the search keeps, added at once, at the end: three match,
   // and the one the collection holds already is not added twice.
@@ -539,7 +539,7 @@ it("keeps a grant made elsewhere while the collection page was open, and revokes
       return reply(options, { collection_id: "3", profiles: held });
     },
   });
-  open("/admin/tv/collections/3");
+  open("/admin/live/collections/3");
   fireEvent.click(await screen.findByText("Who can see it"));
   const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
   await panel.findByText("Child");
@@ -577,7 +577,7 @@ it("checks the merged profile count before writing collection details", async ()
       reply(options, tvCollection({ name: String(body.name) }), { ETag: '"k2"' }),
     [`PUT ${profiles}`]: (options) => reply(options, { collection_id: "3", profiles: held }),
   });
-  open("/admin/tv/collections/3");
+  open("/admin/live/collections/3");
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "New name" } });
   fireEvent.click(await screen.findByText("Who can see it"));
   const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
@@ -641,7 +641,7 @@ it("lets genres be picked when the server has less room than there are genres", 
             })),
           }),
   });
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
 
   fireEvent.click(await screen.findByRole("button", { name: "Add channels" }));
   fireEvent.click(await screen.findByRole("button", { name: "One channel per genre" }));

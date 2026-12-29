@@ -1,5 +1,6 @@
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { setGuideColumnWidth } from "@/lib/tv/guideColumn";
+import { rememberGuideView } from "@/lib/tv/guideView";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -458,6 +459,9 @@ export const card = async (heading: string) =>
 
 export function resetLiveTVHarness() {
   localStorage.clear();
+  // Most of these tests are about On Now: their profiles picked it. One about
+  // the view a new profile opens in clears this.
+  for (const profile of ["profile-1", "profile-2"]) rememberGuideView(profile, "on-now");
   // The channel column these tests' arithmetic was written for.
   setGuideColumnWidth(208);
   server.onNow = [lineup()];
