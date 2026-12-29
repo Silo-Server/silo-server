@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -318,6 +319,23 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 		return true
 	}
 	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
+}
+
+// confirmAfterFailedProbe records that a single-file scan saw a file whose row
+// it left alone because the probe failed. A full scan that missed the file
+// earlier would otherwise mark it missing.
+func (s *Scanner) confirmAfterFailedProbe(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
+	observedAt, err := s.scanInventoryTime(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: recording a file after a failed probe failed", "component", "scanner", "path", path, "error", err)
+		return
+	}
+	// StatContext could join a stat from before the file was deleted.
+	info, err := fspath.Stat(path)
+	if err != nil || info.Size() != size || !normalizeFileModifiedAt(info.ModTime()).Equal(modifiedAt) {
+		return
+	}
+	s.confirmUnchangedFilesAt(ctx, folderID, []string{path}, &observedAt)
 }
 
 // confirmSightings writes the scoped sighting when record is set and

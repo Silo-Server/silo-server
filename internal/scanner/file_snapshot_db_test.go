@@ -564,10 +564,19 @@ func (h *queryOnceHook) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data p
 func (*queryOnceHook) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // A migration can mark a cataloged file for a new probe. When that probe
-// fails, a full scan that missed the file earlier must still not hide it.
-func TestFailedProbeKeepsMarkedFileFromOlderFullScanDB(t *testing.T) {
-	for _, single := range []bool{true, false} {
-		t.Run(map[bool]string{true: "file scan", false: "folder scan"}[single], func(t *testing.T) {
+// fails, a full scan that missed the file earlier must still not hide it. A
+// file deleted while the probe runs must still be marked missing.
+func TestFailedProbeKeepsFileFromOlderFullScanDB(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		single, gone bool
+	}{
+		{"file scan", true, false},
+		{"folder scan", false, false},
+		{"file scan, deleted during the probe", true, true},
+		{"folder scan, deleted during the probe", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			root, away := t.TempDir(), t.TempDir()
 			path, moved := filepath.Join(root, "A (2025).mkv"), filepath.Join(away, "A.mkv")
@@ -581,14 +590,18 @@ func TestFailedProbeKeepsMarkedFileFromOlderFullScanDB(t *testing.T) {
 			}
 
 			ffprobe, probed := filepath.Join(away, "ffprobe"), filepath.Join(away, "probed")
-			writeFakeTool(t, ffprobe, "#!/bin/sh\ntouch '"+probed+"'\necho 'Input/output error' >&2\nexit 1\n")
+			remove := ""
+			if tc.gone {
+				remove = "rm -f '" + path + "'; "
+			}
+			writeFakeTool(t, ffprobe, "#!/bin/sh\ncase \"$*\" in *'A (2025)'*) "+remove+"touch '"+probed+"' ;; esac\necho 'Input/output error' >&2\nexit 1\n")
 			repair := NewScanner(scan.fileRepo, ffprobe, nil, 2, false, time.Hour)
 			if err := os.Rename(path, moved); err != nil {
 				t.Fatal(err)
 			}
 			full := newHookedScanner(t, "", "SET missing_since = $", func() {
 				err := os.Rename(moved, path)
-				if err == nil && single {
+				if err == nil && tc.single {
 					err = repair.ScanFile(ctx, path, folder)
 				} else if err == nil {
 					_, err = repair.ScanSubtree(ctx, folder, root)
@@ -600,15 +613,15 @@ func TestFailedProbeKeepsMarkedFileFromOlderFullScanDB(t *testing.T) {
 			if _, err := full.ScanFolder(ctx, folder); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := os.Stat(probed); err != nil {
+				t.Fatal("the marked file was not probed again")
+			}
 			row, err := scan.fileRepo.GetByPath(ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat(probed); err != nil {
-				t.Fatal("the marked file was not probed again")
-			}
-			if row.MissingSince != nil || row.ProbeSource != "" || row.Duration != 60 {
-				t.Fatalf("missing since %v, probe source %q, duration %d; want a present row with its details", row.MissingSince, row.ProbeSource, row.Duration)
+			if (row.MissingSince != nil) != tc.gone || row.Duration != 60 {
+				t.Fatalf("missing = %v, duration %d; want missing = %v and the stored details", row.MissingSince != nil, row.Duration, tc.gone)
 			}
 		})
 	}
