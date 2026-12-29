@@ -190,6 +190,8 @@ var matroskaTracksReadSlots = make(chan struct{}, 32)
 // needs to decide whether it can seek in a damaged Matroska file.
 var containerProbeReadSlots = make(chan struct{}, 32)
 
+const containerProbeTimeout = 2 * time.Second
+
 var errMatroskaTracksReadBusy = errors.New("too many Matroska track reads are waiting on stalled storage")
 
 // readMatroskaTracks opens path and reads its Tracks element, returning the
@@ -218,7 +220,7 @@ func readBoundedProbeFile[T any](ctx context.Context, path string, read func(io.
 	slots, timeout := matroskaTracksReadSlots, matroskaTracksReadTimeout
 	if stable {
 		// An optional preread should fall back quickly on slow storage.
-		slots, timeout = containerProbeReadSlots, 2*time.Second
+		slots, timeout = containerProbeReadSlots, containerProbeTimeout
 	}
 	select {
 	case slots <- struct{}{}:

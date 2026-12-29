@@ -258,7 +258,9 @@ func (f *mkvProbeFile) stream(t mkvProbeTrack) (Stream, bool) {
 	switch e.Type {
 	case matroska.TrackTypeVideo:
 		v, ok := mkvVideo(t)
-		if !ok || !v.firstSample(f.r, t.first) || e.DefaultDuration < 4_000_000 || e.DefaultDuration > 200_000_000 {
+		// FFmpeg measures the rate itself at 5 frames per second or fewer,
+		// after rounding it to a small fraction.
+		if !ok || !v.firstSample(f.r, t.first) || e.DefaultDuration < 4_000_000 || e.DefaultDuration > 199_990_000 {
 			return s, false
 		}
 		s = v.stream
@@ -485,10 +487,8 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 	switch t.entry.CodecID {
 	case "A_AAC":
 		s, ok = aacStream(f.r, t.first, t.entry.CodecPrivate)
-	case "A_AC3":
-		s, ok = ac3Sample(f.r, t.first)
-	case "A_EAC3":
-		s, ok = eac3Sample(f.r, t.first)
+	case codecAC3, codecEAC3:
+		s, ok = t.ac3, t.ac3.CodecName != ""
 	case "A_OPUS":
 		s, ok = mkvOpus(t.entry.CodecPrivate, t.entry.CodecDelay, t.seekPreRoll)
 	case "A_FLAC":
@@ -578,8 +578,12 @@ func (f *mkvProbeFile) fontSize(file byteSpan) int64 {
 				return 0
 			}
 			switch string(b) {
-			case "application/x-truetype-font", "application/vnd.ms-opentype", "font/ttf", "font/otf":
+			case "application/x-truetype-font", "application/vnd.ms-opentype":
 				font = true
+			case "font/ttf", "font/otf":
+				// FFmpeg doesn't know these and reads on for five seconds,
+				// past the packets the opening pass compared.
+				font = !f.hasAC3()
 			default:
 				return 0
 			}

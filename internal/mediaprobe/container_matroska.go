@@ -15,10 +15,10 @@ type mkvProbeFile struct {
 	r                        io.ReaderAt
 	start                    int64
 	clusterStart, clusterEnd int64
-	opening                  byteSpan
+	openingCluster           byteSpan
 	elements                 map[uint64]byteSpan
 	tickSeconds              float64
-	oversizedTail            bool
+	handOver                 bool // the seek is worth giving to FFprobe
 	tracks                   []mkvProbeTrack
 	scratch                  [matroska.MaxHeaderLen]byte
 }
@@ -31,6 +31,10 @@ type mkvProbeTrack struct {
 	tags         map[string]string
 	start, end   float64
 	first        byteSpan
+	readBefore   float64 // seconds FFprobe counts on another track before the first packet
+	packets      int     // in the opening pass
+	needPackets  int     // how many FFprobe may read of a video, when that affects a description
+	ac3          Stream  // what every opening AC-3 or E-AC-3 frame agrees on
 	hasTail      bool
 }
 
@@ -55,8 +59,11 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 		seek = *tailSeek
 	}
 	wantFull := tailSeek == nil && f.canFullProbe()
+	if wantFull {
+		f.expectOpening()
+	}
 	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
-	if f.oversizedTail && seek > 0 {
+	if f.handOver && seek > 0 {
 		return ContainerProbeResult{PacketSeek: seek}
 	}
 	if !ok {
@@ -92,7 +99,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 			hasVideo = true
 		case matroska.TrackTypeAudio:
 			switch t.entry.CodecID {
-			case "A_AAC", "A_AC3", "A_EAC3", "A_OPUS", "A_FLAC":
+			case "A_AAC", codecAC3, codecEAC3, "A_OPUS", "A_FLAC":
 			default:
 				return false
 			}
@@ -152,15 +159,31 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	// five seconds at 10 Mb/s), let it handle the file before reading any
 	// clusters. Count the whole indexed span, including block headers.
 	const maxMatroskaTailSpan = 6 << 20
+	canSeek := f.boundedPacketSeek(seek - float64(cues[0].time)*f.tickSeconds)
 	if f.clusterEnd-first > maxMatroskaTailSpan {
-		distance := seek - float64(cues[0].time)*f.tickSeconds
-		f.oversizedTail = f.boundedPacketSeek(distance)
+		f.handOver = canSeek
 		return 0, false
 	}
+	// The caller drops everything at its deadline, the seek included. Slow
+	// storage has to stop before that.
+	timed := &timedReader{ReaderAt: f.r}
+	if deadline, ok := ctx.Deadline(); ok {
+		timed.until = deadline.Add(-250 * time.Millisecond)
+	}
+	f.r = timed
+	end, ok := f.readTail(ctx, first, cues, seek, readOpening)
+	f.handOver = timed.expired && canSeek
+	return end, ok
+}
+
+func (f *mkvProbeFile) readTail(ctx context.Context, first int64, cues []mkvCue, seek float64, readOpening bool) (float64, bool) {
 	// Collect stream starts and the opening codec packets. When the seek
 	// starts here too, the tail walk can do both jobs in one pass.
-	if readOpening && first != f.clusterStart && !f.readCluster(ctx, f.opening, nil, true, nil) {
-		return 0, false
+	if readOpening && first != f.clusterStart {
+		if !f.readOpeningClusters(ctx) {
+			return 0, false
+		}
+		readOpening = false
 	}
 	// A seek starts at the keyframe at or before its timestamp, which can
 	// be several seconds before it. Check the actual blocks through the end.
@@ -179,8 +202,7 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 			for n < len(cues) && f.start+cues[n].pos.ClusterPosition == at {
 				n++
 			}
-			needFirst := readOpening && at == f.clusterStart
-			if !f.readCluster(ctx, body, cues[:n], needFirst, tailBuf[:]) {
+			if !f.readCluster(ctx, body, cues[:n], readOpening, tailBuf[:]) {
 				return 0, false
 			}
 			cues = cues[n:]
@@ -209,11 +231,11 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 }
 
 func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *ContainerProbe {
-	if math.IsInf(p.Start, 1) || !f.readTags(p) || !f.readChapters(p) {
+	if math.IsInf(p.Start, 1) || !f.openingRead() || !f.readTags(p) || !f.readChapters(p) {
 		return nil
 	}
 	for i, t := range f.tracks {
-		if t.entry.Type != matroska.TrackTypeSubtitle && (t.first.end == 0 || t.end < p.Duration-0.25 || t.end > p.Duration+0.25) {
+		if t.entry.Type != matroska.TrackTypeSubtitle && (f.startsLate(t, p.Start) || t.end < p.Duration-0.25 || t.end > p.Duration+0.25) {
 			return nil
 		}
 		s, ok := f.stream(t)
@@ -285,7 +307,7 @@ func (f *mkvProbeFile) indexElements(seg byteSpan) bool {
 			return false
 		}
 		if id == matroska.IDCluster {
-			f.clusterStart, f.opening = at, body
+			f.clusterStart, f.openingCluster = at, body
 			break
 		}
 		if !f.indexElement(id, body) {
@@ -293,7 +315,7 @@ func (f *mkvProbeFile) indexElements(seg byteSpan) bool {
 		}
 		at = body.end
 	}
-	if f.opening.size() <= 0 {
+	if f.openingCluster.size() <= 0 {
 		return false
 	}
 	positions, ok := f.readSeekHead(seg)
@@ -309,7 +331,7 @@ func (f *mkvProbeFile) indexElements(seg byteSpan) bool {
 	var secondarySeekHead int64
 	for wantID, at := range positions {
 		if wantID == matroska.IDSeekHead {
-			if at < f.opening.end {
+			if at < f.openingCluster.end {
 				return false
 			}
 			secondarySeekHead = at
@@ -323,7 +345,7 @@ func (f *mkvProbeFile) indexElements(seg byteSpan) bool {
 			}
 			continue
 		}
-		if at < f.opening.end {
+		if at < f.openingCluster.end {
 			return false
 		}
 		f.clusterEnd = min(f.clusterEnd, at)
@@ -588,7 +610,7 @@ func (f *mkvProbeFile) readCues(video uint64, seek float64) ([]mkvCue, bool) {
 		}
 		timestamp := float64(t) * f.tickSeconds
 		if !hasTime || p.ClusterPosition < f.clusterStart-f.start || p.ClusterPosition >= f.clusterEnd-f.start ||
-			p.ClusterPosition > f.clusterStart-f.start && p.ClusterPosition < f.opening.end-f.start ||
+			p.ClusterPosition > f.clusterStart-f.start && p.ClusterPosition < f.openingCluster.end-f.start ||
 			p.RelativePosition < 0 || p.CodecState != 0 || p.HasReference || timestamp > 1_000_000 ||
 			last.pos.Track != 0 && (t <= last.time || p.ClusterPosition < last.pos.ClusterPosition ||
 				p.ClusterPosition == last.pos.ClusterPosition && p.RelativePosition <= last.pos.RelativePosition) {
