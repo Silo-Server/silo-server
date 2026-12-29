@@ -266,7 +266,7 @@ func (w *MatchWorker) processFileWithFolderCache(ctx context.Context, file *mode
 	}
 
 	req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
-	result, err := w.service.Process(ctx, req)
+	result, err := w.process(ctx, file.MediaFolderID, req)
 	contentID := resultContentID(result, skeleton.ContentID)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: enrichment failed", "component", "metadata",
@@ -891,7 +891,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 		req.movieFileID = file.ID
-		result, processErr := w.service.Process(ctx, req)
+		result, processErr := w.process(ctx, file.MediaFolderID, req)
 		if errors.Is(processErr, errMovieConverted) {
 			// The conversion already retired this claim. The former owner
 			// may still have other versions, so leave its status alone.
@@ -1387,7 +1387,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 					return 0, nil
 				}
 				req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
-				result, processErr := w.service.Process(ctx, req)
+				result, processErr := w.process(ctx, job.MediaFolderID, req)
 				contentID := resultContentID(result, skeleton.ContentID)
 				if processErr != nil {
 					queueErr := truncateSeriesQueueError(processErr.Error())
@@ -1518,7 +1518,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	}
 	if needsInitialMatch && skeleton.ItemStatus != "ambiguous" {
 		req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
-		result, processErr := w.service.Process(ctx, req)
+		result, processErr := w.process(ctx, job.MediaFolderID, req)
 		contentID := resultContentID(result, skeleton.ContentID)
 		if processErr != nil {
 			queueErr := truncateSeriesQueueError(processErr.Error())
@@ -1969,6 +1969,10 @@ func truncateSeriesQueueError(errText string) string {
 // fatal.
 // Items rekeyed since the list was taken are skipped uncounted; see
 // retryItemGone.
+//
+// retried counts the items it changed, or may have changed before it failed. An
+// item that was tried and found no match again isn't one: every scan would seem
+// to change a library with a title nobody knows.
 func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (retried int, stillUnmatched int, err error) {
 	// One catalog search provider lookup serves the whole pass. It is taken
 	// lazily: a pass with nothing to retry writes nothing.
@@ -2016,7 +2020,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			return retried, stillUnmatched, ctx.Err()
 		}
 
-		result, processErr := w.service.Process(ctx, ProcessRequest{
+		result, processErr := w.process(ctx, folderID, ProcessRequest{
 			ContentID: contentID,
 			FolderID:  formatFolderID(folderID),
 			Mode:      ModeScheduledRefresh,
@@ -2030,8 +2034,8 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 				"path_prefix", pathPrefix)
 			continue
 		}
-		retried++
 		if processErr != nil {
+			retried++
 			stillUnmatched++
 			slog.WarnContext(ctx, "metadata: scoped retry failed", "component", "metadata",
 				"content_id", effectiveContentID,
@@ -2051,6 +2055,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			stillUnmatched++
 			continue
 		}
+		retried++
 		w.publishCatalogItemChanged(ctx, folderID, effectiveContentID, "metadata_updated")
 	}
 
@@ -2139,6 +2144,17 @@ func (w *MatchWorker) retryItemGone(ctx context.Context, contentID string, proce
 
 func formatFolderID(id int) string {
 	return strconv.Itoa(id)
+}
+
+// process runs the pipeline for one title of a library. A title that finds no
+// match can still take artwork from beside its files. Its callers announce only
+// matches, so that is announced here.
+func (w *MatchWorker) process(ctx context.Context, libraryID int, req ProcessRequest) (*ProcessResult, error) {
+	result, err := w.service.Process(ctx, req)
+	if result != nil && result.newLocalArtwork {
+		w.publishCatalogItemChanged(ctx, libraryID, resultContentID(result, req.ContentID), "metadata_updated")
+	}
+	return result, err
 }
 
 func (w *MatchWorker) publishCatalogItemChanged(ctx context.Context, libraryID int, contentID string, change string) {

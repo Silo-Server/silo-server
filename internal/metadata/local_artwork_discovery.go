@@ -161,11 +161,12 @@ func applyLocalArtworkFallback(item, existing *models.MediaItem, images []Remote
 // of its previous source, so a replaced sidecar shows no image until its new
 // copy lands, and a slot on its sidecar with a cached copy is settled: it is
 // left alone, any other slot on its sidecar is queued again. A settled item
-// costs one item read per run. A failure is logged; the outcome stands.
-func (s *MetadataService) saveProvisionalLocalArtwork(ctx context.Context, contentID, language string, images []RemoteImage) {
+// costs one item read per run. A failure is logged; the outcome stands. It
+// reports whether a slot took a new source.
+func (s *MetadataService) saveProvisionalLocalArtwork(ctx context.Context, contentID, language string, images []RemoteImage) (changed bool) {
 	images = slices.DeleteFunc(slices.Clone(images), func(img RemoteImage) bool { return !isLocalImageSourcePath(img.URL) })
 	if contentID == "" || len(images) == 0 {
-		return
+		return false
 	}
 	existing, err := s.itemRepo.GetByID(ctx, contentID)
 	if err != nil {
@@ -173,10 +174,10 @@ func (s *MetadataService) saveProvisionalLocalArtwork(ctx context.Context, conte
 			slog.WarnContext(ctx, "metadata: failed to load item for local artwork", "component", "metadata",
 				"content_id", contentID, "error", err)
 		}
-		return
+		return false
 	}
 	if !isProvisionalOwnershipStatus(existing.Status) {
-		return
+		return false
 	}
 	item := *existing
 	fallback := s.FallbackLanguage()
@@ -209,14 +210,15 @@ func (s *MetadataService) saveProvisionalLocalArtwork(ctx context.Context, conte
 		if err != nil {
 			slog.WarnContext(ctx, "metadata: failed to save local artwork for unmatched item", "component", "metadata",
 				"content_id", contentID, "error", err)
-			return
+			return false
 		}
 		if !wrote {
 			// Another writer changed the row; the next run looks again.
-			return
+			return false
 		}
 	}
 	_ = s.enqueueItemImages(ctx, queued, nil, images) // logged by enqueueImageCacheJobs
+	return write
 }
 
 // dropPreviousCopy empties a slot taking a new source that still serves a

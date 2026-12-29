@@ -40,6 +40,18 @@ func NewItemChangeOutbox(pool *pgxpool.Pool) *ItemChangeOutbox {
 	return &ItemChangeOutbox{pool: pool}
 }
 
+// LastItemChange returns the number of the last change queued for any library.
+// While it stays the same, no library gained or lost a title, an episode or a
+// file. It only grows, also when the outbox is drained.
+func (r *FolderRepository) LastItemChange(ctx context.Context) (int64, error) {
+	var last int64
+	if err := r.pool.QueryRow(ctx, `
+		SELECT last_value + is_called::int FROM catalog_item_change_events_id_seq`).Scan(&last); err != nil {
+		return 0, fmt.Errorf("reading the last catalog item change: %w", err)
+	}
+	return last, nil
+}
+
 // itemChangeRow is one outbox row as Claim reads it.
 type itemChangeRow struct {
 	ID        int64

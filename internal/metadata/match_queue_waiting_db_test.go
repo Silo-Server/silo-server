@@ -6,12 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 // lateProvider does not know the title it is asked for until found is set.
@@ -39,15 +44,27 @@ func (p *lateProvider) GetMetadata(_ context.Context, req metadata.MetadataReque
 	return &metadata.MetadataResult{HasMetadata: true, Title: "Waiting Title", Year: 2020, ProviderIDs: map[string]string{"tmdb": p.id}}, nil
 }
 
+// noImageCacheJobs drops the copies of artwork that a match asks for.
+type noImageCacheJobs struct{ metadata.ImageCacheJobEnqueuer }
+
+func (noImageCacheJobs) EnqueueBatch(context.Context, []metadata.EnqueueImageCacheJobInput) (int, error) {
+	return 0, nil
+}
+
 // A scan must not repeat the search for a title that waits in its match queue,
 // but has to try it at once when its own files changed, when a provider was
 // down, when an admin corrected it, when the queue is off, and once a week.
 // An attempt that finds nothing searches twice, the second time by title alone.
+// Each event makes every server recount and every client fetch again, so a scan
+// that changed nothing must publish none.
 // It takes about three seconds: each step runs a real retry on PostgreSQL.
 func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root can read files whatever their mode")
 	}
 	for _, tc := range []struct{ kind, file, table, nfo string }{
 		{"movies", "Waiting Title (2020).mkv", "movie_match_queue", "movie"},
@@ -60,6 +77,9 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			h := newSeriesRefreshHarness(t, dsn)
 			h.service.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(h.pool))
 			h.service.SetStaticProviders("en", local, provider)
+			// Local artwork is only looked for when it can be cached.
+			h.service.SetAutoCacheImages(true)
+			h.service.SetImageCacheJobEnqueuer(noImageCacheJobs{})
 
 			root := t.TempDir()
 			title := filepath.Join(root, "Waiting Title (2020)")
@@ -73,28 +93,34 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
 			})
 
+			var published []string
+			bus := cache.NewObservedEventBus(&cache.NoopEventBus{})
+			bus.ObservePublishes(func(_ string, event cache.Event) { published = append(published, event.Type) })
+			hub := notifications.NewHub("test", nil)
+			h.worker.SetRealtimeHub(hub)
+			ingest := libraryingest.NewExecutor(h.scan, h.worker, h.folders, nil, bus, hub)
+			events, unsubscribe := hub.EventsHub().Subscribe()
+			defer unsubscribe()
+
 			// scan runs a scan of the library with its matching, and checks how
-			// often that asked the provider and what became of the title.
-			scan := func(when string, wantSearches int, wantStatus string) {
+			// often that asked the provider, what became of the title, and what
+			// servers, then clients and plugins were told.
+			scan := func(when string, wantSearches int, wantStatus string, wantEvents ...string) {
 				t.Helper()
-				provider.searches = 0
-				started := time.Now()
-				if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+				provider.searches, published = 0, nil
+				if _, err := ingest.IngestFolder(ctx, folder); err != nil {
 					t.Fatal(err)
 				}
-				if err := h.worker.FlushTVQuietWindow(ctx, folder.ID, root); err != nil {
-					t.Fatal(err)
+				for len(events) > 0 {
+					published = append(published, (<-events).Event)
 				}
-				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, started); err != nil {
-					t.Fatal(err)
-				}
-				if _, _, err := h.worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, folder.ID, root); err != nil {
-					t.Fatal(err)
+				if !slices.Equal(published, wantEvents) {
+					t.Errorf("%s: published %v, want %v", when, published, wantEvents)
 				}
 				var status string
 				if err := h.pool.QueryRow(ctx, `
 					SELECT mi.status FROM media_items mi JOIN media_files mf ON mf.content_id = mi.content_id
-					WHERE mf.media_folder_id = $1`, folder.ID).Scan(&status); err != nil {
+					WHERE mf.media_folder_id = $1 ORDER BY mf.id`, folder.ID).Scan(&status); err != nil {
 					t.Fatal(err)
 				}
 				if provider.searches != wantSearches || status != wantStatus {
@@ -112,13 +138,23 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				exec(`UPDATE ` + tc.table + ` SET ` + set + ` WHERE media_folder_id = $1`)
 			}
 
-			scan("first scan", 2, "unmatched")
+			libraryChanged := []string{cache.EventScanComplete, "catalog.library.changed", "library.changed"}
+			scan("first scan", 2, "unmatched", append(libraryChanged, "library.item_added")...)
 			scan("nothing changed", 0, "unmatched")
+
+			// A cancelled scan tells nobody what it stored, so the next one does.
+			cancelled, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, err := ingest.IngestFolder(cancelled, folder); err == nil {
+				t.Fatal("the cancelled scan succeeded")
+			}
+			scan("after a cancelled scan", 0, "unmatched", libraryChanged...)
+			scan("announced", 0, "unmatched")
 
 			if err := os.WriteFile(filepath.Join(title, "poster.jpg"), []byte("poster"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			scan("new poster", 2, "unmatched")
+			scan("new poster", 2, "unmatched", "catalog.item.changed", "metadata.updated")
 			scan("same poster", 0, "unmatched")
 
 			setQueue(`state = 'parked', deterministic_attempt_count = 3, parked_at = NOW() - interval '6 days'`)
@@ -190,7 +226,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				scan("new fanart, unreadable episode NFO", 2, "unmatched")
+				scan("new fanart, unreadable episode NFO", 2, "unmatched", "catalog.item.changed", "metadata.updated")
 				scan("same files", 0, "unmatched")
 
 				// A queue that is switched off will never come back to the show.
@@ -205,7 +241,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			provider.found = true
-			scan("new NFO", 1, "matched")
+			scan("new NFO", 1, "matched", cache.EventScanComplete, "catalog.item.changed", "metadata.updated", "catalog.library.changed", "library.changed")
 			// The title is the NFO's, as if the NFO had been there from the start.
 			var name string
 			if err := h.pool.QueryRow(ctx, `
@@ -213,6 +249,17 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				WHERE mf.media_folder_id = $1`, folder.ID).Scan(&name); err != nil || name != "Title of the NFO" {
 				t.Errorf("title is %q, %v; want the NFO's", name, err)
 			}
+
+			// Matching gives a title to a file that another server's scan stored.
+			provider.found = false
+			second := filepath.Join(root, "Second Title (2021)", strings.ReplaceAll(tc.file, "Waiting Title (2020)", "Second Title (2021)"))
+			writeMovieFile(t, filepath.Dir(second), filepath.Base(second))
+			if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			setQueue(`available_at = NOW()`) // A show first waits for more episodes.
+			scan("file stored earlier", 2, "matched", libraryChanged...)
+			scan("nothing changed again", 0, "matched")
 		})
 	}
 }

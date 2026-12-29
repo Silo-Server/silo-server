@@ -997,6 +997,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 		final.IsNew = final.IsNew || result.IsNew
 		final.Updated = final.Updated || result.Updated
+		final.newLocalArtwork = final.newLocalArtwork || result.newLocalArtwork
 		if result.Decision != nil {
 			final.Decision = result.Decision
 		}
@@ -2962,8 +2963,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			matchDecision.Outcome = MatchOutcomeProviderPermanent
 		}
 		// Sidecar artwork found above still reaches an unmatched item.
-		s.saveProvisionalLocalArtwork(ctx, req.ContentID, req.Language, allImages)
-		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
+		newArtwork := s.saveProvisionalLocalArtwork(ctx, req.ContentID, req.Language, allImages)
+		return &ProcessResult{Updated: false, Decision: matchDecision, newLocalArtwork: newArtwork}, nil
 	}
 
 	// Text the providers lack in req.Language is fetched in the fallback
