@@ -225,7 +225,9 @@ func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEn
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
-	entries, err := dir.ReadDir(batch)
+	reader := newDirReader(dir)
+	defer reader.close()
+	entries, err := reader.next(batch)
 	for err == nil {
 		// A short read does not establish EOF (entries may disappear
 		// between getdents and stat). Finish that batch before admitting more.
@@ -237,7 +239,7 @@ func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEn
 			n = batch
 		}
 		var more []os.DirEntry
-		more, err = dir.ReadDir(n)
+		more, err = reader.next(n)
 		entries = append(entries, more...)
 	}
 	if !errors.Is(err, io.EOF) {
