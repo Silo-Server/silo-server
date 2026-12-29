@@ -2,6 +2,7 @@
 package metadata
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -96,5 +97,32 @@ func TestAutomaticMatchAllocationBudget(t *testing.T) {
 	})
 	if allocs > 100 {
 		t.Fatalf("automatic selection allocated %.0f times, want at most 100", allocs)
+	}
+}
+
+func TestProviderIDAllocationBudget(t *testing.T) {
+	for _, tc := range []struct {
+		valid, blank, maxAllocs int
+	}{
+		{30, 0, 6},   // Repeated growth when many providers supplied IDs.
+		{1, 1024, 3}, // Reserving buckets for every discarded ID.
+	} {
+		ids := make(map[string]string)
+		for i := range tc.valid + tc.blank {
+			key := "external" + strconv.Itoa(i)
+			if i < tc.valid {
+				ids[key] = "value"
+			} else {
+				ids[key] = " "
+			}
+		}
+		allocs := testing.AllocsPerRun(50, func() {
+			if got := sanitizeCandidateProviderIDs(ids); len(got) != tc.valid {
+				t.Fatalf("kept %d provider IDs, want %d", len(got), tc.valid)
+			}
+		})
+		if allocs > float64(tc.maxAllocs) {
+			t.Errorf("cleaning %d valid and %d blank IDs allocated %.0f times, want at most %d", tc.valid, tc.blank, allocs, tc.maxAllocs)
+		}
 	}
 }

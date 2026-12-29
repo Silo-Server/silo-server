@@ -98,10 +98,22 @@ func sanitizeCandidateProviderIDs(ids map[string]string) map[string]string {
 	if len(ids) == 0 {
 		return nil
 	}
-	// Candidates keep this map. Size it by the IDs we accept, even when
-	// the provider supplies many empty or invalid values.
-	sanitized := make(map[string]string)
+	// Reserve ordinary ID sets in one allocation. For large sets, avoid
+	// retaining buckets for blank values or keys that can fold together.
+	size := len(ids)
+	if size > 32 {
+		for key, value := range ids {
+			if strings.TrimSpace(value) == "" || key == "" || strings.ToLower(strings.TrimSpace(key)) != key {
+				size = 0
+				break
+			}
+		}
+	}
+	sanitized := make(map[string]string, size)
 	for key, value := range ids {
+		if value == "" {
+			continue
+		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		value, valid := sanitizeProviderIDValue(key, value)
 		if !valid {
@@ -128,8 +140,8 @@ func sanitizeCanonicalProviderIDsInPlace(ids map[string]string) {
 	}
 }
 
+// Callers supply a trimmed, lowercase provider key.
 func sanitizeProviderIDValue(key, value string) (string, bool) {
-	key = strings.ToLower(strings.TrimSpace(key))
 	value = strings.TrimSpace(value)
 	if key == "" || value == "" {
 		return "", false
