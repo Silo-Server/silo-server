@@ -143,7 +143,7 @@ export default function InviteCodesTab() {
         ) : (
           <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-            <p className="text-[0.8125rem] leading-relaxed">
+            <p className="min-w-0 text-[0.8125rem] leading-relaxed wrap-anywhere">
               {t(
                 signups.localLoginOn
                   ? "web.admin.settings.inviteCodes.signupsOff"
