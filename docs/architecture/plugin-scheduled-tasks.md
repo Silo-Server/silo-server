@@ -228,7 +228,9 @@ Invariants:
   That claim can come from any of the task's triggers and from any process,
   including the previous process of a single-server install, so restarting a
   one-server install within 10 minutes of the task's last claim skips its
-  startup run. A server restarted later runs it again.
+  startup run. A server restarted later runs it again. Queue Media Library Scans
+  is the exception (`taskmanager.EveryStartupTask`): its startup triggers claim
+  nothing and run on every server that starts.
 - A server that loses a claim reads the task's latest completed run from
   history, so its last execution trails the cluster by at most one firing
   (the winner's run may still be going) rather than staying at what it read

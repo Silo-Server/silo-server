@@ -54,6 +54,11 @@ func (t *ScanLibrariesTask) IsHidden() bool { return false }
 // would queue a second full scan of that library.
 func (t *ScanLibrariesTask) ClaimsFirings() bool { return true }
 
+// RunsEveryStartup keeps a startup trigger scanning on every start: an
+// administrator who restarts to pick up a repaired mount expects the scan,
+// however recent the last one was.
+func (t *ScanLibrariesTask) RunsEveryStartup() bool { return true }
+
 func (t *ScanLibrariesTask) DefaultTriggers() []taskmanager.TriggerConfig {
 	return []taskmanager.TriggerConfig{
 		{Type: taskmanager.TriggerTypeDaily, TimeOfDay: "02:00"},

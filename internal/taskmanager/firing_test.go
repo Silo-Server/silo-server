@@ -181,6 +181,32 @@ func TestTriggerLoopRunsOnlyClaimedFirings(t *testing.T) {
 	}
 }
 
+type everyStartupTask struct{ claimingTask }
+
+func (everyStartupTask) RunsEveryStartup() bool { return true }
+
+// A claim of the task from the last ten minutes, which a startup firing would
+// lose to, must not stop a task that runs at every startup. Its other
+// triggers still claim.
+func TestEveryStartupTaskRunsWithoutAClaim(t *testing.T) {
+	m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+	m.SetFiringClaims(&recordingClaims{})
+	for _, tc := range []struct {
+		task    Task
+		trigger TriggerConfig
+		runs    bool
+	}{
+		{everyStartupTask{}, TriggerConfig{Type: TriggerTypeStartup}, true},
+		{everyStartupTask{}, TriggerConfig{Type: TriggerTypeDaily, TimeOfDay: "02:00"}, false},
+		{claimingTask{}, TriggerConfig{Type: TriggerTypeStartup}, false},
+	} {
+		fired := configuredTrigger{testTrigger: newTestTrigger(), cfg: tc.trigger}
+		if got := m.claimFiring(t.Context(), newTaskWorker(tc.task, m), fired); got != tc.runs {
+			t.Errorf("%T, %s trigger, claim lost: runs = %v, want %v", tc.task, tc.trigger.Type, got, tc.runs)
+		}
+	}
+}
+
 // The API reads a run's limit back from the message the runner recorded.
 func TestMaxRuntimeReachedReadsRecordedMessage(t *testing.T) {
 	limit := 90*time.Minute + 500*time.Millisecond

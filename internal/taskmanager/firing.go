@@ -13,6 +13,14 @@ type ClusterFiringTask interface {
 	ClaimsFirings() bool
 }
 
+// EveryStartupTask marks a ClusterFiringTask whose startup triggers run
+// without a claim, on every server that starts. A startup claim holds for
+// StartupClaimWindow and any claim of the task counts, so with one a server
+// restarted soon after a scheduled run would skip its startup run.
+type EveryStartupTask interface {
+	RunsEveryStartup() bool
+}
+
 // FiringRequirements are checked under the task claim lock. A default
 // interval still requires an unsaved schedule after the timer rearms.
 type FiringRequirements struct {
@@ -94,9 +102,15 @@ func nearestSlot(at time.Time, timeOfDay string, periodDays int, weekday time.We
 	return best, true
 }
 
-func claimsFirings(task Task) bool {
-	claimer, ok := task.(ClusterFiringTask)
-	return ok && claimer.ClaimsFirings()
+func claimsFiring(task Task, trigger TriggerConfig) bool {
+	if claimer, ok := task.(ClusterFiringTask); !ok || !claimer.ClaimsFirings() {
+		return false
+	}
+	if trigger.Type != TriggerTypeStartup {
+		return true
+	}
+	every, ok := task.(EveryStartupTask)
+	return !ok || !every.RunsEveryStartup()
 }
 
 // SetFiringClaims sets where ClusterFiringTask firings are claimed. With
@@ -111,7 +125,8 @@ func (m *TaskManager) SetFiringClaims(claims FiringClaims) {
 // fired. A claim that cannot be recorded fails closed: no server may be sure
 // it won, so this one skips the firing.
 func (m *TaskManager) claimFiring(ctx context.Context, w *taskWorker, fired Trigger) bool {
-	if !claimsFirings(w.task) {
+	trigger := fired.Config()
+	if !claimsFiring(w.task, trigger) {
 		return true
 	}
 	m.mu.RLock()
@@ -120,7 +135,6 @@ func (m *TaskManager) claimFiring(ctx context.Context, w *taskWorker, fired Trig
 	if claims == nil {
 		return true
 	}
-	trigger := fired.Config()
 	firedAt := time.Now()
 	// A timer that wakes late (a paused process, a clock jump) still names
 	// the firing it was armed for, not the slot of the late wake-up, which
