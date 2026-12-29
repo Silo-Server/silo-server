@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 )
 
@@ -86,9 +89,16 @@ func (f *fakeLibraryAdmin) DeleteLibraryPoster(_ context.Context, id int) error 
 	return f.knownLibrary(id)
 }
 
-func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int) (map[string][]handlers.ChainLevelEntryView, error) {
+func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error) {
 	if err := f.knownLibrary(id); err != nil {
 		return nil, err
+	}
+	if len(bookFormats) > 0 {
+		levels := map[string][]handlers.ChainLevelEntryView{}
+		for _, format := range bookFormats {
+			levels[format] = []handlers.ChainLevelEntryView{{PluginInstallationID: 4, CapabilityID: format + "s", ProviderSlug: format + "s", Enabled: true}}
+		}
+		return levels, nil
 	}
 	return map[string][]handlers.ChainLevelEntryView{
 		"movie": {{PluginInstallationID: 3, CapabilityID: "tmdb", ProviderSlug: "tmdb", Priority: 0, Enabled: true}},
@@ -141,6 +151,35 @@ func (f *fakeLibraryViews) LibrarySectionItems(_ context.Context, libraryID int,
 		return handlers.SectionView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Section not found"}
 	}
 	return handlers.SectionView{ID: sectionID, SectionType: "continue_watching", Title: "Continue Watching", ItemLimit: 20, TotalCount: 1, Items: []handlers.SectionItemView{fakeCard()}}, nil
+}
+
+func (f *fakeLibraryViews) LibraryBooksHome(_ context.Context, _ int, viewer handlers.SectionViewer, now time.Time) (handlers.BooksHomeView, error) {
+	if f.err != nil {
+		return handlers.BooksHomeView{}, f.err
+	}
+	f.lastViewer = viewer
+	card := func(id, title string) handlers.SectionItemView {
+		return handlers.SectionItemView{ContentID: id, PlayContentID: id + "-audio", Type: "book", Title: title, Genres: []string{}, Status: "matched", Authors: []string{"Arthur Conan Doyle"},
+			Book: &handlers.BookCardView{PlayContentID: id + "-audio", Formats: []string{"audiobook", "ebook"}, Format: "audiobook", DurationSeconds: 37440}}
+	}
+	listening := card("book-ol-1W-audio", "The Sign of the Four")
+	listening.PlayContentID, listening.Type, listening.Book, listening.WorkID, listening.PositionSeconds, listening.DurationSeconds = "", "audiobook", nil, "book-ol-1W", new(1200.0), new(16200.0)
+	series := func(name string, next int, books ...catalogpkg.SeriesPlaceBook) handlers.BooksHomeSeriesView {
+		view := handlers.BooksHomeSeriesView{Authors: []string{"Arthur Conan Doyle"}, BooksHomeSeries: sections.BooksHomeSeries{Name: name, NextID: books[next].ContentID, Books: books, FinishedCount: next, BookCount: len(books), MissingPositions: catalogpkg.SeriesPlace{Books: books}.MissingPositions()}}
+		for _, book := range books {
+			view.Cards = append(view.Cards, card(book.ContentID, map[string]string{
+				"book-ol-1W": "The Sign of the Four", "book-ol-2W": "A Study in Scarlet", "book-ol-3W": "The Hound of the Baskervilles",
+				"book-ol-4W": "The Lost World", "book-ol-5W": "The Poison Belt",
+			}[book.ContentID]))
+		}
+		return view
+	}
+	current := series("Sherlock Holmes", 1, catalogpkg.SeriesPlaceBook{ContentID: "book-ol-2W", Position: 1, Started: true, Finished: true}, catalogpkg.SeriesPlaceBook{ContentID: "book-ol-1W", Position: 2, Started: true}, catalogpkg.SeriesPlaceBook{ContentID: "book-ol-3W", Position: 5})
+	next := series("Professor Challenger", 1, catalogpkg.SeriesPlaceBook{ContentID: "book-ol-4W", Position: 1, Started: true, Finished: true}, catalogpkg.SeriesPlaceBook{ContentID: "book-ol-5W", Position: 2})
+	return handlers.BooksHomeView{
+		InProgress: []handlers.SectionItemView{listening}, Current: &current, Next: []handlers.BooksHomeSeriesView{next},
+		Watchlist: []handlers.SectionItemView{card("book-ol-6W", "The White Company")}, Finished: []handlers.SectionItemView{card("book-ol-4W", "The Lost World")}, FinishedYear: 2026, FinishedCount: 1,
+	}, nil
 }
 
 func (f *fakeLibraryViews) LibraryCollectionsTab(_ context.Context, libraryID, userID int, profileID string) (handlers.LibraryCollectionTabView, error) {

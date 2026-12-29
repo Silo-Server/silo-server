@@ -53,11 +53,27 @@ func (l advisoryClusterLock) TryAcquire(ctx context.Context) (func(), bool, erro
 	if err != nil || !acquired {
 		return nil, false, err
 	}
-	return func() {
-		if err := lock.Release(ctx); err != nil {
-			slog.WarnContext(ctx, "releasing cluster task advisory lock failed", "component", "taskmanager", "work", l.name, "error", err)
-		}
-	}, true, nil
+	return func() { l.release(ctx, lock) }, true, nil
+}
+
+func (l advisoryClusterLock) release(ctx context.Context, lock *pglock.SessionLock) {
+	if err := lock.Release(ctx); err != nil {
+		slog.WarnContext(ctx, "releasing cluster task advisory lock failed", "component", "taskmanager", "work", l.name, "error", err)
+	}
+}
+
+// Run runs work while it holds the lock, with a context that ends when the lock
+// is lost. It reports false when another server had the lock, or has it now.
+func (l advisoryClusterLock) Run(ctx context.Context, work func(ctx context.Context) error) (bool, error) {
+	lock, acquired, err := pglock.TryAcquireSession(ctx, l.pool, l.key)
+	if err != nil || !acquired {
+		return false, err
+	}
+	defer l.release(ctx, lock)
+	held, stop := lock.Watch(ctx)
+	defer stop()
+	err = work(held)
+	return ctx.Err() != nil || held.Err() == nil, err
 }
 
 // RefreshAllLibraryMetadataTask re-fetches provider metadata for every item in

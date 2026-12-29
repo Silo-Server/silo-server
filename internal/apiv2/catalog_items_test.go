@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,7 +19,6 @@ type fakeCatalog struct {
 	err        error
 	lastReq    catalogpkg.CatalogRequest
 	lastViewer handlers.ItemViewer
-	lastGroup  bool
 	lastGroups catalogpkg.AudiobookGroupsQuery
 }
 
@@ -30,13 +30,18 @@ func fakeListingCard(id string) handlers.CollectionItemView {
 	return handlers.CollectionItemView{ContentID: id, Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Status: "matched"}
 }
 
-func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catalogpkg.CatalogRequest, grouped bool) (handlers.CatalogBrowseView, error) {
+func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catalogpkg.CatalogRequest) (handlers.CatalogBrowseView, error) {
 	if f.err != nil {
 		return handlers.CatalogBrowseView{}, f.err
 	}
-	f.lastReq, f.lastViewer, f.lastGroup = req, v, grouped
+	f.lastReq, f.lastViewer = req, v
 	view := handlers.CatalogBrowseView{Total: 3, TotalExact: true, Snapshot: "2026-01-02T03:04:05.678Z",
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
+	if req.Query.MediaScope == "book" {
+		view.Items, view.Total = []handlers.CollectionItemView{fakeBookCard(), fakeReadBookCard()}, 2
+		view.EffectiveSort = &handlers.EffectiveSortView{Field: "runtime", Order: "desc"}
+		return view, nil
+	}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}
 	for i := req.Offset; i < len(ids) && len(view.Items) < req.Limit; i++ {
 		view.Items = append(view.Items, fakeListingCard(ids[i]))
@@ -129,6 +134,9 @@ func (f *fakeCatalog) ItemDetail(_ context.Context, v handlers.ItemViewer, id st
 		return nil, f.err
 	}
 	f.lastViewer = v
+	if id == fakeBookID {
+		return fakeBookDetail(), nil
+	}
 	fileID := 120
 	imdbVotes := int64(673852)
 	return &catalogpkg.ItemDetail{ContentID: id, Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Tagline: "A Los Angeles crime saga",
@@ -140,8 +148,7 @@ func (f *fakeCatalog) ItemDetail(_ context.Context, v handlers.ItemViewer, id st
 		SeasonUserData: &catalogpkg.SeasonUserData{Played: true, WatchedCount: 1, LastFileID: &fileID},
 		UserState:      &catalogpkg.ItemUserState{Played: true, IsFavorite: true},
 		Versions:       []catalogpkg.FileVersion{fakeHeatVersion(v)},
-		Subtitles:      []catalogpkg.SubtitleInfo{}, OverlaySummary: &models.OverlaySummary{Resolution: "4K"},
-		WorkFormats: []catalogpkg.WorkFormatSummary{{Type: "ebook", ContentID: "ebook:heat", LibraryID: 2}}}, nil
+		Subtitles:      []catalogpkg.SubtitleInfo{}, OverlaySummary: &models.OverlaySummary{Resolution: "4K"}}, nil
 }
 
 func (f *fakeCatalog) ItemVersions(_ context.Context, v handlers.ItemViewer, id string) ([]catalogpkg.FileVersion, error) {
@@ -240,4 +247,32 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	fake := &fakeCatalog{}
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
+}
+
+// type keeps the groups to one format of book, and a cursor to the type it was made for.
+func TestBookGroupsOfOneFormat(t *testing.T) {
+	deps, fake := catalogDeps(t)
+	h := newTestHandler(t, deps)
+	const path = "/api/v2/catalog/book-groups?library_id=3&group_by=author&limit=1&type="
+	formats := map[string]string{"book": "", "audiobook": "audiobook", "ebook": "ebook"}
+	for of, format := range formats {
+		first := do(t, h, http.MethodGet, path+of, "", viewerHeaders())
+		if first.Code != http.StatusOK || fake.lastGroups.Format != format {
+			t.Fatalf("type=%s answered %d for the format %q, want %q", of, first.Code, fake.lastGroups.Format, format)
+		}
+		var page struct {
+			Page struct {
+				NextCursor string `json:"next_cursor"`
+			} `json:"page"`
+		}
+		if err := json.Unmarshal(first.Body.Bytes(), &page); err != nil || page.Page.NextCursor == "" {
+			t.Fatalf("type=%s has no next page: %s", of, first.Body)
+		}
+		for other := range formats {
+			next := do(t, h, http.MethodGet, path+other+"&cursor="+page.Page.NextCursor, "", viewerHeaders())
+			if (next.Code == http.StatusOK) != (other == of) {
+				t.Errorf("the cursor of type=%s answered %d with type=%s", of, next.Code, other)
+			}
+		}
+	}
 }

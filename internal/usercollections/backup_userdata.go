@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 // BackupData is the personal collections a profile created
@@ -689,7 +690,12 @@ func addMissingItems(ctx context.Context, tx pgx.Tx, userID int, collectionID st
 	if len(items) == 0 {
 		return 0, nil
 	}
-	// The collection row first, as collection edits lock it, so the
+	state, err := reattribute.LockBookState(ctx, tx, items)
+	if err != nil {
+		return 0, err
+	}
+	items = state.All(items)
+	// The collection row before its items, as collection edits lock it, so the
 	// revision triggers below cannot deadlock with them.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM user_personal_collections WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, collectionID); err != nil {
 		return 0, err
@@ -784,7 +790,7 @@ func pendingCollectionChanges(ctx context.Context, tx pgx.Tx, target userdata.Ta
 	rows, err := tx.Query(ctx, `
 		SELECT x.item FROM unnest($3::text[]) AS x(item)
 		WHERE NOT EXISTS (SELECT 1 FROM user_personal_collection_items i
-			WHERE i.user_id = $1 AND i.collection_id = $2 AND i.media_item_id = x.item AND i.sub_item_id = '')`,
+			WHERE i.user_id = $1 AND i.collection_id = $2 AND i.media_item_id = `+catalog.BookIDSQL("x.item")+` AND i.sub_item_id = '')`,
 		target.UserID, collectionID, c.Items)
 	if err != nil {
 		return false, fmt.Errorf("comparing personal collection %q: %w", c.Name, err)

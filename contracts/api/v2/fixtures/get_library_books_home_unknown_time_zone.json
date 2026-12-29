@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "Unknown time zone.",
+  "instance": "urn:silo:request:000000000000000000000418",
+  "errors": [
+    {
+      "location": "query.tz",
+      "code": "invalid_timezone",
+      "detail": "Unknown time zone."
+    }
+  ]
+}

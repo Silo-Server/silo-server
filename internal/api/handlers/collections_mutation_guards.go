@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -28,21 +30,43 @@ func (h *CollectionHandler) requireVisibleCollectionItem(ctx context.Context, it
 }
 
 // visibleCollectionItems answers which of itemIDs exist within viewer's
-// access, in one read.
+// access, in one read. An ID that a book gave up counts when the viewer may see
+// the book, which the store then finds by it too.
 func (h *CollectionHandler) visibleCollectionItems(ctx context.Context, itemIDs []string, viewer catalog.AccessFilter) (map[string]bool, error) {
 	reader, err := h.itemReader()
 	if err != nil {
 		return nil, err
 	}
-	items, err := reader.GetByIDsWithAccess(ctx, itemIDs, viewer)
-	if err != nil {
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check collection item access")
-	}
-	visible := make(map[string]bool, len(items))
-	for _, item := range items {
-		if item != nil {
-			visible[item.ContentID] = true
+	visible := make(map[string]bool, len(itemIDs))
+	mark := func(ids []string) error {
+		items, err := reader.GetByIDsWithAccess(ctx, ids, viewer)
+		for _, item := range items {
+			if item != nil {
+				visible[item.ContentID] = true
+			}
 		}
+		return err
+	}
+	failed := apiError(http.StatusInternalServerError, "internal_error", "Failed to check collection item access")
+	if err := mark(itemIDs); err != nil {
+		return nil, failed
+	}
+	unknown := slices.DeleteFunc(slices.Clone(itemIDs), func(id string) bool { return visible[id] })
+	if len(unknown) == 0 || h.Executor == nil || h.Executor.Pool == nil {
+		return visible, nil
+	}
+	moved, err := catalog.MovedBookIDs(ctx, h.Executor.Pool, unknown)
+	if err != nil {
+		return nil, failed
+	}
+	if len(moved) == 0 {
+		return visible, nil
+	}
+	if err := mark(slices.Collect(maps.Values(moved))); err != nil {
+		return nil, failed
+	}
+	for old, now := range moved {
+		visible[old] = visible[now]
 	}
 	return visible, nil
 }

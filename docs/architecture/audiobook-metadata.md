@@ -147,6 +147,13 @@ the stored author and narrator matching the tags, so a matched book whose
 provider spells them differently gets a new item when its folder is renamed and
 its files change as well.
 
+Ebooks in step 2 can have exact duplicate files. When one new file matches
+several missing files, the missing file with the same file name wins. When
+several new files match one missing file, a copy outside an
+[audiobook's place](books-library.md#pdfs-beside-audiobooks) takes priority,
+then the unique copy with the old file name; if that leaves no single match, no
+file takes the item. Single-file scan events do not search for other copies.
+
 ## Info files
 
 This section applies to ebooks as well. `internal/scanner/book_info.go` parses
@@ -414,8 +421,8 @@ another library's item. Provider work on an audiobook goes through the
 enricher (`internal/audiobooks/enrichment_refresh.go`).
 
 - Library Refresh Metadata in `full` mode (`library_refresh`, and the manual
-  Refresh All Library Metadata task, which runs it for each library) on an
-  audiobook library runs one library scan under
+  Refresh All Library Metadata task, which runs it for each library) on a
+  library that holds audiobooks runs one library scan under
   `WithAudiobookLibraryTagReread`. The job runs it directly, as one scan run
   with the `admin_library_refresh` trigger, so the scanner's worker pool reads
   every book and the walk, grouping, held folders, and missing-file
@@ -543,9 +550,11 @@ target.
 Because work keys never reach a plugin, an admin can no longer search for or
 look up a book by a Hardcover id.
 
-Literary work linking scores a shared work id at 0.90 (link source
-`external_id`), below a shared edition id and a shared series, and above an
-author conflict. The evidence is shown in the candidate, not scored.
+A work id links editions into one book and gives the book its content ID; see
+[book-works.md](book-works.md). The admin candidate list still scores a shared
+work id at 0.90 (link source `external_id`), below a shared edition id and a
+shared series, and above an author conflict. The evidence is shown in the
+candidate, not scored.
 
 ### Work ids from files
 

@@ -208,7 +208,7 @@ func (e *Engine) SimilarUsersLiked(ctx context.Context, userID int, profileID st
 		return nil, fmt.Errorf("get recommendation exclusions for user %d profile %s: %w", userID, profileID, err)
 	}
 	builder := e.rowBuilder()
-	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now); err != nil {
+	if builder.aversion, err = e.loadAversion(ctx, userID, profileID, builder.now, filter); err != nil {
 		return nil, fmt.Errorf("get turned-away titles for user %d profile %s: %w", userID, profileID, err)
 	}
 	return e.similarUsersLiked(ctx, builder, userID, profileID, limit, excluded, filter)
@@ -307,7 +307,7 @@ func (e *Engine) similarUsersLiked(ctx context.Context, builder rowBuilder, user
 	for i, item := range results {
 		resultIDs[i] = item.MediaItemID
 	}
-	embMap, err := e.repo.GetBatchEmbeddings(ctx, resultIDs)
+	embMap, err := e.repo.GetBatchEmbeddings(ctx, resultIDs, filter)
 	if err != nil {
 		if !builder.aversion.empty() {
 			// Without embeddings the row could not rank against the

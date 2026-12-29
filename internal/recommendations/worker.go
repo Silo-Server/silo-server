@@ -864,9 +864,9 @@ func (w *Worker) doCowatch(ctx context.Context, held clusterLock) (cowatchResult
 	if err != nil {
 		return res, fmt.Errorf("get item watchers: %w", err)
 	}
-	res.Items = len(watchers)
+	res.Items = len(watchers.Titles) + len(watchers.Books)
 
-	pairs, err := computeCowatchMatrix(ctx, watchers, DefaultMinWatchers, DefaultMinShared, DefaultTopN)
+	pairs, err := cowatchPairs(ctx, watchers, DefaultMinWatchers, DefaultMinShared, DefaultTopN)
 	if err != nil {
 		return res, fmt.Errorf("compute co-watch matrix: %w", err)
 	}
@@ -1175,7 +1175,7 @@ func (w *Worker) cacheUserRows(ctx context.Context, repo *Repo, userID int, prof
 	// without them would bring those titles' neighbors back, so a profile
 	// whose turned-away titles cannot be read keeps its cached rows.
 	builder := w.engine.rowBuilder()
-	av, err := w.engine.loadAversion(ctx, userID, profileID, builder.now)
+	av, err := w.engine.loadAversion(ctx, userID, profileID, builder.now, accessFilter)
 	if err != nil {
 		fail("aversion", err)
 		return res

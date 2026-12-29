@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -453,15 +455,23 @@ func (r *Repository) restoreMutation(ctx context.Context, scope string, library 
 	})
 	return
 }
-func (r *Repository) EnsureHomeContinueListeningSection(ctx context.Context) (out *PageSection, err error) {
-	m := scopeMutation("home", nil)
-	err = r.mutate(ctx, m, func(ctx context.Context) error {
-		var e error
-		out, e = r.ensureHomeContinueListeningSection(ctx)
-		return e
+
+// EnsureHomeContinueSections adds the Continue rows of the book formats that Home
+// does not have: Continue Listening for audiobooks and Continue Reading for ebooks.
+func (r *Repository) EnsureHomeContinueSections(ctx context.Context, bookFormats []string) error {
+	if len(bookFormats) == 0 {
+		return nil
+	}
+	return r.mutate(ctx, scopeMutation("home", nil), func(ctx context.Context) error {
+		for _, format := range bookFormats {
+			if err := r.ensureHomeContinueSection(ctx, format); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return
 }
+
 func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error {
 	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error {
 		if err := r.createMany(ctx, rows); err != nil {
@@ -472,23 +482,88 @@ func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error 
 }
 
 // SeedNewLibrarySections adds the rows a new library starts with where none
-// exist: its library page defaults, its Recently Added rows on Home, and
-// Continue Listening on Home for an audiobook library. Every step runs; the
-// failures are joined.
-func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string) error {
+// exist: its library page defaults, its Recently Added rows on Home, and on Home
+// Continue Listening for a library that holds audiobooks and Continue Reading for
+// one that holds ebooks. Every step runs; the failures are joined.
+func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string, bookFormats []string) error {
 	var errs []error
-	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType)); err != nil {
+	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType, bookFormats)); err != nil {
 		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
 	}
-	if IsAudiobookLibraryType(libraryType) {
-		if _, err := r.EnsureHomeContinueListeningSection(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
+	if librarykind.IsBooks(libraryType) {
+		if err := r.EnsureHomeContinueSections(ctx, bookFormats); err != nil {
+			errs = append(errs, fmt.Errorf("ensure home continue sections: %w", err))
 		}
 	}
 	if _, err := r.CreateGeneratedHomeLibraryRecentSections(ctx, libraryID, name, libraryType); err != nil {
 		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
 	}
 	return errors.Join(errs...)
+}
+
+// FollowBookFormats fits the rows on the page of a books library to the formats that it
+// holds now instead of was. A row that is still as the library came with takes the name and
+// scope that it has for the new formats, and a new format gets its Continue row. What an
+// admin changed or removed stays, and so does the Continue row of a format that is gone,
+// which shows nothing.
+func (r *Repository) FollowBookFormats(ctx context.Context, libraryID int, was, is []string) error {
+	if len(was) == 0 || len(is) == 0 {
+		return nil // It was no books library, or is none now.
+	}
+	kindOf := func(s *PageSection) string {
+		if s.SectionType == SectionContinueWatching {
+			return string(ContinueTypeFromConfig(s.Config))
+		}
+		return string(s.SectionType)
+	}
+	before := make(map[string]*PageSection)
+	for _, s := range defaultBooksLibrarySections(&libraryID, was) {
+		before[kindOf(s)] = s
+	}
+	return r.mutate(ctx, scopeMutation("library", &libraryID), func(ctx context.Context) error {
+		rows, err := r.ListByScopeAll(ctx, "library", &libraryID)
+		if err != nil || len(rows) == 0 {
+			return err // Without rows, the page has the defaults of its formats.
+		}
+		continues := 0
+		for continues < len(rows) && rows[continues].SectionType == SectionContinueWatching {
+			continues++
+		}
+		for _, now := range DefaultLibrarySectionsForType(&libraryID, librarykind.TypeBooks, is) {
+			kind := kindOf(now)
+			if old := before[kind]; old != nil {
+				for _, row := range rows {
+					if kindOf(row) != kind || row.Title != old.Title || !sameJSON(row.Config, old.Config) {
+						continue
+					}
+					if _, err := r.query(ctx).Exec(ctx, `UPDATE page_sections SET title = $2, title_key = $3, config = $4, updated_at = NOW() WHERE id = $1`,
+						row.ID, now.Title, now.TitleKey, now.Config); err != nil {
+						return fmt.Errorf("fitting the row %q to the formats of its library: %w", row.Title, err)
+					}
+				}
+				continue
+			}
+			if slices.ContainsFunc(rows, func(row *PageSection) bool { return kindOf(row) == kind }) {
+				continue
+			}
+			now.Position, now.Featured = len(rows), false
+			if continues < len(rows) {
+				now.Position = rows[continues].Position
+				if _, err := r.query(ctx).Exec(ctx, `UPDATE page_sections SET position = position + 1, updated_at = NOW() WHERE scope = 'library' AND library_id = $1 AND position >= $2`, libraryID, now.Position); err != nil {
+					return fmt.Errorf("making room for the row %q: %w", now.Title, err)
+				}
+			}
+			if _, err := r.create(ctx, now); err != nil {
+				return fmt.Errorf("adding the row %q: %w", now.Title, err)
+			}
+		}
+		return nil
+	})
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var left, right any
+	return json.Unmarshal(a, &left) == nil && json.Unmarshal(b, &right) == nil && reflect.DeepEqual(left, right)
 }
 
 func (r *Repository) CreateGeneratedHomeLibraryRecentSections(ctx context.Context, libraryID int, name, kind string) (out []*PageSection, err error) {

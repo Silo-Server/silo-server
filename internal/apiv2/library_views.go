@@ -34,6 +34,11 @@ func (c SectionClient) web() bool {
 	return handlers.IsWebClientFamily(c.ClientFamily)
 }
 
+// BookFormatQuery shows a library's page in one format.
+type BookFormatQuery struct {
+	Format string `query:"format" enum:"audiobook,ebook" doc:"Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter" example:"ebook"`
+}
+
 // LibraryLayoutInput is the getLibraryLayout query.
 type LibraryLayoutInput struct {
 	ID ID `path:"id" doc:"Library identifier" example:"1"`
@@ -44,6 +49,7 @@ type LibraryLayoutInput struct {
 type LibrarySectionsInput struct {
 	ID ID `path:"id" doc:"Library identifier" example:"1"`
 	SectionItemLimitQuery
+	BookFormatQuery
 	ArtworkQuery
 	SectionClient
 }
@@ -57,8 +63,8 @@ type SectionItemLimitQuery struct {
 }
 
 // sectionViewerCapped is sectionViewer with the request's per-row cap.
-func sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
-	viewer := sectionViewer(ctx, art, client)
+func (reg *Registry) sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
+	viewer := reg.sectionViewer(ctx, art, client)
 	viewer.ItemLimitCap = itemLimit
 	return viewer
 }
@@ -67,6 +73,7 @@ func sectionViewerCapped(ctx context.Context, art imagesize.Request, client Sect
 type LibrarySectionItemsInput struct {
 	ID        ID     `path:"id" doc:"Library identifier" example:"1"`
 	SectionID string `path:"section_id" minLength:"1" doc:"Section identifier from the layout" example:"recently_added"`
+	BookFormatQuery
 	ArtworkQuery
 	SectionClient
 }
@@ -319,9 +326,11 @@ func cardAvailabilityWanted(ctx context.Context) bool {
 // sectionViewer is what the section seams need beyond the context. The v2
 // listener does not read a device header, so the access filter carries no
 // device id.
-func sectionViewer(ctx context.Context, art imagesize.Request, client SectionClient) handlers.SectionViewer {
+func (reg *Registry) sectionViewer(ctx context.Context, art imagesize.Request, client SectionClient) handlers.SectionViewer {
+	filter := handlers.AccessFilterFromContext(ctx, "")
+	filter.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
 	return handlers.SectionViewer{
-		Access:                  handlers.AccessFilterFromContext(ctx, ""),
+		Access:                  filter,
 		ImageSize:               art.Size,
 		ImageWidths:             art.Widths,
 		IncludeCardAvailability: cardAvailabilityWanted(ctx),
@@ -395,7 +404,9 @@ func (reg *Registry) listLibrarySections(ctx context.Context, in *LibrarySection
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySections(ctx, id, sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
+	viewer := reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit)
+	viewer.Access.BookFormat = in.Format
+	view, err := svc.LibrarySections(ctx, id, viewer)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
@@ -420,7 +431,9 @@ func (reg *Registry) getLibrarySectionItems(ctx context.Context, in *LibrarySect
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, sectionViewer(ctx, in.Artwork(), in.SectionClient))
+	viewer := reg.sectionViewer(ctx, in.Artwork(), in.SectionClient)
+	viewer.Access.BookFormat = in.Format
+	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, viewer)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

@@ -272,18 +272,21 @@ export function carouselCardWidthClasses(size: PosterSize): string {
   }
 }
 
-/**
- * The poster size a row of square (audiobook) covers is drawn at: one step
- * under the profile's choice, because a square cover at a poster's width
- * covers half again its area and crowds the row.
- */
-export function squarePosterSize(size: PosterSize): PosterSize {
-  return size === "large" ? "standard" : "compact";
+/** carouselCardWidthClasses for a square cover: half as wide again, so as tall as a 2:3 poster. */
+export function squareCarouselCardWidthClasses(size: PosterSize): string {
+  switch (size) {
+    case "compact":
+      return "w-[180px] shrink-0 sm:w-[210px] lg:w-[240px]";
+    case "large":
+      return "w-[255px] shrink-0 sm:w-[292.5px] lg:w-[330px]";
+    default:
+      return "w-[210px] shrink-0 sm:w-[240px] lg:w-[277.5px]";
+  }
 }
 
-/** Width classes of square (audiobook cover) carousel cards. */
-export function squareCarouselCardWidthClasses(size: PosterSize): string {
-  return carouselCardWidthClasses(squarePosterSize(size));
+/** The pixels of squareCarouselCardWidthClasses. */
+export function squareCarouselCardWidthPx(size: PosterSize, viewportWidth: number): number {
+  return carouselCardWidthPx(size, viewportWidth) * 1.5;
 }
 
 /** Width classes of wide (16:9) carousel cards such as Continue Watching episodes. */

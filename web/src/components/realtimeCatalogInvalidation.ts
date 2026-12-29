@@ -79,6 +79,7 @@ export function invalidateCatalogState(
     itemId,
     libraryId,
     itemMayBeNew: true,
+    booksHomeWaits: fromEventStream,
     skipFirstReadHold,
   }).then(() => {
     if (fromEventStream) refreshSectionsForCatalogEvent(queryClient, libraryId);

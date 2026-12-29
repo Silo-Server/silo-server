@@ -19,8 +19,10 @@ import {
   upcomingBadgeLabel,
 } from "@/lib/upcomingEventPresentation";
 import type { SectionItem } from "@/api/types";
+import { hasSquareCover } from "@/lib/books";
 import { cn } from "@/lib/utils";
-import { buildItemHref } from "@/lib/mediaNavigation";
+import { buildItemHref, cardPlay } from "@/lib/mediaNavigation";
+import { BookFormatIcons, BOOK_CARD_META_CLASS, bookCardStatus } from "@/components/BookCardLine";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
@@ -68,6 +70,7 @@ export default memo(function SectionItemCard({
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";
   const cardRef = useRef<HTMLDivElement>(null);
+  const play = cardPlay(item);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
 
   return (
@@ -87,7 +90,7 @@ export default memo(function SectionItemCard({
             }
             mediaType={item.type}
             thumbhash={item.poster_thumbhash}
-            square={item.type === "audiobook"}
+            square={hasSquareCover(item)}
             lazy
             priority={priority}
           >
@@ -121,16 +124,16 @@ export default memo(function SectionItemCard({
             )}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {item.play_content_id ? (
+        {play ? (
           <CardPlayOverlay
-            contentId={item.play_content_id}
+            {...play}
             title={episodeLabels ? episodeLabels.seriesTitle : item.title}
-            type={item.type === "movie" ? "movie" : "episode"}
             libraryId={libraryId}
           />
         ) : null}
         <MediaItemMenu
           contentId={item.content_id}
+          bookFormat={item.book?.format}
           mediaType={item.type}
           libraryId={libraryId}
           userState={item.user_state}
@@ -190,6 +193,11 @@ export default memo(function SectionItemCard({
                 <LineTitle key="series">{item.series_title}</LineTitle>,
               ]}
             </TitleLineParts>
+          </ViewTransitionLink>
+        ) : item.book ? (
+          <ViewTransitionLink to={itemHref} itemType={item.type} className={BOOK_CARD_META_CLASS}>
+            <BookFormatIcons formats={item.book.formats} />
+            <span className="truncate">{bookCardStatus(t, item.book)}</span>
           </ViewTransitionLink>
         ) : (
           <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>

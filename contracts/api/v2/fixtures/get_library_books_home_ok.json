@@ -1,0 +1,210 @@
+{
+  "in_progress": [
+    {
+      "content_id": "book-ol-1W-audio",
+      "type": "audiobook",
+      "title": "The Sign of the Four",
+      "genres": [],
+      "status": "matched",
+      "position_seconds": 1200,
+      "duration_seconds": 16200,
+      "work_id": "book-ol-1W",
+      "authors": [
+        "Arthur Conan Doyle"
+      ]
+    }
+  ],
+  "current_series": {
+    "name": "Sherlock Holmes",
+    "authors": [
+      "Arthur Conan Doyle"
+    ],
+    "next_content_id": "book-ol-1W",
+    "finished_count": 1,
+    "book_count": 3,
+    "missing_positions": [
+      3,
+      4
+    ],
+    "has_more": false,
+    "books": [
+      {
+        "position": 1,
+        "finished": true,
+        "item": {
+          "content_id": "book-ol-2W",
+          "play_content_id": "book-ol-2W-audio",
+          "type": "book",
+          "title": "A Study in Scarlet",
+          "genres": [],
+          "status": "matched",
+          "book": {
+            "formats": [
+              "audiobook",
+              "ebook"
+            ],
+            "format": "audiobook",
+            "duration_seconds": 37440
+          },
+          "authors": [
+            "Arthur Conan Doyle"
+          ]
+        }
+      },
+      {
+        "position": 2,
+        "finished": false,
+        "item": {
+          "content_id": "book-ol-1W",
+          "play_content_id": "book-ol-1W-audio",
+          "type": "book",
+          "title": "The Sign of the Four",
+          "genres": [],
+          "status": "matched",
+          "book": {
+            "formats": [
+              "audiobook",
+              "ebook"
+            ],
+            "format": "audiobook",
+            "duration_seconds": 37440
+          },
+          "authors": [
+            "Arthur Conan Doyle"
+          ]
+        }
+      },
+      {
+        "position": 5,
+        "finished": false,
+        "item": {
+          "content_id": "book-ol-3W",
+          "play_content_id": "book-ol-3W-audio",
+          "type": "book",
+          "title": "The Hound of the Baskervilles",
+          "genres": [],
+          "status": "matched",
+          "book": {
+            "formats": [
+              "audiobook",
+              "ebook"
+            ],
+            "format": "audiobook",
+            "duration_seconds": 37440
+          },
+          "authors": [
+            "Arthur Conan Doyle"
+          ]
+        }
+      }
+    ]
+  },
+  "next_in_series": [
+    {
+      "name": "Professor Challenger",
+      "authors": [
+        "Arthur Conan Doyle"
+      ],
+      "next_content_id": "book-ol-5W",
+      "finished_count": 1,
+      "book_count": 2,
+      "missing_positions": [],
+      "has_more": false,
+      "books": [
+        {
+          "position": 1,
+          "finished": true,
+          "item": {
+            "content_id": "book-ol-4W",
+            "play_content_id": "book-ol-4W-audio",
+            "type": "book",
+            "title": "The Lost World",
+            "genres": [],
+            "status": "matched",
+            "book": {
+              "formats": [
+                "audiobook",
+                "ebook"
+              ],
+              "format": "audiobook",
+              "duration_seconds": 37440
+            },
+            "authors": [
+              "Arthur Conan Doyle"
+            ]
+          }
+        },
+        {
+          "position": 2,
+          "finished": false,
+          "item": {
+            "content_id": "book-ol-5W",
+            "play_content_id": "book-ol-5W-audio",
+            "type": "book",
+            "title": "The Poison Belt",
+            "genres": [],
+            "status": "matched",
+            "book": {
+              "formats": [
+                "audiobook",
+                "ebook"
+              ],
+              "format": "audiobook",
+              "duration_seconds": 37440
+            },
+            "authors": [
+              "Arthur Conan Doyle"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "new_series": [],
+  "watchlist": [
+    {
+      "content_id": "book-ol-6W",
+      "play_content_id": "book-ol-6W-audio",
+      "type": "book",
+      "title": "The White Company",
+      "genres": [],
+      "status": "matched",
+      "book": {
+        "formats": [
+          "audiobook",
+          "ebook"
+        ],
+        "format": "audiobook",
+        "duration_seconds": 37440
+      },
+      "authors": [
+        "Arthur Conan Doyle"
+      ]
+    }
+  ],
+  "finished": {
+    "year": 2026,
+    "count": 1,
+    "items": [
+      {
+        "content_id": "book-ol-4W",
+        "play_content_id": "book-ol-4W-audio",
+        "type": "book",
+        "title": "The Lost World",
+        "genres": [],
+        "status": "matched",
+        "book": {
+          "formats": [
+            "audiobook",
+            "ebook"
+          ],
+          "format": "audiobook",
+          "duration_seconds": 37440
+        },
+        "authors": [
+          "Arthur Conan Doyle"
+        ]
+      }
+    ]
+  }
+}

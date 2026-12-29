@@ -250,7 +250,7 @@ func registerAdminInsightsProblems(reg *Registry) {
 // Bind only the filters and limit that affect each list. Paging one list
 // must not invalidate cursors when another list changes size or kind.
 type problemsCursors struct {
-	signer                     *Cursors
+	cursors                    *Cursors
 	groups, problems, refusals CursorScope
 }
 
@@ -267,32 +267,27 @@ func problemsPaging(ctx context.Context, c *Cursors, in *AdminInsightsProblemsPa
 		return CursorScope{OperationID: "getAdminInsightsProblemsPage", Security: security, Filter: string(filter), Sort: sort, Tiebreaker: tie}
 	}
 	return problemsCursors{
-		signer:   c,
+		cursors:  c,
 		groups:   scope("sessions_desc", "group_key", "", in.GroupsLimit),
 		problems: scope("started_at_desc", "session_id_desc", in.ProblemKind, in.ProblemsLimit),
 		refusals: scope("last_at_desc", "max_id_desc", in.RefusalKind, in.RefusalsLimit),
 	}
 }
 
-// Group keys can identify devices. Seal the position before signing it.
 type problemsContinuation struct {
 	AsOf     time.Time
-	Position string
+	Position json.RawMessage
 }
 
 func (p problemsCursors) next(scope CursorScope, at time.Time, pos any) (PageInfo, error) {
-	if err := p.signer.Unconfigured(); err != nil {
+	if err := p.cursors.Unconfigured(); err != nil {
 		return PageInfo{}, err
 	}
 	raw, err := json.Marshal(pos)
 	if err != nil {
 		return PageInfo{}, err
 	}
-	sealed, err := p.signer.seal(string(raw))
-	if err != nil {
-		return PageInfo{}, err
-	}
-	cursor, err := p.signer.Encode(scope, problemsContinuation{at, sealed})
+	cursor, err := p.cursors.Encode(scope, problemsContinuation{at, raw})
 	if err != nil {
 		return PageInfo{}, err
 	}
@@ -315,14 +310,13 @@ func (p problemsCursors) resume(in *AdminInsightsProblemsPageInput, q *handlers.
 			continue
 		}
 		var pos problemsContinuation
-		if err := p.signer.Decode(list.scope, list.token, &pos); err != nil {
+		if err := p.cursors.Decode(list.scope, list.token, &pos); err != nil {
 			return err
 		}
 		if !q.AsOf.IsZero() && !q.AsOf.Equal(pos.AsOf) {
 			return NewProblem(TypeInvalidCursor, "All cursors must use the same report cutoff.")
 		}
-		raw, ok := p.signer.open(pos.Position)
-		if !ok || json.Unmarshal([]byte(raw), list.after) != nil {
+		if json.Unmarshal(pos.Position, list.after) != nil {
 			return NewProblem(TypeInvalidCursor, "Invalid Problems position.")
 		}
 		q.AsOf = pos.AsOf

@@ -14,7 +14,7 @@ import (
 
 // A match found on an enrichment retry must not overwrite what an admin
 // edited and locked while the book was unmatched; fields left unlocked still
-// take the provider's values.
+// take the provider's values. The book of the edition has to follow.
 func TestPersistKeepsAdminLockedFieldsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -70,5 +70,10 @@ func TestPersistKeepsAdminLockedFieldsDB(t *testing.T) {
 	}
 	if !slices.Equal(studios, []string{"Provider Press"}) {
 		t.Errorf("studios = %v, want the provider value for the unlocked field", studios)
+	}
+	// The outcome is final, so a server that stops now must leave the book's link due.
+	var linkDue bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM book_link_retries WHERE edition_content_id = $1)`, contentID).Scan(&linkDue); err != nil || !linkDue {
+		t.Errorf("link due = %v, %v after the match was stored", linkDue, err)
 	}
 }

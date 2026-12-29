@@ -1219,17 +1219,17 @@ func fixtureCases() []fixtureCase {
 			scenario: "A sort field the executor does not know: a validation failure naming query.sort.",
 			method:   http.MethodGet, path: "/api/v2/catalog?sort=bogus", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "list_audiobook_groups_ok", operationID: "listAudiobookGroups",
-			scenario: "The first author of an audiobook library with aggregate stats and a cursor to the next.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author&limit=1", headers: viewer,
-			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AudiobookGroupCollection"},
-		{name: "list_audiobook_groups_profile_header_required", operationID: "listAudiobookGroups",
+		{name: "list_book_groups_ok", operationID: "listBookGroups",
+			scenario: "The first author of a books library with aggregate stats and a cursor to the next.",
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=author&limit=1", headers: viewer,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/BookGroupCollection"},
+		{name: "list_book_groups_profile_header_required", operationID: "listBookGroups",
 			scenario: "A profile-scoped catalog read without X-Profile-Id.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author", headers: bearer(memberToken),
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=author", headers: bearer(memberToken),
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "list_audiobook_groups_invalid_group_by", operationID: "listAudiobookGroups",
+		{name: "list_book_groups_invalid_group_by", operationID: "listBookGroups",
 			scenario: "A group_by outside the enum.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=publisher", headers: viewer,
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=publisher", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "get_catalog_filters_ok", operationID: "getCatalogFilters",
 			scenario: "The facet values of one library including the file-derived technical facets.",
@@ -1427,18 +1427,6 @@ func fixtureCases() []fixtureCase {
 		{name: "refresh_person_invalid_id", operationID: "refreshPerson",
 			scenario: "A person id that is not a positive integer identifier.",
 			method:   http.MethodPost, path: "/api/v2/catalog/people/0/refresh", headers: viewer,
-			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "get_literary_work_ok", operationID: "getLiteraryWork",
-			scenario: "A literary work with the editions the viewer can see and their reading progress.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/work:dune-1965", headers: viewer,
-			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LiteraryWork"},
-		{name: "get_literary_work_authentication_required", operationID: "getLiteraryWork",
-			scenario: "A work without a credential.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/work:dune-1965",
-			status: http.StatusUnauthorized, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "get_literary_work_blank_id", operationID: "getLiteraryWork",
-			scenario: "A blank work id: a validation failure naming path.work_id.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/%20", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	}
 	cases = append(cases, requestLifecycleFixtureCases()...)
@@ -1660,7 +1648,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, notificationDiscordLinkFixtureCases()...)
 	cases = append(cases, notificationRelayFixtureCases()...)
 	cases = append(cases, notificationChannelFixtureCases()...)
-	cases = append(cases, adminCatalogLiteraryFixtureCases()...)
+	cases = append(cases, adminBooksFixtureCases()...)
 	cases = append(cases, adminRecommendationsFixtureCases()...)
 	cases = append(cases, adminCatalogPeopleFixtureCases()...)
 	cases = append(cases, adminCatalogTranslationFixtureCases()...)
@@ -1844,6 +1832,8 @@ func fixtureCases() []fixtureCase {
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	cases = append(cases, remotePlaybackFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
+	cases = append(cases, bookLibraryFixtureCases()...)
+	cases = append(cases, catalogBooksFixtureCases()...)
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
 	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
 	cases = append(cases,
@@ -1867,6 +1857,14 @@ func fixtureCases() []fixtureCase {
 			scenario: "An acting administrator dismisses the Server Wrapped invitation.",
 			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
+		fixtureCase{name: "get_library_books_home_ok", operationID: "getLibraryBooksHome",
+			scenario: "The home page of a books library for a profile that is listening to the second book of a series.",
+			method:   http.MethodGet, path: "/api/v2/library/1/books-home?tz=Europe%2FBerlin", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/BooksHome"},
+		fixtureCase{name: "get_library_books_home_unknown_time_zone", operationID: "getLibraryBooksHome",
+			scenario: "A time zone that does not exist.",
+			method:   http.MethodGet, path: "/api/v2/library/1/books-home?tz=Mars", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	)
 	return cases
 }
@@ -2356,7 +2354,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminFilesystem = &fakeAdminCatalogSources{}
 	deps.AdminCatalogTransfer = &fakeAdminCatalogTransfer{}
 	deps.AdminCatalogSearch = &fakeAdminCatalogTransfer{}
-	deps.AdminLiteraryWorks = &fakeAdminLiterary{}
+	deps.AdminBooks = &fakeAdminBooks{}
 	deps.AdminRecommendations = &fakeAdminRecommendations{}
 	deps.RatingSources = ratingsources.NewPolicy(fixtureRatingSettings{}, func(context.Context) ([]ratingsources.DeclaredSource, error) {
 		return []ratingsources.DeclaredSource{{RatingSourceDefinition: models.RatingSourceDefinition{Source: "kinopoisk", Name: "Kinopoisk", Label: "Kinopoisk", Scale: 10}, Provider: "Kinopoisk"}}, nil
@@ -2458,7 +2456,7 @@ func fixtureDeps() Dependencies {
 	catalog := &fakeCatalog{}
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = catalog, catalog, catalog
 	actions := &fakeCatalogActions{enabled: true, trailerView: handlers.TrailerRefreshView{Status: "queued"}}
-	deps.CatalogTrailers, deps.MetadataAI, deps.People, deps.LiteraryWorks = actions, actions, actions, actions
+	deps.CatalogTrailers, deps.MetadataAI, deps.People = actions, actions, actions
 	deps.ExternalSignIn = &fakeExternalSignIn{callbackMode: plugins.AuthCallbackInstallation}
 	deps.CursorSecret = []byte("fixture-cursor-key")
 	deps.SettingValues.(*fakeSettingValuesSeam).contendedLabel = "Contended"
@@ -2756,6 +2754,16 @@ func profileSetFixtureCases() []fixtureCase {
 			scenario: "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
 			method:   http.MethodGet, path: "/api/v2/profiles/set", headers: bearer(adminToken),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ProfileSetHeld"},
+		{name: "create_library_books_ok", operationID: "createLibrary",
+			scenario: "A books library that holds one of the two book formats.",
+			method:   http.MethodPost, path: "/api/v2/libraries", headers: bearer(adminToken),
+			body:   `{"name":"Books","type":"books","book_formats":["ebook"],"paths":["/media/books"]}`,
+			status: http.StatusCreated, assertHeaders: []string{"Content-Type", "Cache-Control", "Location"}, schema: "#/components/schemas/Library"},
+		{name: "create_library_book_formats_empty", operationID: "createLibrary",
+			scenario: "A books library must hold at least one format.",
+			method:   http.MethodPost, path: "/api/v2/libraries", headers: bearer(adminToken),
+			body:   `{"name":"Books","type":"books","book_formats":[],"paths":["/media/books"]}`,
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	}
 }
 

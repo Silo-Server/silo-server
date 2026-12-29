@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -95,7 +96,7 @@ var compatVideoTypeList = strings.Split(compatVideoTypes, ",")
 // compat layer resolves (see withCompatAccessExclusions) so access-filtered
 // queries — search, favorites, recommendations, detail, batch hydration —
 // inherit the exclusion without per-call-site guards.
-var compatExcludedMediaTypes = []string{"audiobook", "podcast"}
+var compatExcludedMediaTypes = []string{"audiobook", "ebook", "podcast", "book"}
 
 func isCompatExcludedMediaType(mediaType string) bool {
 	for _, excluded := range compatExcludedMediaTypes {
@@ -107,15 +108,10 @@ func isCompatExcludedMediaType(mediaType string) bool {
 }
 
 // isCompatHiddenLibraryType reports whether a media folder type marks a
-// library the Jellyfin compat surface hides. Audiobook ('audiobooks'
-// canonical, 'audiobook' legacy — mirrors internal/audiobooks/media_store.go)
-// and podcast libraries are served by the ABS-compat API instead.
+// library the Jellyfin compat surface hides: books, whose audiobooks the
+// ABS-compat API serves and whose ebooks no Jellyfin list shows, and podcasts.
 func isCompatHiddenLibraryType(folderType string) bool {
-	switch strings.ToLower(strings.TrimSpace(folderType)) {
-	case "audiobooks", "audiobook", "podcasts", "podcast":
-		return true
-	}
-	return false
+	return librarykind.IsBooks(folderType) || librarykind.IsPodcast(folderType)
 }
 
 // withCompatAccessExclusions merges the compat surface's media-type

@@ -2,11 +2,11 @@ import type { ResolvedSection, ResolvedSectionLayout } from "@/api/types";
 import { isProgressSectionType } from "@/hooks/queries/homeRowLimit";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
 import { holdsCollections } from "@/lib/sectionTypes";
-import { squarePosterSize, type PosterSize } from "@/lib/uiCustomization";
+import type { PosterSize } from "@/lib/uiCustomization";
 
 export interface SectionRowShape {
   cardSize: PosterSize | "wide";
-  artwork: "poster" | "square" | "wide";
+  artwork: "poster" | "wide";
   /** Height of the text under the artwork, in rem so it follows Text Size. */
   captionRem: number;
 }
@@ -28,9 +28,7 @@ const HEADER_REM = 3;
 const ITEM_TYPE_BY_TITLE_KEY: Record<string, string> = {
   "home.section.continueListening": "audiobook",
   "home.section.continueReading": "ebook",
-  "home.section.recentlyAddedAudiobooks": "audiobook",
   "home.section.recentlyAddedTv": "episode",
-  "home.section.recentlyReleasedAudiobooks": "audiobook",
   "home.section.recentlyReleasedEpisodes": "episode",
   "home.section.recentlyReleasedEpisodesIn": "episode",
 };
@@ -70,7 +68,7 @@ export function sectionRowShape(
   // Progress rows stay wide (16:9) whenever they hold any video, matching the
   // native apps, so Continue Watching keeps its shape as movies and episodes
   // come and go. Only a Continue Watching row made up entirely of books uses
-  // posters, where audiobook covers render square and ebook covers upright 2:3.
+  // posters.
   if (
     isProgressRow &&
     !(section.section_type === "continue_watching" && holdsOnly("audiobook", "ebook"))
@@ -87,13 +85,10 @@ export function sectionRowShape(
     : hasTallCaption
       ? TALL_CAPTION_REM
       : CAPTION_REM;
-  // A row of audiobooks draws its square covers a size down (squarePosterSize).
-  return holdsOnly("audiobook")
-    ? { cardSize: squarePosterSize(posterSize), artwork: "square", captionRem }
-    : { cardSize: posterSize, artwork: "poster", captionRem };
+  return { cardSize: posterSize, artwork: "poster", captionRem };
 }
 
-const ARTWORK_HEIGHT_RATIO = { poster: "3 / 2", square: "1", wide: "9 / 16" };
+const ARTWORK_HEIGHT_RATIO = { poster: "3 / 2", wide: "9 / 16" };
 
 /** The CSS height a row takes once its cards are drawn. */
 export function sectionRowHeight({ cardSize, artwork, captionRem }: SectionRowShape): string {

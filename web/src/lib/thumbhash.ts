@@ -1,4 +1,8 @@
-import { thumbHashToDataURL, thumbHashToAverageRGBA } from "thumbhash";
+import {
+  thumbHashToApproximateAspectRatio,
+  thumbHashToAverageRGBA,
+  thumbHashToDataURL,
+} from "thumbhash";
 
 const cache = new Map<string, string>();
 
@@ -84,4 +88,17 @@ export function getAverageColor(base64: string): string | null {
   const hex = `#${rr.toString(16).padStart(2, "0")}${gg.toString(16).padStart(2, "0")}${bb.toString(16).padStart(2, "0")}`;
   colorCache.set(base64, hex);
   return hex;
+}
+
+/** The width of an image over its height, about, from its base64 thumbhash; null without one. */
+export function thumbhashAspectRatio(base64: string | null | undefined): number | null {
+  if (!base64) return null;
+  try {
+    const ratio = thumbHashToApproximateAspectRatio(
+      Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
+    );
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+  } catch {
+    return null;
+  }
 }

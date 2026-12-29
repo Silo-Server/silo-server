@@ -88,6 +88,25 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 		INSERT INTO media_files (content_id, media_folder_id, file_path, audio_tracks, video_tracks)
 		VALUES ($1 || '-47', $2, '/' || $1 || '/47-te.mkv', '[{"language":"te"}]', NULL),
 		       ($1 || '-47', $2, '/' || $1 || '/47-dv.mkv', '[{"language":"en"}]', '[{"dolby_vision":"Profile 8.1"}]')`, prefix, libraries[2])
+	// 12 books, each with an audiobook that has the languages and an ebook. A book has
+	// no file of its own: its editions' files decide.
+	batchEquivExec(t, pool, `
+		INSERT INTO media_items (content_id, type, title, genres, status, original_language, rating_tmdb, content_rating, content_rating_age)
+		SELECT $1 || '-b' || i || edition.suffix, edition.type, 'Title ' || i, CASE WHEN i % 2 = 0 THEN '{Comedy}'::text[] ELSE '{}' END, 'matched',
+			(ARRAY['te', 'en', 'fr'])[1 + i % 3], i % 10, CASE WHEN i % 5 = 0 THEN 'R' ELSE 'PG' END, CASE WHEN i % 5 = 0 THEN 17 ELSE 8 END
+		FROM generate_series(1, 12) i, (VALUES ('', 'book'), ('-a', 'audiobook'), ('-e', 'ebook')) edition(suffix, type)`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO book_editions (edition_content_id, work_content_id, link_source, shown_order)
+		SELECT $1 || '-b' || i || edition.suffix, $1 || '-b' || i, 'manual', edition.shown_order
+		FROM generate_series(1, 12) i, (VALUES ('-a', 1), ('-e', 2)) edition(suffix, shown_order)`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT $1 || '-b' || i || suffix, ($2::int[])[1 + i % 3] FROM generate_series(1, 12) i, unnest('{-a,-e}'::text[]) suffix`, prefix, libraries)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, audio_tracks)
+		SELECT $1 || '-b' || i || suffix, ($2::int[])[1 + i % 3], '/' || $1 || '/b' || i || suffix,
+			CASE WHEN suffix = '-a' THEN jsonb_build_array(jsonb_build_object('language', (ARRAY['te', 'en'])[1 + i % 2])) END
+		FROM generate_series(1, 12) i, unnest('{-a,-e}'::text[]) suffix`, prefix, libraries)
 	batchEquivExec(t, pool, `
 		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed)
 		SELECT content_id || '-h', $2, $3, content_id, NOW() - INTERVAL '1 day', TRUE
@@ -122,6 +141,8 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 		{"viewer rules", "", "any", []QueryGroup{either(watched, audio, rule("last_watched", "in_last", "7d"))}, true, true},
 		{"viewer rule beside an or", "movie", "all", []QueryGroup{either(original, audio), both(rule("watched", "is", false))}, true, false},
 		{"episode file rules", "episode", "any", []QueryGroup{either(audio, subtitle)}, false, false},
+		{"books", "book", "any", []QueryGroup{either(original, audio)}, true, false},
+		{"audiobooks", "audiobook", "all", []QueryGroup{either(original, audio), both(comedy)}, true, false},
 	}
 	// These stay whole: no index lists the files that decide one alternative,
 	// so a split would read every file.
@@ -262,8 +283,8 @@ func TestOnlyRareMatchesAreListedDB(t *testing.T) {
 			SELECT series_id, content_id, $2, 450 + episode_number FROM episodes WHERE series_id = $1 || '-451'
 		) f`, prefix, shows)
 	// PostgreSQL takes a table it never analyzed, such as an empty
-	// manga_chapters, to hold hundreds of rows.
-	batchEquivExec(t, pool, `ANALYZE media_items, media_item_libraries, media_files, manga_chapters`)
+	// manga_chapters or book_editions, to hold hundreds of rows.
+	batchEquivExec(t, pool, `ANALYZE media_items, media_item_libraries, media_files, manga_chapters, book_editions`)
 
 	rule := func(field, value string) QueryRule { return QueryRule{Field: field, Op: "is", Value: value} }
 	for name, tc := range map[string]struct {

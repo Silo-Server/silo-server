@@ -76,8 +76,13 @@ export const catalogKeys = {
   itemDetail: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "detail", libraryId ?? "default"] as const,
   itemVersions: (id: string) => ["catalog", "items", id, "versions"] as const,
-  audiobookGroups: (libraryId: number, groupBy: string, sort: string, search: string) =>
-    ["catalog", "audiobookGroups", libraryId, groupBy, sort, search] as const,
+  audiobookGroups: (
+    libraryId: number,
+    groupBy: string,
+    sort: string,
+    search: string,
+    format?: string,
+  ) => ["catalog", "audiobookGroups", libraryId, groupBy, sort, search, format ?? "all"] as const,
   itemUnavailableEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "unavailable-episodes", libraryId ?? "default"] as const,
   // Outside the catalog prefix: media-surface refreshes invalidate catalogKeys.all
@@ -356,8 +361,11 @@ export const sectionKeys = {
   libraryLayout: (libraryId: number) => ["sections", "library", libraryId, "layout"] as const,
   library: (libraryId: number) => ["sections", "library", libraryId] as const,
   libraryItemsRoot: (libraryId: number) => ["sections", "library", libraryId, "items"] as const,
-  libraryItems: (libraryId: number, sectionId: string) =>
-    ["sections", "library", libraryId, "items", sectionId] as const,
+  /** Without a format, the root of a row's items in each. */
+  libraryItems: (libraryId: number, sectionId: string, format?: string) =>
+    ["sections", "library", libraryId, "items", sectionId, ...(format ? [format] : [])] as const,
+  booksHome: (libraryId: number, format?: string) =>
+    ["sections", "library", libraryId, "books-home", format ?? "all"] as const,
   adminList: (scope: string, libraryId?: number) =>
     ["sections", "admin", scope, libraryId] as const,
   /** Mutation key on every admin row write, so the Home rows list can wait for them. */
@@ -465,6 +473,7 @@ export const adminKeys = {
   starterPackDryRun: (packId: string, body: unknown) =>
     ["admin", "starterPackDryRun", packId, body] as const,
   libraryProviders: (id: number) => ["admin", "libraries", id, "providers"] as const,
+  bookEditions: (bookId: string) => ["admin", "books", bookId, "editions"] as const,
   libraryProviderDefaults: (libraryType: string) =>
     ["admin", "libraries", "provider-defaults", libraryType] as const,
   nodes: () => ["admin", "nodes"] as const,

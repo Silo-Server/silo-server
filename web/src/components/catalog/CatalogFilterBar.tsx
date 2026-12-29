@@ -57,6 +57,7 @@ const CATALOG_MEDIA_SCOPE_OPTIONS = [
   { value: "movie", label: "web.catalog.mediaType.movies" },
   { value: "series", label: "web.catalog.mediaType.series" },
   { value: "episode", label: "web.catalog.mediaType.episodes" },
+  { value: "book", label: "web.catalog.mediaType.books" },
   { value: "audiobook", label: "web.catalog.mediaType.audiobooks" },
   { value: "ebook", label: "web.catalog.mediaType.ebooks" },
   { value: "manga", label: "web.catalog.mediaType.manga" },

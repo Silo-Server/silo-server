@@ -404,7 +404,7 @@ func (h *Handler) expandedSocketItem(ctx context.Context, access catalog.AccessF
 		return LibraryItem{}, false
 	}
 	// Item JSON carries no absolute URL, so it needs no request's base.
-	return siloItemToLibraryItemDetail(item, files, h.libraryForFiles(ctx, access, files), ""), true
+	return siloItemToLibraryItemDetail(item, files, h.libraryForFiles(ctx, access, files), "", h.bookFolders(ctx, access)), true
 }
 
 // socketItemsAdded lists the books, newest first, the library gained since
@@ -445,7 +445,7 @@ func (h *Handler) socketItemsAdded(ctx context.Context, p SocketPrincipal, m Soc
 	out := make([]LibraryItem, 0, len(added))
 	for _, item := range added {
 		files := filesByID[item.ContentID]
-		out = append(out, siloItemToLibraryItemDetail(item, files, pickLibrary(libs, files), ""))
+		out = append(out, siloItemToLibraryItemDetail(item, files, pickLibrary(libs, files), "", h.bookFolders(ctx, p.access)))
 	}
 	return out
 }

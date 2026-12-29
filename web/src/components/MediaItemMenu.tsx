@@ -38,7 +38,7 @@ import { useLocation } from "react-router";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { useFinePointer } from "@/hooks/useFinePointer";
-import type { ItemDetail, MediaItemUserState } from "@/api/types";
+import type { BookFormat, ItemDetail, MediaItemUserState } from "@/api/types";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useFreshCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -132,6 +132,10 @@ function canAddToPersonalLists(mediaType: MediaItemType) {
   return mediaType !== "season" && mediaType !== "episode";
 }
 
+function canMatch(mediaType: MediaItemType) {
+  return mediaType === "movie" || mediaType === "series" || mediaType === "audiobook";
+}
+
 function useHasFinePointer() {
   // Reads the observed pointer, not the media query: Chromium on some Windows
   // machines with a touchscreen reports no fine pointer while a mouse is in
@@ -187,6 +191,10 @@ interface BuildMediaItemMenuModelOptions {
 
 interface MediaItemMenuProps {
   contentId: string;
+  /** The book of an audiobook or ebook, which favorites and the watchlist hold. */
+  workId?: string;
+  /** The format that the card of a book is about: finishing the book finishes that one. */
+  bookFormat?: BookFormat;
   mediaType: MediaItemType;
   libraryId?: number;
   userState?: MediaItemUserState;
@@ -341,7 +349,8 @@ function buildMediaItemMenuModel({
       entries.push({ kind: "separator" });
     }
 
-    if (isAdmin) {
+    // The history has plays of audiobooks and ebooks, none of a book.
+    if (isAdmin && mediaType !== "book") {
       entries.push({
         kind: "action",
         key: "viewPlayHistory",
@@ -356,19 +365,16 @@ function buildMediaItemMenuModel({
         label: t("web.item.menu.refreshMetadata"),
       });
 
-      if (mediaType === "movie" || mediaType === "series" || mediaType === "audiobook") {
-        entries.push(
-          {
-            kind: "action",
-            key: "editMetadata",
-            label: t("web.item.menu.editMetadata"),
-          },
-          {
-            kind: "action",
-            key: "matchItem",
-            label: t("web.item.menu.matchItem"),
-          },
-        );
+      if (mediaType === "book" || canMatch(mediaType)) {
+        entries.push({
+          kind: "action",
+          key: "editMetadata",
+          label: t("web.item.menu.editMetadata"),
+        });
+      }
+      // A book has no match of its own: its audiobooks and ebooks have.
+      if (canMatch(mediaType)) {
+        entries.push({ kind: "action", key: "matchItem", label: t("web.item.menu.matchItem") });
       }
     }
   }
@@ -1094,6 +1100,8 @@ function MediaItemMenuDropdown({
 function MediaItemMenuEngine({
   handleRef,
   contentId,
+  workId,
+  bookFormat,
   mediaType,
   libraryId,
   dismissAction,
@@ -1109,6 +1117,8 @@ function MediaItemMenuEngine({
 }: {
   handleRef: RefObject<MenuEngineHandle | null>;
   contentId: string;
+  workId?: string;
+  bookFormat?: BookFormat;
   mediaType: MediaItemType;
   libraryId?: number;
   dismissAction?: DismissHomeItemVariables;
@@ -1139,11 +1149,13 @@ function MediaItemMenuEngine({
 
   const watchedMutation = useWatchedStateMutation({
     content_id: contentId,
+    bookFormat,
     type: mediaType,
     user_data: currentUserState ? { played: currentUserState.played } : undefined,
+    libraryId,
   });
-  const favoriteMutation = useToggleFavorite(contentId);
-  const watchlistMutation = useToggleWatchlist(contentId);
+  const favoriteMutation = useToggleFavorite(workId ?? contentId);
+  const watchlistMutation = useToggleWatchlist(workId ?? contentId);
   const notInterestedMutation = useToggleNotInterested(contentId);
   const refreshMetadataMutation = useRefreshItemMetadata();
   const dismissHomeItemMutation = useDismissHomeItem();
@@ -1253,7 +1265,9 @@ function MediaItemMenuEngine({
       }
       case "playFromBeginning": {
         if (mediaType === "audiobook") {
-          navigate(buildMediaPlayHref({ contentId, type: mediaType, libraryId, restart: true }));
+          navigate(
+            buildMediaPlayHref({ contentId, type: mediaType, libraryId, workId, restart: true }),
+          );
           return;
         }
         playbackController.startPlayback(
@@ -1404,6 +1418,8 @@ function MediaItemMenuEngine({
 
 export default function MediaItemMenu({
   contentId,
+  workId,
+  bookFormat,
   mediaType,
   libraryId,
   userState,
@@ -1740,6 +1756,8 @@ export default function MediaItemMenu({
         <MediaItemMenuEngine
           handleRef={engineRef}
           contentId={contentId}
+          workId={workId}
+          bookFormat={bookFormat}
           mediaType={mediaType}
           libraryId={libraryId}
           dismissAction={dismissAction}

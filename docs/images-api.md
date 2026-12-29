@@ -49,7 +49,7 @@ The parameter is accepted on:
   because-watched, popular, recently added, similar, similar users, the taste
   seed grid, Watch Tonight and Watch Tonight cards
 
-The item versions list and the beta manga-file and audiobook-group lists accept
+The item versions list and the beta manga-file and book-group lists accept
 it as well. Other JSON `/api/v2` operations reject it as an unknown query
 parameter with `422 validation_failed`.
 

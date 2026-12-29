@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
@@ -86,7 +87,7 @@ type absLibraryAdmin struct{ h *handlers.LibraryHandler }
 func (a absLibraryAdmin) CreateLibrary(ctx context.Context, in abs.LibraryCreate) (int64, error) {
 	watch := in.Watch
 	view, err := a.h.CreateLibrary(ctx, handlers.LibraryCreateRequest{
-		Paths: in.Paths, Type: "audiobooks", Name: in.Name, RealtimeMonitoring: &watch,
+		Paths: in.Paths, Type: librarykind.TypeBooks, BookFormats: []string{librarykind.FormatAudiobook}, Name: in.Name, RealtimeMonitoring: &watch,
 	})
 	if err != nil {
 		return 0, absAdminError(err)

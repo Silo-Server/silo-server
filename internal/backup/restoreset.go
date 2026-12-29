@@ -31,12 +31,14 @@ import (
 // section's title_key and title_args; version 7 a rating's score (1 to 10)
 // in place of its whole stars; version 8 a library's episode_order_provider,
 // and an episode's season and episode numbers in the provider's default
-// order. Version 9 added library trickplay generation. Version 10
-// adds the account's Live TV targets. Readers refuse unknown fields and
-// sections, so each addition requires a new version.
+// order rather than the ones a series shown in another order shows; version
+// 9 a library's trickplay_generate; version 10 the account's Live TV targets;
+// version 11 a library's book_formats, with the type books in place of
+// audiobooks and ebooks. A reader refuses an unknown section and an unknown
+// field, so any of those is a new version, and an older set never holds them.
 const (
 	restoreSetFormat  = "silo-restore-set"
-	restoreSetVersion = 10
+	restoreSetVersion = 11
 	// restoreSetSmartRulesOwnLibraries is the first version whose smart
 	// collection rules keep their own libraries.
 	restoreSetSmartRulesOwnLibraries = 5
@@ -49,7 +51,7 @@ const (
 	// restoreSetTrickplayGenerate is the first version whose libraries may
 	// carry trickplay_generate.
 	restoreSetTrickplayGenerate = 9
-	// An empty list in version 10 means no Live TV targets. Only older
+	// An empty list from version 10 on means no Live TV targets. Only older
 	// accounts may omit the field and inherit unrestricted access.
 	restoreSetLiveTVTargets = 10
 
@@ -266,9 +268,13 @@ type LibrariesDocument struct {
 
 // LibraryEntry is one media_folders row with its paths and options.
 type LibraryEntry struct {
-	ID                       int      `json:"id"`
-	Name                     string   `json:"name"`
-	Type                     string   `json:"type"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// BookFormats are the editions a books library holds. A restore set
+	// written before version 11 has none, and names an audiobooks or ebooks
+	// library by its old type; creating it converts both.
+	BookFormats              []string `json:"book_formats,omitempty"`
 	Paths                    []string `json:"paths"`
 	Enabled                  bool     `json:"enabled"`
 	MetadataLanguage         string   `json:"metadata_language"`

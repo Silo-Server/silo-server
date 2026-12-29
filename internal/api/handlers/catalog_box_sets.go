@@ -225,7 +225,7 @@ func (h *CatalogHandler) boxSetDetail(ctx context.Context, v ItemViewer, library
 		position[contentID] = i
 	}
 	sort.SliceStable(loaded, func(i, j int) bool { return position[loaded[i].ContentID] < position[loaded[j].ContentID] })
-	items := h.catalogItemResponses(ctx, v, loaded, "", []int{libraryID}, v.Access)
+	items := h.catalogItemResponses(ctx, v, loaded, "", "", []int{libraryID}, v.Access)
 	return BoxSetDetailView{BoxSetView: view, Items: items}, nil
 }
 

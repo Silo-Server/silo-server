@@ -16,6 +16,22 @@ const (
 	DefaultMaxWatchesPerUser = 500
 )
 
+// cowatchPairs computes the co-watch matrix of watchers. Books are compared with
+// books alone, and movies and series with each other: a list of similar titles
+// never mixes the two, so a neighbor of the other kind would only take the place of
+// one that the list can show.
+func cowatchPairs(ctx context.Context, watchers ItemWatchers, minWatchers, minShared, topN int) ([]CowatchPair, error) {
+	titles, err := computeCowatchMatrix(ctx, watchers.Titles, minWatchers, minShared, topN)
+	if err != nil {
+		return nil, err
+	}
+	books, err := computeCowatchMatrix(ctx, watchers.Books, minWatchers, minShared, topN)
+	if err != nil {
+		return nil, err
+	}
+	return append(titles, books...), nil
+}
+
 // computeCowatchMatrix builds a co-watch similarity matrix from per-item watcher
 // lists. Watchers are profile identities, "userID:profileID". For every pair
 // of items that each have at least minWatchers viewers, it computes the

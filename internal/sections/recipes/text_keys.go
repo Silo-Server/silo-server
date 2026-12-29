@@ -21,6 +21,7 @@ type PresetText struct {
 var presetNameKeys = map[string]string{
 	"bcw_auto":                   "home.section.becauseYouWatched",
 	"continue_listening_default": "home.section.continueListening",
+	"continue_reading_default":   "home.section.continueReading",
 	"continue_watching_default":  "home.section.continueWatching",
 	"hidden_gems_default":        "home.section.hiddenGems",
 	"next_up_default":            "home.section.nextUp",

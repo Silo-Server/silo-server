@@ -19,8 +19,9 @@ export const ITEM_CONTENT_IMPORTS = {
   series: () => import("@/pages/ItemDetail/SeriesContent"),
   season: () => import("@/pages/ItemDetail/SeriesContent"),
   episode: () => import("@/pages/ItemDetail/SeriesContent"),
-  audiobook: () => import("@/pages/ItemDetail/AudiobookContent"),
-  ebook: () => import("@/pages/ItemDetail/EbookContent"),
+  book: () => import("@/pages/ItemDetail/BookContent"),
+  audiobook: () => import("@/pages/ItemDetail/BookContent"),
+  ebook: () => import("@/pages/ItemDetail/BookContent"),
   manga: () => import("@/pages/ItemDetail/MangaContent"),
 } as const;
 

@@ -177,7 +177,7 @@ func deleteCollection(db *sql.DB, id string, expected *int64) error {
 
 // AddCollectionItem adds a media item to a collection at the given position.
 // If the item already exists in the collection, the operation is a no-op.
-func AddCollectionItem(db *sql.DB, collectionID, mediaItemID string, position int) error {
+func AddCollectionItem(db preferenceSettingsExecutor, collectionID, mediaItemID string, position int) error {
 	_, err := db.Exec(
 		`INSERT OR IGNORE INTO personal_collection_items (collection_id, media_item_id, position, added_at) VALUES (?, ?, ?, ?)`,
 		collectionID, mediaItemID, position, nowUTC(),
@@ -226,7 +226,7 @@ func AppendCollectionItems(ctx context.Context, exec preferenceSettingsExecutor,
 }
 
 // RemoveCollectionItem removes a media item from a collection.
-func RemoveCollectionItem(db *sql.DB, collectionID, mediaItemID string) error {
+func RemoveCollectionItem(db preferenceSettingsExecutor, collectionID, mediaItemID string) error {
 	_, err := db.Exec(
 		`DELETE FROM personal_collection_items WHERE collection_id = ? AND media_item_id = ?`,
 		collectionID, mediaItemID,

@@ -1007,6 +1007,92 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/books/{id}/chosen-edition": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Choose the edition that supplies the book's metadata, cover, authors, and series. */
+    put: operations["chooseAdminBookEdition"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/books/{id}/editions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the editions of a book, why each belongs to it, and the last change that can be undone. */
+    get: operations["listAdminBookEditions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/books/{id}/editions/{content_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Link an audiobook, an ebook, or every edition of another book to this book, confirming they are the same book. Favorites and ratings from the linked book are merged into this one. */
+    put: operations["linkAdminBookEdition"];
+    post?: never;
+    /** Move an edition into a book of its own and record that it is not the same book as the remaining editions. Favorites and ratings stay with the original book. */
+    delete: operations["moveAdminBookEditionOut"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/books/{id}/editions/changes/{change_id}/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Undo the last change to a book within an hour. Reverts what the change did, or returns 409 if an edition has changed since. Favorites, ratings, and other user state changed since are kept. */
+    post: operations["undoAdminBookEditionChange"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/books/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether the server groups audiobooks and ebooks into books whose editions can be linked, moved out and chosen. */
+    get: operations["getAdminBooksCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/branding/assets/{kind}": {
     parameters: {
       query?: never;
@@ -3570,91 +3656,6 @@ export interface paths {
     put?: never;
     /** Request cancellation only for a prewarm job of the library. */
     post: operations["cancelLibraryMetadataTranslation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/literary-works/{work_id}/items/{content_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Remove an edition from a literary work. */
-    delete: operations["unlinkAdminLiteraryItem"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/literary-works/items/{content_id}/candidates": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read bounded ranked literary match candidates. */
-    get: operations["listAdminLiteraryCandidates"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/literary-works/link": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Link literary editions using the existing catalog service. */
-    post: operations["linkAdminLiteraryItems"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/literary-works/matches/confirm": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Link editions then record an administrator match decision. */
-    post: operations["confirmAdminLiteraryMatch"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/literary-works/matches/ignore": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Record an administrator decision to ignore a literary match. */
-    post: operations["ignoreAdminLiteraryMatch"];
     delete?: never;
     options?: never;
     head?: never;
@@ -10837,15 +10838,15 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v2/catalog/audiobook-groups": {
+  "/api/v2/catalog/book-groups": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks. */
-    get: operations["listAudiobookGroups"];
+    /** Page the authors, narrators, or series of a books library with aggregate stats and cover stacks. */
+    get: operations["listBookGroups"];
     put?: never;
     post?: never;
     delete?: never;
@@ -11338,23 +11339,6 @@ export interface paths {
     };
     /** Local theme audio support and delivery limitations. */
     get: operations["getThemeSongsCapability"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/catalog/works/{work_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** A literary work with the ebook and audiobook editions the viewer can see and their progress. */
-    get: operations["getLiteraryWork"];
     put?: never;
     post?: never;
     delete?: never;
@@ -13656,6 +13640,23 @@ export interface paths {
     head?: never;
     /** Change the acting profile's playback overrides for a library: omitted members are unchanged, null clears one. */
     patch: operations["updateLibraryPlaybackPreference"];
+    trace?: never;
+  };
+  "/api/v2/library/{id}/books-home": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The home page of a books library for the acting profile: what they are reading and listening to, their place in each series, their watchlist, and what they finished this year. Only a library of type books has one. */
+    get: operations["getLibraryBooksHome"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v2/library/{id}/collections": {
@@ -18268,7 +18269,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write. */
+    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons, or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Together, both lists may target at most 5,000 items after expansion, including a book's ebook editions. Direct ebook targets, exceeding either limit, overlapping targets, or putting a book in one list and one of its editions in the other are rejected with 422 before any write. When the server stores user data in SQLite files, ebook reading state is written just before the SQLite transaction commits, so a failed commit can leave ebooks changed. Read the current state before trying again. */
     patch: operations["patchWatched"];
     trace?: never;
   };
@@ -18281,9 +18282,9 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone. */
+    /** Mark an item watched for the acting profile; a season or series marks every episode, and a book marks the edition its play button opens. Marking an already watched item is a no-op, except for a movie, episode, or audiobook with a resume position from a rewatch, which records another play and clears that position. Marking a season or series leaves such episodes alone. */
     post: operations["markWatched"];
-    /** Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched. */
+    /** Mark an item unwatched for the acting profile; a season or series clears every episode, and a book clears every edition the profile has finished. Clears the watched state and resume position while keeping watch history. Plays at or before the cutoff chosen by the server when this request runs no longer count as watched. */
     delete: operations["unmarkWatched"];
     options?: never;
     head?: never;
@@ -20952,6 +20953,86 @@ export interface components {
         | "no_backups_at_destination"
         | "backup_unreadable";
       message: string;
+    };
+    AdminBookChoiceInputBody: {
+      /** @description One of the book's editions. Empty lets Silo choose automatically (a matched edition, then one with a cover, then an ebook, then the oldest) */
+      content_id: string;
+    };
+    AdminBookEdition: {
+      /** @description Whether an administrator chose this edition to describe the book */
+      chosen: boolean;
+      /** @description The edition's own catalog ID */
+      content_id: string;
+      /** @description Whether the book currently uses this edition's metadata and cover, except for fields locked on the book */
+      describes_now: boolean;
+      /** @description Libraries that hold the edition, including any that hide its format. Empty while its files are missing */
+      library_ids: string[];
+      /**
+       * @description Why it is an edition of this book: manual (linked by hand), work_id, edition_id, folder, series, title_author, or single (nothing links it to another edition). Open vocabulary
+       * @example work_id
+       */
+      link_source: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      linked_at: string;
+      /** @description Empty, never null */
+      narrators: string[];
+      /** @example The Long Road */
+      title: string;
+      /**
+       * @description audiobook or ebook; treat an unknown type as an edition without a player
+       * @example audiobook
+       */
+      type: string;
+      /**
+       * Format: int64
+       * @example 2019
+       */
+      year?: number;
+    };
+    AdminBookEditionChange: {
+      /**
+       * @description link, move_out or choose. Open vocabulary
+       * @example move_out
+       */
+      action: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      changed_at: string;
+      /** @description The edition this change affected */
+      content_id: string;
+      /**
+       * @description Sent to undoAdminBookEditionChange
+       * @example 1
+       */
+      id: string;
+    };
+    AdminBookEditions: {
+      /** @description The book's catalog ID. Regrouping can assign a different ID later, such as after a metadata refresh */
+      book_id: string;
+      /** @description The change made by this request, for passing to undoAdminBookEditionChange. Absent when nothing changed, when the change cannot be undone, or in responses to a read or an undo (in which case undo may still point to an earlier change) */
+      change?: components["schemas"]["AdminBookEditionChange"];
+      /** @description Audiobooks first, then ebooks, oldest first within each format */
+      editions: components["schemas"]["AdminBookEdition"][];
+      /** @example The Long Road */
+      title: string;
+      /** @description The most recent manual change. Absent when there is none, when it is older than an hour, or when it involves an edition in a library the curator cannot edit */
+      undo?: components["schemas"]["AdminBookEditionChange"];
+    };
+    AdminBooksCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminBrandingAsset: {
       /** @enum {string} */
@@ -26676,39 +26757,6 @@ export interface components {
       user_id: string;
       value: string;
     };
-    AdminLiteraryCandidate: {
-      /** @description Scoring evidence keyed by signal name; empty, never null. */
-      evidence: {
-        [key: string]: string;
-      };
-      link_source: string;
-      /** Format: double */
-      score: number;
-      source_content_id: string;
-      target_content_id: string;
-      target_work_id?: string;
-    };
-    AdminLiteraryCandidates: {
-      /** @description Top ranked candidates, bounded by limit; empty, never null. */
-      candidates: components["schemas"]["AdminLiteraryCandidate"][];
-    };
-    AdminLiteraryDecision: {
-      /** @enum {string} */
-      status: "ok";
-      work_id?: string;
-    };
-    AdminLiteraryDecisionInputBody: {
-      source_content_id: string;
-      target_content_id: string;
-    };
-    AdminLiteraryLink: {
-      work_id: string;
-    };
-    AdminLiteraryLinkInputBody: {
-      content_ids: string[];
-      /** @description Existing work; omit to reuse a linked work or create one. */
-      work_id?: string;
-    };
     AdminLocalPasswordOffAccount: {
       /**
        * @description The account's email; empty when it has none
@@ -29431,6 +29479,14 @@ export interface components {
       surface: "continue_watching" | "next_up";
     };
     AdminProfileLibrary: {
+      /**
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
       /**
        * @description The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie
        * @example false
@@ -36060,8 +36116,9 @@ export interface components {
       kid: string;
     };
     AudiobookDetailExtension: {
-      authors: components["schemas"]["AudiobookPerson"][];
-      narrators: components["schemas"]["AudiobookPerson"][];
+      authors: components["schemas"]["BookPerson"][];
+      narrators: components["schemas"]["BookPerson"][];
+      /** @description Always empty. The other recordings of a book are its book.editions */
       other_narrations: components["schemas"]["AudiobookNarration"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
@@ -36069,55 +36126,12 @@ export interface components {
       /** Format: int64 */
       total_duration_seconds: number;
     };
-    AudiobookGroup: {
-      /** Format: int64 */
-      finished_count: number;
-      /**
-       * Format: int64
-       * @description The viewer's books in progress
-       */
-      in_progress_count: number;
-      /**
-       * Format: int64
-       * @example 6
-       */
-      item_count: number;
-      /** @example Frank Herbert */
-      name: string;
-      /** @description Up to four presigned covers for a stack; empty, never null */
-      poster_urls: string[];
-      /**
-       * Format: int64
-       * @example 302400
-       */
-      total_duration_seconds: number;
-    };
-    AudiobookGroupCollection: {
-      /** @description The page's items; empty, never null */
-      items: components["schemas"]["AudiobookGroup"][];
-      /** @description Cursor state; absent for bounded unpaginated collections */
-      page?: components["schemas"]["PageInfo"];
-      /**
-       * Format: int64
-       * @example 40
-       */
-      total: number;
-      /** @example true */
-      total_exact: boolean;
-    };
     AudiobookNarration: {
       content_id: string;
       narrators: string[];
       title: string;
       /** Format: int64 */
       year?: number;
-    };
-    AudiobookPerson: {
-      name: string;
-      person_id?: string;
-      photo_thumbhash?: string;
-      /** Format: uri-reference */
-      photo_url?: string;
     };
     AudiobookRelatedContent: {
       also_by_author: components["schemas"]["AudiobookRelatedItem"][];
@@ -36127,12 +36141,12 @@ export interface components {
       content_id: string;
       /**
        * Format: int64
-       * @description Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration
+       * @description Listening time of the book's longest audiobook, summed over files the viewer can play. Absent when there is no audiobook or when no file reports a duration
        * @example 41520
        */
       duration_seconds?: number;
       /**
-       * @description The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile
+       * @description Whether the profile has finished at least one of the book's editions, matching user_state.played on a catalog card. Absent when false or without a profile
        * @example true
        */
       played?: boolean;
@@ -36142,7 +36156,7 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played
+       * @description How far the profile is into the edition it used last, 0-1. Present only while that edition is in progress and played is false
        * @example 0.42
        */
       progress_ratio?: number;
@@ -36421,6 +36435,345 @@ export interface components {
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
+    };
+    BookCardAudiobook: {
+      /** @description The edition to play */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /**
+       * Format: double
+       * @description How far the profile is into this audiobook. Absent unless it is in progress, and always absent when the book is finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
+    };
+    BookChapter: {
+      /**
+       * Format: double
+       * @example 16461
+       */
+      end_seconds: number;
+      /**
+       * @description The file it is in
+       * @example 120
+       */
+      file_id: string;
+      /**
+       * Format: int64
+       * @description Zero-based, over all files
+       * @example 11
+       */
+      index: number;
+      /**
+       * Format: double
+       * @example 15521
+       */
+      start_seconds: number;
+      /** @description Absent when the file does not name it: show its number, index + 1 */
+      title?: string;
+    };
+    BookDetail: {
+      /** @description In credit order; empty, never null */
+      authors: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An audiobook's length. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /** @description The book's audiobooks and ebooks that the viewer can see: audiobooks first, then ebooks, each in the order the server found them. Label an audiobook by its narrators and an ebook by its publisher, otherwise by title, otherwise by format */
+      editions: components["schemas"]["BookEdition"][];
+      /**
+       * @description Format of the edition this card describes: the one the profile used last, otherwise an audiobook before an ebook. In a single-format list (type or format set to audiobook or ebook), this is an edition of that format. play_content_id names that edition when it has a file (and is omitted otherwise), and duration_seconds, page_count, and progress_ratio describe it
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      /**
+       * @description The formats of the editions the viewer may see, audiobook first
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      formats: ("audiobook" | "ebook")[];
+      /** @description All narrators across the book's audiobook editions; each recording's own narrators are on its edition. Empty, never null */
+      narrators: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An ebook's page count. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /** @description The edition each format button opens. The one matching play_content_id belongs to the main button */
+      play_content_ids: components["schemas"]["BookPlayContentIDs"];
+      /**
+       * Format: double
+       * @description How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
+      /** @description Rows of other books */
+      related: components["schemas"]["RelatedBooks"];
+      /** @description Absent when the book is in no series */
+      series?: components["schemas"]["BookSeries"];
+    };
+    BookEdition: {
+      asin?: string;
+      /** @description An audiobook's chapters across all its files, in order; empty, never null, for an ebook or when the files have none */
+      chapters: components["schemas"]["BookChapter"][];
+      /** @description The edition's own catalog item ID, for getCatalogItem and to play, read, or download it */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description An audiobook's length over all its files. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /** @description The files the viewer can access. An audiobook's files play one after the other in this order; an ebook's files are formats of the same text. Empty, never null; an edition with no accessible files cannot be opened */
+      files: components["schemas"]["BookEditionFile"][];
+      /**
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      isbn?: string;
+      /**
+       * @description The language the edition is spoken or written in, normally ISO 639-1
+       * @example en
+       */
+      language?: string;
+      /**
+       * Format: date-time
+       * @description When the profile last played or read this edition. Absent if the profile never has
+       */
+      last_used_at?: string;
+      /** @description An audiobook's narrators; empty, never null */
+      narrators: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An ebook's page count. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /** @description Whether the profile has finished this edition; remains true while playing it again */
+      played: boolean;
+      /**
+       * Format: double
+       * @description Playback position in an audiobook, on the same timeline as chapters (resume here). Absent unless it is in progress
+       * @example 15660
+       */
+      position_seconds?: number;
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description Presigned, short-lived. The edition's own cover
+       */
+      poster_url?: string;
+      /**
+       * Format: double
+       * @description How far the profile is into this edition. Absent unless it is in progress; can be present again during a replay after finishing
+       * @example 0.42
+       */
+      progress_ratio?: number;
+      publisher?: string;
+      /** @description Present only when it differs from the book's title */
+      title?: string;
+      /**
+       * Format: int64
+       * @description The year this edition came out
+       */
+      year?: number;
+    };
+    BookEditionFile: {
+      /**
+       * @description An ebook's format, or the container of an audiobook
+       * @example epub
+       */
+      container: string;
+      /**
+       * Format: int64
+       * @description An audiobook file's length
+       */
+      duration_seconds?: number;
+      /**
+       * @description Opaque identifier
+       * @example 120
+       */
+      file_id: string;
+      file_name?: string;
+      /** @description Absent for viewers without file-path visibility */
+      file_path?: string;
+      /**
+       * Format: int64
+       * @description Bytes
+       */
+      file_size: number;
+      /**
+       * @description The library the file is in
+       * @example 3
+       */
+      library_id: string;
+    };
+    BookGroup: {
+      /** Format: int64 */
+      finished_count: number;
+      /**
+       * Format: int64
+       * @description The viewer's books in progress
+       */
+      in_progress_count: number;
+      /**
+       * Format: int64
+       * @description Books, each counted once
+       * @example 6
+       */
+      item_count: number;
+      /** @example Frank Herbert */
+      name: string;
+      /** @description Up to four presigned covers for a stack; empty, never null */
+      poster_urls: string[];
+      /**
+       * Format: int64
+       * @description Combined length of each book's longest audiobook
+       * @example 302400
+       */
+      total_duration_seconds: number;
+    };
+    BookGroupCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["BookGroup"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @example 40
+       */
+      total: number;
+      /** @example true */
+      total_exact: boolean;
+    };
+    BookPerson: {
+      name: string;
+      person_id?: string;
+      photo_thumbhash?: string;
+      /** Format: uri-reference */
+      photo_url?: string;
+    };
+    BookPlayContentIDs: {
+      /** @description The audiobook the profile used last, otherwise the edition that describes the book, otherwise the first. Absent when the viewer cannot play any audiobook */
+      audiobook?: string;
+      /** @description The ebook, chosen by the same rule. Absent when the viewer cannot read any ebook */
+      ebook?: string;
+    };
+    BookSeries: {
+      /** @description Up to 30 books from the series in order: this book and those around it. Empty, never null, when the viewer can see no other book in the series */
+      entries: components["schemas"]["RelatedBook"][];
+      /**
+       * Format: double
+       * @description The book's own place in the series, which can lie between two books. Absent when unknown
+       * @example 3
+       */
+      index?: number;
+      /** @example Sherlock Holmes */
+      name: string;
+    };
+    BooksHome: {
+      /** @description The series of the first book in in_progress. Absent when it is in none, or the viewer sees no other book of the series */
+      current_series?: components["schemas"]["BooksHomeSeries"];
+      finished: components["schemas"]["BooksHomeFinished"];
+      /** @description The audiobooks and ebooks the profile has started, the last one used first, at most 40; empty, never null. As on Continue Listening and Continue Reading, a card is an edition with the title and cover of its book, which work_id names, and a book has one card: that of the format used last. Dismissed cards are left out, and so are the cards of a Continue row that the library's layout does not have */
+      in_progress: components["schemas"]["CatalogItem"][];
+      /** @description Up to 3 series to start, sent only while in_progress and next_in_series are both empty and the library's layout has a next_in_series section: series with at least three visible books starting at or before book 1, of which the profile started none. Empty, never null */
+      new_series: components["schemas"]["BooksHomeSeries"][];
+      /** @description The series in which the profile finished a book and has a later one waiting, most recently finished first, at most 10; empty, never null. A series with a book in in_progress is left out. Empty when the library's layout has no next_in_series section */
+      next_in_series: components["schemas"]["BooksHomeSeries"][];
+      /** @description One book to begin with. Present only while in_progress is empty and the library has a book to show */
+      suggested?: components["schemas"]["BooksHomeSuggestion"];
+      /** @description Up to 20 books of the library on the profile's watchlist; empty, never null */
+      watchlist: components["schemas"]["CatalogItem"][];
+    };
+    BooksHomeFinished: {
+      /**
+       * Format: int64
+       * @description How many books the profile finished in that year, once each. With format, those finished in it
+       * @example 14
+       */
+      count: number;
+      /** @description Up to 20 of them, most recently finished first; empty, never null */
+      items: components["schemas"]["CatalogItem"][];
+      /**
+       * Format: int64
+       * @example 2026
+       */
+      year: number;
+    };
+    BooksHomeSeries: {
+      /**
+       * @description The authors of the book next_content_id names; empty, never null
+       * @example [
+       *       "Arthur Conan Doyle"
+       *     ]
+       */
+      authors: string[];
+      /**
+       * Format: int64
+       * @description How many of its books the viewer can see in the library. How many books the series has in all is not known
+       * @example 9
+       */
+      book_count: number;
+      /** @description The three finished books furthest on in the series, the book next_content_id names, and up to 19 unfinished ones after it, all in the order of the series. A book finished out of turn can stand after the one next_content_id names */
+      books: components["schemas"]["BooksHomeSeriesBook"][];
+      /**
+       * Format: int64
+       * @description How many of its books the profile has finished
+       * @example 3
+       */
+      finished_count: number;
+      /**
+       * @description The series goes on after the last of books
+       * @example false
+       */
+      has_more: boolean;
+      /**
+       * @description The whole numbers between any two visible books of the series that none of them has: books that are not in the library, as far as the viewer can see. With format, a book that the library has only in the other one is not missing. A gap of more than ten consecutive numbers is left out, since such a series is numbered in another way, by year for instance. Empty, never null
+       * @example [
+       *       4
+       *     ]
+       */
+      missing_positions: number[];
+      /** @example Sherlock Holmes */
+      name: string;
+      /** @description The book to go on with, which is in books: the one in progress, the first unstarted book after the highest-numbered finished one, or the first of a new series */
+      next_content_id: string;
+    };
+    BooksHomeSeriesBook: {
+      /**
+       * @description The profile finished it in any edition
+       * @example false
+       */
+      finished: boolean;
+      item: components["schemas"]["CatalogItem"];
+      /**
+       * Format: double
+       * @description Its place in the series, which can lie between two books. Several books can share one
+       * @example 4
+       */
+      position: number;
+    };
+    BooksHomeSuggestion: {
+      item: components["schemas"]["CatalogItem"];
+      /**
+       * @description Where it is from: watchlist is the profile's watchlist, and recently_added the library's newest book, when the watchlist has none
+       * @example watchlist
+       * @enum {string}
+       */
+      reason: "watchlist" | "recently_added";
     };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
@@ -36811,7 +37164,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -36829,6 +37182,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -36887,11 +37242,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -36961,7 +37316,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -36982,23 +37337,56 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
       upcoming_event?: components["schemas"]["CatalogItemUpcomingEvent"];
       /** @description The viewer's flags; absent without a profile */
       user_state?: components["schemas"]["CatalogItemUserState"];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
        */
       year?: number;
+    };
+    CatalogItemBook: {
+      /** @description The audiobook to play and describe on a device that cannot open ebooks: the one the profile used last, otherwise the edition that describes the book, otherwise the first. Present only when format is ebook; absent when the viewer cannot play any audiobook */
+      audiobook?: components["schemas"]["BookCardAudiobook"];
+      /**
+       * Format: int64
+       * @description An audiobook's length. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /**
+       * @description Format of the edition this card describes: the one the profile used last, otherwise an audiobook before an ebook. In a single-format list (type or format set to audiobook or ebook), this is an edition of that format. play_content_id names that edition when it has a file (and is omitted otherwise), and duration_seconds, page_count, and progress_ratio describe it
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      /**
+       * @description The formats of the editions the viewer may see, audiobook first
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      formats: ("audiobook" | "ebook")[];
+      /**
+       * Format: int64
+       * @description An ebook's page count. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /**
+       * Format: double
+       * @description How far the profile is into that edition. Absent unless it is in progress, and always absent when the book is finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
     };
     CatalogItemBoxSet: {
       /** @description The movie's box set with its movies, as getCatalogBoxSet answers it; absent when the movie is in no box set the viewer sees */
@@ -37061,7 +37449,7 @@ export interface components {
       air_timezone?: string;
       audiobook?: components["schemas"]["AudiobookDetailExtension"];
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -37087,6 +37475,8 @@ export interface components {
        * @description Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork
        */
       banner_url?: string;
+      /** @description A book's editions and other detail-page fields. The book itself has no versions */
+      book?: components["schemas"]["BookDetail"];
       /** @description Empty, never null */
       cast: components["schemas"]["CastCredit"][];
       /**
@@ -37194,7 +37584,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: int64
@@ -37205,7 +37595,7 @@ export interface components {
       playback_variants?: components["schemas"]["PlaybackVariant"][];
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -37283,7 +37673,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       sort_title?: string;
       /**
@@ -37315,7 +37705,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -37332,11 +37722,8 @@ export interface components {
       versions: components["schemas"]["FileVersion"][];
       /** @description Trailers and clips */
       videos?: components["schemas"]["ItemVideoInfo"][];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -37399,7 +37786,7 @@ export interface components {
       tmdb_id?: number;
     };
     CatalogItemsBatchBody: {
-      /** @description Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order */
+      /** @description Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order */
       ids: string[];
       /**
        * @description Presentation library when items exist in several libraries
@@ -37552,8 +37939,6 @@ export interface components {
     CatalogQuery: {
       collection_id?: string;
       cursor?: string;
-      /** @enum {string} */
-      group?: "work";
       /** @description Rule groups; empty matches everything */
       groups?: components["schemas"]["CatalogQueryGroup"][];
       /**
@@ -37572,7 +37957,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -37661,6 +38046,8 @@ export interface components {
     CatalogSearchCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem include book; an edition's work_id names its book; listCatalogItems, queryCatalogItems, and listPeople accept the book scope; and listBookGroups replaces listAudiobookGroups */
+      books?: boolean;
       /** @description searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on */
       box_sets?: boolean;
       /** @description Rule groups in catalog queries, sections, and Smart collections accept the title, decade, runtime, rating_tmdb, rating_rt_critic, rating_rt_audience, latest_episode_added, and last_air_date fields, the not_contains, begins_with, and ends_with operators on title, and not_in_last on date fields */
@@ -37739,17 +38126,6 @@ export interface components {
       resolutions: string[];
       /** @description Distinct subtitle languages in scope as BCP 47 tags; a stored value that is not a recognizable language passes through */
       subtitle_languages: string[];
-    };
-    CatalogWorkFormat: {
-      /** @example audiobook:dune */
-      content_id: string;
-      /**
-       * @description Absent when the edition is not in a library
-       * @example 1
-       */
-      library_id?: string;
-      /** @example audiobook */
-      type: string;
     };
     CategoryGroup: {
       category: string;
@@ -40424,7 +40800,7 @@ export interface components {
       updated_at?: string;
     };
     EbookDetailExtension: {
-      authors: components["schemas"]["AudiobookPerson"][];
+      authors: components["schemas"]["BookPerson"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
       series?: components["schemas"]["AudiobookSeriesGroup"];
@@ -41239,7 +41615,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -41257,6 +41633,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -41315,11 +41693,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -41389,7 +41767,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -41410,7 +41788,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -41419,11 +41797,8 @@ export interface components {
       user_state?: components["schemas"]["CatalogItemUserState"];
       /** @description The most recent watch of the card's item */
       watch: components["schemas"]["HistoryWatch"];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -41711,12 +42086,12 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, audiobook, manga, series, podcast, season or episode
+       * @description A movie, book, audiobook, ebook, manga, series, podcast, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, a series, podcast or season expanding to its episodes; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, expanding a series, podcast or season to its episodes and a book to all its editions; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -41739,7 +42114,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The item that was watched; an episode when the card is its series
+       * @description The item that was watched: an episode when the card is its series, or an audiobook or ebook when the card is its book (or the book itself when the viewer cannot see that edition)
        * @example episode:heat-s01e01
        */
       media_item_id: string;
@@ -41769,6 +42144,11 @@ export interface components {
     HomeCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description The server has getLibraryBooksHome, the home page of a books library, and it, listLibrarySections, getLibrarySectionItems and markWatched accept format. Absent when the home sections service is not configured, and on a server without it
+       * @example true
+       */
+      books_home?: boolean;
       /**
        * @description Sections may be rows of collections (section_type collection_posters): such a section answers its cards in collections instead of items, and the section recipe gallery offers the collection_posters recipe. A client that does not show collections leaves the row out, as it leaves out any section with no items. Absent when the home sections service is not configured, and on a server that predates rows of collections
        * @example true
@@ -42256,6 +42636,14 @@ export interface components {
        */
       auto_translate_metadata: boolean;
       /**
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * Format: int64
        * @description The fewest of a collection's movies the library must hold for them to form a box set
        * @example 2
@@ -42367,7 +42755,7 @@ export interface components {
        */
       trickplay_supported: boolean;
       /**
-       * @description Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)
+       * @description Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)
        * @example movies
        */
       type: string;
@@ -42380,6 +42768,11 @@ export interface components {
        * @example true
        */
       batch_ignore_unmatched?: boolean;
+      /**
+       * @description This build uses a single books library type whose book_formats setting selects audiobooks, ebooks, or both; it does not accept audiobooks or ebooks as library types
+       * @example true
+       */
+      book_formats?: boolean;
       /**
        * @description This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads
        * @example true
@@ -42501,6 +42894,14 @@ export interface components {
     };
     LibraryCreate: {
       /**
+       * @description The formats a books library holds; omitted means both. Refused on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * Format: int64
        * @description The fewest of a collection's movies that form a box set; default 2
        * @example 2
@@ -42567,7 +42968,7 @@ export interface components {
        */
       trickplay_generate?: boolean;
       /**
-       * @description Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)
+       * @description Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats
        * @example movies
        */
       type: string;
@@ -42715,7 +43116,7 @@ export interface components {
       levels: components["schemas"]["ProviderChainLevel"][];
     };
     LibraryProviders: {
-      /** @description One entry per content level with a chain, in level-name order */
+      /** @description One entry per content level with a chain, or per format named in book_formats, in level-name order */
       levels: components["schemas"]["ProviderChainLevel"][];
     };
     LibraryProvidersSet: {
@@ -42884,6 +43285,13 @@ export interface components {
       /** @example false */
       auto_translate_metadata?: boolean;
       /**
+       * @description Replaces the formats a books library holds. A format removed from the list is hidden and no longer scanned, while its files, progress, and history are kept; adding it back shows its books again. Adding any format queues a scan
+       * @example [
+       *       "audiobook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * Format: int64
        * @description The fewest of a collection's movies that form a box set
        * @example 2
@@ -42951,91 +43359,11 @@ export interface components {
        * @example true
        */
       trickplay_generate?: boolean;
-      /** @example movies */
+      /**
+       * @description A library can change to or from the books type only while it holds no files
+       * @example movies
+       */
       type?: string;
-    };
-    LiteraryWork: {
-      /** @description Empty, never null */
-      authors: components["schemas"]["LiteraryWorkAuthor"][];
-      /** @description The editions the viewer can see; empty, never null */
-      formats: components["schemas"]["LiteraryWorkFormat"][];
-      metadata: components["schemas"]["LiteraryWorkMetadata"];
-      /** Format: uri-reference */
-      primary_cover_url?: string;
-      work_id: string;
-      /** @example Dune */
-      work_title: string;
-    };
-    LiteraryWorkAuthor: {
-      name: string;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      person_id?: string;
-    };
-    LiteraryWorkFile: {
-      /** Format: double */
-      duration_seconds?: number;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      file_id: string;
-      format: string;
-      mime_type?: string;
-      original_filename: string;
-      /** Format: int64 */
-      size?: number;
-    };
-    LiteraryWorkFormat: {
-      /** @description Empty, never null */
-      available_files: components["schemas"]["LiteraryWorkFile"][];
-      content_id: string;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      library_id?: string;
-      /** @description The viewer's progress in this edition */
-      progress?: components["schemas"]["LiteraryWorkProgress"];
-      /** @description ebook or audiobook */
-      type: string;
-    };
-    LiteraryWorkMetadata: {
-      description?: string;
-      /** @description Empty, never null */
-      genres: string[];
-      /**
-       * Format: date
-       * @description Calendar date, YYYY-MM-DD
-       */
-      published_date?: string;
-      publisher?: string;
-      series?: components["schemas"]["LiteraryWorkSeries"];
-    };
-    LiteraryWorkProgress: {
-      /** Format: double */
-      duration_seconds?: number;
-      /** @description reading or listening */
-      kind: string;
-      /** Format: double */
-      position_seconds?: number;
-      /**
-       * Format: double
-       * @description 0 to 1
-       */
-      progress?: number;
-      /**
-       * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
-       */
-      updated_at?: string;
-    };
-    LiteraryWorkSeries: {
-      /** Format: double */
-      index?: number;
-      name: string;
     };
     LoginInputBody: {
       /**
@@ -45125,9 +45453,14 @@ export interface components {
       unignored: number;
     };
     PatchWatchedInputBody: {
-      /** @description Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected. */
+      /**
+       * @description The library the books in this request were opened from, as in markWatched. Other items ignore it
+       * @example 1
+       */
+      library_id?: string;
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark unwatched; a book clears every edition the profile has finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit across watched and unwatched is 5,000 items after expansion. Ebooks are rejected; pass their book ID instead */
       unwatched?: string[];
-      /** @description Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected. */
+      /** @description Movies, books, episodes, audiobooks, seasons, or series to mark watched; seasons and series expand to their episodes (up to 5,000 items after expansion across watched and unwatched), and a book marks the edition its play button opens. Ebooks are rejected; pass their book ID instead */
       watched?: string[];
     };
     PatchWatchlistInputBody: {
@@ -47807,7 +48140,7 @@ export interface components {
        */
       clear_resume_position: boolean;
       /**
-       * @description Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op
+       * @description Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress), or on a book whose play button opens such an audiobook, records another play and clears the position; otherwise that mark is a no-op
        * @example true
        */
       mark_watched_records_rewatch: boolean;
@@ -47838,7 +48171,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The catalog item
+       * @description The catalog item. A book has no progress of its own; progress is tracked on its editions
        * @example movie-8f2c1a
        */
       media_item_id: string;
@@ -47936,7 +48269,7 @@ export interface components {
        */
       force_overwrite?: boolean;
       /**
-       * @description The catalog item
+       * @description The catalog item. For a book, the edition that was played
        * @example movie-8f2c1a
        */
       media_item_id: string;
@@ -48300,6 +48633,43 @@ export interface components {
        * @example eyJhbGciOi...
        */
       refresh_token: string;
+    };
+    RelatedBook: {
+      /** @description A book, or an audiobook or ebook that is not an edition of a book */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description Length of its longest audiobook. Absent without one
+       */
+      duration_seconds?: number;
+      /** @description Whether the profile has finished at least one of its editions */
+      played: boolean;
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description Presigned, short-lived
+       */
+      poster_url?: string;
+      /**
+       * Format: double
+       * @description How far the profile is into the edition it used last. Absent unless that edition is in progress, and always absent on a finished book
+       */
+      progress_ratio?: number;
+      /**
+       * Format: double
+       * @description Its place in the series, which can lie between two books. Only on series.entries, and absent when unknown
+       * @example 2.5
+       */
+      series_index?: number;
+      title: string;
+      /** Format: int64 */
+      year?: number;
+    };
+    RelatedBooks: {
+      /** @description Up to 12 other books by its authors, newest first; empty, never null */
+      also_by_author: components["schemas"]["RelatedBook"][];
+      /** @description Up to 12 books by other authors that share genres with it; empty, never null */
+      similar: components["schemas"]["RelatedBook"][];
     };
     RemoteCommand: {
       action: string;
@@ -52373,6 +52743,14 @@ export interface components {
     };
     UserLibrary: {
       /**
+       * @description The formats a books library holds: audiobook, ebook, or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * @description The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie
        * @example false
        */
@@ -52400,6 +52778,11 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /**
+       * @description Whether books libraries use the single books type and list their book_formats
+       * @example true
+       */
+      supports_book_formats?: boolean;
       /**
        * @description Whether listUserLibraries accepts include_hidden
        * @example true
@@ -53485,7 +53868,7 @@ export interface components {
       played: boolean;
       /**
        * Format: double
-       * @description Resume position of the leaf or of the next episode
+       * @description Resume position of the leaf or of the next episode. On a book, the resume position of the audiobook named by play_content_id; absent when play_content_id is an ebook (use book.progress_ratio instead)
        */
       position_seconds?: number;
       /** Format: int64 */
@@ -53905,7 +54288,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -53923,6 +54306,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /** @description Up to four cast members; empty, never null */
       cast: components["schemas"]["WatchTonightCastMember"][];
       /**
@@ -53983,11 +54368,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -54057,7 +54442,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -54078,7 +54463,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -54091,11 +54476,8 @@ export interface components {
        * @enum {string}
        */
       watch_tonight_source: "continue_watching" | "next_up" | "recommendation";
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -54156,7 +54538,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing or on the home of a books library: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -54174,6 +54556,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -54232,11 +54616,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season, or book: an episode, or the audiobook or ebook edition the profile used last (otherwise an audiobook before an ebook). Absent when the item plays itself, or on a book with no file the viewer can access */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -54306,7 +54690,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. For a book, metrics come from editions the viewer can see in the listing's libraries and media scope: runtime_minutes from the longest edition and bitrate_kbps as the highest, across files the viewer can access, and progress_ratio from the edition used last. play_count and viewed_at cover every edition the profile has finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -54327,7 +54711,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -54340,11 +54724,8 @@ export interface components {
        * @enum {string}
        */
       watch_tonight_source: "continue_watching" | "next_up" | "recommendation";
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -63830,6 +64211,832 @@ export interface operations {
       /** @description Conflict */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  chooseAdminBookEdition: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The book's catalog ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminBookChoiceInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBookEditions"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminBookEditions: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The book's catalog ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBookEditions"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  linkAdminBookEdition: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description An edition's catalog ID, or another book's catalog ID when linking */
+        content_id: string;
+        /** @description The book's catalog ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBookEditions"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  moveAdminBookEditionOut: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description An edition's catalog ID, or another book's catalog ID when linking */
+        content_id: string;
+        /** @description The book's catalog ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  undoAdminBookEditionChange: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The change ID from undo or change */
+        change_id: string;
+        /** @description The book's catalog ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBookEditions"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminBooksCapability: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBooksCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -87686,634 +88893,6 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  unlinkAdminLiteraryItem: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        content_id: string;
-        work_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  listAdminLiteraryCandidates: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        content_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminLiteraryCandidates"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  linkAdminLiteraryItems: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminLiteraryLinkInputBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminLiteraryLink"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  confirmAdminLiteraryMatch: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminLiteraryDecisionInputBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminLiteraryDecision"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  ignoreAdminLiteraryMatch: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminLiteraryDecisionInputBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminLiteraryDecision"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -132126,8 +132705,6 @@ export interface operations {
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
         genre?: string;
-        /** @description group=work collapses editions of one book into one card */
-        group?: "work";
         /** @description JSON array of structured rule groups; use POST catalog/query for larger queries */
         groups?: string;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
@@ -132140,7 +132717,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -132176,7 +132753,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format, which their cards describe and open. Of these, source=section accepts only audiobook and ebook, for the row of a library page shown in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -150191,8 +150768,6 @@ export interface operations {
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
         genre?: string;
-        /** @description group=work collapses editions of one book into one card */
-        group?: "work";
         /** @description JSON array of structured rule groups; use POST catalog/query for larger queries */
         groups?: string;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
@@ -150205,7 +150780,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -150241,7 +150816,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format, which their cards describe and open. Of these, source=section accepts only audiobook and ebook, for the row of a library page shown in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -150358,7 +150933,7 @@ export interface operations {
       };
     };
   };
-  listAudiobookGroups: {
+  listBookGroups: {
     parameters: {
       query: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
@@ -150368,7 +150943,7 @@ export interface operations {
         group_by: "author" | "narrator" | "series";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
-        /** @description The audiobook library */
+        /** @description The books library */
         library_id: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
@@ -150386,6 +150961,8 @@ export interface operations {
         sort?: "name" | "count" | "duration";
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
+        /** @description audiobook and ebook group only books with an edition in that format, as on listCatalogItems; default is book (every book) */
+        type?: "book" | "audiobook" | "ebook";
       };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
@@ -150404,7 +150981,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AudiobookGroupCollection"];
+          "application/json": components["schemas"]["BookGroupCollection"];
         };
       };
       /** @description Bad Request */
@@ -153198,13 +153775,14 @@ export interface operations {
       query?: {
         /** @description Most people to answer */
         limit?: number;
-        /** @description Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first) */
+        /** @description Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first) */
         media_scope?:
           | "video"
           | "video_with_episodes"
           | "movie"
           | "series"
           | "episode"
+          | "book"
           | "audiobook"
           | "ebook"
           | "manga";
@@ -154301,115 +154879,6 @@ export interface operations {
         headers: {
           /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getLiteraryWork: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description The household profile acting for this request; it must belong to the authenticated account. */
-        "X-Profile-Id": string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description Work identifier */
-        work_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["LiteraryWork"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -173656,7 +174125,10 @@ export interface operations {
   };
   getLibraryProviders: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Returns provider levels for these book formats only, one parameter per format, whether or not the library currently holds them: the saved chain (kept while a format is off) or the default chain if none is saved. When omitted, a books library returns the formats it holds */
+        book_formats?: ("audiobook" | "ebook")[];
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -174293,6 +174765,8 @@ export interface operations {
   getLibraryProviderDefaults: {
     parameters: {
       query: {
+        /** @description For the books type, the formats the library will hold, one parameter per format; absent means both */
+        book_formats?: ("audiobook" | "ebook")[];
         /** @description Library kind to seed for */
         library_type: string;
       };
@@ -176566,6 +177040,134 @@ export interface operations {
       };
     };
   };
+  getLibraryBooksHome: {
+    parameters: {
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+        /** @description The viewer's IANA time zone, which decides which calendar year finished covers and when it begins. Local is rejected */
+        tz?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description The caller's client family: tv, mobile, tablet, desktop or web. Only web receives a featured section an administrator limited to the web app (an admin section's web_only). For any other value, or none, layouts and lists leave that section out and reading it alone answers 404 */
+        "X-Silo-Client-Family"?: string;
+      };
+      path: {
+        /** @description Library identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BooksHome"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getLibraryCollections: {
     parameters: {
       query?: never;
@@ -176906,6 +177508,8 @@ export interface operations {
       query?: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Answer at most this many cards per section: each section's item_limit becomes the smaller of its own and this value; total_count keeps its meaning. Absent keeps each section's own limit. Send it only when getHomeCapabilities reports section_item_limit_max; an older server rejects the parameter */
@@ -177032,6 +177636,8 @@ export interface operations {
       query?: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
         backdrop_width?: number;
+        /** @description Keep to the books with an edition in this format, as if the library held no other. Their cards describe and open that edition, and still list both formats. A title that is not a book is not affected. Absent for both. Send it only when getHomeCapabilities reports books_home; an older server rejects the parameter */
+        format?: "audiobook" | "ebook";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
@@ -214864,7 +215470,7 @@ export interface operations {
         "X-Silo-Device-Id"?: string;
       };
       path: {
-        /** @description A movie, episode, audiobook or ebook; a series is not directly playable */
+        /** @description A movie, episode, audiobook, or ebook. A series or book is not directly playable; pass its play_content_id instead */
         id: string;
       };
       cookie?: never;
@@ -215909,7 +216515,12 @@ export interface operations {
   };
   markWatched: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description For a book, the card's book.format: marks the edition the card describes instead of the one the book page's play button opens. Ignored for other item types. Send only when getHomeCapabilities reports books_home; older servers reject this parameter. */
+        format?: "audiobook" | "ebook";
+        /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
+        library_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -215917,7 +216528,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes */
+        /** @description A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition */
         id: string;
       };
       cookie?: never;
@@ -216016,7 +216627,10 @@ export interface operations {
   };
   unmarkWatched: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description For a book, the library it was opened from. When the server scopes versions to the library a title is opened from, marking the book finished marks the edition its page opens in that library. Other items ignore it */
+        library_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -216024,7 +216638,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes */
+        /** @description A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition */
         id: string;
       };
       cookie?: never;

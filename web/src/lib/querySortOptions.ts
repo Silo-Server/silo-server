@@ -6,6 +6,7 @@ export type QuerySortRelevanceScope =
   | "movie"
   | "series"
   | "episode"
+  | "book"
   | "audiobook"
   | "ebook"
   | "manga"
@@ -83,10 +84,15 @@ interface QuerySortLike {
 // baseline for the "all" relevance scope (mixed libraries / episode
 // browse mode) so that sorts limited to series+episode are still
 // filtered out as not universally applicable. Book scopes are explicit
-// opt-in: a sort field must list "audiobook" or "ebook" in its
+// opt-in: a sort field must list "book", "audiobook" or "ebook" in its
 // applicableMediaScopes to be eligible for book-only libraries.
 const ALL_VIDEO_SCOPES: ApplicableMediaScope[] = ["movie", "series", "episode"];
-const ALL_MEDIA_SCOPES: ApplicableMediaScope[] = [...ALL_VIDEO_SCOPES, "audiobook", "ebook"];
+const ALL_MEDIA_SCOPES: ApplicableMediaScope[] = [
+  ...ALL_VIDEO_SCOPES,
+  "book",
+  "audiobook",
+  "ebook",
+];
 // Manga series rows are file-less containers: technical sorts (Duration,
 // Bitrate) are meaningless there, so manga is opt-in per sort field instead
 // of being part of ALL_MEDIA_SCOPES.
@@ -226,28 +232,28 @@ const QUERY_SORT_OPTION_SPECS: QuerySortOptionSpec[] = [
     applicableMediaScopes: [...ALL_MEDIA_SCOPES, "manga"],
   },
   // Book-native sorts. Author is shared by audiobooks and ebooks; narrator
-  // remains audiobook-only. Series is shared by the audiobook_series and
+  // needs a scope with audiobooks. Series is shared by the audiobook_series and
   // ebook_series joins on the backend.
   {
     value: "author",
     labelKey: "catalog.sort.author",
     defaultOrder: "asc",
     personalized: false,
-    applicableMediaScopes: ["audiobook", "ebook", "manga"],
+    applicableMediaScopes: ["book", "audiobook", "ebook", "manga"],
   },
   {
     value: "narrator",
     labelKey: "catalog.sort.narrator",
     defaultOrder: "asc",
     personalized: false,
-    applicableMediaScopes: ["audiobook"],
+    applicableMediaScopes: ["book", "audiobook"],
   },
   {
     value: "series",
     labelKey: "catalog.sort.series",
     defaultOrder: "asc",
     personalized: false,
-    applicableMediaScopes: ["audiobook", "ebook"],
+    applicableMediaScopes: ["book", "audiobook", "ebook"],
   },
 ];
 

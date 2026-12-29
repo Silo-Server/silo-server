@@ -127,11 +127,14 @@ func (r *CatalogResolver) resolvePersonCursor(ctx context.Context, req CatalogRe
 	executor := r.queryExecutorForScope(req.Query.MediaScope, &snapshot)
 	executor.SourceWhere = "EXISTS (SELECT 1 FROM item_people person_source WHERE person_source.person_id=$1 AND person_source.content_id=mi.content_id)"
 	executor.SourceArgs = []any{req.PersonID}
+	argIdx := 2
+	if shown := newShownBooks(access, MediaScopeItemTypes(req.Query.MediaScope), true, &executor.SourceArgs, &argIdx); shown != nil {
+		executor.SourceWhere = "mi.content_id IN (SELECT person_source.content_id FROM " + shown.credits(true, bookCreditKinds...) + " person_source WHERE person_source.person_id=$1)"
+	}
 	return resolvePersonalExecutorCursor(ctx, executor, req, access, snapshot)
 }
 
 func resolvePersonalExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, access AccessFilter, snapshot time.Time) (*CatalogResult, error) {
-	executor.GroupByWork = req.GroupByWork
 	applyCollectionSearchPredicate(executor, req.SearchQuery)
 	access.NamePrefix = strings.TrimSpace(req.NamePrefix)
 	after := req.After

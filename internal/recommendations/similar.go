@@ -8,7 +8,9 @@ import (
 	"math"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // SimilarItems returns items most similar to the given item for a profile.
@@ -16,7 +18,7 @@ import (
 // applies a validation pipeline and MMR re-ranking. Titles the profile marked
 // Not interested are left out before ranking, so they do not take the list's
 // places. The items carry no connection reason; SimilarItemsWithReasons adds
-// them.
+// them. An edition of a book has the list of its book.
 func (e *Engine) SimilarItems(ctx context.Context, userID int, profileID, itemID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error) {
 	result, _, err := e.rankSimilar(ctx, userID, profileID, itemID, limit, filter)
 	return result, err
@@ -37,6 +39,12 @@ func (e *Engine) SimilarItemsWithReasons(ctx context.Context, userID int, profil
 // rankSimilar ranks the items similar to itemID and returns them with the
 // source metadata the connection reasons compare against.
 func (e *Engine) rankSimilar(ctx context.Context, userID int, profileID, itemID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, *ItemMetadata, error) {
+	books, err := catalog.BooksOfEditions(ctx, e.repo.pool, []string{itemID})
+	if err != nil {
+		return nil, nil, err
+	}
+	itemID = userstore.BookState(books).Of(itemID)
+
 	marks, err := e.signalReader().NotInterestedMarks(ctx, userID, profileID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("get not interested marks: %w", err)
@@ -49,22 +57,21 @@ func (e *Engine) rankSimilar(ctx context.Context, userID int, profileID, itemID 
 
 	// 1. Fetch the source embedding, and the source metadata for the
 	// validation pipeline.
-	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, itemID)
+	embedding, sourceMeta, err := e.repo.GetSimilarSource(ctx, itemID, filter)
 	if err != nil {
 		return nil, nil, err
 	}
 	if embedding == nil {
 		return nil, nil, nil
 	}
-	sourceType := sourceMeta.Type
 
 	// 2. Embedding search (3x limit for filtering headroom). Constrain to the
-	// source item's media type so an audiobook never appears in a movie's
-	// Similar rail (and vice versa) once audiobook embeddings exist. Titles
-	// the viewer cannot see are left out before ranking, so they do not take
-	// the list's places. The candidates come with the details validation and
-	// MMR read.
-	found, err := e.repo.FindSimilarCandidates(ctx, embedding, excludeIDs, sourceType, limit*3, filter)
+	// source item's media type so a book never appears in a movie's Similar
+	// rail (and vice versa). Titles the viewer cannot see are left out before
+	// ranking, so they do not take the list's places. The candidates come with
+	// the details validation and MMR read.
+	mediaTypes := similarMediaTypes(sourceMeta.Type)
+	found, err := e.repo.FindSimilarCandidates(ctx, embedding, excludeIDs, mediaTypes, limit*3, filter)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find similar items: %w", err)
 	}
@@ -86,7 +93,7 @@ func (e *Engine) rankSimilar(ctx context.Context, userID int, profileID, itemID 
 		slog.WarnContext(ctx, "reading co-watch neighbors failed; ranking by embedding similarity alone", "component", "recommendations", "item_id", itemID, "error", err)
 		cowatchPairs = nil
 	}
-	cowatchMap, err := e.cowatchScores(ctx, cowatchPairs, filter, cowatchMediaTypes(sourceType, nil))
+	cowatchMap, err := e.cowatchScores(ctx, cowatchPairs, filter, mediaTypes)
 	if err != nil {
 		slog.WarnContext(ctx, "filtering co-watch neighbors failed; leaving them out", "component", "recommendations", "item_id", itemID, "error", err)
 		cowatchMap = map[string]float64{}
@@ -112,6 +119,20 @@ func (e *Engine) rankSimilar(ctx context.Context, userID int, profileID, itemID 
 
 	// 6. MMR re-ranking.
 	return applyMMR(blended, embMap, e.mmrLambda(), limit), sourceMeta, nil
+}
+
+// similarMediaTypes are the media types of the titles a list anchored on an item
+// of sourceType offers: the source's own; for a book, books and the audiobooks and
+// ebooks that have no book; and none, which keeps every type, for an unknown one.
+func similarMediaTypes(sourceType string) []string {
+	switch sourceType {
+	case "":
+		return nil
+	case string(canonicalKindBook), librarykind.FormatAudiobook, librarykind.FormatEbook:
+		return append([]string{string(canonicalKindBook)}, librarykind.AllFormats()...)
+	default:
+		return []string{sourceType}
+	}
 }
 
 // addCowatchDetails reads into details the details of each co-watch

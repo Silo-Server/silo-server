@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "An edition has changed since then, so this change can no longer be undone.",
+  "instance": "urn:silo:request:0000000000000000000001f6",
+  "errors": [
+    {
+      "location": "path.change_id",
+      "code": "changed_since",
+      "detail": "An edition has changed since then, so this change can no longer be undone."
+    }
+  ]
+}

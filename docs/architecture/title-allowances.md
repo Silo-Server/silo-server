@@ -9,7 +9,7 @@ described in [catalog-api.md](../catalog-api.md#allowed-titles).
 ## Rule
 
 A title passes a profile's maturity limits when it is within them **or** it is
-allowed. In SQL, `catalog.ApplyMaturityLimits` renders
+allowed. In SQL, `catalog.ApplyItemAccess` renders
 `((limits) OR <key> = ANY(allowed))`, where `<key>` is the row's `content_id`.
 Episode rows key on their series instead, so a series allowance covers every
 season and episode: the `episode_catalog_entries` read model goes through

@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS not_interested (
     PRIMARY KEY (profile_id, media_item_id)
 );
 
+-- The last row of PostgreSQL's book_state_moves that the lists in this file
+-- follow (books.go). A file starts before the first, so that it looks once.
+CREATE TABLE IF NOT EXISTS book_state_cursor (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    last_move INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO book_state_cursor VALUES (1, -1);
+
 CREATE TABLE IF NOT EXISTS home_item_dismissals (
     profile_id TEXT NOT NULL,
     surface TEXT NOT NULL,

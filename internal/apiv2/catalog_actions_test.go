@@ -4,11 +4,9 @@ import (
 	"context"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 )
 
@@ -101,17 +99,4 @@ func (f *fakeCatalogActions) RefreshPerson(_ context.Context, userID int, id int
 	f.lastUser, f.lastFilter = userID, filter
 	f.refreshed = append(f.refreshed, id)
 	return nil
-}
-
-func (f *fakeCatalogActions) Work(_ context.Context, workID string, filter catalogpkg.AccessFilter) (*literaryworks.DetailResponse, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	f.lastFilter = filter
-	progress := 0.25
-	return &literaryworks.DetailResponse{WorkID: workID, WorkTitle: "Dune", Authors: []literaryworks.PersonResponse{{PersonID: "9", Name: "Frank Herbert"}},
-		Formats: []literaryworks.FormatResponse{{Type: "ebook", ContentID: "ebook:dune", LibraryID: 2,
-			AvailableFiles: []literaryworks.FileResponse{{FileID: 300, OriginalName: "Dune.epub", Format: "epub", MIMEType: "application/epub+zip", Size: 1024}},
-			Progress:       &literaryworks.ProgressResponse{Kind: "reading", Progress: &progress, UpdatedAt: fixedTime().Format(time.RFC3339)}}},
-		Metadata: literaryworks.WorkMetadata{Description: "Arrakis.", Genres: []string{"Science Fiction"}, PublishedDate: "1965-08-01", Publisher: "Chilton"}}, nil
 }

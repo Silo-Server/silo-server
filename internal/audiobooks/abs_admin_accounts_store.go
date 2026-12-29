@@ -153,7 +153,7 @@ func (s *ABSAccountAdminStore) ListLibraryIDs(ctx context.Context) ([]int, error
 // whether the folder is currently enabled, so restricting a user never leaves
 // disabled audiobook libraries preserved in AllowedLibraryIDs.
 func (s *ABSAccountAdminStore) ListAudiobookLibraryIDs(ctx context.Context) ([]int, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT id::int FROM media_folders WHERE type IN ('audiobooks', 'audiobook') ORDER BY id`)
+	rows, err := s.Pool.Query(ctx, `SELECT id::int FROM media_folders WHERE `+holdsAudiobooksSQL+` ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("abs_admin_store: list audiobook libraries: %w", err)
 	}

@@ -71,6 +71,10 @@ A round reads the outbox this way:
   PostgreSQL. It upserts the titles it finds and deletes the rest. The action
   of an event does not decide which; PostgreSQL does. It sends only what the
   index does not already hold (see "Document fingerprints" below).
+- For a book, or an audiobook or ebook that belongs to one, it loads the book
+  and all of its editions. The documents indexed for them depend on how many
+  editions the book has and which one describes it (see
+  [book-works.md](book-works.md#lists)).
 - It marks exactly the events its two reads returned (the oldest ready events
   and the other events of their titles) as processed, in one statement, so a
   round marks at most the oldest ready events plus 25 times the batch size.

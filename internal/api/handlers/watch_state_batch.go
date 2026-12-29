@@ -6,13 +6,11 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
-	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 const (
@@ -29,14 +27,18 @@ const (
 type watchedBatchEventTarget struct {
 	ContentID string
 	SeriesID  string
-	Played    bool
+	Played    *bool
 }
 
 // ApplyWatchedBatch atomically marks watchedIDs watched and unwatchedIDs
 // unwatched for the acting profile inside a single transaction. Seasons and
-// series expand to their episodes (bounded to MaxWatchedBatchExpandedLeaves),
-// ebooks are rejected, and any overlap between expanded watched and unwatched
-// leaves fails atomically with 422 before any write occurs.
+// series expand to their episodes (bounded to MaxWatchedBatchExpandedLeaves), a
+// book to the editions SetWatchedState changes, ebooks are rejected, and any
+// overlap between expanded watched and unwatched leaves, or between a book and
+// any of its editions, fails atomically with 422 before any write occurs.
+//
+// The ebooks of books are part of that transaction, except where userstore.AlsoWrite
+// says so.
 func (h *ItemsHandler) ApplyWatchedBatch(
 	ctx context.Context,
 	userID int,
@@ -56,42 +58,120 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 	if err != nil {
 		return err
 	}
+	filter = filter.WithoutPresentationLibrary() // It chose the editions of books.
+	if err := refuseBookAgainstEdition(watchedIDs, unwatchedIDs, targetsByID); err != nil {
+		return err
+	}
+	if err := h.chooseBookEditions(ctx, userID, profileID, watchedIDs, targetsByID); err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve watch targets")
+	}
 
-	watchedLeaves, watchedLeafSet, err := h.expandWatchedBatchLeaves(ctx, watchedIDs, targetsByID, filter)
-	if err != nil {
-		return err
-	}
-	remaining := MaxWatchedBatchExpandedLeaves - len(watchedLeaves)
-	resolve, err := h.prepareUnwatchedBatch(ctx, profileID, unwatchedIDs, targetsByID, filter, remaining, watchedLeafSet)
-	if err != nil {
-		return err
-	}
-	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, resolve, time.Now().UTC())
-	if err != nil {
-		if problem, ok := errors.AsType[*APIError](err); ok {
-			return problem
+	var ebooks []EbookMark
+	for _, target := range targetsByID {
+		if target.Book == nil {
+			continue
 		}
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watched state")
+		marks, err := h.prepareBookEbooks(ctx, userID, profileID, target.Book, filter)
+		if err != nil {
+			return watchedBatchError(err)
+		}
+		ebooks = append(ebooks, marks...)
 	}
-
-	if len(result.Entries) > 0 {
-		h.dispatchLocalWatchEvent(ctx, watchsync.LocalWatchEventMarkedWatched, userID, profileID, result)
+	limit := MaxWatchedBatchExpandedLeaves - len(ebooks)
+	watchedLeaves, watchedLeafSet, err := h.expandWatchedBatchLeaves(ctx, watchedIDs, targetsByID, filter, limit)
+	if err != nil {
+		return err
+	}
+	resolve, err := h.prepareUnwatchedBatch(ctx, profileID, unwatchedIDs, targetsByID, filter, limit-len(watchedLeaves), watchedLeafSet)
+	if err != nil {
+		return err
+	}
+	if err := h.applyWatchedMarks(ctx, userID, profileID, watchedLeaves, resolve, ebooks); err != nil {
+		return watchedBatchError(err)
 	}
 	notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
 
 	events := make([]watchedBatchEventTarget, 0, len(allIDs))
 	for _, id := range watchedIDs {
-		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: true})
+		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: boolPtr(true)})
 	}
 	for _, id := range unwatchedIDs {
-		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: false})
+		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: boolPtr(false)})
+	}
+	for _, target := range targetsByID {
+		if target.Book == nil {
+			continue
+		}
+		for _, id := range target.Book.named() {
+			events = append(events, watchedBatchEventTarget{ContentID: id, Played: boolPtr(target.Book.played)})
+		}
+	}
+	// The book of an edition shows its state too.
+	if books, err := h.books.stateOf(ctx, allIDs); err == nil {
+		for id, book := range books {
+			events = append(events, watchedBatchEventTarget{ContentID: book, Played: playedAfter(slices.Contains(watchedIDs, id), false)})
+		}
 	}
 	for _, ev := range events {
 		publishUserStateEvent(ctx, h.EventsHub, userID, profileID, ev.ContentID, ev.SeriesID, "watched", userStateEventState{
-			Played: boolPtr(ev.Played),
+			Played: ev.Played,
 		})
 	}
 	return nil
+}
+
+// chooseBookEditions decides which editions each book of a batch changes, with
+// one progress read for all of them.
+func (h *ItemsHandler) chooseBookEditions(ctx context.Context, userID int, profileID string, watchedIDs []string, targets map[string]watchedTarget) error {
+	var editions []catalog.BookEdition
+	for _, target := range targets {
+		if target.Book != nil {
+			editions = append(editions, target.Book.refs()...)
+		}
+	}
+	if len(editions) == 0 {
+		return nil
+	}
+	progress, err := h.readEditionProgress(ctx, userID, profileID, editions)
+	if err != nil {
+		return err
+	}
+	for id, target := range targets {
+		if target.Book != nil {
+			target.Book.choose(slices.Contains(watchedIDs, id), progress)
+		}
+	}
+	return nil
+}
+
+// refuseBookAgainstEdition refuses a request that marks a book one way and one of its
+// editions the other. Which editions the book would change does not matter: what the
+// request asks of the book is no longer clear.
+func refuseBookAgainstEdition(watchedIDs, unwatchedIDs []string, targets map[string]watchedTarget) error {
+	for id, target := range targets {
+		if target.Book == nil {
+			continue
+		}
+		opposite := watchedIDs
+		if slices.Contains(watchedIDs, id) {
+			opposite = unwatchedIDs
+		}
+		if slices.ContainsFunc(target.Book.editions, func(edition bookEdition) bool { return slices.Contains(opposite, edition.ContentID) }) {
+			return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
+				"A book and one of its editions cannot be marked watched and unwatched in the same request.")
+		}
+	}
+	return nil
+}
+
+func watchedBatchError(err error) error {
+	if problem, ok := errors.AsType[*APIError](err); ok {
+		return problem
+	}
+	if isNotFound(err) {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watched state")
 }
 
 func (h *ItemsHandler) lookupWatchedTargetsBatch(
@@ -105,6 +185,13 @@ func (h *ItemsHandler) lookupWatchedTargetsBatch(
 	}
 
 	resolved := make(map[string]watchedTarget, len(ids))
+	books, err := h.loadBookTargets(ctx, ids, filter)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve watch targets")
+	}
+	for id, book := range books {
+		resolved[id] = watchedTarget{Type: itemTypeBook, Item: book.item, Book: book}
+	}
 	for _, item := range items {
 		switch item.Type {
 		case itemTypeEbook:
@@ -198,6 +285,7 @@ func (h *ItemsHandler) resolveSeasonAndEpisodeTargetsBatch(
 type watchedLeafCollector struct {
 	leaves    []watchstate.LeafWatchTarget
 	indexByID map[string]int
+	limit     int
 }
 
 func (c *watchedLeafCollector) add(leaf watchstate.LeafWatchTarget) error {
@@ -210,7 +298,7 @@ func (c *watchedLeafCollector) add(leaf watchstate.LeafWatchTarget) error {
 		}
 		return nil
 	}
-	if len(c.leaves) >= MaxWatchedBatchExpandedLeaves {
+	if len(c.leaves) >= c.limit {
 		return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
 			"Expanded watched batch exceeds the 5,000-item limit.")
 	}
@@ -240,6 +328,7 @@ func (h *ItemsHandler) expandWatchedBatchLeaves(
 	watchedIDs []string,
 	targetsByID map[string]watchedTarget,
 	filter catalog.AccessFilter,
+	limit int,
 ) ([]watchstate.LeafWatchTarget, map[string]int, error) {
 	if len(watchedIDs) == 0 {
 		return nil, map[string]int{}, nil
@@ -260,6 +349,7 @@ func (h *ItemsHandler) expandWatchedBatchLeaves(
 	collector := watchedLeafCollector{
 		leaves:    make([]watchstate.LeafWatchTarget, 0, len(watchedIDs)),
 		indexByID: make(map[string]int, len(watchedIDs)),
+		limit:     limit,
 	}
 	for _, id := range watchedIDs {
 		if err := h.collectDirectWatchedLeaf(ctx, id, targetsByID[id], movieFiles, episodeFiles, filter, &collector); err != nil {
@@ -292,6 +382,16 @@ func (h *ItemsHandler) collectDirectWatchedLeaf(
 	collector *watchedLeafCollector,
 ) error {
 	switch t.Type {
+	case itemTypeBook:
+		for _, edition := range t.Book.changed {
+			if edition.Type == itemTypeEbook {
+				continue
+			}
+			if err := h.collectDirectWatchedLeaf(ctx, edition.ContentID, watchedTarget{Type: edition.Type, Item: edition.MediaItem}, nil, nil, filter, collector); err != nil {
+				return err
+			}
+		}
+		return nil
 	case itemTypeMovie:
 		dur := mediaFileDurationSeconds(movieFiles[id], "", t.Item.Runtime)
 		return collector.add(watchstate.LeafWatchTarget{MediaItemID: id, DurationSeconds: dur, RecordRewatch: true})
@@ -461,6 +561,15 @@ func (h *ItemsHandler) collectDirectUnwatchedLeaf(
 	collector *unwatchedLeafCollector,
 ) error {
 	switch t.Type {
+	case itemTypeBook:
+		for _, edition := range t.Book.changed {
+			if edition.Type == itemTypeEbook {
+				continue
+			}
+			if err := collector.add(edition.ContentID); err != nil {
+				return err
+			}
+		}
 	case itemTypeMovie, itemTypeAudiobook:
 		return collector.add(id)
 	case itemTypeEpisode:

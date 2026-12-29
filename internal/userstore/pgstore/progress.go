@@ -1326,6 +1326,9 @@ func buildProgressCatalogFilter(types []string, libraryID *int, args []any) (str
 			// skip blanks
 		case "episode":
 			wantEpisode = true
+		case "book":
+			// Progress stays on a book's editions.
+			nonEpisode = append(nonEpisode, "audiobook", "ebook")
 		default:
 			nonEpisode = append(nonEpisode, lt)
 		}

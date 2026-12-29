@@ -10,6 +10,8 @@ function itemTypeLabelKey(type: string): MessageKey | null {
       return "web.search.typeSeason";
     case "episode":
       return "web.search.typeEpisode";
+    case "book":
+      return "web.search.typeBook";
     case "ebook":
       return "web.search.typeEbook";
     case "audiobook":

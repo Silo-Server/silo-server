@@ -28,6 +28,11 @@ export function activeSectionQueryMatchesLibrary(queryKey: unknown, libraryId?: 
   return queryLibraryId == null || queryLibraryId === libraryId;
 }
 
+/** Whether a query is the home of a books library, in any format (`sectionKeys.booksHome`). */
+export function isBooksHomeQueryKey(queryKey: readonly unknown[]) {
+  return queryKey[0] === "sections" && queryKey[1] === "library" && queryKey[3] === "books-home";
+}
+
 /**
  * Whether a query is a library's section layout (`sectionKeys.libraryLayout`).
  * A layout lists the library's rows from their configuration alone, so media,

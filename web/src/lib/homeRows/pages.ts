@@ -32,7 +32,14 @@ export function pageLabel(ref: PageRef, pages: readonly HomeRowsPageOption[]): s
 export function libraryPagesOf(pages: readonly HomeRowsPageOption[]): LibraryPage[] {
   return pages.flatMap((page) =>
     page.ref.kind === "library"
-      ? [{ id: page.ref.libraryId, label: page.label, libraryType: page.libraryType }]
+      ? [
+          {
+            id: page.ref.libraryId,
+            label: page.label,
+            libraryType: page.libraryType,
+            bookFormats: page.bookFormats,
+          },
+        ]
       : [],
   );
 }

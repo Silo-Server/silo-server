@@ -159,7 +159,7 @@ function LibraryEditorBody({
   const typeMeta = libraryTypeMeta(form.type);
   const folderCount = form.paths.filter((p) => p.trim()).length;
   const errorSections = new Set<SectionId>();
-  if (form.errors.name) errorSections.add("general");
+  if (form.errors.name || form.errors.type) errorSections.add("general");
   if (form.errors.paths) errorSections.add("folders");
 
   function handleSubmit(e: FormEvent) {
@@ -275,7 +275,7 @@ function LibraryEditorBody({
       <div className="border-border flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex-nowrap sm:px-6 sm:pt-4 sm:pb-4">
         {errorSections.size > 0 ? (
           <p className="text-destructive basis-full text-xs sm:me-auto sm:basis-auto">
-            {[form.errors.name, form.errors.paths].filter(Boolean).join(" ")}
+            {[form.errors.name, form.errors.type, form.errors.paths].filter(Boolean).join(" ")}
           </p>
         ) : null}
         <DialogClose asChild>

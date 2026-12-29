@@ -115,19 +115,18 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 	if e == nil || e.Pool == nil {
 		return LetterIndex{}, fmt.Errorf("query executor requires a database pool")
 	}
-	if e.GroupByWork {
-		return LetterIndex{}, fmt.Errorf("%w: the letter index does not group by work", ErrInvalidCatalogRequest)
-	}
 	if NormalizeQuerySort(def.Sort).Field != querySortTitle {
 		return LetterIndex{}, fmt.Errorf("%w: the letter index needs title order", ErrInvalidCatalogRequest)
 	}
-	plan, err := e.buildPreviewPagePlan(def, access, 1, 0)
+	reading := *e
+	reading.readsTitles = true
+	plan, err := reading.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
 		return LetterIndex{}, err
 	}
 	sql, args := plan.letterIndexSQL()
 	load := func(ctx context.Context) (LetterIndex, error) {
-		listed, err := e.listingMatches(ctx, def, access, maxListingRows, 0)
+		listed, err := reading.listingMatches(ctx, def, access, maxListingRows, 0)
 		if err != nil {
 			return LetterIndex{}, err
 		}

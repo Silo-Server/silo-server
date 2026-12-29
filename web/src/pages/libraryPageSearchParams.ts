@@ -1,11 +1,14 @@
 import {
   createEmptyQueryDefinition,
   normalizeQueryDefinition,
+  type BookFormat,
   type QueryDefinition,
   type QueryGroup,
   type QueryRule,
 } from "@/api/types";
 import { parseRuleValueParam } from "@/components/collections/collectionBuilderFields";
+import { isBooksLibraryType } from "@/lib/bookFormats";
+import { withoutNarratorRules } from "@/lib/narratorRules";
 import {
   normalizeQuerySortField,
   normalizeQuerySortForScope,
@@ -14,19 +17,29 @@ import {
 
 export type LibraryPageTab = "recommended" | "library" | "collections";
 // "series" | "episode" are the series-library browse modes; "books" |
-// "series" | "authors" | "narrators" are the audiobook-library browse axes
+// "series" | "authors" | "narrators" are the tabs of a books library
 // ("series" is shared — its meaning follows the library type).
 export type LibraryBrowseType = "series" | "episode" | "books" | "authors" | "narrators";
 
-export const AUDIOBOOK_BROWSE_AXES = ["books", "series", "authors", "narrators"] as const;
-export type AudiobookBrowseAxis = (typeof AUDIOBOOK_BROWSE_AXES)[number];
+export type BookBrowseAxis = "books" | "series" | "authors" | "narrators";
 
-export function audiobookBrowseAxisFromBrowseType(
-  browseType: LibraryBrowseType,
-): AudiobookBrowseAxis {
-  return browseType === "series" || browseType === "authors" || browseType === "narrators"
-    ? browseType
-    : "books";
+/**
+ * The tabs of a books library's page, none for another library. Only audiobooks have narrators,
+ * so a page that shows ebooks has no tab for them.
+ */
+export function bookBrowseAxes(
+  libraryType: string,
+  mediaScope?: QueryDefinition["media_scope"],
+): readonly BookBrowseAxis[] {
+  if (
+    isEbookLibraryType(libraryType) ||
+    (isBooksLibraryType(libraryType) && mediaScope === "ebook")
+  ) {
+    return ["books", "series", "authors"];
+  }
+  return isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)
+    ? ["books", "series", "authors", "narrators"]
+    : [];
 }
 
 export interface LibraryPageState {
@@ -35,6 +48,9 @@ export interface LibraryPageState {
   queryDefinition: QueryDefinition;
 }
 
+/** The media scopes the address can name. */
+const MEDIA_SCOPE_PARAMS = ["movie", "series", "episode", "book", "audiobook", "ebook"] as const;
+
 const GROUP_MATCH_PATTERN = /^groups\[(\d+)\]\[match\]$/;
 const GROUP_RULE_PATTERN = /^groups\[(\d+)\]\[rules\]\[(\d+)\]\[(field|op|value)\]$/;
 const GROUP_RULE_VALUE_PATTERN = /^groups\[(\d+)\]\[rules\]\[(\d+)\]\[value\]\[(\d+)\]$/;
@@ -42,6 +58,7 @@ const GROUP_RULE_VALUE_PATTERN = /^groups\[(\d+)\]\[rules\]\[(\d+)\]\[value\]\[(
 const LIBRARY_QUERY_KEYS = new Set([
   "tab",
   "type",
+  "format",
   "sort",
   "order",
   "match",
@@ -74,8 +91,40 @@ function parseSeriesLibraryBrowseType(value: string | undefined): LibraryBrowseT
   return value === "episode" ? "episode" : "series";
 }
 
-function parseAudiobookLibraryBrowseType(value: string | undefined): LibraryBrowseType {
-  return value === "series" || value === "authors" || value === "narrators" ? value : "books";
+function parseBrowseType(
+  value: string | undefined,
+  libraryType: string,
+  mediaScope: QueryDefinition["media_scope"],
+): LibraryBrowseType {
+  if (libraryType === "series") return parseSeriesLibraryBrowseType(value);
+  const axes = bookBrowseAxes(libraryType, mediaScope);
+  return axes.length > 0 ? (axes.find((axis) => axis === value) ?? "books") : "series";
+}
+
+/**
+ * What the library lists: the media type a mixed library narrows itself to, the format a books
+ * library is filtered by (`book` for all of them), or the one kind the library holds.
+ */
+export function libraryMediaScope(
+  libraryType: string,
+  chosen: QueryDefinition["media_scope"],
+): QueryDefinition["media_scope"] {
+  if (libraryType === "mixed") return chosen;
+  if (isBooksLibraryType(libraryType)) {
+    return chosen === "audiobook" || chosen === "ebook" ? chosen : "book";
+  }
+  if (isAudiobookLibraryType(libraryType)) return "audiobook";
+  if (isEbookLibraryType(libraryType)) return "ebook";
+  return isMangaLibraryType(libraryType) ? "manga" : undefined;
+}
+
+/** The one format that the page of a books library with both is shown in, or undefined for both. */
+export function libraryBookFormat(
+  libraryType: string,
+  mediaScope: QueryDefinition["media_scope"],
+): BookFormat | undefined {
+  const isOne = mediaScope === "audiobook" || mediaScope === "ebook";
+  return isBooksLibraryType(libraryType) && isOne ? mediaScope : undefined;
 }
 
 export function getLibrarySortRelevanceScope(
@@ -85,37 +134,20 @@ export function getLibrarySortRelevanceScope(
   if (libraryType === "movie" || libraryType === "series") {
     return libraryType;
   }
-  // The DB stores book library types as plurals; sort scopes are singular
-  // values matching QueryDefinition.media_scope.
-  if (libraryType === "audiobook" || libraryType === "audiobooks") {
-    return "audiobook";
-  }
-  if (libraryType === "ebook" || libraryType === "ebooks") {
-    return "ebook";
-  }
   // Manga series rows are file-less containers with their own sort universe
   // (no Duration/Bitrate, reading-verb labels).
-  if (isMangaLibraryType(libraryType)) {
-    return "manga";
-  }
-  if (
-    mediaScope === "movie" ||
-    mediaScope === "series" ||
-    mediaScope === "episode" ||
-    mediaScope === "audiobook" ||
-    mediaScope === "ebook"
-  ) {
-    return mediaScope;
-  }
-  return "all";
+  const scope = libraryMediaScope(libraryType, mediaScope);
+  return scope && scope !== "video" ? scope : "all";
 }
 
+// Here and on the library's pages, libraryType is its libraryPageKind: a books
+// library that holds one format goes by that format.
 export function isAudiobookLibraryType(libraryType: string): boolean {
-  return libraryType === "audiobook" || libraryType === "audiobooks";
+  return libraryType === "audiobook";
 }
 
 export function isEbookLibraryType(libraryType: string): boolean {
-  return libraryType === "ebook" || libraryType === "ebooks";
+  return libraryType === "ebook";
 }
 
 export function isMangaLibraryType(libraryType: string): boolean {
@@ -297,39 +329,27 @@ export function parseLibraryPageState(
         ? "collections"
         : "recommended";
 
-  const browseType =
-    libraryType === "series"
-      ? parseSeriesLibraryBrowseType(readString(searchParams.get("type")))
-      : isAudiobookLibraryType(libraryType)
-        ? parseAudiobookLibraryBrowseType(readString(searchParams.get("type")))
-        : "series";
+  // In a books library `type` is the tab, so the format has a parameter of its own.
+  const chosen = readString(searchParams.get(isBooksLibraryType(libraryType) ? "format" : "type"));
+  const mediaScope = libraryMediaScope(
+    libraryType,
+    MEDIA_SCOPE_PARAMS.find((scope) => scope === chosen),
+  );
+  const browseType = parseBrowseType(readString(searchParams.get("type")), libraryType, mediaScope);
   const defaultQueryDefinition = createDefaultLibraryQueryDefinition();
   if (activeTab !== "library") {
     return {
       activeTab,
       browseType,
-      queryDefinition: defaultQueryDefinition,
+      // Every tab of a books library keeps the format, and nothing else of the filters.
+      queryDefinition: isBooksLibraryType(libraryType)
+        ? { ...defaultQueryDefinition, media_scope: mediaScope }
+        : defaultQueryDefinition,
     };
   }
 
   const parsedGroups = parseGroups(searchParams);
-  const implicitGroups = buildLegacyImplicitGroups(searchParams, parsedGroups);
-  const mediaScopeParam = readString(searchParams.get("type"));
-  const mediaScope =
-    libraryType === "mixed" &&
-    (mediaScopeParam === "movie" ||
-      mediaScopeParam === "series" ||
-      mediaScopeParam === "episode" ||
-      mediaScopeParam === "audiobook" ||
-      mediaScopeParam === "ebook")
-      ? mediaScopeParam
-      : isAudiobookLibraryType(libraryType)
-        ? "audiobook"
-        : isEbookLibraryType(libraryType)
-          ? "ebook"
-          : isMangaLibraryType(libraryType)
-            ? "manga"
-            : undefined;
+  const groups = [...buildLegacyImplicitGroups(searchParams, parsedGroups), ...parsedGroups];
   const sortRelevanceScope =
     libraryType === "series" && browseType === "episode"
       ? "all"
@@ -351,7 +371,7 @@ export function parseLibraryPageState(
       ...defaultQueryDefinition,
       media_scope: mediaScope,
       match: searchParams.get("match") === "any" ? "any" : "all",
-      groups: [...implicitGroups, ...parsedGroups],
+      groups: mediaScope === "ebook" ? withoutNarratorRules(groups) : groups,
       sort: normalizedSort,
     }),
   };
@@ -420,10 +440,12 @@ export function updateLibraryPageSearchParams(
   const nextSearchParams = new URLSearchParams(currentSearchParams);
   deleteLibraryQueryParams(nextSearchParams);
 
+  const format = libraryBookFormat(libraryType, state.queryDefinition.media_scope);
   if (state.activeTab !== "library") {
     if (state.activeTab === "collections") {
       nextSearchParams.set("tab", "collections");
     }
+    if (format) nextSearchParams.set("format", format);
     return nextSearchParams;
   }
 
@@ -446,14 +468,11 @@ export function updateLibraryPageSearchParams(
     if (state.browseType === "episode") {
       nextSearchParams.set("type", "episode");
     }
-  } else if (isAudiobookLibraryType(libraryType)) {
-    if (
-      state.browseType === "series" ||
-      state.browseType === "authors" ||
-      state.browseType === "narrators"
-    ) {
+  } else if (bookBrowseAxes(libraryType).length > 0) {
+    if (parseBrowseType(state.browseType, libraryType, format) !== "books") {
       nextSearchParams.set("type", state.browseType);
     }
+    if (format) nextSearchParams.set("format", format);
   } else if (libraryType === "mixed" && queryDefinition.media_scope) {
     nextSearchParams.set("type", queryDefinition.media_scope);
   }

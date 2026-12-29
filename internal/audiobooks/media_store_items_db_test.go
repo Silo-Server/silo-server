@@ -57,7 +57,7 @@ func seedABSItemsFixture(t *testing.T) absItemsFixture {
 	publisher := fmt.Sprintf("Pub House %d", suffix)
 
 	var folderID, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('audiobooks', $1, true) RETURNING id`, name).Scan(&folderID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, name).Scan(&folderID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, name).Scan(&userID); err != nil {
@@ -197,4 +197,41 @@ func contentIDsOf(items []*models.MediaItem) []string {
 		out = append(out, it.ContentID)
 	}
 	return out
+}
+
+// Audiobookshelf clients see a books library only while it holds audiobooks.
+func TestListAudiobookLibrariesByFormatDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var ids []int
+	for _, library := range []struct{ kind, formats string }{
+		{"books", "{audiobook,ebook}"}, {"books", "{audiobook}"}, {"books", "{ebook}"}, {"movies", "{audiobook,ebook}"},
+	} {
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, book_formats, name, enabled) VALUES ($1, $2::text[], 'ABS formats', true) RETURNING id`,
+			library.kind, library.formats).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, ids) })
+	libraries, err := (&ABSMediaStore{Pool: pool}).ListAudiobookLibraries(ctx, catalog.AccessFilter{AllowedLibraryIDs: ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for _, library := range libraries {
+		got = append(got, int(library.ID))
+	}
+	if !slices.Equal(got, ids[:2]) {
+		t.Fatalf("Audiobookshelf libraries %v, want %v", got, ids[:2])
+	}
 }

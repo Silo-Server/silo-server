@@ -455,7 +455,6 @@ export default function SearchResults({
           pageSize={LIMIT}
           loading={catalogQuery.isLoading}
           onVisibleRangeChange={handleVisibleRangeChange}
-          posterAspect={mediaScope === "audiobook" ? "square" : "portrait"}
         />
       </section>
     );

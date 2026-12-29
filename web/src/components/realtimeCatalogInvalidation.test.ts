@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   calendarKeys,
@@ -68,6 +68,26 @@ describe("createCatalogInvalidationScheduler", () => {
     // season request states of the items it named, in one call, while the first
     // sweep also refreshed the section rows, which now wait.
     expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2);
+  });
+
+  it("reads the open home of a books library again no more often than its rows", async () => {
+    const queryClient = new QueryClient();
+    const queryFn = vi.fn(() => Promise.resolve({}));
+    const queryKey = sectionKeys.booksHome(3);
+    const close = new QueryObserver(queryClient, { queryKey, queryFn }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    queryFn.mockClear();
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    // A scan of nine seconds, with an event in each second.
+    for (let second = 0; second < 9; second += 1) {
+      scheduler.schedule({ itemId: `item-${second}`, libraryId: 3, allowDashboardRefetch: false });
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    close();
   });
 
   it("widens to an unscoped sweep when a window spans several libraries", async () => {

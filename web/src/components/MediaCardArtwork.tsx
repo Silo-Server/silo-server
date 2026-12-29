@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import BookCoverImage from "@/components/BookCoverImage";
 import DefaultArtwork from "@/components/DefaultArtwork";
 import { useImageLoaded } from "@/hooks/useImageLoaded";
 import { decodeThumbhash } from "@/lib/thumbhash";
@@ -30,6 +31,8 @@ const SCRIM_CLASS = {
   black:
     "pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/55 to-transparent opacity-90",
 } as const;
+
+const BOOK_TYPES: ReadonlySet<string> = new Set(["book", "audiobook", "ebook"]);
 
 interface MediaCardArtworkProps {
   src?: string | null;
@@ -72,7 +75,26 @@ export default function MediaCardArtwork({
   const thumbhashUrl = thumbhash ? decodeThumbhash(thumbhash) : "";
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const showImage = Boolean(src) && failedSrc !== src;
+  const isBook = mediaType != null && BOOK_TYPES.has(mediaType);
   const dimClass = dim ? "brightness-[0.85] saturate-[0.8]" : "";
+
+  const imageProps = {
+    src: src ?? "",
+    alt,
+    className: cn(
+      "h-full w-full object-cover",
+      priority || loaded ? "opacity-100" : "opacity-0",
+      dimClass,
+    ),
+    loading: priority ? "eager" : lazy ? "lazy" : undefined,
+    fetchPriority: priority ? "high" : undefined,
+    decoding: priority ? undefined : "async",
+    onLoad,
+    onError: () => {
+      onError();
+      setFailedSrc(src ?? null);
+    },
+  } as const;
 
   return (
     <div
@@ -88,23 +110,11 @@ export default function MediaCardArtwork({
       }
     >
       {showImage ? (
-        <img
-          src={src!}
-          alt={alt}
-          className={cn(
-            "h-full w-full object-cover",
-            priority || loaded ? "opacity-100" : "opacity-0",
-            dimClass,
-          )}
-          loading={priority ? "eager" : lazy ? "lazy" : undefined}
-          fetchPriority={priority ? "high" : undefined}
-          decoding={priority ? undefined : "async"}
-          onLoad={onLoad}
-          onError={() => {
-            onError();
-            setFailedSrc(src ?? null);
-          }}
-        />
+        isBook ? (
+          <BookCoverImage {...imageProps} square={square} />
+        ) : (
+          <img {...imageProps} />
+        )
       ) : (
         !thumbhashUrl && <DefaultArtwork mediaType={mediaType} className={dimClass} />
       )}

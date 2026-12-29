@@ -13,12 +13,14 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // MatchItemLookup loads a media item by content ID.
 type MatchItemLookup interface {
+	bookLookup
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 }
 
@@ -218,21 +220,25 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		}
 		if errors.Is(err, access.ErrMetadataCurationScope) {
 			if result != nil {
-				publishCatalogItemChanged(ctx, h.EventBus, changed...)
+				h.publishChanged(ctx, changed...)
 			}
 			return AdminMatchApplyResult{}, metadataCurationForbidden()
 		}
 		slog.ErrorContext(ctx, "admin match: apply failed", "component", "api", "content_id", contentID, "error", err)
 		// Process may have written the item before it failed.
-		publishCatalogItemChanged(ctx, h.EventBus, changed...)
+		h.publishChanged(ctx, changed...)
 		return AdminMatchApplyResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply match")
 	}
-	publishCatalogItemChanged(ctx, h.EventBus, contentID, result.ContentID)
+	h.publishChanged(ctx, contentID, result.ContentID)
 
 	return AdminMatchApplyResult{
 		ContentID: result.ContentID,
 		Updated:   result.Updated,
 	}, nil
+}
+
+func (h *AdminMatchHandler) publishChanged(ctx context.Context, contentIDs ...string) {
+	publishCatalogItemChanged(ctx, h.EventBus, withBooks(ctx, h.items, contentIDs...)...)
 }
 
 // A committed split is a saved match even if subsequent enrichment
@@ -299,9 +305,12 @@ func (l *PoolFolderLookup) GetFolderIDForItem(ctx context.Context, contentID str
 	return folderID, nil
 }
 
+// GetFolderIDsForItem returns every library that holds the item, including one
+// that hides it because its book format is switched off: callers authorize
+// curation against the whole set.
 func (l *PoolFolderLookup) GetFolderIDsForItem(ctx context.Context, contentID string) ([]int, error) {
 	rows, err := l.Pool.Query(ctx,
-		`SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1 ORDER BY media_folder_id ASC`,
+		`SELECT media_folder_id FROM `+catalog.LibraryMembershipsWithHidden+` held WHERE content_id = $1 ORDER BY media_folder_id ASC`,
 		contentID,
 	)
 	if err != nil {
@@ -323,6 +332,7 @@ func (l *PoolFolderLookup) GetFolderIDsForItem(ctx context.Context, contentID st
 var (
 	errInvalidMatchLibrary   = apiError(http.StatusBadRequest, "bad_request", "Invalid library_id")
 	errAmbiguousMatchLibrary = apiError(http.StatusBadRequest, "bad_request", "library_id is required for items in multiple libraries")
+	errMatchBook             = apiError(http.StatusBadRequest, "bad_request", "A book has no match of its own. Match one of its audiobooks or ebooks instead.")
 	errMatchFolderLookup     = apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve the item's library")
 )
 
@@ -333,6 +343,9 @@ func (h *AdminMatchHandler) matchTarget(ctx context.Context, contentID string, l
 	if err != nil {
 		slog.WarnContext(ctx, "admin match: item not found", "component", "api", "action", action, "content_id", contentID, "error", err)
 		return nil, 0, apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	if item.Type == itemTypeBook {
+		return nil, 0, errMatchBook
 	}
 	folderID, err := h.resolveMatchFolderID(ctx, contentID, libraryID)
 	switch {

@@ -92,7 +92,7 @@ func (r *FileRepository) analyzeAfterGrowth(ctx context.Context, added int64) (b
 		ANALYZE (SKIP_LOCKED) media_files, media_items, media_item_libraries,
 			media_item_provider_ids, movie_match_queue, series_root_match_queue,
 			skipped_media_roots, scanned_media_groups, seasons, episodes,
-			episode_libraries, metadata_refresh_debt
+			episode_libraries, metadata_refresh_debt, book_editions
 	`); err != nil {
 		return false, fmt.Errorf("analyzing import tables: %w", err)
 	}

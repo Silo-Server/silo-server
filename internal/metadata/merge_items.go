@@ -2,12 +2,14 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
@@ -28,6 +30,31 @@ type RecommendationStaler interface {
 func (s *MetadataService) SetRecommendationStaler(staler RecommendationStaler) {
 	if s != nil {
 		s.recsStaler = staler
+	}
+}
+
+// BookWorkLinker links an audiobook or ebook to its book and refreshes the
+// book. *bookworks.Service implements it.
+type BookWorkLinker interface {
+	EnsureWork(ctx context.Context, editionContentID string) (string, error)
+}
+
+// SetBookWorks installs what links audiobooks and ebooks to their books after
+// a match, Identify or refresh wrote their IDs and metadata.
+func (s *MetadataService) SetBookWorks(linker BookWorkLinker) {
+	if s != nil {
+		s.bookWorks = linker
+	}
+}
+
+// linkBook runs after the item's own write committed. A failure leaves the
+// match in place and is logged; the next full scan tries the link again.
+func (s *MetadataService) linkBook(ctx context.Context, contentID, contentType string) {
+	if s.bookWorks == nil || !bookid.HasWorkIDs(contentType) {
+		return
+	}
+	if _, err := s.bookWorks.EnsureWork(ctx, contentID); err != nil {
+		slog.WarnContext(ctx, "metadata: linking the edition to its book failed", "component", "metadata", "content_id", contentID, "error", err)
 	}
 }
 
@@ -66,7 +93,9 @@ func MovedStateTargets(report *reattribute.Report, targetID string, episodePairs
 // reattribution engine inside rebindItemToExistingItem) move to the target and
 // the source row is deleted. Both items must exist and share a type. This is
 // the admin-facing repair for a wrong split — two catalog items that are one
-// logical title.
+// logical title. Books, audiobooks and ebooks are refused: two recordings or
+// files of one book are its editions, each with its own chapters, bookmarks
+// and progress, and their IDs decide which book they belong to.
 func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toContentID string) error {
 	if s == nil {
 		return fmt.Errorf("metadata service unavailable")
@@ -90,6 +119,12 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	}
 	if from.Type != to.Type {
 		return fmt.Errorf("cannot merge %s item into %s item", from.Type, to.Type)
+	}
+	switch from.Type {
+	case "book":
+		return errors.New("cannot merge books: link their editions to one book instead")
+	case "audiobook", "ebook":
+		return fmt.Errorf("cannot merge %ss: link them as editions of one book instead", from.Type)
 	}
 
 	// V2's acting-admin gate has already authorized this explicit operation.

@@ -397,6 +397,25 @@ describe("planHomeLayoutImport on another server", () => {
       "profile",
     ]);
   });
+
+  it("maps an older server's audiobooks library to a books library", () => {
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        libraries: [{ id: 1, name: "Audiobooks", type: "audiobooks" }],
+        pages: [
+          { scope: "library", library_id: 1, overrides: [{ user_section_type: "hidden_gems" }] },
+        ],
+      }),
+      target({
+        serverId: "server-b",
+        libraries: [{ id: 7, name: "Audiobooks", type: "books" }],
+      }),
+      sequentialIds(),
+    );
+
+    expect(plan.skippedPages).toEqual([]);
+    expect(plan.pages).toHaveLength(1);
+  });
 });
 
 describe("mergeImportedPage", () => {

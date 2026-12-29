@@ -11,7 +11,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
-	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
@@ -40,13 +39,14 @@ type scanRunProgressWriter interface {
 	UpdateProgress(ctx context.Context, id string, startedAt *time.Time, result *events.ScanRunResult) (*models.ScanRun, error)
 }
 
-// refreshAudiobookLibrary is a full refresh of an audiobook library. One
+// refreshAudiobookLibrary is a full refresh of the audiobooks of a library. One
 // library scan, run directly and recorded as one scan run, reads every book's
 // tags again on the scanner's worker pool; it otherwise runs as any library
 // scan. Then each unmatched book is made due for the audiobook enricher's
 // next sweep. Matched books keep their match, ignored books stay ignored, and
-// no provider is asked. handled is false for a library that is not an
-// audiobook library, or when the executor cannot run a library scan.
+// no provider is asked. handled is false for a library that holds no
+// audiobooks, or when the executor cannot run a library scan. The caller
+// refreshes the ebooks of a library that holds both.
 func (e *LibraryRefreshExecutor) refreshAudiobookLibrary(
 	ctx context.Context,
 	req LibraryRefreshRequest,
@@ -60,7 +60,7 @@ func (e *LibraryRefreshExecutor) refreshAudiobookLibrary(
 	if err != nil {
 		return nil, true, fmt.Errorf("load library %d: %w", req.LibraryID, err)
 	}
-	if !librarykind.IsAudiobook(folder.Type) {
+	if !folder.HasAudiobooks() {
 		return nil, false, nil
 	}
 

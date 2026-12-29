@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 // UserRating represents a user's rating for a media item.
@@ -154,11 +156,11 @@ func scanUserRating(row pgx.Row) (*UserRating, error) {
 	return &ur, nil
 }
 
-// Delete removes a user's rating for an item.
+// Delete removes a user's rating for an item. An edition stands for its book.
 func (r *RatingsRepo) Delete(ctx context.Context, userID int, profileID, mediaItemID string) error {
-	_, err := r.pool.Exec(ctx, `
+	_, err := reattribute.ExecOnState(ctx, r.pool, `
 		DELETE FROM user_ratings
-		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+reattribute.LockedStateSQL("$3"),
 		userID, profileID, mediaItemID,
 	)
 	if err != nil {

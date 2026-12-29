@@ -44,6 +44,8 @@ type ProgressHandler struct {
 	// CompletionObserver hears about each item a write marks watched; it
 	// takes a finished movie off the watchlist. Optional.
 	CompletionObserver watchstate.CompletionObserver
+	// Books tells a book, which has no progress of its own, from its editions.
+	Books *BookEditions
 }
 
 // NewProgressHandler creates a new ProgressHandler.
@@ -304,6 +306,10 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 		}
 	}
+	books, err := h.Books.editionsOf(ctx, checkedIDs)
+	if err != nil {
+		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
+	}
 	thresholds := userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 
 	// The progress a write replaces tells whether it turns the item watched and
@@ -335,6 +341,13 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			result.Status = syncProgressStatusError
 			result.Error = "catalog item not found"
 			result.FailureStatus = http.StatusNotFound
+			results = append(results, result)
+			continue
+		}
+		if len(books[item.MediaItemID]) > 0 {
+			result.Status = syncProgressStatusError
+			result.Error = "media_item_id is a book"
+			result.FailureStatus = http.StatusUnprocessableEntity
 			results = append(results, result)
 			continue
 		}

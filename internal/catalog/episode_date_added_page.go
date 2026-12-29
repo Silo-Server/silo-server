@@ -29,7 +29,7 @@ import (
 // in one library with no source of its own.
 func (e *QueryExecutor) pagesByDateAdded(def QueryDefinition, libraryIDs []int) bool {
 	return e.cursorPage && len(libraryIDs) == 1 && NormalizeQuerySort(def.Sort).Field == defaultSortField &&
-		!e.GroupByWork && len(e.SourceOrder) == 0 && e.SourceCTE == "" && e.SourceJoin == "" && e.SourceWhere == ""
+		len(e.SourceOrder) == 0 && e.SourceCTE == "" && e.SourceJoin == "" && e.SourceWhere == ""
 }
 
 // episodeFewShows is the most shows a shows-first page reads show by show. Of

@@ -1,0 +1,16 @@
+@layer components {
+  /* The panel of the current book, in the colour of its cover (--ambient). A cover's average
+     colour is duller than the cover looks, so its chroma is raised where the browser can. */
+  .books-home-panel {
+    background: color-mix(in oklab, var(--ambient, var(--surface)) 36%, var(--background));
+  }
+  @supports (color: oklch(from red l c h)) {
+    .books-home-panel {
+      background: color-mix(
+        in oklab,
+        oklch(from var(--ambient, var(--surface)) l calc(c * 2.2) h) 40%,
+        var(--background)
+      );
+    }
+  }
+}

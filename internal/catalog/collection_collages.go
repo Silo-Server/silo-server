@@ -460,8 +460,12 @@ func (s smartCollageSet) refresh(ctx context.Context, c smartCollageCollection, 
 }
 
 // firstPosters returns the posters of the first items that have one, at most
-// CollectionCollageSourceLimit, in order.
-func firstPosters(items []*models.MediaItem) []string {
+// CollectionCollageSourceLimit, in order and as the viewer may see them.
+func firstPosters(ctx context.Context, pool *pgxpool.Pool, items []*models.MediaItem, access AccessFilter) ([]string, error) {
+	items, err := NewItemRepository(pool).booksShownTo(ctx, items, access)
+	if err != nil {
+		return nil, err
+	}
 	var sources []string
 	for _, item := range items {
 		if item.PosterPath != "" {
@@ -471,5 +475,5 @@ func firstPosters(items []*models.MediaItem) []string {
 			}
 		}
 	}
-	return sources
+	return sources, nil
 }

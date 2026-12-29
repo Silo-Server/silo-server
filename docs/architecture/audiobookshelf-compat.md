@@ -124,7 +124,7 @@ folders, multi-file MP3 books, M4B books with chapters).
   `Audiobooks` on `/audiobooks`, and a non-admin user with download permission. Rescan after the
   library is complete.
 - **Silo:** a Silo build of the change with the same directory mounted read-only at the same
-  path (`/audiobooks`), an `audiobooks` library named `Audiobooks` on it, downloads enabled
+  path (`/audiobooks`), a `books` library named `Audiobooks` with audiobooks enabled, downloads enabled
   (`download.enabled`), and a non-admin account with the same username and password as the
   reference user. Scan the library, then run Refresh Metadata in `full` mode so the folder
   fallback and file details are current.

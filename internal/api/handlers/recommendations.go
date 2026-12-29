@@ -61,6 +61,7 @@ type RecommendationsHandler struct {
 	WatchTonightFetcher watchTonightSectionFetcher
 	CastFetcher         cardsCastFetcher
 	EbookProgress       EbookReaderProgressLister
+	Books               *BookEditions
 	// RecWorker refreshes the profile when taste seeding adds favorites.
 	// Optional: when nil, nothing is rebuilt until the next scheduled job.
 	RecWorker TasteSeedRefresher
@@ -304,6 +305,17 @@ type itemEnrichment struct {
 	items    map[string]*models.MediaItem
 	overlays map[string]*models.OverlaySummary
 	states   map[string]*itemUserStateResponse
+	books    map[string]*BookCardView
+}
+
+// fetchItems returns the items of contentIDs that the viewer may see, as they may
+// read them.
+func (h *RecommendationsHandler) fetchItems(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
+	items, err := h.Fetcher.FetchItemsByContentIDs(ctx, contentIDs, filter)
+	if err != nil {
+		return nil, err
+	}
+	return h.Books.shownTo(ctx, items, filter), nil
 }
 
 func (h *RecommendationsHandler) loadItemEnrichment(
@@ -320,7 +332,7 @@ func (h *RecommendationsHandler) loadItemEnrichment(
 		return out, nil
 	}
 
-	mediaItems, err := h.Fetcher.FetchItemsByContentIDs(ctx, ids, filter)
+	mediaItems, err := h.fetchItems(ctx, ids, filter)
 	if err != nil {
 		slog.ErrorContext(ctx, "Recommendations: fetch items failed", "component", "api", "error", err)
 		return nil, err
@@ -336,18 +348,22 @@ func (h *RecommendationsHandler) loadItemEnrichment(
 		out.overlays = overlays
 	}
 
+	progress := editionProgressStore{userID: userID, profileID: profileID, ebooks: h.EbookProgress}
 	if h.storeProvider != nil {
 		store, storeErr := h.storeProvider.ForUser(ctx, userID)
 		if storeErr == nil && store != nil {
+			progress.audiobooks = store
 			states, stateErr := resolveItemUserStatesWithOptions(ctx, store, profileID, h.EpisodeRepo, mediaItems, itemUserStateOptions{
 				UserID:             userID,
 				EbookProgressStore: h.EbookProgress,
+				Books:              h.Books,
 			})
 			if stateErr == nil {
 				out.states = states
 			}
 		}
 	}
+	out.books = h.Books.bookCards(ctx, mediaItems, nil, filter, progress)
 
 	return out, nil
 }
@@ -375,6 +391,7 @@ func (h *RecommendationsHandler) buildSectionItems(
 		if enrichment.states != nil {
 			item.UserState = enrichment.states[mi.ContentID]
 		}
+		item.applyBookCard(enrichment.books[mi.ContentID])
 		if upcomingEvents != nil {
 			if upcomingEvent, ok := upcomingEvents[mi.ContentID]; ok {
 				upcomingEventCopy := upcomingEvent

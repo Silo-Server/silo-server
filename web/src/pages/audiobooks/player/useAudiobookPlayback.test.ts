@@ -234,15 +234,18 @@ async function renderAudioHarness(initialPositionSeconds = 0) {
       src: playback.streamUrl || undefined,
     });
   }
-  const { container, rerender } = render(createElement(Harness, { initialPositionSeconds }), {
-    wrapper,
-  });
+  const { container, rerender, unmount } = render(
+    createElement(Harness, { initialPositionSeconds }),
+    {
+      wrapper,
+    },
+  );
   await flushAsyncWork();
   const audio = container.querySelector("audio");
   if (!audio) throw new Error("expected audio element");
   const startAt = (seconds: number) =>
     rerender(createElement(Harness, { initialPositionSeconds: seconds }));
-  return { audio, onPlayback, startAt };
+  return { audio, onPlayback, startAt, unmount };
 }
 
 describe("useAudiobookPlayback", () => {
@@ -300,11 +303,13 @@ describe("useAudiobookPlayback", () => {
     },
   );
 
-  it("persists the final book position once before stopping a started session", async () => {
-    const { result, unmount } = renderAudiobookPlayback();
-    attachAudio(result);
-    await flushAsyncWork();
-    act(() => result.current.seekTo(42));
+  it("persists the final book position once before stopping a playing session", async () => {
+    const { audio, onPlayback, unmount } = await renderAudioHarness();
+    act(() => {
+      fireEvent.play(audio);
+      fireEvent.playing(audio);
+      onPlayback.mock.lastCall?.[0].seekTo(42);
+    });
     await flushAsyncWork();
     reportBookProgress.mockClear();
     vi.mocked(fetch).mockClear();
@@ -325,6 +330,30 @@ describe("useAudiobookPlayback", () => {
       is_paused: true,
     });
   });
+
+  // A report replaces the position of every device, and this player's can be the older one.
+  it.each(["never played", "is paused"])(
+    "saves nothing when a player that %s closes",
+    async (how) => {
+      const { audio, unmount } = await renderAudioHarness(300);
+      // The browser may refuse to start by itself.
+      audio.play = vi.fn().mockRejectedValue(new Error("not allowed"));
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      act(() => {
+        fireEvent.loadedMetadata(audio);
+        fireEvent.seeked(audio);
+        if (how === "never played") return;
+        fireEvent.play(audio);
+        fireEvent.playing(audio);
+        fireEvent.pause(audio);
+      });
+      expect(reportBookProgress).toHaveBeenCalledTimes(how === "never played" ? 0 : 1);
+      reportBookProgress.mockClear();
+      unmount();
+      await flushAsyncWork();
+      expect(reportBookProgress).not.toHaveBeenCalled();
+    },
+  );
 
   it("starts from the part containing the initial absolute position", async () => {
     const part = (id: number): AudiobookFile => ({

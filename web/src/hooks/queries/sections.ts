@@ -20,6 +20,7 @@ import {
 } from "@/api/adminSections";
 import { sectionFromV2 } from "@/api/v2/catalog";
 import type {
+  BookFormat,
   HomeLayoutResponse,
   LibraryLayoutResponse,
   HomeSectionItemsResponse,
@@ -185,6 +186,10 @@ interface SectionItemsOptions {
   signal?: AbortSignal;
   /** The section draws as the hero, so its backdrops load at hero size. */
   featured?: boolean;
+  /** The section is a row of books, whose covers can be square and then draw wider. */
+  books?: boolean;
+  /** Keep to the books that have this format. */
+  format?: BookFormat;
   /** Read at most this many cards (see homeRowLimit). */
   itemLimit?: number;
 }
@@ -230,7 +235,10 @@ export function fetchLibrarySectionItems(
 ): Promise<HomeSectionItemsResponse> {
   return v2("GET /api/v2/library/{id}/sections/{section_id}/items", {
     path: { id: String(libraryId), section_id: sectionId },
-    query: artworkQuery(options?.featured ? "hero" : "row"),
+    query: {
+      ...artworkQuery(options?.featured ? "hero" : options?.books ? "bookRow" : "row"),
+      format: options?.format,
+    },
     signal: options?.signal,
   }).then((section) => ({ section: sectionFromV2(section) }));
 }

@@ -25,8 +25,8 @@ func (s *SourceBitrates) Percentile(ctx context.Context, filter AccessFilter, fr
 	args := []any{fraction}
 	conditions, args := MediaFileAccessSQL("mf", filter, args)
 	argIdx := len(args) + 1
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	// Rows start from a file, which a book has none of; its editions do.
+	ApplyItemAccess("mi", ItemRead{Types: []string{playableTypeMovie, playableTypeSeries}}, filter, &conditions, &args, &argIdx)
 	conditions = append(conditions,
 		"planned.kbps > 0",
 		"mf.missing_since IS NULL",

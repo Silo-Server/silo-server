@@ -202,6 +202,7 @@ func queryAdminCountStats(ctx context.Context, q rowQuerier) (AdminStats, error)
 				COUNT(*) FILTER (WHERE type IN ('movie', 'series') AND advisory_age IS NOT NULL)::bigint AS advisory_titles
 			FROM media_items
 			WHERE `+catalog.InSomeLibraryWhere("media_items.content_id")+`
+			  AND `+catalog.LinkedEditionExclusionWhere("media_items")+`
 		),
 		file_stats AS (
 			SELECT

@@ -126,6 +126,10 @@ type meilisearchHybridRequest struct {
 
 type meilisearchSearchHit struct {
 	ContentID string `json:"content_id"`
+	// Type and EditionID are set only when the request asked for them
+	// (meilisearchLimitedHitAttributes).
+	Type      string `json:"type"`
+	EditionID string `json:"edition_id"`
 	// RankingScore is set only when the request asked for showRankingScore.
 	RankingScore float64 `json:"_rankingScore"`
 	// RankingScoreDetails is set only when the request asked for
@@ -170,6 +174,14 @@ type meilisearchSearchResponse struct {
 	EstimatedTotalHits int                    `json:"estimatedTotalHits"`
 	ProcessingTimeMS   int                    `json:"processingTimeMs"`
 	Query              string                 `json:"query"`
+	// Fetched counts the hits before dropHiddenHits removed any.
+	Fetched int `json:"-"`
+}
+
+// more reports whether the hits after these, asked for with limit, could still
+// matter: the response was full, and all of its hits were kept.
+func (r meilisearchSearchResponse) more(kept, limit int) bool {
+	return r.Fetched >= limit && kept == len(r.Hits)
 }
 
 // meilisearchMultiSearchQuery is one search in a non-federated /multi-search

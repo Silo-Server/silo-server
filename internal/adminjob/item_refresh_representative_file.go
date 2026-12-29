@@ -53,10 +53,7 @@ func (r *ItemRefreshResolver) findSeasonRepresentativeFile(ctx context.Context, 
 			return file, nil
 		}
 	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
+	return nil, noFilesError()
 }
 
 func firstPresentFileInLibrary(files []*models.MediaFile, libraryID int) (*models.MediaFile, error) {
@@ -69,8 +66,9 @@ func firstPresentFileInLibrary(files []*models.MediaFile, libraryID int) (*model
 		}
 		return file, nil
 	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
+	return nil, noFilesError()
+}
+
+func noFilesError() error {
+	return &ScopeResolutionError{StatusCode: 409, Message: ErrScopeHasNoFiles.Error()}
 }

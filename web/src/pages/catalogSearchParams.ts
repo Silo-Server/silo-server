@@ -1,6 +1,7 @@
 import {
   createEmptyQueryDefinition,
   normalizeQueryDefinition,
+  type BookFormat,
   type CatalogSource,
   type QueryDefinition,
   type QueryGroup,
@@ -39,6 +40,8 @@ export interface SectionCatalogDestination {
   sectionId: string;
   libraryId?: number;
   title?: string;
+  /** The one format of books that the library's page shows. */
+  bookFormat?: BookFormat;
 }
 
 interface GroupBuilder {
@@ -110,6 +113,10 @@ export function parseCatalogSearchParams(searchParams: URLSearchParams): Catalog
   if (source === "section") {
     baseState.scope = searchParams.get("scope") === "home" ? "home" : "library";
     baseState.section_id = readString(searchParams.get("section_id"));
+    const format = searchParams.get("type");
+    if (format === "audiobook" || format === "ebook") {
+      baseState.query_definition.media_scope = format;
+    }
   }
 
   if (!catalogSourceAllowsOverlay(source)) {
@@ -169,6 +176,7 @@ export function parseCatalogSearchParams(searchParams: URLSearchParams): Catalog
     type === "movie" ||
     type === "series" ||
     type === "episode" ||
+    type === "book" ||
     type === "audiobook" ||
     type === "ebook" ||
     type === "video"
@@ -338,7 +346,10 @@ export function buildSectionCatalogHref(destination: SectionCatalogDestination):
     section_id: destination.sectionId,
     library_id: destination.scope === "library" ? destination.libraryId : undefined,
     title: destination.title,
-    query_definition: createEmptyQueryDefinition(),
+    query_definition: {
+      ...createEmptyQueryDefinition(),
+      media_scope: destination.bookFormat,
+    },
   });
 }
 
@@ -434,6 +445,9 @@ export function buildCatalogApiSearchParams(state: CatalogSearchState): URLSearc
     }
     if (state.scope === "library" && state.library_id) {
       params.set("library_id", String(state.library_id));
+    }
+    if (state.query_definition.media_scope) {
+      params.set("type", state.query_definition.media_scope);
     }
     if (state.title) {
       params.set("title", state.title);

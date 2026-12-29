@@ -9,6 +9,59 @@ saves the folder and its providers together before it starts monitoring or
 queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
+## Books libraries
+
+A library of type `books` holds audiobooks, ebooks, or both. `book_formats`
+lists the enabled formats (`audiobook` and `ebook`) and appears only on Books
+libraries, on both the library resource and `GET /api/v2/user/libraries`.
+
+- `createLibrary` accepts an optional `book_formats`; omitting it enables both
+  formats. The retired types `audiobooks` and `ebooks` return `422` with an
+  error at `body.type`.
+- `updateLibrary` replaces `book_formats`. Any omitted format is hidden: its
+  books leave all listings and cannot be opened by ID, and scans skip it. Files,
+  progress, history, and added dates are preserved; re-enabling the format
+  restores visibility and queues a scan. A book that another library still shows
+  stays visible there, without the hidden library's files.
+- `book_formats` requires at least one format. An empty list, or any list on a
+  non-`books` library, returns `422` with an error at `body.book_formats`.
+- Changing `type` to or from `books` returns `409 conflict` (with `body.type` in
+  `errors`) unless the library is empty. Changing `type` to `books` without
+  `book_formats` enables both formats.
+
+`GET /api/v2/libraries/provider-defaults` requires `library_type` and accepts
+repeated `book_formats` for `books`. `GET /api/v2/libraries/{id}/providers`
+returns the provider levels for the library's enabled formats, and saving it
+preserves the saved provider chain of any disabled format. Passing repeated
+`book_formats` to that read (for example,
+`?book_formats=audiobook&book_formats=ebook`) returns one level for each named
+format, enabled or not: its saved chain if one exists, otherwise the default
+chain. Re-enabling a format keeps its saved chain, or saves the default chain
+when none exists.
+
+`getLibraryCapabilities` reports `book_formats`, and
+`getUserLibraryCapabilities` reports `supports_book_formats`. See
+[architecture/books-library.md](architecture/books-library.md) for the full
+rules.
+
+## Books library home
+
+`GET /api/v2/library/{id}/books-home` (`getLibraryBooksHome`) returns a reader-focused home page for a `books` library; other types answer `404`. `getHomeCapabilities` reports `books_home: true` when supported. `tz` (IANA time zone, default `UTC`; `Local` answers `422`) sets the calendar year of `finished`, alongside standard artwork parameters.
+
+- `in_progress`: up to 40 started audiobooks and ebooks, most recently used first, one edition card per book for the format used last, without dismissed cards.
+- `current_series`: series of the first book in `in_progress`; absent if it has no series or no other visible book.
+- `next_in_series`: up to 10 series with a finished book and a later unstarted book waiting, skipping series in `in_progress`.
+- `new_series`: up to 3 unstarted series (at least three visible books starting at or before book 1), sent only while `in_progress` and `next_in_series` are empty.
+- `suggested`: one starter book (`reason`: `watchlist` or `recently_added`), present only while `in_progress` is empty.
+- `watchlist`: up to 20 watchlist books in this library.
+- `finished`: `year`, total `count`, and up to 20 `items` finished that year. All list fields are empty arrays, never `null`.
+
+Removing a Continue row from the library's layout drops its cards from `in_progress`; removing `next_in_series` empties `next_in_series` and `new_series`. Clients that cannot open ebooks leave out `ebook` cards in `in_progress` and books without an audiobook; when `book.format` is `ebook`, `book.audiobook` names the audiobook to play if one exists.
+
+`getLibraryBooksHome`, `listLibrarySections`, and `getLibrarySectionItems` accept an optional `format` query parameter (`audiobook` or `ebook`; omit it for both), announced by `books_home` in `getHomeCapabilities`. For the same filter, `listCatalogItems` with `source=section` takes `type` (`audiobook` or `ebook`), matching `listBookGroups`. With `format` set, the response behaves as if the library held only that format: cards describe and open that edition while still listing both formats, `finished` lists only books finished in that format, series progress still counts books finished in the other format, and a book the library holds only in the other format is not counted as missing.
+
+## Listings
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, `GET /api/v2/libraries/unmatched-items`, and
 `GET /api/v2/libraries/unlinked-episode-files` return

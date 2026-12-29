@@ -45,8 +45,11 @@ type walkListings struct {
 	maxBytes     int
 	totalEntries int
 	totalBytes   int
-	items        map[string]*list.Element
-	recent       *list.List
+	// keepOldest refuses a listing that does not fit instead of evicting
+	// others for it.
+	keepOldest bool
+	items      map[string]*list.Element
+	recent     *list.List
 	// themeless holds the directories last listed without a theme file or
 	// theme-music folder. It outlives eviction, so on a library larger than
 	// the cache the theme pass doesn't list nearly every directory again.
@@ -158,6 +161,10 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 		if existing, ok := l.items[dir]; ok {
 			l.removeLocked(existing)
 		}
+		return
+	}
+
+	if l.keepOldest && l.items[dir] == nil && (l.totalEntries+entryCount > l.maxEntries || l.totalBytes+byteSize > l.maxBytes) {
 		return
 	}
 

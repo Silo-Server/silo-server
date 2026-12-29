@@ -13,7 +13,7 @@ import (
 
 // MarkNotInterested records a profile's Not interested mark on a media item
 // and reports whether it was new.
-func MarkNotInterested(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func MarkNotInterested(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	result, err := db.Exec(
 		`INSERT OR IGNORE INTO not_interested (profile_id, media_item_id, added_at) VALUES (?, ?, ?)`,
 		profileID, mediaItemID, time.Now().UTC().Format(time.RFC3339),
@@ -30,7 +30,7 @@ func MarkNotInterested(db *sql.DB, profileID, mediaItemID string) (bool, error) 
 
 // UnmarkNotInterested removes a profile's mark and reports whether it was
 // there.
-func UnmarkNotInterested(db *sql.DB, profileID, mediaItemID string) (bool, error) {
+func UnmarkNotInterested(db preferenceSettingsExecutor, profileID, mediaItemID string) (bool, error) {
 	result, err := db.Exec(
 		`DELETE FROM not_interested WHERE profile_id = ? AND media_item_id = ?`,
 		profileID, mediaItemID,

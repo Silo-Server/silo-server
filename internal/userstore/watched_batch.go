@@ -3,6 +3,8 @@ package userstore
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // WatchedItemReader exposes the two reads that decide whether an episode
@@ -21,6 +23,12 @@ func UnwatchIDs(ids ...string) ResolveUnwatched {
 	return func(WatchedItemReader) ([]string, error) { return ids, nil }
 }
 
+// AlsoWrite writes the part of a profile edit that a store does not hold, the read
+// state of ebooks, once everything else is written. In a PostgreSQL store it writes
+// in tx, so the edit is whole. A SQLite store has no such transaction and passes nil
+// just before its own commit, the one step that can still fail.
+type AlsoWrite func(ctx context.Context, tx pgx.Tx) error
+
 // WatchedBatchResult identifies the changes to publish after commit.
 type WatchedBatchResult struct {
 	Entries    []WatchHistoryEntry
@@ -36,5 +44,6 @@ type WatchedBatchApplier interface { //nolint:iface // implemented by both store
 		watchedEntries []WatchHistoryEntry,
 		resolve ResolveUnwatched,
 		clearedAt time.Time,
+		also AlsoWrite,
 	) (WatchedBatchResult, error)
 }

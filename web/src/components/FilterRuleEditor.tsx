@@ -46,6 +46,7 @@ type FilterRuleMediaScope =
   | "movie"
   | "series"
   | "episode"
+  | "book"
   | "audiobook"
   | "ebook"
   | "manga";
@@ -103,8 +104,8 @@ export function getFilterRuleFieldOptions(
           labelKey: "web.catalog.rules.fieldEpisodeTitle",
         };
       }
-      // Ebook and manga are read rather than watched, so relabel "watched".
-      if (mediaScope !== "ebook" && mediaScope !== "manga") {
+      // Books, ebooks and manga are read rather than watched, so relabel "watched".
+      if (mediaScope !== "book" && mediaScope !== "ebook" && mediaScope !== "manga") {
         return option;
       }
       switch (option.value) {

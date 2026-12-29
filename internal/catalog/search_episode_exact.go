@@ -12,7 +12,7 @@ import (
 // exact tier always falls back to the general query in the same snapshot.
 func buildEpisodeExactTierSQL(parsed parsedSearchQuery, filter AccessFilter, cursor *searchCursorSQL, source *episodeSearchSource, lookup searchTitleLookup, yearIdx, phraseIdx, limit int) (string, []any) {
 	if cursor == nil || cursor.jump || parsed.ExactTitleHint == "" || parsed.Year != nil || parsed.Phrase != "" ||
-		len(filter.AllowedLibraryIDs) != 1 || cursor.request.GroupByWork || len(cursor.request.Definition.Groups) > 0 {
+		len(filter.AllowedLibraryIDs) != 1 || len(cursor.request.Definition.Groups) > 0 {
 		return "", nil
 	}
 	exactIdx := lookup.exactIdx
