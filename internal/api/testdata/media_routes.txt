@@ -1013,6 +1013,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media
@@ -2420,6 +2421,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media

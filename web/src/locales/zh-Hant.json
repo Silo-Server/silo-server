@@ -167879,6 +167879,44 @@
       "value": "AI 功能"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "依伺服器時區於 04:00 執行，保留 7 份備份，並在升級前先行備份。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo 會備份資料庫，以及上傳的圖片、大頭貼與字幕，但不包括你的媒體檔案。之後可以在管理區變更排程。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入伺服器的備份設定。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "正在使用儲存貯體 "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "為你的伺服器保持備份"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -167931,6 +167969,12 @@
       "value": "無法載入伺服器的設定。"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "請輸入不含路徑的完整位址，例如 http://192.168.1.20:8080。"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -167958,7 +168002,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "為了將通知送達 iOS 與 Android App，Silo 會透過 Silo 專案的推播轉送服務傳送請求，再經由 Apple 或 Google 送出。轉送服務絕不會收到作品名稱、訊息內容或姓名。App 會從你自己的伺服器取得內容。"
+      "value": "使用 Silo Push Relay 服務"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -167970,7 +168014,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "要允許手機與平板電腦通知嗎？"
+      "value": "啟用推播通知"
     }
   ],
   "web.setup.choices.reload": [
@@ -168421,10 +168465,40 @@
       "value": "你的媒體庫"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "標題與圖片"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo 要詢問哪些提供者、依什麼順序詢問，以及是否讀取存放在媒體旁的檔案。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新媒體庫"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "無法監看變更"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "預覽與跳過偵測"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "章節縮圖、進度列預覽，以及尋找可跳過的片段。這些作業會在背景使用處理器執行。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -168479,6 +168553,12 @@
     {
       "type": 0,
       "value": "新增你的媒體"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "正在監看變更"
     }
   ],
   "web.setup.media.addFailed": [
@@ -168585,6 +168665,18 @@
     {
       "type": 0,
       "value": "找不到媒體資料夾"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "其他語言"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "作品缺少標題時使用的備用語言，以及首次掃描時要額外儲存的語言。"
     }
   ],
   "web.setup.media.overlaps": [
@@ -169139,6 +169231,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "備份"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -169331,6 +169429,24 @@
     {
       "type": 0,
       "value": "正在尋找你的作品……"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "設定 Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "讓 Sonarr、Radarr 和其他 App 在有新檔案時通知 Silo"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "確認你的備份金鑰"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -170139,6 +170255,172 @@
     {
       "type": 0,
       "value": "留空即可保留已儲存的使用者名稱。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查 Silo 能否監看這些資料夾……"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "新增、重新命名或移除檔案時，Silo 會在幾秒內更新這個媒體庫。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo 無法監看 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "每晚的掃描仍會找到新檔案。若要更快取得新檔案，請在初始設定完成後設定 Autoscan，讓 Sonarr、Radarr 和其他 App 在有新檔案時通知 Silo。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "這台伺服器監看的資料夾數量已達上限，因此 Silo 無法監看 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 位於網路磁碟機（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上，這類磁碟機不會將變更通知 Silo，因此 Silo 無法監看它。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "已經過一分鐘，Silo 未在 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 中偵測到任何變更。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "只有每晚的掃描、Autoscan 或「立即掃描」會找到新檔案。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "這台伺服器允許 Silo 監看這些資料夾。請進行測試，確認變更能正確傳達。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "監看變更"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "測試監看"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "再次測試"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "直接在該資料夾中進行的任何變更都算數。Silo 會等候一分鐘，一偵測到變更就會在這裡更新。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo 無法執行測試。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 中建立新資料夾"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 位於集區或共用磁碟機（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上。在此掛載點以外進行的變更可能不會傳達到 Silo，請進行測試以確認。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo 偵測到 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 中的變更，表示監看功能正常。如果你建立了測試資料夾，現在可以將它刪除。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [
