@@ -930,7 +930,7 @@ export default function NotificationsAdminSettings() {
   const discordAppConfigured = discordOAuthConfigured && discordBotConfigured;
   // The bot token alone keeps messages going to accounts already linked.
   // Linking another one also needs the OAuth credentials and the public URL
-  // Discord redirects back to (DiscordLinkHandler.linkRefusal).
+  // Discord redirects back to (DiscordLinkHandler.linkOrigin).
   const discordPublicUrlSet = form.getValue("server.public_url").trim() !== "";
   const discordLinkingBlocked =
     discordBotConfigured && !(discordOAuthConfigured && discordPublicUrlSet);
