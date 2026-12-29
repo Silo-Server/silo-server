@@ -103,6 +103,12 @@ type transcodeWorkCapacityPlanner interface {
 	TranscodeWorkAvailableWith(eligible func(*nodepool.Node) bool) bool
 }
 
+// connectedTranscodeNodes lists the connected nodes, busy and draining ones
+// included.
+type connectedTranscodeNodes interface {
+	ConnectedTranscodeNodeURLs() []string
+}
+
 // transcodeNodeEnumerator lists the currently enabled transcode pool for
 // concurrent capability discovery.
 type transcodeNodeEnumerator interface {
@@ -143,22 +149,37 @@ func (p *NodeAwarePreparer) SetSettingsReader(settings SettingsReader) {
 // LocalFallbackAllowed reports whether this pooled preparer may execute on
 // the API host when no compatible node is available.
 func (p *NodeAwarePreparer) LocalFallbackAllowed(ctx context.Context) bool {
+	return p.checkLocalFallback(ctx) == nil
+}
+
+var (
+	errFallbackDisabled = errors.New("no eligible transcode node and local transcode fallback is disabled")
+	errNoTranscodeNode  = errors.New("no compatible transcode node")
+	// errNodesLackSupport means waiting cannot help: every connected node
+	// reported that it cannot run the recipe.
+	errNodesLackSupport = errors.New("no connected transcode node supports this recipe")
+)
+
+func (p *NodeAwarePreparer) checkLocalFallback(ctx context.Context) error {
 	if p == nil || p.planner == nil || p.settings == nil {
-		return true
+		return nil
 	}
 	values, err := p.settings.GetAll(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "load local transcode fallback setting failed", "component", "downloads", "error", err)
-		return false
+		return errors.New("could not read local transcode fallback setting")
 	}
-	return !strings.EqualFold(values[config.DownloadLocalTranscodeFallbackSettingKey], "false")
+	if strings.EqualFold(values[config.DownloadLocalTranscodeFallbackSettingKey], "false") {
+		return errFallbackDisabled
+	}
+	return nil
 }
 
 // prepareLocally enforces the live local-fallback policy before delegating to
 // the API host's artifact preparer.
 func (p *NodeAwarePreparer) prepareLocally(ctx context.Context, artifactID string, opts playback.TranscodeOpts, outputPath string) (PreparedArtifact, error) {
-	if !p.LocalFallbackAllowed(ctx) {
-		return PreparedArtifact{}, errors.New("no eligible transcode node and local transcode fallback is disabled")
+	if err := p.checkLocalFallback(ctx); err != nil {
+		return PreparedArtifact{}, err
 	}
 	if p.storageFull != nil && p.storageFull(0) {
 		return PreparedArtifact{}, ErrStorageFull
@@ -191,10 +212,22 @@ func (p *NodeAwarePreparer) prepareFile(ctx context.Context, artifactID string, 
 	request := downloadprepare.NewRequest(artifactID, opts)
 	node, release, storageRejected := p.reserveNode(ctx, artifactID, request, opts, storageFull)
 	if node == nil {
-		if storageRejected && !p.LocalFallbackAllowed(ctx) {
+		fallbackErr := p.checkLocalFallback(ctx)
+		switch {
+		case fallbackErr == nil:
+			return p.prepareLocally(ctx, artifactID, opts, outputPath)
+		case storageRejected:
 			return PreparedArtifact{}, ErrStorageFull
+		case refusals == 0 && errors.Is(fallbackErr, errFallbackDisabled):
+			if p.connectedNodesLackSupport(request, opts) {
+				return PreparedArtifact{}, errNodesLackSupport
+			}
+			return PreparedArtifact{}, errNoTranscodeNode
+		default:
+			// A node refused this attempt, or the setting could not be read:
+			// the attempt counts against the retry limit.
+			return PreparedArtifact{}, fallbackErr
 		}
-		return p.prepareLocally(ctx, artifactID, opts, outputPath)
 	}
 
 	grant, err := nodesource.GrantFile(ctx, p.sourceGrants, node.ID, &models.MediaFile{ID: opts.MediaFileID, FilePath: opts.InputPath})
@@ -312,6 +345,37 @@ func (p *NodeAwarePreparer) reserveNode(ctx context.Context, artifactID string, 
 		node, release = p.planner.ReserveTranscodeWork(workID, downloadJobKind)
 	}
 	return node, release, storageRejected
+}
+
+// connectedNodesLackSupport reports whether any node is connected and every
+// connected one, busy and draining nodes included, has reported that it cannot
+// run the recipe. The pool is read once, so a node leaving meanwhile cannot
+// turn an empty pool into an unable one. It reads the reports placement just
+// used. A node without a current report, such as one still starting, may yet
+// support it.
+func (p *NodeAwarePreparer) connectedNodesLackSupport(request downloadprepare.Request, opts playback.TranscodeOpts) bool {
+	pool, ok := p.planner.(connectedTranscodeNodes)
+	if !ok {
+		return false
+	}
+	connected := pool.ConnectedTranscodeNodeURLs()
+	now := time.Now()
+	for _, nodeURL := range connected {
+		report, ok := p.cachedRemoteCapabilitiesForNode(nodepool.NormalizeNodeURL(nodeURL), now)
+		if !ok || report.err != nil || !report.lacksSupport(request, opts) {
+			return false
+		}
+	}
+	return len(connected) > 0
+}
+
+// lacksSupport reports whether the node has settled that it cannot run the
+// recipe. A tone-map check still to be retried settles nothing.
+func (c *remoteToneMapCapabilities) lacksSupport(request downloadprepare.Request, opts playback.TranscodeOpts) bool {
+	mode, kind := opts.ToneMapMode, opts.ToneMapSourceKind
+	return request.ToneMapRequested() && !c.probe.Supports(mode, kind) && !c.probe.ExecutorPending(mode, kind) ||
+		request.StereoDownmixBoostRequested() && !supportsAudioBoostTransformation(c.transformations) ||
+		request.PreparedTracksRequested() && !slices.Contains(c.transportFeatures, playback.TransportFeaturePreparedTracksV1)
 }
 
 // recipeCapable is the reservation predicate of a preparation whose recipe

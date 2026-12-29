@@ -1,6 +1,8 @@
 # A download whose worker died on its last attempt runs past the retry limit,
 # or shows as preparing for as long as the queue stays busy.
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# A missing transcode node exhausts retries before a remote-only job can start.
+./internal/downloads TestRemoteOnlyPreparationWaitsForPlacementDB
 # Downloading both movie cards on one device blocks merging duplicates, or the
 # merge loses a removal the device has not confirmed.
 ./internal/downloads TestMergeDuplicateDeviceDownloadsDB
@@ -9,3 +11,5 @@
 # A download refused for the account's limits still sends the file, or a
 # finished one keeps its slot and blocks the next.
 ./internal/downloads TestSendingAFileHoldsASlotUntilItIsDeliveredDB
+# A file no connected node can convert keeps its download preparing forever.
+./internal/downloads TestUnsupportedPreparationFailsWithReasonDB

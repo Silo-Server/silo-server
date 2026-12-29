@@ -348,8 +348,7 @@ func (r *ArtifactRepository) MarkFailedOrRetry(ctx context.Context, id, owner, e
 }
 
 // DeferJob returns a running job to the queue until after delay without
-// counting the attempt, for a job that could not start for want of space
-// rather than because it failed. msg says why it waits.
+// counting the attempt. msg says why it waits for space or a node.
 func (r *ArtifactRepository) DeferJob(ctx context.Context, id, owner, msg string, delay time.Duration) (bool, error) {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE download_artifacts

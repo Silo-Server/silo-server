@@ -498,6 +498,23 @@ func (p *Planner) TranscodeNodeURLs() []string {
 	return urls
 }
 
+// ConnectedTranscodeNodeURLs returns, from one read of the pool, the healthy
+// and enabled transcode nodes a request can be signed for, whatever their load
+// and draining ones included.
+func (p *Planner) ConnectedTranscodeNodeURLs() []string {
+	if p == nil || p.transcodes == nil {
+		return nil
+	}
+	nodes := p.transcodes.KeyedNodes()
+	urls := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if node != nil && node.URL != "" && node.Enabled && node.Healthy {
+			urls = append(urls, node.URL)
+		}
+	}
+	return urls
+}
+
 // ReleaseSession removes a provisional node reservation when playback setup
 // fails or falls back locally before a node health report can account for it.
 func (p *Planner) ReleaseSession(sessionID string) {
