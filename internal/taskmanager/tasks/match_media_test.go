@@ -13,7 +13,7 @@ func (m *endlessMatcher) HasWork(context.Context) (bool, error) { return true, n
 
 func (m *endlessMatcher) ProcessBatch(context.Context) (int, bool, error) {
 	m.batches++
-	time.Sleep(3 * time.Minute)
+	time.Sleep(3 * time.Minute)     //nolint:forbidigo // synctest's fake clock
 	return 500, m.batches < 20, nil // Ends a run that ignores its limit.
 }
 

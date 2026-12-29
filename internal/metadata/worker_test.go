@@ -302,7 +302,7 @@ func TestMatchWorkerDoesNotWaitForTheSlowestTitle(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			time.Sleep(queue.takes[id-1])
+			time.Sleep(queue.takes[id-1]) //nolint:forbidigo // synctest's fake clock
 			return &ProcessResult{Updated: true}, nil
 		}
 		worker := NewMatchWorker(h.service, h.fileRepo, 2, 500, 0)
@@ -385,7 +385,7 @@ func TestDrainMatchQueueStopsCleanly(t *testing.T) {
 		"a job fails": {
 			process: func(ctx context.Context, job int, _ func()) (int, error) {
 				if job == 1 {
-					time.Sleep(time.Second)
+					time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock
 					return 0, broken
 				}
 				<-ctx.Done()
@@ -409,7 +409,7 @@ func TestDrainMatchQueueStopsCleanly(t *testing.T) {
 		"the scan is canceled": {
 			process: func(ctx context.Context, job int, cancelScan func()) (int, error) {
 				if job == 1 {
-					time.Sleep(time.Second)
+					time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock
 					cancelScan()
 					return 1, nil
 				}
@@ -510,7 +510,7 @@ func TestDrainMatchQueueKeepsWorkersWhenTheirNumberDrops(t *testing.T) {
 				if now := running.Add(1); job > 20 {
 					peak.Store(max(peak.Load(), now))
 				}
-				time.Sleep(time.Second)
+				time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock
 				if job == 8 {
 					workers.Store(2)
 				}
