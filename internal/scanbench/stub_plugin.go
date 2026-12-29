@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
@@ -43,6 +44,8 @@ const (
 	// stubStatsType asks Search for the plugin's counters. Going through an
 	// ordinary call keeps the plugin protocol unchanged.
 	stubStatsType = "scanbench-stats"
+	stubReload    = "reload" // read a changed catalog first
+	stubForget    = "forget" // drop the replies kept first
 )
 
 // ProviderTiming is how long a stub provider's upstream requests take.
@@ -130,7 +133,7 @@ type stubServer struct {
 
 	flights singleflight.Group
 	mu      sync.Mutex
-	cached  map[string]bool
+	caches  map[string]*replyCache
 	counts  map[string]*atomic.Int64
 }
 
@@ -151,7 +154,7 @@ func (s *stubServer) configure(_ context.Context, entries []*pluginv1.ConfigEntr
 	if s.cfg.Timing.Rate > 0 {
 		s.limiter = rate.NewLimiter(rate.Limit(s.cfg.Timing.Rate), int(max(s.cfg.Timing.Rate, 1)))
 	}
-	s.cached = make(map[string]bool)
+	s.forget()
 	s.counts = make(map[string]*atomic.Int64)
 	return s.reload()
 }
@@ -213,29 +216,36 @@ func allIDs(t *stubTitle) map[string]string {
 	return ids
 }
 
-// upstream stands for one HTTP request of the real plugin. Concurrent and
-// later requests with the same key share the first answer.
-func (s *stubServer) upstream(ctx context.Context, kind, key string) error {
-	key = kind + ":" + key
-	_, err, _ := s.flights.Do(key, func() (any, error) {
+func (s *stubServer) forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.caches = newReplyCaches(s.slug)
+}
+
+// cached stands for one HTTP request whose reply the real plugin keeps.
+// Concurrent callers share it.
+func (s *stubServer) cached(ctx context.Context, name, kind, key string, size int) error {
+	_, err, _ := s.flights.Do(kind+":"+key, func() (any, error) {
 		s.mu.Lock()
-		hit := s.cached[key]
+		cache := s.caches[name]
+		hit := cache.has(key, time.Now())
 		s.mu.Unlock()
 		if hit {
 			return nil, nil
 		}
-		if err := s.uncached(ctx, kind, key); err != nil {
+		if err := s.upstream(ctx, kind, key); err != nil {
 			return nil, err
 		}
 		s.mu.Lock()
-		s.cached[key] = true
+		cache.keep(key, size, time.Now())
 		s.mu.Unlock()
 		return nil, nil
 	})
 	return err
 }
 
-func (s *stubServer) uncached(ctx context.Context, kind, key string) error {
+// upstream stands for one HTTP request of the real plugin.
+func (s *stubServer) upstream(ctx context.Context, kind, key string) error {
 	s.mu.Lock()
 	n := s.counts[kind]
 	if n == nil {
@@ -247,7 +257,7 @@ func (s *stubServer) uncached(ctx context.Context, kind, key string) error {
 	if err := s.limiter.Wait(ctx); err != nil {
 		return err
 	}
-	return sleepContext(ctx, s.cfg.Timing.wait(s.cfg.Seed, s.slug, key))
+	return sleepContext(ctx, s.cfg.Timing.wait(s.cfg.Seed, s.slug, kind+":"+key))
 }
 
 func (s *stubServer) find(kind, own string, ids *structpb.Struct) *stubTitle {
@@ -274,7 +284,7 @@ func (s *stubServer) find(kind, own string, ids *structpb.Struct) *stubTitle {
 func (s *stubServer) Search(ctx context.Context, req *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
 	kind := req.GetItemType()
 	if kind == stubStatsType {
-		return s.stats(req.GetQuery() == "reload")
+		return s.stats(req.GetQuery())
 	}
 	if s.slug == providerTVDB && kind != kindSeries {
 		return &pluginv1.SearchMetadataResponse{}, nil
@@ -347,11 +357,14 @@ func (s *stubServer) searchTitle(ctx context.Context, kind, query string, year i
 	return res, nil
 }
 
-func (s *stubServer) stats(reload bool) (*pluginv1.SearchMetadataResponse, error) {
-	if reload {
+func (s *stubServer) stats(first string) (*pluginv1.SearchMetadataResponse, error) {
+	switch first {
+	case stubReload:
 		if err := s.reload(); err != nil {
 			return nil, err
 		}
+	case stubForget:
+		s.forget()
 	}
 	out := stubStats{Upstream: make(map[string]int64)}
 	s.mu.Lock()
@@ -368,13 +381,24 @@ func (s *stubServer) stats(reload bool) (*pluginv1.SearchMetadataResponse, error
 }
 
 func (s *stubServer) detail(ctx context.Context, t *stubTitle) error {
-	if err := s.upstream(ctx, "detail", fmt.Sprint(t.Kind, "|", s.id(t))); err != nil {
+	return s.cached(ctx, t.Kind, "detail", fmt.Sprint(t.Kind, "|", s.id(t)), t.replySize())
+}
+
+// season asks for the episodes of one season. TVDB lists a whole series at
+// once, and a series in another language a second time for its translations.
+func (s *stubServer) season(ctx context.Context, t *stubTitle, number int) error {
+	id := strconv.Itoa(s.id(t))
+	if s.slug == providerTMDB {
+		size := 0
+		if number >= 1 && number <= len(t.Seasons) {
+			size = t.Seasons[number-1] * replyPerEpisode
+		}
+		return s.cached(ctx, cachedEpisodes, "episodes", id+":"+strconv.Itoa(number), size)
+	}
+	if err := s.cached(ctx, cachedEpisodes, "episodes", id, 0); err != nil || !t.Foreign {
 		return err
 	}
-	if s.slug == providerTVDB && t.Foreign {
-		return s.upstream(ctx, "translation", strconv.Itoa(t.TVDB))
-	}
-	return nil
+	return s.cached(ctx, cachedEpisodes, "episodes", id+":translated", 0)
 }
 
 func stringsStruct(values map[string]string) *structpb.Struct {
@@ -528,15 +552,19 @@ func (s *stubServer) GetSeasons(ctx context.Context, req *pluginv1.GetSeasonsReq
 	if err := s.detail(ctx, t); err != nil {
 		return nil, err
 	}
+	if s.slug == providerTVDB && t.Foreign {
+		translations, ctx := errgroup.WithContext(ctx)
+		translations.SetLimit(5)
+		for i := range t.Seasons {
+			translations.Go(func() error { return s.upstream(ctx, "season-translation", fmt.Sprintf("%d:%d", t.TVDB, i+1)) })
+		}
+		if err := translations.Wait(); err != nil {
+			return nil, err
+		}
+	}
 	out := new(pluginv1.GetSeasonsResponse)
 	for i := range t.Seasons {
 		n := i + 1
-		if s.slug == providerTVDB && t.Foreign {
-			// The real plugin doesn't cache these.
-			if err := s.uncached(ctx, "season-translation", fmt.Sprintf("season-translation:%d:%d", t.TVDB, n)); err != nil {
-				return nil, err
-			}
-		}
 		id := strconv.Itoa(s.id(t)*100 + n)
 		out.Seasons = append(out.Seasons, &pluginv1.SeasonRecord{
 			SeasonNumber: int32(n), Title: fmt.Sprint("Season ", n), Overview: s.text(t, "season", 200, n),
@@ -552,12 +580,7 @@ func (s *stubServer) GetEpisodes(ctx context.Context, req *pluginv1.GetEpisodesR
 	if t == nil {
 		return &pluginv1.GetEpisodesResponse{}, nil
 	}
-	// TVDB lists a whole series at once, TMDB one season.
-	key := strconv.Itoa(s.id(t))
-	if s.slug == providerTMDB {
-		key += ":" + strconv.Itoa(n)
-	}
-	if err := s.upstream(ctx, "episodes", key); err != nil {
+	if err := s.season(ctx, t, n); err != nil {
 		return nil, err
 	}
 	out := new(pluginv1.GetEpisodesResponse)
@@ -582,8 +605,20 @@ func (s *stubServer) GetImages(ctx context.Context, req *pluginv1.GetImagesReque
 		return &pluginv1.GetImagesResponse{}, nil
 	}
 	if req.SeasonNumber != nil {
+		// TVDB finds the season's ID in the series, TMDB asks for the season to
+		// tell which poster is its own.
+		if s.slug == providerTVDB {
+			if err := s.detail(ctx, t); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.upstream(ctx, "season-images", fmt.Sprint(s.id(t), ":", req.GetSeasonNumber())); err != nil {
 			return nil, err
+		}
+		if s.slug == providerTMDB {
+			if err := s.season(ctx, t, int(req.GetSeasonNumber())); err != nil {
+				return nil, err
+			}
 		}
 		return &pluginv1.GetImagesResponse{Images: []*pluginv1.ImageRecord{{Kind: "poster", Url: s.art("poster", t, int(req.GetSeasonNumber())),
 			Language: "en", Width: 1000, Height: 1500, SeasonNumber: req.SeasonNumber}}}, nil

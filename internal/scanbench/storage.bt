@@ -21,6 +21,9 @@
  * does more in parallel would seem to do less.
  */
 
+/* A path of 199 characters at most. The default allows 64. */
+config = { BPFTRACE_MAX_STRLEN = 200 }
+
 BEGIN
 {
 	@opens = sum((uint64)0); @listings = sum((uint64)0); @stats = sum((uint64)0);

@@ -416,7 +416,13 @@ func (p *stubPlugins) stats(ctx context.Context) (stubStats, error) { return p.a
 
 // reload makes the plugins read a changed catalog.
 func (p *stubPlugins) reload(ctx context.Context) error {
-	_, err := p.ask(ctx, "reload")
+	_, err := p.ask(ctx, stubReload)
+	return err
+}
+
+// forget empties the plugins' caches, as the hours between two scans do.
+func (p *stubPlugins) forget(ctx context.Context) error {
+	_, err := p.ask(ctx, stubForget)
 	return err
 }
 

@@ -742,6 +742,9 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 				return res, err
 			}
 		}
+		if err := b.forgetReplies(ctx); err != nil {
+			return res, err
+		}
 		start := time.Now()
 		ingested, returned, err := b.scanTogether(ctx, kinds, scopes[i])
 		if err != nil {
@@ -787,6 +790,17 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 		res.Accuracy.add(one)
 	}
 	return res, nil
+}
+
+// forgetReplies empties the caches of both servers' plugins. The next scan of a
+// real server comes hours later.
+func (b *bench) forgetReplies(ctx context.Context) error {
+	if b.second != nil {
+		if _, err := b.second.ask(ctx, secondCommand{Do: secondForget}); err != nil {
+			return err
+		}
+	}
+	return b.plugins.forget(ctx)
 }
 
 // startProfile writes a CPU profile of one pass into dir. The returned function

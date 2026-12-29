@@ -165,6 +165,9 @@ func storageCounters(path string) (map[string]int64, error) {
 	if err != nil {
 		return nil, err
 	}
+	if info.Size() == 0 {
+		return nil, fmt.Errorf("%s is empty: its writer hasn't started", path)
+	}
 	tail := make([]byte, min(info.Size(), 8192))
 	if _, err := f.ReadAt(tail, info.Size()-int64(len(tail))); err != nil {
 		return nil, err

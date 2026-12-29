@@ -62,6 +62,7 @@ const (
 	secondRest   = "rest"   // finish what the match task has claimed
 	secondQuiet  = "quiet"  // answers when nothing is left to do
 	secondReload = "reload" // the providers' catalog has changed
+	secondForget = "forget" // empty the plugins' caches
 )
 
 type secondAnswer struct {
@@ -223,6 +224,8 @@ func (w *secondWorker) do(ctx context.Context, command secondCommand) (*secondAn
 		answer.LastUsed, err = w.bench.waitQuiet(ctx)
 	case secondReload:
 		err = w.bench.plugins.reload(ctx)
+	case secondForget:
+		err = w.bench.plugins.forget(ctx)
 	default:
 		err = fmt.Errorf("unknown command %q", command.Do)
 	}
