@@ -189946,6 +189946,44 @@
       "value": "\u200F\u202EAI features\u202C"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERuns at 04:00 in the server’s time zone, keeps 7 copies, and backs up before upgrades.\u202C"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo backs up the database and uploaded artwork, avatars, and subtitles, not your media files. Change the schedule later in Admin.\u202C"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load the server’s backup settings.\u202C"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsing bucket \u202C"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep your server backed up\u202C"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -189998,6 +190036,12 @@
       "value": "\u200F\u202ECouldn’t load the server’s settings.\u202C"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a full address such as http://192.168.1.20:8080, with no path.\u202C"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -190025,7 +190069,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ETo reach the iOS and Android apps, Silo sends a request through the Silo project’s push relay, then Apple or Google. The relay never receives titles, message text or names. The app fetches the content from your own server.\u202C"
+      "value": "\u200F\u202EUses Silo Push Relay service\u202C"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -190037,7 +190081,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EAllow phone and tablet notifications?\u202C"
+      "value": "\u200F\u202EEnable Push Notifications\u202C"
     }
   ],
   "web.setup.choices.reload": [
@@ -190488,10 +190532,40 @@
       "value": "\u200F\u202EYour libraries\u202C"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and artwork\u202C"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhich providers Silo asks, in what order, and whether to read files saved next to your media.\u202C"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "\u200F\u202ENew library\u202C"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t watch for changes\u202C"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreviews and skip detection\u202C"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChapter thumbnails, seek previews, and finding parts to skip. These run on the processor in the background.\u202C"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -190570,6 +190644,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd your media\u202C"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatching for changes\u202C"
     }
   ],
   "web.setup.media.addFailed": [
@@ -190676,6 +190756,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo media folder found\u202C"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOther languages\u202C"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback language when a title is missing, and extra languages to save during the first scan.\u202C"
     }
   ],
   "web.setup.media.overlaps": [
@@ -191230,6 +191322,12 @@
       "value": "\u200F\u202EAI\u202C"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBackups\u202C"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -191422,6 +191520,24 @@
     {
       "type": 0,
       "value": "\u200F\u202ELooking for your titles…\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up Autoscan\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet Sonarr, Radarr and other apps tell Silo when new files arrive\u202C"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConfirm your backup key\u202C"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -192250,6 +192366,176 @@
     {
       "type": 0,
       "value": "\u200F\u202ELeave blank to keep the saved username.\u202C"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking whether Silo can watch these folders…\u202C"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo updates this library within seconds when files are added, renamed or removed.\u202C"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe nightly scan will still find new files. To pick them up sooner, set up Autoscan after setup so Sonarr, Radarr and other apps tell Silo when files arrive.\u202C"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server has reached its limit of watched folders, so Silo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a network drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E), which doesn’t tell Silo about changes, so Silo can’t watch it.\u202C"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA minute passed and Silo didn’t see any change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the nightly scan, Autoscan or “Scan now” will find new files.\u202C"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server lets Silo watch these folders. Test it to be sure changes come through.\u202C"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch for changes\u202C"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest watching\u202C"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest again\u202C"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAny change directly in that folder counts. Silo will wait one minute and update here as soon as it sees one.\u202C"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t run the test.\u202C"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake a new folder in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a pooled or shared drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E). Changes made outside this mount may not reach Silo, so test it to be sure.\u202C"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo saw the change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, so watching works. If you made a test folder, you can delete it now.\u202C"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

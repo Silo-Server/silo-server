@@ -166145,6 +166145,44 @@
       "value": "Fitur AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Berjalan pukul 04.00 menurut zona waktu server, menyimpan 7 salinan, dan membuat cadangan sebelum upgrade."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo mencadangkan database serta gambar, avatar, dan subtitel yang diunggah, bukan file media Anda. Ubah jadwal nanti di Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pengaturan cadangan server."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Menggunakan bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Selalu cadangkan server Anda"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -166197,6 +166235,12 @@
       "value": "Tidak dapat memuat pengaturan server."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat lengkap seperti http://192.168.1.20:8080, tanpa path."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -166224,7 +166268,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Untuk menjangkau aplikasi iOS dan Android, Silo mengirim permintaan melalui relay push proyek Silo, lalu melalui Apple atau Google. Relay tidak pernah menerima judul, teks pesan, atau nama. Aplikasi mengambil konten dari server Anda sendiri."
+      "value": "Menggunakan layanan Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -166236,7 +166280,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Izinkan notifikasi ponsel dan tablet?"
+      "value": "Notifikasi push"
     }
   ],
   "web.setup.choices.reload": [
@@ -166687,10 +166731,40 @@
       "value": "Perpustakaan Anda"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Judul dan gambar"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Penyedia mana yang ditanyai Silo, dalam urutan apa, dan apakah file yang disimpan di samping media Anda ikut dibaca."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Perpustakaan baru"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memantau perubahan"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pratinjau dan deteksi bagian yang dapat dilewati"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Thumbnail bab, pratinjau posisi, dan penemuan bagian yang dapat dilewati. Proses ini berjalan di prosesor di latar belakang."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -166745,6 +166819,12 @@
     {
       "type": 0,
       "value": "Tambahkan media Anda"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Memantau perubahan"
     }
   ],
   "web.setup.media.addFailed": [
@@ -166851,6 +166931,18 @@
     {
       "type": 0,
       "value": "Folder media tidak ditemukan"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Bahasa lain"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bahasa cadangan saat judul tidak tersedia, dan bahasa tambahan yang disimpan selama pemindaian pertama."
     }
   ],
   "web.setup.media.overlaps": [
@@ -167405,6 +167497,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Cadangan"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167597,6 +167695,24 @@
     {
       "type": 0,
       "value": "Mencari judul Anda…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Siapkan Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Biarkan Sonarr, Radarr, dan aplikasi lain memberi tahu Silo saat ada file baru"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Konfirmasi kunci cadangan Anda"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -168405,6 +168521,176 @@
     {
       "type": 0,
       "value": "Biarkan kosong untuk mempertahankan nama pengguna yang disimpan."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Memeriksa apakah Silo dapat memantau folder ini…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo memperbarui perpustakaan ini dalam hitungan detik saat file ditambahkan, diganti namanya, atau dihapus."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat memantau folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Pemindaian malam tetap akan menemukan file baru. Agar file terdeteksi lebih cepat, siapkan Autoscan setelah penyiapan selesai agar Sonarr, Radarr, dan aplikasi lain memberi tahu Silo saat file masuk."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Server ini telah mencapai batas folder yang dipantau, sehingga Silo tidak dapat memantau folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada di drive jaringan ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") yang tidak memberi tahu Silo tentang perubahan, sehingga Silo tidak dapat memantaunya."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Satu menit telah berlalu dan Silo tidak melihat perubahan apa pun di folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Hanya pemindaian malam, Autoscan, atau “Pindai sekarang” yang akan menemukan file baru."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Server ini mengizinkan Silo memantau folder ini. Uji untuk memastikan perubahan terdeteksi."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Pemantauan perubahan"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Uji pemantauan"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Uji lagi"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Perubahan apa pun langsung di folder itu dihitung. Silo akan menunggu satu menit dan memperbarui di sini segera setelah melihat perubahan."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menjalankan pengujian."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Buat folder baru di "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada di drive gabungan atau bersama ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Perubahan yang dibuat di luar mount ini mungkin tidak sampai ke Silo, jadi uji untuk memastikan."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo melihat perubahan di folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", jadi pemantauan berfungsi. Jika Anda membuat folder uji, Anda dapat menghapusnya sekarang."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

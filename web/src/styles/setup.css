@@ -1,0 +1,1431 @@
+/* ================================================================
+   First-run setup
+   ================================================================
+   One dark room for every screen: Silo's logo as four near-black
+   slabs with a light behind them, one colour a step, and the form
+   beside it. The colour is all light; the controls stay plain.
+   ================================================================ */
+
+/* On the root, so menus and dialogs, which open outside the page, match it. */
+:root:has(.setup) {
+  --background: #05070d;
+  --foreground: #f4f5f8;
+  --card: #10141f;
+  --popover: #10141f;
+  --popover-foreground: #f4f5f8;
+  --primary: #0034fb;
+  --primary-foreground: #fff;
+  --primary-hover: #1a4bff;
+  --muted: #10141f;
+  /* 11:1 on the page: the explanations are read here, not glanced at. */
+  --muted-foreground-base: #c3c8d4;
+  --accent-base: #1a1f2d;
+  --border-base: #2c3343;
+  /* The one edge a field has: 3:1 on the page and on the field itself. */
+  --input-base: #5d6476;
+  --surface-raised-base: #0b0e17;
+  --ring: #6f93ff;
+  /* Shared settings parts mark things in violet; here what is on is white. */
+  --settings-accent: #f4f5f8;
+  --settings-accent-soft: rgb(255 255 255 / 0.06);
+  --settings-accent-line: rgb(255 255 255 / 0.2);
+  /* A step up from the app's own 12 and 14px. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+}
+
+/* The face sets its words close; at text sizes they run together. Browsers
+   don't pass the spacing on to buttons and fields. */
+.setup,
+:root:has(.setup) :is([role="dialog"], [role="alertdialog"], [data-slot="select-content"]),
+:root:has(.setup) :is(button, input, textarea) {
+  word-spacing: 0.08em;
+}
+
+.setup [data-slot="label"] {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+@media (prefers-contrast: more) {
+  :root:has(.setup) {
+    --muted-foreground-base: #e6e8ee;
+    --border-base: #6b7489;
+    --input-base: #aab1c2;
+  }
+}
+
+.setup {
+  position: relative;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  --setup-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --setup-gutter: clamp(1.25rem, 4vw, 3rem);
+}
+
+/* ── The stage ────────────────────────────────────────────────── */
+
+.setup-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: fade-in 1.2s var(--setup-ease) both;
+}
+
+.setup-stage > * {
+  position: absolute;
+  inset: 0;
+}
+
+/* Shades the light behind the step names. */
+.setup-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9rem;
+  background: linear-gradient(rgb(5 7 13 / 0.5), transparent);
+}
+
+.setup-wall > * {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.95s var(--setup-ease);
+}
+
+.setup-wall > [data-wall="account"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 24% 48%,
+      rgb(0 44 251 / 0.38) 0%,
+      rgb(0 30 214 / 0.2) 32%,
+      rgb(0 16 150 / 0.08) 60%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 42% at 34% 62%, rgb(16 64 255 / 0.16) 0%, transparent 82%);
+}
+
+.setup-wall > [data-wall="media"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 77% 52%,
+      rgb(245 9 70 / 0.4) 0%,
+      rgb(212 6 52 / 0.2) 34%,
+      rgb(140 3 28 / 0.07) 62%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 40% at 68% 48%, rgb(255 20 70 / 0.14) 0%, transparent 82%),
+    radial-gradient(
+      ellipse 78% 120% at 84% 54%,
+      rgb(9 4 5) 0%,
+      rgb(9 4 5 / 0.9) 56%,
+      transparent 100%
+    );
+}
+
+.setup-wall > [data-wall="choices"] {
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 21% 54%,
+      rgb(250 114 0 / 0.38) 0%,
+      rgb(222 98 0 / 0.19) 34%,
+      rgb(150 62 0 / 0.07) 62%,
+      transparent 84%
+    ),
+    radial-gradient(ellipse 30% 40% at 31% 48%, rgb(255 116 0 / 0.14) 0%, transparent 82%),
+    radial-gradient(
+      ellipse 78% 120% at 14% 54%,
+      rgb(9 6 3) 0%,
+      rgb(9 6 3 / 0.9) 56%,
+      transparent 100%
+    );
+}
+
+/* The red and orange corner gets the same neutral dark, or blue would turn it pink. */
+.setup-wall > [data-wall="ready"] {
+  background:
+    radial-gradient(ellipse 26% 42% at 98% 28%, rgb(245 9 70 / 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 24% 38% at 98% 74%, rgb(250 114 0 / 0.12) 0%, transparent 72%),
+    radial-gradient(
+      ellipse 34% 90% at 104% 46%,
+      rgb(8 5 5) 0%,
+      rgb(8 5 5 / 0.88) 54%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 70% 54% at 50% 36%,
+      rgb(0 52 251 / 0.3) 0%,
+      rgb(0 42 206 / 0.16) 36%,
+      rgb(0 24 120 / 0.06) 66%,
+      transparent 88%
+    ),
+    radial-gradient(ellipse 26% 50% at 4% 40%, rgb(0 52 251 / 0.14) 0%, transparent 72%);
+}
+
+.setup-stage[data-step="account"] [data-wall="account"],
+.setup-stage[data-step="media"] [data-wall="media"],
+.setup-stage[data-step="choices"] [data-wall="choices"] {
+  opacity: calc(0.78 + var(--setup-progress) * 0.22);
+}
+
+.setup-stage[data-step="ready"] [data-wall="ready"] {
+  opacity: 1;
+}
+
+/* Breaks up the bands a wide dark gradient shows on an 8-bit screen. */
+/* One dot of grain is one pixel of the screen, however dense that is. */
+.setup-grain {
+  background-size: 256px 256px;
+}
+@media (min-resolution: 1.5dppx) {
+  .setup-grain {
+    background-size: 128px 128px;
+  }
+}
+@media (min-resolution: 2.5dppx) {
+  .setup-grain {
+    background-size: 85.333px 85.333px;
+  }
+}
+
+.setup-mark {
+  width: 100%;
+  height: 100%;
+}
+
+[dir="rtl"] :is(.setup-wall, .setup-mark) {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .setup-words-upright {
+  transform: scaleX(-1);
+}
+
+.setup-camera,
+.setup-slab {
+  transform-origin: 0 0;
+  transition: transform 1.05s var(--setup-ease);
+}
+
+/* A slab's edge: one fine line at any size, not one that grows with the logo. */
+.setup-hairline {
+  fill: none;
+  stroke-width: 0.75px;
+  vector-effect: non-scaling-stroke;
+}
+
+.setup-light,
+.setup-rim,
+.setup-slot-light {
+  opacity: 0;
+  transition: opacity 0.85s var(--setup-ease);
+}
+
+.setup-stage[data-step="account"] [data-lit="account"],
+.setup-stage[data-step="media"] [data-lit="media"],
+.setup-stage[data-step="choices"] [data-lit="choices"] {
+  .setup-light {
+    opacity: calc(0.82 + var(--setup-progress) * 0.18);
+  }
+  .setup-rim {
+    opacity: calc(0.55 + var(--setup-progress) * 0.25);
+  }
+  .setup-slot-light {
+    opacity: calc(0.6 + var(--setup-progress) * 0.4);
+  }
+}
+
+.setup-stage[data-step="ready"] {
+  .setup-light {
+    opacity: 0.5;
+  }
+  .setup-rim,
+  .setup-slot-light {
+    opacity: 0.36;
+  }
+}
+
+.setup-words {
+  fill: rgb(244 245 248 / 0.94);
+  font-family: var(--font-family-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  transition: opacity 0.4s var(--setup-ease);
+}
+
+.setup-stage[data-step="ready"] .setup-words {
+  opacity: 0;
+}
+
+/* One view of the same logo a step. On the last screen its slabs part. */
+.setup-stage[data-step="account"] .setup-camera {
+  transform: translate(-155px, -210px) scale(2.74);
+}
+.setup-stage[data-step="media"] .setup-camera {
+  transform: translate(875px, -1185px) scale(3.04);
+}
+.setup-stage[data-step="choices"] .setup-camera {
+  transform: translate(-195px, -1895px) scale(3.06);
+}
+.setup-stage[data-step="ready"] {
+  [data-slab="top"] {
+    transform: translate(-435px, -135px) scale(2.22);
+  }
+  [data-slab="account"] {
+    transform: translate(-410px, -70px) scale(2.22);
+  }
+  [data-slab="media"] {
+    transform: translate(1235px, -1055px) scale(2.35);
+  }
+  [data-slab="choices"] {
+    transform: translate(1270px, -995px) scale(2.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-camera,
+  .setup-slab {
+    transition: none;
+  }
+}
+
+/* ── The page ─────────────────────────────────────────────────── */
+
+.setup-page {
+  position: relative;
+}
+
+.setup-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1.5rem;
+  width: min(100% - 2 * var(--setup-gutter), 75rem);
+  min-height: 6rem;
+  margin-inline: auto;
+}
+
+.setup-brand {
+  width: 6rem;
+  height: 3.125rem;
+  /* The file has clear space around the logo; this lines it up with the page. */
+  margin-inline-start: -0.75rem;
+}
+
+.setup-progress {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1rem;
+  font-weight: var(--font-weight-medium, 500);
+  /* Brighter than muted text: the light runs behind these. */
+  color: color-mix(in srgb, var(--foreground) 82%, var(--background));
+}
+
+.setup-progress li::before {
+  content: "";
+  display: block;
+  width: 3rem;
+  height: 3px;
+  margin-bottom: 0.5rem;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.setup-progress li[data-step="account"] {
+  --setup-line: #306bff;
+}
+.setup-progress li[data-step="media"] {
+  --setup-line: #f50b4f;
+}
+.setup-progress li[data-step="playback"] {
+  --setup-line: #ff441d;
+}
+.setup-progress li[data-step="choices"] {
+  --setup-line: #fa7604;
+}
+.setup-progress li[data-step="backups"] {
+  --setup-line: #fa8c05;
+}
+.setup-progress li[data-step="ai"] {
+  --setup-line: #faa106;
+}
+
+.setup-progress li[data-state="current"] {
+  color: var(--foreground);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup-progress li[data-state="current"]::before {
+  background: var(--setup-line);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--setup-line) 60%, transparent);
+}
+
+.setup-progress li[data-state="done"]::before {
+  background: color-mix(in srgb, var(--setup-line) 55%, transparent);
+}
+
+.setup-picker {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.setup-main {
+  margin-inline: var(--setup-gutter);
+  padding-block: 1rem 3.5rem;
+  animation: fade-in 0.55s var(--setup-ease) both;
+}
+
+.setup-page[data-step="ready"] :is(.setup-top, .setup-main) {
+  max-width: 67.5rem;
+}
+
+.setup-page[data-step="ready"] .setup-main {
+  margin-inline: auto;
+  width: calc(100% - 2 * var(--setup-gutter));
+}
+
+/* Only what takes a while says so. */
+.setup-loading {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+  animation: fade-in 0.3s 0.6s both;
+}
+
+/* Beside the logo: the form takes the half its slab leaves dark. */
+@media (min-width: 56.25rem) {
+  .setup-main {
+    padding-block: clamp(0.75rem, 6dvh, 5rem) 4rem;
+    max-width: 34rem;
+  }
+  .setup-page:is(
+      [data-step="account"],
+      [data-step="choices"],
+      [data-step="backups"],
+      [data-step="ai"]
+    )
+    .setup-main {
+    margin-inline-start: max(48%, calc(50% - 1.5rem));
+  }
+  .setup-page:is([data-step="media"], [data-step="playback"]) .setup-main {
+    margin-inline-start: max(var(--setup-gutter), calc((100% - 75rem) / 2));
+    max-width: min(34rem, 54% - var(--setup-gutter));
+  }
+  .setup-page[data-step="ready"] .setup-main {
+    padding-top: 0.5rem;
+  }
+}
+
+/* Above the form: the logo is a view across the top that fades into the page. */
+@media (max-width: 56.24rem) {
+  .setup-stage {
+    position: absolute;
+    bottom: auto;
+    height: 13.75rem;
+    mask-image: linear-gradient(#000 55%, transparent);
+  }
+  .setup-stage[data-step="ready"] {
+    height: 10.5rem;
+  }
+  .setup-top {
+    grid-template-columns: auto 1fr;
+    row-gap: 4.25rem;
+    padding-top: 0.75rem;
+  }
+  .setup-progress {
+    grid-area: 2 / 1 / auto / -1;
+    gap: 0.75rem clamp(0.625rem, 3vw, 2rem);
+    font-size: clamp(0.8125rem, 3.4vw, 1rem);
+  }
+  .setup-progress li::before {
+    width: 100%;
+    min-width: 1.5rem;
+  }
+  .setup-picker {
+    grid-column: 2;
+  }
+  .setup-wall > :is([data-wall="account"], [data-wall="media"], [data-wall="choices"]) {
+    background: radial-gradient(
+      ellipse 85% 95% at 50% 42%,
+      rgb(var(--setup-lamp) / 0.34) 0%,
+      rgb(var(--setup-lamp) / 0.13) 48%,
+      transparent 82%
+    );
+  }
+  .setup-wall > [data-wall="account"] {
+    --setup-lamp: 0 52 251;
+  }
+  .setup-wall > [data-wall="media"] {
+    --setup-lamp: 245 8 54;
+  }
+  .setup-wall > [data-wall="choices"] {
+    --setup-lamp: 250 108 0;
+  }
+  .setup-words {
+    display: none;
+  }
+  .setup-stage[data-step="account"] .setup-camera {
+    transform: translate(185px, -310px) scale(3.55);
+  }
+  .setup-stage[data-step="media"] .setup-camera {
+    transform: translate(145px, -1720px) scale(4.25);
+  }
+  .setup-stage[data-step="choices"] .setup-camera {
+    transform: translate(145px, -2530px) scale(4.25);
+  }
+  .setup-stage[data-step="ready"] {
+    [data-slab="top"] {
+      transform: translate(-180px, 40px) scale(2.6);
+    }
+    [data-slab="account"] {
+      transform: translate(-900px, -290px) scale(2.6);
+    }
+    [data-slab="media"] {
+      transform: translate(860px, -960px) scale(2.6);
+    }
+    [data-slab="choices"] {
+      transform: translate(1180px, -1480px) scale(2.6);
+    }
+  }
+}
+
+/* ── Controls ─────────────────────────────────────────────────── */
+
+/* From the root, so dialogs, which open outside the page, get them too. */
+
+:root:has(.setup) [data-slot="button"][data-size="lg"] {
+  height: 3rem;
+  padding-inline: 1.5rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+:root:has(.setup) [data-slot="button"][data-size="lg"][data-variant="ghost"] {
+  padding-inline: 1rem;
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+}
+
+/* Focus draws its ring with the same property. */
+:root:has(.setup) [data-slot="button"][data-variant="default"]:not(:focus-visible) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+:root:has(.setup) [data-slot="button"][data-variant="outline"] {
+  background: rgb(255 255 255 / 0.045);
+}
+
+:root:has(.setup) [data-slot="button"][data-variant="outline"]:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+:root:has(.setup) :is([data-slot="input"], [data-slot="select-trigger"]) {
+  border-radius: 0.5625rem;
+  background: rgb(11 14 23 / 0.88);
+}
+
+/* What is on is white. Blue is kept for the one button that goes on. */
+:root:has(.setup) [data-slot="checkbox"][data-state="checked"] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+
+:root:has(.setup) [data-slot="checkbox"] {
+  border-radius: 0.375rem;
+}
+
+:root:has(.setup) [data-slot="switch"] {
+  width: 2.75rem;
+  height: 1.5rem;
+  padding-inline: 2px;
+}
+
+:root:has(.setup) [data-slot="switch-thumb"] {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+:root:has(.setup) [data-slot="switch"][data-state="checked"] {
+  background: var(--foreground);
+}
+
+:root:has(.setup) [data-slot="switch-thumb"][data-state="checked"] {
+  background: var(--background);
+  translate: calc(1.25rem * var(--dir-sign));
+}
+
+/* ── Text and lists ───────────────────────────────────────────── */
+
+.setup-heading h1 {
+  font-family: var(--font-family-display);
+  font-size: clamp(1.875rem, 1.3rem + 1.5vw, 2.375rem);
+  line-height: 1.1;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.setup-heading p {
+  margin-top: 0.75rem;
+  max-width: 34rem;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  margin-top: 1.5rem;
+}
+
+.setup-fields {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.setup-field {
+  display: grid;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+  gap: 0.5rem;
+}
+
+.setup-field input {
+  height: 2.875rem;
+  padding-inline: 0.9375rem;
+  font-size: 0.9375rem;
+}
+
+.setup-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: start;
+  padding-block: 0.25rem;
+  border-radius: 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--muted-foreground);
+}
+
+.setup-more:hover {
+  color: var(--foreground);
+}
+
+.setup-more:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.setup-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.setup-fields[hidden] {
+  display: none;
+}
+
+.setup-actions > .setup-notice {
+  flex-basis: 100%;
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.setup-heading + .setup-actions {
+  margin-top: 2rem;
+}
+
+.setup-subheading {
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold, 600);
+  margin-bottom: 0.75rem;
+}
+
+.setup-note {
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+
+.setup-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.setup-list + .setup-note {
+  margin-top: 0.75rem;
+}
+
+/* ── Media ────────────────────────────────────────────────────── */
+
+.setup-editor {
+  display: grid;
+  gap: 1.375rem;
+}
+
+.setup-editor .setup-subheading {
+  margin-bottom: 0;
+}
+
+.setup-label {
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup-label + .setup-note {
+  margin-top: 0.375rem;
+}
+
+.setup-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(6.25rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+
+.setup-type {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.4375rem;
+  padding: 0.75rem 0.25rem;
+  border: 1px solid var(--input);
+  border-radius: 0.625rem;
+  background: rgb(11 14 23 / 0.88);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium, 500);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast),
+    background-color var(--duration-fast);
+}
+
+/* The whole tile is the radio button. */
+.setup-type input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.setup-type:hover {
+  color: var(--foreground);
+  background: var(--accent);
+}
+
+.setup-type:has(:checked) {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+  color: var(--foreground);
+}
+
+.setup-type:has(:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--ring) 60%, transparent);
+  outline-offset: 2px;
+}
+
+.setup-types[aria-invalid] .setup-type {
+  border-color: var(--destructive);
+}
+
+.setup-folder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.75rem;
+  padding-block: 0.375rem;
+}
+
+.setup-folder-error {
+  grid-column: 2 / -1;
+  padding-bottom: 0.375rem;
+}
+
+.setup-path {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-folder-error {
+  font-size: 0.875rem;
+  color: var(--destructive);
+}
+
+.setup-library {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-block: 0.875rem;
+}
+
+.setup-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.setup-language > div {
+  flex: 1 1 16rem;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.setup-choice > .setup-watch {
+  flex-basis: 100%;
+}
+
+.setup-choice:has(> .setup-watch) {
+  flex-wrap: wrap;
+  row-gap: 0.875rem;
+}
+
+/* The switch stays beside its name when the result wraps below. */
+.setup-choice:has(> .setup-watch) > :first-child {
+  flex-basis: 12rem;
+}
+
+.setup-watch {
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.setup-watch-problem {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+}
+
+.setup-watch-line,
+.setup-watch-try {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.setup-watch-line svg,
+.setup-watch-try > svg {
+  flex-shrink: 0;
+  margin-top: 0.1875rem;
+}
+
+.setup-watch-line[data-tone="good"] svg {
+  color: var(--success);
+}
+
+.setup-watched {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.setup-watched[data-working="false"] {
+  color: var(--warning);
+}
+
+/* The heading's button covers the row: the whole of it opens the group. */
+.setup-group {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1.5rem;
+  padding-block: 1.25rem;
+
+  button {
+    font-size: 1rem;
+    font-weight: var(--font-weight-semibold, 600);
+    text-align: start;
+  }
+
+  button::after {
+    content: "";
+    position: absolute;
+    inset: 0.5rem 0;
+    border-radius: 0.5rem;
+  }
+
+  button:focus-visible {
+    outline: none;
+  }
+
+  button:focus-visible::after {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  > svg {
+    grid-area: 1 / 2 / span 2;
+    width: 1rem;
+    height: 1rem;
+    color: var(--muted-foreground);
+  }
+
+  > svg[data-open] {
+    transform: rotate(180deg);
+  }
+
+  &:hover > svg {
+    color: var(--foreground);
+  }
+}
+
+/* What a group holds sits on a panel of its own, a level below the page. */
+.setup-group-body {
+  margin-bottom: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: rgb(11 14 23 / 0.92);
+}
+
+.setup-group-body[hidden] {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .setup-group-body {
+    padding: 1rem;
+  }
+}
+
+/* The admin editor's own fields, set in this page's type and without its cards. */
+.setup-group-body :is(.space-y-5, .space-y-3) > * {
+  margin-block: 0;
+}
+
+.setup-group-body > :is(.space-y-5, .space-y-3) > * + * {
+  margin-top: 1.125rem;
+  padding-top: 1.125rem;
+  border-top: 1px solid var(--border);
+}
+
+.setup-group-body .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Shared admin settings rows (such as server-wide language pickers) stack like setup fields. */
+.setup-group-body .settings-field-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.625rem;
+  padding-block: 0;
+  border-bottom: 0;
+
+  > * {
+    width: 100%;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+
+  > :last-child {
+    justify-content: flex-start;
+    gap: 0;
+
+    > :first-child {
+      flex: 1 1 auto;
+      justify-content: flex-start;
+      width: 100%;
+    }
+
+    > [aria-hidden="true"] {
+      display: none;
+    }
+  }
+
+  p {
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+}
+
+.setup-group-body :is([data-slot="select-trigger"], [role="combobox"]) {
+  width: 100%;
+  height: 2.875rem;
+  padding-inline: 0.9375rem;
+  border-radius: 0.5625rem;
+  background: rgb(11 14 23 / 0.88);
+  font-size: 0.9375rem;
+}
+
+.setup-group-body [data-slot="label"] + p {
+  margin-top: 0.25rem;
+}
+
+.setup-group-body [data-slot="setting-card"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.setup-group-body > .space-y-3 > [data-slot="setting-card"] + [data-slot="setting-card"],
+.setup-group-body > .space-y-5 > * + [data-slot="setting-card"] {
+  padding-top: 1.125rem;
+  border-top: 1px solid var(--border);
+}
+
+/* A list, and the switch above one, keep clear of the text that explains them. */
+.setup-group-body p + :is([role="group"], .mb-3) {
+  margin-top: 0.75rem;
+}
+
+.setup-group-body p + .mb-3 {
+  margin-top: 1.125rem;
+}
+
+.setup-group-body [data-slot="provider-level"] {
+  margin-bottom: 0.75rem;
+}
+
+.setup-group-body [data-slot="provider-level"] > button {
+  gap: 0.5rem;
+  min-height: 2rem;
+  color: var(--foreground);
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.setup-group-body [data-slot="provider-level"] .font-mono {
+  font-family: inherit;
+}
+
+.setup-group-body [data-slot="provider-level"] [data-slot="button"] {
+  width: 2rem;
+  height: 2rem;
+}
+
+.setup-group-body [data-slot="provider-level"] [data-slot="button"] svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.setup-group-body label:has(> input[type="checkbox"]) {
+  min-height: 2.25rem;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+}
+
+.setup-group-body input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (pointer: coarse) {
+  .setup-group-body label:has(> input[type="checkbox"]) {
+    min-height: 2.75rem;
+  }
+
+  .setup-group-body [data-slot="provider-level"] [data-slot="button"] {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* Its colours are gone here, and with them what is chosen and where setup is. */
+@media (forced-colors: active) {
+  .setup-type:has(:checked),
+  .setup-progress li[data-state="current"] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .setup-stage {
+    display: none;
+  }
+}
+
+.setup-notice {
+  scroll-margin-block: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  justify-items: start;
+  gap: 0.625rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.setup-notice[data-tone="warn"] {
+  background: color-mix(in srgb, var(--warning) 12%, var(--background));
+}
+
+.setup-notice h2 {
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.setup-notice p {
+  color: var(--muted-foreground);
+}
+
+/* ── Playback ─────────────────────────────────────────────────── */
+
+.setup-notice-news {
+  display: grid;
+  gap: 0.375rem;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.setup-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.setup-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  list-style: decimal;
+  font-size: 0.9375rem;
+}
+
+.setup-steps li::marker {
+  color: var(--muted-foreground);
+}
+
+.setup-code {
+  position: relative;
+  width: 100%;
+  border-radius: 0.5625rem;
+  background: rgb(5 7 13 / 0.72);
+
+  /* Small enough for the longest line of the compose file on a computer. */
+  pre {
+    padding: 0.75rem;
+    overflow-x: auto;
+    border-radius: inherit;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  &[data-wrap] pre {
+    padding-inline-end: 3rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  pre:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    background: rgb(5 7 13 / 0.9);
+  }
+}
+
+.setup-steps .setup-code {
+  margin-top: 0.5rem;
+}
+
+/* ── Choices ──────────────────────────────────────────────────── */
+
+.setup-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding-block: 1.25rem;
+}
+
+.setup-destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.875rem 1rem;
+  padding-block: 1.25rem;
+}
+
+/* A choice that waits for an answer instead of starting out on. */
+.setup-question {
+  display: grid;
+  gap: 0.75rem;
+  padding-block: 1.25rem;
+}
+
+.setup-question .setup-choice-about {
+  margin-top: 0;
+}
+
+.setup-answers {
+  grid-template-columns: repeat(2, minmax(0, 11rem));
+}
+
+/* The rows line up with the switches above, and a job's rows stay together. */
+.setup-models {
+  --settings-control-w: 17rem;
+  --settings-unit-w: 0rem;
+}
+
+.setup-models > div {
+  padding-block: 0.625rem;
+}
+
+.setup-models > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.setup-models .settings-field-row {
+  border-bottom: 0;
+  padding-block: 0.375rem;
+
+  > :last-child {
+    gap: 0;
+  }
+}
+
+.setup-choice-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* ── Ready ────────────────────────────────────────────────────── */
+
+.setup-ready-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.setup-posters {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin-block: 1.25rem 2rem;
+}
+
+@media (min-width: 48rem) {
+  .setup-posters {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.8125rem;
+  }
+}
+
+/* Whole rows only: four to a row on a phone. */
+@media (max-width: 47.99rem) {
+  .setup-poster:nth-of-type(n + 13) {
+    display: none;
+  }
+}
+
+/* A title by name, with its poster fading in over it once it has loaded. */
+.setup-poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  aspect-ratio: 2 / 3;
+  padding: 0.75rem;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: rgb(11 14 23 / 0.6);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 22px 44px -12px rgb(0 0 0 / 0.78);
+  font-size: 0.875rem;
+  line-height: 1.3;
+
+  p {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-weight: var(--font-weight-semibold, 600);
+    animation: fade-in var(--duration-slow) var(--ease-out) both;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+
+  span {
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+
+  &[data-drawn] img {
+    opacity: 1;
+  }
+}
+
+/* One light passes along the wall while Silo works: tile after tile, so it
+   reads as a search and not as fourteen spinners. */
+@media (prefers-reduced-motion: no-preference) {
+  .setup-posters[data-arriving] .setup-poster:not([data-drawn]) {
+    background-image: linear-gradient(
+      105deg,
+      transparent 32%,
+      rgb(91 130 255 / 0.2) 50%,
+      transparent 68%
+    );
+    background-repeat: no-repeat;
+    background-size: 260% 100%;
+    animation: setup-search 3.2s linear infinite;
+  }
+  .setup-poster:nth-of-type(7n + 2) {
+    animation-delay: 0.12s;
+  }
+  .setup-poster:nth-of-type(7n + 3) {
+    animation-delay: 0.24s;
+  }
+  .setup-poster:nth-of-type(7n + 4) {
+    animation-delay: 0.36s;
+  }
+  .setup-poster:nth-of-type(7n + 5) {
+    animation-delay: 0.48s;
+  }
+  .setup-poster:nth-of-type(7n + 6) {
+    animation-delay: 0.6s;
+  }
+  .setup-poster:nth-of-type(7n) {
+    animation-delay: 0.72s;
+  }
+}
+
+@keyframes setup-search {
+  from {
+    background-position: 130% 0;
+  }
+  45%,
+  to {
+    background-position: -30% 0;
+  }
+}
+
+.setup-posters-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.setup-ready-columns {
+  display: grid;
+  gap: 2.25rem 3.25rem;
+}
+
+/* Without a library there are no posters to keep them apart. */
+.setup-ready-top + .setup-ready-columns {
+  margin-top: 2.5rem;
+}
+
+@media (min-width: 56rem) {
+  .setup-ready-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.setup-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.setup-address code {
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-semibold, 600);
+  overflow-wrap: anywhere;
+}
+
+.setup-next {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-block: 0.875rem;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.setup-next:hover .setup-next-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.setup-next:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

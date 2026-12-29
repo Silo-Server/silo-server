@@ -45,12 +45,9 @@ function lazyPlaybackForMode(saved: string, next: string, storage: string): stri
 /**
  * Marker source edits for the setup wizard, which has no lazy playback row:
  * a source change stages `markers.lazy_playback` along with it. The value is
- * worked out from the source and storage edits still standing, and once they
+ * worked out from the source edit still standing, and once they
  * imply none, lazy playback goes back to what it held before. Save therefore
- * never writes it without the visible edit that caused it. A storage change
- * on its own leaves lazy playback alone: on-demand lookups run at playback
- * whatever it holds, and under server detection it also turns on local
- * detection.
+ * never writes it without the visible edit that caused it.
  */
 export function useMarkerSourceDraft(form: MarkerForm) {
   const lazyBefore = useRef<LazyPlaybackBefore | null>(null);
@@ -91,11 +88,5 @@ export function useMarkerSourceDraft(form: MarkerForm) {
     stageLazyPlayback(value, form.getValue(MARKER_ONLINE_STORAGE_KEY));
   }
 
-  function setOnlineStorage(value: string) {
-    forgetStaleBefore();
-    form.setValue(MARKER_ONLINE_STORAGE_KEY, value);
-    stageLazyPlayback(form.getValue(MARKER_MODE_KEY), value);
-  }
-
-  return { setMarkerMode, setOnlineStorage };
+  return { setMarkerMode };
 }
