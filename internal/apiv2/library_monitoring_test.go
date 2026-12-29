@@ -23,6 +23,16 @@ func monitoredFolder(id, sortOrder int) *models.MediaFolder {
 	return &models.MediaFolder{ID: id, Name: "lib", Enabled: true, RealtimeMonitoring: true, SortOrder: sortOrder}
 }
 
+// folderCheckFixtureCases need no service: the folder does not exist.
+func folderCheckFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "check_realtime_monitoring_folder_missing", operationID: "checkRealtimeMonitoringFolder",
+			scenario: "The folder is not on the answering server.",
+			method:   http.MethodGet, path: monitoringPath + "/check?path=/silo-fixture-missing", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/RealtimeMonitoringCheck"},
+	}
+}
+
 // libraryMonitoringFixtureCases run against fixtureDeps' monitoring fake.
 func libraryMonitoringFixtureCases() []fixtureCase {
 	return []fixtureCase{
