@@ -40,23 +40,38 @@ func TestVideoSubtitleFolderKeepsTagsOfAMoreSpecificName(t *testing.T) {
 	}
 }
 
-// The walk notes which folders hold no subtitles, so they aren't read again. A
-// folder whose only subtitles are in a Subs/ folder is not one of them.
-func TestDetectAfterAWalkFindsASubtitleFolder(t *testing.T) {
+// The walk notes which folders hold no subtitles, so a new video there is not
+// looked up again. A folder whose only subtitles are in a Subs/ folder is not
+// one of them, and a video with stored subtitles always gets another look: the
+// walk may have listed its folder while a download replaced the file.
+func TestDetectAfterAWalkThatEvictedTheListing(t *testing.T) {
 	root := t.TempDir()
-	movie := filepath.Join(root, "Film", "Film.mkv")
-	writeTestFile(t, movie, "")
+	plain, inFolder := filepath.Join(root, "Plain", "Plain.mkv"), filepath.Join(root, "Film", "Film.mkv")
+	writeTestFile(t, plain, "")
+	writeTestFile(t, filepath.Join(root, "Plain", "poster.jpg"), "") // two entries don't fit the cache
+	writeTestFile(t, inFolder, "")
 	writeTestFile(t, filepath.Join(root, "Film", "Subs", "English.srt"), "")
-	listings := newWalkListings()
+	listings := newBoundedWalkListings(1, walkListingsMaxBytes)
 	ctx := context.WithValue(t.Context(), walkListingsKey{}, listings)
 	if _, failures, err := collectLogicalFilePaths(ctx, []string{root}, "movies", []string{root}); err != nil || len(failures) != 0 {
 		t.Fatalf("walk: %v, failures: %v", err, failures)
 	}
+	writeTestFile(t, filepath.Join(root, "Plain", "Plain.en.srt"), "")
 	cache := newExternalSubtitleDirCache("movies")
 	cache.walk = listings
-	got, err := cache.Detect(movie)
-	if err != nil || len(got) != 1 || got[0].Language != "en" {
-		t.Fatalf("Detect = %#v, %v; want the subtitle in Subs/", got, err)
+	for _, tc := range []struct {
+		name   string
+		detect func(string) ([]ExternalSubtitleInfo, error)
+		video  string
+		want   int
+	}{
+		{"new video in a folder without subtitles", cache.DetectNew, plain, 0},
+		{"new video with a subtitle folder", cache.DetectNew, inFolder, 1},
+		{"video with stored subtitles", cache.Detect, plain, 1},
+	} {
+		if got, err := tc.detect(tc.video); err != nil || len(got) != tc.want {
+			t.Errorf("%s: %v, %v; want %d", tc.name, got, err, tc.want)
+		}
 	}
 }
 

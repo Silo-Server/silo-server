@@ -47,7 +47,7 @@ func IsSubtitleSidecar(path string) bool {
 // folder; a folder without one holds no subtitles for its videos.
 func isSubtitleEntry(entry os.DirEntry) bool {
 	if entry.IsDir() {
-		return subtitleDirLabels[normalizeScannerDirLabel(entry.Name())]
+		return !SkippedDirName(entry.Name()) && subtitleDirLabels[normalizeScannerDirLabel(entry.Name())]
 	}
 	return IsSubtitleSidecar(entry.Name())
 }
@@ -178,13 +178,9 @@ func (c *externalSubtitleDirCache) listing(dir string) (externalSubtitleDirListi
 //
 // The language and flags come from the name, as ParseSubtitleSuffix reads
 // them. When a subtitle folder can't be read, Detect returns the error with
-// the sidecars it found before it. A folder the scan's walk listed without any
-// subtitles is not read again.
+// the sidecars it found before it.
 func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
 	dir := filepath.Dir(mediaFilePath)
-	if c.walk.listedWithout(dir, lacksSubtitles) {
-		return nil, nil
-	}
 	mediaBase := stripExtension(filepath.Base(mediaFilePath))
 	top, err := c.listing(dir)
 	if err != nil {
@@ -258,6 +254,17 @@ func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubti
 		}
 	}
 	return results, nil
+}
+
+// DetectNew is Detect for a video without stored subtitles. It takes the
+// walk's word that the video's folder holds none instead of listing it again.
+// A stored subtitle is only given up after another look, because the walk may
+// have listed the folder just as the file was being replaced.
+func (c *externalSubtitleDirCache) DetectNew(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
+	if c.walk.listedWithout(filepath.Dir(mediaFilePath), lacksSubtitles) {
+		return nil, nil
+	}
+	return c.Detect(mediaFilePath)
 }
 
 func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies bool) externalSubtitleDirListing {

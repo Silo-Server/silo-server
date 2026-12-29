@@ -162,7 +162,11 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	l.lacks[dir] = lacks
+	if lacks == 0 {
+		delete(l.lacks, dir)
+	} else {
+		l.lacks[dir] = lacks
+	}
 
 	if entryCount > maxSingleEntries || byteSize > maxSingleBytes {
 		if existing, ok := l.items[dir]; ok {
