@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -799,15 +800,29 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 		}
 	}
 	return func(yield func(extraCandidate) bool) {
-		var sameFile []extraParentLookup
+		// Those without a link always need work. Handling them first keeps them
+		// from causing another look at the others.
+		linked := make([]extraCandidate, 0, len(extras))
 		for _, candidate := range extras {
 			if ctx.Err() != nil {
 				return
 			}
-			if linkedExtraFileUnchanged(candidate.Path, existingByPath[candidate.Path]) {
-				sameFile = append(sameFile, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
+			if existing := existingByPath[candidate.Path]; existing != nil && existing.ExtraID != "" {
+				linked = append(linked, candidate)
 			} else if !yield(candidate) {
 				return
+			}
+		}
+		var sameFile []extraParentLookup
+		for batch := range slices.Chunk(linked, extraBatchSize) {
+			unchanged, ok := settleAtOnce(ctx, s.workerCount(), batch, func(candidate extraCandidate) bool {
+				return linkedExtraFileUnchanged(ctx, candidate.Path, existingByPath[candidate.Path])
+			}, yield)
+			if !ok {
+				return
+			}
+			for _, candidate := range unchanged {
+				sameFile = append(sameFile, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
 			}
 		}
 		for batch := range slices.Chunk(sameFile, extraBatchSize) {
@@ -833,27 +848,64 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 					batch = unchanged
 					continue
 				}
-				for _, lookup := range batch {
-					if ctx.Err() != nil {
+				if s.imageCacher != nil {
+					if _, ok := settleAtOnce(ctx, s.workerCount(), batch, func(lookup extraParentLookup) bool {
+						path := lookup.candidate.Path
+						return stillDirs.find(path).matches(stillSources[path])
+					}, func(lookup extraParentLookup) bool {
+						path := lookup.candidate.Path
+						s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSources[path], stillDirs)
+						return true
+					}); !ok {
 						return
 					}
-					path := lookup.candidate.Path
-					s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSources[path], stillDirs)
-					stats.Unchanged++
 				}
+				stats.Unchanged += len(batch)
 				break
 			}
 		}
 	}
 }
 
-// linkedExtraFileUnchanged reports whether the row of the file at path already
-// belongs to an extra and describes the file on disk.
-func linkedExtraFileUnchanged(path string, existing *scanStateFile) bool {
-	if existing == nil || existing.ExtraID == "" {
-		return false
+// settleAtOnce returns the items of batch that need no work. Every look at one
+// may wait for a network share, so up to workers of them run at once. The other
+// items go to handle one by one, in order. That takes time, so the rest is
+// looked at again after it. ok is false when ctx was canceled or handle returned
+// false.
+func settleAtOnce[T any](ctx context.Context, workers int, batch []T, settled, handle func(T) bool) (rest []T, ok bool) {
+	for {
+		isSettled := make([]bool, len(batch))
+		var looks errgroup.Group
+		looks.SetLimit(workers)
+		for i, item := range batch {
+			looks.Go(func() error {
+				isSettled[i] = ctx.Err() == nil && settled(item)
+				return nil
+			})
+		}
+		_ = looks.Wait()
+		rest = nil
+		for i, item := range batch {
+			if ctx.Err() != nil {
+				return nil, false
+			}
+			if isSettled[i] {
+				rest = append(rest, item)
+			} else if !handle(item) {
+				return nil, false
+			}
+		}
+		if len(rest) == len(batch) {
+			return rest, true
+		}
+		batch = rest
 	}
-	info, err := fspath.Stat(path)
+}
+
+// linkedExtraFileUnchanged reports whether existing, the row of the extra at
+// path, describes the file on disk.
+func linkedExtraFileUnchanged(ctx context.Context, path string, existing *scanStateFile) bool {
+	info, err := fspath.StatContext(ctx, path)
 	return err == nil && extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime()))
 }
 

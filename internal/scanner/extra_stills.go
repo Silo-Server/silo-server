@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
@@ -45,9 +46,10 @@ var errUndecodableExtraStill = errors.New("extra image cannot be decoded")
 // extraStillDirs finds extras' sidecar images. It uses the directory listings
 // the scan walk already read (SidecarListing, which covers every image
 // extension) and reads any other directory once per scan, so extras sharing a
-// folder cost one listing between them.
+// folder cost one listing between them. It is safe for concurrent use.
 type extraStillDirs struct {
 	walked SidecarListing
+	mu     sync.Mutex // protects names
 	// names maps a directory to its image names, lowercased name to the
 	// spellings on disk, or to nil when it could not be read.
 	names map[string]map[string][]string
@@ -59,6 +61,8 @@ func newExtraStillDirs(walked SidecarListing) *extraStillDirs {
 
 // imageNames returns dir's image names, and false when dir cannot be read.
 func (d *extraStillDirs) imageNames(dir string) (map[string][]string, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if names, ok := d.names[dir]; ok {
 		return names, names != nil
 	}
@@ -86,15 +90,31 @@ func (d *extraStillDirs) imageNames(dir string) (map[string][]string, bool) {
 	return names, true
 }
 
+// extraStill is the sidecar image an extra has, or no path when it has none.
+// known is false when the folder or one of its images could not be read, so
+// whether the extra has an image is unknown.
+type extraStill struct {
+	path  string
+	info  fs.FileInfo
+	known bool
+}
+
+// matches reports whether an extra with this still_source already shows the
+// image, or rightly shows no sidecar image.
+func (e extraStill) matches(source string) bool {
+	if e.path == "" {
+		return e.known && !strings.HasPrefix(source, extraStillSourceScheme)
+	}
+	return extraStillSource(e.path, e.info) == source
+}
+
 // find returns the sidecar image for the extra at videoPath, ignoring case
-// and preferring an exact spelling, or "" when it has none. ok is false when
-// the folder or one of its images could not be read, so whether the extra
-// has an image is unknown.
-func (d *extraStillDirs) find(videoPath string) (path string, info fs.FileInfo, ok bool) {
+// and preferring an exact spelling.
+func (d *extraStillDirs) find(videoPath string) extraStill {
 	dir := filepath.Dir(videoPath)
 	names, ok := d.imageNames(dir)
 	if !ok {
-		return "", nil, false
+		return extraStill{}
 	}
 	base := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	for _, suffix := range extraStillSuffixes {
@@ -104,15 +124,15 @@ func (d *extraStillDirs) find(videoPath string) (path string, info fs.FileInfo, 
 				candidate := filepath.Join(dir, name)
 				info, checked := usableExtraStill(candidate)
 				if !checked {
-					return "", nil, false
+					return extraStill{}
 				}
 				if info != nil {
-					return candidate, info, true
+					return extraStill{candidate, info, true}
 				}
 			}
 		}
 	}
-	return "", nil, true
+	return extraStill{known: true}
 }
 
 // exactFirst orders spellings so that exact, when present, comes first.
@@ -158,21 +178,20 @@ func (s *Scanner) syncExtraStill(ctx context.Context, extraID, videoPath, curren
 	if s.imageCacher == nil {
 		return
 	}
-	path, info, ok := dirs.find(videoPath)
-	if !ok {
+	still := dirs.find(videoPath)
+	if !still.known {
 		slog.WarnContext(ctx, "scanner: reading extra image folder failed", "component", "scanner", "path", videoPath)
 		return
 	}
+	if still.matches(current) {
+		return
+	}
+	path, info := still.path, still.info
 	if path == "" {
-		if strings.HasPrefix(current, extraStillSourceScheme) {
-			s.setExtraStill(ctx, extraID, videoPath, "", "", "")
-		}
+		s.setExtraStill(ctx, extraID, videoPath, "", "", "")
 		return
 	}
 	source := extraStillSource(path, info)
-	if source == current {
-		return
-	}
 	stored, thumbhash, err := s.cacheExtraStill(ctx, extraID, path, info)
 	switch {
 	case errors.Is(err, errUndecodableExtraStill):
