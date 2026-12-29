@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -284,10 +285,12 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		m.write(t, name("1080p.mkv"), "")
 		m.write(t, name("1080p.nfo"), nfoFor("1080p"))
 		m.write(t, name("2160p.nfo"), nfoFor("2160p, edited"))
-		unlock, locked, err := metadata.NewLocalSidecarRepository(m.pool).LockItem(t.Context(), m.contentID)
+		release, locked, err := metadata.NewLocalSidecarRepository(m.pool).LockItem(t.Context(), m.contentID)
 		if err != nil || !locked {
 			t.Fatalf("locking the movie: %t, %v", locked, err)
 		}
+		unlock := sync.OnceFunc(release)
+		t.Cleanup(unlock) // Closing the pool waits for the lock's connection.
 		result, err := m.scan.ScanFolder(t.Context(), m.folder)
 		if err != nil {
 			t.Fatal(err)
@@ -300,7 +303,6 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		for waiting := false; !waiting; {
 			select {
 			case err := <-checked:
-				unlock()
 				t.Fatalf("the check didn't wait for the movie: %v", err)
 			default:
 			}
