@@ -110,7 +110,10 @@ provider list, since the server cannot tell them apart. The handler marks the
 request with `netguard.WithPrivateAccess`, and the download uses the netguard
 transport, which still refuses Blocked addresses on every dial and redirect.
 Only acting admins reach that route, so this does not widen what any other
-account can make the server request.
+account can make the server request. A book cover or author photo set from a URL
+through the Audiobookshelf API follows the same rule: only acting admins can set
+one, and `ABSCatalogEditor.FetchImage` downloads it through a netguard transport,
+trusted with the local network.
 
 ## Subtitle downloads
 

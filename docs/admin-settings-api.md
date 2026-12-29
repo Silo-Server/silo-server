@@ -341,6 +341,21 @@ does not silently fall back after a provider rejection. Switching to another
 provider or a ChatGPT plan keeps the setting but omits it from requests. Speech
 and embedding requests do not use this setting.
 
+Understory covers Watch Companion in the player and Catch me up on title pages; the
+`understory.enabled` server setting turns it on or off.
+
+`understory.chat_model` gives Understory recaps and answers their own
+model using the same text provider. Its default, an empty string, uses
+`ai.chat_model` with `ai.reasoning_effort` and `ai.service_tier`. While
+`understory.chat_model` is set, `understory.reasoning_effort` and
+`understory.service_tier` apply instead of the text model's effort and
+tier. Both default to an empty string, take the same values, follow the same
+rules, and are ignored while `understory.chat_model` is empty. With a
+ChatGPT plan, the model must be one the active account offers; activating an
+account without it clears `understory.chat_model` and
+`understory.reasoning_effort`. Backups do not restore these three keys to
+another server, as with `ai.chat_model`.
+
 The following operations require an acting administrator:
 
 - `GET /api/v2/admin/ai/capabilities?model=...` discovers supported reasoning

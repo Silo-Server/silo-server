@@ -153,7 +153,7 @@ type recapQueue struct {
 	files []int
 }
 
-func (q *recapQueue) Enqueue(file *models.MediaFile, _ string) error {
+func (q *recapQueue) Enqueue(file *models.MediaFile, _ string, _ bool) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.files = append(q.files, file.ID)
@@ -374,7 +374,7 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),
 		Status: w.reads, Sources: lister, Transcripts: transcripts,
 		Chat:    llm.NewClient(llm.Config{BaseURL: provider.url, ChatModel: "fake-model"}),
-		Consent: companion.Consent{Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
+		Consent: companion.Consent{Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
 		Slots:   w.slots,
 		Poll:    20 * time.Millisecond, SettleTimeout: time.Minute,
 	})
@@ -386,13 +386,13 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = watch
 	deps.WatchRecaps = watch
-	deps.DialogueEnabled = true
+	deps.UnderstoryEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	w.h = newTestHandler(t, deps)
 	return w
 }
 
-// setLibrary turns the Watch Companion opt-in of a library on or off. It is
+// setLibrary turns the Understory opt-in of a library on or off. It is
 // safe to call from the provider's handler.
 func (w *recapWorld) setLibrary(library int, on bool) {
 	if _, err := w.pool.Exec(context.Background(), `UPDATE media_folders SET dialogue_processing_enabled = $2 WHERE id = $1`, library, on); err != nil {
@@ -610,8 +610,8 @@ func TestRecapConsentIsCheckedAtEverySendDB(t *testing.T) {
 		w.sem <- struct{}{}
 		request(t, w, s)
 		// Consent must be read after the wait, so turn the library off only once
-		// the run is waiting for the slot.
-		recapWait(t, "the run to wait for the slot", func() bool { return w.slots.Waiting() == 1 })
+		// the digests of both episodes are waiting for the slot.
+		recapWait(t, "both digests to wait for the slot", func() bool { return w.slots.Waiting() == 2 })
 		w.setLibrary(s.library, false)
 		<-w.sem
 		requireStopped(t, w, s, 0)
@@ -893,6 +893,20 @@ func TestARecapRequestMustCarryTheViewersLiveAttemptDB(t *testing.T) {
 	}
 
 	requireAccepted(t, w.post(dialogueOwner, s.episodes[1], playing, w.attempt(dialogueOwner, playing, nil)))
+}
+
+// TestOnlySoFarTakesAPositionDB: a player's request of another kind that names
+// a position answers 422 on at_seconds, with nothing claimed, queued or sent.
+func TestOnlySoFarTakesAPositionDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	s := seedRecapSeries(t, pool, "PG", 10, plain, plain)
+	w := newRecapWorld(t, pool, recapViewers(s.library), newRecapProvider(t))
+	playing := s.files[1][0]
+
+	body := fmt.Sprintf(`{"file_id":%q,"kind":"previously","playback_attempt_id":%q,"at_seconds":300}`, strconv.Itoa(playing), w.attempt(dialogueOwner, playing, nil))
+	rec := do(t, w.h, http.MethodPost, "/api/v2/watch/"+s.episodes[1]+"/companion/recaps", body, with(bearer(memberToken), "X-Profile-Id", dialogueOwner))
+	requireProblemAt(t, requireProblem(t, rec, TypeValidationFailed), locationBodyAtSeconds, codeInvalid)
+	w.requireUntouched(s)
 }
 
 // TestTheNinthWaitingRecapIsRefusedDB: one node holds at most eight waiting

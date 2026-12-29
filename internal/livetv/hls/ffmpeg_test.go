@@ -177,12 +177,12 @@ func TestRealFFmpegMakesTheRenditionEveryClientPlays(t *testing.T) {
 			if tc.late {
 				stream = stream[2000*188:]
 			}
-			info := inputInfo(t, stream)
+			known := stream
 			if tc.late {
-				// As when the header is further on than the probe reads.
-				info = livetv.StreamInfo{ProgramNumber: info.ProgramNumber, VideoPID: info.VideoPID, AudioPID: info.AudioPID, AudioType: info.AudioType,
-					VideoCodec: info.VideoCodec, AudioCodec: info.AudioCodec}
+				// All that came before the probe stopped waiting: no SPS yet.
+				known = stream[:1000*188]
 			}
+			info := inputInfo(t, known)
 			plan, err := NewPlanner().Plan(info)
 			if err != nil {
 				t.Fatal(err)

@@ -418,14 +418,14 @@ validation_failed` at `header.x-profile-id`.
 
 ## Watch Companion
 
-The Watch Companion shows what a viewer needs while watching. It follows the operator's
-`SILO_DIALOGUE_ENABLED` server variable. The `/api/v2/watch/` reads and the recap request below
+The Watch Companion shows what a viewer needs while watching. It follows the
+`understory.enabled` server setting, off by default and applied without a restart. The `/api/v2/watch/` reads and the recap request below
 answer `503 dependency_unavailable` with `Retry-After` when the database cannot answer for a
 passing reason, such as a lost connection or a timeout.
 
 `GET /api/v2/capabilities/watch-companion` (`getWatchCompanionCapability`) is the
-capability document of the profile's session: `state` is `available`, `disabled` when the
-operator left the variable off, or `not_configured` when the server cannot serve it.
+capability document of the profile's session: `state` is `available`, `disabled` while the
+setting is off, or `not_configured` when the server cannot serve it.
 `just_said` is `true` when `state` is `available`. `recaps` is `true` when `state` is
 `available`, an AI text provider is set and working, and the session may ask for a recap (a
 granted app may not). `ask` is `true` under the same conditions for a question; see "Ask" below.
@@ -448,9 +448,15 @@ excludes, or one that belongs to another title, answers `404`, as does an `{id}`
 rating ceiling hides. The server answers before it reads or queues any transcript. The
 read sends nothing to an AI provider, and a granted app may use it.
 
+Watch Companion reads text subtitles. If a Matroska file has English subtitles only as pictures
+(PGS) and the server has Tesseract (included in Silo's images), it reads them as English text.
+Reading a file's subtitles for the first time answers `preparing`; pictures can take a minute or
+more.
+
 `language` is the BCP 47 tag of the active subtitle track. The server reads the first of
-these the file has text subtitles in: `language`, the profile's subtitle language, then the
-file's recap language (English when the file has English text, else the first language it has).
+these with subtitles on the file that it can read: `language`, the profile's subtitle
+language, or the file's recap language. Among those subtitles, the recap language is English,
+else the title's original language, else the language that translates best.
 `language` in the body names the one read, and `fallback` is `true` when it is not the viewer's
 own first choice: the profile's language after an asked one with no subtitles, or the recap
 language when neither has any. A client that shows the language, such as "From English
@@ -462,7 +468,7 @@ subtitles", reads it from `language` when `fallback` is `true`. The body is
 | `ready` | `lines` holds `{text, start_seconds, end_seconds}`, possibly none |
 | `preparing` | The server is reading the file's subtitles; ask again soon. `lines` is empty |
 | `failed` | The file's subtitles could not be read; the server tries again later. `lines` is empty |
-| `no_subtitles` | The file has no text subtitles in the language. `lines` is empty |
+| `no_subtitles` | The file has no subtitles in the language that the server can read. `lines` is empty |
 
 A server whose build queue is full answers `503 dependency_unavailable` with `Retry-After`
 when the transcript is missing. With `state` other than `available` in the capability the read
@@ -491,7 +497,7 @@ app language; see "Translation" below.
 | `not_started` | Nothing is stored for the viewer's sources and none is being written |
 | `preparing` | A recap is being written; ask again soon |
 | `ready` | `bullets` holds four to six `{text, episode, line}`; `line` is absent for a bullet that rests on an episode synopsis |
-| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no listed text subtitles. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
+| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no subtitles the server can read. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
 | `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
 | `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
 
@@ -556,7 +562,7 @@ with `line` `{text, start_seconds}`. When that point is stored, `events` shows i
 is the point and `exact` is `true`. Otherwise the nearest earlier stored point of the same file
 and language, written from the file's current subtitles, stands in: `up_to_seconds` is that
 earlier point, `exact` is `false`, and `state` stays the state of the point asked for
-(`preparing`, `not_started` or `failed`). When the playing file has no listed text subtitles,
+(`preparing`, `not_started` or `failed`). When the playing file has no subtitles the server can read,
 including image-only files, `state` is `empty` with `reason` `no_subtitles`, and `POST` answers
 `200` without starting a recap or cooldown. Temporary read failures on listed text subtitles still
 follow the normal failure path. With nothing stored for the file, or when `state` is `empty`,
@@ -672,7 +678,7 @@ playback_attempt_id, at_seconds, question}`, and every member is required:
 | `file_id` | The file playing, one the viewer may play under `{id}` by the access rule of `just_said` |
 | `playback_attempt_id` | The viewer's own live playback attempt at `file_id`, one that has reported progress; 1 to 200 characters |
 | `at_seconds` | The playhead in seconds, 0 to 1000000. It must not be ahead of the last progress report the attempt accepted, nor more than 30 seconds behind it |
-| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8 |
+| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8. A control character, line breaks included, counts as a space |
 
 A client that asks at the current position reports progress there first, because a playhead even
 slightly ahead of the last report is refused. The rule holds for a repeated request too: after
@@ -705,7 +711,7 @@ file. `episodes_read` counts those with at least one line or stored summary sent
 this question, less any whose subtitles turned out to have changed since the server read them.
 `partial` is `true` when it is below `episodes_total`. While `state` is `preparing` both counts are
 0 and say nothing about the series. `playing_subtitles` is the state of the playing file's
-subtitles: `ready`, `preparing`, `none` (it has no text subtitles) or `failed` (they could not be
+subtitles: `ready`, `preparing`, `none` (it has none the server can read) or `failed` (they could not be
 read). With `none` or `failed`, `state` is `ready` and the answer rests on earlier episodes or parts
 alone.
 

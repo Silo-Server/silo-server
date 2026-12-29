@@ -486,6 +486,40 @@ describe("RealtimeEventsProvider", () => {
     expect(reads).toHaveLength(4);
   });
 
+  // A scan can finish during the first read of the unlinked files list. That
+  // answer predates the scan and must not become the count on the page.
+  it.each(["before", "after"])(
+    "reads the unlinked files again when a scan finishes %s the first answer",
+    async (order) => {
+      const queryClient = new QueryClient();
+      const queryKey = [...adminKeys.unlinkedEpisodeFiles(), ""];
+      let finishFirstRead!: (total: number) => void;
+      const firstRead = new Promise<number>((resolve) => (finishFirstRead = resolve));
+      const read = vi.fn(async () => 1).mockImplementationOnce(() => firstRead);
+      await renderProvider(queryClient, <Observe queryKey={queryKey} queryFn={read} />);
+      const steps = [
+        () =>
+          FakeWebSocket.instances[0]!.emitMessage({
+            type: "event",
+            channel: "scans",
+            event: "scan.completed",
+            data: { id: "scan-1", status: "completed" },
+          }),
+        () => finishFirstRead(0),
+      ];
+      if (order === "after") steps.reverse();
+      for (const step of steps) {
+        await act(async () => {
+          step();
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      }
+
+      expect(queryClient.getQueryData(queryKey)).toBe(1);
+      expect(read).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("drops a closed player's cached watch detail when progress changes elsewhere", async () => {
     const queryClient = new QueryClient();
     const watchKey = itemKeys.watchDetail("movie-1");

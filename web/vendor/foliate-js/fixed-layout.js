@@ -97,6 +97,10 @@ export class FixedLayout extends HTMLElement {
     #scrollMaxLoaded = 8
     #scrollIdleTimer = null
     #scrollCurrentIndex = -1
+    // Where the last layout change left the scroll position, and whether the
+    // book has scrolled anywhere else since its location was last reported
+    #layoutScrollTop = -1
+    #scrolledAway = false
     #getScrollModePageMetrics() {
         return this.#scrollPages.map(page => ({
             index: page.index,
@@ -122,6 +126,7 @@ export class FixedLayout extends HTMLElement {
             anchor,
             maxScrollTop,
         )
+        this.#layoutScrollTop = this.scrollTop
         this.#scrollCurrentIndex = anchor.index
     }
     constructor() {
@@ -478,6 +483,8 @@ export class FixedLayout extends HTMLElement {
             this.#scrollPages[currentIndex].el.scrollIntoView()
             this.#scrollCurrentIndex = currentIndex
         }
+        this.#layoutScrollTop = this.scrollTop
+        this.#scrolledAway = false
 
         this.addEventListener('scroll', this.#handleScrollEvent)
 
@@ -500,6 +507,7 @@ export class FixedLayout extends HTMLElement {
         }
     }
     #handleScrollEvent = () => {
+        if (Math.abs(this.scrollTop - this.#layoutScrollTop) >= 1) this.#scrolledAway = true
         // Disable iframe interaction during scroll for native smooth scrolling
         this.#setScrollIframeInteraction(false)
         if (this.#scrollIdleTimer) clearTimeout(this.#scrollIdleTimer)
@@ -509,6 +517,13 @@ export class FixedLayout extends HTMLElement {
             // expensive React re-renders on every frame
             this.#reportScrollLocation()
         }, 150)
+    }
+    // Scroll for the reader. Pages can change height before the scroll event
+    // arrives, and by then the new position looks like the layout's own.
+    #scrollForReader(scroll) {
+        const { scrollTop } = this
+        scroll()
+        if (Math.abs(this.scrollTop - scrollTop) >= 1) this.#scrolledAway = true
     }
     #setScrollIframeInteraction(enabled) {
         const value = enabled ? 'auto' : ''
@@ -561,7 +576,8 @@ export class FixedLayout extends HTMLElement {
                 const spread = this.getSpreadOf(section)
                 if (spread) {
                     this.#index = -1
-                    this.goToSpread(spread.index, spread.side, 'page')
+                    this.goToSpread(spread.index, spread.side,
+                        this.#scrolledAway ? 'page' : 'anchor')
                 }
             }
         }
@@ -664,7 +680,8 @@ export class FixedLayout extends HTMLElement {
                     // Disable pointer-events immediately so subsequent
                     // wheel ticks use native scroll
                     this.#setScrollIframeInteraction(false)
-                    this.scrollBy({ top: e.deltaY, left: e.deltaX, behavior: 'instant' })
+                    this.#scrollForReader(() =>
+                        this.scrollBy({ top: e.deltaY, left: e.deltaX, behavior: 'instant' }))
                 }, { passive: true })
             }
         } catch (e) {
@@ -774,8 +791,12 @@ export class FixedLayout extends HTMLElement {
         const index = this.#getScrollIndex()
         if (index < 0) return
         this.#scrollCurrentIndex = index
+        // Pages change height as they load or the window resizes, which can put
+        // another page mid-window. Like the paginator, call that 'anchor'.
+        const reason = this.#scrolledAway ? 'scroll' : 'anchor'
+        this.#scrolledAway = false
         this.dispatchEvent(new CustomEvent('relocate', { detail:
-            { reason: 'scroll', range: null, index, fraction: 0, size: 1 } }))
+            { reason, range: null, index, fraction: 0, size: 1 } }))
     }
     #goLeft() {
         if (this.#center || this.#left?.blank) return
@@ -955,7 +976,8 @@ export class FixedLayout extends HTMLElement {
             }
         }
 
-        this.#reportLocation(reason)
+        // The reader may have moved on while this spread was loading
+        this.#reportLocation(this.#index === index ? reason : 'page')
         this.#preloadNextSpreads()
     }
     #preloadNextSpreads() {
@@ -1125,7 +1147,7 @@ export class FixedLayout extends HTMLElement {
         if (this.#scrollMode) {
             const page = this.#scrollPages[resolved.index]
             if (page) {
-                page.el.scrollIntoView()
+                this.#scrollForReader(() => page.el.scrollIntoView())
                 this.#scrollCurrentIndex = resolved.index
             }
             return
@@ -1168,7 +1190,7 @@ export class FixedLayout extends HTMLElement {
     }
     async pan(dx, dy) {
         if (this.#scrollMode) {
-            this.scrollBy({ top: dy, left: dx, behavior: 'auto' })
+            this.#scrollForReader(() => this.scrollBy({ top: dy, left: dx, behavior: 'auto' }))
             return
         }
         if (this.#scrollLocked) return

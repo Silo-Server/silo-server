@@ -1,6 +1,7 @@
 import type { TVProgram, TVProgramSummary } from "@/api/v2/tv";
 import { codeNumber, numberText, type Translate } from "@/i18n";
 import { formatTime } from "@/lib/datetime";
+import { episodeName, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { episodeTitle } from "@/lib/tv/onNow";
 import { formatGuideDay, midnightsWithin } from "@/lib/tv/timeZone";
@@ -10,7 +11,11 @@ const MINUTE_MS = 60_000;
 
 type Numbered = Pick<TVProgram, "season_number" | "episode_number">;
 
-/** An episode's number ("S2:E6") and its own name, each empty when the program has none. */
+/**
+ * An episode's number ("S2:E6") and its own name, each empty when the program
+ * has none. Without a season there is no "S2:E6", so an untitled episode is
+ * named by its number instead.
+ */
 export function episodeParts(
   t: Translate,
   program: Numbered & Pick<TVProgram, "subtitle">,
@@ -25,7 +30,11 @@ export function episodeParts(
           episode: codeNumber(episode),
         })
       : "";
-  return { code, name: episodeTitle(program, summary) ?? "" };
+  const title = episodeTitle(program, summary);
+  return {
+    code,
+    name: code ? (episodeOwnTitle(episode, title) ?? "") : episodeName(t, episode, title),
+  };
 }
 
 /**

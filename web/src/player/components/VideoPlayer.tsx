@@ -2,7 +2,7 @@ import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard"
 import { canSeekInParty } from "@/lib/watchTogether";
 import { ChevronDown, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
-import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { airDateWithTitle, episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
@@ -107,6 +107,7 @@ import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
+import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
 import type {
@@ -733,6 +734,9 @@ export function VideoPlayer({
   const mediaMeterRef = useRef<
     { planRevision: number; meter: MediaDataMeter; segmented: boolean } | undefined
   >(undefined);
+  // The plan the media element last loaded itself: an original file or a remux
+  // it plays directly, and Safari's HLS.
+  const elementLoadsRevisionRef = useRef<number | undefined>(undefined);
   const planRevisionForThroughputRef = useRef(planRevision);
   useEffect(() => {
     planRevisionForThroughputRef.current = planRevision;
@@ -2198,15 +2202,27 @@ export function VideoPlayer({
     to: number;
     line?: number;
     fileId?: number | null;
+    replay?: boolean;
   } | null>(null);
   // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
   // seek is evidence that someone is still watching, or that Ask's answer is
   // behind them.
   const handleViewerSeek = useCallback(
-    (seconds: number, intent?: "skip_intro" | "skip_recap", line?: number) => {
+    (seconds: number, intent?: "skip_intro" | "skip_recap") => {
       resetStillWatchingStreak();
       const accepted = handlePlayerSeek(seconds, intent);
-      if (accepted !== false) setViewerSeek({ to: seconds, line, fileId: activeFileId });
+      if (accepted !== false) setViewerSeek({ to: seconds, fileId: activeFileId });
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
+  );
+  const handleCompanionReplay = useCallback(
+    (seconds: number, line?: number) => {
+      resetStillWatchingStreak();
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) {
+        setViewerSeek({ to: seconds, line, fileId: activeFileId, replay: true });
+      }
       return accepted;
     },
     [activeFileId, handlePlayerSeek],
@@ -3036,13 +3052,14 @@ export function VideoPlayer({
   const airDateLabel = seriesContext
     ? episodeAirDateLabel(seriesContext.episodeLabels, seriesContext.currentAirDate)
     : null;
+  const ownTitle = episodeOwnTitle(seriesContext?.currentEpisode, title);
   const hudSubtitle = airDateLabel
-    ? airDateWithTitle(airDateLabel, title)
+    ? airDateWithTitle(airDateLabel, ownTitle)
     : seriesContext
-      ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
+      ? t(ownTitle ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
           season: codeNumber(seriesContext.currentSeason),
           episode: codeNumber(seriesContext.currentEpisode),
-          title,
+          title: ownTitle,
         })
       : year
         ? numberText(year)
@@ -3181,6 +3198,7 @@ export function VideoPlayer({
     let autoplayRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let nativeHLSMetadataHandler: (() => void) | null = null;
     let directPlayMetadataHandler: (() => void) | null = null;
+    let stopNativeAudioTrack: (() => void) | undefined;
     // The plan's meter. A transport rebuilt for the same plan measures into
     // the same one.
     const meterMedia = (segmented: boolean) => {
@@ -3386,6 +3404,7 @@ export function VideoPlayer({
     };
 
     const attachNativeHLS = () => {
+      elementLoadsRevisionRef.current = planRevision;
       video.src = effectiveStreamUrl;
       nativeHLSMetadataHandler = () => {
         video.currentTime = streamStartPosition();
@@ -3768,8 +3787,13 @@ export function VideoPlayer({
         // src that has not loaded yet: a play issued at HAVE_NOTHING is racing
         // the load algorithm that is about to seek to the resume position, and
         // the spec has that algorithm reject it.
+        elementLoadsRevisionRef.current = planRevision;
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
+          stopNativeAudioTrack = selectNativeAudioTrack(
+            video,
+            routeInput.plan.selected_tracks.audio?.index,
+          );
           // The original file's clock can start at the container's start time
           // instead of zero. Load without a start position so currentTime at
           // loadedmetadata reports where the clock starts, fold that into the
@@ -3809,6 +3833,7 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
+      stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.
@@ -5559,10 +5584,14 @@ export function VideoPlayer({
         : undefined;
     },
     throughputKbps: () => planThroughputKbps(String(planRevision)),
+    unmeasurable: () =>
+      elementLoadsRevisionRef.current === planRevision &&
+      networkChangedInRevisionRef.current !== planRevision,
     onReplan: (request, onAdopt) => {
-      // A lowering also says what this plan's media arrived at: the server
-      // plans with the lower figure, so one lowering reaches a link far
-      // below the stalled stream instead of stepping down title by title.
+      // A lowering with slow-link evidence also says what this plan's media
+      // arrived at: the server plans with the lower figure, so one lowering
+      // reaches a link far below the stalled stream instead of stepping down
+      // title by title.
       const observed =
         request.bandwidth_estimate_source === "observed_rebuffer"
           ? planThroughputKbps(String(planRevision))
@@ -6137,7 +6166,7 @@ export function VideoPlayer({
     currentTime: roomHeldSeek ?? currentTime,
     subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
     canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
-    onReplay: (seconds, line) => handleViewerSeek(seconds, undefined, line),
+    onReplay: handleCompanionReplay,
     seek: viewerSeek,
     enabled: !isDetached,
     attemptId: playbackAttemptId,
@@ -6145,6 +6174,7 @@ export function VideoPlayer({
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
     paused: !playing,
     pauseId: companionPlay.pauseId,
+    ended: hasEnded,
     pauseReceipt: companionPlay.pauseReceipt,
     splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
     laterPart:
@@ -6153,6 +6183,7 @@ export function VideoPlayer({
     profileId: playerConfig.getProfileId() ?? "",
     reportCurrentProgress,
     inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
     earlier: onStartPlayback && {
       place: seriesContext
         ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }
@@ -6293,11 +6324,11 @@ export function VideoPlayer({
                 <span>
                   {airDateLabel
                     ? hudSubtitle
-                    : title
+                    : ownTitle
                       ? t("web.player.episode.codeWithTitle", {
                           season: codeNumber(seriesContext.currentSeason),
                           episode: codeNumber(seriesContext.currentEpisode),
-                          title,
+                          title: ownTitle,
                         })
                       : t("web.player.episode.code", {
                           season: codeNumber(seriesContext.currentSeason),

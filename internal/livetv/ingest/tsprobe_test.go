@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
-	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -42,7 +41,7 @@ func TestProbeReadsStreamInfo(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tc.spec)))
+			p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tc.spec)), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -71,7 +70,7 @@ func TestProbeTakesADocumentForAnOutage(t *testing.T) {
 		"text":  []byte("Channel offline\n"),
 		"short": []byte("offline"),
 	} {
-		_, err := probeStream(t.Context(), bytes.NewReader(body))
+		_, err := probeStream(t.Context(), bytes.NewReader(body), nil)
 		if !errors.Is(err, livetv.ErrUpstreamUnavailable) || errors.Is(err, livetv.ErrUnsupportedSource) || outageReason(err) != reasonDocument {
 			t.Errorf("%s: %v (%s), want an outage", name, err, outageReason(err))
 		}
@@ -101,7 +100,7 @@ func scrambledFirst(spec tsStreamSpec, packets int) []byte {
 // play, which keeps the channel closed for a day. Anything else may pass.
 func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 	// The window begins where the map was read, up to one read further on.
-	throughout := (probeScrambledBytes + 64<<10) / tsBytes
+	throughout := (probeHeaderBytes + 64<<10) / tsBytes
 	for name, c := range map[string]struct {
 		body []byte
 		want error
@@ -109,27 +108,27 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 		"ac4":       {makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: []byte{descExtension, 1, extensionAC4}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"encrypted": {makeTS(tsStreamSpec{videoType: streamH264, programDesc: []byte{descCA, 4, 0, 1, 0xE0, 0x20}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"scrambled": {scrambledStream(throughout), livetv.ErrUnsupportedSource},
-		// Clear video is read further for its header.
+		// H.265 is read further for its header, but not while there is none.
 		"scrambled hevc": {scrambledFirst(tsStreamSpec{videoType: streamHEVC}, throughout), livetv.ErrUnsupportedSource},
 		"playlist":       {[]byte("#EXTM3U\n#EXT-X-VERSION:3\n"), livetv.ErrStreamUnreadable},
 		"mp4":            {append([]byte{0, 0, 0, 0x18}, []byte("ftypisom0000000000000000")...), livetv.ErrStreamUnreadable},
 		"radio":          {makeTS(tsStreamSpec{audioType: streamADTS}), livetv.ErrStreamUnreadable},
 		"noise":          {bytes.Repeat([]byte{0x12, 0x34, 0x56}, probeSyncBytes), livetv.ErrStreamUnreadable},
 	} {
-		if _, err := probeStream(t.Context(), bytes.NewReader(c.body)); !errors.Is(err, c.want) {
+		if _, err := probeStream(t.Context(), bytes.NewReader(c.body), nil); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 	// Packets scrambled for a moment, as when a provider changes over: the
 	// picture that follows is read.
 	for _, packets := range []int{1, throughout / 2} {
-		if p, err := probeStream(t.Context(), bytes.NewReader(scrambledStream(packets))); err != nil || p.info.Width != 1280 {
+		if p, err := probeStream(t.Context(), bytes.NewReader(scrambledStream(packets)), nil); err != nil || p.info.Width != 1280 {
 			t.Errorf("%d scrambled packets, then clear ones: %+v, %v", packets, p.info, err)
 		}
 	}
 	// A stream that ends while all of it was scrambled was not read through.
 	cut := scrambledStream(100)[:90*tsBytes]
-	if _, err := probeStream(t.Context(), bytes.NewReader(cut)); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(cut), nil); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 		t.Errorf("a short scrambled stream: %v, want unavailable", err)
 	}
 	// Sync and no program map within the bound.
@@ -137,7 +136,7 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 	for range probeMapBytes/tsBytes + 10 {
 		w.packet(0x1FFF, false, false, nil)
 	}
-	if _, err := probeStream(t.Context(), bytes.NewReader(w.out)); !errors.Is(err, livetv.ErrStreamUnreadable) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); !errors.Is(err, livetv.ErrStreamUnreadable) {
 		t.Errorf("no program map: %v, want unreadable", err)
 	}
 	// Sync, then bytes that never sync again: reading stops at the bound,
@@ -147,7 +146,7 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 		w.packet(0x1FFF, false, false, nil)
 	}
 	garbage := &countingReader{r: io.MultiReader(bytes.NewReader(w.out), bytes.NewReader(make([]byte, 8*probeMapBytes)))}
-	if _, err := probeStream(t.Context(), garbage); !errors.Is(err, livetv.ErrStreamUnreadable) || garbage.n > probeMapBytes+(64<<10) {
+	if _, err := probeStream(t.Context(), garbage, nil); !errors.Is(err, livetv.ErrStreamUnreadable) || garbage.n > probeMapBytes+(64<<10) {
 		t.Errorf("sync lost for good: %v after %d bytes, want unreadable within the bound", err, garbage.n)
 	}
 	// A body that ends before its map is a source to try again.
@@ -156,7 +155,7 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 		w.packet(0x1FFF, false, false, nil)
 	}
 	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
-	if _, err := probeStream(t.Context(), bytes.NewReader(w.out)); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 		t.Errorf("cut short: %v, want unavailable", err)
 	}
 }
@@ -170,7 +169,7 @@ func TestStreamGivesWholePackets(t *testing.T) {
 	// One byte a read, so validation stops early and the rest comes from
 	// the body.
 	r := iotest.OneByteReader(bytes.NewReader(broken))
-	p, err := probeStream(t.Context(), r)
+	p, err := probeStream(t.Context(), r, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,9 +212,9 @@ func hostileVideo(size int) []byte {
 // Validation reads each byte of the video once: a stream made to be costly
 // to scan is as quick to probe as any other.
 func TestProbeIsLinearOnHostileVideo(t *testing.T) {
-	stream := hostileVideo(2 * probeHeaderBytes)
+	stream := hostileVideo(2 * probeKeyframeBytes)
 	start := time.Now()
-	p, err := probeStream(t.Context(), bytes.NewReader(stream))
+	p, err := probeStream(t.Context(), bytes.NewReader(stream), nil)
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Fatalf("probing a hostile stream took %v", elapsed)
 	}
@@ -224,125 +223,71 @@ func TestProbeIsLinearOnHostileVideo(t *testing.T) {
 	}
 }
 
-// farHeader is a stream that is dialed right after a keyframe, with so many bytes
-// before the next.
-func farHeader(before int) []byte {
-	return farHeaderOf(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()}, before, before)
-}
-
-// farHeaderOf is so many bytes long at least, and has its headers so far in.
-func farHeaderOf(spec tsStreamSpec, before, length int) []byte {
+// lateHeader is H.264 joined just after a keyframe: size bytes of pictures that
+// refer to it, and then the next one with its header.
+func lateHeader(size int) []byte {
+	spec := tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720(), audioES: adtsFrame(1, 2)}
 	w := &packetWriter{cc: map[uint16]byte{}}
 	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
 	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
-	picturesUntil := func(end int) {
-		for len(w.out) < end {
-			w.packet(testVideoPID, true, false, pes(append([]byte{0, 0, 0, 1, 0x41}, bytes.Repeat([]byte{0x9A}, 20_000)...)))
+	w.packet(testAudioPID, true, false, audioPES(spec.audioES))
+	picture := append([]byte{0, 0, 1, 0x41}, bytes.Repeat([]byte{0x9a}, 20<<10)...)
+	for len(w.out) < size {
+		w.packet(testVideoPID, true, false, pes(picture))
+	}
+	return append(w.out, makeTS(spec)...)
+}
+
+// A channel is joined anywhere between two keyframes. Its header, seconds
+// later, says whether it can be passed on: without it the channel would be
+// converted for as long as it plays.
+func TestProbeReadsToTheNextKeyframe(t *testing.T) {
+	stream := lateHeader(4 * probeHeaderBytes)
+	p, err := probeStream(t.Context(), bytes.NewReader(stream), nil)
+	if err != nil || p.info.Width != 1280 || p.info.Height != 720 || p.info.BitDepth != 8 || p.info.Chroma != livetv.Chroma420 {
+		t.Errorf("read %+v %v", p.info, err)
+	}
+
+	reading := &prober{ctx: t.Context(), r: bytes.NewReader(stream), now: time.Now}
+	if _, err := reading.run(); err != nil || cap(reading.video) > probeHeaderBytes {
+		t.Errorf("%d bytes of video kept, %v", cap(reading.video), err)
+	}
+
+	// A stream that does not bring it in time is valid, its info partial. So is
+	// one whose map came late in the open's time.
+	began := time.Now()
+	clock := began
+	late := &prober{ctx: t.Context(), r: bytes.NewReader(stream), now: func() time.Time {
+		at := clock
+		clock = began.Add(probeH264Wait)
+		return at
+	}}
+	nearlyOver, cancel := context.WithTimeout(t.Context(), probeReserve)
+	defer cancel()
+	slow := &prober{ctx: nearlyOver, r: bytes.NewReader(stream), now: time.Now}
+	for name, probe := range map[string]*prober{"no header in time": late, "a late map": slow} {
+		p, err := probe.run()
+		if err != nil || p.info.VideoCodec != codecH264 || p.info.Width != 0 || len(p.buffered) > 2*probeHeaderBytes {
+			t.Errorf("%s: read %d bytes, %+v %v", name, len(p.buffered), p.info, err)
 		}
 	}
-	picturesUntil(before)
-	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	picturesUntil(length)
-	return w.out
 }
 
-// pacedReader sends so many bytes a second.
-type pacedReader struct {
-	io.Reader
-	rate int
-}
-
-func (p pacedReader) Read(b []byte) (int, error) {
-	n, err := p.Reader.Read(b[:min(len(b), 8<<10)])
-	time.Sleep(time.Duration(n) * time.Second / time.Duration(p.rate)) //nolint:forbidigo // in a made-up clock
-	return n, err
-}
-
-// A channel is dialed at any moment, and the next picture that says its size can
-// be a whole group of pictures away: at six megabits a second and two seconds that
-// is more than a megabyte. Without the size a channel that could be passed on is
-// converted. That is what a player that waits for two whole segments is better off
-// with: a copy of a channel with four seconds between its keyframes has them after
-// eight, and a conversion after four. That holds for one that begins with a burst
-// too, for how long that goes on is not known. And nobody waits for it past the time
-// an open has.
-func TestProbeReadsOnToTheNextGroupOfPictures(t *testing.T) {
-	const slowRate, liveRate, burstRate = 200_000, 750_000, 20_000_000
-	target := livetv.FeedTarget{ChannelID: "ch-1"}
-	quick := livetv.FeedTarget{ChannelID: "ch-1", Quick: true}
-	for name, tc := range map[string]struct {
-		run   *feedRun
-		rate  int
-		reads bool
-	}{
-		"a player that takes parts":                      {&feedRun{target: quick}, liveRate, true},
-		"a player that takes parts, of a slow source":    {&feedRun{target: quick}, slowRate, false},
-		"another player":                                 {&feedRun{target: target}, liveRate, false},
-		"another player, of a source that sends at once": {&feedRun{target: target}, burstRate, false},
-		"another player, when the source is back":        {&feedRun{target: target, ran: true}, liveRate, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				ctx := context.WithValue(t.Context(), hlsFeedKey{}, tc.run)
-				p, err := probeStream(ctx, pacedReader{bytes.NewReader(farHeader(3 << 20)), tc.rate})
-				if err != nil || p.info.VideoCodec != codecH264 {
-					t.Fatalf("%+v, %v", p.info, err)
-				}
-				if read := p.info.Width == 1280 && p.info.BitDepth == 8; read != tc.reads {
-					t.Errorf("the size three megabytes on was read: %v, want %v", read, tc.reads)
-				}
-			})
-		})
+// Video that only begins past the first window says nothing of the channel:
+// one scrambled packet there must not have it marked as one nobody can play.
+func TestProbeDoesNotJudgeVideoThatBeginsLate(t *testing.T) {
+	spec := tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720()}
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
+	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
+	for len(w.out) < probeHeaderBytes+64<<10 {
+		w.packet(0x1FFF, false, false, nil)
 	}
-}
-
-// A source that sends what it had and then nothing for a while is not waited for
-// past the time a header has, and nothing it sends later is lost.
-func TestProbeLeavesASourceThatGoesQuiet(t *testing.T) {
-	const silence = 12 * time.Second
-	anyone, quick := livetv.FeedTarget{ChannelID: "ch-1"}, livetv.FeedTarget{ChannelID: "ch-1", Quick: true}
-	// Its video says what it is so far in, and its sound does not come.
-	silent := func(before int) []byte {
-		return farHeaderOf(tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720()}, before, 3<<20)
+	w.packet(testVideoPID, true, true, make([]byte, 100))
+	p, err := probeStream(t.Context(), bytes.NewReader(append(w.out, makeTS(spec)...)), nil)
+	if err != nil || p.info.VideoCodec != codecH264 {
+		t.Errorf("read %+v %v", p.info, err)
 	}
-	for name, tc := range map[string]struct {
-		target livetv.FeedTarget
-		sent   []byte
-		had    int
-		after  time.Duration
-	}{
-		"a player that takes parts":           {quick, farHeader(3 << 20), 1_200_000, probeHeaderWait},
-		"another player":                      {anyone, farHeader(3 << 20), 900_000, probeHeaderWait},
-		"another player, after a megabyte":    {anyone, farHeader(3 << 20), 1_200_000, 0},
-		"without its sound":                   {quick, silent(500_000), 600_000, probeHeaderWait},
-		"without its sound, after a megabyte": {quick, silent(985_000), 1_200_000, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				sent := tc.sent
-				body := io.MultiReader(bytes.NewReader(sent[:tc.had]), quietReader(silence), bytes.NewReader(sent[tc.had:]))
-				reader := &lateReader{ReadCloser: io.NopCloser(body)}
-				from := time.Now()
-				p, err := probeStream(context.WithValue(t.Context(), hlsFeedKey{}, &feedRun{target: tc.target}), reader)
-				if took := time.Since(from); err != nil || p.info.VideoCodec != codecH264 || took != tc.after {
-					t.Fatalf("%+v, %v after %v, want an answer after %v", p.info, err, took, tc.after)
-				}
-				rest, err := io.ReadAll(reader)
-				if got := append(p.buffered, rest...); err != nil || !bytes.Equal(got, sent) {
-					t.Errorf("%d bytes of %d came through, %v", len(got), len(sent), err)
-				}
-			})
-		})
-	}
-}
-
-// quietReader brings nothing, after so long.
-type quietReader time.Duration
-
-func (q quietReader) Read([]byte) (int, error) {
-	time.Sleep(time.Duration(q)) //nolint:forbidigo // the bubble's clock
-	return 0, io.EOF
 }
 
 // A probe whose context ends stops between packets with the open's budget
@@ -350,7 +295,7 @@ func (q quietReader) Read([]byte) (int, error) {
 func TestProbeStopsWhenItsBudgetEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := probeStream(ctx, bytes.NewReader(hostileVideo(probeHeaderBytes))); !errors.Is(err, errOpenBudget) ||
+	if _, err := probeStream(ctx, bytes.NewReader(hostileVideo(probeHeaderBytes)), nil); !errors.Is(err, errOpenBudget) ||
 		!errors.Is(err, livetv.ErrUpstreamUnavailable) {
 		t.Errorf("a probe past its budget: %v", err)
 	}
@@ -361,20 +306,20 @@ func TestProbeStopsWhenItsBudgetEnds(t *testing.T) {
 func TestProbePicksAPlayableAudioTrack(t *testing.T) {
 	for _, second := range []byte{0, streamADTS} {
 		p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate,
-			audioDesc: []byte{5, 4, 'O', 'p', 'u', 's'}, secondAudio: second, sps: spsProgressive720()})))
+			audioDesc: []byte{5, 4, 'O', 'p', 'u', 's'}, secondAudio: second, sps: spsProgressive720()})), nil)
 		if err != nil || p.info.AudioCodec != "opus" {
 			t.Errorf("Opus with second stream type %x: %+v %v", second, p.info, err)
 		}
 	}
 	ac4 := []byte{descExtension, 1, extensionAC4}
 	p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: ac4,
-		secondAudio: streamATSCAC3, sps: spsProgressive720()})))
+		secondAudio: streamATSCAC3, sps: spsProgressive720()})), nil)
 	var first *UnsupportedStreamError
 	if !errors.As(err, &first) || first.Audio != "ac4" {
 		t.Errorf("AC-4 then AC-3: %+v %v; want refused for the first track, which the packager plays", p.info, err)
 	}
 	_, err = probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: ac4,
-		sps: spsProgressive720()})))
+		sps: spsProgressive720()})), nil)
 	var refused *UnsupportedStreamError
 	if !errors.As(err, &refused) || !errors.Is(err, livetv.ErrUnsupportedSource) || refused.Audio != "ac4" {
 		t.Errorf("AC-4 alone: %v", err)
@@ -391,7 +336,7 @@ func TestProbeReadsHEVC(t *testing.T) {
 		livetv.DynamicRangeHDR10: sps,
 		livetv.DynamicRangeHLG:   slices.Concat(sps, asksForHLG),
 	} {
-		p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamHEVC, audioType: streamADTS, sps: sets, audioES: adtsFrame(1, 2)})))
+		p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamHEVC, audioType: streamADTS, sps: sets, audioES: adtsFrame(1, 2)})), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -425,7 +370,7 @@ func TestProbeReadsFormats(t *testing.T) {
 			8, livetv.Chroma420, 2, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tc.spec)))
+			p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tc.spec)), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -447,7 +392,7 @@ func TestProbeConfirmsLATMFrames(t *testing.T) {
 			payload[i] = byte(rng.UintN(256))
 		}
 		stream := makeTS(tsStreamSpec{videoType: streamH264, audioType: streamLATM, sps: spsProgressive720(), audioES: payload})
-		p, err := probeStream(t.Context(), bytes.NewReader(stream))
+		p, err := probeStream(t.Context(), bytes.NewReader(stream), nil)
 		if err != nil || p.info.AudioCodec != codecAACLATM || p.info.AudioChannels != 0 || p.info.AudioSampleRate != 0 ||
 			p.info.AudioProfile != "" || p.info.AudioCoreProfile != "" {
 			t.Fatalf("trial %d: %+v %v; want aac_latm with nothing read from random bytes", trial, p.info, err)
@@ -465,7 +410,7 @@ func TestProbeConfirmsADTSFrames(t *testing.T) {
 			payload[i] = byte(rng.UintN(256))
 		}
 		p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamADTS,
-			sps: spsProgressive720(), audioES: payload})))
+			sps: spsProgressive720(), audioES: payload})), nil)
 		if err != nil || p.info.AudioChannels != 0 || p.info.AudioProfile != "" {
 			t.Fatalf("trial %d: %+v %v; want no header read from random bytes", trial, p.info, err)
 		}
@@ -480,7 +425,7 @@ func TestProbeLeavesTheADTSProfileUnknown(t *testing.T) {
 	for sfi, rate := range rates {
 		const want = ""
 		p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamADTS,
-			sps: spsProgressive720(), audioES: adtsFrames(1, sfi, 2)})))
+			sps: spsProgressive720(), audioES: adtsFrames(1, sfi, 2)})), nil)
 		if err != nil || p.info.AudioProfile != want || p.info.AudioChannels != 2 {
 			t.Errorf("sampling index %d: %+v %v; want profile %q", sfi, p.info, err, want)
 		}
@@ -491,7 +436,7 @@ func TestProbeLeavesTheADTSProfileUnknown(t *testing.T) {
 	}
 	for profile, want := range map[byte]string{0: "main", 2: "ssr", 3: "ltp"} {
 		p, _ := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamADTS,
-			sps: spsProgressive720(), audioES: adtsFrames(profile, 3, 2)})))
+			sps: spsProgressive720(), audioES: adtsFrames(profile, 3, 2)})), nil)
 		if p.info.AudioCoreProfile != want {
 			t.Errorf("ADTS profile %d read as %q, want %q", profile, p.info.AudioCoreProfile, want)
 		}
@@ -506,9 +451,30 @@ func TestProbeDoesNotWaitOnSilentAudio(t *testing.T) {
 		w.packet(0x1FFF, false, false, nil)
 	}
 	counted := &countingReader{r: bytes.NewReader(w.out)}
-	p, err := probeStream(t.Context(), counted)
+	p, err := probeStream(t.Context(), counted, nil)
 	if err != nil || p.info.Width != 1280 || counted.n > probeAudioWaitBytes+(256<<10) {
 		t.Errorf("%+v %v after %d bytes; want the video's info within the audio wait", p.info, err, counted.n)
+	}
+}
+
+// Nor does an audible one, when nobody who waits needs to know more of it. A
+// stream they do not take is read as far as any other.
+func TestProbeLeavesAudioNobodyAsksFor(t *testing.T) {
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.out = makeTS(tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720()})
+	for range (64 << 10) / tsBytes {
+		w.packet(0x1FFF, false, false, nil)
+	}
+	body := append(w.out, makeTS(tsStreamSpec{videoType: streamH264, audioType: streamADTS, sps: spsProgressive720(), audioES: adtsFrame(1, 2)})...)
+	for _, enough := range []bool{true, false} {
+		asked := livetv.StreamInfo{}
+		p, err := probeStream(t.Context(), bytes.NewReader(body), func(info livetv.StreamInfo) bool { asked = info; return enough })
+		if err != nil || p.info.AudioCodec != codecAAC || (p.info.AudioChannels == 0) != enough || len(p.buffered) == 0 {
+			t.Errorf("enough=%v: %+v %v", enough, p.info, err)
+		}
+		if asked.Width != 1280 || asked.AudioCodec != codecAAC {
+			t.Errorf("asked with %+v, before the picture was known", asked)
+		}
 	}
 }
 
@@ -522,7 +488,7 @@ func TestProbeReadsAudioAfterAHeaderOnlyPacket(t *testing.T) {
 	headerOnlyAudio(w, adtsFrame(1, 2))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	p, err := probeStream(t.Context(), bytes.NewReader(w.out))
+	p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil)
 	if err != nil || p.info.AudioChannels != 2 {
 		t.Errorf("%+v %v", p.info, err)
 	}
@@ -596,7 +562,7 @@ func TestMPEG2ChromaWaitsForTheExtension(t *testing.T) {
 func TestProbeTreatsACutPrefixAsRetryable(t *testing.T) {
 	stream := makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()})
 	for _, n := range []int{tsBytes, 2 * tsBytes} {
-		if _, err := probeStream(t.Context(), bytes.NewReader(stream[:n])); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+		if _, err := probeStream(t.Context(), bytes.NewReader(stream[:n]), nil); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 			t.Errorf("a stream cut at %d bytes: %v, want unavailable", n, err)
 		}
 	}
@@ -625,7 +591,7 @@ func TestProbeIgnoresTablesNotYetCurrent(t *testing.T) {
 	w.packet(pidPAT, true, false, psi(0x00, 1, patBody()))
 	w.packet(testPMTPID, true, false, psiNext(0x02, 1, pmtBody(next)))
 	w.out = append(w.out, makeTS(current)...)
-	p, err := probeStream(t.Context(), bytes.NewReader(w.out))
+	p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil)
 	if err != nil || p.info.VideoCodec != "h264" {
 		t.Errorf("%+v %v; want the current H.264 map", p.info, err)
 	}
@@ -680,7 +646,7 @@ func TestProbeCompletesASectionBeforeThePointer(t *testing.T) {
 	w.packet(testPMTPID, true, false, append(second, private...))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	if p, err := probeStream(t.Context(), bytes.NewReader(w.out)); err != nil || p.info.VideoCodec != "h264" {
+	if p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); err != nil || p.info.VideoCodec != "h264" {
 		t.Errorf("%+v %v", p.info, err)
 	}
 }
@@ -689,7 +655,7 @@ func TestProbeCompletesASectionBeforeThePointer(t *testing.T) {
 func TestProbeTreatsACutPrefixAfterJunkAsRetryable(t *testing.T) {
 	stream := makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()})
 	body := append([]byte("lead"), stream[:2*tsBytes]...)
-	if _, err := probeStream(t.Context(), bytes.NewReader(body)); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(body), nil); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 		t.Errorf("junk, then two packets: %v, want unavailable", err)
 	}
 }
@@ -707,7 +673,7 @@ func TestProbeReadsAMapAtTheWindowsEnd(t *testing.T) {
 	w.packet(testPMTPID, true, false, psi(0x02, 1, pmtBody(spec)))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	if p, err := probeStream(t.Context(), bytes.NewReader(w.out)); err != nil || p.info.VideoCodec != "h264" {
+	if p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); err != nil || p.info.VideoCodec != "h264" {
 		t.Errorf("%+v %v", p.info, err)
 	}
 }
@@ -716,7 +682,7 @@ func TestProbeReadsAMapAtTheWindowsEnd(t *testing.T) {
 // the packager reads it.
 func TestProbeKnowsTheDVBAACDescriptor(t *testing.T) {
 	p, err := probeStream(t.Context(), bytes.NewReader(makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate,
-		audioDesc: []byte{0x7C, 1, 0x50}, sps: spsProgressive720()})))
+		audioDesc: []byte{0x7C, 1, 0x50}, sps: spsProgressive720()})), nil)
 	if err != nil || p.info.AudioCodec != "aac" {
 		t.Errorf("%+v %v", p.info, err)
 	}
@@ -744,7 +710,7 @@ func TestProbeGoesOnOnlyFromAVerifiedOffset(t *testing.T) {
 		w.packet(testVideoPID, true, false, pes(videoES(good)))
 		w.packet(testAudioPID, true, false, audioPES(adtsFrame(2, 2)))
 	}
-	if p, err := probeStream(t.Context(), bytes.NewReader(w.out)); err != nil || p.info.VideoCodec != "h264" {
+	if p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); err != nil || p.info.VideoCodec != "h264" {
 		t.Errorf("%+v %v: the stream after the junk is H.264", p.info, err)
 	}
 }
@@ -763,7 +729,7 @@ func TestProbeReadsAMapAfterAnotherSection(t *testing.T) {
 	w.packet(testPMTPID, true, false, payload)
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
 	w.packet(testVideoPID, true, false, pes(videoES(spec)))
-	if p, err := probeStream(t.Context(), bytes.NewReader(w.out)); err != nil || p.info.VideoCodec != "h264" {
+	if p, err := probeStream(t.Context(), bytes.NewReader(w.out), nil); err != nil || p.info.VideoCodec != "h264" {
 		t.Errorf("%+v %v", p.info, err)
 	}
 }
@@ -775,14 +741,14 @@ func TestProbeTreatsACutStreamAfterLongJunkAsRetryable(t *testing.T) {
 	stream := makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()})
 	for _, junk := range []int{tsBytes, 1000, 10_000} {
 		body := append(make([]byte, junk), stream[:2*tsBytes]...)
-		if _, err := probeStream(t.Context(), bytes.NewReader(body)); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+		if _, err := probeStream(t.Context(), bytes.NewReader(body), nil); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 			t.Errorf("%d bytes of junk, then two packets: %v, want unavailable", junk, err)
 		}
 	}
 	// Bytes that are not text: text is a message, an outage.
 	junk := bytes.Repeat([]byte{0x01}, 300)
 	junk[150] = tsSync
-	if _, err := probeStream(t.Context(), bytes.NewReader(junk)); !errors.Is(err, livetv.ErrStreamUnreadable) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(junk), nil); !errors.Is(err, livetv.ErrStreamUnreadable) {
 		t.Errorf("a short body holding one sync byte: %v, want unreadable", err)
 	}
 }
@@ -797,7 +763,7 @@ func TestProbeRefusesOtherManifests(t *testing.T) {
 		"<?xml version=\"1.0\"?>\n<!-- " + strings.Repeat("generated ", 60) + "-->\n<MPD type=\"dynamic\"></MPD>",
 		`<?xml version="1.0"?><mpd:MPD xmlns:mpd="urn:mpeg:dash:schema:mpd:2011" type="dynamic"></mpd:MPD>`,
 	} {
-		if _, err := probeStream(t.Context(), strings.NewReader(body)); !errors.Is(err, livetv.ErrStreamUnreadable) {
+		if _, err := probeStream(t.Context(), strings.NewReader(body), nil); !errors.Is(err, livetv.ErrStreamUnreadable) {
 			t.Errorf("%.40s: %v, want unreadable", body, err)
 		}
 	}
@@ -817,12 +783,12 @@ func TestProbeNeverTakesAStreamForADocument(t *testing.T) {
 		"join on {":        {'{', 0x00, 0x01, 0x02, 0x03},
 		"join on [":        {'[', 0x00, 0x01, 0x02, 0x03},
 	} {
-		if p, err := probeStream(t.Context(), bytes.NewReader(append(slices.Clone(lead), stream...))); err != nil || p.info.VideoCodec != codecH264 {
+		if p, err := probeStream(t.Context(), bytes.NewReader(append(slices.Clone(lead), stream...)), nil); err != nil || p.info.VideoCodec != codecH264 {
 			t.Errorf("%s, then a stream: %+v, %v", name, p.info, err)
 		}
 	}
 	// Markup whose window holds bytes that are not text is not a message.
-	if _, err := probeStream(t.Context(), bytes.NewReader(append([]byte("<html>"), bytes.Repeat([]byte{0x01, 0xFF}, 400)...))); errors.Is(err, errDocument) {
+	if _, err := probeStream(t.Context(), bytes.NewReader(append([]byte("<html>"), bytes.Repeat([]byte{0x01, 0xFF}, 400)...)), nil); errors.Is(err, errDocument) {
 		t.Errorf("markup followed by binary: %v", err)
 	}
 }
@@ -863,5 +829,62 @@ func TestStreamLetsGoOfWhatTheProbeRead(t *testing.T) {
 	}
 	if cap(s.buf) > maxHeldBytes {
 		t.Errorf("%d bytes kept after the probe's were passed on", cap(s.buf))
+	}
+}
+
+// What a packet marked as damaged says of the video is not believed.
+func TestProbeLeavesOutDamagedPackets(t *testing.T) {
+	stream := makeTS(tsStreamSpec{videoType: streamMPEG2Video, mpeg2: true, audioType: streamATSCAC3, audioES: ac3Frame(2, false), padding: 20})
+	sound, err := probeStream(t.Context(), bytes.NewReader(stream), nil)
+	if err != nil || !sound.info.Interlaced {
+		t.Fatalf("%+v, %v", sound.info, err)
+	}
+	damaged := bytes.Clone(stream)
+	at := bytes.Index(damaged, []byte{0, 0, 1, 0xb5})
+	damaged[at+5] |= 0x08 // progressive
+	pkt := damaged[at/tsBytes*tsBytes:]
+	pkt[1] |= 0x80
+	pkt[3] |= 0xC0 // as if scrambled
+	if p, err := probeStream(t.Context(), bytes.NewReader(damaged), nil); err != nil || p.info != sound.info {
+		t.Errorf("%+v, %v; want %+v", p.info, err, sound.info)
+	}
+}
+
+// Of several H.264 parameter sets the one its first picture names counts, whichever
+// came first.
+func TestProbeReadsTheSetItsPictureNames(t *testing.T) {
+	set := func(id, width, height uint32) []byte {
+		w := &bitWriter{}
+		w.bits(24, 0x4d0028) // main
+		w.ue(id)
+		w.ue(0)
+		w.ue(2)
+		w.ue(1)
+		w.bit(0)
+		w.ue(width/16 - 1)
+		w.ue(height/16 - 1)
+		for _, b := range []uint32{1, 1, 0, 0} { // frames, direct 8x8, no crop, no vui
+			w.bit(b)
+		}
+		w.bits(8, 0x80)
+		return append([]byte{0x67}, w.out...)
+	}
+	names := func(kind byte, fields ...uint32) []byte {
+		w := &bitWriter{}
+		for _, f := range fields {
+			w.ue(f)
+		}
+		w.bits(8, 0x80)
+		return append([]byte{kind}, w.out...)
+	}
+	for picture, want := range map[uint32]int{0: 1280, 1: 1920, 7: 1280} { // no set has the id 7
+		var es []byte
+		for _, unit := range [][]byte{names(0x68, 1, 1), set(0, 1280, 720), set(1, 1920, 1088), names(0x68, 0, 0), names(0x65, 0, 7, picture), {0x09, 0xf0}} {
+			es = append(append(es, 0, 0, 1), escapeRBSP(unit)...)
+		}
+		info, s := livetv.StreamInfo{}, esScanner{}
+		if !s.scan(es, s.h264Unit(&info)) || info.Width != want {
+			t.Errorf("a picture of set %d: read %+v, want %d wide", picture, info, want)
+		}
 	}
 }

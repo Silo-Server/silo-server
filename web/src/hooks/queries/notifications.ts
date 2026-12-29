@@ -52,6 +52,7 @@ import type {
 import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { codeNumber, t } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { isIssueNotification, issueNoticeBody, issueNoticeSubject } from "@/lib/issueText";
 
 const NOTIFICATIONS_PAGE_SIZE = 25;
@@ -669,7 +670,10 @@ export function notificationToast(
   if (notification.type === "episode.available" && notification.series_title) {
     return {
       title: t("web.notifications.toast.newEpisode", { series: notification.series_title }),
-      description: [formatEpisodeCode(notification), notification.episode_title]
+      description: [
+        formatEpisodeCode(notification),
+        episodeOwnTitle(notification.episode_number, notification.episode_title),
+      ]
         .filter(Boolean)
         .join(" — "),
     };

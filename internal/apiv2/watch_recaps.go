@@ -103,7 +103,7 @@ type WatchTranslation struct {
 
 // WatchRecapSection is one recap as the viewer sees it.
 type WatchRecapSection struct {
-	State             string             `json:"state" enum:"not_started,preparing,ready,empty,failed,off" doc:"not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point"`
+	State             string             `json:"state" enum:"not_started,preparing,ready,empty,failed,off" doc:"not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point"`
 	Reason            string             `json:"reason,omitempty" enum:"nothing_earlier,not_an_episode,not_a_premiere,no_subtitles" doc:"Why an empty section is empty"`
 	RetryAfterSeconds *int               `json:"retry_after_seconds,omitempty" doc:"Seconds until a failed recap is tried again"`
 	Language          string             `json:"language,omitempty" doc:"The language the recap is written in, as a BCP 47 tag" example:"en"`
@@ -248,8 +248,8 @@ func (reg *Registry) watchRecaps() (WatchRecapService, *Problem) {
 // operation). With no recap service, or with the capability not available,
 // neither runs and no text is sent, so the state is none and the provider is
 // not read.
-func (reg *Registry) watchTextProvider(ctx context.Context) (state string, recaps, ask bool) {
-	if reg.watchCompanionState() != StateAvailable || reg.deps.WatchRecaps == nil {
+func (reg *Registry) watchTextProvider(ctx context.Context, companionState string) (state string, recaps, ask bool) {
+	if companionState != StateAvailable || reg.deps.WatchRecaps == nil {
 		return string(companion.ProviderNone), false, false
 	}
 	provider := reg.deps.WatchRecaps.TextProvider(ctx)
@@ -428,6 +428,8 @@ func recapRequestPoint(body WatchRecapRequestBody, req *handlers.WatchRecapReque
 			return validationProblem(locationBodyAtSeconds, codeRequired, "expected the paused position for a so_far recap")
 		}
 		req.At = time.Duration(math.Round(*body.AtSeconds * float64(time.Second)))
+	} else if body.AtSeconds != nil {
+		return validationProblem(locationBodyAtSeconds, codeInvalid, "expected at_seconds with kind so_far only")
 	}
 	return nil
 }
@@ -451,7 +453,7 @@ func watchRecapProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	switch {
 	case errors.Is(err, companion.ErrLibraryOff):
-		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this library.")
+		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this server or library.")
 	case errors.Is(err, companion.ErrNoProvider):
 		return NewProblem(TypeCapabilityNotConfigured, "No AI provider can write recaps right now.")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Field != "":

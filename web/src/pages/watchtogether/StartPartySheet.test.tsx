@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { AppIntlProvider, createAppIntl } from "@/i18n";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
 import { useDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet } from "./StartPartySheet";
@@ -102,6 +103,29 @@ it("requires confirmation before replacing active playback from details", async 
   expect(mocks.replace).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Play Signal for everyone" }));
   expect(mocks.replace).toHaveBeenCalledTimes(1);
+});
+
+it("names an untitled episode in the host's language", () => {
+  const german = createAppIntl("de", {
+    "web.detail.episodes.numbered": [
+      { type: 0, value: "Folge " },
+      { type: 1, value: "episode" },
+    ],
+  });
+  const episode = { content_id: "episode-2", title: "Episode 2", episode_number: 2 };
+  render(
+    <AppIntlProvider intl={german}>
+      <StartPartySheet
+        open
+        onOpenChange={vi.fn()}
+        item={makeItemDetail("episode", episode)}
+        defaultTarget={{ ...episode, subtitle: "S1 E2" }}
+        seriesId="series"
+      />
+    </AppIntlProvider>,
+  );
+  expect(screen.getAllByText(/Folge 2/)).toHaveLength(2);
+  expect(screen.queryByText(/Episode 2/)).toBeNull();
 });
 
 it("grants seeking only when the host explicitly chooses everyone before creating a room", async () => {

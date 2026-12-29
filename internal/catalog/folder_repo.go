@@ -67,31 +67,6 @@ func RetryOnDeadlock(ctx context.Context, op func() error) error {
 	return retryOnDeadlock(ctx, op)
 }
 
-// deleteInBatches repeatedly runs deleteBatch (each a single autocommit
-// statement) until a batch removes fewer than batchSize rows. Each batch is
-// retried on deadlock. It returns the total number of rows deleted.
-func deleteInBatches(
-	ctx context.Context,
-	batchSize int,
-	deleteBatch func(ctx context.Context) (int64, error),
-) (int64, error) {
-	var total int64
-	for {
-		var affected int64
-		if err := retryOnDeadlock(ctx, func() error {
-			n, e := deleteBatch(ctx)
-			affected = n
-			return e
-		}); err != nil {
-			return total, err
-		}
-		total += affected
-		if affected < int64(batchSize) {
-			return total, nil
-		}
-	}
-}
-
 // Sentinel errors for folder repository operations.
 var (
 	ErrFolderNotFound = errors.New("folder not found")
@@ -122,7 +97,7 @@ type CreateFolderInput struct {
 	// RealtimeMonitoring is the library's real-time monitoring switch; nil
 	// means on.
 	RealtimeMonitoring *bool
-	// DialogueProcessingEnabled opts the library into Watch Companion; off
+	// DialogueProcessingEnabled opts the library into Understory; off
 	// unless set.
 	DialogueProcessingEnabled bool
 
@@ -170,7 +145,7 @@ type UpdateFolderInput struct {
 	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
 	// order; nil leaves it unchanged.
 	EpisodeOrderProvider *string
-	// DialogueProcessingEnabled is the Watch Companion opt-in; nil leaves it
+	// DialogueProcessingEnabled is the Understory opt-in; nil leaves it
 	// unchanged.
 	DialogueProcessingEnabled *bool
 }
@@ -874,9 +849,6 @@ func (r *FolderRepository) DeleteWithStats(
 		}
 		return nil, fmt.Errorf("loading folder before delete: %w", err)
 	}
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_files WHERE media_folder_id = $1`, id).Scan(&stats.MediaFiles); err != nil {
-		return nil, fmt.Errorf("counting media files: %w", err)
-	}
 	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_item_libraries WHERE media_folder_id = $1`, id).Scan(&stats.MediaItemLinks); err != nil {
 		return nil, fmt.Errorf("counting media item links: %w", err)
 	}
@@ -931,6 +903,8 @@ func (r *FolderRepository) DeleteWithStats(
 			// library after collectOrphanBatch returned; without this guard the
 			// cascade would delete the shared media_items row (and the
 			// newly-added membership), dropping the item from the other library.
+			// A scan publishes the file before inserting its membership, so
+			// a present file in another library protects the item too.
 			rows, e := tx.Query(ctx, `
 				DELETE FROM media_items mi
 				WHERE mi.content_id = ANY($1)
@@ -939,6 +913,11 @@ func (r *FolderRepository) DeleteWithStats(
 					SELECT 1 FROM media_item_libraries other
 					WHERE other.content_id = mi.content_id
 					AND other.media_folder_id <> $2
+				)
+				AND NOT EXISTS (
+					SELECT 1 FROM media_files mf
+					WHERE mf.content_id = mi.content_id AND mf.media_folder_id <> $2
+					  AND mf.missing_since IS NULL
 				)
 				RETURNING content_id`, ids, id)
 			if e != nil {
@@ -966,26 +945,12 @@ func (r *FolderRepository) DeleteWithStats(
 		}
 	}
 
-	// Phase 2: delete this folder's media_files (folder-tied, not item-tied).
+	// Phase 2: hand shared paths back to a surviving library before deleting the rest.
 	if progress != nil {
 		progress(orphanTotal, orphanTotal, "Deleting media files")
 	}
-	// An extra whose parent survives in another library loses its image with
-	// its last file.
-	if _, err := deleteInBatches(ctx, folderChildDeleteBatch, func(ctx context.Context) (int64, error) {
-		var deleted int64
-		e := r.pool.QueryRow(ctx, `
-			WITH deleted AS (
-				DELETE FROM media_files
-				WHERE id IN (
-					SELECT id FROM media_files WHERE media_folder_id = $1 LIMIT $2
-				)
-				RETURNING id, extra_id
-			)`+ClearEmptiedExtraStillsCTE+`
-			SELECT count(*) FROM deleted`, id, folderChildDeleteBatch).Scan(&deleted)
-		return deleted, e
-	}); err != nil {
-		return nil, fmt.Errorf("deleting media files: %w", err)
+	if err := r.removeFolderFiles(ctx, id, stats); err != nil {
+		return nil, fmt.Errorf("removing media files: %w", err)
 	}
 
 	// Phase 3: delete remaining folder memberships (shared items kept; only the
@@ -1025,6 +990,16 @@ func (r *FolderRepository) DeleteWithStats(
 		if e := moveCollectionsOffFolder(ctx, tx, id); e != nil {
 			return e
 		}
+		// A scan can claim a path between phase 2 and the final folder
+		// lock. Drain those rows outside this transaction as well, before
+		// the folder's foreign key cascade can take their subtitles and markers.
+		var hasFiles bool
+		if e := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)`, id).Scan(&hasFiles); e != nil {
+			return e
+		}
+		if hasFiles {
+			return errFolderFilesChanged
+		}
 		// The folder's episode memberships cascade with it; series that
 		// survive in other libraries recompute the denorms read from them.
 		var seriesIDs []string
@@ -1044,7 +1019,12 @@ func (r *FolderRepository) DeleteWithStats(
 		return tx.Commit(ctx)
 	}
 	err = retryOnDeadlock(ctx, deleteFolder)
-	for attempt := 1; errors.Is(err, errFolderCollectionsChanged) && attempt < 5; attempt++ {
+	for attempt := 1; attempt < 5 && (errors.Is(err, errFolderCollectionsChanged) || errors.Is(err, errFolderFilesChanged)); attempt++ {
+		if errors.Is(err, errFolderFilesChanged) {
+			if err := r.removeFolderFiles(ctx, id, stats); err != nil {
+				return nil, fmt.Errorf("removing late media files: %w", err)
+			}
+		}
 		err = retryOnDeadlock(ctx, deleteFolder)
 	}
 	if err != nil {
@@ -1055,6 +1035,30 @@ func (r *FolderRepository) DeleteWithStats(
 		progress(orphanTotal, orphanTotal, "Library deletion completed")
 	}
 	return stats, nil
+}
+
+var errFolderFilesChanged = errors.New("files changed while locking the folder")
+
+func (r *FolderRepository) removeFolderFiles(ctx context.Context, folderID int, stats *DeleteFolderStats) error {
+	for {
+		rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE media_folder_id = $1 LIMIT $2`, folderID, folderChildDeleteBatch)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return err
+		}
+		deleted, err := RemoveLibraryFiles(ctx, r.pool, folderID, ids, "")
+		if err != nil {
+			return err
+		}
+		stats.MediaFiles += deleted
+		// A full batch can consist entirely of transfers.
+		if len(ids) < folderChildDeleteBatch {
+			return nil
+		}
+	}
 }
 
 // errFolderCollectionsChanged reports that a collection started using a folder

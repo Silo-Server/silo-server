@@ -243,7 +243,7 @@ export function SkippedRootsSection({
                 </div>
                 <CardFields>
                   <CardField label={t("web.admin.libraries.column.library")}>
-                    {root.library_name}
+                    <span dir="auto">{root.library_name}</span>
                   </CardField>
                   <CardField label={t("web.admin.libraries.column.firstSeen")}>
                     <span className="tabular-nums">{formatDateTime(root.first_seen_at)}</span>
