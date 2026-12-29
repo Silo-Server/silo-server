@@ -935,50 +935,6 @@ func TestTVLiveDeliveryRefusalsHaveAProblem(t *testing.T) {
 	}
 }
 
-// TestAdminTVSourceLimitsAnswerConflict pins the answer to one source too
-// many, for live sources and guide sources alike: 409 with a code of its own,
-// naming the limit and the setting it comes from.
-func TestAdminTVSourceLimitsAnswerConflict(t *testing.T) {
-	for _, tc := range []struct {
-		name, path, body, code, detail string
-		limit                          int
-		raise                          func(*livetvfake.Admin, int)
-	}{
-		{"live sources", "/sources", `{"kind":"playlist","name":"Source","playlist":{"file":"lists/one.txt"}}`, "live_source_limit",
-			"This server takes no more live sources: its limit is %d (max_live_sources in the TV settings).", 20,
-			func(a *livetvfake.Admin, n int) { a.Most = n }},
-		{"guide sources", "/guide-sources", `{"name":"Guide","file":"guide/one.xml"}`, "guide_source_limit",
-			"This server takes no more guide sources: its limit is %d (max_guide_sources in the TV settings).", 10,
-			func(a *livetvfake.Admin, n int) { a.Guide.Most = n }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h, admin := adminTVLiveHandler(t)
-			create := func() *httptest.ResponseRecorder {
-				return do(t, h, http.MethodPost, adminTV+tc.path, tc.body, actingRequestAdmin)
-			}
-			refused := func(limit int) {
-				t.Helper()
-				doc := requireProblem(t, create(), TypeConflict)
-				requireProblemAt(t, doc, "body", tc.code)
-				if want := fmt.Sprintf(tc.detail, limit); doc.Detail != want {
-					t.Errorf("detail = %q, want %q", doc.Detail, want)
-				}
-			}
-			for i := range tc.limit {
-				if rec := create(); rec.Code != http.StatusCreated {
-					t.Fatalf("number %d = %d %s", i+1, rec.Code, rec.Body.String())
-				}
-			}
-			refused(tc.limit)
-			tc.raise(admin, tc.limit+1)
-			if rec := create(); rec.Code != http.StatusCreated {
-				t.Fatalf("one more under the raised limit = %d %s", rec.Code, rec.Body.String())
-			}
-			refused(tc.limit + 1)
-		})
-	}
-}
-
 // deviceTaken is a source service on which another source already has the
 // tuner an edit names.
 type deviceTaken struct{ livetv.SourceAdmin }

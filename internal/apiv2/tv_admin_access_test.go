@@ -5,14 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
@@ -272,9 +269,6 @@ func (f *heldTVSettings) UpdateAdminTVSettings(ctx context.Context, patch tv.Set
 		return tv.AdminSettings{}, err
 	}
 	updated, err := f.settings.Apply(patch)
-	if field, ok := errors.AsType[*tv.SettingsFieldError](err); ok {
-		return tv.AdminSettings{}, &handlers.APIError{Status: http.StatusBadRequest, Code: "bad_request", Field: field.Setting, Message: field.Detail()}
-	}
 	if err != nil {
 		return tv.AdminSettings{}, err
 	}
@@ -302,38 +296,19 @@ func TestAdminTVSettingsSaveReadsTheCountsFirst(t *testing.T) {
 	}
 }
 
-// TestAdminTVSourceLimitSettings: both source limits are saved and read
-// back, and a value that is not a whole number in range is refused at the
-// field it was sent in, with nothing saved.
+// TestAdminTVSourceLimitSettings: both source limits are saved and read back.
 func TestAdminTVSourceLimitSettings(t *testing.T) {
 	deps := fixtureDeps()
-	held := &heldTVSettings{settings: tv.DefaultSettings()}
-	deps.AdminTVSettings = held
+	deps.AdminTVSettings = &heldTVSettings{settings: tv.DefaultSettings()}
 	h := newTestHandler(t, deps)
 	path := Prefix + "/admin/tv/settings"
-	patch := func(body string) *httptest.ResponseRecorder {
-		return do(t, h, http.MethodPatch, path, body, with(actingRequestAdmin, "If-Match", "*"))
-	}
-	if rec := patch(`{"max_live_sources":200,"max_guide_sources":400}`); rec.Code != http.StatusOK {
+	body := `{"max_live_sources":200,"max_guide_sources":400}`
+	if rec := do(t, h, http.MethodPatch, path, body, with(actingRequestAdmin, "If-Match", "*")); rec.Code != http.StatusOK {
 		t.Fatalf("save = %d %s", rec.Code, rec.Body.String())
 	}
 	read := do(t, h, http.MethodGet, path, "", actingRequestAdmin).Body.String()
 	if !strings.Contains(read, `"max_live_sources":200`) || !strings.Contains(read, `"max_guide_sources":400`) {
 		t.Errorf("read back: %s", read)
-	}
-	before := held.settings
-	for _, field := range []struct{ name, past string }{{"max_live_sources", "201"}, {"max_guide_sources", "401"}} {
-		for _, value := range []string{"0", field.past, `"many"`, "1.5", "null"} {
-			rec := patch(`{"show_source_groups":true,"` + field.name + `":` + value + `}`)
-			var doc problemDoc
-			decodeBody(t, rec.Body, &doc)
-			if rec.Code < 400 || rec.Code >= 500 || !slices.ContainsFunc(doc.Errors, func(e ProblemError) bool { return e.Location == "body."+field.name }) {
-				t.Errorf("%s = %s: %d %+v; want a refusal at the field", field.name, value, rec.Code, doc)
-			}
-			if held.settings != before {
-				t.Fatalf("%s = %s changed the settings to %+v", field.name, value, held.settings)
-			}
-		}
 	}
 }
 

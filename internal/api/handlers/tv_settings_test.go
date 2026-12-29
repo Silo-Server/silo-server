@@ -122,10 +122,15 @@ func TestTVSettingsPatchWritesOnlyWhatItNames(t *testing.T) {
 		t.Fatalf("patch to the stored value: err=%v, wrote again", err)
 	}
 
-	tooLong := tv.MaxTimeshiftWindowSeconds + 1
-	_, err = h.UpdateAdminTVSettings(t.Context(), tv.SettingsPatch{Enabled: new(false), TimeshiftWindowSeconds: &tooLong}, nil)
-	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != 400 || apiErr.Field != "timeshift_window_seconds" {
-		t.Fatalf("out of range: got %v, want a 400 naming timeshift_window_seconds", err)
+	for field, past := range map[string]tv.SettingsPatch{
+		"timeshift_window_seconds": {Enabled: new(false), TimeshiftWindowSeconds: new(tv.MaxTimeshiftWindowSeconds + 1)},
+		"max_live_sources":         {Enabled: new(false), MaxLiveSources: new(tv.MaxLiveSources + 1)},
+		"max_guide_sources":        {Enabled: new(false), MaxGuideSources: new(0)},
+	} {
+		_, err := h.UpdateAdminTVSettings(t.Context(), past, nil)
+		if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != 400 || apiErr.Field != field {
+			t.Fatalf("out of range: got %v, want a 400 naming %s", err, field)
+		}
 	}
 	refused := errors.New("precondition failed")
 	if _, err := h.UpdateAdminTVSettings(t.Context(), tv.SettingsPatch{Enabled: new(false)}, func(current tv.AdminSettings) error {
@@ -137,7 +142,7 @@ func TestTVSettingsPatchWritesOnlyWhatItNames(t *testing.T) {
 		t.Fatalf("refused by the guard: got %v", err)
 	}
 	if !maps.Equal(rows(), want) || store.setManyCalls != writes {
-		t.Fatalf("rows after two refused patches = %v, want %v untouched", rows(), want)
+		t.Fatalf("rows after refused patches = %v, want %v untouched", rows(), want)
 	}
 }
 
