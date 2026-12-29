@@ -535,6 +535,43 @@ echo '{"streams":[{"width":720,"height":576,"side_data_list":[{"side_data_type":
 	}
 }
 
+func TestPrepareFileVideoToolboxDecodeRetryCancelsProbe(t *testing.T) {
+	fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+	opts := TranscodeOpts{
+		FFmpegPath: fake.path, InputPath: filepath.Join(t.TempDir(), "rotated.mp4"), HWAccel: transcodeHWVideoToolbox,
+		SourceVideoCodec: "h264", SourceVideoBitDepth: 8, SourceVideoProgressive: true,
+		SourceVideoWidth: 720, SourceVideoHeight: 576, SourceVideoAspectRatio: "16:9",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "480p",
+		preparedFileEncode: true, vtOrientation: vtOrientationQuarterTurn, vtOrientationFromSurface: true,
+	}
+	// Native VideoToolbox startup failure normally selects full software.
+	// Submit the mixed retry itself to exercise the same PrepareFile attempt.
+	retry := NewSoftwareDecodeRetryPipeline(opts, ErrHardwareDecodeUnsupported).Current()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	original := probeVideoToolboxSourceOrientation
+	t.Cleanup(func() { probeVideoToolboxSourceOrientation = original })
+	probed := false
+	probeVideoToolboxSourceOrientation = func(probeCtx context.Context, attempt TranscodeOpts) (vtSourceOrientation, error) {
+		if !attempt.SoftwareVideoDecode || !attempt.preparedFileEncode || attempt.HWAccel != transcodeHWVideoToolbox {
+			t.Fatal("expected a prepared CPU-decode attempt with VideoToolbox encoding")
+		}
+		probed = true
+		cancel()
+		if !errors.Is(probeCtx.Err(), context.Canceled) {
+			t.Error("canceling the job left the CPU geometry probe running")
+		}
+		return vtOrientationUncertain, probeCtx.Err()
+	}
+	output := filepath.Join(t.TempDir(), "prepared.mp4")
+	if err := PrepareFile(ctx, retry, output); !probed || !errors.Is(err, context.Canceled) {
+		t.Fatalf("probe started = %t, PrepareFile = %v, want cancellation during probe", probed, err)
+	}
+	if strings.Contains(fakeFFmpegLog(t, fake), output+".part") {
+		t.Error("started a prepared encode after cancellation")
+	}
+}
+
 func TestClassifyVideoToolboxOrientation(t *testing.T) {
 	tests := []struct {
 		name string

@@ -196,8 +196,7 @@ func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts Transcod
 }
 
 // resolveVideoToolboxSAROrientation fills opts.vtOrientation lazily when
-// buildFFmpegArgs or buildPrepareFileArgs is invoked directly without an
-// earlier StartTranscode/PrepareFile resolution step.
+// buildFFmpegArgs is invoked directly without an earlier startup probe.
 func resolveVideoToolboxSAROrientation(opts TranscodeOpts) TranscodeOpts {
 	resolved, _ := resolveVideoToolboxSAROrientationContext(context.Background(), opts)
 	return resolved

@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -155,9 +156,8 @@ func waitForLifecycleRefs(t *testing.T, m *TranscodeManager, id string, want int
 	}
 }
 
-// A partial cleanup can delete the only playlist that maps a copy seek to
-// its earlier keyframe. A segment-only retry must still use that mapping.
-func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
+func newCopyCleanupSession(t *testing.T) (*TranscodeManager, *TranscodeSession) {
+	t.Helper()
 	s := newFakeFFmpegSession(t)
 	dir, id := s.outputDir, s.opts.SessionID
 	s.opts.TargetCodecVideo, s.opts.TargetCodecAudio = "copy", "copy"
@@ -169,23 +169,19 @@ func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
 	m.RegisterTranscodeSession(id, s)
 	t.Cleanup(func() { m.CloseTranscodeSession(id, "") })
 
-	// Removing a nonempty directory fails even when the tests run as root.
-	obstruction := filepath.Join(dir, "seg_00011.ts")
-	if err := os.Mkdir(obstruction, 0o700); err != nil {
-		t.Fatal(err)
+	var playlist strings.Builder
+	playlist.WriteString("#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:9\n#EXTINF:2.669,\nseg_00009.ts\n#EXTINF:1.669,\nseg_00010.ts\n")
+	for n := 11; n <= 40; n++ {
+		fmt.Fprintf(&playlist, "#EXTINF:2,\nseg_%05d.ts\n", n)
 	}
-	for name, body := range map[string]string{
-		"seg_00011.ts/child": "obstruction",
-		"stream.m3u8":        "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:9\n#EXTINF:2.669,\nseg_00009.ts\n#EXTINF:1.669,\nseg_00010.ts\n",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(dir, "stream.m3u8"), []byte(playlist.String()), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	s.opts.StartSegmentNumber = 9
 	s.opts.StreamOriginSeconds, s.opts.CopySeekAnchorResolved = 18, true
 	script := `#!/bin/sh
 case "$*" in
+  *"-ss 60.338 "*framecrc*) printf '%s\n' '#tb 0: 1/1000' '0, 60338, 60338, 41, 1024, 0x12345678'; exit 0 ;;
   *framecrc*) printf '%s\n' '#tb 0: 1/1000' '0, 18000, 18000, 41, 1024, 0x12345678'; exit 0 ;;
 esac
 echo launch >> launches
@@ -193,6 +189,54 @@ printf fresh > seg_00010.ts
 exec sleep 30
 `
 	if err := os.WriteFile(s.opts.FFmpegPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return m, s
+}
+
+func TestCopySegmentRetryWithIntactPlaylist(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can remove files in a read-only directory")
+	}
+	m, s := newCopyCleanupSession(t)
+	dir, id := s.outputDir, s.opts.SessionID
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	_, _, seekErr := m.RestartSegmentLocked(t.Context(), id, s, 10, time.Time{})
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(seekErr, ErrTranscodeCleanupFailed) {
+		t.Fatalf("initial seek = %v, want cleanup failure", seekErr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "stream.m3u8")); err != nil {
+		t.Fatalf("expected intact playlist: %v", err)
+	}
+
+	// A later seek can still use the playlist's real timing. Replaying
+	// segment 10 would destroy that mapping and start at keyframe 9.
+	target, ok, err := m.RestartSegmentLocked(t.Context(), id, s, 30, time.Time{})
+	if err != nil || !ok || target.StartSegmentNumber != 30 || math.Abs(target.SeekSeconds-60.338) > 0.0001 {
+		t.Fatalf("seek to 30 = %+v, %t, %v, want segment 30 at 60.338s", target, ok, err)
+	}
+	opts := s.Opts()
+	if opts.StartSegmentNumber != 30 || math.Abs(opts.StreamOriginSeconds-60.338) > 0.0001 || !opts.CopySeekAnchorResolved {
+		t.Fatalf("live restart did not use the new copy anchor: %+v", opts)
+	}
+}
+
+// A partial cleanup can delete the only playlist that maps a copy seek to
+// its earlier keyframe. A segment-only retry must still use that mapping.
+func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
+	m, s := newCopyCleanupSession(t)
+	dir, id := s.outputDir, s.opts.SessionID
+	// Removing a nonempty directory fails even when the tests run as root.
+	obstruction := filepath.Join(dir, "seg_00011.ts")
+	if err := os.Mkdir(obstruction, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(obstruction, "child"), []byte("obstruction"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	open := func(ctx context.Context) error {
@@ -226,21 +270,29 @@ exec sleep 30
 		t.Fatal(err)
 	}
 	canceled := make(chan error, 1)
-	retries := make(chan error, 2)
 	func() {
 		unlock := m.LockSessionLifecycle(id)
 		defer unlock()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go func() { canceled <- open(ctx) }()
-		for range cap(retries) {
-			go func() { retries <- open(t.Context()) }()
-		}
-		waitForLifecycleRefs(t, m, id, 4)
+		waitForLifecycleRefs(t, m, id, 2)
 	}()
 	if err := <-canceled; !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled retry = %v", err)
 	}
+	if s.IsRunning() || !s.NeedsCleanupRecovery() {
+		t.Fatal("canceled waiter launched FFmpeg or consumed pending cleanup")
+	}
+	retries := make(chan error, 2)
+	func() {
+		unlock := m.LockSessionLifecycle(id)
+		defer unlock()
+		for range cap(retries) {
+			go func() { retries <- open(t.Context()) }()
+		}
+		waitForLifecycleRefs(t, m, id, 3)
+	}()
 	for range cap(retries) {
 		if err := <-retries; err != nil {
 			t.Errorf("first segment retry: %v", err)

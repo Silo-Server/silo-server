@@ -10,6 +10,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodesource/nodesourcetest"
 )
 
+func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
+	args, _ := buildPrepareFileArgsContext(context.Background(), opts, outputPath)
+	return args
+}
+
 // prepareGPUCountSink records the NVENC workload count at each progress
 // reading, which arrives while FFmpeg is still running.
 type prepareGPUCountSink struct{ counts []int }

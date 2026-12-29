@@ -480,9 +480,6 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
 	opts.vtOrientation = vtOrientationUnset
-	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
-		return fmt.Errorf("prepare-file: %w", encoderErr)
-	}
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		return fmt.Errorf("prepare-file: %w", err)
 	}
@@ -493,7 +490,10 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	// has opened, so an attempt that wrote nothing died while starting.
 	wroteOutput := false
 	runOnce := func(runOpts TranscodeOpts) error {
-		args := buildPrepareFileArgs(runOpts, partPath)
+		args, err := buildPrepareFileArgsContext(ctx, runOpts, partPath)
+		if err != nil {
+			return fmt.Errorf("prepare-file: %w", err)
+		}
 		bin := runOpts.FFmpegPath
 		if bin == "" {
 			bin = ffmpegBinary()
@@ -528,7 +528,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 
 		logs.event("ffmpeg process starting", "")
 		release := trackEncoder(runOpts, func() {})
-		err := cmd.Start()
+		err = cmd.Start()
 		if err == nil {
 			if niceErr := procgroup.Renice(cmd, prepareFileNice); niceErr != nil {
 				slog.DebugContext(ctx, "prepared encode keeps normal priority", "component", "playback", "error", niceErr)
@@ -599,11 +599,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
 		logs.event("retrying with CPU decoding", "")
 		for {
-			retryOpts, probeErr := resolveVideoToolboxSAROrientationContext(ctx, decodeRetry.Current())
-			if probeErr != nil {
-				return fmt.Errorf("prepare-file: %w", probeErr)
-			}
-			err = runOnce(retryOpts)
+			err = runOnce(decodeRetry.Current())
 			// Only an attempt that died while starting says the hardware
 			// path is unusable. One that had written output got past
 			// encoder startup, and its failure (a full disk, say) would
@@ -723,12 +719,12 @@ func syncPreparedDirectory(path string) error {
 	return nil
 }
 
-// buildPrepareFileArgs constructs single-file ffmpeg args. It mirrors
+// buildPrepareFileArgsContext constructs single-file ffmpeg args. It mirrors
 // buildFFmpegArgs' input/stream/codec/audio/subtitle handling but emits one
 // faststart MP4 instead of HLS segments. Full-file output needs no seek or
 // segment-boundary keyframes.
-func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
-	opts = normalizeTranscodeOpts(opts)
+func buildPrepareFileArgsContext(ctx context.Context, opts TranscodeOpts, outputPath string) ([]string, error) {
+	opts = normalizeTranscodeOptsContext(ctx, opts)
 	isVideoCopy := opts.TargetCodecVideo == codecCopyV3
 	if !isVideoCopy {
 		opts.preparedFileEncode = true
@@ -736,7 +732,12 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = resolveNVENCOverlayCUDA(opts)
 	opts = resolveGPUTextSubtitle(opts)
 	opts = resolveSDRCapabilities(opts)
-	opts = resolveVideoToolboxSAROrientation(opts)
+	// Each attempt probes with the job context and its actual decoder.
+	// A CPU retry needs geometry that a hardware surface cannot verify.
+	opts, err := resolveVideoToolboxSAROrientationContext(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
 	isAudioCopy := opts.TargetCodecAudio == codecCopyV3
 	if opts.PreparedTracks != nil {
 		isAudioCopy = opts.PreparedTracks.AllAudioCopied()
@@ -792,5 +793,5 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	// One finalized MP4. +faststart relocates the moov atom in a finalization pass
 	// (impossible over a pure pipe) so the file is cleanly seekable and resumable.
 	args = append(args, "-movflags", "+faststart", "-f", "mp4", "-y", outputPath)
-	return args
+	return args, nil
 }

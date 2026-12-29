@@ -6644,13 +6644,6 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
 	}
 	copyVideo := s.IsCopyVideo()
-	if copyVideo && s.copyPlan == nil {
-		// Partial cleanup can remove the only playlist mapping the seek
-		// to a keyframe. Restore that run before looking for a new target.
-		if target, retried, err := s.recoverPendingCleanup(ctx); retried || err != nil {
-			return target, retried, err
-		}
-	}
 	if s.copyPlan == nil && !seenGeneration.IsZero() && s.runCoversSince(segNum, seenGeneration) {
 		return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
 	}
@@ -6659,6 +6652,11 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		restartAt = s.lowestWaitingSegment(segNum)
 	}
 	target, ok, err := s.ResolveSegmentRecoveryTarget(ctx, restartAt)
+	if err == nil && !ok && copyVideo && s.copyPlan == nil {
+		// Use the saved seek only if partial cleanup left no playlist
+		// mapping for the current request. A later seek takes priority.
+		return s.recoverPendingCleanup(ctx)
+	}
 	if err != nil || !ok {
 		return SegmentRecoveryTarget{}, ok, err
 	}
