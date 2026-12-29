@@ -536,9 +536,10 @@ export function ChatGPTModelField({
   const authenticated = !!active && isAuthenticated(active);
   const models = useChatGPTModels(active?.client_id ?? "", authenticated);
   if (status.isPending || (besideConnection && !authenticated)) return null;
-  const loadError = status.isError && !besideConnection ? (
-    <ConnectionLoadError onRetry={() => void status.refetch()} />
-  ) : null;
+  const loadError =
+    status.isError && !besideConnection ? (
+      <ConnectionLoadError onRetry={() => void status.refetch()} />
+    ) : null;
   const accountNote = besideConnection ? null : (
     <p className="text-muted-foreground text-xs">
       {t("web.admin.settings.ai.text.chatgptAccount")}
