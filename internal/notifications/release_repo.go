@@ -24,19 +24,6 @@ func NewReleaseRepository(pool *pgxpool.Pool) *ReleaseRepository {
 	return &ReleaseRepository{pool: pool}
 }
 
-// IsLibrarySeeded reports whether availability seeding completed for the
-// library. Unseeded libraries record availability silently (no release
-// events).
-func (r *ReleaseRepository) IsLibrarySeeded(ctx context.Context, libraryID int) (bool, error) {
-	var seeded bool
-	err := r.pool.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1)
-			OR `+firstScanEndedSQL("'"+EventKindEpisode+"'")+` IS NOT NULL`,
-		libraryID,
-	).Scan(&seeded)
-	return seeded, err
-}
-
 // MarkLibrarySeeded records that availability seeding completed for the
 // library. Idempotent.
 func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int) error {
@@ -60,14 +47,16 @@ func (r *ReleaseRepository) ScanClock(ctx context.Context) (now time.Time, err e
 }
 
 // MarkFirstScanEnded stores ended as the end of the library's first full scan
-// for the kinds that have no such time yet. Kinds an older build has already
-// seeded are left out: when their first scan ended is not known.
+// for the kinds that have no such time yet. Libraries an older build scanned
+// first are left out: when that scan ended is not known.
 func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kinds []string, ended time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO notification_first_scans (library_id, kind, ended_at)
 		SELECT $1, k.kind, $3
 		FROM unnest($2::text[]) k(kind)
-		WHERE NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
+		WHERE (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
+			OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
+		  AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
 		  AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind)
 		ON CONFLICT (library_id, kind) DO NOTHING`, libraryID, kinds, ended)
 	return err
@@ -245,22 +234,31 @@ func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, e
 	return nil
 }
 
-// IsContentSeeded reports whether availability seeding completed for the
-// library and content kind. Episodes keep the legacy single-purpose table;
+// contentSeededSQL reports whether availability seeding completed for library
+// $1 and kind $2: its first full scan has ended, or an older build or the
+// startup task marked it. Episodes use the original library-wide marker table;
 // every later kind shares notification_content_seed_state. The split is
-// load-bearing: episode seeding already marked movie libraries (with zero
-// movie rows), so reusing those markers would flood a kind's back catalog on
-// its first post-upgrade scan.
+// load-bearing: the library-wide table was already marked for every scanned
+// library before the kind-keyed one existed.
+const contentSeededSQL = `SELECT EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1 AND kind = $2)
+	OR EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = $2)
+	OR ($2 = '` + EventKindEpisode + `' AND EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1))`
+
+// IsContentSeeded reports whether availability seeding completed for the
+// library and content kind (contentSeededSQL).
 func (r *ReleaseRepository) IsContentSeeded(ctx context.Context, libraryID int, kind string) (bool, error) {
-	if kind == EventKindEpisode {
-		return r.IsLibrarySeeded(ctx, libraryID)
-	}
 	var seeded bool
-	err := r.pool.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = $2)
-			OR EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1 AND kind = $2)`,
-		libraryID, kind,
-	).Scan(&seeded)
+	err := r.pool.QueryRow(ctx, contentSeededSQL, libraryID, kind).Scan(&seeded)
+	return seeded, err
+}
+
+// seededInTx is IsContentSeeded after an availability insert: a title that
+// arrived after the first full scan ended can only be seen once that end is
+// stored, so a statement after the insert can't miss it.
+func seededInTx(ctx context.Context, tx pgx.Tx, libraryID int, kind string) (seeded bool, err error) {
+	if err = tx.QueryRow(ctx, contentSeededSQL, libraryID, kind).Scan(&seeded); err != nil {
+		err = fmt.Errorf("read %s seed state: %w", kind, err)
+	}
 	return seeded, err
 }
 
@@ -389,6 +387,12 @@ func (r *ReleaseRepository) recordItemAvailability(ctx context.Context, k flatIt
 	}
 
 	events := 0
+	if len(inserted) > 0 && !emitEvents {
+		// The library can have been seeded since the caller looked.
+		if emitEvents, err = seededInTx(ctx, tx, libraryID, k.Kind); err != nil {
+			return 0, 0, err
+		}
+	}
 	if emitEvents && len(inserted) > 0 {
 		ids := make([]string, len(inserted))
 		for i, row := range inserted {
@@ -515,11 +519,17 @@ func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryI
 
 	events := 0
 	if len(inserted) > 0 {
-		releases, err := markReleasedAvailability(ctx, tx, libraryID, emitEvents, inserted)
-		if err != nil {
-			return 0, 0, err
+		if !emitEvents {
+			// The library can have been seeded since the caller looked.
+			if emitEvents, err = seededInTx(ctx, tx, libraryID, EventKindEpisode); err != nil {
+				return 0, 0, err
+			}
 		}
 		if emitEvents {
+			releases, err := markReleasedAvailability(ctx, tx, libraryID, inserted)
+			if err != nil {
+				return 0, 0, err
+			}
 			events, err = insertReleaseEvents(ctx, tx, libraryID, releases)
 			if err != nil {
 				return 0, 0, err
@@ -533,24 +543,11 @@ func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryI
 	return len(inserted), events, nil
 }
 
-// markReleasedAvailability sets released_at on the newly inserted rows that
-// are releases and returns them. Nothing is a release until the library's
-// first full scan has seeded it, and an episode whose file was added before
-// that scan ended or before newReleaseWindow is a late match, not news. A caller
-// emitting events has already found the library seeded; otherwise the seed state
-// is read here, since releases are marked even while release events are off.
-func markReleasedAvailability(ctx context.Context, tx pgx.Tx, libraryID int, seeded bool, inserted []newAvailability) ([]newAvailability, error) {
-	if !seeded {
-		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1)`,
-			libraryID,
-		).Scan(&seeded); err != nil {
-			return nil, fmt.Errorf("read library seed state: %w", err)
-		}
-	}
-	if !seeded {
-		return nil, nil
-	}
+// markReleasedAvailability sets released_at on the newly inserted rows of a
+// seeded library that are releases and returns them. An episode whose file was
+// added before the library's first full scan ended or before newReleaseWindow
+// is a late match, not news.
+func markReleasedAvailability(ctx context.Context, tx pgx.Tx, libraryID int, inserted []newAvailability) ([]newAvailability, error) {
 	ids := make([]string, len(inserted))
 	for i, row := range inserted {
 		ids[i] = row.EpisodeID

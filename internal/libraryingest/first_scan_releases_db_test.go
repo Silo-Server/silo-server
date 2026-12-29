@@ -389,5 +389,18 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			l.scan(server, true)()
 			l.expect("an upgrade", "a")
 		})
+
+		// The same without that mark: the startup task has not reached the library.
+		t.Run(kind.library+"/scanned but not marked by an older build", func(t *testing.T) {
+			l := newFirstScanLibrary(t, server.pool, kind.library, kind.itemType, kind.availability)
+			l.exec(`UPDATE media_folders SET last_scanned_at = now() - interval '60 days' WHERE id = $1`, l.folder.ID)
+			l.addFile("known", 1)
+			l.match("known")
+			l.addFile("a", 1)
+			l.scan(server, true)()
+			l.match("a")
+			l.scan(server, true)()
+			l.expect("an upgrade", "a")
+		})
 	}
 }

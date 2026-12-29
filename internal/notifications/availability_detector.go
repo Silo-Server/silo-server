@@ -101,9 +101,10 @@ func (d *AvailabilityDetector) MarkFullScan(ctx context.Context, libraryID int, 
 		}
 		d.logger.WarnContext(ctx, "storing the end of a full scan failed", "library_id", libraryID, "error", err)
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
 		case <-markCtx.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return err
 		case <-time.After(markFullScanPause):
 		}
@@ -119,7 +120,8 @@ func (d *AvailabilityDetector) MarkFullScan(ctx context.Context, libraryID int, 
 // has ended (MarkFullScan) — "newly available" means newly released to this
 // server, not newly seen by the notifications feature. From then on every scan
 // records what it finds, and only titles whose files arrived after that scan
-// are releases (newReleaseWindow).
+// are releases (newReleaseWindow). A library that an older build scanned but
+// never marked is recorded silently by its next full scan.
 func (d *AvailabilityDetector) HandleIngestCompleted(ctx context.Context, libraryID int, fullLibrary bool, scopePaths []string, kinds AvailabilityKinds) {
 	if d == nil || d.releases == nil {
 		return
@@ -165,16 +167,16 @@ func (d *AvailabilityDetector) runKind(ctx context.Context, libraryID int, fullL
 		return
 	}
 	// Only a full scan proves the back catalog has been captured. A title
-	// recorded before that would be silent for good, so leave it to the first
-	// full scan, which can tell whether it arrived after its end.
-	if !seeded {
+	// recorded before that would be silent for good, so leave it to the full
+	// scan, which can tell whether it arrived after the first one ended.
+	if !seeded && !fullLibrary {
 		return
 	}
 	var inserted, events int
 	if fullLibrary {
-		inserted, events, err = ops.recordForLibrary(ctx, libraryID, true)
+		inserted, events, err = ops.recordForLibrary(ctx, libraryID, seeded)
 	} else {
-		inserted, events, err = ops.recordForPaths(ctx, libraryID, scopePaths, true)
+		inserted, events, err = ops.recordForPaths(ctx, libraryID, scopePaths, seeded)
 	}
 	if err != nil {
 		d.logger.WarnContext(ctx, "availability detection failed",
@@ -183,7 +185,8 @@ func (d *AvailabilityDetector) runKind(ctx context.Context, libraryID int, fullL
 	}
 
 	// Older builds emit events for every title of a library with this mark, so
-	// it follows the back catalog. This build doesn't depend on it.
+	// it follows the back catalog. This build needs it only for libraries that
+	// an older build scanned first.
 	if fullLibrary {
 		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind); err != nil {
 			d.logger.WarnContext(ctx, "seed marker write failed",

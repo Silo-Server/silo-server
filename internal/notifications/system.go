@@ -587,8 +587,8 @@ func (s *System) SeedAvailability(ctx context.Context, progress func(percent int
 			FROM media_folders mf
 			WHERE mf.last_scanned_at IS NOT NULL
 			  AND NOT EXISTS (`+pass.seedCondition+`)
-			  AND NOT EXISTS (SELECT 1 FROM notification_first_scans fs WHERE fs.library_id = mf.id AND fs.kind = $1)
-			ORDER BY mf.id`, pass.kind)
+			  AND NOT EXISTS (SELECT 1 FROM notification_first_scans fs WHERE fs.library_id = mf.id)
+			ORDER BY mf.id`)
 		if err != nil {
 			return fmt.Errorf("list libraries: %w", err)
 		}
