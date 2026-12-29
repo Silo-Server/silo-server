@@ -1120,6 +1120,9 @@ func (m *ArtifactManager) encodeOne(ctx context.Context, a *Artifact) {
 		case errors.Is(err, errNoTranscodeNode):
 			m.deferJob(ctx, a.ID, "Waiting for a free transcode node that supports this file", time.Minute)
 			return
+		case errors.Is(err, errNodesLackSupport):
+			m.failJob(ctx, a, "No connected transcode node supports this file")
+			return
 		case errors.Is(err, ErrStorageFull):
 			m.deferJob(ctx, a.ID, "Waiting for space: prepared-file storage is full where this job can be prepared", storageFullRetryDelay)
 			return

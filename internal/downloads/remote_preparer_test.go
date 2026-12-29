@@ -2,7 +2,9 @@ package downloads
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -136,6 +138,106 @@ func TestPreparationWaitsForStorageWhenFallbackSettingUnreadable(t *testing.T) {
 	_, err := preparer.PrepareFile(t.Context(), "artifact-1", playback.TranscodeOpts{}, "/tmp/out.mp4")
 	if !errors.Is(err, ErrStorageFull) || local.calls != 0 {
 		t.Fatalf("err = %v, local calls = %d; want a wait for storage", err, local.calls)
+	}
+}
+
+// A job waits while a node might still take it, and stops waiting once every
+// connected node has reported that it can't run the recipe.
+func TestRemoteOnlyPreparationWaitsOnlyForNodesThatMightSupportIt(t *testing.T) {
+	opts := playback.TranscodeOpts{
+		ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
+	}
+	capable, err := json.Marshal(playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{{
+		Mode: tonemap.ModeHardware, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := func(id int, host string, change func(*nodepool.Node)) *nodepool.Node {
+		n := &nodepool.Node{ID: id, URL: "http://" + host, Enabled: true, Healthy: true}
+		if change != nil {
+			change(n)
+		}
+		return n
+	}
+	full := func(n *nodepool.Node) { n.MaxJobs, n.ActiveJobs = new(1), 1 }
+	draining := func(n *nodepool.Node) { n.DrainRequested = true }
+	offline := func(n *nodepool.Node) { n.Healthy = false }
+	for name, tc := range map[string]struct {
+		nodes []*nodepool.Node
+		want  error
+	}{
+		"every node lacks it":          {[]*nodepool.Node{node(1, "lacks", nil), node(2, "lacks-too", nil)}, errNodesLackSupport},
+		"busy node lacks it":           {[]*nodepool.Node{node(1, "lacks", full)}, errNodesLackSupport},
+		"capable node is offline":      {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", offline)}, errNodesLackSupport},
+		"no node connected":            {[]*nodepool.Node{node(1, "lacks", offline)}, errNoTranscodeNode},
+		"capable node is busy":         {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", full)}, errNoTranscodeNode},
+		"capable node is draining":     {[]*nodepool.Node{node(1, "lacks", nil), node(2, "capable", draining)}, errNoTranscodeNode},
+		"node is still starting":       {[]*nodepool.Node{node(1, "lacks", nil), node(2, "starting", nil)}, errNoTranscodeNode},
+		"node must retry its GPU test": {[]*nodepool.Node{node(1, "lacks", nil), node(2, "pending", nil)}, errNoTranscodeNode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			local := &recordingEncodePreparer{}
+			preparer := newPoolPreparer(local, tc.nodes...)
+			preparer.remote = &recordingRemotePreparer{}
+			preparer.SetSettingsReader(remoteOnlySettings{})
+			preparer.probeClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				status, header, body := http.StatusOK, http.Header{}, "{}"
+				switch r.URL.Host {
+				case "capable":
+					body = string(capable)
+				case "starting":
+					status = http.StatusServiceUnavailable
+				case "pending":
+					header.Set("X-Silo-Tone-Map-Probe-Timeout", string(tonemap.SourcePQ))
+				}
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			_, err := preparer.PrepareFile(t.Context(), "artifact-1", opts, "/tmp/out.mp4")
+			if !errors.Is(err, tc.want) || local.calls != 0 {
+				t.Fatalf("err = %v, local calls = %d; want %v", err, local.calls, tc.want)
+			}
+		})
+	}
+}
+
+type unsupportedPreparer struct{}
+
+func (unsupportedPreparer) PrepareFile(context.Context, string, playback.TranscodeOpts, string) (PreparedArtifact, error) {
+	return PreparedArtifact{}, errNodesLackSupport
+}
+
+func TestUnsupportedPreparationFailsWithReasonDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "unsupported"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkRecoveryDownload(t, pool, fileID, row.ID, StatusPreparing)
+	files := fakeFileResolver{file: &models.MediaFile{ID: fileID}}
+	manager := NewArtifactManager(repo, NewRepository(pool), files, unsupportedPreparer{}, "worker", nil, nil)
+	for attempt := 1; attempt <= row.MaxAttempts; attempt++ {
+		if _, err := pool.Exec(ctx, "UPDATE download_artifacts SET next_retry_at = now() WHERE id = $1", row.ID); err != nil {
+			t.Fatal(err)
+		}
+		job, err := repo.ClaimNext(ctx, manager.owner, time.Minute, nil)
+		if err != nil || job.ID != row.ID || job.Attempts != attempt {
+			t.Fatalf("claim %d = %+v, %v", attempt, job, err)
+		}
+		manager.encodeOne(ctx, job)
+	}
+	const reason = "No connected transcode node supports this file"
+	got, err := repo.GetByID(ctx, row.ID)
+	if err != nil || got.Status != ArtifactFailed || got.ErrorMessage != reason {
+		t.Fatalf("job = %+v, %v; want failed with a reason", got, err)
+	}
+	var status, message string
+	if err := pool.QueryRow(ctx, "SELECT status, error_message FROM downloads WHERE artifact_id = $1", row.ID).Scan(&status, &message); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusFailed || message != reason {
+		t.Fatalf("download = %s, %q", status, message)
 	}
 }
 
