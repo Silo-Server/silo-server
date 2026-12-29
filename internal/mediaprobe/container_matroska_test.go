@@ -73,7 +73,7 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 			before, _, _ := bytes.Cut(file, opening)
 			copy(file[len(before):], cluster(0, 0xF0))
 			f.tracks[0] = mkvProbeTrack{entry: f.tracks[0].entry}
-			if _, got := f.confirmTail(t.Context(), 12, true); !got || f.openingRead() {
+			if _, got := f.confirmTail(t.Context(), 12, &ContainerProbe{}); !got || f.openingRead() {
 				t.Fatalf("damaged opening: confirmTail = %v, opening read = %v", got, f.openingRead())
 			}
 		}
