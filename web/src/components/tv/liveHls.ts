@@ -32,16 +32,16 @@ export const loadHls = () =>
   ));
 
 /**
- * Whether hls.js plays here, known without having loaded it: it takes parts of
- * segments, and the browser's own HLS player is not known to.
+ * Whether hls.js plays by parts here, known without having loaded it. The browser's own
+ * HLS player is not known to. Nor does hls.js where it goes by ManagedMediaSource, which
+ * it prefers and iPhones have alone: that drops what it likes of what is loaded, and
+ * hls.js then loads no more of a segment that is still growing.
  */
 export function playsParts(): boolean {
-  const { ManagedMediaSource, MediaSource } = globalThis as {
-    ManagedMediaSource?: typeof globalThis.MediaSource;
-    MediaSource?: typeof globalThis.MediaSource;
-  };
-  const source = ManagedMediaSource ?? MediaSource;
-  return source?.isTypeSupported?.('video/mp4; codecs="avc1.640028,mp4a.40.2"') ?? false;
+  if ("ManagedMediaSource" in globalThis) return false;
+  return (
+    globalThis.MediaSource?.isTypeSupported?.('video/mp4; codecs="avc1.640028,mp4a.40.2"') ?? false
+  );
 }
 
 export const BACK_BUFFER_SECONDS = 30;

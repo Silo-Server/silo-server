@@ -2,7 +2,7 @@
 import Hls, { type HlsConfig, type LoaderCallbacks, type PlaylistLoaderContext } from "hls.js";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { asksAgain, countPartsOf, goByParts, liveHlsConfig } from "./liveHls";
+import { asksAgain, countPartsOf, goByParts, liveHlsConfig, playsParts } from "./liveHls";
 
 const ORIGIN = "https://tv.example.test/api/v2/tv/live/s/grant-1/";
 
@@ -161,3 +161,14 @@ it.each([
     expect(await answerAfter(20)).toEqual([]);
   },
 );
+
+it("goes by parts where hls.js has a MediaSource that keeps what is loaded", () => {
+  const source = { isTypeSupported: () => true };
+  vi.stubGlobal("MediaSource", source);
+  expect(playsParts()).toBe(true);
+  // hls.js prefers this one. Safari has both, and an iPhone this one alone.
+  vi.stubGlobal("ManagedMediaSource", source);
+  expect(playsParts()).toBe(false);
+  vi.stubGlobal("MediaSource", undefined);
+  expect(playsParts()).toBe(false);
+});

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LiveParts, LiveStart, isServerNear, longestSegment } from "./liveStart";
+import { LiveParts, LiveStart, longestSegment } from "./liveStart";
 
 describe("the first frame of a channel that is given in parts", () => {
   it("stands until two seconds are loaded, or half a second went by", () => {
@@ -31,35 +31,52 @@ describe("the first frame of a channel that is given in parts", () => {
 });
 
 describe("a server that is near enough for parts", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const answered = (...waits: number[]) => {
-    const entries = waits.map((ms) => ({
-      name: "https://tv.example.test/api/v2/tv/channels",
-      requestStart: 1_000,
-      responseStart: 1_000 + ms,
-      // One from the browser's cache.
-      transferSize: ms === 0 ? 0 : 900,
-    }));
-    const page = {
-      name: "https://tv.example.test/assets/index.js",
-      requestStart: 1_000,
-      responseStart: 1_004,
-      transferSize: 900,
-    };
-    vi.stubGlobal("performance", { getEntriesByType: () => [...entries, page] });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  const answer = (ms: number) => ({
+    name: "https://tv.example.test/api/v2/tv/channels",
+    requestStart: 1_000,
+    responseStart: 1_000 + ms,
+    // One from the browser's cache.
+    transferSize: ms === 0 ? 0 : 900,
+  });
+  /** The page's own file came quickly. What the server answers from now on is told to what it returns. */
+  const answered = async (...waits: number[]) => {
+    const pending: unknown[] = [
+      { ...answer(4), name: "https://tv.example.test/assets/index.js" },
+      ...waits.map(answer),
+    ];
+    vi.stubGlobal(
+      "PerformanceObserver",
+      class {
+        observe() {}
+        takeRecords() {
+          return pending.splice(0);
+        }
+      },
+    );
+    vi.resetModules();
+    const { isServerNear } = await import("./liveStart");
+    return { isServerNear, answers: (ms: number) => pending.push(answer(ms)) };
   };
 
-  it("answered one of the last requests quickly, whatever the page came from", () => {
-    answered(900, 40, 300);
-    expect(isServerNear()).toBe(true);
-    answered(900, 0, 210, 240);
-    expect(isServerNear()).toBe(false);
+  it("answered one of the last requests quickly, whatever the page came from", async () => {
+    expect((await answered(900, 40, 300)).isServerNear()).toBe(true);
+    expect((await answered(900, 0, 210, 240)).isServerNear()).toBe(false);
   });
 
-  it("is taken to be, before anything was asked of it", () => {
-    answered();
-    expect(isServerNear()).toBe(true);
-    answered(0);
+  it("is taken to be, before anything was asked of it", async () => {
+    expect((await answered()).isServerNear()).toBe(true);
+    expect((await answered(0)).isServerNear()).toBe(true);
+  });
+
+  it("goes by the newest answers, however long the page has been open", async () => {
+    const { isServerNear, answers } = await answered(40);
+    for (let i = 0; i < 300; i++) answers(240);
+    expect(isServerNear()).toBe(false);
+    answers(30);
     expect(isServerNear()).toBe(true);
   });
 });
@@ -70,6 +87,9 @@ describe("the longest segment a player reckons with", () => {
 
   it("is what a playlist of whole segments says", () => {
     expect(longestSegment({ targetduration: 4, fragments: [whole(3.2)] })).toBe(4);
+    // One that is held names the most there could be too.
+    const held = { targetduration: 6, canBlockReload: true };
+    expect(longestSegment({ ...held, fragments: [whole(1), whole(2.96)] })).toBe(3);
   });
 
   it("is what a playlist with parts has, not the most it could have", () => {

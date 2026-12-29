@@ -38,18 +38,32 @@ const NEAR_MS = 100;
  * each part comes too late for the next.
  */
 export function isServerNear(): boolean {
-  const waits = (
-    performance.getEntriesByType?.("resource") as PerformanceResourceTiming[] | undefined
-  )
-    // One from the cache says nothing, nor does one whose times are withheld.
-    ?.filter(
-      ({ name, transferSize, requestStart }) =>
-        name.includes("/api/v2/") && transferSize > 0 && requestStart > 0,
-    )
-    .slice(-30)
-    .map((entry) => entry.responseStart - entry.requestStart);
-  return !waits?.length || Math.min(...waits) <= NEAR_MS;
+  note(answers?.takeRecords() ?? []);
+  return !waits.length || Math.min(...waits) <= NEAR_MS;
 }
+
+/** How long the last answers took. */
+let waits: number[] = [];
+
+function note(entries: PerformanceEntryList) {
+  waits = [
+    ...waits,
+    ...(entries as PerformanceResourceTiming[])
+      // One from the cache says nothing, nor does one whose times are withheld.
+      .filter(
+        ({ name, transferSize, requestStart }) =>
+          name.includes("/api/v2/") && transferSize > 0 && requestStart > 0,
+      )
+      .map((entry) => entry.responseStart - entry.requestStart),
+  ].slice(-30);
+}
+
+// The browser's own list of them stops at 250, soon after the page was opened.
+const answers =
+  typeof PerformanceObserver === "undefined"
+    ? undefined
+    : new PerformanceObserver((list) => note(list.getEntries()));
+answers?.observe({ type: "resource", buffered: true });
 
 export class LiveStart {
   private sinceMs: number | null = null;
@@ -79,6 +93,8 @@ export interface Listed {
   targetduration: number;
   /** Set for a playlist with parts. */
   partTarget?: number;
+  /** Set for a playlist that is held until there is more, which one for a quick start is. */
+  canBlockReload?: boolean;
   fragments: { duration: number; relurl?: string }[];
   /** The segment that is still written, with the parts it has. */
   fragmentHint?: { duration: number };
@@ -89,10 +105,16 @@ export interface Listed {
  * name one before anybody knows, and names the longest there could be. What it
  * lists says more: the segment that is still written is at least as long as it is
  * by now, and so is the first, which is listed in pieces (`part_000001_00.ts`). A name
- * without the second number is a whole one.
+ * without the second number is a whole one. One without parts that is held says it so too.
  */
-export function longestSegment({ targetduration, partTarget, fragments, fragmentHint }: Listed) {
-  if (!partTarget) return targetduration;
+export function longestSegment({
+  targetduration,
+  partTarget,
+  canBlockReload,
+  fragments,
+  fragmentHint,
+}: Listed) {
+  if (!partTarget && !canBlockReload) return targetduration;
   let longest = Math.max(2, fragmentHint?.duration ?? 0);
   let first = 0;
   for (const { duration, relurl } of fragments) {
