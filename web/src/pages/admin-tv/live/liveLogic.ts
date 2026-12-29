@@ -393,29 +393,6 @@ export async function followJob(
   return job;
 }
 
-/**
- * Runs `work` for every item, at most `size` at a time, and answers how each
- * ended, in the items' order.
- */
-export async function inPool<Item, Result>(
-  items: readonly Item[],
-  size: number,
-  work: (item: Item) => Promise<Result>,
-): Promise<PromiseSettledResult<Result>[]> {
-  const ended: PromiseSettledResult<Result>[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      [ended[index]] = (await Promise.allSettled([work(items[index]!)])) as [
-        PromiseSettledResult<Result>,
-      ];
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
-  return ended;
-}
-
 function sleep(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(done, ms);

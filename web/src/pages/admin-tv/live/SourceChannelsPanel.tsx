@@ -30,6 +30,7 @@ import {
 import { useAdminTvGroupPage, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT, type MessageKey } from "@/i18n";
+import { mapLimit } from "@/lib/mapLimit";
 import { cn } from "@/lib/utils";
 
 import { AddToCollectionDialog } from "../AddToCollectionDialog";
@@ -46,7 +47,6 @@ import { ChannelsOffConfirm } from "./LiveNotices";
 import {
   daysUntilRemoved,
   followJob,
-  inPool,
   JobStillRunning,
   SOURCE_CHANNEL_STATES,
   sourceChannelQuery,
@@ -259,7 +259,7 @@ export function SourceChannelsPanel({
       const controller = new AbortController();
       leaving.current = controller;
       const authority = captureAdminTvAuthority();
-      const ended = await inPool(refreshable, GUIDES_AT_ONCE, async (guide) => {
+      const refresh = async (guide: AdminTvGuideSource) => {
         // Once the page is left, no further refresh is started.
         controller.signal.throwIfAborted();
         return followJob(
@@ -267,6 +267,10 @@ export function SourceChannelsPanel({
           (id, signal) => getAdminTvJob(id, authority, signal),
           { signal: controller.signal },
         );
+      };
+      const ended = await mapLimit(refreshable, GUIDES_AT_ONCE, async (guide) => {
+        const [result] = await Promise.allSettled([refresh(guide)]);
+        return result;
       });
       if (controller.signal.aborted) return;
       const running = (result: PromiseSettledResult<unknown>) =>
