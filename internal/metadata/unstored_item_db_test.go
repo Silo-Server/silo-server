@@ -49,19 +49,35 @@ func (h *ingestHarness) count(t *testing.T, query string, args ...any) int {
 	return n
 }
 
+// session opens a connection outside the pool. The pool can have as few as four,
+// which a match and an Identify that wait for each other need themselves.
+func (h *ingestHarness) session(t *testing.T) *pgx.Conn {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(context.Background(), h.pool.Config().ConnConfig)
+	if err != nil {
+		t.Errorf("opening a session: %v", err)
+	}
+	return conn
+}
+
 // hold runs a locking statement in a transaction of its own and returns what
 // lets the locks go.
 func (h *ingestHarness) hold(t *testing.T, lock string, args ...any) (release func()) {
 	t.Helper()
-	tx, err := h.pool.Begin(context.Background())
-	if err != nil {
-		t.Error(err)
+	conn := h.session(t)
+	if conn == nil {
 		return func() {}
 	}
-	if _, err := tx.Exec(context.Background(), lock, args...); err != nil {
+	if _, err := conn.Exec(context.Background(), `BEGIN`); err != nil {
+		t.Error(err)
+	}
+	if _, err := conn.Exec(context.Background(), lock, args...); err != nil {
 		t.Errorf("%s: %v", lock, err)
 	}
-	return func() { _ = tx.Rollback(context.Background()) }
+	return func() {
+		_, _ = conn.Exec(context.Background(), `ROLLBACK`)
+		_ = conn.Close(context.Background())
+	}
 }
 
 // waitForBlocked returns once that many sessions wait for a lock.
@@ -71,10 +87,15 @@ func (h *ingestHarness) waitForBlocked(t *testing.T, sessions int) {
 
 // eventually reports whether the condition came true.
 func (h *ingestHarness) eventually(t *testing.T, condition string, args ...any) bool {
+	conn := h.session(t)
+	if conn == nil {
+		return false
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for met := false; !met; {
-		if err := h.pool.QueryRow(ctx, condition, args...).Scan(&met); err != nil {
+		if err := conn.QueryRow(ctx, condition, args...).Scan(&met); err != nil {
 			t.Errorf("waiting for %s: %v", condition, err)
 			return false
 		}
