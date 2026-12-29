@@ -545,11 +545,11 @@ func episodesAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, ep
 // time. An item without a present file is treated as new.
 func itemsAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, itemIDs []string) (map[string]struct{}, error) {
 	return collectIDSet(ctx, tx, `
-		SELECT content_id FROM media_files
-		WHERE media_folder_id = $1 AND content_id = ANY($2)
-		  AND episode_id IS NULL AND missing_since IS NULL
-		GROUP BY content_id
-		HAVING min(created_at) < now() - ($3 * interval '1 second')`,
+		SELECT mf.content_id FROM media_files mf
+		WHERE `+catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]")+` AND mf.content_id = ANY($2)
+		  AND mf.episode_id IS NULL AND mf.missing_since IS NULL
+		GROUP BY mf.content_id
+		HAVING min(mf.created_at) < now() - ($3 * interval '1 second')`,
 		libraryID, itemIDs, newReleaseWindow.Seconds())
 }
 

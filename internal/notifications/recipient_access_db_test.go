@@ -303,8 +303,9 @@ func TestScopedReleaseInOverlappingLibraryDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	releases := NewReleaseRepository(pool)
-	for _, kind := range flatItemKinds {
-		id := c.series + "-" + kind.Kind
+	// A title whose file arrived long ago and matched only now is no news.
+	add := func(id string, kind flatItemKind, daysAgo, wantEvents int) {
+		t.Helper()
 		t.Cleanup(func() {
 			ctx := context.WithoutCancel(ctx)
 			_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id = $1`, id)
@@ -313,16 +314,20 @@ func TestScopedReleaseInOverlappingLibraryDB(t *testing.T) {
 		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, $2, 'New', '{}')`, id, kind.ItemType); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, shared_library_ids, file_path, content_id)
-			VALUES ($1, ARRAY[$2::int], '/' || $3, $3)`, c.otherLibrary, c.library, id); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, shared_library_ids, file_path, content_id, created_at)
+			VALUES ($1, ARRAY[$2::int], '/' || $3, $3, now() - $4 * interval '1 day')`, c.otherLibrary, c.library, id, daysAgo); err != nil {
 			t.Fatal(err)
 		}
 		for _, library := range []int{c.library, c.otherLibrary} {
 			inserted, events, err := releases.RecordItemAvailabilityForPaths(ctx, kind, library, []string{"/" + id}, true)
-			if err != nil || inserted != 1 || events != 1 {
-				t.Fatalf("%s in library %d = %d new and %d events, %v, want 1 each", kind.Kind, library, inserted, events, err)
+			if err != nil || inserted != 1 || events != wantEvents {
+				t.Fatalf("%s in library %d = %d new and %d events, %v, want 1 and %d", id, library, inserted, events, err, wantEvents)
 			}
 		}
+	}
+	for _, kind := range flatItemKinds {
+		add(c.series+"-new-"+kind.Kind, kind, 0, 1)
+		add(c.series+"-old-"+kind.Kind, kind, 30, 0)
 	}
 }
 
