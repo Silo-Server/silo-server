@@ -540,7 +540,7 @@ func TestPruneVacatedSeasonsDB(t *testing.T) {
 	var pruned int64
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		pruned, err = pruneVacatedSeasons(ctx, tx, series, []int32{0, 1})
+		pruned, err = pruneVacatedSeasons(ctx, tx, series, []int32{0, 1}, true)
 		return err
 	}); err != nil {
 		t.Fatalf("pruneVacatedSeasons = %v", err)
