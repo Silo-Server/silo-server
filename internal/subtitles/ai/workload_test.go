@@ -115,7 +115,7 @@ func TestTypesetTrackSendsNearbyRepeatsOnceAndNoDrawings(t *testing.T) {
 		}
 	}
 
-	streamed, done := 0, 0
+	streamed, done := map[float64]bool{}, 0
 	for _, event := range notifier.events {
 		if event.kind != "cues" {
 			continue
@@ -123,12 +123,17 @@ func TestTypesetTrackSendsNearbyRepeatsOnceAndNoDrawings(t *testing.T) {
 		if len(event.cues) > maxCuesPerUpdate {
 			t.Fatalf("one update carries %d cues, limit %d", len(event.cues), maxCuesPerUpdate)
 		}
-		if streamed == 0 && event.cues[0].Text != "fr:Goodbye" {
-			t.Fatalf("first streamed cue = %q, want the one at the playhead", event.cues[0].Text)
+		if first := event.cues[0]; len(streamed) == 0 && first.Start != 91 {
+			t.Fatalf("first streamed cue = %+v, want the one at the playhead", first)
 		}
-		streamed += len(event.cues)
-		if event.done != streamed || event.total != len(want) {
-			t.Fatalf("progress = %d/%d after %d cues, want total %d", event.done, event.total, streamed, len(want))
+		for _, cue := range event.cues {
+			if text := want[time.Duration(cue.Start*float64(time.Second))]; cue.Text != text || streamed[cue.Start] {
+				t.Fatalf("streamed cue %+v is wrong or repeated, want text %q", cue, text)
+			}
+			streamed[cue.Start] = true
+		}
+		if event.done != len(streamed) || event.total != len(want) {
+			t.Fatalf("progress = %d/%d after %d cues, want total %d", event.done, event.total, len(streamed), len(want))
 		}
 		done = event.done
 	}

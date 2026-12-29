@@ -58,17 +58,17 @@ func cueText(cue SubtitleCue) string {
 	return strings.Join(cue.Lines, "\n")
 }
 
-// textGroup is one text to translate and the indexes of the cues that show it.
+// textGroup is one text to translate and the indexes of the cues that show it,
+// in input order.
 type textGroup struct {
-	text  string
-	first int // lowest index in cues
-	cues  []int
+	text string
+	cues []int
 }
 
 // groupRepeats merges cues that repeat a text within repeatWindow of its
 // previous appearance. It compares cues in time order, so cues rotated to the
-// playhead merge the same way, and returns groups in the order of their first
-// cue in the input.
+// playhead merge the same way. Groups, and the cues in each, come back in input
+// order, so the playhead still leads.
 func groupRepeats(cues []SubtitleCue) []textGroup {
 	byStart := make([]int, len(cues))
 	for i := range cues {
@@ -84,14 +84,16 @@ func groupRepeats(cues []SubtitleCue) []textGroup {
 			g := &groups[at]
 			if cues[i].Start-cues[g.cues[len(g.cues)-1]].Start <= repeatWindow {
 				g.cues = append(g.cues, i)
-				g.first = min(g.first, i)
 				continue
 			}
 		}
 		latest[text] = len(groups)
-		groups = append(groups, textGroup{text: text, first: i, cues: []int{i}})
+		groups = append(groups, textGroup{text: text, cues: []int{i}})
 	}
-	slices.SortFunc(groups, func(a, b textGroup) int { return cmp.Compare(a.first, b.first) })
+	for _, g := range groups {
+		slices.Sort(g.cues)
+	}
+	slices.SortFunc(groups, func(a, b textGroup) int { return cmp.Compare(a.cues[0], b.cues[0]) })
 	return groups
 }
 
