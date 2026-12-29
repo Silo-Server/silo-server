@@ -337,16 +337,16 @@ jobs:
               --image "ghcr.io/${GITHUB_REPOSITORY,,}" --generated "$RUNNER_TEMP/generated.md" \
               --summary "$RUNNER_TEMP/summary.md" --usage "$RUNNER_TEMP/usage.txt" > "$RUNNER_TEMP/notes.md"; then
               echo "::warning::Couldn't lay out the notes (see above), so the release has GitHub's plain list."
-              if grep -q '[^[:space:]]' "$RUNNER_TEMP/generated.md"; then
-                # GitHub refuses a release body over 125,000 characters.
-                head -c 120000 "$RUNNER_TEMP/generated.md" | iconv -c -f UTF-8 -t UTF-8 > "$RUNNER_TEMP/notes.md"
-              else
-                {
-                  echo "Docker image: ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
-                  echo
+              {
+                echo "Docker image: ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+                echo
+                if grep -q '[^[:space:]]' "$RUNNER_TEMP/generated.md"; then
+                  # GitHub refuses a release body over 125,000 characters.
+                  head -c 120000 "$RUNNER_TEMP/generated.md" | iconv -c -f UTF-8 -t UTF-8
+                else
                   echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$NOTES_TAG...$TAG"
-                } > "$RUNNER_TEMP/notes.md"
-              fi
+                fi
+              } > "$RUNNER_TEMP/notes.md"
             fi
             args+=(--notes-file "$RUNNER_TEMP/notes.md")
           else

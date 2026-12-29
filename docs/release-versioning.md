@@ -178,10 +178,11 @@ Release refuses an invalid version, a version that already exists or is older
 than the newest release, a run from a branch other than `main`, a run while
 another draft release exists, a commit with no new commits since the
 previous release, and a run while the previous release still has no image.
-Notes for a beta or release candidate start at the previous release of any kind. A stable release never
-starts at a beta or release candidate, so `v1.0.0` covers everything since the
-last `0.x.0` release. Its notes are written by hand when no stable release came
-before it. If
+Notes for a beta or release candidate start at the previous release of any
+kind. A stable release never starts at a beta or release candidate, so `v1.0.0`
+covers everything since the last `0.x.0` release, or since the newest stable
+release when there is no `0.x.0`. Its notes are written by hand when no stable
+release came before it. If
 tagging the image fails, run **Release published** again with the release's tag.
 A re-run never rebuilds a version that is already published: it points the
 tags at the existing version image.

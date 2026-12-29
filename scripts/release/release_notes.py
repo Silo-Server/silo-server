@@ -42,10 +42,14 @@ MAX_PROBLEM = 1200
 MAX_DESCRIPTION = 20_000
 # GitHub refuses a release body over 125,000 characters.
 MAX_BODY = 120_000
+MAX_CONTRIBUTORS = 20_000
 
-ENTRY = re.compile(r"^\* (?P<title>.+?)(?: by @.*)? in \S+/pull/\d+\S*\s*$")
+ENTRY = re.compile(r"^\* (?P<title>.+?)(?: by @\S+(?:(?: with| and|,) @\S+)*)? in \S+/pull/\d+\S*\s*$")
 BULLET = re.compile(r"- \*\*[^*\n]{1,60}:\*\* \S")
-DOMAIN = re.compile(r"\b[a-z0-9-]+\.(com|net|org|io|dev|app|sh|me|co|info|xyz|link|site|online|top|tv|gg|ly|ai|cc|ru|example)\b", re.I)
+# Anything shaped like a domain, apart from the file names notes mention.
+DOMAIN = re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.([^\W\d_]{2,})\b")
+FILE_TYPES = {"yaml", "yml", "json", "toml", "env", "nfo", "opf", "js", "mkv", "mp4", "mp3", "m4b", "srt", "ass",
+              "sup", "epub", "cbz", "pdf", "bif", "jpg", "png", "trickplay"}
 # Whole lines only: a title can contain the same words.
 CONTRIBUTORS = re.compile(r"^## New Contributors[ \t]*\r?$", re.M)
 TITLE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
@@ -149,7 +153,7 @@ def check_summary(text):
     if re.search(r"://|www\.|\]\s*[\(\[:]|<[a-z/!]|@|#\d|\bGH-\d|&#?\w+;", text, re.I):
         raise NotesError("The summary contains a link, a mention, a reference or HTML.")
     # Readers trust these notes, so they never tell anyone to run or visit something.
-    if "`" in text or DOMAIN.search(text):
+    if "`" in text or any(end.lower() not in FILE_TYPES for end in DOMAIN.findall(text)):
         raise NotesError("The summary contains code or a web address.")
     return text
 
@@ -273,7 +277,7 @@ def compose(version, image, generated, summary="", usage=""):
         out += ["### Other changes", "", *lines(other), ""]
     # New Contributors and the Full Changelog link, as GitHub wrote them.
     contributors = CONTRIBUTORS.search(generated)
-    if contributors:
+    if contributors and len(generated) - contributors.start() <= MAX_CONTRIBUTORS:
         tail = generated[contributors.start():].strip().split("\n")
     else:
         tail = [line for line in generated.split("\n") if line.startswith("**Full Changelog**")]
@@ -302,9 +306,9 @@ def main(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("numbers")
     commands.add_parser("check-summary")
-    summarize = commands.add_parser("summarize")
+    ask = commands.add_parser("summarize")
     for name in ("--generated", "--bodies", "--usage"):
-        summarize.add_argument(name, required=True)
+        ask.add_argument(name, required=True)
     build = commands.add_parser("compose")
     for name in ("--version", "--image", "--generated"):
         build.add_argument(name, required=True)

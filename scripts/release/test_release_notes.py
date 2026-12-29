@@ -3,8 +3,11 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location(
     "release_notes", Path(__file__).resolve().parent / "release_notes.py"
@@ -47,12 +50,14 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_keeps_a_line_github_words_differently(self):
         odd = [f"* fix: a by @x with @Copilot in {URL}/2", f"* fix: b in {URL}/3", "* fix: no link at all",
-               f"* fix: c\u2028d by @x in {URL}/5"]
+               f"* fix: c\u2028d by @x in {URL}/5", f"* fix: keep files made by @y during cleanup by @x in {URL}/6"]
         breaking = f"* feat!: e by @x in [#4]({URL}/4)"
         body = notes.compose("0.24.1", "i", "\n".join([*odd, breaking]))
         self.assertIn("### Fixes\n\n" + "\n".join(odd), body)
         self.assertEqual(2, body.count(breaking))
-        self.assertEqual(["2", "3", "", "5", "4"], [e["number"] for e in notes.entries("\n".join([*odd, breaking]))])
+        found = notes.entries("\n".join([*odd, breaking]))
+        self.assertEqual(["2", "3", "", "5", "6", "4"], [e["number"] for e in found])
+        self.assertEqual(["fix: a", "fix: keep files made by @y during cleanup"], [found[0]["title"], found[4]["title"]])
 
     def test_a_title_cannot_pass_for_a_heading_or_another_pull_request(self):
         generated = GENERATED.replace("keep subtitles on after a seek", "read /pull/123 under ## New Contributors")
@@ -70,12 +75,16 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertLess(len(body), 125_000)
         listed = body.count("\n* fix")
         self.assertIn(f"And {900 - listed} more.", body)
+        crowd = "\n".join(f"* @{'n' * 60}{n} made their first contribution in {URL}/{n}" for n in range(1500))
+        body = notes.compose("0.25.0", "i", GENERATED.replace("* @newcomer", f"{crowd}\n* @newcomer"))
+        self.assertLess(len(body), 125_000)
+        self.assertIn("**Full Changelog**", body)
 
     # Summaries are published unreviewed, and pull request text can ask for anything.
     def test_refuses_links_mentions_html_and_prose(self):
         for text in ("", "Upgrade now.", "- See https://x.example", "- See www.x.example", "- [Get it](x)", "- [Get it][x]",
                      "- Thanks @dev", "- _@dev_", "- help@evil.example", "- &#64;dev", "- See x/y#12", "- <img src=x>", "- ![a](b)", "- **A:** b\n## Heading",
-                     "- **A:** see evil.com", "- **A:** Run `sh`", "- ## Heading", "- ---", "- no label", "- " + "x" * notes.MAX_SUMMARY):
+                     "- **A:** see evil.com", "- **A:** see evil.co.uk", "- **A:** silo.yaml.evil", "- **A:** Run `sh`", "- ## Heading", "- ---", "- no label", "- " + "x" * notes.MAX_SUMMARY):
             with self.assertRaises(notes.NotesError, msg=text):
                 notes.check_summary(text)
         fine = "- **Ratings:** Rate 1 to 10 [beta].\n- **Files:** silo.yaml took < 5 minutes, e.g. HDR10 - **SDR** too."
@@ -99,6 +108,22 @@ class ReleaseNotesTest(unittest.TestCase):
     def test_a_pull_request_renamed_after_its_merge_is_only_listed(self):
         self.assertNotIn("keep subtitles on", notes.prompt(GENERATED, {"2": False}))
         self.assertIn("keep subtitles on", notes.compose("0.25.0", "i", GENERATED))
+
+    # The workflow publishes without a summary when this command fails, so nothing else would show it broken.
+    def test_the_summarize_command_sends_a_request_and_prints_the_bullets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {name: Path(folder) / name for name in ("generated", "bodies", "usage")}
+            paths["generated"].write_text(GENERATED)
+            paths["bodies"].write_text('{"2": "## Problem\\n\\nSubtitles turned off."}')
+            out, reply = io.StringIO(), io.BytesIO(json.dumps(response("- **Subtitles:** They stay on.")).encode())
+            with mock.patch.dict("os.environ", ANTHROPIC_API_KEY="test-key"), contextlib.redirect_stdout(out), \
+                    mock.patch.object(notes.urllib.request, "urlopen", return_value=reply) as urlopen:
+                code = notes.main(["summarize", *(part for name, path in paths.items() for part in (f"--{name}", str(path)))])
+            request = urlopen.call_args.args[0]
+            self.assertEqual((0, "- **Subtitles:** They stay on.\n"), (code, out.getvalue()))
+            self.assertIn("Subtitles turned off.", json.loads(request.data)["messages"][0]["content"])
+            self.assertEqual("test-key", request.get_header("X-api-key"))
+            self.assertIn("$0.30", paths["usage"].read_text())
 
     def test_reports_the_cost_only_for_a_known_price(self):
         self.assertEqual("claude-opus-5-6, 50,000 input tokens, 5,000 output tokens, $0.30", notes.usage_line([response("")]))
