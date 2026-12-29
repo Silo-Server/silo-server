@@ -351,10 +351,21 @@ describe("ItemWorkspace", () => {
 
     const searchInput = await screen.findByRole("searchbox", { name: "Search" });
 
-    // Searching E51's air date matches E51 only; E52 does not inherit E51's air date.
+    // Season summary count and unfiltered pagination total both reflect all 120 expanded episodes
+    // (not 119 folded rows).
+    const seasonSummary = screen.getByRole("heading", { name: "Season 1" }).closest("section");
+    const paginationSummary = (text: string) =>
+      screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === text);
+    expect(seasonSummary).toHaveTextContent("Episodes: 120");
+    expect(paginationSummary("Showing 1–50 of 120 items")).toBeInTheDocument();
+
+    // Searching E51's air date matches E51 only; E52 does not inherit E51's air date,
+    // while the season summary retains the unfiltered 120-episode count.
     fireEvent.change(searchInput, { target: { value: "2020-02-20" } });
     expect(await screen.findByText("Combined Part One")).toBeInTheDocument();
     expect(screen.queryByText("Combined Part Two")).not.toBeInTheDocument();
+    expect(seasonSummary).toHaveTextContent("Episodes: 120");
+    expect(paginationSummary("Showing 1–1 of 1 item")).toBeInTheDocument();
     expect(
       screen.getByText("Combined Part One").closest("li")?.querySelector("img"),
     ).toHaveAttribute("src", "/media/stills/ep-51.jpg");
@@ -365,6 +376,8 @@ describe("ItemWorkspace", () => {
     expect(screen.getByText("Combined Part Two")).toBeInTheDocument();
     expect(screen.getByText("Overview for combined episode 52.")).toBeInTheDocument();
     expect(screen.queryByText("Combined Part One")).not.toBeInTheDocument();
+    expect(seasonSummary).toHaveTextContent("Episodes: 120");
+    expect(paginationSummary("Showing 1–1 of 1 item")).toBeInTheDocument();
     const e52RowBeforeOpen = screen.getByText("Combined Part Two").closest("li");
     expect(e52RowBeforeOpen?.querySelector("img")).toBeNull();
     expect(

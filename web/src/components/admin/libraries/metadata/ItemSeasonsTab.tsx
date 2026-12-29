@@ -46,7 +46,7 @@ import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./meta
 
 const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
-const EMPTY_EPISODES: EpisodeListItem[] = [];
+const EMPTY_ENTRIES: EpisodeRowEntry[] = [];
 const EPISODE_CODE_RE = /^(?:s(\d+)\s*)?(?:e(?:p(?:isode)?)?\.?|#)?\s*(\d+)$/i;
 
 interface EpisodeRowEntry {
@@ -262,6 +262,10 @@ function SeasonBlock({
     refetch: refetchSeason,
   } = useCatalogItemDetail(contentId, libraryId);
   const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum, libraryId);
+  const expandedEpisodes = useMemo(
+    () => (episodes.data ? expandEpisodeEntries(episodes.data.episodes) : undefined),
+    [episodes.data],
+  );
   // The season's editor; Change artwork opens it on its Images section.
   const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(null);
   if (seasonLoading && !season) return <SeasonSkeleton />;
@@ -284,7 +288,7 @@ function SeasonBlock({
     );
   }
   const locked = season.locked_fields?.length ?? 0;
-  const episodeCount = episodes.data?.episodes.length;
+  const episodeCount = expandedEpisodes?.length;
   return (
     <div className={cn("space-y-4", FADE_IN)}>
       {seasonError && (
@@ -368,6 +372,7 @@ function SeasonBlock({
         libraryId={libraryId}
         seriesId={seriesId}
         seasonNum={seasonNum}
+        entries={expandedEpisodes}
         seriesImagesLocked={seriesImagesLocked}
         initialEpisodeId={initialEpisodeId}
         onInitialEpisodeDone={onInitialEpisodeDone}
@@ -399,6 +404,7 @@ function EpisodeList({
   libraryId,
   seriesId,
   seasonNum,
+  entries,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
@@ -407,6 +413,7 @@ function EpisodeList({
   libraryId?: number;
   seriesId: string;
   seasonNum: number;
+  entries?: EpisodeRowEntry[];
   seriesImagesLocked: boolean;
   /** Opens this episode's editor on mount, for Edit Metadata on its page. */
   initialEpisodeId?: string;
@@ -438,8 +445,10 @@ function EpisodeList({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const episodes = data?.episodes ?? EMPTY_EPISODES;
-  const allEntries = useMemo(() => expandEpisodeEntries(episodes), [episodes]);
+  const allEntries = useMemo(
+    () => entries ?? (data ? expandEpisodeEntries(data.episodes) : EMPTY_ENTRIES),
+    [data, entries],
+  );
   const isPaged = allEntries.length > EPISODES_PER_PAGE;
   const filteredEpisodes = useMemo<EpisodeRowEntry[]>(() => {
     if (!isPaged || !trimmedQuery) return allEntries;
