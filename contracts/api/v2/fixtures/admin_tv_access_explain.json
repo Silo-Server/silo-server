@@ -1,0 +1,89 @@
+{
+  "mode": "restricted",
+  "user": {
+    "id": "7",
+    "name": "sam",
+    "administrator": false,
+    "group_id": "3"
+  },
+  "profile": {
+    "id": "p-child",
+    "name": "Robin",
+    "child": true
+  },
+  "allowances": [
+    {
+      "subject": {
+        "kind": "profile",
+        "user_id": "7",
+        "profile_id": "p-child"
+      },
+      "target": {
+        "kind": "collection",
+        "collection_id": "col-1"
+      }
+    }
+  ],
+  "allowed": true,
+  "channels": 6,
+  "channel": {
+    "id": "ch-1",
+    "name": "Cartoons",
+    "number": "4",
+    "source_id": "src-1",
+    "group": "Kids",
+    "visible": false,
+    "rules": [
+      {
+        "rule": "profile",
+        "result": "pass"
+      },
+      {
+        "rule": "channel_state",
+        "result": "pass",
+        "reason": "enabled"
+      },
+      {
+        "rule": "access_mode",
+        "result": "pass",
+        "reason": "allowance",
+        "via": [
+          {
+            "subject": {
+              "kind": "profile",
+              "user_id": "7",
+              "profile_id": "p-child"
+            },
+            "target": {
+              "kind": "collection",
+              "collection_id": "col-1"
+            }
+          }
+        ]
+      },
+      {
+        "rule": "child",
+        "result": "pass",
+        "reason": "granted",
+        "via": [
+          {
+            "subject": {
+              "kind": "profile",
+              "user_id": "7",
+              "profile_id": "p-child"
+            },
+            "target": {
+              "kind": "collection",
+              "collection_id": "col-1"
+            }
+          }
+        ]
+      },
+      {
+        "rule": "rating",
+        "result": "deny",
+        "reason": "above_ceiling"
+      }
+    ]
+  }
+}

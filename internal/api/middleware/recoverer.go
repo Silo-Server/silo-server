@@ -9,6 +9,7 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
@@ -17,9 +18,11 @@ import (
 // record the crash like any other server error (#3735). Unlike chi's
 // Recoverer it writes the 500 for an upgrade request too: chi skips the write
 // when the request asks for Connection: Upgrade, and the recorders would then
-// keep their default 200. A handler that already wrote its status keeps it.
-// http.ErrAbortHandler passes through unchanged, so net/http still breaks the
-// connection of an aborted response.
+// keep their default 200. The 500 drops the header fields that described the
+// handler's body. A handler that already sent its status can't be answered, so
+// the connection is broken with http.ErrAbortHandler: returning would end the
+// partial body as a complete one (#5240). http.ErrAbortHandler itself passes
+// through unchanged.
 func Recoverer(next http.Handler) http.Handler {
 	return RecovererRedactingPath(nil)(next)
 }
@@ -36,6 +39,7 @@ func RecovererRedactingPath(redact func(path string) string) func(http.Handler) 
 
 func recoverer(next http.Handler, redact func(path string) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ww := &statusWriter{ResponseWriter: w}
 		defer func() {
 			rec := recover()
 			if rec == nil {
@@ -56,8 +60,12 @@ func recoverer(next http.Handler, redact func(path string) string) http.Handler 
 				"request_id", chimw.GetReqID(r.Context()), "method", r.Method,
 				"path", path,
 				"panic", logredact.SanitizeText(fmt.Sprint(rec)), "stack", string(debug.Stack()))
-			w.WriteHeader(http.StatusInternalServerError)
+			if ww.written {
+				panic(http.ErrAbortHandler)
+			}
+			httpstream.DropBodyFields(ww.Header())
+			ww.WriteHeader(http.StatusInternalServerError)
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(ww, r)
 	})
 }

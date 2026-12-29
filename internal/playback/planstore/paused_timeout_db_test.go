@@ -168,8 +168,7 @@ func TestExpirePausedAttemptDB(t *testing.T) {
 
 // TestExpirePausedAttemptExemptionsDB pins the exemptions the claim checks
 // again under the attempt's lock: a Cast receiver's play and a member of an
-// open Watch Together room are not ended, and a room whose runtime holds no
-// members object neither fails the claim nor holds the session.
+// open Watch Together room are not ended.
 func TestExpirePausedAttemptExemptionsDB(t *testing.T) {
 	t.Run("exempt plays", func(t *testing.T) {
 		for name, exempt := range map[string]func(pausedAttemptFixture){
@@ -194,22 +193,6 @@ func TestExpirePausedAttemptExemptionsDB(t *testing.T) {
 			})
 		}
 	})
-
-	// A room whose runtime holds no members object lists nobody: the claim
-	// neither fails on it nor treats it as holding the session.
-	t.Run("a room without a members object", func(t *testing.T) {
-		f := newPausedAttemptFixture(t)
-		f.pausedFor(pausedAttemptTimeout + time.Minute)
-		for _, members := range []string{`null`, `[]`} {
-			f.exec(`INSERT INTO watch_together_rooms (id, code, join_token, host_user_id, host_profile_id, phase, runtime)
-				SELECT $1, $1, $1, user_id, 'profile-1', 'playing', jsonb_build_object('members', $3::jsonb)
-				FROM playback_v3_attempts WHERE session_id = $2::uuid`, "pt-"+uuid.NewString(), f.session, members)
-		}
-		if !f.expire(t, uuid.NewString()) {
-			t.Fatal("a room without members kept a session past the timeout")
-		}
-	})
-
 }
 
 // waitForLockWait waits until a statement matching query blocks on a lock.

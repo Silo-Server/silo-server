@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,12 +38,13 @@ func NewPersonRepository(pool *pgxpool.Pool) *PersonRepository {
 // and returns the existing ID. If not found, it creates a new person and
 // returns the new ID.
 func (r *PersonRepository) FindOrCreate(ctx context.Context, p models.Person) (int64, error) {
-	var existingID int64
+	var existing models.Person
 
 	if p.TmdbID != "" {
-		err := r.pool.QueryRow(ctx, "SELECT id FROM people WHERE tmdb_id = $1", p.TmdbID).Scan(&existingID)
+		err := r.pool.QueryRow(ctx, "SELECT id, tmdb_id, imdb_id FROM people WHERE tmdb_id = $1", p.TmdbID).
+			Scan(&existing.ID, &existing.TmdbID, &existing.ImdbID)
 		if err == nil {
-			return r.enrichExisting(ctx, existingID, p)
+			return r.enrichExisting(ctx, existing, p)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return 0, fmt.Errorf("lookup by tmdb_id: %w", err)
@@ -50,9 +52,10 @@ func (r *PersonRepository) FindOrCreate(ctx context.Context, p models.Person) (i
 	}
 
 	if p.ImdbID != "" {
-		err := r.pool.QueryRow(ctx, "SELECT id FROM people WHERE imdb_id = $1", p.ImdbID).Scan(&existingID)
+		err := r.pool.QueryRow(ctx, "SELECT id, tmdb_id, imdb_id FROM people WHERE imdb_id = $1", p.ImdbID).
+			Scan(&existing.ID, &existing.TmdbID, &existing.ImdbID)
 		if err == nil {
-			return r.enrichExisting(ctx, existingID, p)
+			return r.enrichExisting(ctx, existing, p)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return 0, fmt.Errorf("lookup by imdb_id: %w", err)
@@ -83,7 +86,7 @@ func (r *PersonRepository) findOrCreateByName(ctx context.Context, p models.Pers
 		if _, err := tx.Exec(ctx, personNameLockSQL, p.Name); err != nil {
 			return 0, fmt.Errorf("lock person name: %w", err)
 		}
-		existingID, found, err := findPersonByName(ctx, tx, p)
+		existing, found, err := findPersonByName(ctx, tx, p)
 		if err != nil {
 			return 0, err
 		}
@@ -91,7 +94,7 @@ func (r *PersonRepository) findOrCreateByName(ctx context.Context, p models.Pers
 			if err := tx.Commit(ctx); err != nil {
 				return 0, fmt.Errorf("commit person name lookup: %w", err)
 			}
-			return r.enrichExisting(ctx, existingID, p)
+			return r.enrichExisting(ctx, existing, p)
 		}
 	}
 
@@ -106,29 +109,29 @@ func (r *PersonRepository) findOrCreateByName(ctx context.Context, p models.Pers
 }
 
 // findPersonByName returns the first stored person p may resolve to by name.
-func findPersonByName(ctx context.Context, tx pgx.Tx, p models.Person) (int64, bool, error) {
+func findPersonByName(ctx context.Context, tx pgx.Tx, p models.Person) (models.Person, bool, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, name, tmdb_id, imdb_id, tvdb_id, plex_guid
 		FROM people
 		WHERE LOWER(name) = LOWER($1)
 		ORDER BY id`, p.Name)
 	if err != nil {
-		return 0, false, fmt.Errorf("lookup by name: %w", err)
+		return models.Person{}, false, fmt.Errorf("lookup by name: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		candidate := models.Person{}
 		if err := rows.Scan(&candidate.ID, &candidate.Name, &candidate.TmdbID, &candidate.ImdbID, &candidate.TvdbID, &candidate.PlexGUID); err != nil {
-			return 0, false, fmt.Errorf("scan name lookup: %w", err)
+			return models.Person{}, false, fmt.Errorf("scan name lookup: %w", err)
 		}
 		if canResolvePersonByName(p, candidate) {
-			return candidate.ID, true, nil
+			return candidate, true, nil
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return 0, false, fmt.Errorf("iterate name lookup: %w", err)
+		return models.Person{}, false, fmt.Errorf("iterate name lookup: %w", err)
 	}
-	return 0, false, nil
+	return models.Person{}, false, nil
 }
 
 func insertPerson(ctx context.Context, tx pgx.Tx, p models.Person) (int64, error) {
@@ -213,10 +216,109 @@ func buildBatchPersonEnrichmentQuery() string {
 		  )`, photoReplace)
 }
 
-// enrichExisting fills gaps on an existing person from p. It never rewrites a
-// field the catalog already holds, and it leaves the row — including
+// personEnrichment is one credit's gap fill of a stored person. stored carries
+// the row's id and the TMDB and IMDb ids it held when the credit resolved to it.
+type personEnrichment struct {
+	stored, incoming models.Person
+}
+
+// writePersonEnrichment runs write after dropping the provider ids it may not
+// store. Another writer can take one of those ids in between, and the unique
+// index then refuses the write, so it looks again and retries once.
+func (r *PersonRepository) writePersonEnrichment(ctx context.Context, fills []personEnrichment, write func() error) error {
+	for retried := false; ; retried = true {
+		if err := r.dropClaimedExternalIDs(ctx, fills); err != nil {
+			return err
+		}
+		err := write()
+		if retried || !isDuplicateKeyError(err) {
+			return err
+		}
+	}
+}
+
+// dropClaimedExternalIDs blanks the incoming TMDB and IMDb ids that must not be
+// written, since each names at most one person: an id another person holds, and
+// a free id that two of the people being filled would both take, which neither
+// gets. Credits for one person count once. It reads nothing when no credit
+// would fill an empty id.
+func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []personEnrichment) error {
+	// Each map takes an id to the one person who may take it, or to 0 when
+	// nobody may.
+	tmdb, imdb := map[string]int64{}, map[string]int64{}
+	claim := func(takers map[string]int64, externalID, stored string, personID int64) {
+		if externalID == "" || stored != "" {
+			return
+		}
+		if other, ok := takers[externalID]; ok && other != personID {
+			personID = 0
+		}
+		takers[externalID] = personID
+	}
+	for _, f := range fills {
+		claim(tmdb, f.incoming.TmdbID, f.stored.TmdbID, f.stored.ID)
+		claim(imdb, f.incoming.ImdbID, f.stored.ImdbID, f.stored.ID)
+	}
+	if len(tmdb) == 0 && len(imdb) == 0 {
+		return nil
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, tmdb_id, imdb_id
+		FROM people
+		WHERE (tmdb_id = ANY($1::text[]) AND tmdb_id <> '')
+		   OR (imdb_id = ANY($2::text[]) AND imdb_id <> '')`,
+		slices.Collect(maps.Keys(tmdb)), slices.Collect(maps.Keys(imdb)))
+	if err != nil {
+		return fmt.Errorf("lookup external id holders: %w", err)
+	}
+	defer rows.Close()
+	held := func(takers map[string]int64, externalID string, holderID int64) {
+		if taker, ok := takers[externalID]; ok && taker != holderID {
+			takers[externalID] = 0
+		}
+	}
+	for rows.Next() {
+		var holder models.Person
+		if err := rows.Scan(&holder.ID, &holder.TmdbID, &holder.ImdbID); err != nil {
+			return fmt.Errorf("scan external id holder: %w", err)
+		}
+		held(tmdb, holder.TmdbID, holder.ID)
+		held(imdb, holder.ImdbID, holder.ID)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("lookup external id holders: %w", err)
+	}
+
+	drop := func(takers map[string]int64, externalID *string, personID int64) {
+		if taker, ok := takers[*externalID]; ok && taker != personID {
+			*externalID = ""
+		}
+	}
+	for i := range fills {
+		drop(tmdb, &fills[i].incoming.TmdbID, fills[i].stored.ID)
+		drop(imdb, &fills[i].incoming.ImdbID, fills[i].stored.ID)
+	}
+	return nil
+}
+
+// enrichExisting fills gaps on an existing person from p, leaving out any TMDB
+// or IMDb id the person may not take (dropClaimedExternalIDs).
+func (r *PersonRepository) enrichExisting(ctx context.Context, stored, p models.Person) (int64, error) {
+	fills := []personEnrichment{{stored: stored, incoming: p}}
+	err := r.writePersonEnrichment(ctx, fills, func() error {
+		return r.fillPersonGaps(ctx, stored.ID, fills[0].incoming)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("enrich person %d: %w", stored.ID, err)
+	}
+	return stored.ID, nil
+}
+
+// fillPersonGaps writes p into the empty fields of person id. It never rewrites
+// a field the catalog already holds, and it leaves the row — including
 // updated_at — untouched when there is nothing to fill.
-func (r *PersonRepository) enrichExisting(ctx context.Context, id int64, p models.Person) (int64, error) {
+func (r *PersonRepository) fillPersonGaps(ctx context.Context, id int64, p models.Person) error {
 	var setClauses []string
 	var changePredicates []string
 	var args []interface{}
@@ -264,7 +366,7 @@ func (r *PersonRepository) enrichExisting(ctx context.Context, id int64, p model
 	fillEmpty("homepage", p.Homepage)
 
 	if len(setClauses) == 0 {
-		return id, nil
+		return nil
 	}
 
 	setClauses = append(setClauses, "updated_at = now()")
@@ -274,10 +376,8 @@ func (r *PersonRepository) enrichExisting(ctx context.Context, id int64, p model
 	)
 	args = append(args, id)
 
-	if _, err := r.pool.Exec(ctx, query, args...); err != nil {
-		return 0, fmt.Errorf("enrich person %d: %w", id, err)
-	}
-	return id, nil
+	_, err := r.pool.Exec(ctx, query, args...)
+	return err
 }
 
 // BatchFindOrCreate resolves a batch of people in 5 phases: lookup by tmdb_id,
@@ -314,11 +414,7 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	resolved := make([]bool, len(uniquePeople))
 
 	// Track which unique people need enrichment.
-	type enrichEntry struct {
-		id     int64
-		person models.Person
-	}
-	var toEnrich []enrichEntry
+	var toEnrich []personEnrichment
 
 	// Phase 1: Batch lookup by tmdb_id.
 	tmdbLookup := make(map[string][]int) // tmdb_id → unique indices
@@ -331,23 +427,22 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	}
 	if len(tmdbIDs) > 0 {
 		rows, err := r.pool.Query(ctx,
-			"SELECT id, tmdb_id FROM people WHERE tmdb_id = ANY($1::text[]) AND tmdb_id <> ''",
+			"SELECT id, tmdb_id, imdb_id FROM people WHERE tmdb_id = ANY($1::text[]) AND tmdb_id <> ''",
 			tmdbIDs)
 		if err != nil {
 			return nil, fmt.Errorf("batch lookup by tmdb_id: %w", err)
 		}
 		for rows.Next() {
-			var id int64
-			var tid string
-			if err := rows.Scan(&id, &tid); err != nil {
+			var stored models.Person
+			if err := rows.Scan(&stored.ID, &stored.TmdbID, &stored.ImdbID); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("scanning tmdb_id result: %w", err)
 			}
-			for _, ui := range tmdbLookup[tid] {
+			for _, ui := range tmdbLookup[stored.TmdbID] {
 				if !resolved[ui] {
-					uniqueIDs[ui] = id
+					uniqueIDs[ui] = stored.ID
 					resolved[ui] = true
-					toEnrich = append(toEnrich, enrichEntry{id, uniquePeople[ui]})
+					toEnrich = append(toEnrich, personEnrichment{stored, uniquePeople[ui]})
 				}
 			}
 		}
@@ -368,23 +463,22 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	}
 	if len(imdbIDs) > 0 {
 		rows, err := r.pool.Query(ctx,
-			"SELECT id, imdb_id FROM people WHERE imdb_id = ANY($1::text[]) AND imdb_id <> ''",
+			"SELECT id, tmdb_id, imdb_id FROM people WHERE imdb_id = ANY($1::text[]) AND imdb_id <> ''",
 			imdbIDs)
 		if err != nil {
 			return nil, fmt.Errorf("batch lookup by imdb_id: %w", err)
 		}
 		for rows.Next() {
-			var id int64
-			var iid string
-			if err := rows.Scan(&id, &iid); err != nil {
+			var stored models.Person
+			if err := rows.Scan(&stored.ID, &stored.TmdbID, &stored.ImdbID); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("scanning imdb_id result: %w", err)
 			}
-			for _, ui := range imdbLookup[iid] {
+			for _, ui := range imdbLookup[stored.ImdbID] {
 				if !resolved[ui] {
-					uniqueIDs[ui] = id
+					uniqueIDs[ui] = stored.ID
 					resolved[ui] = true
-					toEnrich = append(toEnrich, enrichEntry{id, uniquePeople[ui]})
+					toEnrich = append(toEnrich, personEnrichment{stored, uniquePeople[ui]})
 				}
 			}
 		}
@@ -428,7 +522,7 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 				}
 				uniqueIDs[ui] = candidate.ID
 				resolved[ui] = true
-				toEnrich = append(toEnrich, enrichEntry{candidate.ID, uniquePeople[ui]})
+				toEnrich = append(toEnrich, personEnrichment{candidate, uniquePeople[ui]})
 			}
 		}
 		rows.Close()
@@ -441,34 +535,9 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	// replace a photo that was never cached; a cached artwork key is immutable
 	// here. See personPhotoReplacePredicate.
 	if len(toEnrich) > 0 {
-		enrichIDs := make([]int64, len(toEnrich))
-		eTmdbIDs := make([]string, len(toEnrich))
-		eImdbIDs := make([]string, len(toEnrich))
-		eTvdbIDs := make([]string, len(toEnrich))
-		ePlexGUIDs := make([]string, len(toEnrich))
-		ePhotoPaths := make([]string, len(toEnrich))
-		ePhotoSourcePaths := make([]string, len(toEnrich))
-		ePhotoThumbs := make([]string, len(toEnrich))
-		eBios := make([]string, len(toEnrich))
-		eBirthplaces := make([]string, len(toEnrich))
-		eHomepages := make([]string, len(toEnrich))
-		for i, e := range toEnrich {
-			enrichIDs[i] = e.id
-			eTmdbIDs[i] = e.person.TmdbID
-			eImdbIDs[i] = e.person.ImdbID
-			eTvdbIDs[i] = e.person.TvdbID
-			ePlexGUIDs[i] = e.person.PlexGUID
-			ePhotoPaths[i] = e.person.PhotoPath
-			ePhotoSourcePaths[i] = e.person.PhotoSourcePath
-			ePhotoThumbs[i] = e.person.PhotoThumbhash
-			eBios[i] = e.person.Bio
-			eBirthplaces[i] = e.person.Birthplace
-			eHomepages[i] = e.person.Homepage
-		}
-		_, err := r.pool.Exec(ctx, batchPersonEnrichmentSQL(),
-			enrichIDs, eTmdbIDs, eImdbIDs, eTvdbIDs, ePlexGUIDs,
-			ePhotoPaths, ePhotoSourcePaths, ePhotoThumbs, eBios, eBirthplaces, eHomepages,
-		)
+		err := r.writePersonEnrichment(ctx, toEnrich, func() error {
+			return r.execBatchPersonEnrichment(ctx, toEnrich)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("batch enrich people: %w", err)
 		}
@@ -590,6 +659,40 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	}
 
 	return ids, nil
+}
+
+// execBatchPersonEnrichment writes fills with one batchPersonEnrichmentSQL
+// statement.
+func (r *PersonRepository) execBatchPersonEnrichment(ctx context.Context, fills []personEnrichment) error {
+	enrichIDs := make([]int64, len(fills))
+	eTmdbIDs := make([]string, len(fills))
+	eImdbIDs := make([]string, len(fills))
+	eTvdbIDs := make([]string, len(fills))
+	ePlexGUIDs := make([]string, len(fills))
+	ePhotoPaths := make([]string, len(fills))
+	ePhotoSourcePaths := make([]string, len(fills))
+	ePhotoThumbs := make([]string, len(fills))
+	eBios := make([]string, len(fills))
+	eBirthplaces := make([]string, len(fills))
+	eHomepages := make([]string, len(fills))
+	for i, f := range fills {
+		enrichIDs[i] = f.stored.ID
+		eTmdbIDs[i] = f.incoming.TmdbID
+		eImdbIDs[i] = f.incoming.ImdbID
+		eTvdbIDs[i] = f.incoming.TvdbID
+		ePlexGUIDs[i] = f.incoming.PlexGUID
+		ePhotoPaths[i] = f.incoming.PhotoPath
+		ePhotoSourcePaths[i] = f.incoming.PhotoSourcePath
+		ePhotoThumbs[i] = f.incoming.PhotoThumbhash
+		eBios[i] = f.incoming.Bio
+		eBirthplaces[i] = f.incoming.Birthplace
+		eHomepages[i] = f.incoming.Homepage
+	}
+	_, err := r.pool.Exec(ctx, batchPersonEnrichmentSQL(),
+		enrichIDs, eTmdbIDs, eImdbIDs, eTvdbIDs, ePlexGUIDs,
+		ePhotoPaths, ePhotoSourcePaths, ePhotoThumbs, eBios, eBirthplaces, eHomepages,
+	)
+	return err
 }
 
 // Get retrieves a person by ID.
@@ -835,9 +938,9 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	// Episode access follows the parent series, while scope and excluded
 	// media types describe the credited item itself.
 	if scope.Listed {
-		appendListedLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		ApplyListedLibraryAccessFilter("access_item.content_id", filter, &conditions, args, argIdx)
 	} else {
-		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		appendDetailLibraryAccess("access_item", filter, &conditions, args, argIdx)
 	}
 	applyAccessFilter("access_item", AccessFilter{MaturityLimits: filter.MaturityLimits}, &conditions, args, argIdx)
 	applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, args, argIdx)

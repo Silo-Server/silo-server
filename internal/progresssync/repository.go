@@ -25,24 +25,6 @@ func New(pool *pgxpool.Pool, installation string, visibility Visibility) (*Repos
 	return &Repository{pool: pool, installation: installation, visibility: visibility}, nil
 }
 
-// RotateGeneration joins the importer's transaction. Imported state, generation,
-// and receipt must commit together. Receipt replay must not call this function.
-func RotateGeneration(ctx context.Context, tx pgx.Tx, userID int) (string, error) {
-	if userID <= 0 {
-		return "", ErrInvalid
-	}
-	generation := uuid.NewString()
-	_, err := tx.Exec(ctx, `INSERT INTO user_progress_sync_state(user_id,generation) VALUES($1,$2)
- ON CONFLICT(user_id) DO UPDATE SET generation=excluded.generation,admission_revision=user_progress_sync_state.admission_revision+1`, userID, generation)
-	if err != nil {
-		return "", err
-	}
-	// Invalidated snapshots must not consume the new generation's admission
-	// quota. Keep their metadata so an old request cannot become a new intent.
-	_, err = tx.Exec(ctx, `UPDATE progress_bootstrap_snapshots SET expires_at=LEAST(expires_at,clock_timestamp()) WHERE user_id=$1`, userID)
-	return generation, err
-}
-
 const snapshotColumns = `id::text,user_id,profile_id,request_id::text,installation_id,generation::text,access_digest,page_size,captured_at,expires_at,item_count,byte_count`
 
 func scanSnapshot(row pgx.Row) (Snapshot, error) {
@@ -305,13 +287,32 @@ func (r *Repository) readPage(ctx context.Context, tx pgx.Tx, s Snapshot, id Ide
 	}
 	for _, item := range ids {
 		if !visible[item] {
-			return Page{}, ErrResetRequired
+			return Page{}, expireSnapshotAndReset(ctx, tx, s.ID)
 		}
 	}
 	if end := after + len(page.Items); end < s.ItemCount {
 		page.Next = &Position{SnapshotID: s.ID, InstallationID: s.InstallationID, Generation: s.Generation, AccessDigest: s.AccessDigest, Identity: id, PageSize: s.PageSize, After: end}
 	}
 	return page, nil
+}
+
+// A page that lost an item cannot be served as an immutable replacement.
+// Commit the early expiry before returning the reset so a new request can
+// use this slot. Normal cleanup keeps the request ID for replay protection.
+func expireSnapshotAndReset(ctx context.Context, tx pgx.Tx, snapshotID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE progress_bootstrap_snapshots
+		SET expires_at=clock_timestamp() WHERE id=$1 AND expires_at>clock_timestamp()`, snapshotID); err != nil {
+		// Once admitted, only expiry or deletion changes this row. A competing
+		// reader that already retired it leaves us with the same reset result.
+		if pgerr, ok := errors.AsType[*pgconn.PgError](err); ok && pgerr.Code == "40001" {
+			return ErrResetRequired
+		}
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return ErrResetRequired
 }
 
 // Cleanup enforces no authority decision; readers and admission check expiry even

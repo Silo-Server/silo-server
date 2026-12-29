@@ -41,7 +41,7 @@ func (c *sessionRealtimeConn) WritePing() error {
 	return writeWebSocketControl(c.conn, websocket.PingMessage, nil)
 }
 
-func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []byte) error {
+func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeRegistration, sessionID string, data []byte) error {
 	var base realtimeClientMessage
 	if err := json.Unmarshal(data, &base); err != nil {
 		return err
@@ -59,7 +59,8 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 		if hello.SessionID != sessionID {
 			return playback.ErrInvalidRealtimePayload
 		}
-		if h.setRealtimeConnectionState(sessionID, true) {
+		h.RealtimeHub.MarkReady(from)
+		if h.followControlConnection(sessionID) {
 			h.syncSessionsNow(context.Background(), "realtime_hello")
 		}
 		h.touchSessionActivity(sessionID)
@@ -143,13 +144,15 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 				return session, err
 			}()
 			if err != nil {
-				if !errors.Is(err, playback.ErrSessionNotFound) {
+				if errors.Is(err, playback.ErrSessionNotFound) {
+					h.endUnplayedHereAsAdmin(ctx, sessionID)
+				} else {
 					slog.Error("failed to stop playback after realtime completion", "session", sessionID, "playback_session_id", sessionID, "error", err)
 				}
 				return nil
 			}
 			// Stop authority and transport immediately. Only provider/history
-			// finalization waits for an in-flight pause or resume scrobble.
+			// finalization waits for an earlier pause or resume to be applied.
 			h.runRealtimeResult(sessionID, false, func() {
 				h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
 				h.recordRealtimeStoppedSession(ctx, session)

@@ -1,0 +1,48 @@
+{
+  "id": "session-7",
+  "channel_id": "ch-104",
+  "mode": "live",
+  "state": "ready",
+  "expires_at": "2026-01-02T09:00:45.000Z",
+  "heartbeat_interval_seconds": 15,
+  "master_url": "",
+  "delivery": "direct",
+  "stream_url": "/api/v2/tv/live/s/grant-session-7/stream.ts",
+  "timeshift_window_seconds": 1800,
+  "inventory": {
+    "captions": []
+  },
+  "playback": {
+    "method": "copy",
+    "source": {
+      "input": "ts",
+      "video_codec": "mpeg2video",
+      "width": 1920,
+      "height": 1080,
+      "frame_rate": 29.97,
+      "interlaced": true,
+      "audio_codec": "ac3",
+      "audio_channels": 6
+    },
+    "video": {
+      "action": "copy",
+      "codec": "mpeg2video",
+      "width": 1920,
+      "height": 1080,
+      "frame_rate": 29.97,
+      "deinterlaced": false,
+      "scaled": false
+    },
+    "audio": {
+      "action": "copy",
+      "codec": "ac3",
+      "channels": 6
+    },
+    "reasons": [],
+    "health": {
+      "restarts": 0,
+      "reconnects": 0
+    },
+    "measured_at": "2026-01-02T09:00:00.000Z"
+  }
+}

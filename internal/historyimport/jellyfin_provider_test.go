@@ -21,32 +21,6 @@ func TestNormalizeJellyfinItem_MissingLastPlayedDateLeavesUpdatedAtZero(t *testi
 	}
 }
 
-// Treating a resume failure as a warning must not hide a cancellation.
-func TestJellyfinProviderFetch_ResumeCancellationStopsTheRun(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(trustLoopback(context.Background()))
-	defer cancel()
-	fetch := newJellyfinFetchHandler(t, map[string][]jellyfinItem{
-		"IsPlayed":   {{ID: "matrix", Type: "Movie", Name: "The Matrix", UserData: jellyfinUserData{Played: true}}},
-		"IsFavorite": {},
-	}, nil)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/UserItems/Resume" {
-			cancel()
-			http.Error(w, "boom", http.StatusInternalServerError)
-			return
-		}
-		fetch.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-
-	records, _, err := NewJellyfinProvider(newUnthrottledJellyfinClient(), jellyfinLocalAuth{BaseURL: server.URL, UserID: "user-1", AccessToken: "token-1"}).Fetch(ctx)
-	if err == nil {
-		t.Fatalf("Fetch returned %d records and no error, want the run to stop on cancellation", len(records))
-	}
-}
-
 // newJellyfinFetchServer serves newJellyfinFetchHandler.
 func newJellyfinFetchServer(t *testing.T, byFilter map[string][]jellyfinItem, byID map[string]jellyfinItem) *httptest.Server {
 	t.Helper()

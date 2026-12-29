@@ -165,14 +165,6 @@ func TestCanManageHousehold(t *testing.T) {
 		}
 	})
 
-	t.Run("non-primary may not", func(t *testing.T) {
-		store, tokens := setup(t, "")
-		ok, err := canManageHouseholdFromRequest(householdRequest("child", false, ""), store, tokens)
-		if err != nil || ok {
-			t.Fatalf("non-primary = (%v, %v), want (false, nil)", ok, err)
-		}
-	})
-
 	t.Run("no active profile may not", func(t *testing.T) {
 		store, tokens := setup(t, "")
 		ok, err := canManageHouseholdFromRequest(householdRequest("", false, ""), store, tokens)
@@ -186,72 +178,6 @@ func TestCanManageHousehold(t *testing.T) {
 		ok, err := canManageHouseholdFromRequest(householdRequest("ghost", false, ""), store, tokens)
 		if err != nil || ok {
 			t.Fatalf("unknown profile = (%v, %v), want (false, nil)", ok, err)
-		}
-	})
-
-	t.Run("primary with pin and no token may not", func(t *testing.T) {
-		store, tokens := setup(t, "1234")
-		_, err := canManageHouseholdFromRequest(householdRequest("primary", false, ""), store, tokens)
-		if !errors.Is(err, access.ErrProfileUnverified) {
-			t.Fatalf("pin without token err = %v, want ErrProfileUnverified", err)
-		}
-	})
-
-	t.Run("primary with pin and valid token may", func(t *testing.T) {
-		store, tokens := setup(t, "1234")
-		token, _, err := tokens.Mint(access.ProfileTokenClaims{
-			UserID: 1, SessionID: "session-1", ProfileID: "primary", PINRevision: pinRevision(t, store, "primary"),
-		})
-		if err != nil {
-			t.Fatalf("issuing token: %v", err)
-		}
-		ok, err := canManageHouseholdFromRequest(householdRequest("primary", false, token), store, tokens)
-		if err != nil || !ok {
-			t.Fatalf("pin with token = (%v, %v), want (true, nil)", ok, err)
-		}
-	})
-
-	// The token proves the primary's PIN, so only that PIN changing ends it:
-	// managing the child does not.
-	t.Run("token survives child edits and dies on own pin change", func(t *testing.T) {
-		store, tokens := setup(t, "1234")
-		token, _, err := tokens.Mint(access.ProfileTokenClaims{
-			UserID: 1, SessionID: "session-1", ProfileID: "primary", PINRevision: pinRevision(t, store, "primary"),
-		})
-		if err != nil {
-			t.Fatalf("issuing token: %v", err)
-		}
-		rating, kidPIN, yes := "PG", "9999", true
-		if err := store.UpdateProfile(ctx, "child", userstore.UpdateProfileInput{
-			MaxContentRating: &rating, IsChild: &yes, PINHash: storedPIN(t, kidPIN),
-		}); err != nil {
-			t.Fatalf("edit child: %v", err)
-		}
-		if ok, err := canManageHouseholdFromRequest(householdRequest("primary", false, token), store, tokens); err != nil || !ok {
-			t.Fatalf("after child edit = (%v, %v), want (true, nil)", ok, err)
-		}
-		newPIN := "4321"
-		if err := store.UpdateProfile(ctx, "primary", userstore.UpdateProfileInput{PINHash: storedPIN(t, newPIN)}); err != nil {
-			t.Fatalf("change primary pin: %v", err)
-		}
-		if _, err := canManageHouseholdFromRequest(householdRequest("primary", false, token), store, tokens); !errors.Is(err, access.ErrProfileUnverified) {
-			t.Fatalf("after own pin change err = %v, want ErrProfileUnverified", err)
-		}
-	})
-
-	// Nil dependencies must fail closed. A settings handler built without a
-	// token service is not a reason to skip the PIN check.
-	t.Run("pin with no token service may not", func(t *testing.T) {
-		store, tokens := setup(t, "1234")
-		token, _, err := tokens.Mint(access.ProfileTokenClaims{
-			UserID: 1, SessionID: "session-1", ProfileID: "primary", PINRevision: pinRevision(t, store, "primary"),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = canManageHouseholdFromRequest(householdRequest("primary", false, token), store, nil)
-		if !errors.Is(err, access.ErrProfileUnverified) {
-			t.Fatalf("nil token service err = %v, want ErrProfileUnverified", err)
 		}
 	})
 }

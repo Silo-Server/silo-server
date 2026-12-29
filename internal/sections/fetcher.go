@@ -545,7 +545,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if limit <= 0 {
 		limit = 20
 	}
-	continueType := ContinueTypeFromConfig(resolved.Config)
+	scope := continueProgressScope{kind: ContinueTypeFromConfig(resolved.Config), itemTypes: resolved.ResumeItemTypes}
 
 	cfgFilters := ParseConfigFilters(resolved.Config)
 	configLibraryIDs := cfgFilters.LibraryIDs()
@@ -570,8 +570,8 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// watch-progress store, so reading sections pull from that table and skip
 	// the next-up handling below. In-progress chapters of one manga collapse
 	// to one card while paging, as episodes do.
-	if continueType == ContinueTypeReading {
-		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
+	if scope.kind == ContinueTypeReading {
+		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
 				if err != nil {
@@ -590,7 +590,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		}, nil
 	}
 
-	combined := ContinueTypeAllowsNextUp(continueType) && !resolved.SuppressNextUp &&
+	combined := ContinueTypeAllowsNextUp(scope.kind) && !resolved.SuppressNextUp &&
 		NextUpMode(ctx, store, f.AdminDefaults, profileID) == NextUpModeCombined
 
 	// Home rows show one card per series, separate or combined with next up.
@@ -599,10 +599,10 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// Only an episode belongs to a dropped series, so a row that never shows
 	// episodes (Continue Listening) skips reading the drops.
 	var dropped catalog.DroppedSeriesSet
-	if ContinueTypeMatchesItem(continueType, "episode") {
+	if scope.matches("episode") {
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
-	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
+	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			if err != nil {
@@ -657,6 +657,15 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	}, nil
 }
 
+type continueProgressScope struct {
+	kind      ContinueType
+	itemTypes map[string]bool
+}
+
+func (s continueProgressScope) matches(itemType string) bool {
+	return ContinueTypeMatchesItem(s.kind, itemType) && (len(s.itemTypes) == 0 || s.itemTypes[itemType])
+}
+
 // collectContinueProgressItems pages through in-progress entries from
 // listPage, drops dismissed entries and episodes of dropped series, resolves
 // the remainder to media items,
@@ -672,7 +681,7 @@ func (f *Fetcher) collectContinueProgressItems(
 	profileID string,
 	dismissals catalog.HomeDismissalIndex,
 	dropped catalog.DroppedSeriesSet,
-	continueType ContinueType,
+	scope continueProgressScope,
 	libraryID *int,
 	libraryIDs []int,
 	filter catalog.AccessFilter,
@@ -711,12 +720,12 @@ func (f *Fetcher) collectContinueProgressItems(
 			progressEntries = filtered
 		}
 
-		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
+		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, scope, libraryID, libraryIDs, filter, completedCache)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(itemMeta, pageMeta)
-		if continueType == ContinueTypeReading {
+		if scope.kind == ContinueTypeReading {
 			// Manga chapters are ebooks; link each to its series so the
 			// collapse below groups them like a series' episodes.
 			f.applyMangaChapterSeriesMeta(ctx, pageItems, itemMeta)
@@ -836,7 +845,7 @@ const (
 	continueProgressMaxScanned = 1000
 )
 
-func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, scope continueProgressScope, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(entries) == 0 {
 		return nil, map[string]SectionItemMeta{}, nil
 	}
@@ -868,7 +877,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 	hasEpisodeEntries := false
 	for _, entry := range entries {
 		item, ok := itemByID[entry.MediaItemID]
-		if !ok || !ContinueTypeMatchesItem(continueType, item.Type) {
+		if !ok || !scope.matches(item.Type) {
 			continue
 		}
 		if item.Type == "episode" {
@@ -876,7 +885,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		}
 		matchingEntries = append(matchingEntries, entry)
 	}
-	if ContinueTypeAllowsNextUp(continueType) && hasEpisodeEntries {
+	if ContinueTypeAllowsNextUp(scope.kind) && hasEpisodeEntries {
 		supersededEpisodeProgress, err := f.progressFilter.SupersededEpisodeProgressIDsCached(ctx, store, profileID, matchingEntries, completedCache)
 		if err != nil {
 			return nil, nil, err
@@ -2776,6 +2785,11 @@ func (f *Fetcher) fetchRecentTVItems(ctx context.Context, tvLibraryIDs []int, li
 	if err != nil {
 		return nil, false, err
 	}
+	for _, item := range episodeItems {
+		if parent := item.ParentArtwork; parent != nil {
+			catalog.UseSeriesPoster(item, parent.SeriesPosterPath, parent.SeriesPosterThumbhash)
+		}
+	}
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))
 	for _, item := range append(seriesItems, episodeItems...) {
 		itemByKey[item.Type+"\x00"+item.ContentID] = item
@@ -3585,7 +3599,7 @@ func itemColumnsList(alias string) []string {
 		"content_rating", "runtime", "overview", "tagline",
 		// Localizing a card compares its target language with these, and keeps
 		// a locked title.
-		"default_metadata_language", "original_language", "locked_fields",
+		"default_metadata_language", "original_language", "locked_fields", "overview_language", "tagline_language",
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -3665,7 +3679,7 @@ func scanMediaItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 		err := rows.Scan(
 			&item.ContentID, &item.Type, &item.Title, &item.SortTitle, &item.OriginalTitle,
 			&item.Year, &item.Genres, &item.ContentRating, &item.Runtime, &item.Overview, &item.Tagline,
-			&item.DefaultMetadataLanguage, &item.OriginalLanguage, &item.LockedFields,
+			&item.DefaultMetadataLanguage, &item.OriginalLanguage, &item.LockedFields, &item.OverviewLanguage, &item.TaglineLanguage,
 			&item.RatingIMDB, &item.RatingTMDB, &item.RatingRTCritic, &item.RatingRTAudience,
 			&item.ImdbID, &item.TmdbID, &item.TvdbID,
 			&item.PosterPath, &item.PosterThumbhash, &item.BackdropPath, &item.BackdropThumbhash, &item.LogoPath,
@@ -3853,6 +3867,11 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 	args = append(args, scope.interval)
 	argIdx++
 	conditions = append(conditions, catalog.HistoryCountsAsWatchedSQL("uwh"))
+	if scope.rank == rankByViewers || scope.rank == rankByPlays {
+		// Rank by plays finished on this server, the rows the top-activity stats
+		// count. The profile feed still includes marks and imports.
+		conditions = append(conditions, "uwh.completed AND COALESCE(uwh.source, 'legacy') IN ('legacy', 'playback')")
+	}
 
 	if scope.userID > 0 {
 		conditions = append(conditions, fmt.Sprintf("uwh.user_id = $%d", argIdx))
@@ -4358,9 +4377,14 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 }
 
 // fetchReturningShows returns series the profile has watched that received a
-// brand-new season (episodes in a season newer than any the profile has
-// watched, with at least one present file) within the lookback window,
-// newest arrivals first.
+// brand-new season (newer than any the profile has watched, with at least one
+// present file) within the lookback window, newest arrivals first.
+//
+// A season arrives with its first episode, so later episodes of it don't bring
+// the series back. The time is episode_availability.released_at, as for Next
+// Up's nextUpReleaseLateral: a library's first scan is not an arrival, and
+// neither is a replaced file. episodes.created_at can't stand in for it: the
+// provider can list a season months before its first file.
 func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
 	if userID <= 0 || profileID == "" {
 		return []*models.MediaItem{}, 0, nil
@@ -4375,10 +4399,10 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		days = 30
 	}
 
-	// The new-season file check below must only count files in libraries the
-	// viewer can actually reach: section scope intersected with the viewer's
-	// allowed set, minus disabled libraries. Without this, a file that only
-	// exists in an out-of-scope folder would surface the series here.
+	// The new season's arrival and file must both be in libraries the viewer
+	// can actually reach: section scope intersected with the viewer's allowed
+	// set, minus disabled libraries. Without this, a file that only exists in
+	// an out-of-scope folder would surface the series here.
 	scopeIDs := libraryIDs
 	if libraryID != nil {
 		scopeIDs = []int{*libraryID}
@@ -4395,37 +4419,21 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	args = append(args, userID, profileID, days)
 	argIdx := 4
 
-	fileScopeCond := ""
+	arrivalScopeCond, fileScopeCond := "", ""
 	if len(allowedFolders) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND mf.media_folder_id = ANY($%d)", argIdx)
+		arrivalScopeCond += fmt.Sprintf(" AND lib.id = ANY($%d)", argIdx)
+		fileScopeCond += fmt.Sprintf(" AND mf.media_folder_id = ANY($%d)", argIdx)
 		args = append(args, allowedFolders)
 		argIdx++
 	}
 	if len(filter.DisabledLibraryIDs) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND NOT (mf.media_folder_id = ANY($%d))", argIdx)
+		arrivalScopeCond += fmt.Sprintf(" AND NOT (lib.id = ANY($%d))", argIdx)
+		fileScopeCond += fmt.Sprintf(" AND NOT (mf.media_folder_id = ANY($%d))", argIdx)
 		args = append(args, filter.DisabledLibraryIDs)
 		argIdx++
 	}
 
-	conditions = append(conditions,
-		"mi.type = 'series'",
-		// A season newer than any the profile has watched (joined from
-		// `watched` below) arrived recently with at least one playable file
-		// in an in-scope library.
-		fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM episodes ne
-			WHERE ne.series_id = mi.content_id
-			  AND ne.season_number > 0
-			  AND ne.created_at > NOW() - make_interval(days => $3)
-			  AND ne.season_number > COALESCE(w.max_season, 0)
-			  AND EXISTS (
-				SELECT 1 FROM media_files mf
-				WHERE mf.episode_id = ne.content_id
-				  AND mf.missing_since IS NULL%s
-			  )
-		)`, fileScopeCond),
-	)
+	conditions = append(conditions, "mi.type = 'series'", "new_season.arrived_at IS NOT NULL")
 
 	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
 	conditions = append(conditions, libConditions...)
@@ -4443,6 +4451,12 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	// series let Postgres's cached generic plan (which can't see how much
 	// history $1/$2 select) rescan the whole history once per watched series,
 	// turning a ~0.5s query into 10-40s for long-history profiles.
+	//
+	// `new_season` is the latest arrival among the seasons past that one. A
+	// season counts only if its earliest availability row is a release. The
+	// table keeps rows for deleted libraries, and for episodes a corrected
+	// match removed, so both are joined to leave those out. Episodes join by
+	// number: one created again keeps its row under the old ID.
 	query := fmt.Sprintf(
 		`WITH watched AS MATERIALIZED (
 			SELECT we.series_id, MAX(we.season_number) AS max_season
@@ -4453,15 +4467,35 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			  AND `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
 			GROUP BY we.series_id
 		)
-		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id WHERE %s
-		ORDER BY (
-			SELECT MAX(ord.created_at)
-			FROM episodes ord
-			WHERE ord.series_id = mi.content_id
-			  AND ord.created_at > NOW() - make_interval(days => $3)
-		) DESC NULLS LAST, mi.content_id ASC
+		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id
+		CROSS JOIN LATERAL (
+			SELECT MAX(s.arrived_at) AS arrived_at
+			FROM (
+				SELECT ea.season_number, MIN(ea.available_at) AS arrived_at
+				FROM media_folders lib
+				JOIN episode_availability ea ON ea.library_id = lib.id
+				JOIN episodes e ON e.series_id = ea.series_id
+				 AND e.season_number = ea.season_number
+				 AND e.episode_number = ea.episode_number
+				WHERE ea.series_id = mi.content_id
+				  AND ea.season_number > GREATEST(w.max_season, 0)%s
+				GROUP BY ea.season_number
+				HAVING MIN(ea.available_at) = MIN(ea.released_at)
+				   AND MIN(ea.available_at) > NOW() - make_interval(days => $3)
+			) s
+			WHERE EXISTS (
+				SELECT 1
+				FROM episodes ne
+				JOIN media_files mf ON mf.episode_id = ne.content_id
+				WHERE ne.series_id = mi.content_id
+				  AND ne.season_number = s.season_number
+				  AND mf.missing_since IS NULL%s
+			)
+		) new_season
+		WHERE %s
+		ORDER BY new_season.arrived_at DESC, mi.content_id ASC
 		LIMIT $%d`,
-		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), argIdx,
+		itemColumns("mi"), fromClause, arrivalScopeCond, fileScopeCond, strings.Join(conditions, " AND "), argIdx,
 	)
 	args = append(args, limit)
 

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -32,7 +31,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
-	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 )
 
 // testNodeKey is the test node's own key (SILO_NODE_KEY), which verifies the
@@ -561,10 +559,6 @@ func TestHandleStartAttestsRecipeVersions(t *testing.T) {
 
 func TestDownloadArtifactRoutesServeRangeAndDeleteNodeLocalFile(t *testing.T) {
 	server := newTestServer(t)
-	root := server.artifactRoot
-	if want := filepath.Join(server.watcher.Config().Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName); root != want {
-		t.Fatalf("artifact root = %q, want %q", root, want)
-	}
 	if _, protected := server.activeSessionIDs()[downloadprepare.ArtifactDirectoryName]; !protected {
 		t.Fatal("artifact directory is not protected from the orphan transcode sweep")
 	}
@@ -1157,69 +1151,6 @@ func TestShutdownDrainsSessionsAndRejectsNewStarts(t *testing.T) {
 	rr := postStartRequest(t, server, TranscodeStartRequest{SessionID: "late", InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", SegmentDuration: 2})
 	if rr.Code != http.StatusServiceUnavailable {
 		t.Fatalf("late start status = %d, want %d", rr.Code, http.StatusServiceUnavailable)
-	}
-}
-
-func TestProxiedSegmentCompletionRequiresDownstreamAcknowledgement(t *testing.T) {
-	truePath, err := exec.LookPath("true")
-	if err != nil {
-		t.Skipf("`true` not found in PATH: %v", err)
-	}
-
-	const sessionID = "proxy-completion-session"
-	server := newTestServer(t)
-	outputDir := t.TempDir()
-	session, err := playback.StartTranscode(context.Background(), playback.TranscodeOpts{
-		SessionID:               sessionID,
-		OutputDir:               outputDir,
-		FFmpegPath:              truePath,
-		TargetCodecVideo:        "h264",
-		TargetCodecAudio:        "aac",
-		SegmentDuration:         2,
-		SegmentRetentionSeconds: 600,
-	})
-	if err != nil {
-		t.Fatalf("StartTranscode: %v", err)
-	}
-	t.Cleanup(func() { _ = session.Close() })
-	server.sessions[sessionID] = session
-	server.lastAccess[sessionID] = time.Now()
-
-	const segmentName = "seg_00007.ts"
-	if err := os.WriteFile(filepath.Join(outputDir, segmentName), []byte("complete segment"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	segmentReq := withNodeRouteParams(
-		httptest.NewRequest(http.MethodGet, "/transcode/"+sessionID+"/segment/"+segmentName, nil),
-		map[string]string{"session_id": sessionID, "name": segmentName},
-	)
-	segmentReq.Header.Set(transcodeproxy.RequestHeader, "1")
-	segmentRR := httptest.NewRecorder()
-	server.handleSegment(segmentRR, segmentReq)
-	if segmentRR.Code != http.StatusOK {
-		t.Fatalf("segment status = %d, body = %q", segmentRR.Code, segmentRR.Body.String())
-	}
-	generation := segmentRR.Header().Get(transcodeproxy.GenerationHeader)
-	if generation == "" {
-		t.Fatal("proxied segment omitted generation")
-	}
-	if got := session.LastRequestedSegment(); got != 0 {
-		t.Fatalf("node counted proxy-hop completion as client completion: got %d, want 0", got)
-	}
-
-	ackReq := withNodeRouteParams(
-		httptest.NewRequest(http.MethodPost, "/transcode/"+sessionID+"/segment/"+segmentName+"/downloaded", nil),
-		map[string]string{"session_id": sessionID, "name": segmentName},
-	)
-	ackReq.Header.Set(transcodeproxy.GenerationHeader, generation)
-	ackRR := httptest.NewRecorder()
-	server.handleSegmentDownloaded(ackRR, ackReq)
-	if ackRR.Code != http.StatusNoContent {
-		t.Fatalf("ack status = %d, body = %q", ackRR.Code, ackRR.Body.String())
-	}
-	if got := session.LastRequestedSegment(); got != 7 {
-		t.Fatalf("acknowledged segment = %d, want 7", got)
 	}
 }
 

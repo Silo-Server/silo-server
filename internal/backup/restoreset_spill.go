@@ -190,7 +190,7 @@ func checkSpillSpace(dir string, need int64) error {
 // decodeUserFile reads and decodes one written account document, bounded on
 // its own (decodeLimits), after checking it is still the bytes the archive
 // held.
-func decodeUserFile(file, wantSHA string) (*UserDocument, error) {
+func decodeUserFile(file, wantSHA string, version int) (*UserDocument, error) {
 	data, err := os.ReadFile(file) //nolint:gosec // G304: a file this read created
 	if err != nil {
 		return nil, &tempStorageError{err}
@@ -198,12 +198,19 @@ func decodeUserFile(file, wantSHA string) (*UserDocument, error) {
 	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != wantSHA {
 		return nil, fmt.Errorf("%s no longer matches its digest", file)
 	}
+	return decodeUserDocument(data, version)
+}
+
+func decodeUserDocument(data []byte, version int) (*UserDocument, error) {
 	var doc UserDocument
 	if _, err := jsonsize.Check(data, &doc, decodeLimits(len(data))); err != nil {
 		return nil, err
 	}
 	if err := decodeStrict(data, &doc); err != nil {
 		return nil, err
+	}
+	if (doc.Account.LiveTVTargets != nil) != (version >= restoreSetLiveTVTargets) {
+		return nil, fmt.Errorf("live_tv_targets does not match restore set version %d", version)
 	}
 	return &doc, nil
 }
@@ -223,7 +230,7 @@ func checkUserDocument(doc *UserDocument) ([]string, error) {
 // loadUser reads one account's document. Each call decodes a fresh copy the
 // caller may change.
 func (rs *RestoreSet) loadUser(ref UserRef) (*UserDocument, error) {
-	doc, err := decodeUserFile(ref.file, ref.sha256)
+	doc, err := decodeUserFile(ref.file, ref.sha256, rs.Index.Version)
 	if err == nil {
 		_, err = checkUserDocument(doc)
 	}

@@ -327,6 +327,29 @@ func (r *SeriesRootMatchQueueRepository) WakeRoot(ctx context.Context, folderID 
 	return err
 }
 
+// WakeInScope is WakeRoot for every root a scan of scopePath covers. It counts
+// the next attempt as the first, so FlushQuietWindow still ends the quiet
+// window that the scan's own enqueue starts. A row a worker holds runs again
+// when that worker finishes, instead of going back into back-off.
+func (r *SeriesRootMatchQueueRepository) WakeInScope(ctx context.Context, folderID int, scopePath string) error {
+	if err := requirePositiveID("folder id", folderID); err != nil {
+		return err
+	}
+	if strings.TrimSpace(scopePath) == "" {
+		return errors.New("scope path is required")
+	}
+	scopePath = filepath.Clean(scopePath)
+	_, err := r.exec(ctx, "waking the roots of a scope in", `
+		UPDATE series_root_match_queue q
+		SET `+matchQueueWakeSQL+`,
+			attempt_count = 0,
+			rerun_requested = q.rerun_requested OR q.lease_token <> ''
+		WHERE q.media_folder_id = $1
+		  AND `+seriesRootInScopeSQL+`
+	`, folderID, scopePath, pathscope.PrefixLike(scopePath))
+	return err
+}
+
 // FlushQuietWindow makes the first attempt at a root due now instead of when
 // its quiet window ends. A scan that has finished listing its scope will queue
 // no more files for these roots, so the wait that coalesces a burst of file

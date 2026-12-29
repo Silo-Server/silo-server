@@ -2,6 +2,8 @@ package webhooksync
 
 import (
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 func TestResolveWebhookProfileRequiresExplicitMapping(t *testing.T) {
@@ -47,6 +49,21 @@ func TestResolveWebhookProfileRequiresExplicitMapping(t *testing.T) {
 				t.Fatalf("resolveWebhookProfileID() = (%q, %v), want (%q, %v)", got, ok, tc.want, tc.wantOK)
 			}
 		})
+	}
+}
+
+// An item shorter than the admin's minimum never earns a resume point, even
+// from a stop past Silo's watched threshold that the provider calls incomplete.
+func TestShortItemStopStaysBelowMinimumResumeTime(t *testing.T) {
+	svc := &Service{settings: staticSettings{
+		userstore.MinResumeUnitSettingKey:    userstore.MinResumeUnitMinutes,
+		userstore.MinResumeMinutesSettingKey: "10",
+	}}
+	// Providers can report a position just past the runtime.
+	for _, position := range []float64{400, 421} {
+		if !svc.stoppedBeforeResumePoint(t.Context(), &CanonicalEvent{PositionSeconds: position, DurationSeconds: 420}) {
+			t.Errorf("an incomplete stop at %v of 420 seconds passes a 10 minute minimum", position)
+		}
 	}
 }
 

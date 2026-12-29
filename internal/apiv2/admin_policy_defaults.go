@@ -13,6 +13,7 @@ type PolicyDefaults struct {
 	LibraryIDs                 []ID   `json:"library_ids" nullable:"true" doc:"Libraries the account may see; null means every library, empty means none" example:"[\"1\",\"2\"]"`
 	MaxPlaybackQuality         string `json:"max_playback_quality" doc:"Playback ceiling; empty means none" example:""`
 	MaxStreams                 int    `json:"max_streams" doc:"Concurrent stream limit; 0 means unlimited" example:"0"`
+	ConditionalLiveStreams     int    `json:"conditional_live_streams" minimum:"-1" doc:"Live streams besides the account's reserved ones, stopped first when a source is full; -1 means unlimited, 0 none" example:"-1"`
 	MaxTranscodes              int    `json:"max_transcodes" doc:"Concurrent transcode limit; 0 means unlimited" example:"0"`
 	MaxRemoteStreamBitrateKbps int    `json:"max_remote_stream_bitrate_kbps" minimum:"0" doc:"Remote per-stream bitrate limit in kbps; 0 means unlimited" example:"0"`
 	MaxLocalStreamBitrateKbps  int    `json:"max_local_stream_bitrate_kbps" minimum:"0" doc:"Local per-stream bitrate limit in kbps; 0 means unlimited" example:"0"`
@@ -38,6 +39,7 @@ func policyDefaultsOf(p access.GroupPolicy) PolicyDefaults {
 		LibraryIDs:                 idsOfInts(p.LibraryIDs),
 		MaxPlaybackQuality:         p.MaxPlaybackQuality,
 		MaxStreams:                 p.MaxStreams,
+		ConditionalLiveStreams:     p.ConditionalLiveStreams,
 		MaxTranscodes:              p.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps:  p.MaxLocalStreamBitrateKbps,

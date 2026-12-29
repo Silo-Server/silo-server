@@ -64,7 +64,13 @@ const (
 	// overwrite a manual edit (including clearing it). Its value (19) is part
 	// of the API contract.
 	FieldLanguage
+
+	// metadataFieldCount follows the last field, so a new one goes above it.
+	metadataFieldCount
 )
+
+// Valid reports whether f names a field.
+func (f MetadataField) Valid() bool { return f >= 0 && f < metadataFieldCount }
 
 // ProcessRequest is the unified input to MetadataService.Process().
 type ProcessRequest struct {
@@ -364,8 +370,11 @@ type MetadataResult struct {
 	// LocalizedTitles is the title in each language the providers have one for,
 	// whatever language was asked for, in provider order.
 	LocalizedTitles []TitleAlias
-	TitleLanguage   string
-	TitleIsFallback bool
+	// LocalizedDescriptions is the overview and tagline in each language the
+	// providers have either for, in provider order.
+	LocalizedDescriptions []LocalizedDescription
+	TitleLanguage         string
+	TitleIsFallback       bool
 	// OverviewLanguage is the language of Overview and Tagline when a provider
 	// reported them in a language other than the requested one; empty means
 	// the requested language or unknown.
@@ -677,6 +686,12 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// Providers with the same slug share a result list. Keep each answer's
+	// installation until the numbering provider's date has been selected.
+	installationID int
+	// refreshAirDate is the date from the numbering provider or local NFO.
+	// AirDate may also come from a provider that numbers the show differently.
+	refreshAirDate string
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
 	stillFallback string

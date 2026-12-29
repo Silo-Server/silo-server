@@ -80,6 +80,7 @@ type RecipeCard struct {
 	ClientUserAgent  string `json:"client_user_agent,omitempty"`
 	DeviceID         string `json:"device_id,omitempty"`
 	DevicePlatform   string `json:"device_platform,omitempty"`
+	Origin           string `json:"origin,omitempty"`
 	IsJellyfinCompat bool   `json:"is_jellyfin_compat,omitempty"`
 	// AdaptationReasons is the admin views' account of why the route adapts,
 	// kept like the client metadata above and never projected into claims.
@@ -88,15 +89,16 @@ type RecipeCard struct {
 	// admin views like AdaptationReasons.
 	Subtitle *SessionSubtitle `json:"subtitle,omitempty"`
 
-	// Header-authenticated recovery. A session that negotiated
-	// header_authenticated_media_v1 publishes no stream token, so the API keeps
-	// its recipe server-side instead (see noderecipe.NewSessionRecipeStore).
+	// Server-side recovery. The API keeps every native session's recipe (see
+	// noderecipe.NewSessionRecipeStore) for requests that carry no stream
+	// token: the media of a session that negotiated
+	// header_authenticated_media_v1, and any session's control ticket.
 	// These fields exist only on that stored copy and are never projected into
 	// stream-token claims. PlanID binds the card to the v3 plan it was committed
 	// under, so a card a later replan failed to overwrite cannot rebuild a
-	// superseded transport. RequireMediaAuthorization carries the mode onto the
-	// rebuilt session, whose UUID must stay a route identifier rather than a
-	// bearer. RequestedMediaFileID and DisableProgressPersistence are the live
+	// superseded transport. RequireMediaAuthorization, set for the header mode,
+	// carries it onto the rebuilt session, whose UUID must stay a route
+	// identifier rather than a bearer. RequestedMediaFileID and DisableProgressPersistence are the live
 	// session's when the card is written, so the rebuilt session keeps them.
 	PlanID                     string `json:"plan_id,omitempty"`
 	RequireMediaAuthorization  bool   `json:"require_media_authorization,omitempty"`

@@ -101,6 +101,11 @@ for a single item does not take the lock.
    withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
    grouped by library, season, and presentation (edition and audio language).
+   A file whose audio has no language joins the language most episodes of its
+   season and edition have, or the first by name on a tie. Only when no file
+   has a language do the untagged files form a group of their own. An untagged
+   dub with its own theme still matches only its own episodes, but counts in
+   the group's usual intro duration.
    One ffmpeg pass over each file's opening audio (25 percent of the runtime,
    at most ten minutes, with the [late chapter exception](#recap-offsets))
    computes a Chromaprint fingerprint and runs
@@ -503,6 +508,19 @@ tombstone is no marker to clients, as a manual clear is.
   `groupInputSignature` and `creditsInputSignature` produce must not change:
   an upgrade that changes them analyzes every season on every server again.
   `TestStoredSeasonSignaturesDoNotChange` pins them.
+- The scheduled run takes the seasons no run has tried yet first, then the ones
+  tried longest ago (`ListEpisodeSeasons`), and orders a season's groups of both
+  kinds the same way (`sortGroupJobs`). Before a worker starts on a group it
+  stores the attempt, as a row of `intro_season_analysis_state` under
+  `seasonAttemptHash` instead of an analysis hash. A group that fails, comes due
+  or is cut off on every run therefore goes behind the others, so runs that a
+  restart keeps cutting short still get to every group.
+- An attempt only sets the order. It has its own row because the analysis it
+  repeats can still count elsewhere: a server without tail passes keeps off a
+  group a tail-capable run settled, even once the group's chapters change.
+- A run lists the seasons once, when it starts, so a season added later waits
+  for the next run. The chapter passes over a page record no attempt: a run cut
+  short there leaves the page where it was in the order.
 - The scheduled run records in `marker_season_checks` each season it finds
   nothing to do in, and does not load that season's files again while the
   record holds. Finding nothing to do means that every season group's stored
@@ -880,9 +898,10 @@ and the daily "Share detected markers" task (`contribute_markers`) sends the
 scanner intros and credits of episodes and movies to providers with automatic
 sharing on. It includes only markers at or above each provider's minimum
 confidence and skips specials; its queries also leave out single parts of a
-split movie or episode, including for resends and corrections. `Claim` refuses a
-single part of a split movie or episode for every caller, covering automatic
-sharing, manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`.
+split movie or episode and files that combine several episodes, including for
+resends and corrections. `Claim` refuses both for every caller, covering
+automatic sharing, manual saves, and
+`POST /api/v2/admin/files/{fileId}/contribute`.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check

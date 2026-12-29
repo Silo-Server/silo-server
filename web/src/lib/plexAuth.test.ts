@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createPlexPin,
   getPlexFallbackURLs,
   MAX_PLEX_FALLBACK_URLS,
   resolvePlexHomeUserServer,
@@ -67,5 +68,19 @@ describe("Plex Home", () => {
     await expect(resolvePlexHomeUserServer("owner-token", kid, "", "srv")).rejects.toThrow(
       "Kid does not have access to this Plex server",
     );
+  });
+});
+
+describe("plex.tv failures", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reports the status, never the response body", async () => {
+    stubPlexTV({
+      "POST /api/v2/pins": () => new Response("<html>502 Bad Gateway</html>", { status: 502 }),
+    });
+
+    await expect(createPlexPin()).rejects.toThrow(/^Plex request failed with status 502$/);
   });
 });

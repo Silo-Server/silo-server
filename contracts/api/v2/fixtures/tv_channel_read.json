@@ -1,0 +1,11 @@
+{
+  "id": "ch-000",
+  "number": "1",
+  "name": "Movies",
+  "mode": "scheduled",
+  "tags": [
+    "films"
+  ],
+  "favorite": true,
+  "listed": true
+}

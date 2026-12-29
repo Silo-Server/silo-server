@@ -10,19 +10,20 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/reasoning"
+	"github.com/Silo-Server/silo-server/internal/cronspec"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
-	"github.com/robfig/cron/v3"
 )
 
 // Direct connection settings control the readiness self-check and the API host's
@@ -40,6 +41,19 @@ const (
 const (
 	cloudflareURLMode                  = "cloudflare_token"
 	playbackSegmentRetentionSettingKey = "playback.segment_retention_seconds"
+)
+
+// UnderstoryEnabledSettingKey is the server switch of Understory: the
+// Watch Companion in the player and Catch me up on title pages.
+const UnderstoryEnabledSettingKey = "understory.enabled"
+
+// Understory's own text model, asked at the shared text provider. An
+// empty model uses the shared model with its effort and tier, and leaves the
+// Understory effort and tier unread.
+const (
+	UnderstoryChatModelSettingKey       = "understory.chat_model"
+	UnderstoryReasoningEffortSettingKey = "understory.reasoning_effort"
+	UnderstoryServiceTierSettingKey     = "understory.service_tier"
 )
 
 // ChapterThumbnailSoftwareToneMapSettingKey lets chapter thumbnail extraction
@@ -238,11 +252,14 @@ const (
 	MetadataFallbackOriginal           = "original"
 )
 
-// MetadataLocalizedTitlesSettingKey stores the title providers have in every
-// language with each movie and series, for profiles that read another language
-// than the library's. Off, a refresh stores titles only in the languages of the
-// item's libraries.
-const MetadataLocalizedTitlesSettingKey = "metadata.localized_titles"
+// MetadataSavedLanguagesSettingKey is the languages a refresh saves the
+// providers' titles and descriptions in, beyond those of the item's libraries,
+// for profiles that read another language: empty for none, MetadataSavedLanguagesAll,
+// or language tags separated by commas.
+const (
+	MetadataSavedLanguagesSettingKey = "metadata.saved_languages"
+	MetadataSavedLanguagesAll        = "all"
+)
 
 // PreviewImageWidthSettingKey is the width of the preview images the server
 // makes from video: chapter thumbnails and the thumbnails of seek-preview
@@ -542,7 +559,7 @@ var adminSettingDefaults = map[string]string{
 	// Background person metadata lookups per API node per minute.
 	MetadataPersonRefreshPerMinuteSettingKey: "120",
 	MetadataFallbackLanguageSettingKey:       "en",
-	MetadataLocalizedTitlesSettingKey:        "false",
+	MetadataSavedLanguagesSettingKey:         "",
 
 	"playback.ffmpeg_path":                           "",
 	playbackTranscodeDirSettingKey:                   DefaultTranscodeDir,
@@ -623,6 +640,10 @@ var adminSettingDefaults = map[string]string{
 	"subtitles.sync_node_capacity":        "1",
 	"metadata_ai.enabled":                 "false",
 	"metadata_ai.on_view":                 "off",
+	UnderstoryEnabledSettingKey:           "false",
+	UnderstoryChatModelSettingKey:         "",
+	UnderstoryReasoningEffortSettingKey:   "",
+	UnderstoryServiceTierSettingKey:       "",
 
 	"download.enabled":                       "false",
 	"download.server_bandwidth_mbps":         "0",
@@ -808,6 +829,26 @@ func AdminSettingEnabled(key, stored string) bool {
 	return strings.EqualFold(value, "true")
 }
 
+// normalizeSavedLanguages sorts the languages and drops repeats.
+func normalizeSavedLanguages(key, value string) (string, error) {
+	if strings.EqualFold(value, MetadataSavedLanguagesAll) {
+		return MetadataSavedLanguagesAll, nil
+	}
+	var languages []string
+	for part := range strings.SplitSeq(value, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		tag, ok := settingscontract.NormalizeLanguageTag(part)
+		if !ok || strings.HasPrefix(tag, "x-") {
+			return "", fmt.Errorf("%s must be empty, %q, or language tags such as es,ar,pt-BR", key, MetadataSavedLanguagesAll)
+		}
+		languages = append(languages, tag)
+	}
+	slices.Sort(languages)
+	return strings.Join(slices.Compact(languages), ","), nil
+}
+
 func applyLegacyAdminSettingFallback(effective, stored map[string]string, canonical, legacy string) {
 	if stored[canonical] != "" {
 		return
@@ -856,10 +897,10 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case DirectConnectionsEnabledSettingKey, DirectConnectionsPortMappingSettingKey, "metadata.cache_images", "playback.transcode_enabled", PlaybackAllowHEVCEncodingSettingKey, PlaybackPreferLowerVersionTranscodeSettingKey,
 		PlaybackKeyframePlaylistSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
 		ChapterThumbnailSoftwareToneMapSettingKey, PlaybackTranscodeHardwareToneMapSettingKey,
-		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey, CatalogShowUnavailableEpisodesSettingKey, MetadataLocalizedTitlesSettingKey,
+		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey, CatalogShowUnavailableEpisodesSettingKey,
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",
 		"jellyfin_compat.enabled", "jellyfin_compat.web_enabled", JellyfinCompatAddressStreamGrantSettingKey, "recommendations.enabled",
-		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", "subtitles.auto_sync",
+		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", UnderstoryEnabledSettingKey, "subtitles.auto_sync",
 		"download.enabled", "download.transcode_enabled", DownloadLocalTranscodeFallbackSettingKey,
 		"email.enabled", "signup.enabled", "password_reset.self_service_enabled", SetupCompletedSettingKey,
 		"scanner.empty_trash_after_scan", "scanner.realtime_monitoring", "matcher.enable_tv_series_root_queue",
@@ -880,6 +921,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
 
+	case MetadataSavedLanguagesSettingKey:
+		return normalizeSavedLanguages(key, value)
 	case BackupTimeSettingKey:
 		hour, minute, ok := ParseBackupTime(value)
 		if !ok {
@@ -1100,9 +1143,9 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return "", fmt.Errorf("%s must be a two-letter ISO 639-1 code or %q", key, MetadataFallbackOriginal)
 	case "ai.auth_mode":
 		return normalizeAdminEnum(key, value, "api_key", aiAuthModeChatGPT)
-	case "ai.reasoning_effort":
+	case "ai.reasoning_effort", UnderstoryReasoningEffortSettingKey:
 		return normalizeAdminEnum(key, value, "", "none", "minimal", "low", "medium", "high", "xhigh", "max")
-	case AIServiceTierSettingKey:
+	case AIServiceTierSettingKey, UnderstoryServiceTierSettingKey:
 		return normalizeAdminEnum(key, value, "", "priority", "ultrafast")
 	case "subtitle_ai.transcribe_quota_period":
 		return normalizeAdminEnum(key, value, "day", "week", "month")
@@ -1121,7 +1164,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "recommendations.embeddings_cron", "recommendations.taste_profiles_cron",
 		"recommendations.cowatch_cron", "recommendations.recommendations_cron":
-		if _, err := cron.ParseStandard(value); err != nil {
+		if _, err := cronspec.Standard.Parse(value); err != nil {
 			return "", fmt.Errorf("%s must be a valid five-field cron expression: %w", key, err)
 		}
 		return value, nil
@@ -1132,7 +1175,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case legacyEmbeddingURLSetting, legacyEmbeddingTokenSetting, legacyOpenAIEmbeddingModel,
 		legacyOpenAIEmbeddingToken, legacyEmbeddingProviderSetting:
 		return "", fmt.Errorf("%s was replaced by AI providers; choose the embedding provider on Recommendations", key)
-	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey:
+	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey, UnderstoryChatModelSettingKey:
 		return value, nil
 
 	case "server.public_url", "jellyfin_compat.public_url",
@@ -1251,6 +1294,11 @@ func ValidateAdminSettingsWithCapabilities(values map[string]string, capabilitie
 
 	if err := reasoning.Validate(effective["ai.chat_model"], effective["ai.reasoning_effort"]); err != nil {
 		return err
+	}
+	if model := effective[UnderstoryChatModelSettingKey]; model != "" {
+		if err := reasoning.Validate(model, effective[UnderstoryReasoningEffortSettingKey]); err != nil {
+			return fmt.Errorf("understory: %w", err)
+		}
 	}
 	if err := ValidateAIProviderBindings(effective); err != nil {
 		return err

@@ -100,11 +100,12 @@ func EncodeNumericID(kind EncodedIDType, value uint64) uuid.UUID {
 // Content-id kinds (item, season) whose value is a structured or local
 // content_id are packed into the UUID reversibly (see contentid.Pack), so they
 // decode with no lookup table and survive a server restart. Numeric ids keep
-// their stateless numeric packing. Everything else — arbitrary names such as
-// genres and studios, and the rare content_id too large to pack — falls back to
-// a hashed UUID recorded in the reverse map.
+// their stateless numeric packing, except values with leading zeros, which it
+// would drop. Everything else — arbitrary names such as genres and studios, and
+// the rare content_id too large to pack — falls back to a hashed UUID recorded
+// in the reverse map.
 func (c *ResourceIDCodec) EncodeStringID(kind EncodedIDType, value string) string {
-	if numeric, err := strconv.ParseUint(value, 10, 64); err == nil {
+	if numeric, err := strconv.ParseUint(value, 10, 64); err == nil && strconv.FormatUint(numeric, 10) == value {
 		return EncodeNumericID(kind, numeric).String()
 	}
 

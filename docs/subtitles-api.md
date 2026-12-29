@@ -17,7 +17,7 @@ authentication replay because the provider may already have processed the search
 Both operations require the acting administrator. The POST test is declared
 demo-restricted, but demo mode refuses only non-admin accounts, so it never
 blocks an administrator.
-The web settings and setup wizard use these typed inspection operations and save
+The web settings use these typed inspection operations and save
 through the guarded `PUT` described under
 [Guarded provider configuration transport](#guarded-provider-configuration-transport);
 a save applies only on the server that handled it. No native provider-administration
@@ -105,8 +105,8 @@ The connection check uploads a short bundled synthetic speech sample and
 requires nonempty speech with usable segment timestamps. It does not persist
 settings or guarantee that every future request will succeed. A completed check
 returns HTTP 200; inspect `success` for the provider outcome. Authentication
-failures report that the speech-to-text key needs replacing or clearing to use
-the shared Text AI key. Other recognized provider failures return fixed
+failures ask the administrator to replace the provider's API key in AI Services.
+Other recognized provider failures return fixed
 diagnostics without exposing credentials or provider response bodies.
 
 OpenRouter's [speech-to-text guide](https://openrouter.ai/docs/guides/overview/multimodal/stt)
@@ -641,13 +641,13 @@ alignment found one. While it is active it also has `phase` and `progress`
 | Phase | Meaning |
 |---|---|
 | `queued` | Waiting for a free worker. |
-| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match, the job reads up to three more, reporting `analyzing` from 0 and then `matching` for each. |
+| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match or is damaged, the job reads up to three more, reporting `analyzing` from 0 for each and then `matching` if that track could be read. |
 | `matching` | Aligning the subtitle's cues with the speech; under a second. |
 
 | Failure | Meaning |
 |---|---|
 | `subtitle_changed` | The subtitle, its file on disk, or its timing changed while the job ran. |
-| `no_audio` | The media file has no audio the server can read. |
+| `no_audio` | The file has no audio track, every track the server tried is damaged, or the file's duration is unknown. |
 | `unavailable` | No server or node could analyze the audio now; try again later. |
 | `error` | Anything else. |
 

@@ -195,6 +195,8 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 			[]listed{{"m1", 1}, {"m3", 3}, {"m2", 2}}},
 		{"allowance with a disabled library, recently added", BrowseFilters{LibraryIDs: allowedABD, DisabledLibraryIDs: disabledD, Sort: browseSortRecentlyAdded},
 			[]listed{{"m3", 3}, {"m2", 2}, {"m1", 1}}},
+		{"one of the allowed libraries", BrowseFilters{Type: "movie", LibraryID: libB, LibraryIDs: allowedAB},
+			[]listed{{"m5", 4}, {"m2", 2}}},
 		{"allowed library with the earliest sighting", BrowseFilters{LibraryIDs: allowedABD},
 			[]listed{{"m6", 6}, {"m1", 1}, {"m3", 3}, {"m5", 0.5}, {"m2", 2}}},
 		{"allowed library with the earliest sighting, recently added", BrowseFilters{LibraryIDs: allowedABD, Sort: browseSortRecentlyAdded},

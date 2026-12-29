@@ -63,7 +63,7 @@ type Recommender interface {
 	BecauseYouWatched(ctx context.Context, userID int, profileID string, sourceItemID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error)
 	SimilarUsersLiked(ctx context.Context, userID int, profileID string, limit int, filter catalog.AccessFilter) ([]ScoredItem, error)
 	RefreshTasteProfile(ctx context.Context, userID int, profileID string) error
-	GetTasteProfileSummary(ctx context.Context, userID int, profileID string) (*TasteProfileSummary, error)
+	GetTasteProfileSummary(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) (*TasteProfileSummary, error)
 	EmbedAll(ctx context.Context) (EmbedCounts, error)
 }
 
@@ -124,11 +124,12 @@ const (
 // RecencyBoostDays is the number of days a new item gets a relevance boost.
 const RecencyBoostDays = 14
 
-// RecencyBoostMultiplier is the max multiplier for newly added items. The
-// boost applies before selection, where a candidate pool's scores spread by
-// about a tenth, so a small multiplier already lifts a new title several
-// places.
-const RecencyBoostMultiplier = 1.05
+// RecencyBoostWeight is the most a newly added item gains, in standard
+// deviations of its candidate pool's scores as they stand after withSignals, so a new title moves a few places
+// under any embedding model. A share of the score itself would not: some
+// models score a whole pool within a few percent, where 5% outranks every
+// other title.
+const RecencyBoostWeight = 0.5
 
 // CacheCandidateLimit is the default number of candidates cached per row so
 // read paths have headroom for watched, low-rated, access, and dedup filters.

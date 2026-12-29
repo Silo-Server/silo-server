@@ -77,9 +77,6 @@ func TestSignatureDirectionsDoNotCrossVerify(t *testing.T) {
 	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("node-to-core signature verified as core-to-node: %v", err)
 	}
-	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("node-to-core signature passed VerifySigned: %v", err)
-	}
 }
 
 func signedRequestWithKey(t *testing.T, key string) *http.Request {
