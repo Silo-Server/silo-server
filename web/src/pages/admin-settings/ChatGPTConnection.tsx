@@ -4,6 +4,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { ChatGPTSettingsChange } from "@/api/v2/adminSettingsSnapshot";
 import {
+  useChatGPTAccountsChanging,
   useChatGPTModels,
   useChatGPTStatus,
   useCompleteChatGPTLogin,
@@ -198,9 +199,10 @@ function ChatGPTConnectionPanel({
   );
   // The confirmation is about the account in use, so it closes when that changes.
   if (disconnecting && disconnecting !== active?.client_id) setDisconnecting("");
-  // Until the accounts reload after a switch, the list can show the account now
-  // in use as an idle one, which disconnects without a question.
-  const disconnectBlocked = disconnect.isPending || select.isPending || status.isError;
+  const accountsChanging = useChatGPTAccountsChanging();
+  // A list from before a switch shows the account now in use as an idle one,
+  // which disconnects without a question. A reopened panel starts on that list.
+  const disconnectBlocked = accountsChanging || status.isError || !status.isFetchedAfterMount;
   const connected = active?.connected === true;
   const authenticated =
     !!active &&
@@ -355,7 +357,7 @@ function ChatGPTConnectionPanel({
               };
             }),
           ]}
-          disabled={select.isPending || disconnect.isPending}
+          disabled={accountsChanging}
           onChange={(value) => void choose(value)}
         />
       ) : null}
@@ -492,6 +494,8 @@ function ChatGPTConnectionPanel({
         description={t("web.admin.settings.ai.chatgptConnection.disconnectDescription")}
         confirmLabel={t("web.admin.settings.ai.chatgptConnection.disconnect")}
         variant="destructive"
+        confirmDisabled={disconnectBlocked}
+        error={status.isError ? t("web.admin.settings.ai.chatgptConnection.loadFailed") : null}
         onConfirm={() => void signOut(disconnecting)}
       />
       <Dialog

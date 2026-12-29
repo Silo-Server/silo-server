@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
@@ -34,6 +35,8 @@ let server: {
   deletes: string[];
   /** Holds back the status read that follows an account change. */
   statusRefresh?: Promise<Response | undefined>;
+  /** Holds back the answer to a switch the server has already made. */
+  switchReply?: Promise<void>;
 };
 
 function reply(body: unknown, headers: Record<string, string> = {}, status = 200) {
@@ -77,10 +80,12 @@ async function handle(input: string, init?: RequestInit) {
     server.connectedAttempt = LOGIN.attempt_id;
     return reply({}, activate("two"));
   }
-  if (path.endsWith("/select"))
-    return server.refuse
-      ? reply({ title: "Unavailable", status: 503 }, {}, 503)
-      : reply(status(), activate("two"));
+  if (path.endsWith("/select")) {
+    if (server.refuse) return reply({ title: "Unavailable", status: 503 }, {}, 503);
+    const headers = activate("two");
+    await server.switchReply;
+    return reply(status(), headers);
+  }
   if (init?.method === "DELETE") {
     server.deletes.push(path.split("/").at(-1)!);
     return reply({ revocation_confirmed: true });
@@ -91,9 +96,17 @@ async function handle(input: string, init?: RequestInit) {
 }
 
 function Page({ inUse }: { inUse: boolean }) {
-  return useAdminServerSettings().data ? (
-    <ChatGPTConnection model="" onModelChange={vi.fn()} inUse={inUse} />
-  ) : null;
+  // Choosing another provider in the form unmounts the panel.
+  const [shown, setShown] = useState(true);
+  const loaded = useAdminServerSettings().data;
+  return (
+    <>
+      <button onClick={() => setShown(!shown)}>Toggle provider</button>
+      {loaded && shown ? (
+        <ChatGPTConnection model="" onModelChange={vi.fn()} inUse={inUse} />
+      ) : null}
+    </>
+  );
 }
 
 let client: QueryClient;
@@ -249,3 +262,63 @@ it.each(["arrives late", "fails"])(
     expect(server.deletes).toEqual([]);
   },
 );
+
+it.each([
+  ["while the switch is pending", "succeeds"],
+  ["while the switch is pending", "fails"],
+  ["after the switch finished", "succeeds"],
+  ["after the switch finished", "fails"],
+])(
+  "won't disconnect the new account when reopened %s and the refresh %s",
+  async (when, refresh) => {
+    const toggle = () => userEvent.click(screen.getByRole("button", { name: "Toggle provider" }));
+    const disconnectNew = () =>
+      userEvent.click(screen.getByRole("button", { name: "Disconnect two@example.test" }));
+    let settle!: (response?: Response) => void;
+    server.statusRefresh = new Promise((resolve) => (settle = resolve));
+    let finishSwitch!: () => void;
+    server.switchReply = new Promise((resolve) => (finishSwitch = resolve));
+    await switchAccount();
+    await waitFor(() => expect(server.active).toBe("two"));
+    await toggle();
+    if (when === "after the switch finished") {
+      // Nothing shows the accounts, so the switch leaves the old list cached.
+      finishSwitch();
+      await waitFor(() => expect(client.isMutating()).toBe(0));
+    }
+    await toggle();
+    await disconnectNew();
+    expect(server.deletes).toEqual([]);
+
+    finishSwitch();
+    const failed = refresh === "fails";
+    await act(async () => settle(failed ? reply({ status: 503 }, {}, 503) : undefined));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    if (failed) {
+      await screen.findByRole("button", { name: "Retry" });
+      await disconnectNew();
+      // Reopening after the failure still shows the old list.
+      server.statusRefresh = new Promise((resolve) => (settle = resolve));
+      await toggle();
+      await toggle();
+      await disconnectNew();
+      expect(server.deletes).toEqual([]);
+      await act(async () => settle());
+    }
+    await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await screen.findByRole("alertdialog");
+    expect(server.deletes).toEqual([]);
+  },
+);
+
+it("won't confirm a disconnect once the accounts can't be loaded", async () => {
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  server.active = "two";
+  server.statusRefresh = Promise.resolve(reply({ status: 503 }, {}, 503));
+  await act(() => client.invalidateQueries());
+  await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+  expect(server.deletes).toEqual([]);
+  expect(dialog.getByRole("alert")).toHaveTextContent("Could not load the ChatGPT connection.");
+});

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
 }));
 vi.mock("@/hooks/queries/admin/chatgpt", () => ({
+  useChatGPTAccountsChanging: () => false,
   useChatGPTStatus: () => ({
     data: {
       active_client_id: "",

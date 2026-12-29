@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
@@ -93,6 +93,7 @@ function useConnectionWrite<TInput, TResult>(
   const qc = useQueryClient();
   const context = captureProfileRequestContext();
   return useMutation({
+    mutationKey: scopedConnectionKey(context),
     gcTime: 0,
     retry: false,
     mutationFn: async (input: TInput) => {
@@ -139,6 +140,11 @@ function useConnectionWrite<TInput, TResult>(
       return result;
     },
   });
+}
+
+/** An account change is under way, even one started by a panel that has since closed. */
+export function useChatGPTAccountsChanging() {
+  return useIsMutating({ mutationKey: scopedConnectionKey(captureProfileRequestContext()) }) > 0;
 }
 
 export function useStartChatGPTLogin() {
