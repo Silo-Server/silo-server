@@ -661,7 +661,7 @@ func (r *ImageCacheJobRepository) retryTargetNow(ctx context.Context, targetCont
 	// immediate retry, it does not reset the retry budget a background worker
 	// already spent on artwork that keeps failing. Failed rows are requeued
 	// regardless of their timer; queued rows are only pulled forward while
-	// they are still deferred, or carry a missing-storage or full-store
+	// they are still deferred, or carry a missing-storage or artwork-store
 	// deferral to start over, so the reset stays a small, one-off write.
 	// CacheTargetArtwork runs this once per refresh, not once per poll.
 	query := `
@@ -670,17 +670,17 @@ func (r *ImageCacheJobRepository) retryTargetNow(ctx context.Context, targetCont
 			next_attempt_at = NOW(),
 			locked_at = NULL,
 			locked_by = '',
-			-- A deferral for missing storage, or for a full artwork store,
-			-- starts over, so a refresh does not push it to the long repeat
-			-- delay.
-			last_error = CASE WHEN starts_with(last_error, $2) OR last_error = $3 THEN '' ELSE last_error END,
+			-- A deferral for missing storage, or for an artwork store that is
+			-- full or not answering, starts over, so a refresh does not push
+			-- it to the long repeat delay.
+			last_error = CASE WHEN starts_with(last_error, $2) OR last_error = ANY($3) THEN '' ELSE last_error END,
 			completed_at = NULL,
 			updated_at = NOW()
 		WHERE ` + imageCacheTargetScope("$1") + `
 		  AND status IN ('queued', 'failed')
-		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2) OR last_error = $3)
+		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2) OR last_error = ANY($3))
 		  AND NOT ` + heldLocalDiscoverySQL
-	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable, imageCacheStorageFullError)
+	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable, imageCacheStorageWaits)
 	if err != nil {
 		return fmt.Errorf("retrying target metadata image cache jobs: %w", err)
 	}

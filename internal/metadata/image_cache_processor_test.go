@@ -9,6 +9,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -452,6 +453,68 @@ func TestImageCacheProcessorDefersJobsWhileStorageIsFull(t *testing.T) {
 	}
 }
 
+// limitedImageCacheJobs hands out its jobs up to the claim's limit.
+type limitedImageCacheJobs struct{ deferringImageCacheJobs }
+
+func (f *limitedImageCacheJobs) ClaimDue(_ context.Context, _ string, limit int) ([]*models.MetadataImageCacheJob, error) {
+	return f.claimed[:min(limit, len(f.claimed))], nil
+}
+
+// An artwork store that does not answer must not spend the queue's attempts,
+// nor have every queued image downloaded and encoded for each of them.
+func TestImageCacheProcessorPausesWhileStorageIsDown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const queued = imageCacheStorageDownAfter + 1
+		jobs := &limitedImageCacheJobs{}
+		for id := range queued {
+			jobs.claimed = append(jobs.claimed, testSeriesPosterJob(int64(41+id), "tmdb://poster/a.jpg"))
+		}
+		cacher := &fakeImageCacher{err: fmt.Errorf("imagecache: upload poster: %w", blobstore.ErrThrottled)}
+		resolver := &fakeImageResolver{url: "https://image.tmdb.org/t/p/original/poster.jpg"}
+		processor := NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{Items: &fakeItemArtworkUpdater{updated: true}})
+		run := func() ImageCacheRunStats {
+			t.Helper()
+			stats, err := processor.RunOnce(t.Context(), "test-worker", 10, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return stats
+		}
+
+		if stats := run(); stats.Failed != 0 || stats.Deferred != queued || len(cacher.reqs) != imageCacheStorageDownAfter {
+			t.Fatalf("outage: %d failed, %d deferred, %d images cached; want no attempt lost and the last job put back untried", stats.Failed, stats.Deferred, len(cacher.reqs))
+		}
+		if stats := run(); stats.Claimed != 0 {
+			t.Fatalf("claimed %d jobs right after the outage began, want none", stats.Claimed)
+		}
+		time.Sleep(imageCacheStorageDownPause) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
+		cacher.err, cacher.result = nil, &CacheImageResult{OriginalPath: "tmdb/series/1396/poster/original.webp"}
+		if stats := run(); stats.Claimed != 1 || stats.Succeeded != 1 {
+			t.Fatalf("after the pause: claimed %d, cached %d, want one job to find the store back", stats.Claimed, stats.Succeeded)
+		}
+		if stats := run(); stats.Claimed != queued {
+			t.Fatalf("claimed %d jobs once the store answered, want all %d", stats.Claimed, queued)
+		}
+
+		// A store that takes a request and never finishes it is down as well.
+		stalled := NewImageCacheProcessorWithTargets(jobs, &stalledImageCacher{splitImageCacher{encoded: make(chan struct{}, queued)}}, resolver, ImageCacheProcessorTargets{})
+		jobs.deferredIDs = nil
+		stats, err := stalled.RunOnce(t.Context(), "test-worker", 1, 1)
+		if err != nil || stats.Failed != 0 || len(jobs.deferredIDs) != 1 {
+			t.Fatalf("stalled store: %d failed, deferred %v, %v; want the job to wait", stats.Failed, jobs.deferredIDs, err)
+		}
+
+		// A failure now and then, with images stored in between, pauses nothing.
+		for range 2 * imageCacheStorageDownAfter {
+			processor.storageDown(t.Context(), jobs.claimed[0], blobstore.ErrThrottled)
+			processor.finishCachedSource(t.Context(), jobs.claimed[1], cacher.result, nil)
+		}
+		if processor.storageRecentlyDown() {
+			t.Fatal("paused although the store keeps storing images")
+		}
+	})
+}
+
 // While a storage change waits for a restart, artwork stays queued untouched
 // so the next start copies it at once. A job claimed before the change was
 // saved meets it at the write and must not lose an attempt.
@@ -516,6 +579,14 @@ func (c *splitImageCacher) EncodeImageBytes(_ []byte, req CacheImageRequest) (*E
 func (c *splitImageCacher) StoreEncodedImage(_ context.Context, encoded *EncodedImage) (*CacheImageResult, error) {
 	<-c.proceed
 	return &CacheImageResult{OriginalPath: "tmdb/series/1396/poster/original.webp", Thumbhash: encoded.Thumbhash, UploadedVariants: 1}, nil
+}
+
+// stalledImageCacher never finishes a store before its deadline.
+type stalledImageCacher struct{ splitImageCacher }
+
+func (*stalledImageCacher) StoreEncodedImage(ctx context.Context, _ *EncodedImage) (*CacheImageResult, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
 
 // syncImageCacheJobs is fakeImageCacheJobs safe for the store workers, which

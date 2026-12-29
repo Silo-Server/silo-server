@@ -24,6 +24,10 @@ var (
 	ErrThrottled = s3client.ErrThrottled
 )
 
+// Unavailable reports whether err means an S3 backend is not serving requests
+// now, rather than refusing this one.
+func Unavailable(err error) bool { return s3client.Unavailable(err) }
+
 const (
 	BackendLocal = "local"
 	BackendS3    = "s3"
