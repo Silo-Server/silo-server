@@ -336,7 +336,7 @@ func movieCandidates(p pool, access catalog.AccessFilter, sampled bool, args *[]
 		conditions = append(conditions, "mi.content_id IN (SELECT content_id FROM shuffle_sample)")
 	}
 	conditions = appendItemAccess("mi", "mi.content_id", access, conditions, args)
-	conditions = append(conditions, playableFile("mi.content_id", "mf.content_id", p.libraryID, nil, sampled, access, args))
+	conditions = append(conditions, playableFile("mi.content_id", "mf.content_id", p.libraryID, "", sampled, access, args))
 	return `SELECT mi.content_id FROM media_items mi WHERE ` + strings.Join(conditions, " AND ")
 }
 
@@ -348,7 +348,6 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 	if sampled {
 		conditions = append(conditions, "e.content_id IN (SELECT content_id FROM shuffle_sample)")
 	}
-	var listed []string
 	switch {
 	case p.hasSeason:
 		conditions = append(conditions,
@@ -356,44 +355,50 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 			fmt.Sprintf("e.season_number = %s", bind(args, p.seasonNumber)))
 	case p.seriesID != "":
 		conditions = append(conditions, fmt.Sprintf("e.series_id = %s", bind(args, p.seriesID)))
-	case len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0:
+	}
+	conditions = appendItemAccess("si", "e.series_id", access, conditions, args)
+	// span is when a file linked to an earlier episode also counts.
+	playable := func(span string) string {
+		return playableFile("e.content_id", "mf.episode_id", p.libraryID, span, sampled, access, args)
+	}
+	branch := func(extra ...string) string {
+		return `SELECT e.content_id FROM episodes e JOIN media_items si ON si.content_id = e.series_id AND si.type = 'series' WHERE ` +
+			strings.Join(slices.Concat(conditions, extra), " AND ")
+	}
+	// Each kind of member is its own branch: under one OR, PostgreSQL hashes
+	// every file and episode on the server instead of using their indexes.
+	var branches []string
+	if len(p.seriesIDs) > 0 {
+		branches = append(branches, branch(fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)), playable("")))
+	}
+	if len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0 {
+		// A collection can name a later episode without including the one
+		// the file links to. Keep series-only picks at one per linked file.
+		served := playable("TRUE")
 		if len(p.seasonIDs) > 0 {
-			season := fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs))
+			season := []string{fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs))}
 			// CollectionMembers checks the season as a whole. Its episodes
 			// can each belong to other libraries, including hidden ones.
 			// Episodes of series and episode members keep their own rules.
 			argIdx := len(*args) + 1
 			if visible := catalog.EpisodeFileLibraryAccessSQL("el", access, args, &argIdx); visible != "" {
-				season = "(" + season + " AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id AND " + visible + "))"
+				season = append(season, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id AND "+visible+")")
 			}
-			listed = append(listed, season)
+			branches = append(branches, branch(append(season, served)...))
 		}
 		if len(p.episodeIDs) > 0 {
-			listed = append(listed, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
+			branches = append(branches, branch(fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)), served))
 		}
-		members := listed
-		if len(p.seriesIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
-		}
-		conditions = append(conditions, "("+strings.Join(members, " OR ")+")")
 	}
-	conditions = appendItemAccess("si", "e.series_id", access, conditions, args)
-	playable := playableFile("e.content_id", "mf.episode_id", p.libraryID, p.seasonSpanIDs, sampled, access, args)
-	// A collection can name a later episode without including the one
-	// the file links to. Keep series-only picks at one per linked file.
-	if len(listed) > 0 {
-		fileAccess, bound := catalog.MediaFileAccessSQL("mf", access, *args)
-		*args = bound
-		fileAccess = append(fileAccess, "EXISTS (SELECT 1 FROM media_folders pf WHERE pf.id = mf.media_folder_id AND pf.enabled)")
-		span := catalog.SpanningEpisodeFileExistsSQL("e.content_id", strings.Join(fileAccess, " AND "))
-		if len(p.seriesIDs) > 0 {
-			span = "(" + strings.Join(listed, " OR ") + ") AND " + span
+	if len(branches) == 0 {
+		span := ""
+		if len(p.seasonSpanIDs) > 0 {
+			span = fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.seasonSpanIDs))
 		}
-		playable = "(" + playable + " OR " + span + ")"
+		return branch(playable(span))
 	}
-	conditions = append(conditions, playable)
-	return `SELECT e.content_id FROM episodes e JOIN media_items si ON si.content_id = e.series_id AND si.type = 'series' WHERE ` +
-		strings.Join(conditions, " AND ")
+	// UNION, as an episode can be a member more than one way.
+	return "(" + strings.Join(branches, " UNION ") + ")"
 }
 
 // Collection member types, as stored in media_items.type.
@@ -415,13 +420,14 @@ func appendItemAccess(alias, libraryKey string, access catalog.AccessFilter, con
 
 // playableFile requires a present file of the item named by key, in an
 // enabled library, that the viewer may play, and in libraryID when it is set.
-// fileKey is the media_files column naming the item.
+// fileKey is the media_files column naming the item. A non-empty span is an SQL
+// condition under which a multi-episode file spanning the item counts too.
 //
 // For a library pool that is not sampled, the check is written as membership
 // in the library's playable files, so the planner can start from a small
 // library's files instead of testing every movie or episode on the server.
 // Otherwise it is a probe per item.
-func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled bool, access catalog.AccessFilter, args *[]any) string {
+func playableFile(key, fileKey string, libraryID int, span string, sampled bool, access catalog.AccessFilter, args *[]any) string {
 	conditions := []string{"mf.missing_since IS NULL", "pf.enabled = TRUE"}
 	if libraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("mf.media_folder_id = %s", bind(args, libraryID)))
@@ -434,7 +440,7 @@ func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled 
 		return key + ` IN (SELECT ` + fileKey + files + `)`
 	}
 	direct := `EXISTS (SELECT 1` + files + ` AND ` + fileKey + ` = ` + key
-	if len(spanIDs) == 0 {
+	if span == "" {
 		return direct + `)`
 	}
 	// Recheck the spanning version at pick time under the same file rules
@@ -442,7 +448,7 @@ func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled 
 	// OFFSET 0 keeps the direct check a probe per episode: under an OR,
 	// PostgreSQL may otherwise hash every file on the server.
 	spanning := `EXISTS (SELECT 1` + files + ` AND mf.id IN (` + catalog.SpanningFilesSQL(key) + `))`
-	return "(" + direct + " OFFSET 0) OR (" + key + " = ANY(" + bind(args, spanIDs) + ") AND " + spanning + "))"
+	return "(" + direct + " OFFSET 0) OR (" + span + " AND " + spanning + "))"
 }
 
 // bind appends value to args and returns its placeholder.
