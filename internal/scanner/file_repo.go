@@ -3833,15 +3833,17 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 // library a film or a stray video can lie in there too, which leaves
 // findExtraParentForDir without a single owner, but the extras are the show's.
 // Not an extra beside a film that shares its name, as "Film (2001)-trailer.mkv"
-// does with "Film (2001) {tmdb-1}.mkv". stem is the extra's name without its
-// suffix, or "" for one in a supplemental folder.
+// does with "Film (2001) {tmdb-1}.mkv". The scanner reads no title from a name
+// without a year, so then what precedes the tag counts. stem is the extra's name
+// without its suffix, or "" for one in a supplemental folder.
 func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir, stem string, excludePaths []string) (string, error) {
 	var showID string
 	err := db.QueryRow(ctx, `
 		SELECT CASE WHEN min(show.content_id) = max(show.content_id)
 			AND NOT COALESCE(bool_or(show.content_id IS NULL AND $4 <> '' AND (
 				starts_with(mf.file_path, $2 || '/' || $4)
-				OR (mf.identity_json->>'stem_title' <> '' AND starts_with(lower($4), lower(mf.identity_json->>'stem_title')))
+				OR starts_with(lower($4), lower(COALESCE(NULLIF(mf.identity_json->>'stem_title', ''),
+					rtrim(substring(mf.file_path FROM '([^/[({]+)[[({][^/]*$')))))
 			)), false)
 			THEN min(show.content_id) ELSE '' END
 		FROM media_files mf

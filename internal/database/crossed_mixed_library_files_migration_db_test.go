@@ -36,9 +36,10 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		FROM (VALUES
 			(901, '/Show/E01.mkv', 'series', 'show', 'show'),
 			(901, '/Show/E02.mkv', 'series', 'show', 'film'),
-			(901, '/Other/E03.mkv', 'series', 'other', 'film'),
+			(901, '/Other/Other 2005-01-12.mkv', 'series', 'other', 'film'),
 			(901, '/Parked/E04.mkv', 'series', 'parked', 'film'),
 			(901, '/Franchise/Specials/Film.mkv', 'series', 'franchise', 'film'),
+			(901, '/Franchise/Franchise.skip.mkv', 'movie', 'franchise', NULL),
 			(901, '/Other/Other.mkv', 'movie', 'other', 'show'),
 			(901, '/Show/Film.mkv', 'movie', 'film', 'show'),
 			(901, '/Show/Own.mkv', 'movie', 'own', 'film'),
@@ -50,7 +51,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		-- What a scan stores about each name.
 		UPDATE media_files SET identity_json = '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Film", "stem_year": 1995, "stem_remainder": ""}'
 			WHERE base_type = 'movie';
-		UPDATE media_files SET identity_json = '{"has_episode_pattern": true}' WHERE file_path = '/901/Parked/E04.mkv';
+		UPDATE media_files SET identity_json = '{"has_episode_pattern": true}' WHERE file_path IN ('/901/Show/E02.mkv', '/901/Parked/E04.mkv');
 		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, base_type, content_group_key, group_key_version, content_id, file_size, identity_json)
 		SELECT 901, '/901/Show/' || name, '/901/Show', 'movie', 'v1|movie|' || name, 1, 'show', 1, evidence::jsonb
 		FROM (VALUES
@@ -106,9 +107,9 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		want        map[string]string
 	}{
 		{"file links", `SELECT file_path, COALESCE(content_id, '') FROM media_files`, map[string]string{
-			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/E03.mkv": "", "/901/Parked/E04.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
+			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/Other 2005-01-12.mkv": "", "/901/Parked/E04.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
 			"/901/Show/Forced.mkv": "show", "/901/Show/Split.mkv": "show", "/901/Show/Ignored.mkv": "ignored", "/901/Show/New.mkv": "",
-			"/901/Franchise/Specials/Film.mkv":     "film",
+			"/901/Franchise/Specials/Film.mkv": "film", "/901/Franchise/Franchise.skip.mkv": "",
 			"/901/Show/Tagged (2005) {tmdb-5}.mkv": "", "/901/Show/Show {tvdb-6}.mkv": "show", "/901/Show/Show (2005) - S03E03 [2160p].mp4": "show", "/901/Show/Show (2005).skip.mkv": "show",
 			"/901/Show/The Show (2005) - Pilot.mkv": "show", "/901/Show/Show (2010) - Special.mkv": "show", "/901/Show/The Show (2010) - Special.mkv": "show",
 			"/901/Show/Show Special (2010) - 2010-12-25.mkv": "show", "/901/Show/Linked Special (2010).mkv": "show",
