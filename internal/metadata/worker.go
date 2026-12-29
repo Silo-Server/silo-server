@@ -593,10 +593,7 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 		return processed, nil
 	}
 	if useMovieQueue {
-		var claimMovies movieClaim
-		if useMovieQueue {
-			claimMovies = w.scopedMovieClaim(ctx, folderID, pathPrefix, attemptBefore)
-		}
+		claimMovies := w.scopedMovieClaim(ctx, folderID, pathPrefix, attemptBefore)
 		claimed := 0
 		for claimed < w.claimBatchSize() {
 			claimLimit := min(w.queueClaimSize(), w.claimBatchSize()-claimed)
