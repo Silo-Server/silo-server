@@ -113,6 +113,7 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 			if !bytes.Equal(mended(m, stream), stream) || m.repairs != 0 {
 				t.Fatal("a stream that lacks nothing was changed")
 			}
+			whole := shown(t, ffmpeg, stream)
 			third := 2 * mendGroup // the keyframe that begins the third group
 			for what, tc := range map[string]struct {
 				from, to    int // packets
@@ -137,7 +138,6 @@ func TestRealFFmpegALostPictureIsMended(t *testing.T) {
 						t.Errorf("%d pictures are missing and %d repeat another, want %d and %d at most", lost, again, tc.lost, tc.still)
 					}
 					// The last group is untouched, and the one after the loss as well.
-					whole := shown(t, ffmpeg, stream)
 					if n := all - third - mendGroup; !slices.Equal(got[len(got)-n:], whole[all-n:]) {
 						t.Error("it does not go on at the next keyframe")
 					}

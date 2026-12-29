@@ -511,17 +511,16 @@ func TestRealFFmpegGoesOnWithoutPicturesThatLackAnother(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		input []byte
-		runs  int64
 	}{
-		{"three packets of a picture", withLoss(stream, 9*second), 1},
-		{"three packets of a keyframe", withLoss(stream, fifth+1), 1},
-		{"a source that is back at once", half(9 * second), 1},
-		{"it counts anew at each keyframe", anew, 1},
+		{"three packets of a picture", withLoss(stream, 9*second)},
+		{"three packets of a keyframe", withLoss(stream, fifth+1)},
+		{"a source that is back at once", half(9 * second)},
+		{"it counts anew at each keyframe", anew},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, ring := packageAsPlanned(t, ffmpeg, stream)
 			writePaced(t, ring, tc.input, seconds, 8)
-			waitSegments(t, r, tc.runs, 3)
+			waitSegments(t, r, 1, seconds/copyCut-2) // well past the loss
 			if r.Epoch() != 1 {
 				t.Errorf("a player is sent to epoch %d", r.Epoch())
 			}
@@ -529,9 +528,9 @@ func TestRealFFmpegGoesOnWithoutPicturesThatLackAnother(t *testing.T) {
 			requirePlaysAcross(t, ffmpeg, r, r.Epoch())
 			// They begin together: a player takes the first sample for the beginning.
 			// The sound has one frame of the encoder's before it.
-			times := packetTimes(t, ffprobe, r, r.Epoch(), segmentsOfRun(r, tc.runs)[0])
+			times := packetTimes(t, ffprobe, r, r.Epoch(), segmentsOfRun(r, 1)[0])
 			if ahead := slices.Min(times["video"]) - slices.Min(times["audio"]); math.Abs(ahead) > 0.03 {
-				t.Errorf("the sound of run %d begins %.2f s before its picture", tc.runs, ahead)
+				t.Errorf("the sound begins %.2f s before its picture", ahead)
 			}
 		})
 	}
