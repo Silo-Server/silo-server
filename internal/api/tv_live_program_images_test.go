@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -649,4 +650,124 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 			})
 		}
 	})
+}
+
+// Live TV image fallback must preserve the configured playback.transcode_dir
+// path across direct, parent, and indirect symlinks traversing the fallback
+// cache directory, while still allowing disjoint fallback.
+func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
+	modes := []string{
+		"prior",
+		"resolved-in",
+		"resolved-out",
+		"dangling",
+		"link-below-cache",
+		"link-parent-below-cache",
+		"external-link-via-cache",
+		"disjoint",
+	}
+	caches := []struct {
+		env  string
+		name string
+	}{
+		{ChannelLogoDirEnv, "tv-channel-logos"},
+		{ProgramImageDirEnv, "tv-program-images"},
+	}
+
+	for _, cache := range caches {
+		for _, mode := range modes {
+			t.Run(cache.name+"/"+mode, func(t *testing.T) {
+				root := t.TempDir()
+				tempDir := filepath.Join(root, "temp")
+				fallback := filepath.Join(tempDir, cache.name)
+				actual := filepath.Join(root, "work", "transcode")
+				configured := actual
+
+				if err := os.MkdirAll(fallback, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				switch mode {
+				case "prior":
+					actual = filepath.Join(fallback, "transcode")
+					configured = actual
+				case "resolved-in":
+					actual = filepath.Join(fallback, "transcode")
+					configured = filepath.Join(root, "alias")
+					if err := os.Symlink(actual, configured); err != nil {
+						t.Fatal(err)
+					}
+				case "resolved-out":
+					alias := filepath.Join(root, "alias")
+					if err := os.Symlink(actual, alias); err != nil {
+						t.Fatal(err)
+					}
+					tempDir = alias
+				case "dangling":
+					configured = filepath.Join(root, "dangling")
+					tempDir = filepath.Join(root, "missing")
+					if err := os.Symlink(tempDir, configured); err != nil {
+						t.Fatal(err)
+					}
+				case "link-below-cache":
+					configured = filepath.Join(fallback, "transcode")
+					if err := os.Symlink(actual, configured); err != nil {
+						t.Fatal(err)
+					}
+				case "link-parent-below-cache", "external-link-via-cache":
+					alias := filepath.Join(fallback, "alias")
+					if err := os.Symlink(filepath.Dir(actual), alias); err != nil {
+						t.Fatal(err)
+					}
+					configured = filepath.Join(alias, "transcode")
+					if mode == "external-link-via-cache" {
+						outer := filepath.Join(root, "outside")
+						if err := os.Symlink(configured, outer); err != nil {
+							t.Fatal(err)
+						}
+						configured = outer
+					}
+				}
+
+				segment := filepath.Join("session-1", "seg_000001.ts")
+				if err := os.MkdirAll(filepath.Join(actual, "session-1"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(actual, segment), []byte("seed"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				verify := func(p string) {
+					t.Helper()
+					data, err := os.ReadFile(filepath.Join(p, segment))
+					if err != nil || string(data) != "seed" {
+						t.Errorf("segment unreachable via %s: %v", p, err)
+					}
+				}
+				if mode != "dangling" {
+					verify(configured)
+				}
+
+				t.Setenv("TMPDIR", tempDir)
+				t.Setenv(cache.env, "")
+				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, configured)
+				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				err := svc.Start(t.Context())
+				if err == nil {
+					t.Cleanup(func() { _ = svc.Close() })
+				}
+				wantStart := mode == "disjoint"
+				if (err == nil) != wantStart {
+					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				}
+				verify(actual)
+				if mode != "dangling" {
+					verify(configured)
+				} else if _, statErr := os.Stat(tempDir); !os.IsNotExist(statErr) {
+					t.Errorf("dangling target %q was materialized", tempDir)
+				}
+			})
+		}
+	}
 }

@@ -104,68 +104,117 @@ func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback 
 }
 
 // liveTVImageFallbackDir returns os.TempDir()/name if and only if its actual
-// resolved location is distinct from dir and disjoint from transcodeDir in both
-// directions (accounting for relative paths, symlink aliases, and not-yet-created
-// leaf directories): neither inside transcodeDir (where orphaned-transcode
-// cleanup would reap the cache) nor containing transcodeDir (where cache load's
-// stray-entry sweep would delete transcode files). If either path cannot be
-// resolved, it fails closed and returns "".
+// resolved location is distinct from dir and disjoint from transcodeDir and
+// every path hop traversed to reach either of them (accounting for relative
+// paths, direct/parent/indirect symlink chains, and ordinary absent leaf
+// directories): neither inside transcodeDir (where orphaned-transcode cleanup
+// would reap the cache) nor containing transcodeDir or any symlink along its
+// path (where cache load's stray-entry sweep would delete transcode files or
+// break the configured playback path). If either path cannot be resolved, it
+// fails closed and returns "".
 func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
 	if candidate == dir {
 		return ""
 	}
-	resolvedTranscode, err := resolveActualPath(transcodeDir)
+	resolvedTranscode, transcodeHops, err := walkAndResolvePath(transcodeDir)
 	if err != nil {
 		return ""
 	}
-	resolvedCandidate, err := resolveActualPath(candidate)
+	resolvedCandidate, candidateHops, err := walkAndResolvePath(candidate)
 	if err != nil {
 		return ""
 	}
 	if pathWithin(resolvedTranscode, resolvedCandidate) || pathWithin(resolvedCandidate, resolvedTranscode) {
 		return ""
 	}
-	if resolvedDir, err := resolveActualPath(dir); err == nil && resolvedCandidate == resolvedDir {
+	for _, hop := range transcodeHops {
+		if pathWithin(resolvedCandidate, hop) {
+			return ""
+		}
+	}
+	for _, hop := range candidateHops {
+		if pathWithin(resolvedTranscode, hop) {
+			return ""
+		}
+	}
+	if resolvedDir, _, err := walkAndResolvePath(dir); err == nil && resolvedCandidate == resolvedDir {
 		return ""
 	}
 	return candidate
 }
 
-// resolveActualPath converts p to an absolute path and resolves symlinks along
-// its deepest existing ancestor, re-appending any ordinary non-existent leaf
-// segments. Dangling symlink components are rejected so fallback checks fail
-// closed instead of treating a symlink's missing target as an absent directory.
-func resolveActualPath(p string) (string, error) {
+const maxSymlinkHops = 255
+
+// walkAndResolvePath converts p to an absolute path and resolves symlinks
+// component by component, returning the final actual path and every real path
+// hop visited along the way (including symlinks before following them and
+// ordinary absent leaf segments). Dangling symlink components and symlink
+// loops are rejected so fallback checks fail closed.
+func walkAndResolvePath(p string) (string, []string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	cur := filepath.Clean(abs)
-	var tail []string
-	for {
-		resolved, err := filepath.EvalSymlinks(cur)
-		if err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
+	root, queue := splitAbsPath(filepath.Clean(abs))
+	cur := root
+	visited := []string{cur}
+	links := 0
+	for len(queue) > 0 {
+		seg := queue[0]
+		queue = queue[1:]
+		next := filepath.Join(cur, seg)
+		visited = append(visited, next)
+		info, lstatErr := os.Lstat(next) //nolint:gosec // G703: next is a cleaned operator-configured or os.TempDir path component
+		if lstatErr != nil {
+			if !errors.Is(lstatErr, fs.ErrNotExist) {
+				return "", nil, lstatErr
 			}
-			return filepath.Clean(resolved), nil
+			// Ordinary absent leaf: remaining segments cannot exist under it.
+			cur = next
+			for _, rem := range queue {
+				cur = filepath.Join(cur, rem)
+				visited = append(visited, cur)
+			}
+			return filepath.Clean(cur), visited, nil
 		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return "", err
+		if info.Mode()&fs.ModeSymlink != 0 {
+			if _, statErr := os.Stat(next); statErr != nil { //nolint:gosec // G703: reject dangling or unreadable symlink targets
+				return "", nil, statErr
+			}
+			links++
+			if links > maxSymlinkHops {
+				return "", nil, errors.New("too many symlinks")
+			}
+			target, readErr := os.Readlink(next)
+			if readErr != nil {
+				return "", nil, readErr
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(cur, target)
+			}
+			var targetSegs []string
+			cur, targetSegs = splitAbsPath(filepath.Clean(target))
+			queue = append(targetSegs, queue...)
+			continue
 		}
-		if _, lstatErr := os.Lstat(cur); lstatErr == nil { //nolint:gosec // G703: cur is a cleaned operator-configured or os.TempDir path checked for dangling symlinks
-			return "", err
-		} else if !errors.Is(lstatErr, fs.ErrNotExist) {
-			return "", lstatErr
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return "", err
-		}
-		tail = append(tail, filepath.Base(cur))
-		cur = parent
+		cur = next
 	}
+	return filepath.Clean(cur), visited, nil
+}
+
+// splitAbsPath splits a cleaned absolute path into its root (e.g. "/") and
+// non-empty path components.
+func splitAbsPath(abs string) (string, []string) {
+	vol := filepath.VolumeName(abs)
+	rest := strings.TrimPrefix(abs, vol)
+	sep := string(filepath.Separator)
+	root := vol + sep
+	rest = strings.TrimPrefix(rest, sep)
+	if rest == "" {
+		return root, nil
+	}
+	return root, strings.Split(rest, sep)
 }
 
 // pathWithin reports whether target is equal to or nested inside base.
