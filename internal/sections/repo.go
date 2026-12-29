@@ -300,7 +300,8 @@ func (r *Repository) delete(ctx context.Context, id string) error {
 
 // moveOnNowRows keeps the administrator's On Now rows in place after a delete
 // of Home sections: those after a deleted section go after the nearest one
-// before it that is left, or to the top. before is the page as it stood.
+// before it that is left and turned on, or to the top. before is the page as it
+// stood.
 func (r *Repository) moveOnNowRows(ctx context.Context, before []*PageSection) error {
 	after, err := r.ListByScopeAll(ctx, scopeHome, nil)
 	if err != nil {
@@ -311,31 +312,32 @@ func (r *Repository) moveOnNowRows(ctx context.Context, before []*PageSection) e
 		left[s.ID] = true
 	}
 	to := map[string]*string{}
-	var kept []*PageSection
+	var page []string
+	var shown *string // the last section so far that is left and turned on
 	for _, s := range before {
-		if left[s.ID] {
-			kept = append(kept, s)
-		} else {
-			to[s.ID] = lastShownSection(kept)
+		switch {
+		case !left[s.ID]:
+			to[s.ID] = shown
+		case s.Enabled:
+			shown = &s.ID
+		default:
+			continue // Home leaves it out, and shows the rows after it at the top
 		}
+		page = append(page, s.ID)
 	}
-	return tv.MoveAdminHomeRows(ctx, sectionTransaction(ctx), sectionIDs(before), to)
+	return tv.MoveAdminHomeRows(ctx, sectionTransaction(ctx), page, to)
 }
 
 // lastShownSection is the last section that is turned on, for an On Now row
 // to stand after: Home leaves out the others, and a row after one of them
-// would stand at the top. It is the last of all when every one is off, and
-// nil when there is none.
+// would stand at the top. It is nil when none is.
 func lastShownSection(sections []*PageSection) *string {
 	for _, s := range slices.Backward(sections) {
 		if s.Enabled {
 			return &s.ID
 		}
 	}
-	if len(sections) == 0 {
-		return nil
-	}
-	return &sections[len(sections)-1].ID
+	return nil
 }
 
 func sectionIDs(sections []*PageSection) []string {

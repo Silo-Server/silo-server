@@ -1827,8 +1827,10 @@ A missing anchor places the row at the top. Deleting an admin Home
 section moves its admin rows to the nearest prior enabled section, and
 restoring Home defaults moves anchored admin rows after the last default.
 Both happen in the section change's transaction under the admin rows'
-lock, taken after the section locks. Profile rows and placements stay as
-stored. Random IDs do not disclose
+lock, taken after the section locks. A save of the admin rows also
+rewrites Home's section revision row, value unchanged, so a section
+change already under way retries and sees them. Profile rows and
+placements stay as stored. Random IDs do not disclose
 hidden rows. Dropping an admin row drops its choices.
 
 `listTVHomeRows`, `replaceTVHomeRows` and `resetTVHomeRows` use

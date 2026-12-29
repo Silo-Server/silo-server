@@ -226,6 +226,14 @@ func (r *Repository) ReplaceAdminHomeRows(ctx context.Context, revision string, 
 		}
 	}
 	return r.inTx(ctx, func(tx *Repository) error {
+		// Rewrite Home's section counter, its value unchanged: every change of
+		// Home sections locks it, so one that began before this save fails with
+		// 40001 and starts over on the rows saved here, the first ones included.
+		// It comes before the rows' lock, as in those changes.
+		if _, err := tx.db.Exec(ctx, `INSERT INTO page_section_scope_revisions (scope, library_id) VALUES ('home', 0)
+			ON CONFLICT (scope, library_id) DO UPDATE SET revision = page_section_scope_revisions.revision`); err != nil {
+			return err
+		}
 		if _, err := tx.db.Exec(ctx, `SELECT pg_advisory_xact_lock($1, 0)`, homeRowsLockClass); err != nil {
 			return err
 		}
@@ -265,15 +273,18 @@ func (r *Repository) ReplaceAdminHomeRows(ctx context.Context, revision string, 
 
 // MoveAdminHomeRows moves the administrator's rows off Home sections that the
 // caller's transaction deletes. page is the Home sections as they stood, in
-// order, and to names, for each deleted one, the section its rows go after
+// order, without the ones left that are turned off (Home shows the rows after
+// those at the top), and to names, for each deleted one, the section its rows go after
 // (nil for the top). Moved rows come after the rows already there, in the
 // order the page showed them. Every other row, and what profiles added or
 // placed themselves, stays as it is.
 //
-// It takes the lock of ReplaceAdminHomeRows and then the rows, so a save of
-// rows read before the move is ErrStaleRevision. In a serializable
-// transaction, a save of these rows committed after its snapshot fails it with
-// 40001, for the caller to retry.
+// The caller's transaction is serializable and holds Home's section counter,
+// which ReplaceAdminHomeRows rewrites: a save committed after its snapshot has
+// failed it with 40001 by now, for the caller to retry. It takes the lock of
+// ReplaceAdminHomeRows and then the rows, for a save by an older server, which
+// leaves the counter alone. A save of rows read before the move is
+// ErrStaleRevision.
 func MoveAdminHomeRows(ctx context.Context, tx pgx.Tx, page []string, to map[string]*string) error {
 	if len(to) == 0 {
 		return nil

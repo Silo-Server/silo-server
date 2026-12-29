@@ -143,9 +143,22 @@ func TestDeletingHomeSectionsKeepsOnNowRowsInPlaceDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.expect(t, "", "top", "under-a", "under-b", "under-c", "under-e")
+
 	mine, choices, err = f.tv.ProfileHomeRows(ctx, user, "p")
 	if err != nil || tv.ProfileHomeRowsRevision(mine, choices) != personal {
 		t.Errorf("the profile's own places changed: %+v, %+v, %v", mine, choices, err)
+	}
+
+	// Only d, turned off, is before f: its row goes to the top, not after d.
+	f.exec(t, `INSERT INTO page_sections (id, scope, section_type, title, position) VALUES ('f', 'home', 'recently_added', 'f', 9)`)
+	f.save(t, [2]string{"under-f", "f"}, [2]string{"top", ""}, [2]string{"under-d", "d"}, [2]string{"under-d-too", "d"})
+	if err := f.repo.Delete(ctx, "f"); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(t, "", "top", "under-f")
+	// Home shows the rows under d at the top too, by sort order, and they came first.
+	if rows := f.rows(t); rows[len(rows)-1].Title != "under-f" {
+		t.Errorf("last On Now row at the top is %q, want under-f", rows[len(rows)-1].Title)
 	}
 }
 
@@ -214,4 +227,64 @@ func TestDeletingAHomeSectionKeepsAConcurrentOnNowEditDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.expect(t, "b", "edited")
+}
+
+// The first On Now row, saved while a delete or restore of the section it is
+// after is already under way, is moved too: no row was there for the two to
+// meet on, so it used to keep a section that is gone and stand at the top.
+func TestChangingHomeSectionsMovesAFirstOnNowRowSavedMeanwhileDB(t *testing.T) {
+	for name, change := range map[string]func(context.Context, *Repository) (string, error){
+		"delete": func(ctx context.Context, r *Repository) (string, error) { return "b", r.Delete(ctx, "c") },
+		"restore": func(ctx context.Context, r *Repository) (string, error) {
+			created, err := r.RestoreDefaults(ctx, "home", nil, DefaultHomeSections(nil))
+			if err != nil {
+				return "", err
+			}
+			return created[len(created)-1].ID, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newOnNowFixture(t)
+			ctx := t.Context()
+			// Holding c stops the change after it has read the page, before it
+			// comes to the On Now rows.
+			hold, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err := hold.Exec(ctx, `SELECT 1 FROM page_sections WHERE id = 'c' FOR UPDATE`); err != nil {
+				t.Fatal(err)
+			}
+			type result struct {
+				after string
+				err   error
+			}
+			changed := make(chan result, 1)
+			go func() {
+				after, err := change(ctx, f.repo)
+				changed <- result{after, err}
+			}()
+			for waiting := false; !waiting; {
+				select {
+				case r := <-changed:
+					t.Fatalf("the change did not wait for the section: %v", r.err)
+				case <-time.After(5 * time.Millisecond):
+				}
+				if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.save(t, [2]string{"first", "c"})
+			if err := hold.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			r := <-changed
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			f.expect(t, r.after, "first")
+		})
+	}
 }

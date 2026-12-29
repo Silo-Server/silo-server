@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteAdminCollectionRows, fetchAdminCollectionRows } from "@/api/adminCollectionRows";
 import type { CollectionRow } from "@/lib/collections/rows";
 import { adminKeys, sectionKeys } from "../keys";
+import { invalidateOnNowRows } from "../onNowRowsRefresh";
 
 /**
  * The admin Home and library page rows that show a server collection. Read
@@ -40,6 +41,7 @@ export function useDeleteCollectionRows() {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: sectionKeys.all }),
+        invalidateOnNowRows(queryClient),
         queryClient.invalidateQueries({ queryKey: ["admin", "collections"] }),
       ]),
   });
