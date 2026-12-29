@@ -6,6 +6,9 @@
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
 
+# An episode whose file was unlinked stays listed in an overlapping library.
+./internal/scanner TestClearedLinksLeaveSharingLibrariesDB
+
 # An ebook moved out of a nested library's folder can no longer be opened from it.
 ./internal/scanner TestEbookMoveOutOfSharingLibraryDB
 

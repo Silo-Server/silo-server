@@ -158,4 +158,14 @@ func TestServerCollectionAuthorityDB(t *testing.T) {
 	if brokenRestored := readOne("broken-smart-restored"); !brokenRestored.widerThan(brokenLive) {
 		t.Fatal("identical unevaluable smart collection on both sides was not flagged widerThan")
 	}
+	// 7. A backup from before files could be shared by libraries still evaluates
+	// a file rule limited to a library.
+	mustExec(`UPDATE library_collections SET query_definition = $2::jsonb WHERE id = $1`, f.smartID,
+		fmt.Sprintf(`{"library_ids":[%d],"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"resolution","op":"is","value":"1080p"}]}]}`, f.libA))
+	mustExec(`ALTER TABLE media_files DROP COLUMN shared_library_ids`)
+	oldSchema := readOne("old-schema")
+	if again := readOne("old-schema-again"); again.widerThan(oldSchema) {
+		t.Fatal("a library-scoped file rule could not be evaluated on a schema without shared_library_ids")
+	}
+
 }

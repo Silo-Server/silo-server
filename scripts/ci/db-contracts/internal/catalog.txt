@@ -2,6 +2,8 @@
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# A dropped mount or a moved file takes titles away from an overlapping library.
+./internal/catalog TestDropExcludedSharedFilesNeedsProofDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

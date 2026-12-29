@@ -282,7 +282,12 @@ func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, pro
 
 	// The snapshot is a backup's schema, which can predate the SQL functions the
 	// subtitle-language and Dolby Vision rules call, so render those rules inline.
-	executor := &catalog.QueryExecutor{InlineRulePredicates: true}
+	// It can also predate files shared by overlapping libraries.
+	shares, err := columnExists(ctx, tx, "public.media_files", "shared_library_ids")
+	if err != nil {
+		return err
+	}
+	executor := &catalog.QueryExecutor{InlineRulePredicates: true, OwnedFilesOnly: !shares}
 	for _, l := range links {
 		res, ok := evaluated[l.collectionID]
 		if !ok {

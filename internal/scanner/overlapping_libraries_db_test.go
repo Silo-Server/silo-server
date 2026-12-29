@@ -384,6 +384,17 @@ func TestOverlappingLibrariesDropGoneTitlesDB(t *testing.T) {
 	if file, err := repo.GetByPath(ctx, gonePath); err != nil || !catalog.FileInLibraries(file, []int{kids.ID}) {
 		t.Errorf("an offline Kids folder dropped its claim: %+v, %v", file, err)
 	}
+	// A dropped mount can also leave an empty folder.
+	if err := os.Mkdir(kidsRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = scanner.ScanFolder(ctx, kids)
+	if file, err := repo.GetByPath(ctx, gonePath); err != nil || !catalog.FileInLibraries(file, []int{kids.ID}) {
+		t.Errorf("an empty Kids folder dropped its claim: %+v, %v", file, err)
+	}
+	if err := os.Remove(kidsRoot); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(offline, kidsRoot); err != nil {
 		t.Fatal(err)
 	}
@@ -583,5 +594,42 @@ func TestOverlappingLibraryKeepsFileItsOwnerIgnoresDB(t *testing.T) {
 				t.Errorf("a file gone from disk is still present: %+v", file)
 			}
 		})
+	}
+}
+
+// Clearing a shared file's links takes its episode out of every library that
+// only had that file.
+func TestClearedLinksLeaveSharingLibrariesDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	series := fmt.Sprintf("overlap-clear-%d", time.Now().UnixNano())
+	owner := seedDeadRootTestFolder(t, pool, "series", series+"-owner")
+	sharing := seedDeadRootTestFolder(t, pool, "series", series+"-sharing")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	for _, step := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}')`, []any{series}},
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1 || '-e1', $1, 1, 1, 'One')`, []any{series}},
+		{`INSERT INTO media_files (media_folder_id, content_id, episode_id, season_number, episode_number, file_path, shared_library_ids)
+			VALUES ($2, $1, $1 || '-e1', 1, 1, '/' || $1 || '/e1.mkv', ARRAY[$3::int])`, []any{series, owner, sharing}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1 || '-e1', $2), ($1 || '-e1', $3)`, []any{series, owner, sharing}},
+	} {
+		if _, err := pool.Exec(ctx, step.sql, step.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := NewFileRepository(pool).ClearContentLinksByPathPrefix(ctx, owner, "/"+series); err != nil {
+		t.Fatal(err)
+	}
+	var listed []int
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(array_agg(media_folder_id), '{}') FROM episode_libraries WHERE episode_id = $1`, series+"-e1").Scan(&listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 0 {
+		t.Errorf("the unlinked episode is still listed in %v", listed)
 	}
 }

@@ -45,6 +45,8 @@ type QueryBuilder struct {
 	perRowCompletion bool
 	// inlineRulePredicates is set by WithInlineRulePredicates.
 	inlineRulePredicates bool
+	// ownedFilesOnly is set by WithOwnedFilesOnly.
+	ownedFilesOnly bool
 	// listedTitles is set by WithListedTitles.
 	listedTitles bool
 	// readsFilesOnce is set while building a group whose file rules
@@ -92,6 +94,22 @@ func (qb *QueryBuilder) WithMediaItemsRelation() *QueryBuilder {
 func (qb *QueryBuilder) WithInlineRulePredicates() *QueryBuilder {
 	qb.inlineRulePredicates = true
 	return qb
+}
+
+// WithOwnedFilesOnly limits library scopes to the files a library owns, for a
+// query that runs on a schema without media_files.shared_library_ids (a restore
+// reading an old backup).
+func (qb *QueryBuilder) WithOwnedFilesOnly() *QueryBuilder {
+	qb.ownedFilesOnly = true
+	return qb
+}
+
+// fileInScope holds when alias belongs to one of libraries, an int[] expression.
+func (qb *QueryBuilder) fileInScope(alias, libraries string) string {
+	if qb.ownedFilesOnly {
+		return fmt.Sprintf("%s.media_folder_id = ANY(%s)", alias, libraries)
+	}
+	return FileInLibrariesSQL(alias, libraries)
 }
 
 // WithListedTitles is for a query that reads only listed titles
@@ -976,7 +994,7 @@ func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
 	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
 	qb.args = append(qb.args, args...)
-	return FileInLibrariesSQL(alias, "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]")
+	return qb.fileInScope(alias, "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]")
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
@@ -1702,7 +1720,7 @@ func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (st
 	var args []any
 	if len(qb.libraryIDs) > 0 {
 		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
-		whereParts = append(whereParts, FileInLibrariesSQL("mf", "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]"))
+		whereParts = append(whereParts, qb.fileInScope("mf", "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]"))
 		args = append(args, scopeArgs...)
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")

@@ -4076,10 +4076,9 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 	if len(oldEpisodeIDs) > 0 {
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM episode_libraries el
-			WHERE el.media_folder_id = $1
-			  AND el.episode_id IN `+catalog.SpanReachSQL("$2::text[]")+`
+			WHERE el.episode_id IN `+catalog.SpanReachSQL("$1::text[]")+`
 			  AND `+catalog.NoServingEpisodeFileSQL+`
-		`, folderID, oldEpisodeIDs); err != nil {
+		`, oldEpisodeIDs); err != nil {
 			return 0, fmt.Errorf("deleting stale episode library links by path prefix: %w", err)
 		}
 		if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, affectedSeriesIDs); err != nil {

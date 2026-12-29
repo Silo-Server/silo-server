@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/rootcheck"
 	"github.com/Silo-Server/silo-server/internal/scanignore"
 )
 
@@ -142,9 +143,11 @@ const overlappingLibrariesSQL = `
 // once none of its roots contains them, its rules leave them out, or they are
 // gone from disk. Only the owner marks a file missing, so without the last one a
 // deleted title would stay listed here. A full scan calls it after taking every
-// file it admits, so few rows are left to check. Rules that cannot be read and
-// files under protectedRoots, which the scan could not reach, prove nothing, and
-// the claim stays.
+// file it admits, so few rows are left to check. Rules that cannot be read,
+// files under protectedRoots, which the scan could not reach, and files absent
+// under a root of the library that is offline or empty, as a dropped mount leaves
+// it, prove nothing, and the claim stays. If they are really gone, it ends once
+// their owner retires them.
 func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID int, protectedRoots []string) error {
 	rows, err := pool.Query(ctx, `
 		SELECT mf.id, mf.file_path, lib.type,
@@ -165,24 +168,48 @@ func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID i
 	if err != nil {
 		return fmt.Errorf("listing shared files: %w", err)
 	}
-	rules := make(scanignore.FileFilter)
-	var excluded []int
+	gone := make(map[int]bool)
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if f.root != "" && !goneFromDisk(ctx, f.path, protectedRoots) {
+		if f.root != "" && goneFromDisk(ctx, f.path, protectedRoots) {
+			gone[f.id] = true
+		}
+	}
+	// Probe after the files, so a mount that dropped in between counts.
+	var suspect []string
+	if len(gone) > 0 {
+		if suspect, err = offlineOrEmptyRoots(ctx, pool, folderID); err != nil {
+			return err
+		}
+	}
+	rules := make(scanignore.FileFilter)
+	var excluded []int
+	var paths []string
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if gone[f.id] && underAnyRoot(f.path, suspect) {
+			continue
+		}
+		if f.root != "" && !gone[f.id] {
 			if out, err := libraryExcludesFile(ctx, rules, f.path, f.root, f.kind); err != nil || !out {
 				continue
 			}
 		}
 		excluded = append(excluded, f.id)
+		paths = append(paths, f.path)
 	}
-	for batch := range slices.Chunk(excluded, folderChildDeleteBatch) {
+	for start := 0; start < len(excluded); start += folderChildDeleteBatch {
+		end := min(start+folderChildDeleteBatch, len(excluded))
 		if err := retryOnDeadlock(ctx, func() error {
-			_, err := pool.Exec(ctx, `UPDATE media_files
-				SET shared_library_ids = array_remove(shared_library_ids, $1::int)
-				WHERE id = ANY($2)`, folderID, batch)
+			// A row that moved since was judged at its old path.
+			_, err := pool.Exec(ctx, `UPDATE media_files mf
+				SET shared_library_ids = array_remove(mf.shared_library_ids, $1::int)
+				FROM unnest($2::bigint[], $3::text[]) checked(id, path)
+				WHERE mf.id = checked.id AND mf.file_path = checked.path`, folderID, excluded[start:end], paths[start:end])
 			return err
 		}); err != nil {
 			return fmt.Errorf("dropping excluded shared files: %w", err)
@@ -191,12 +218,37 @@ func DropExcludedSharedFiles(ctx context.Context, pool *pgxpool.Pool, folderID i
 	return nil
 }
 
+// offlineOrEmptyRoots returns the library's roots that cannot be read or hold
+// nothing.
+func offlineOrEmptyRoots(ctx context.Context, pool *pgxpool.Pool, folderID int) ([]string, error) {
+	rows, err := pool.Query(ctx, `SELECT path FROM media_folder_paths WHERE media_folder_id = $1 AND path NOT IN ('', '.')`, folderID)
+	if err != nil {
+		return nil, fmt.Errorf("listing library roots: %w", err)
+	}
+	roots, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing library roots: %w", err)
+	}
+	var suspect []string
+	for i, probe := range rootcheck.ProbeRoots(ctx, roots) {
+		if !probe.Reachable || probe.Empty {
+			suspect = append(suspect, roots[i])
+		}
+	}
+	return suspect, nil
+}
+
+func underAnyRoot(path string, roots []string) bool {
+	return slices.ContainsFunc(roots, func(root string) bool {
+		root = strings.TrimRight(root, "/")
+		return path == root || strings.HasPrefix(path, root+"/")
+	})
+}
+
 // goneFromDisk reports whether path, outside protectedRoots, no longer exists.
 func goneFromDisk(ctx context.Context, path string, protectedRoots []string) bool {
-	for _, root := range protectedRoots {
-		if root = strings.TrimRight(root, "/"); path == root || strings.HasPrefix(path, root+"/") {
-			return false
-		}
+	if underAnyRoot(path, protectedRoots) {
+		return false
 	}
 	_, err := fspath.LstatContext(ctx, path)
 	return errors.Is(err, fs.ErrNotExist)
