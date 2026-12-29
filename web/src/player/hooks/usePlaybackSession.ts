@@ -798,7 +798,11 @@ export function usePlaybackSession(
   const planAttemptIdRef = useRef<string>(randomUUID());
   const attemptedPlanKeysRef = useRef<string[]>([]);
   const attemptCountRef = useRef(1);
-  const replanInFlightRef = useRef(false);
+  const replanInFlightRef = useRef<{
+    options: ReplanOptions;
+    loadSequence: number;
+    sessionId: string;
+  } | null>(null);
   // The attempt whose first frame is still to be reported. `intentAt` is the
   // `performance.now()` of the viewer's request that started it, or null when
   // nothing timed it; the event is still sent, just without a duration.
@@ -1908,7 +1912,7 @@ export function usePlaybackSession(
       const playIntent = planTransportShownRef.current
         ? playbackPlayingRef.current
         : planAutoPlayRef.current;
-      replanInFlightRef.current = true;
+      replanInFlightRef.current = { options, loadSequence, sessionId };
       inFlightQualityRef.current = qualityIntent ?? null;
       beginAdoption(loadSequence);
       setState((current) => ({
@@ -2045,7 +2049,7 @@ export function usePlaybackSession(
         }
         return false;
       } finally {
-        replanInFlightRef.current = false;
+        replanInFlightRef.current = null;
         inFlightQualityRef.current = null;
         if (!adoptedPlan) {
           onFailure?.();
@@ -2331,7 +2335,22 @@ export function usePlaybackSession(
     (index: number, currentPosition: number) => {
       const plan = planRef.current;
       if (!plan) return;
-      if (plan.selected_tracks.audio?.index === index) return;
+      // The plan can still show the old track, so compare with the latest pick
+      // that can still apply here. A version switch leaves requests behind that
+      // cannot: one in flight belongs to its session, and a queued one is only
+      // sent if the file is still the one it was picked on.
+      const loadSequence = loadSequenceRef.current;
+      const queued = pendingReplanRef.current;
+      const inFlight = replanInFlightRef.current;
+      const queuedAudio =
+        queued?.loadSequence === loadSequence && queued.mediaFileId === plan.effective_media_file_id
+          ? queued.options.audio
+          : undefined;
+      const inFlightAudio =
+        inFlight?.loadSequence === loadSequence && inFlight.sessionId === sessionIdRef.current
+          ? inFlight.options.audio
+          : undefined;
+      if ((queuedAudio ?? inFlightAudio ?? plan.selected_tracks.audio)?.index === index) return;
       void replan({
         operation: "track_change",
         positionSeconds: currentPosition,
