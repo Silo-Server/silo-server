@@ -27,6 +27,7 @@ func TestFullRestoreKeepsGuideScopesDB(t *testing.T) {
 		{"older backup", []string{
 			`DROP TABLE tv_epg_source_scope`,
 			`ALTER TABLE tv_epg_sources DROP COLUMN scope`,
+			`ALTER TABLE tv_channel_guide_misses DROP COLUMN last_missed_at`,
 			`DELETE FROM goose_db_version WHERE version_id = 20261229163621`,
 		}, "all "},
 	} {

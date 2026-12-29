@@ -195,4 +195,6 @@
 # A private recap must exclude removed, restricted and other profiles’ viewing.
 ./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB
+
+# A guide limited to some live sources fills their channels, and only those.
 ./internal/api/handlers TestAGuideScopeSettlesByItselfDB
