@@ -41,6 +41,7 @@ type mender struct {
 	open, damaged bool
 	since         time.Time // when it began to be held
 	early         bool      // it is judged by its beginning
+	passed        bool      // it went on already, and is only followed to its end
 	leaveOut      bool      // what is still to come of the last one goes with it
 	now           func() time.Time
 
@@ -151,6 +152,11 @@ func (m *mender) pass(block []byte) []byte {
 			out = m.video(out, pkt)
 		}
 		switch {
+		case m.open && m.passed:
+			out = m.send(out, pkt)
+			if isOf(pkt, m.pid) {
+				m.held = append(m.held, pkt...)
+			}
 		case m.open:
 			m.held = append(m.held, pkt...)
 		case m.leaveOut && m.pid != 0:
@@ -159,44 +165,41 @@ func (m *mender) pass(block []byte) []byte {
 			out = m.send(out, pkt)
 		}
 	}
-	if m.open && m.now().Sub(m.since) > maxHeldFor {
+	if m.open && !m.passed && m.now().Sub(m.since) > maxHeldFor {
 		out = m.letGo(out)
 	}
 	return out
 }
 
-// letGo passes on what there is of a picture. A loss in what follows of it can't be mended
-// any more (video).
+// letGo passes on what there is of a picture, and what follows of it as it comes. A large
+// keyframe takes that long on a channel that is sent evenly. It is still followed to its
+// end. When something of it is lost after all, that can't be mended any more (video).
 func (m *mender) letGo(out []byte) []byte {
-	head, es := m.elementary(m.held)
-	slice, ok := m.read(es, m.damaged)
+	_, es := m.elementary(m.held)
+	slice, ok := m.read(es, true)
 	switch {
+	case m.damaged:
+		m.lacks = true
+		m.giveUp()
+		held := m.held
+		m.held, m.open, m.damaged = m.held[:0], false, false
+		return m.send(out, held)
 	case m.known && m.lacks && ok && !slice.IDR:
 		// When it is one of those that are replaced, what follows of it goes too.
 		m.early = true
 		out = m.flush(out)
 		m.early, m.leaveOut = false, m.still
 		return out
-	case ok && slice.IDR && !m.damaged:
-		// All begins anew here, but it is not whole enough to stand in for another.
-		if m.lacks {
-			m.step = 1
+	case m.lacks && ok && slice.IDR:
+		m.step, m.lacks, m.still = 1, false, false // all begins anew here
+	case m.lacks && m.known:
+		if m.now().Sub(m.since) <= 4*maxHeldFor {
+			return out // nobody knows yet what it is
 		}
-		m.known, m.lacks, m.still = false, false, false
-	case m.damaged || !ok || slice.Number != m.sequence.Next(m.number):
-		m.lacks = m.lacks || m.damaged
 		m.giveUp()
-	default:
-		at := pesTime(head)
-		m.shownAt, m.decodedAt, m.set = at, decodeTime(head), slice.Set
-		if slice.Reference > 0 {
-			m.number = slice.Number
-			m.count(slice.Order, at)
-		}
 	}
-	held := m.held
-	m.held, m.open, m.damaged = m.held[:0], false, false
-	return m.send(out, held)
+	m.passed = true
+	return m.send(out, m.held)
 }
 
 // clockOf is the program's clock in a packet, -1 for none.
@@ -243,6 +246,12 @@ func (m *mender) video(out, pkt []byte) []byte {
 	}
 	if !begins {
 		m.damaged = m.damaged || lost || broken
+		if m.damaged && m.passed {
+			// The watcher sees it too, right here.
+			m.held, m.open, m.passed, m.damaged = m.held[:0], false, false, false
+			m.known, m.still, m.lacks = false, false, true
+			return out
+		}
 		if (lost || broken) && !m.open {
 			m.lacks = true
 			m.giveUp()
@@ -289,7 +298,15 @@ func (m *mender) flush(out []byte) []byte {
 	head, es := m.elementary(held)
 	// A picture can say how long it is.
 	damaged := m.damaged || len(head) > 0 && !m.early && isShort(head, es)
-	m.held, m.open, m.damaged = m.held[:0], false, false
+	passed := m.passed
+	m.held, m.open, m.damaged, m.passed = m.held[:0], false, false, false
+	if passed {
+		if held = nil; damaged {
+			m.lacks = true
+			m.giveUp()
+			return out
+		}
+	}
 	m.recent <<= 1
 	if damaged {
 		m.recent |= 1
@@ -373,7 +390,7 @@ func (m *mender) flush(out []byte) []byte {
 			m.repairs++
 		}
 	}
-	if !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden && m.isHole(decoded) {
+	if !passed && !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden && m.isHole(decoded) {
 		// One loss in sixteen leaves the counter as it should be.
 		m.hidden++
 		m.lacks = true
@@ -717,11 +734,25 @@ func filled(pkt []byte) bool {
 	if pkt[3]&0x20 == 0 {
 		return false
 	}
-	used := 1
-	if pkt[4] > 0 && pkt[5]&0x10 != 0 {
-		used += 6
+	size := int(pkt[4])
+	if size == 0 {
+		return true
 	}
-	return pkt[4] == 0 || int(pkt[4]) > used
+	flags, used := pkt[5], 1
+	for _, field := range []struct {
+		flag byte
+		size int
+	}{{0x10, 6}, {0x08, 6}, {0x04, 1}} { // two clocks, and a countdown
+		if flags&field.flag != 0 {
+			used += field.size
+		}
+	}
+	for _, flag := range []byte{0x02, 0x01} { // private data, and what else there may be
+		if at := 5 + used; flags&flag != 0 && at < len(pkt) {
+			used += 1 + int(pkt[at])
+		}
+	}
+	return size > used
 }
 
 func isOf(pkt []byte, pid uint16) bool {

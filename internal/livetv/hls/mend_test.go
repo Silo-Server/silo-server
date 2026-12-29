@@ -214,7 +214,7 @@ func TestCaptionsGoOnOverALostPicture(t *testing.T) {
 }
 
 // The sound of a channel doesn't wait for a picture that is long in coming. And a loss is
-// not hidden where the pictures come too slowly to be mended.
+// mended or found, and never hidden, however slowly the pictures come.
 func TestRealFFmpegASlowPictureHoldsNothingUp(t *testing.T) {
 	ffmpeg, _ := requireFFmpeg(t)
 	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
@@ -236,19 +236,22 @@ func TestRealFFmpegASlowPictureHoldsNothingUp(t *testing.T) {
 	}
 
 	// Each picture comes in a block of its own, that late.
-	slow := func(stream []byte) (out []byte) {
+	slow := func(stream []byte) (repairs int, out []byte) {
 		m, at := newMender(), time.Now()
 		m.now = func() time.Time { at = at.Add(maxHeldFor); return at }
 		for block := range slices.Chunk(stream, 188) {
 			out = append(out, m.pass(block)...)
 		}
-		return m.flush(out)
+		return m.repairs, m.flush(out)
 	}
-	if !bytes.Equal(slow(stream), stream) {
+	if repairs, out := slow(stream); repairs != 0 || !bytes.Equal(out, stream) {
 		t.Error("a slow stream that lacks nothing was changed")
 	}
-	if n := losses(slow(slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:]))); n != 1 {
-		t.Errorf("the watcher finds %d losses of 1", n)
+	for _, lost := range []int{begin[60], begin[100], begin[120]} {
+		repairs, out := slow(slices.Concat(stream[:lost*188], stream[(lost+1)*188:]))
+		if n := losses(slices.Clone(out)); repairs+n != 1 {
+			t.Errorf("a loss of packet %d: %d repairs, and the watcher finds %d", lost, repairs, n)
+		}
 	}
 }
 
@@ -482,4 +485,41 @@ func TestRealFFmpegALossBehindASlowPicture(t *testing.T) {
 	}
 	requireNoHole(t, out)
 	shown(t, ffmpeg, out)
+}
+
+// On a channel that is sent evenly a keyframe takes longer to come than a picture is held.
+// The pictures behind it are mended all the same, and it can stand in for the next.
+func TestRealFFmpegAKeyframeThatIsLongInComing(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-t", "8", "-vf", "noise=alls=8:allf=t", "-c:v", "libx264", "-preset", "veryfast",
+		"-b:v", "1M", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	begin := begins(stream)
+	// So many packets of the second keyframe in twice that time.
+	each := 2 * maxHeldFor / time.Duration(begin[51]-begin[50])
+	evenly := func(stream []byte) (*mender, []byte) {
+		m, at := newMender(), time.Now()
+		m.now = func() time.Time { return at }
+		var out []byte
+		for pkt := range slices.Chunk(stream, 188) {
+			at = at.Add(each)
+			out = append(out, m.pass(pkt)...)
+		}
+		return m, m.flush(out)
+	}
+	if m, out := evenly(stream); m.repairs != 0 || !bytes.Equal(out, stream) {
+		t.Fatal("a stream that lacks nothing was changed")
+	}
+	for name, lossy := range map[string][]byte{
+		"a picture behind it": slices.Concat(stream[:(begin[110]+1)*188], stream[(begin[110]+2)*188:]),
+		"the next one":        slices.Concat(stream[:begin[150]*188], stream[begin[151]*188:]),
+	} {
+		m, out := evenly(lossy)
+		if m.repairs != 1 || losses(slices.Clone(out)) != 0 || len(begins(out)) < len(begin)-1 {
+			t.Errorf("%s: %d repairs, %d pictures of %d", name, m.repairs, len(begins(out)), len(begin))
+		}
+		shown(t, ffmpeg, out)
+	}
+	if _, out := evenly(slices.Concat(stream[:(begin[100]+(begin[101]-begin[100])*3/4)*188], stream[(begin[100]+(begin[101]-begin[100])*3/4+1)*188:])); losses(out) != 1 {
+		t.Error("the watcher doesn't find a loss in the rest of a keyframe")
+	}
 }

@@ -1206,8 +1206,8 @@ One with more than four such losses in two minutes is bad, or counts wrong, and 
 copy then takes it as it comes. A conversion decodes what comes and needs none of this.
 
 A copy passes each picture on, and the sound that came with it, once the next one
-begins, or after a quarter of a second. On a channel with fewer than four pictures a
-second losses therefore start a new run too.
+begins, or after a quarter of a second: a large keyframe takes that long on a channel
+that is sent evenly. A loss in the rest of such a picture starts a new run.
 
 A run of an H.264 copy begins with its picture. FFmpeg starts at the first keyframe,
 but would pass through sound before it, up to a whole group of pictures. hls.js takes
