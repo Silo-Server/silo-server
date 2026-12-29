@@ -27,6 +27,9 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# A full ebook scan brings back a book that an overlapping scan marked missing meanwhile.
+./internal/scanner TestEbookFullScanRestoresBookDroppedMeanwhileDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 

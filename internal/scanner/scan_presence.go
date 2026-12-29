@@ -150,6 +150,22 @@ func (r *FileRepository) ListScanPresenceWrittenBefore(ctx context.Context, fold
 	return files, nil
 }
 
+// listMissingWrittenSince returns the paths of a folder's missing files whose
+// rows were written at or after since: the ones other scans marked missing while
+// a scan that began then was running.
+func (r *FileRepository) listMissingWrittenSince(ctx context.Context, folderID int, since time.Time) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT file_path FROM media_files
+		WHERE media_folder_id = $1 AND missing_since IS NOT NULL AND updated_at >= $2`, folderID, since)
+	if err != nil {
+		return nil, fmt.Errorf("querying files marked missing since %s: %w", since, err)
+	}
+	paths, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading files marked missing since %s: %w", since, err)
+	}
+	return paths, nil
+}
+
 // GetScanStateByFolderAndPaths returns the lightweight scan-state rows of the
 // folder's files at exactly the given paths. Paths with no row are left out.
 func (r *FileRepository) GetScanStateByFolderAndPaths(ctx context.Context, folderID int, paths []string) ([]*scanStateFile, error) {

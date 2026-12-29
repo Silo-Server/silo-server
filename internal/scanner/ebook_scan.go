@@ -326,6 +326,29 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	for _, p := range candidates {
 		seenPaths[p] = true
 	}
+	if fullScan {
+		// The state above is read for many books at once. An overlapping scan
+		// can mark one missing after that, and this scan then skips it as
+		// unchanged when it is back on disk. Index such books after all. A
+		// scoped scan needs no second look, since it confirms what it skips.
+		dropped, err := s.fileRepo.listMissingWrittenSince(ctx, folder.ID, inventoryAt)
+		if err != nil {
+			return err
+		}
+		for _, path := range dropped {
+			if !seenPaths[path] {
+				continue
+			}
+			candidate := ebookScanCandidate{path: path, info: ebookInfoSource(path, listing, folders.alone(path))}
+			if err := s.reconcileEbookFileWithSkipState(ctx, folder, candidate, &skipped, &files, groupLocks); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				slog.WarnContext(ctx, "ebook scan: restoring a book an overlapping scan marked missing failed", "component", "scanner",
+					"folder_id", folder.ID, "path", path, "error", err)
+			}
+		}
+	}
 	return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result)
 }
 
