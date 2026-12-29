@@ -99,9 +99,12 @@ type Capability struct {
 // from the request-scoped resolver methods below; a path alone is never an
 // authorization grant.
 type FileTarget struct {
-	Path                         string
-	DownloadID                   string
-	MediaFileID                  int
+	Path        string
+	DownloadID  string
+	MediaFileID int
+	// EpisodeID is the episode the download names, which can be a later one
+	// than a combined file links to. Empty means the file's own.
+	EpisodeID                    string
 	ArtifactID                   string
 	OriginNodeID                 int
 	OriginNodeURL                string
@@ -1773,6 +1776,7 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 			Path:                         artifact.OutputPath,
 			DownloadID:                   dl.ID,
 			MediaFileID:                  file.ID,
+			EpisodeID:                    dl.EpisodeID,
 			ArtifactID:                   artifact.ID,
 			OriginNodeID:                 artifact.OriginNodeID,
 			OriginNodeURL:                artifact.OriginNodeURL,
@@ -1789,7 +1793,7 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 	if !catalog.FileAllowedByAccess(file, filter) {
 		return nil, catalog.ErrItemNotFound
 	}
-	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, ProxyEligible: sourceProxyEligible}, nil
+	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, EpisodeID: dl.EpisodeID, ProxyEligible: sourceProxyEligible}, nil
 }
 
 // proxyDeliveryAllowed reports whether a download may go through a proxy. An

@@ -24,8 +24,8 @@ var downloadInsertTypes = strings.Fields(`text int text text int text
 	timestamptz timestamptz timestamptz inet inet timestamptz`)
 
 // registrableFile is the condition, on the media_files row mf, under which a
-// download of (content, episode) may name it: the file is present and still
-// linked to that title. The writes lock mf FOR SHARE in the statement that
+// download of (content, episode) may name it: the file is present, linked to
+// that title, and serves the episode directly or through its range. The writes lock mf FOR SHARE in the statement that
 // writes the download, so a retitle (which takes the row FOR UPDATE before it
 // moves the row's downloads, see scanner.FileRepository.RetitleMovedFile)
 // either waits for the download to commit and then moves it with the old

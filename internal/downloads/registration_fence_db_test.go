@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +137,17 @@ func TestDownloadSpannedEpisodeDB(t *testing.T) {
 	d, err := f.svc.Create(ctx, f.userID, req, catalog.AccessFilter{})
 	if err != nil || d.EpisodeID != req.EpisodeID || d.MediaFileID != combined {
 		t.Fatalf("explicit download of episode 2: %+v, %v", d, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE episodes SET title = 'Title' WHERE series_id = $1`, f.seriesID); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.episodeRepo = catalog.NewEpisodeRepository(f.pool)
+	target, err := f.svc.ResolveManagedFile(ctx, f.userID, f.profileA, f.deviceA, d.ID, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := f.svc.AttachmentName(ctx, target); !strings.Contains(name, "S01E02") {
+		t.Fatalf("saved file name = %q, want episode 2's", name)
 	}
 	req.EpisodeID = f.episodes[2]
 	if _, err := f.svc.Create(ctx, f.userID, req, catalog.AccessFilter{}); !errors.Is(err, catalog.ErrItemNotFound) {
