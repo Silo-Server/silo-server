@@ -15,6 +15,7 @@ func init() { runtime.LockOSThread() }
 var fromMainThread struct {
 	onMainThread              bool
 	before, inside, afterward int // nice values
+	err                       error
 }
 
 func TestMain(m *testing.M) {
@@ -22,7 +23,7 @@ func TestMain(m *testing.M) {
 	r.onMainThread = unix.Gettid() == unix.Getpid()
 	r.before, _ = niceValue()
 	runDiscarded(func() {
-		_ = LowerThread(r.before + 1)
+		r.err = LowerThread(r.before + 1)
 		r.inside, _ = niceValue()
 	})
 	r.afterward, _ = niceValue()
@@ -35,6 +36,9 @@ func TestDiscardedThreadIsNeverTheMainThread(t *testing.T) {
 	r := fromMainThread
 	if !r.onMainThread || r.before >= 19 {
 		t.Skip("needs the main thread at a priority that can be lowered")
+	}
+	if r.err != nil {
+		t.Skipf("cannot lower thread priority here: %v", r.err)
 	}
 	if r.inside != r.before+1 || r.afterward != r.before {
 		t.Fatalf("nice %d inside and %d on the main thread afterward, want %d and %d", r.inside, r.afterward, r.before+1, r.before)
