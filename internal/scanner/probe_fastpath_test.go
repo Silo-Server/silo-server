@@ -53,6 +53,13 @@ func TestProbeContainerParity(t *testing.T) {
 			}
 		})
 	}
+	t.Run("alternate AC-3 syntax ending early", func(t *testing.T) {
+		path := filepath.Join(dir, "short-ac3.mkv")
+		// A headphone hint selects the alternate syntax (bitstream ID 6).
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-t", "3.5", "-i", base, "-map", "0:v", "-map", "1:a",
+			"-c:v", "copy", "-c:a", "ac3", "-ac", "2", "-dheadphone_mode", "on", path)
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
 	t.Run("Matroska chapters FFmpeg completes or drops", func(t *testing.T) {
 		list := filepath.Join(dir, "open-chapters.ffmeta")
 		if err := os.WriteFile(list, []byte(";FFMETADATA1\n"+
