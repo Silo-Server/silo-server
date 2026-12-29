@@ -489,6 +489,46 @@ func TestPlanStartV3PrefersDirectVersionOnlyWithARoute(t *testing.T) {
 	}
 }
 
+func TestStartPlaybackV2DirectVersionWithClientCache(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want playback.DeliveryV3
+	}{
+		{name: "cache the server's audio choice", want: playback.DeliveryRemuxHLSV3},
+		{name: "keep the selected track when the copy is refused", want: playback.DeliveryOriginalHTTPV3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := videoConversionVersionsV3(t)
+			_, req := videoConversionStartV3(t, source)
+			hls := req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]
+			hls.Features = []string{playback.FeatureHLSClientCacheV3}
+			req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = hls
+			handler := audioLimitsHandlerV3(playback.SessionLimits{}, source, source, sibling)
+			cfg := playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())()
+			cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+			if tc.want == playback.DeliveryOriginalHTTPV3 {
+				req.AudioTrackIndex = new(0)
+				// No worker can take the copy. The API host can still send the file.
+				cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+			}
+			handler.PlaybackConfig = func() config.PlaybackConfig { return cfg }
+			presetLocalRegistryV3(handler, videoConversionRegistryV3())
+			started, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, req)
+			dropStartedSessionV3(t, handler, started)
+			if err != nil || started.PlaybackPlan == nil {
+				t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+			}
+			plan := started.PlaybackPlan
+			if plan.EffectiveMediaFileID != sibling.ID || plan.Delivery != tc.want {
+				t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, plan.Delivery, sibling.ID, tc.want)
+			}
+			if audio := plan.SelectedTracks.Audio; audio == nil || audio.ID != playback.TrackIDV3(sibling.ID, "audio", 0) {
+				t.Fatalf("selected audio %+v, want the sibling's AAC track", audio)
+			}
+		})
+	}
+}
+
 func TestStartPlaybackV2DirectVersionWithProxyGrant(t *testing.T) {
 	for _, tc := range []struct {
 		name            string

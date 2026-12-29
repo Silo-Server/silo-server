@@ -2409,6 +2409,9 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 			continue
 		}
 		input := h.directPlayInputV3(ctx, p, candidate.request, file)
+		// Check the underlying direct route for every track. An optional HLS
+		// copy can replace that route only after the version qualifies.
+		input.IgnoreClientCache = true
 		plan := func(audioIndex int) playback.PlannerResultV3 {
 			input.AudioTrackIndex = audioIndex
 			return playback.PlanPlaybackV3(input)
@@ -2434,6 +2437,10 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
 			keepsTracksV3(planned, candidate, !p.serverAudio) && h.directRouteOpenV3(r, candidate) &&
 			reachableSelectedSidecarV3(checkCtx, file, candidate.request.SubtitleTrackIndex) {
+			if playback.HLSClientCacheV3(candidate.request) {
+				input.IgnoreClientCache = false
+				candidate.result = plan(candidate.audioIndex)
+			}
 			candidate.replacedConversion = &planned
 			return candidate
 		}
