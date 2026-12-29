@@ -87,6 +87,72 @@ func TestTightConsensusPrefersLongerThemeOverNearZeroLogo(t *testing.T) {
 	}
 }
 
+// A rejected fragment can outvote the theme directly or beat a longer
+// extension which in turn beat the theme. Retry against the season's other
+// intros without changing a title card that passed validation.
+func TestFinalizeSeasonMatchesRecoversRejectedIntro(t *testing.T) {
+	type cluster struct {
+		start, end float64
+		partners   int
+		quality    float64
+	}
+	for _, tc := range []struct {
+		name        string
+		episodes    int
+		otherIntros int
+		usual       float64
+		clusters    []cluster
+		want        seasonMatch
+	}{
+		{
+			name: "weak fragment inside the theme", episodes: 22, otherIntros: 21, usual: 28.5,
+			clusters: []cluster{{346.3, 355.1, 11, 0.81}, {331.6, 360.6, 9, 6.23}},
+			want:     seasonMatch{Segment: Segment{Start: 331.6, End: 360.6}, Confirmations: 9, SeasonConsistent: true},
+		},
+		{
+			name: "theme then extension then undersized tail", episodes: 43, otherIntros: 39, usual: 87,
+			clusters: []cluster{{19.7, 106.6, 31, 6.22}, {19.8, 116.6, 11, 6.78}, {108.9, 116.7, 14, 6.22}},
+			want:     seasonMatch{Segment: Segment{Start: 19.7, End: 106.6}, Confirmations: 31, SeasonConsistent: true},
+		},
+		{
+			name: "skip a more popular unrelated match", episodes: 8, otherIntros: 7, usual: 30,
+			clusters: []cluster{{130, 138, 6, 1}, {20, 65, 4, 6}, {55, 85, 1, 6}, {90, 117, 2, 6}},
+			want:     seasonMatch{Segment: Segment{Start: 90, End: 117}, Confirmations: 2},
+		},
+		{
+			name: "confirmed short title card", episodes: 6, otherIntros: 5, usual: 30,
+			clusters: []cluster{{100, 109, 3, 6}, {20, 50, 2, 6}},
+			want:     seasonMatch{Segment: Segment{Start: 100, End: 109}, Confirmations: 3},
+		},
+		{
+			name: "too few episodes share the duration", episodes: 6, otherIntros: 2, usual: 30,
+			clusters: []cluster{{100, 108, 3, 1}, {20, 50, 2, 6}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inputs := make([]fingerprintInput, tc.episodes)
+			results := map[int]map[string][]pairVote{0: {}}
+			for i := range inputs {
+				inputs[i].Candidate = Candidate{FileID: i, EpisodeID: fmt.Sprintf("ep%d", i), DurationSeconds: 1800}
+				if i > 0 && i <= tc.otherIntros {
+					results[i] = map[string][]pairVote{"ep0": {{Segment: Segment{Start: 60, End: 60 + tc.usual}, Quality: 6}}}
+				}
+			}
+			for _, c := range tc.clusters {
+				for i := 1; i <= c.partners; i++ {
+					partner := inputs[i].Candidate.EpisodeID
+					results[0][partner] = append(results[0][partner], pairVote{Segment: Segment{Start: c.start, End: c.end}, Quality: c.quality})
+				}
+			}
+			matches := finalizeSeasonMatches(inputs, inputs, results, introProfile(DefaultConfig("ffmpeg")))
+			got, ok := matches[0]
+			if ok != (tc.want.Confirmations > 0) || got != tc.want {
+				t.Fatalf("got %+v (present %t), want %+v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
 // pointsSharing returns n points unique to seed with shared copied in at
 // index at, so two files built from one shared run hold the same audio there.
 func pointsSharing(n int, seed uint64, shared []uint32, at int) []uint32 {

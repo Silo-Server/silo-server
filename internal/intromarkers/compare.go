@@ -533,6 +533,20 @@ func finalizeSeasonMatches(
 	episodes := distinctFingerprintEpisodeCount(inputs)
 	seasonConsistent := episodes > 0 && float64(sharing)/float64(episodes) >= minimumSeasonCoverage
 
+	// Only the original, validated winners establish the season's duration.
+	// Revisit the votes of rejected files without retaining every cluster
+	// for the season or comparing fingerprints again.
+	if profile.RefinedMatch && seasonConsistent && usualDuration >= profile.ShortSeconds && len(scored) < len(results) {
+		for fileID, byPartner := range results {
+			if _, ok := scored[fileID]; ok {
+				continue
+			}
+			if seg, conf := recoverSeasonIntro(byPartner, inputByID[fileID], profile, usualDuration); conf > 0 {
+				scored[fileID] = fileResult{segment: seg, confirmations: conf}
+			}
+		}
+	}
+
 	matches := make(map[int]seasonMatch, len(scored))
 	for fileID, result := range scored {
 		duration := result.segment.End - result.segment.Start
