@@ -153,6 +153,7 @@ type episodeToken struct {
 	season, episode int
 	seasonKnown     bool
 	compact         bool
+	hasCode         bool
 	seriesTitle     string
 	episodeEnd      int
 	start, end      int
@@ -227,7 +228,10 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 			if bracketed {
 				start = open
 			}
-			token := finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: start, end: match[5]})
+			token := finishEpisodeToken(name, episodeToken{
+				season: season, seasonKnown: true, hasCode: true,
+				episode: parseEpisodeNumber(name[match[4]:match[5]]), start: start, end: match[5],
+			})
 			if bracketed {
 				token.end = closed
 			}
@@ -282,7 +286,9 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 			return episodeToken{}, false
 		}
 		if episodePartBoundary(name, match[3]) {
-			return makeToken(match[0], match[3], parseEpisodeNumber(name[match[2]:match[3]])), true
+			token := makeToken(match[0], match[3], parseEpisodeNumber(name[match[2]:match[3]]))
+			token.hasCode = true
+			return token, true
 		}
 	}
 	// Ignore technical metadata when considering unlabeled numbers. Audio
@@ -298,7 +304,10 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 	}
 	if match := findDashEpisode(name); match != nil {
 		season, _ := strconv.Atoi(name[match[2]:match[3]])
-		return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[0], end: match[5]}), true
+		return finishEpisodeToken(name, episodeToken{
+			season: season, seasonKnown: true, hasCode: true,
+			episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[0], end: match[5],
+		}), true
 	}
 	if match := compactEpisodeMatch(name); match != nil {
 		return parseCompactEpisode(name, match, season, hasSeason), true
@@ -830,7 +839,10 @@ func parseCompactEpisode(name string, match []int, season int, hasSeason bool) e
 		return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[2]:match[3]]), start: match[0], end: match[3]})
 	}
 	episode := parseEpisodeNumber(name[match[2]+1 : match[3]])
-	return finishEpisodeToken(name, episodeToken{season: compactSeason, seasonKnown: true, compact: true, episode: episode, start: match[0], end: match[3]})
+	return finishEpisodeToken(name, episodeToken{
+		season: compactSeason, seasonKnown: true, compact: true, hasCode: true,
+		episode: episode, start: match[0], end: match[3],
+	})
 }
 
 // ExplicitEpisodeCoordinates reads the season and episode range a name labels
