@@ -4,6 +4,7 @@ import { SETTINGS, serve, sentAll, allowances } from "./adminTvAccess.test-suppo
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { englishText } from "@/i18n";
 import LiveTvSettings from "@/pages/admin-settings/LiveTvSettings";
 
 import { renderTvPage, reply } from "../adminTv.test-support";
@@ -375,5 +376,6 @@ it.each([
   });
   renderTvPage(<LiveTvSettings />);
   const note = await screen.findByText(/^40 enabled live channels have no rating/);
-  expect(/Your guide data has no ratings/.test(note.textContent ?? "")).toBe(unratedGuide);
+  const guideNotice = englishText("web.admin.tv.access.settings.guideUnrated");
+  expect(note.textContent?.includes(guideNotice)).toBe(unratedGuide);
 });
