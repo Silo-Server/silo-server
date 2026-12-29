@@ -1409,7 +1409,7 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars, nil)
+	extraStats := s.processScopedExtras(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
 	extraStats.addTo(result)
 
 	if err := s.syncPresentPathState(ctx, folder.ID, reconcileRoots[0]); err != nil {
@@ -3170,7 +3170,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
 	// inference and matching entirely.
 	if candidate, isExtra := newWatchExtrasClassifier(folder.Type, folder.Paths).classify(cleanFile); isExtra {
-		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil, nil)
+		stats := s.processScopedExtras(ctx, folder, []extraCandidate{candidate}, existingByPath, nil)
 		// File scans have no later folder drain to hand off a pending owner.
 		var result ScanResult
 		stats.addTo(&result)

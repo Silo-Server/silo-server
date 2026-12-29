@@ -462,6 +462,74 @@ func (stats extrasScanStats) addTo(result *ScanResult) {
 	result.deferredExtras = append(result.deferredExtras, stats.Deferred...)
 }
 
+// processScopedExtras is processExtraFiles for a scan of part of a library.
+// That writes no file row for an unchanged extra or one whose owner is unknown,
+// so the scan records here that it saw them, as confirmUnchangedFiles does for
+// primary files. Otherwise a full scan that missed such a file before it was
+// restored would mark it missing, or keep it marked.
+func (s *Scanner) processScopedExtras(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate, existingByPath map[string]*scanStateFile, sidecars SidecarListing) extrasScanStats {
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars, nil)
+	known := slices.DeleteFunc(slices.Clone(extras), func(extra extraCandidate) bool { return existingByPath[extra.Path] == nil })
+	for batch := range slices.Chunk(known, s.fullScanBatchSize()) {
+		err := s.confirmExtraSightings(ctx, folder.ID, batch)
+		if ctx.Err() != nil {
+			break
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: recording extras seen failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+			stats.Errors++
+		}
+	}
+	return stats
+}
+
+// confirmExtraSightings makes sure that no scan that looked earlier has the
+// rows of the extras in batch marked missing while their files are on disk. It
+// takes the time before it checks for a full scan: one that starts later walks
+// the files itself.
+func (s *Scanner) confirmExtraSightings(ctx context.Context, folderID int, batch []extraCandidate) error {
+	paths := make([]string, 0, len(batch))
+	for _, extra := range batch {
+		paths = append(paths, extra.Path)
+	}
+	var unreadable error
+	// A mark made between the look and the write needs another look.
+	for range 3 {
+		observedAt, err := s.scanInventoryTime(ctx)
+		if err != nil {
+			return err
+		}
+		if !s.fullScanInProgress(ctx, folderID) {
+			if present, err := s.fileRepo.presentRows(ctx, folderID, paths, nil); err != nil || present {
+				return err
+			}
+		}
+		var seen seenFiles
+		unreadable = nil
+		for _, path := range paths {
+			info, err := fspath.StatContext(ctx, path)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err != nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					unreadable = err
+				}
+				continue
+			}
+			if !info.IsDir() {
+				seen.paths = append(seen.paths, path)
+				seen.sizes = append(seen.sizes, info.Size())
+				seen.modified = append(seen.modified, normalizeFileModifiedAt(info.ModTime()))
+			}
+		}
+		if present, err := s.fileRepo.confirmSeen(ctx, folderID, seen, observedAt); err != nil || present {
+			return errors.Join(err, unreadable)
+		}
+	}
+	return unreadable
+}
+
 // RetryDeferredExtras gives files whose parent was unknown during the walk
 // one more chance after the match queue drains. Ambiguous owners still wait
 // for a future scan.

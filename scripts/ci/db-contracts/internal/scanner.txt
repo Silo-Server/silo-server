@@ -30,6 +30,9 @@
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 
+# A scoped scan keeps an unchanged extra from a full scan that missed it.
+./internal/scanner TestScopedScanKeepsExtraFromFullScanDB
+
 # Removing a library path can leave stale snapshots or delete a file another library still serves.
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 

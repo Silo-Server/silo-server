@@ -424,3 +424,30 @@ func (r *FileRepository) ConfirmPresent(ctx context.Context, folderID int, paths
 	}
 	return tag.RowsAffected() == int64(len(paths)), nil
 }
+
+// seenFiles are files a scan found on disk, by index.
+type seenFiles struct {
+	paths    []string
+	sizes    []int64
+	modified []time.Time
+}
+
+// confirmSeen is ConfirmPresent for extras a scan saw after observedAt. It also
+// restores a row marked missing before then, if it describes the file seen and
+// still belongs to an extra: without that link it would pass for a movie or
+// episode. It reports false when a row stays missing, is gone or left the
+// folder.
+func (r *FileRepository) confirmSeen(ctx context.Context, folderID int, seen seenFiles, observedAt time.Time) (bool, error) {
+	if len(seen.paths) == 0 {
+		return true, nil
+	}
+	tag, err := r.pool.Exec(ctx, `UPDATE media_files mf SET updated_at = GREATEST(mf.updated_at, $5), missing_since = NULL
+		FROM unnest($2::text[], $3::bigint[], $4::timestamptz[]) AS seen(path, size, modified_at)
+		WHERE mf.media_folder_id = $1 AND mf.file_path = seen.path AND (mf.missing_since IS NULL
+			OR (mf.updated_at < $5 AND mf.extra_id IS NOT NULL AND mf.file_size = seen.size AND mf.file_modified_at = seen.modified_at))`,
+		folderID, seen.paths, seen.sizes, seen.modified, observedAt)
+	if err != nil {
+		return false, fmt.Errorf("confirming seen files: %w", err)
+	}
+	return tag.RowsAffected() == int64(len(seen.paths)), nil
+}
