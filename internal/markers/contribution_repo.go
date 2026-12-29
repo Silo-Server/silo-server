@@ -151,14 +151,14 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 // new state is sent instead. It is also Claim's answer when the file is gone.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
 
-// errContributionSplitPart is Claim's answer when the file is one part of a
-// split movie or episode, whoever asked: its times are not the whole item's.
-var errContributionSplitPart = errors.New("the file is one part of a split movie or episode")
+// A provider stores times for one movie or episode. A part of a split
+// title and a combined episode file both have a different timeline.
+var errContributionNotWhole = errors.New("the file does not hold exactly one complete movie or episode")
 
-// wholeItemSQL is true for a media file mf that is not one part of a split
-// movie or episode, as detection and lookups agree. Claim refuses the rest, and
-// the daily candidate queries leave them out so they are not skipped each night.
-const wholeItemSQL = `COALESCE(mf.presentation_part_total, 1) <= 1`
+// Claims and all daily candidate queries must agree on the file's scope.
+const wholeItemSQL = `COALESCE(mf.presentation_part_total, 1) <= 1
+          AND COALESCE(mf.multi_episode_start, 0) = 0
+          AND COALESCE(mf.multi_episode_end, 0) = 0`
 
 // errContributionNotCorrection is Claim's answer when row.Correction is set
 // and the provider may not take row as a correction.
@@ -207,8 +207,8 @@ func sameMs(s *float64, ms *int64) bool {
 // errContributionInFlight for an amend row, and an amend row whose content
 // hash no longer matches the file's current state returns
 // errContributionSuperseded, checked under the claim lock so an older payload
-// never replaces a newer one at the provider. One part of a split movie or
-// episode returns errContributionSplitPart. A row.Correction the provider may
+// never replaces a newer one at the provider. A split or combined file
+// returns errContributionNotWhole. A row.Correction the provider may
 // not take returns errContributionNotCorrection. A stale in-flight row, or an
 // invalid refusal older than contributionInvalidRecheck, can be reclaimed;
 // recording a retryable error releases the claim. The advisory lock and
@@ -238,7 +238,7 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 		return ContributionClaim{}, false, fmt.Errorf("lock marker contribution claim: %w", err)
 	}
 
-	// A scan can record the split after the caller read the file.
+	// A scan can change the file’s scope after the caller read the file.
 	var whole bool
 	err = tx.QueryRow(ctx, `
 		SELECT `+wholeItemSQL+`
@@ -250,7 +250,7 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 	case err != nil:
 		return ContributionClaim{}, false, fmt.Errorf("check marker submission is for a whole item: %w", err)
 	case !whole:
-		return ContributionClaim{}, false, errContributionSplitPart
+		return ContributionClaim{}, false, errContributionNotWhole
 	}
 	if row.Amend {
 		var current bool
@@ -546,13 +546,13 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 // localMarkerCandidateSQL is one branch of CandidateLocalMarkerFiles, whose
 // parameters it reads: the id and confidence of each media file mf that joins
 // reach the media_items row named item, that meets itemFilter, and whose local
-// marker some provider would submit. One part of a split movie or episode is
-// left out: its times are not the whole item's, as detection and lookups
-// agree. item_ids.ids holds the item's non-blank TMDB, TVDB, and IMDb IDs.
-// The target key follows contributionTargetKey:
-// kind, the provider's first required ID or else TMDB, TVDB, then IMDb, the
-// item's coordinates (season and episode), then the detector that placed the
-// marker. An amend provider's is amendTargetKey.
+// marker some provider would submit. One part of a split movie or episode, or a
+// combined episode file, is left out: its times are not one whole item's, as
+// detection and lookups agree. item_ids.ids holds the item's non-blank TMDB,
+// TVDB, and IMDb IDs. The target key follows contributionTargetKey: kind, the
+// provider's first required ID or else TMDB, TVDB, then IMDb, the item's
+// coordinates (season and episode), then the detector that placed the marker.
+// An amend provider's is amendTargetKey.
 func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) string {
 	return `
 		    SELECT mf.id AS id, seg.confidence AS confidence

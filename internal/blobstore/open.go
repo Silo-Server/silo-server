@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
+	"sync/atomic"
 
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
@@ -15,6 +15,9 @@ type SettingsStore interface {
 	Get(context.Context, string) (string, error)
 	Set(context.Context, string, string) error
 	SetIfAbsent(context.Context, string, string) (bool, error)
+	// UpdateAtomic runs update on every saved setting under the lock admin
+	// saves take, and writes what it returns.
+	UpdateAtomic(ctx context.Context, update func(saved map[string]string) (map[string]string, error)) error
 }
 
 type Options struct {
@@ -29,6 +32,12 @@ type Options struct {
 	// been keeping avatars there keeps reading them after artwork moves to disk.
 	S3Private *s3client.Client
 	Settings  SettingsStore
+	// LocationPending reports whether the saved settings name another storage
+	// location than the one this process opened, so the next start will use
+	// that one. Until the first write records a location, such a change waits
+	// for a restart and every write to the assets store fails with
+	// ErrLocationPending. Nil never holds a write.
+	LocationPending func(saved map[string]string) bool
 }
 
 // Stores are the blob stores a process owns. They are separate because the
@@ -78,7 +87,7 @@ func Open(ctx context.Context, opts Options) (Stores, string, error) {
 	}
 	// Availability is checked by readiness through Probe, allowing outage recovery.
 	if opts.Settings != nil {
-		recorded, _, recordErr := openRecorded(ctx, assets, opts.Settings)
+		recorded, _, recordErr := openRecorded(ctx, assets, opts.Settings, opts.LocationPending)
 		if recordErr != nil {
 			return Stores{}, "", recordErr
 		}
@@ -113,6 +122,19 @@ func Open(ctx context.Context, opts Options) (Stores, string, error) {
 // ErrLocationMoved reports recorded storage identities that no longer name the
 // stores a running process opened: a managed transition committed elsewhere.
 var ErrLocationMoved = errors.New("recorded storage location no longer matches this process")
+
+// ErrLocationPending reports a write refused because a saved change of storage
+// location waits for a restart. Writing here first would record the old
+// location, and the next start refuses a recorded location that differs from
+// the saved one.
+var ErrLocationPending = errors.New("a saved storage change is waiting for a restart")
+
+// NeedsRestart reports whether a write failed because this process holds
+// another storage location than the saved or recorded one. Only a restart (or
+// putting a saved change back) helps, so a retry should wait, not count.
+func NeedsRestart(err error) bool {
+	return errors.Is(err, ErrLocationPending) || errors.Is(err, ErrLocationMoved)
+}
 
 // CheckRecordedLocation compares the recorded storage identities in a settings
 // snapshot with the assets and private stores this process serves. An empty
@@ -175,7 +197,7 @@ func bindOperationalIdentity(ctx context.Context, client *s3client.Client, setti
 // store the catalog does not belong to and wraps the store so its first write
 // records the identity. The middle return is the recorded identity after any
 // legacy upgrade, for tests.
-func openRecorded(ctx context.Context, store Store, settings SettingsStore) (Store, string, error) {
+func openRecorded(ctx context.Context, store Store, settings SettingsStore, pending func(map[string]string) bool) (Store, string, error) {
 	// The catalog's keys belong to exactly one storage location. Opening a
 	// different one, whether another backend or another bucket or root, would
 	// serve a catalog whose objects live elsewhere.
@@ -203,7 +225,7 @@ func openRecorded(ctx context.Context, store Store, settings SettingsStore) (Sto
 		}
 		active = store.Identity()
 	}
-	wrapped := &recordingStore{Store: store, settings: settings}
+	wrapped := &recordingStore{Store: store, settings: settings, pending: pending}
 	if direct, ok := store.(DirectURLer); ok {
 		directStore := &recordingDirectStore{recordingStore: wrapped, DirectURLer: direct}
 		if fencer, ok := store.(MutationFencer); ok {
@@ -241,8 +263,8 @@ func legacyIdentityMatches(recorded, current string) bool {
 type recordingStore struct {
 	Store
 	settings SettingsStore
-	mu       sync.Mutex
-	recorded bool
+	pending  func(saved map[string]string) bool
+	recorded atomic.Bool
 }
 
 func (s *recordingStore) unwrapStore() Store { return s.Store }
@@ -287,17 +309,21 @@ func (s *recordingDirectStore) ObjectAvailable(ctx context.Context, key string) 
 // is often a diagnostic bundle or a job artifact, not artwork, so PutStream
 // matters as much as Put.
 func (s *recordingStore) Put(ctx context.Context, key string, data []byte) error {
-	if err := s.Store.Put(ctx, key, data); err != nil {
-		return err
-	}
-	return s.recordBackend(ctx)
+	return s.recordWrite(ctx, func() error { return s.Store.Put(ctx, key, data) })
 }
 
 func (s *recordingStore) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
-	if err := s.Store.PutStream(ctx, key, r, contentType); err != nil {
-		return err
+	return s.recordWrite(ctx, func() error { return s.Store.PutStream(ctx, key, r, contentType) })
+}
+
+// CheckWritable returns the error a write to store would fail with because of
+// where it would go: ErrLocationPending or ErrLocationMoved. Once a location
+// is recorded it asks nothing. A store opened without settings is writable.
+func CheckWritable(ctx context.Context, store Store) error {
+	if recorder := findRecordingStore(store); recorder != nil {
+		return recorder.checkWritable(ctx)
 	}
-	return s.recordBackend(ctx)
+	return nil
 }
 
 // RecordIdentity records store's storage identity now, as its first write
@@ -306,39 +332,78 @@ func (s *recordingStore) PutStream(ctx context.Context, key string, r io.Reader,
 // row (with a one-connection pool, it would wait forever). A store opened
 // without settings records nothing.
 func RecordIdentity(ctx context.Context, store Store) error {
-	for store != nil {
-		switch s := store.(type) {
-		case interface{ recordBackend(context.Context) error }:
-			return s.recordBackend(ctx)
-		case interface{ unwrapStore() Store }:
-			store = s.unwrapStore()
-		default:
-			return nil
-		}
+	if recorder := findRecordingStore(store); recorder != nil {
+		return recorder.recordBackend(ctx)
 	}
 	return nil
 }
 
+func findRecordingStore(store Store) *recordingStore {
+	for store != nil {
+		if s, ok := store.(interface{ recording() *recordingStore }); ok {
+			return s.recording()
+		}
+		s, ok := store.(interface{ unwrapStore() Store })
+		if !ok {
+			return nil
+		}
+		store = s.unwrapStore()
+	}
+	return nil
+}
+
+func (s *recordingStore) recording() *recordingStore { return s }
+
+// recordWrite checks the location before write and records it after: a write
+// that fails, such as to a bucket with the wrong key, must leave the location
+// editable.
+func (s *recordingStore) recordWrite(ctx context.Context, write func() error) error {
+	if err := s.checkWritable(ctx); err != nil {
+		return err
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	return s.recordBackend(ctx)
+}
+
+func (s *recordingStore) checkWritable(ctx context.Context) error {
+	return s.updateIdentity(ctx, false)
+}
+
+// recordBackend records the location. It judges the saved settings again under
+// their lock: an admin can save another location while the first write runs.
 func (s *recordingStore) recordBackend(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.recorded {
+	return s.updateIdentity(ctx, true)
+}
+
+func (s *recordingStore) updateIdentity(ctx context.Context, record bool) error {
+	if s.recorded.Load() {
 		return nil
 	}
 	identity := s.Identity()
-	inserted, err := s.settings.SetIfAbsent(ctx, IdentitySettingKey, identity)
+	recorded := false
+	err := s.settings.UpdateAtomic(ctx, func(saved map[string]string) (map[string]string, error) {
+		active := saved[IdentitySettingKey]
+		switch {
+		case active == identity:
+			recorded = true
+			return nil, nil
+		case active != "":
+			return nil, fmt.Errorf("%w: recorded %q, writing %q", ErrLocationMoved, active, identity)
+		case s.pending != nil && s.pending(saved):
+			return nil, ErrLocationPending
+		case !record:
+			return nil, nil
+		}
+		recorded = true
+		return map[string]string{IdentitySettingKey: identity}, nil
+	})
 	if err != nil {
 		return fmt.Errorf("record artwork storage: %w", err)
 	}
-	if !inserted {
-		active, err := s.settings.Get(ctx, IdentitySettingKey)
-		if err != nil {
-			return fmt.Errorf("verify recorded artwork storage: %w", err)
-		}
-		if active != identity {
-			return fmt.Errorf("artwork storage changed concurrently: recorded %q, writing %q", active, identity)
-		}
+	if recorded {
+		s.recorded.Store(true)
 	}
-	s.recorded = true
 	return nil
 }

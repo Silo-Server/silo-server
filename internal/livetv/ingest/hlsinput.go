@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -218,6 +217,11 @@ type hlsInput struct {
 	queued  atomic.Int64
 	drained chan struct{}
 
+	// downgraded is set once a playlist of the session came by a redirect
+	// from https to http: what it lists is held to public addresses, as the
+	// redirect was.
+	downgraded atomic.Bool
+
 	cancel context.CancelFunc
 	done   chan struct{}
 
@@ -235,6 +239,7 @@ func (s *hlsSource) openHLS(ctx context.Context, client *http.Client, resp *http
 	in := &hlsInput{client: client, src: s, listed: s.origin, playlist: resp.Request.URL,
 		recent: newRecentSet(recentSegments), seen: newRecentSet(2 * recentSegments),
 		queue: make(chan fetched, hlsKeptSegments), drained: make(chan struct{}, 1), done: make(chan struct{})}
+	in.downgraded.Store(livetv.Downgraded(resp.Request))
 	p, err := parseHLS(body, resp.Request.URL)
 	_ = resp.Body.Close()
 	if err != nil {
@@ -283,6 +288,9 @@ func (in *hlsInput) follow(ctx context.Context, p *hlsPlaylist) (*hlsPlaylist, e
 // open did: a new session, where the last one ran out.
 func (in *hlsInput) renew(ctx context.Context) (*hlsPlaylist, error) {
 	in.listed, in.playlist = in.src.origin, in.src.origin
+	// Nothing of the last session is fetched from here on: until a renewal
+	// succeeds, the loop asks for no segment.
+	in.downgraded.Store(false)
 	p, err := in.fetch(ctx)
 	if err != nil {
 		return nil, err
@@ -310,6 +318,15 @@ func (in *hlsInput) fetch(ctx context.Context) (*hlsPlaylist, error) {
 	}
 	defer cancel()
 	defer func() { _ = resp.Body.Close() }()
+	if livetv.Downgraded(resp.Request) {
+		in.downgraded.Store(true)
+	}
+	if resp.Request.Response != nil {
+		// Reloads go where the redirect led: what is idle before it is let
+		// go, as openStream does. A segment's redirect is left alone, since
+		// the next segment asks the same host again.
+		in.client.CloseIdleConnections()
+	}
 	final := resp.Request.URL
 	body := bufio.NewReaderSize(resp.Body, manifestSniffBytes)
 	if err := sniffPlaylist(body); err != nil {
@@ -323,14 +340,6 @@ func (in *hlsInput) fetch(ctx context.Context) (*hlsPlaylist, error) {
 	}
 	in.playlist = final
 	return p, nil
-}
-
-// sameOrigin reports whether u is on the channel address's scheme, host
-// and port: the requests that get the source's headers. A request that
-// changes the scheme gets none, as a redirect from https to http is refused
-// by the guard.
-func sameOrigin(origin, u *url.URL) bool {
-	return strings.EqualFold(origin.Scheme, u.Scheme) && livetv.SameHost(origin, u)
 }
 
 // hlsFeedKey identifies the feed an open is for: the one responsible for child
@@ -370,6 +379,11 @@ func (in *hlsInput) request(ctx context.Context, u *url.URL, timeout time.Durati
 			return nil, nil, err
 		}
 	}
+	// The channel's own address is the administrator's, and a reload may ask
+	// for it again. Compared as a pointer: one a playlist lists is not it.
+	if in.downgraded.Load() && u != in.src.origin {
+		ctx = livetv.PublicOnly(ctx)
+	}
 	reqCtx, cancel := context.WithTimeout(ctx, in.src.requestTimeout(timeout))
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -377,7 +391,7 @@ func (in *hlsInput) request(ctx context.Context, u *url.URL, timeout time.Durati
 		return nil, nil, livetv.ErrBlockedAddress
 	}
 	headers := in.src.headers
-	if !sameOrigin(in.src.origin, u) {
+	if !livetv.SameOrigin(in.src.origin, u) {
 		headers = clientName(headers)
 	}
 	setSourceHeaders(req, headers)
