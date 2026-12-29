@@ -1,3 +1,6 @@
+# Parking renumbered episodes in display order while a concurrent multi-episode
+# media_files update runs must not deadlock on episode_catalog_entries.
+./internal/metadata TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB
 # Merging duplicate provider IDs brings a removed play back into the profile's recap.
 ./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres
 # Merging two books keeps the work id the moved files name over the one a
@@ -37,5 +40,9 @@
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
+# Storing episode file numbers with relink while a concurrent bitrate update
+# targets a mislinked multi-episode file must lock files before catalog entries
+# and avoid SQLSTATE 40P01.
+./internal/metadata TestStoreEpisodeFileNumbersRelinkNoDeadlockWithSharedFileUpdateDB
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB

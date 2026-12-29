@@ -358,10 +358,7 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 	if len(moves) == 0 {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
-	}
-	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+	if err := lockSeriesForEpisodeRenumber(ctx, tx, seriesID); err != nil {
 		return err
 	}
 
@@ -468,8 +465,8 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
+	if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+		return err
 	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
 		return err
@@ -501,13 +498,15 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return fmt.Errorf("renumber: list episodes of %s: %w", seriesID, err)
 	}
 	plan := planEpisodeRenumber(existing, targets, structureKey, episodeStructureOf(ctx).fileNumbers)
-	// A second merge can retire placeholders once the new numbers are
-	// known. Take both batches' session locks together, as a show removal does.
+	// Take both merge batches' session locks together, as a show removal does.
 	historyLocked := len(plan.Merges) > 0
 	if historyLocked {
 		if err := prepareEpisodeHistory(ctx, tx, seriesID, plan.Merges, existing); err != nil {
 			return err
 		}
+	}
+	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+		return err
 	}
 	// Duplicates go first: one may sit on the numbers a moving row takes.
 	if err := applyEpisodeMerges(ctx, tx, seriesID, plan.Merges); err != nil {

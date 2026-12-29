@@ -452,6 +452,53 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
+// lockSeriesMediaFiles locks every media_files row of seriesID (whether linked
+// by content_id or episode_id, including missing, extra, and mismatched-
+// content_id rows) in ascending id order so transactions that both update
+// episodes and relink/merge files acquire media_files locks before parent
+// media_items, admin_playback_history, and episode_catalog_entries locks.
+func lockSeriesMediaFiles(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT 1
+		FROM media_files f
+		WHERE f.id IN (
+			SELECT id FROM media_files WHERE content_id = $1
+			UNION
+			SELECT mf.id
+			FROM media_files mf
+			JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE e.series_id = $1
+		)
+		ORDER BY f.id
+		FOR NO KEY UPDATE OF f`, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock series files of %s: %w", seriesID, err)
+	}
+	return nil
+}
+
+// lockSeriesFilesAndParent locks all media_files of seriesID in ascending id
+// order before locking the parent series media_items row FOR UPDATE, matching
+// scanner episode linking and split writers (files before parent item).
+func lockSeriesFilesAndParent(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if err := lockSeriesMediaFiles(ctx, tx, seriesID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
+	}
+	return nil
+}
+
+// lockSeriesForEpisodeRenumber locks the series parent row and then its
+// episode_catalog_entries in canonical ascending (media_folder_id, episode_id)
+// order for episode-only renumbering.
+func lockSeriesForEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
+	}
+	return lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID)
+}
+
 // lockSeriesEpisodeCatalogEntries locks every episode_catalog_entries row of
 // seriesID in ascending (media_folder_id, episode_id) order, matching
 // episode_catalog_entries_media_files_trigger and
@@ -613,8 +660,8 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	}
 	return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
 		if relink {
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-				return fmt.Errorf("lock series %s: %w", seriesID, err)
+			if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+				return err
 			}
 		}
 		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
