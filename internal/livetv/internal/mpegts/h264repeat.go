@@ -6,6 +6,7 @@ package mpegts
 
 // H264Sequence is what of a sequence parameter set a slice header is written by.
 type H264Sequence struct {
+	id                    uint32
 	frameNumBits, pocBits int
 	pocType               uint32
 	macroblocks           int
@@ -15,6 +16,7 @@ type H264Sequence struct {
 
 // H264Picture is the same of a picture parameter set.
 type H264Picture struct {
+	sequence                                                 uint32
 	arithmetic, bottomField, weighted, deblocking, redundant bool
 	quantizer                                                int
 }
@@ -39,7 +41,7 @@ func ParseH264Sequence(payload []byte) (s H264Sequence, ok bool) {
 	r := &BitReader{b: Unescape(payload)}
 	profile := r.Bits(8)
 	r.Bits(16) // constraints and level
-	r.ue()
+	s.id = r.ue()
 	if highProfiles[profile] {
 		chroma := r.ue()
 		s.monochrome = chroma == 0
@@ -63,7 +65,9 @@ func ParseH264Sequence(payload []byte) (s H264Sequence, ok bool) {
 	default:
 		return s, false
 	}
-	r.ue()
+	if r.ue() == 0 {
+		return s, false // there is never one to repeat
+	}
 	s.gaps = r.Bit() == 1
 	width, height := r.ue()+1, r.ue()+1
 	s.frames = r.Bit() == 1
@@ -73,6 +77,9 @@ func ParseH264Sequence(payload []byte) (s H264Sequence, ok bool) {
 	s.macroblocks = int(width * height)
 	return s, true
 }
+
+// Has reports that a picture parameter set goes by this sequence's.
+func (s H264Sequence) Has(p H264Picture) bool { return p.sequence == s.id }
 
 // Next is the frame_num after n.
 func (s H264Sequence) Next(n uint32) uint32 { return (n + 1) & (1<<s.frameNumBits - 1) }
@@ -95,7 +102,7 @@ func (s H264Sequence) Gaps() bool { return s.gaps }
 func ParseH264Picture(payload []byte) (id uint32, p H264Picture, ok bool) {
 	r := &BitReader{b: Unescape(payload)}
 	id = r.ue()
-	r.ue()
+	p.sequence = r.ue()
 	p.arithmetic, p.bottomField = r.Bit() == 1, r.Bit() == 1
 	if r.ue() != 0 {
 		return id, p, false // slice groups

@@ -181,6 +181,7 @@ func TestRenditionDiscoversLateCaptionServices(t *testing.T) {
 	src.video = []byte{0, 0, 1, 6, 4, 20, 0xb5, 0, 0x31, 'G', 'A', '9', '4', 3, 0xc3, 0xff,
 		0xfd, 0x94, 0x20, 0xff, 2, 0x41, 0xfe, 0x60, 0, 0xff, 0x80}
 	_ = ring.WriteBlocks(src.block(false))
+	_ = ring.WriteBlocks(src.block(false)) // a picture goes on once the next begins
 	waitFor(t, "the next segment", func() bool {
 		pl, err := r.Playlist(t.Context(), 1, time.Minute)
 		return err == nil && bytes.Contains(pl.Body, []byte("seg_000002.ts"))

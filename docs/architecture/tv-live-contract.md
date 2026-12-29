@@ -1191,13 +1191,16 @@ has buffered, which matters most to one that began on parts and has a second or 
   from within one picture can still go unnoticed.
 
 The mender passes on what it can't mend, for the watcher to find: a loss before the
-first keyframe or longer than five seconds, a stream whose pictures number themselves
-in a way of their own or have fields, and a source that damages or miscounts more
-than half of its pictures. Then, as for any loss in an H.265 copy, a new run starts at
+first keyframe or longer than five seconds, a jump of the clock, a stream with several
+pictures in a PES packet or one picture in several, one whose pictures number
+themselves in a way of their own or have fields, and a source that damages or miscounts
+more than half of its pictures. Then, as for any loss in an H.265 copy, a new run starts at
 the next keyframe, in the same epoch. The price is what lies between the last whole
 segment and that keyframe, sound included. A lost keyframe would otherwise also make a
 segment longer than the epoch allows, and a new epoch costs viewers their place. A
-source put together from segments may count anew at each keyframe, which is no loss.
+source put together from segments may count its packets anew at each, which is no loss:
+the last packet of a picture is filled up, so one that has its end is seen to, and the
+pictures' numbers tell whether whole ones are missing.
 One with more than four such losses in two minutes is bad, or counts wrong, and the
 copy then takes it as it comes. A conversion decodes what comes and needs none of this.
 
@@ -1273,7 +1276,9 @@ at least twice the hold-back, so that its player does not fall out of the
 playlist at a burst. A session with no window keeps about the newest 24 seconds
 whatever the source does, because that is what a restricted profile may see.
 They count by the clock too, so nothing from before an outage is listed after
-it. Its start position is fitted into those 24 seconds.
+it. Its start position is fitted into those 24 seconds. A playlist with parts names
+a longer target duration and has to keep three of them, so there it is about 26
+seconds with two-second segments, and up to 34 with six-second ones.
 
 Two things change the start position for one session (`livetv.StartDelay`,
 `Playlist.Delayed`). An administrator can fix a channel's distance from live

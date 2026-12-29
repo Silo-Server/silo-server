@@ -239,9 +239,9 @@ func repacked(stream []byte, each func(picture int) int) []byte {
 	out := slices.Clone(stream[:begin[0]*188])
 	for i := 0; i+1 < len(begin); {
 		n := min(each(i), len(begin)-1-i)
-		head, es := elementary(stream[begin[i]*188:begin[i+1]*188], w.pid)
+		head, es := elementary(nil, stream[begin[i]*188:begin[i+1]*188], w.pid)
 		for j := 1; j < n; j++ {
-			_, more := elementary(stream[begin[i+j]*188:begin[i+j+1]*188], w.pid)
+			_, more := elementary(nil, stream[begin[i+j]*188:begin[i+j+1]*188], w.pid)
 			es = append(es, more...)
 		}
 		out = w.replaced(out, nil, head, es)
@@ -267,6 +267,44 @@ func TestRealFFmpegAnOddStreamIsNotMended(t *testing.T) {
 		if out := mended(m, odd); !bytes.Equal(out, odd) || m.repairs != 0 {
 			t.Errorf("%s: it was changed, with %d repairs", name, m.repairs)
 		}
+	}
+}
+
+// A source that counts its packets anew now and then lacks nothing: no picture is left
+// out, however often it does. And one that comes back with another clock is not mended by
+// what it was before.
+func TestRealFFmpegWhatOnlyLooksLikeALoss(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+		"-g", "50", "-keyint_min", "50", "-sc_threshold", "0")
+	begin := begins(stream)
+	anew, by := slices.Clone(stream), byte(0)
+	for i, at := range begin {
+		// One picture in some two hundred ends with a packet that needs no filling, and
+		// could be missing its end.
+		if last := at - 1; i > 60 && i%3 == 0 && isOf(anew[last*188:], 0x100) && filled(anew[last*188:]) {
+			by += 5
+		}
+		to := len(anew) / 188
+		if i+1 < len(begin) {
+			to = begin[i+1]
+		}
+		for ; at < to; at++ {
+			if pkt := anew[at*188:]; isOf(pkt, 0x100) {
+				pkt[3] = pkt[3]&0xF0 | (pkt[3]+by)&0xF
+			}
+		}
+	}
+	m := stillMender()
+	got := mended(m, anew)
+	if m.repairs != 0 || !slices.Equal(shown(t, ffmpeg, got), shown(t, ffmpeg, stream)) {
+		t.Errorf("%d repairs of a source that lacks nothing", m.repairs)
+	}
+
+	m = stillMender()
+	back := slices.Concat(stream[:begin[120]*188], stream[begin[60]*188:begin[90]*188])
+	if got := mended(m, back); m.repairs != 0 || len(begins(got)) < len(begins(back))-1 {
+		t.Errorf("%d repairs of a source that went back", m.repairs)
 	}
 }
 

@@ -28,12 +28,15 @@ type mender struct {
 	// packet is counted that many after the last: one when what lies between was mended,
 	// and more for the watcher to see that it was not.
 	counter, sent, shift, step int
-	// last is what the last packet carried. One can be sent twice.
-	last []byte
+	stepped                    bool // the picture that the step is in has begun
+	// last is what the last packet carried. One can be sent twice. ended is one that was
+	// filled up, as the last of a picture is.
+	last  []byte
+	ended bool
 
 	// held are the packets since the start of a picture, which is judged once the next
 	// begins. damaged is one that lacks some.
-	held          []byte
+	held, pes     []byte
 	open, damaged bool
 	since         time.Time // when it began to be held
 	leaveOut      bool      // what is still to come of the last one goes with it
@@ -98,7 +101,7 @@ func newMender() *mender {
 // again has the mender begin with another reader, somewhere else in the stream.
 func (m *mender) again() {
 	*m = mender{counter: -1, sent: -1, pictures: map[uint32]mpegts.H264Picture{}, keyAt: -1, shownAt: -1, decodedAt: -1, orderAt: -1,
-		now: m.now, given: m.given, repairs: m.repairs}
+		now: m.now, held: m.held[:0], pes: m.pes, last: m.last[:0], given: m.given, repairs: m.repairs}
 }
 
 // pass takes a block of whole packets, and returns what goes on. A picture goes on once
@@ -146,7 +149,7 @@ func (m *mender) pass(block []byte) []byte {
 // letGo passes on what there is of a picture. A loss in what follows of it can't be mended
 // any more (video).
 func (m *mender) letGo(out []byte) []byte {
-	_, es := elementary(m.held, m.pid)
+	_, es := m.elementary(m.held)
 	slice, ok := m.read(es, m.damaged)
 	switch {
 	case m.known && m.lacks && ok && !slice.IDR:
@@ -166,7 +169,7 @@ func (m *mender) letGo(out []byte) []byte {
 		m.number = slice.Number
 	}
 	held := m.held
-	m.held, m.open, m.damaged = nil, false, false
+	m.held, m.open, m.damaged = m.held[:0], false, false
 	return m.send(out, held)
 }
 
@@ -193,6 +196,7 @@ func (m *mender) video(out, pkt []byte) []byte {
 		return out
 	}
 	m.leaveOut = false
+	defer func() { m.ended = filled(pkt) }()
 	if !begins {
 		m.damaged = m.damaged || lost || broken
 		if (lost || broken) && !m.open {
@@ -201,12 +205,18 @@ func (m *mender) video(out, pkt []byte) []byte {
 		}
 		return out
 	}
-	if lost && (broken || !startsGroup(codecH264, pkt[payloadStart(pkt):])) {
-		// The end of the picture before is missing, or whole ones are. A source put
-		// together from segments may count anew at each (startsGroup).
-		if m.damaged = true; !m.open {
+	if lost {
+		// The end of the picture before is missing, or whole ones are, or none: a source put
+		// together from segments may count anew at each. The pictures' numbers tell.
+		m.damaged = m.damaged || !m.ended
+		if !m.open {
 			m.lacks = true
 			m.giveUp()
+		}
+		whole := m.open && !m.damaged
+		out = m.flush(out)
+		if m.lacks = m.lacks || whole; whole && !m.known {
+			m.lacks = false
 		}
 	}
 	out = m.flush(out)
@@ -232,10 +242,10 @@ func (m *mender) flush(out []byte) []byte {
 		return out
 	}
 	held := m.held
-	head, es := elementary(held, m.pid)
+	head, es := m.elementary(held)
 	// A picture can say how long it is.
 	damaged := m.damaged || len(head) > 0 && isShort(head, es)
-	m.held, m.open, m.damaged = nil, false, false
+	m.held, m.open, m.damaged = m.held[:0], false, false
 	m.recent <<= 1
 	if damaged {
 		m.recent |= 1
@@ -244,6 +254,9 @@ func (m *mender) flush(out []byte) []byte {
 		m.giveUp()
 		m.lacks = false
 		return m.send(out, held)
+	}
+	if !damaged && !hasPicture(es) {
+		return m.send(out, held) // nothing is shown of it
 	}
 	slice, ok := m.read(es, damaged)
 	if ok && !damaged && !isOne(es, m.sequence) {
@@ -254,6 +267,13 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	at, decoded := pesTime(head), decodeTime(head)
+	if took := clockDelta(m.decodedAt, decoded); !damaged && m.decodedAt >= 0 && decoded >= 0 && (took <= 0 || took > longestLoss) {
+		// Another clock, or the source is somewhere else. The watcher finds both where this
+		// picture begins, and begins one run for them.
+		m.giveUp()
+		m.stepped = m.step > 1
+		m.shownAt, m.decodedAt, m.orderAt, m.keyAt = -1, -1, -1, -1
+	}
 	if !damaged && at >= 0 {
 		defer func() {
 			if took := clockDelta(m.decodedAt, decoded); m.decodedAt >= 0 && took > 0 && (m.every == 0 || took < m.every) {
@@ -293,7 +313,7 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	next := m.sequence.Next(m.number)
-	if !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden {
+	if !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden && m.isHole(decoded) {
 		// One loss in sixteen leaves the counter as it should be.
 		m.hidden++
 		m.lacks = true
@@ -316,6 +336,10 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	picture, known := m.pictures[slice.Set]
+	if known = known && m.sequence.Has(picture); known && m.sequence.Orders() == 0 {
+		// Two that no other refers to can't follow each other there.
+		slice.Reference = max(slice.Reference, 1)
+	}
 	if out, ok = m.bridge(out, head, slice, at, decoded); !ok || !known {
 		m.giveUp()
 		return m.send(out, held)
@@ -349,9 +373,6 @@ func (m *mender) bridge(out, head []byte, slice mpegts.H264Slice, at, decoded in
 	orders := m.sequence.Orders()
 	if at < 0 || m.shownAt < 0 || m.orderAt < 0 {
 		return out, orders == 0
-	}
-	if clockDelta(m.shownAt, at) > longestLoss {
-		return out, false
 	}
 	if orders == 0 {
 		return out, true
@@ -408,6 +429,20 @@ func (m *mender) manyMissing(decoded int64) bool {
 		return true
 	}
 	return clockDelta(m.decodedAt, decoded)/m.every >= m.sequence.Numbers()/2
+}
+
+// isHole reports that a picture is missing at least, by the time from one to the next.
+func (m *mender) isHole(decoded int64) bool {
+	return m.every > 0 && m.decodedAt >= 0 && decoded >= 0 && clockDelta(m.decodedAt, decoded) > m.every*3/2
+}
+
+func hasPicture(es []byte) bool {
+	for unit := range units(es) {
+		if kind := unit[0] & 0x1F; kind >= 1 && kind <= 5 {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *mender) keptForGood(es []byte) bool {
@@ -544,9 +579,17 @@ func withoutNotes(es []byte) (out []byte) {
 	return out
 }
 
-// elementary is the PES header of a picture's packets, and what it is the header of.
-func elementary(held []byte, pid uint16) (head, es []byte) {
-	pes, counter := make([]byte, 0, len(held)), -1
+// elementary is elementary, until it is asked again.
+func (m *mender) elementary(held []byte) (head, es []byte) {
+	head, es = elementary(m.pes[:0], held, m.pid)
+	m.pes = head[:0]
+	return head, es
+}
+
+// elementary is the PES header of a picture's packets, and what it is the header of, put
+// into pes.
+func elementary(pes, held []byte, pid uint16) (head, es []byte) {
+	counter := -1
 	for off := 0; off < len(held); off += 188 {
 		pkt := held[off : off+188]
 		// One that is sent twice counts once.
@@ -558,7 +601,20 @@ func elementary(held []byte, pid uint16) (head, es []byte) {
 		return nil, nil
 	}
 	n := 9 + int(pes[8])
-	return pes[:n:n], pes[n:]
+	return pes[:n], pes[n:]
+}
+
+// filled reports a packet with filling, which the last of a picture has: the next begins
+// a packet of its own.
+func filled(pkt []byte) bool {
+	if pkt[3]&0x20 == 0 {
+		return false
+	}
+	used := 1
+	if pkt[4] > 0 && pkt[5]&0x10 != 0 {
+		used += 6
+	}
+	return pkt[4] == 0 || int(pkt[4]) > used
 }
 
 func isOf(pkt []byte, pid uint16) bool {
@@ -576,10 +632,16 @@ func (m *mender) send(out, packets []byte) []byte {
 		}
 		if payloadStart(pkt) < 188 {
 			counter := int(pkt[3] & 0xF)
-			if m.step > 0 && m.sent >= 0 {
-				m.shift = m.sent + m.step - counter
+			if begins := pkt[1]&0x40 != 0; m.step > 1 && begins && !m.stepped {
+				// The watcher excuses a gap where a picture begins with parameter sets.
+				m.shift, m.stepped = m.sent+1-counter, true
+			} else if m.step > 0 {
+				if m.sent >= 0 {
+					m.shift = m.sent + m.step - counter
+				}
+				m.step, m.stepped = 0, false
 			}
-			m.step, m.sent = 0, (counter+m.shift)&0xF
+			m.sent = (counter + m.shift) & 0xF
 		}
 		if m.sent >= 0 {
 			pkt[3] = pkt[3]&0xF0 | byte(m.sent)
