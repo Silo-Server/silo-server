@@ -65,18 +65,20 @@ type availabilityKindOps struct {
 // Seeding semantics: a library without a seed marker records availability
 // silently — "newly available" means newly released to this server, not newly
 // seen by the notifications feature. The marker is written when a full scan
-// completes successfully, so the next scan onward emits release events.
+// completes successfully, so the next scan onward emits release events, except
+// for titles whose files were there when that scan ended (newReleaseWindow).
 func (d *AvailabilityDetector) HandleIngestCompleted(ctx context.Context, libraryID int, fullLibrary bool, scopePaths []string, kinds AvailabilityKinds) {
 	if d == nil || d.releases == nil {
 		return
 	}
+	started := time.Now()
 	// The scan context is done once the scan finishes; detection runs on its
 	// own deadline so cancellation of the parent does not drop availability.
 	detectCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), availabilityDetectTimeout)
 	defer cancel()
 
 	if kinds.Episodes {
-		d.runKind(detectCtx, libraryID, fullLibrary, scopePaths, availabilityKindOps{
+		d.runKind(detectCtx, started, libraryID, fullLibrary, scopePaths, availabilityKindOps{
 			kind:             EventKindEpisode,
 			recordForLibrary: d.releases.RecordAvailabilityForLibrary,
 			recordForPaths:   d.releases.RecordAvailabilityForPaths,
@@ -84,7 +86,7 @@ func (d *AvailabilityDetector) HandleIngestCompleted(ctx context.Context, librar
 	}
 	for _, k := range flatItemKinds {
 		if k.Selected(kinds) {
-			d.runKind(detectCtx, libraryID, fullLibrary, scopePaths, d.flatKindOps(k))
+			d.runKind(detectCtx, started, libraryID, fullLibrary, scopePaths, d.flatKindOps(k))
 		}
 	}
 }
@@ -103,7 +105,8 @@ func (d *AvailabilityDetector) flatKindOps(k flatItemKind) availabilityKindOps {
 	}
 }
 
-func (d *AvailabilityDetector) runKind(ctx context.Context, libraryID int, fullLibrary bool, scopePaths []string, ops availabilityKindOps) {
+// runKind records one kind for an ingest that ended at started.
+func (d *AvailabilityDetector) runKind(ctx context.Context, started time.Time, libraryID int, fullLibrary bool, scopePaths []string, ops availabilityKindOps) {
 	seeded, err := d.releases.IsContentSeeded(ctx, libraryID, ops.kind)
 	if err != nil {
 		d.logger.WarnContext(ctx, "seed state lookup failed",
@@ -126,7 +129,7 @@ func (d *AvailabilityDetector) runKind(ctx context.Context, libraryID int, fullL
 	}
 
 	if fullLibrary && !seeded {
-		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind); err != nil {
+		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind, time.Since(started)); err != nil {
 			d.logger.WarnContext(ctx, "seed marker write failed",
 				"library_id", libraryID, "kind", ops.kind, "error", err)
 		} else {
