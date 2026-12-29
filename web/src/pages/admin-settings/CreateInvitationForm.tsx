@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import {
@@ -51,11 +51,17 @@ export function CreateInvitationForm({
   onCopy,
   defaultProfile,
   emailDelivery,
+  blocked,
+  blockedNotice,
   onBusy,
   onReload,
 }: {
   defaultProfile: boolean;
   emailDelivery: boolean;
+  /** The server would refuse a new invitation, even if the form is already open. */
+  blocked: boolean;
+  /** Why, when the settings say. */
+  blockedNotice: ReactNode;
   onBusy: (value: boolean) => void;
   onReload: () => Promise<void>;
   onClose: () => void;
@@ -92,7 +98,7 @@ export function CreateInvitationForm({
   const defaultGroup = useMemo(() => accessGroups.find((g) => g.is_default), [accessGroups]);
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy.current || needsReload || (!defaultProfile && createProfile)) return;
+    if (busy.current || blocked || needsReload || (!defaultProfile && createProfile)) return;
     if (delivery === "email" && !isValidEmail(email)) {
       setEmailInvalid(true);
       return;
@@ -150,6 +156,7 @@ export function CreateInvitationForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {blockedNotice}
       {error && (
         <div role="alert">
           <p>{error}</p>
@@ -399,7 +406,9 @@ export function CreateInvitationForm({
           <Button
             type="submit"
             className={cn(TOUCH_FIELD_CLASS, "max-sm:flex-1")}
-            disabled={create.isPending || needsReload || (!defaultProfile && createProfile)}
+            disabled={
+              create.isPending || blocked || needsReload || (!defaultProfile && createProfile)
+            }
           >
             {delivery === "link"
               ? create.isPending

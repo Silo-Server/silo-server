@@ -58,14 +58,15 @@ function InvitationManager() {
   const available = capabilities.data?.state === "available";
   const history = useAdminInvitations(available);
   // Invitation links are built on the public URL, and the server refuses to
-  // create one without it. Settings that are loading or unreadable block nothing.
-  const serverSettings = useAdminServerSettings().data;
+  // create one without it. New links wait for the first read of the settings;
+  // if it fails, they are allowed and the server decides.
+  const { data: serverSettings, isPending: settingsPending } = useAdminServerSettings();
   const publicURLMissing =
     serverSettings !== undefined && (serverSettings["server.public_url"] ?? "").trim() === "";
   // Claiming an invitation creates a password account, so the server refuses to
   // create or replace one while password sign-in is off.
   const passwordsOff = signupAvailability(serverSettings)?.localLoginOn === false;
-  const inviteBlocked = publicURLMissing || passwordsOff;
+  const inviteBlocked = settingsPending || publicURLMissing || passwordsOff;
   const invitations = history.data?.pages.flatMap((page) => page.items) ?? [];
   const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
@@ -95,7 +96,7 @@ function InvitationManager() {
     }
   }
   async function handleResend(id: string, delivery: InvitationDeliveryChoice) {
-    if (busy.current) return;
+    if (busy.current || inviteBlocked) return;
     busy.current = true;
     setResendOpen(true);
     setResendError("");
@@ -153,6 +154,30 @@ function InvitationManager() {
       </div>
     );
   if (!available) return <p>{t("web.admin.settings.invitations.notConfigured")}</p>;
+  const blockedNotice = (
+    <>
+      {passwordsOff && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <p className="min-w-0 text-[0.8125rem] leading-relaxed wrap-anywhere">
+            {t("web.admin.settings.invitations.passwordsOff", {
+              link: (chunks) => <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>,
+            })}
+          </p>
+        </div>
+      )}
+      {publicURLMissing && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <p className="min-w-0 text-[0.8125rem] leading-relaxed wrap-anywhere">
+            {t("web.admin.settings.invitations.publicUrlMissing", {
+              link: (chunks) => <SettingsLink to="/admin/settings/general">{chunks}</SettingsLink>,
+            })}
+          </p>
+        </div>
+      )}
+    </>
+  );
   return (
     <div className="space-y-6">
       <Dialog
@@ -285,6 +310,8 @@ function InvitationManager() {
             <CreateInvitationForm
               defaultProfile={capabilities.data?.default_profile === true}
               emailDelivery={emailDelivery}
+              blocked={inviteBlocked}
+              blockedNotice={blockedNotice}
               onBusy={(value) => {
                 createBusy.current = value;
               }}
@@ -300,26 +327,7 @@ function InvitationManager() {
           </DialogContent>
         </Dialog>
       </div>
-      {passwordsOff && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-          <p className="min-w-0 text-[0.8125rem] leading-relaxed wrap-anywhere">
-            {t("web.admin.settings.invitations.passwordsOff", {
-              link: (chunks) => <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>,
-            })}
-          </p>
-        </div>
-      )}
-      {publicURLMissing && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-          <p className="text-[0.8125rem] leading-relaxed">
-            {t("web.admin.settings.invitations.publicUrlMissing", {
-              link: (chunks) => <SettingsLink to="/admin/settings/general">{chunks}</SettingsLink>,
-            })}
-          </p>
-        </div>
-      )}
+      {blockedNotice}
       {resendError && !resendOpen && (
         <div role="alert">
           <p>{resendError}</p>
