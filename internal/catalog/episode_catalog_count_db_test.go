@@ -1307,6 +1307,17 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 					if withPred {
 						def.Groups = allGroup(rule("bitrate", "gt", 1000))
 					}
+					// Exercise limit 1 offset 1 FIRST on round 1 so reconciliation
+					// is verified on offset-only pages as well as full pages.
+					if round == 1 {
+						offItems, offTotal, offHasMore, err := altExec.PreviewPage(ctx, def, sortAccess, 1, 1, true)
+						if err != nil {
+							t.Fatalf("sort overlap round %d %s (pred=%v) limit 1 offset 1 first: %v", round, sortField, withPred, err)
+						}
+						if offTotal != 3 || !offHasMore || !slices.Equal(contentIDs(offItems), []string{sNext}) {
+							t.Fatalf("sort overlap round %d %s (pred=%v) offset 1 first = total %d hasMore=%v %v, want 3 true [%s]", round, sortField, withPred, offTotal, offHasMore, contentIDs(offItems), sNext)
+						}
+					}
 					items, total, _, err := altExec.PreviewPage(ctx, def, sortAccess, 10, 0, true)
 					if err != nil {
 						t.Fatalf("sort overlap round %d %s (pred=%v) full: %v", round, sortField, withPred, err)

@@ -147,6 +147,12 @@ type episodeCatalogQuery struct {
 	requiresFullPageGate bool
 	// titleBearing marks a definition with a title or show-title rule.
 	titleBearing bool
+	// checkSpanReconcile is true for resolution and bitrate sorts so the
+	// indexed page query probes episode_catalog_span_reconcile once and
+	// reconciles pending multi-episode/renumber markers before re-reading.
+	checkSpanReconcile bool
+	libraryID          int
+	libraryArgIdx      int
 }
 
 // episodeCatalogShowTitleJoin adds the parent series' title for a show-title
@@ -412,6 +418,7 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	if showTitle {
 		from += episodeCatalogShowTitleJoin
 	}
+	checkSpanReconcile := plan.sortField == querySortResolution || plan.sortField == querySortBitrate
 	return episodeCatalogQuery{
 		withCTEs:             episodeCatalogUserStateCTE(plan),
 		from:                 from,
@@ -422,6 +429,9 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 		args:                 args,
 		requiresFullPageGate: plan.requiresFullPageGate,
 		titleBearing:         titleBearing,
+		checkSpanReconcile:   checkSpanReconcile,
+		libraryID:            libraryID,
+		libraryArgIdx:        3,
 	}, true, nil
 }
 
@@ -482,14 +492,18 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	if showTitle {
 		from += episodeCatalogShowTitleJoin
 	}
+	checkSpanReconcile := def.Sort.Field == querySortResolution || def.Sort.Field == querySortBitrate
 	return episodeCatalogQuery{
-		from:         from,
-		sortJoin:     episodeCatalogEntrySortJoin(def.Sort.Field),
-		where:        "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere:  episodeCatalogFencedWhere(whereParts, parentChecks),
-		orderBy:      orderBy,
-		args:         args,
-		titleBearing: titleBearing,
+		from:               from,
+		sortJoin:           episodeCatalogEntrySortJoin(def.Sort.Field),
+		where:              "WHERE " + strings.Join(whereParts, " AND "),
+		fencedWhere:        episodeCatalogFencedWhere(whereParts, parentChecks),
+		orderBy:            orderBy,
+		args:               args,
+		titleBearing:       titleBearing,
+		checkSpanReconcile: checkSpanReconcile,
+		libraryID:          libraryID,
+		libraryArgIdx:      1,
 	}, true, nil
 }
 
@@ -596,7 +610,45 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 		offsetClause,
 	)
 
-	pageRows, err := e.queryEpisodeCatalogEntryPage(ctx, pageSQL, pageArgs...)
+	var (
+		pageRows       []episodeCatalogEntryPageRow
+		needsReconcile bool
+		err            error
+	)
+	if q.checkSpanReconcile {
+		probeSQL := fmt.Sprintf(
+			`%sSELECT ece.episode_id, ece.added_at,
+			EXISTS (
+				SELECT 1
+				FROM public.episode_catalog_span_reconcile r
+				WHERE r.media_folder_id = $%d
+			) AS needs_reconcile
+			%s%s
+			%s
+			%s
+			LIMIT $%d%s`,
+			withClause,
+			q.libraryArgIdx,
+			q.from,
+			q.sortJoin,
+			q.readWhere(offset+pageLimit),
+			q.orderBy,
+			limitArgIdx,
+			offsetClause,
+		)
+		pageRows, needsReconcile, err = e.queryEpisodeCatalogEntryPageWithReconcile(ctx, probeSQL, pageArgs...)
+		if err == nil && needsReconcile {
+			if recErr := e.reconcileEpisodeCatalogSpans(ctx, q.libraryID); recErr != nil {
+				if !episodeCatalogEntriesUnavailable(recErr) {
+					return nil, 0, false, true, recErr
+				}
+			} else {
+				pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL, pageArgs...)
+			}
+		}
+	} else {
+		pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL, pageArgs...)
+	}
 	if err != nil {
 		if episodeCatalogEntriesUnavailable(err) {
 			return nil, 0, false, false, nil
@@ -1057,6 +1109,42 @@ func (e *QueryExecutor) queryEpisodeCatalogEntryPage(
 	return pageRows, nil
 }
 
+func (e *QueryExecutor) queryEpisodeCatalogEntryPageWithReconcile(
+	ctx context.Context,
+	sql string,
+	args ...any,
+) ([]episodeCatalogEntryPageRow, bool, error) {
+	rows, err := e.query(ctx, e.Pool, sql, args)
+	if err != nil {
+		return nil, false, fmt.Errorf("querying episode catalog entry page: %w", err)
+	}
+	defer rows.Close()
+
+	pageRows := make([]episodeCatalogEntryPageRow, 0)
+	needsReconcile := false
+	for rows.Next() {
+		var row episodeCatalogEntryPageRow
+		var dirty bool
+		if err := rows.Scan(&row.episodeID, &row.addedAt, &dirty); err != nil {
+			return nil, false, fmt.Errorf("scanning episode catalog entry page: %w", err)
+		}
+		needsReconcile = needsReconcile || dirty
+		pageRows = append(pageRows, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("iterating episode catalog entry page: %w", err)
+	}
+	return pageRows, needsReconcile, nil
+}
+
+func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, libraryID int) error {
+	_, err := e.Pool.Exec(ctx, `SELECT public.reconcile_episode_catalog_spans($1)`, libraryID)
+	if err != nil {
+		return fmt.Errorf("reconciling episode catalog spans for library %d: %w", libraryID, err)
+	}
+	return nil
+}
+
 func (e *QueryExecutor) hydrateEpisodeCatalogEntryPage(
 	ctx context.Context,
 	pageRows []episodeCatalogEntryPageRow,
@@ -1481,24 +1569,12 @@ func buildEpisodeCatalogComparisonClause(column string, rule QueryRule, argIdx i
 }
 
 // episodeCatalogEntrySortJoin adds the joins needed to sort episode catalog
-// entries accurately: series title and episode numbers break air-date ties,
-// while resolution and bitrate sorts read live served files so concurrent
-// shared-file restores and episode renumbers never sort by stale cached maxima.
+// entries accurately: series title and episode numbers break air-date ties.
 func episodeCatalogEntrySortJoin(field string) string {
 	switch field {
 	case querySortReleaseDate, querySortLastAirDate:
 		return " JOIN episodes sort_episode ON sort_episode.content_id = ece.episode_id" +
 			" JOIN media_items sort_series ON sort_series.content_id = ece.series_id"
-	case "resolution":
-		return " LEFT JOIN LATERAL (" +
-			"SELECT MAX(public.episode_catalog_resolution_rank(mf.resolution)) AS max_resolution_rank " +
-			"FROM public.episode_serving_files(ece.episode_id, ece.media_folder_id) mf" +
-			") sort_files ON true"
-	case "bitrate":
-		return " LEFT JOIN LATERAL (" +
-			"SELECT MAX(mf.bitrate) FILTER (WHERE mf.bitrate IS NOT NULL AND mf.bitrate > 0) AS max_bitrate " +
-			"FROM public.episode_serving_files(ece.episode_id, ece.media_folder_id) mf" +
-			") sort_files ON true"
 	default:
 		return ""
 	}
@@ -1539,9 +1615,9 @@ func episodeCatalogEntryOrderBy(sortConfig QuerySort) (string, bool) {
 	case "rating_rt_critic", "rating_rt_audience":
 		return "ORDER BY ece.sort_key ASC, ece.episode_id ASC", true
 	case "resolution":
-		return fmt.Sprintf("ORDER BY sort_files.max_resolution_rank %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
+		return fmt.Sprintf("ORDER BY ece.max_resolution_rank %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
 	case "bitrate":
-		return fmt.Sprintf("ORDER BY sort_files.max_bitrate %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
+		return fmt.Sprintf("ORDER BY ece.max_bitrate %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
 	default:
 		return "", false
 	}

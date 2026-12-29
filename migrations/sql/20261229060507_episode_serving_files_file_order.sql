@@ -28,6 +28,16 @@ CREATE INDEX IF NOT EXISTS idx_episodes_parked_file_place
     )
     WHERE unlisted AND metadata_source IS DISTINCT FROM 'scanner_fallback';
 
+CREATE TABLE IF NOT EXISTS public.episode_catalog_span_reconcile (
+    id bigserial PRIMARY KEY,
+    media_folder_id integer NOT NULL REFERENCES public.media_folders(id) ON DELETE CASCADE,
+    series_id text NOT NULL,
+    episode_id text
+);
+
+CREATE INDEX IF NOT EXISTS idx_episode_catalog_span_reconcile_folder
+    ON public.episode_catalog_span_reconcile (media_folder_id, id);
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.episode_serving_files(p_episode_id text, p_media_folder_id integer)
 RETURNS SETOF public.media_files
@@ -112,10 +122,10 @@ DECLARE
     rec record;
 BEGIN
     IF TG_OP IN ('DELETE', 'UPDATE') THEN
-        old_is_multi := OLD.episode_id IS NOT NULL AND OLD.multi_episode_end > OLD.multi_episode_start;
+        old_is_multi := COALESCE(OLD.episode_id IS NOT NULL AND OLD.multi_episode_end > OLD.multi_episode_start, false);
     END IF;
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
-        new_is_multi := NEW.episode_id IS NOT NULL AND NEW.multi_episode_end > NEW.multi_episode_start;
+        new_is_multi := COALESCE(NEW.episode_id IS NOT NULL AND NEW.multi_episode_end > NEW.multi_episode_start, false);
     END IF;
 
     -- Fast path for ordinary single-episode files: preserve direct refreshes
@@ -211,6 +221,19 @@ BEGIN
     LOOP
         PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
     END LOOP;
+
+    -- Record an uncontended post-commit marker so a reader sorting by cached
+    -- resolution/bitrate reconciles any overlapping COMMIT write skew once.
+    INSERT INTO public.episode_catalog_span_reconcile (media_folder_id, series_id)
+    SELECT DISTINCT s.media_folder_id, e.series_id
+    FROM (
+        SELECT old_span_ep AS episode_id, old_span_folder AS media_folder_id
+        WHERE old_span_ep IS NOT NULL AND old_span_folder IS NOT NULL
+        UNION ALL
+        SELECT new_span_ep, new_span_folder
+        WHERE new_span_ep IS NOT NULL AND new_span_folder IS NOT NULL
+    ) s
+    JOIN public.episodes e ON e.content_id = s.episode_id;
 
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;
@@ -399,6 +422,17 @@ BEGIN
         LOOP
             PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
         END LOOP;
+
+        INSERT INTO public.episode_catalog_span_reconcile (media_folder_id, series_id, episode_id)
+        SELECT DISTINCT el.media_folder_id, s.series_id, NEW.content_id
+        FROM public.episode_libraries el
+        CROSS JOIN (
+            SELECT NEW.series_id AS series_id
+            UNION
+            SELECT old_series_id
+            WHERE old_series_id IS DISTINCT FROM NEW.series_id
+        ) s
+        WHERE el.episode_id = NEW.content_id;
     END IF;
 
     IF OLD.content_id IS DISTINCT FROM NEW.content_id THEN
@@ -423,37 +457,116 @@ AFTER INSERT OR UPDATE OF content_id, series_id, title, sort_title, overview,
     OR DELETE
 ON public.episodes FOR EACH ROW
 EXECUTE FUNCTION public.episode_catalog_entries_episodes_trigger();
+
+CREATE OR REPLACE FUNCTION public.reconcile_episode_catalog_spans(p_media_folder_id integer)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    dirty_series text[];
+    dirty_episodes text[];
+    rec record;
+BEGIN
+    WITH claimed AS (
+        SELECT id, series_id, episode_id
+        FROM public.episode_catalog_span_reconcile
+        WHERE media_folder_id = p_media_folder_id
+        ORDER BY id
+        FOR UPDATE
+    ),
+    deleted AS (
+        DELETE FROM public.episode_catalog_span_reconcile r
+        USING claimed c
+        WHERE r.id = c.id
+    )
+    SELECT
+        COALESCE(array_agg(DISTINCT series_id), ARRAY[]::text[]),
+        COALESCE(array_agg(DISTINCT episode_id) FILTER (WHERE episode_id IS NOT NULL), ARRAY[]::text[])
+    INTO dirty_series, dirty_episodes
+    FROM claimed;
+
+    IF array_length(dirty_series, 1) IS NULL AND array_length(dirty_episodes, 1) IS NULL THEN
+        RETURN;
+    END IF;
+
+    FOR rec IN
+        SELECT DISTINCT target_id
+        FROM (
+            SELECT ep_id AS target_id
+            FROM unnest(dirty_episodes) AS ep_id
+            UNION
+            SELECT covered.content_id AS target_id
+            FROM public.media_files mf
+            JOIN public.episodes first ON first.content_id = mf.episode_id
+            JOIN public.episodes covered ON covered.series_id = first.series_id
+                 AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
+                 AND COALESCE(covered.file_episode_number, covered.episode_number)
+                     BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
+                         AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                 AND COALESCE(covered.file_episode_number, covered.episode_number)
+                     BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+            WHERE mf.media_folder_id = p_media_folder_id
+              AND mf.episode_id IS NOT NULL
+              AND mf.missing_since IS NULL
+              AND mf.multi_episode_end > mf.multi_episode_start
+              AND first.series_id = ANY(dirty_series)
+            UNION
+            SELECT parked.content_id AS target_id
+            FROM public.episodes src
+            JOIN public.episodes parked
+              ON parked.series_id = src.series_id
+             AND parked.content_id <> src.content_id
+             AND parked.unlisted
+             AND parked.metadata_source IS DISTINCT FROM 'scanner_fallback'
+             AND COALESCE(parked.file_season_number, parked.season_number) = COALESCE(src.file_season_number, src.season_number)
+             AND COALESCE(parked.file_episode_number, parked.episode_number) = COALESCE(src.file_episode_number, src.episode_number)
+            WHERE src.content_id = ANY(dirty_episodes)
+        ) targets
+        ORDER BY target_id
+    LOOP
+        PERFORM public.refresh_episode_catalog_entry(rec.target_id, p_media_folder_id);
+    END LOOP;
+END;
+$$;
 -- +goose StatementEnd
 
--- Recompute catalog entries for episodes of series that combine present
--- multi-episode files with alternate file numbering or unlisted rows, where
--- display numbering previously disagreed with file numbering.
+-- Recompute catalog entries only for episodes that sit in either the old
+-- display span or the new file span of a present multi-episode file where
+-- alternate file numbering or parked (unlisted) state could change serving.
 -- +goose StatementBegin
 DO $$
 DECLARE
     rec record;
 BEGIN
     FOR rec IN
-        SELECT el.episode_id, el.media_folder_id
-        FROM public.episode_libraries el
-        JOIN public.episodes e ON e.content_id = el.episode_id
-        WHERE e.series_id IN (
-            SELECT DISTINCT fe.series_id
-            FROM public.media_files mf
-            JOIN public.episodes fe ON fe.content_id = mf.episode_id
-            WHERE mf.episode_id IS NOT NULL
-              AND mf.missing_since IS NULL
-              AND mf.multi_episode_end > mf.multi_episode_start
-        )
-        AND EXISTS (
-            SELECT 1
-            FROM public.episodes alt
-            WHERE alt.series_id = e.series_id
-              AND (alt.file_season_number IS NOT NULL
-                   OR alt.file_episode_number IS NOT NULL
-                   OR alt.unlisted)
-        )
-        ORDER BY el.media_folder_id, el.episode_id
+        SELECT DISTINCT covered.content_id AS episode_id, mf.media_folder_id
+        FROM public.media_files mf
+        JOIN public.episodes first ON first.content_id = mf.episode_id
+        JOIN public.episodes covered ON covered.series_id = first.series_id
+             AND (
+                 (covered.season_number = first.season_number
+                  AND covered.episode_number BETWEEN first.episode_number + 1 AND first.episode_number + 10
+                  AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
+                 OR
+                 (COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
+                  AND COALESCE(covered.file_episode_number, covered.episode_number)
+                      BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
+                          AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                  AND COALESCE(covered.file_episode_number, covered.episode_number)
+                      BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
+             )
+        JOIN public.episode_libraries el
+          ON el.episode_id = covered.content_id
+         AND el.media_folder_id = mf.media_folder_id
+        WHERE mf.episode_id IS NOT NULL
+          AND mf.missing_since IS NULL
+          AND mf.multi_episode_end > mf.multi_episode_start
+          AND (
+              first.file_season_number IS NOT NULL
+              OR first.file_episode_number IS NOT NULL
+              OR covered.file_season_number IS NOT NULL
+              OR covered.file_episode_number IS NOT NULL
+              OR covered.unlisted
+          )
+        ORDER BY mf.media_folder_id, covered.content_id
     LOOP
         PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
     END LOOP;
@@ -463,9 +576,12 @@ $$;
 
 -- +goose Down
 -- Restores the prior display-order functions and triggers and drops the
--- multi-episode/parked helper indexes and BEFORE DELETE trigger; already-backfilled
--- episode_catalog_entries values remain until their next refresh.
+-- span-reconcile table/function, multi-episode/parked helper indexes, and
+-- BEFORE DELETE trigger; already-backfilled episode_catalog_entries values
+-- remain until their next refresh.
 -- +goose StatementBegin
+DROP FUNCTION IF EXISTS public.reconcile_episode_catalog_spans(integer);
+DROP TABLE IF EXISTS public.episode_catalog_span_reconcile;
 DROP TRIGGER IF EXISTS trg_episode_catalog_entries_episodes_before_delete ON public.episodes;
 DROP FUNCTION IF EXISTS public.episode_catalog_entries_episodes_before_delete_trigger();
 
@@ -583,6 +699,75 @@ AFTER INSERT OR UPDATE OF content_id, series_id, title, sort_title, overview, ep
     air_date, runtime, rating_imdb, rating_tmdb, created_at OR DELETE
 ON public.episodes FOR EACH ROW
 EXECUTE FUNCTION public.episode_catalog_entries_episodes_trigger();
+
+CREATE OR REPLACE FUNCTION public.reconcile_episode_catalog_spans(p_media_folder_id integer)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    dirty_series text[];
+    dirty_episodes text[];
+    rec record;
+BEGIN
+    WITH claimed AS (
+        SELECT id, series_id, episode_id
+        FROM public.episode_catalog_span_reconcile
+        WHERE media_folder_id = p_media_folder_id
+        ORDER BY id
+        FOR UPDATE
+    ),
+    deleted AS (
+        DELETE FROM public.episode_catalog_span_reconcile r
+        USING claimed c
+        WHERE r.id = c.id
+    )
+    SELECT
+        COALESCE(array_agg(DISTINCT series_id), ARRAY[]::text[]),
+        COALESCE(array_agg(DISTINCT episode_id) FILTER (WHERE episode_id IS NOT NULL), ARRAY[]::text[])
+    INTO dirty_series, dirty_episodes
+    FROM claimed;
+
+    IF array_length(dirty_series, 1) IS NULL AND array_length(dirty_episodes, 1) IS NULL THEN
+        RETURN;
+    END IF;
+
+    FOR rec IN
+        SELECT DISTINCT target_id
+        FROM (
+            SELECT ep_id AS target_id
+            FROM unnest(dirty_episodes) AS ep_id
+            UNION
+            SELECT covered.content_id AS target_id
+            FROM public.media_files mf
+            JOIN public.episodes first ON first.content_id = mf.episode_id
+            JOIN public.episodes covered ON covered.series_id = first.series_id
+                 AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
+                 AND COALESCE(covered.file_episode_number, covered.episode_number)
+                     BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
+                         AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                 AND COALESCE(covered.file_episode_number, covered.episode_number)
+                     BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+            WHERE mf.media_folder_id = p_media_folder_id
+              AND mf.episode_id IS NOT NULL
+              AND mf.missing_since IS NULL
+              AND mf.multi_episode_end > mf.multi_episode_start
+              AND first.series_id = ANY(dirty_series)
+            UNION
+            SELECT parked.content_id AS target_id
+            FROM public.episodes src
+            JOIN public.episodes parked
+              ON parked.series_id = src.series_id
+             AND parked.content_id <> src.content_id
+             AND parked.unlisted
+             AND parked.metadata_source IS DISTINCT FROM 'scanner_fallback'
+             AND COALESCE(parked.file_season_number, parked.season_number) = COALESCE(src.file_season_number, src.season_number)
+             AND COALESCE(parked.file_episode_number, parked.episode_number) = COALESCE(src.file_episode_number, src.episode_number)
+            WHERE src.content_id = ANY(dirty_episodes)
+        ) targets
+        ORDER BY target_id
+    LOOP
+        PERFORM public.refresh_episode_catalog_entry(rec.target_id, p_media_folder_id);
+    END LOOP;
+END;
+$$;
 -- +goose StatementEnd
 
 DROP INDEX IF EXISTS public.idx_episodes_parked_file_place;
