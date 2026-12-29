@@ -321,9 +321,9 @@ const localSidecarReplace = `DO UPDATE SET
 // replacing is safe. A row that was already matched keeps its records, which a
 // scan may have advanced past what this match read. An existing row is read
 // under the row lock the upsert takes anyway, so no other writer changes its
-// status between the read and the write. An absent row has nothing to lock, so
-// a writer that inserts it between the read and the write is not excluded; every
-// caller of an initial match passes a skeleton's ID, so the row exists.
+// status between the read and the write. An absent row has nothing to lock. An
+// initial match passes a stored skeleton's ID, or an upsert that fails when
+// another writer inserted the row since (InsertIfAbsentTx).
 func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, upsert func() error) (bool, error) {
 	var status string
 	var skeleton bool

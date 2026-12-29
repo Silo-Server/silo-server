@@ -222,6 +222,39 @@ func (r *ItemRepository) DeleteIfUnreferenced(ctx context.Context, contentID str
 	return len(deletedIDs) > 0, nil
 }
 
+// unusedContentIDsSQL adds, to the references that keep an orphaned item, the
+// item itself and what may go with an item but follows one that is renamed. Some
+// of those tables have no index on the ID, so each is read once for all IDs.
+const unusedContentIDsSQL = `
+	SELECT mi.content_id
+	FROM unnest($1::text[]) AS mi(content_id)
+	WHERE mi.content_id <> ALL (ARRAY(
+		SELECT content_id FROM public.media_items WHERE content_id = ANY($1)
+		UNION ALL SELECT item_id FROM public.movie_availability WHERE item_id = ANY($1)
+		UNION ALL SELECT content_id FROM public.media_transfers WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM public.playback_shuffle_items WHERE content_id = ANY($1)
+		UNION ALL SELECT media_item_id FROM public.playback_start_refusals WHERE media_item_id = ANY($1)
+		UNION ALL SELECT content_id FROM public.watch_together_dismissals WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM public.watch_together_history WHERE content_id = ANY($1)
+		UNION ALL SELECT media_item_id FROM public.watchlist_title_promotions WHERE media_item_id = ANY($1)
+	  ))
+	  AND ` + orphanedMediaItemSafetyConditions
+
+// UnusedContentIDs returns those of contentIDs that nothing refers to, so a
+// movie can take another ID without a rename. User state names a content ID
+// without a foreign key, and outlives an item deleted with its library.
+func (r *ItemRepository) UnusedContentIDs(ctx context.Context, contentIDs []string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, unusedContentIDsSQL, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("finding unused content IDs: %w", err)
+	}
+	unused, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("collecting unused content IDs: %w", err)
+	}
+	return unused, nil
+}
+
 type OrphanedProvisionalCleanupStats struct {
 	Candidates int
 	Deleted    int

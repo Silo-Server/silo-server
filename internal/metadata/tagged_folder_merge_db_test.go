@@ -115,6 +115,7 @@ func (p *stubTMDB) GetMetadata(_ context.Context, req metadata.MetadataRequest) 
 type ingestHarness struct {
 	scan     *scanner.Scanner
 	pool     *pgxpool.Pool
+	worker   *metadata.MatchWorker
 	folders  *catalog.FolderRepository
 	executor *libraryingest.Executor
 	service  *metadata.MetadataService
@@ -158,6 +159,7 @@ func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.
 	movieQueue := metadata.NewMovieMatchQueueRepository(pool, files)
 	worker := metadata.NewMatchWorker(service, files, 2, 10, time.Hour)
 	worker.SetMovieFileClaimer(movieQueue)
+	worker.SetSeriesRootClaimer(metadata.NewSeriesRootMatchQueueRepository(pool), true)
 
 	scan := scanner.NewScanner(files, "", nil, 1, false, 0)
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, metadata.NewSeriesRootMatchQueueRepository(pool)))
@@ -170,6 +172,7 @@ func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.
 	return &ingestHarness{
 		scan:     scan,
 		pool:     pool,
+		worker:   worker,
 		service:  service,
 		folders:  folders,
 		executor: libraryingest.NewExecutor(scan, matcher, folders, skipped, nil, nil),
@@ -180,13 +183,19 @@ func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.
 // item its files reached, when the test ends.
 func (h *ingestHarness) movieLibrary(t *testing.T, root string) *models.MediaFolder {
 	t.Helper()
+	return h.library(t, "movies", root)
+}
+
+// library is movieLibrary for a library of any kind.
+func (h *ingestHarness) library(t *testing.T, kind, root string) *models.MediaFolder {
+	t.Helper()
 	ctx := context.Background()
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
 		Name:  fmt.Sprintf("Tagged merge %d", time.Now().UnixNano()),
-		Type:  "movies",
+		Type:  kind,
 		Paths: []string{root},
 	})
 	if err != nil {

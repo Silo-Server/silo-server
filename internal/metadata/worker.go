@@ -782,6 +782,7 @@ func (w *MatchWorker) processQueuedMovieFiles(ctx context.Context, jobs []models
 		processed atomic.Int64
 		folders   sync.Map
 	)
+	ctx = w.withNewMovieIDs(ctx, jobs, &folders)
 	for i := 0; i < w.workerCount(); i++ {
 		wg.Go(func() {
 			for job := range jobChan {
@@ -891,16 +892,25 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	var changedID string
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
-		req.movieFileID = file.ID
+		req.movieFileID, req.unstored = file.ID, skeleton.unstored
 		result, processErr := w.service.Process(ctx, req)
+		if processErr != nil && !errors.Is(processErr, errMovieConverted) && !errors.Is(processErr, errUnstoredIDTaken) {
+			// A new movie the failed match did not store shows as unmatched
+			// until its retry.
+			if err := w.service.storeUnmatched(ctx, &req); err != nil {
+				processErr = errors.Join(processErr, err)
+			}
+		}
 		if errors.Is(processErr, errMovieConverted) {
 			// The conversion already retired this claim. The former owner
 			// may still have other versions, so leave its status alone.
 			return true
 		}
-		contentID := resultContentID(result, skeleton.ContentID)
+		contentID := resultContentID(result, skeleton.storedContentID())
 		if processErr != nil {
-			w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
+			if contentID != "" {
+				w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
+			}
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.movieClaimer.UpdateError(ctx, file.ID, job.LeaseToken, queueErr); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
@@ -1793,6 +1803,7 @@ func (w *MatchWorker) collapseClaimedSeriesBatch(ctx context.Context, files []*m
 
 type matchFolderConfig struct {
 	enabled bool
+	movies  bool // a movie library, not a mixed one
 	paths   []string
 }
 
@@ -1823,6 +1834,7 @@ func (w *MatchWorker) matchFolderConfig(ctx context.Context, folderID int, cache
 	}
 	if folder != nil {
 		config.enabled = folder.Enabled
+		config.movies = librarykind.IsMovie(folder.Type)
 		config.paths = slices.Clone(folder.Paths)
 	}
 

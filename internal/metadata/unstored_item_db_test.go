@@ -1,0 +1,404 @@
+package metadata_test
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// interruptedTMDB runs meanwhile once, after the match chose its movie and
+// before the movie is stored.
+type interruptedTMDB struct {
+	*stubTMDB
+	meanwhile func()
+}
+
+func (p *interruptedTMDB) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	if run := p.meanwhile; run != nil {
+		p.meanwhile = nil
+		run()
+	}
+	return p.stubTMDB.GetMetadata(ctx, req)
+}
+
+// retryMatches makes the library's queued movies due and ingests it again.
+func (h *ingestHarness) retryMatches(t *testing.T, folder *models.MediaFolder) {
+	t.Helper()
+	if _, err := h.pool.Exec(t.Context(), `UPDATE movie_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.ingest(t, folder)
+}
+
+func (h *ingestHarness) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := h.pool.QueryRow(t.Context(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+// waitForBlocked returns once that many sessions wait for a lock.
+func (h *ingestHarness) waitForBlocked(t *testing.T, sessions int) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for blocked := 0; blocked < sessions; {
+		if err := h.pool.QueryRow(ctx, `SELECT COUNT(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&blocked); err != nil {
+			t.Errorf("waiting for %d blocked sessions: %v", sessions, err)
+			return
+		}
+	}
+}
+
+const libraryMembersSQL = `SELECT COUNT(*) FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`
+
+// TestUntaggedMovieIsStoredUnderItsMatchDB covers movies without a provider
+// tag. A match stores one under the match's ID from the start: a temporary
+// local ID would cost a rename across every table. Without a match the movie
+// is still stored and listed, and a later match keeps what a profile saved.
+func TestUntaggedMovieIsStoredUnderItsMatchDB(t *testing.T) {
+	heat := catalogMovie{tmdb: "9490001", imdb: "tt9490001", title: "Heat Alpha", year: 1995}
+	late := catalogMovie{tmdb: "9490002", imdb: "tt9490002", title: "Late Bravo", year: 2001}
+	tmdb := &stubTMDB{movies: []catalogMovie{heat}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	heatFile := writeMovieFile(t, filepath.Join(folder.Paths[0], "Heat Alpha (1995)"), "Heat Alpha (1995).mkv")
+	heat4K := writeMovieFile(t, filepath.Join(folder.Paths[0], "Heat Alpha (1995)"), "Heat Alpha (1995) - 2160p.mkv")
+	lateFile := writeMovieFile(t, filepath.Join(folder.Paths[0], "Late Bravo (2001)"), "Late Bravo (2001).mkv")
+	h.ingest(t, folder)
+
+	heatItem := h.expectMatched(t, heatFile, heat)
+	h.expectMatched(t, heat4K, heat)
+	if n := h.count(t, libraryMembersSQL, heatItem.contentID, folder.ID); n != 1 {
+		t.Errorf("Heat Alpha has %d memberships, want 1", n)
+	}
+	for _, path := range []string{heatFile, heat4K} {
+		if n := h.count(t, `SELECT COUNT(*) FROM catalog_item_change_events WHERE content_id = $1`, contentid.ForLocal(path)); n != 0 {
+			t.Errorf("%s was stored under a temporary ID first", filepath.Base(path))
+		}
+	}
+
+	local := contentid.ForLocal(lateFile)
+	if got := h.itemOf(t, lateFile); got.contentID != local || got.status != "unmatched" {
+		t.Fatalf("the movie without a match is on %+v, want unmatched %s", got, local)
+	}
+	if n := h.count(t, libraryMembersSQL, local, folder.ID); n != 1 {
+		t.Errorf("the movie without a match has %d memberships, want 1", n)
+	}
+	if _, err := h.pool.Exec(t.Context(), `UPDATE media_items SET custom_tags = '{keep}' WHERE content_id = $1`, local); err != nil {
+		t.Fatal(err)
+	}
+
+	tmdb.mu.Lock()
+	tmdb.movies = append(tmdb.movies, late)
+	tmdb.mu.Unlock()
+	h.retryMatches(t, folder)
+	lateItem := h.expectMatched(t, lateFile, late)
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1 AND custom_tags = '{keep}'`, lateItem.contentID); n != 1 {
+		t.Error("the late match lost the movie's custom tags")
+	}
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, local); n != 0 {
+		t.Error("the late match left the local item behind")
+	}
+}
+
+// TestReturningMovieKeepsItsFavoriteDB covers a movie whose item is gone while a
+// favorite still names its local ID, as after its library was deleted and
+// added again.
+func TestReturningMovieKeepsItsFavoriteDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490005", imdb: "tt9490005", title: "Returning Echo", year: 2004}
+	tmdb := &stubTMDB{}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Returning Echo (2004)"), "Returning Echo (2004).mkv")
+	h.ingest(t, folder)
+
+	var userID int
+	if err := h.pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, path).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	local := contentid.ForLocal(path)
+	if _, err := h.pool.Exec(t.Context(), `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, 'profile', $2)`, userID, local); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{`DELETE FROM media_files WHERE content_id = $1`, `DELETE FROM media_items WHERE content_id = $1`} {
+		if _, err := h.pool.Exec(t.Context(), query, local); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tmdb.mu.Lock()
+	tmdb.movies = append(tmdb.movies, movie)
+	tmdb.mu.Unlock()
+	h.ingest(t, folder)
+	item := h.expectMatched(t, path, movie)
+	if n := h.count(t, `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND media_item_id = $2`, userID, item.contentID); n != 1 {
+		t.Error("the returning movie lost its favorite")
+	}
+}
+
+// TestMatchLeavesAMovieStoredMeanwhileAloneDB covers another server storing the
+// same movie under another ID while this match is about to store it. The
+// provider ID can have one owner. The match must join that movie, not write its
+// own text and IDs over it.
+func TestMatchLeavesAMovieStoredMeanwhileAloneDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490006", imdb: "tt9490006", title: "Contested Foxtrot", year: 2007}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Contested Foxtrot (2007)"), "Contested Foxtrot (2007).mkv")
+	other := h.movieLibrary(t, filepath.Join(t.TempDir(), "Other"))
+
+	// Hold the file's row so the match, which has found no such movie, waits to
+	// store it. Store the other server's movie, then let the match go on.
+	stored := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		tx, err := h.pool.Begin(context.Background())
+		if err == nil {
+			_, err = tx.Exec(context.Background(), `SELECT 1 FROM media_files WHERE file_path = $1 FOR UPDATE`, path)
+		}
+		if err != nil {
+			stored <- err
+			return
+		}
+		go func() {
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			h.waitForBlocked(t, 1)
+			_, err := h.pool.Exec(t.Context(), `WITH theirs AS (
+						INSERT INTO media_items (content_id, type, title, overview, status, imdb_id, locked_fields, default_metadata_language)
+						VALUES ('movie-imdb-tt9490006', 'movie', 'Titre original', 'Leur description', 'matched', 'tt9490006', '{1}', 'fr') RETURNING content_id
+					), member AS (
+						INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $1::int FROM theirs
+					), file AS (
+						INSERT INTO media_files (media_folder_id, file_path, content_id) SELECT $1::int, $2, content_id FROM theirs
+					) INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) SELECT content_id, 'movie', p, v
+					FROM theirs, (VALUES ('imdb', 'tt9490006'), ('tvdb', '949006')) AS ids(p, v)`, other.ID, filepath.Join(other.Paths[0], "Contested Foxtrot.mkv"))
+			stored <- err
+		}()
+	}
+	h.ingest(t, folder)
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-stored; err != nil {
+		t.Fatal(err)
+	}
+	const theirsSQL = `SELECT COUNT(*) FROM media_items mi JOIN media_item_provider_ids p ON p.content_id = mi.content_id AND p.provider = 'tvdb'
+		WHERE mi.content_id = 'movie-imdb-tt9490006' AND mi.title = 'Titre original' AND mi.overview = 'Leur description' AND mi.default_metadata_language = 'fr'`
+	if n := h.count(t, theirsSQL); n != 1 {
+		t.Error("the match wrote over the movie the other server stored")
+	}
+	h.retryMatches(t, folder)
+	if got := h.itemOf(t, path); got.contentID != "movie-imdb-tt9490006" {
+		t.Errorf("the retry put the file on %+v, want the other server's movie", got)
+	}
+	if n := h.count(t, theirsSQL); n != 1 {
+		t.Error("the retry replaced the text or IDs of the movie it joined")
+	}
+}
+
+// TestMovieIsLinkedBeforeItsMatchWhereOthersTakeItsFileDB covers the two setups
+// where another job takes a file without an item while the providers answer: a
+// mixed library's series job, and the fallback that runs with the TV queue off.
+func TestMovieIsLinkedBeforeItsMatchWhereOthersTakeItsFileDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, library string
+		tvQueue       bool
+	}{{"mixed library", "mixed", true}, {"TV queue off", "movies", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			movie := catalogMovie{tmdb: "9490004", imdb: "tt9490004", title: "Mixed Delta", year: 1993}
+			tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+			h := newIngestHarness(t, tmdb)
+			h.worker.SetSeriesRootClaimer(metadata.NewSeriesRootMatchQueueRepository(h.pool), tc.tvQueue)
+			folder := h.library(t, tc.library, filepath.Join(t.TempDir(), "Films"))
+			path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Mixed Delta (1993)"), "Mixed Delta (1993).mkv")
+			var linked string
+			tmdb.meanwhile = func() { linked = h.itemOf(t, path).contentID }
+			h.ingest(t, folder)
+			h.expectMatched(t, path, movie)
+			if linked == "" {
+				t.Error("the film's file was unlinked while its match ran")
+			}
+		})
+	}
+}
+
+// TestLibraryDeletionSeesAMovieBeingStoredDB covers a library deleted while a
+// match stores a movie in it. Deletion disables the library and then looks for
+// its items. It must wait for the match, or the movie stays behind without a
+// file or a library.
+func TestLibraryDeletionSeesAMovieBeingStoredDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490007", imdb: "tt9490007", title: "Deleted Golf", year: 2008}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	writeMovieFile(t, filepath.Join(folder.Paths[0], "Deleted Golf (2008)"), "Deleted Golf (2008).mkv")
+
+	// Hold the membership table, so the match stops after it linked the file and
+	// before it commits. Let the deletion get as far as it can, then let go.
+	deleted := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		tx, err := h.pool.Begin(context.Background())
+		if err == nil {
+			_, err = tx.Exec(context.Background(), `LOCK TABLE media_item_libraries IN SHARE MODE`)
+		}
+		if err != nil {
+			deleted <- err
+			return
+		}
+		go func() {
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			h.waitForBlocked(t, 1)
+			go func() {
+				_, err := h.pool.Exec(context.Background(), `UPDATE media_folders SET enabled = false WHERE id = $1`, folder.ID)
+				if err == nil {
+					_, err = h.folders.DeleteWithStats(context.Background(), folder.ID, nil)
+				}
+				deleted <- err
+			}()
+			h.waitForBlocked(t, 2)
+		}()
+	}
+	_, err := h.executor.IngestFolder(t.Context(), folder)
+	if tmdb.meanwhile != nil {
+		t.Fatalf("the match never asked for the movie: %v", err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = 'movie-tmdb-9490007'`); n != 0 {
+		t.Error("the deleted library left its movie behind")
+	}
+}
+
+// TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB covers what can happen to
+// a file, its library or the movie between choosing a movie's match and storing
+// it. The match must keep each of those changes, and must join the same movie
+// when it exists by then.
+func TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490003", imdb: "tt9490003", title: "Meanwhile Charlie", year: 1999}
+	target := "movie-tmdb-" + movie.tmdb
+	for _, tc := range []struct {
+		name string
+		// meanwhile is run with the file ID and library ID.
+		meanwhile string
+		check     func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string)
+	}{
+		{
+			name: "another writer links the file",
+			meanwhile: `WITH other AS (
+					INSERT INTO media_items (content_id, type, title, status) VALUES ('movie-tmdb-9490099', 'movie', 'Other', 'matched') RETURNING content_id
+				), member AS (
+					INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2::int FROM other
+				) UPDATE media_files SET content_id = (SELECT content_id FROM other) WHERE id = $1::int`,
+			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
+				if got := h.itemOf(t, path); got.contentID != "movie-tmdb-9490099" {
+					t.Errorf("the file is on %q, want the other writer's item", got.contentID)
+				}
+				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, target); n != 0 {
+					t.Error("the match stored an item without a file")
+				}
+			},
+		},
+		{
+			name:      "the library is disabled",
+			meanwhile: `UPDATE media_folders SET enabled = false WHERE id = $2::int AND $1::int > 0`,
+			check: func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string) {
+				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = ANY($1)`, []string{target, contentid.ForLocal(path)}); n != 0 {
+					t.Error("the match added an item to a disabled library")
+				}
+				if _, err := h.pool.Exec(t.Context(), `UPDATE media_folders SET enabled = true WHERE id = $1`, folder.ID); err != nil {
+					t.Fatal(err)
+				}
+				h.retryMatches(t, folder)
+				h.expectMatched(t, path, movie)
+			},
+		},
+		{
+			name:      "a scan marks the file missing",
+			meanwhile: `UPDATE media_files SET missing_since = NOW() WHERE id = $1::int AND $2::int > 0`,
+			check: func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string) {
+				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = ANY($1)`, []string{target, contentid.ForLocal(path)}); n != 0 {
+					t.Error("the match listed a movie without a present file")
+				}
+			},
+		},
+		{
+			name:      "the file moves to another library",
+			meanwhile: `UPDATE media_files SET media_folder_id = (SELECT id FROM media_folders WHERE name = 'other of ' || $2::int) WHERE id = $1::int`,
+			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
+				if got := h.itemOf(t, path); got.contentID != "" {
+					t.Errorf("the match linked a file of another library to %q", got.contentID)
+				}
+			},
+		},
+		{
+			// A scan that began after 2020 has not seen this file.
+			name:      "the file was last seen before a running scan",
+			meanwhile: `UPDATE media_files SET updated_at = '2020-01-01' WHERE id = $1::int AND $2::int > 0`,
+			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
+				h.expectMatched(t, path, movie)
+				if n := h.count(t, `SELECT COUNT(*) FROM media_files WHERE file_path = $1 AND updated_at = '2020-01-01'`, path); n != 1 {
+					t.Error("the match made the file look seen, so the scan would keep it if it was deleted")
+				}
+			},
+		},
+		{
+			// An item from before provider IDs named items.
+			name: "the movie exists under a local ID",
+			meanwhile: `WITH old AS (
+					INSERT INTO media_items (content_id, type, title, status, imdb_id) SELECT 'local-94900030000000000000000000aa', 'movie', 'Meanwhile Charlie', 'matched', 'tt9490003' WHERE $1::int > 0 RETURNING content_id
+				), member AS (
+					INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2::int FROM old
+				) INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) SELECT content_id, 'movie', 'imdb', 'tt9490003' FROM old`,
+			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
+				h.expectMatched(t, path, movie)
+			},
+		},
+		{
+			name: "another server stores the movie",
+			meanwhile: `INSERT INTO media_items (content_id, type, title, status, tmdb_id, imdb_id, custom_tags)
+				SELECT 'movie-tmdb-9490003', 'movie', 'Meanwhile Charlie', 'matched', '9490003', 'tt9490003', '{first}' WHERE $1::int > 0 AND $2::int > 0`,
+			check: func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string) {
+				h.retryMatches(t, folder)
+				h.expectMatched(t, path, movie)
+				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1 AND custom_tags = '{first}'`, target); n != 1 {
+					t.Error("the match replaced the item the other server stored")
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+			h := newIngestHarness(t, tmdb)
+			folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+			other := h.movieLibrary(t, filepath.Join(t.TempDir(), "Other"))
+			if _, err := h.pool.Exec(t.Context(), `UPDATE media_folders SET name = 'other of ' || $2::int WHERE id = $1`, other.ID, folder.ID); err != nil {
+				t.Fatal(err)
+			}
+			path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Meanwhile Charlie (1999)"), "Meanwhile Charlie (1999).mkv")
+			tmdb.meanwhile = func() {
+				var fileID int
+				if err := h.pool.QueryRow(context.Background(), `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID); err != nil {
+					t.Error(err)
+					return
+				}
+				if _, err := h.pool.Exec(context.Background(), tc.meanwhile, fileID, folder.ID); err != nil {
+					t.Error(err)
+				}
+			}
+			h.ingest(t, folder)
+			if tmdb.meanwhile != nil {
+				t.Fatal("the match never asked for metadata")
+			}
+			tc.check(t, h, folder, path)
+		})
+	}
+}

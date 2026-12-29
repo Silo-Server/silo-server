@@ -355,7 +355,9 @@ func (s *MetadataService) fetchFallbackText(
 
 	var existing *models.MediaItem
 	var locked []MetadataField
-	if req.ContentID != "" && s.itemRepo != nil {
+	if req.unstored.pending() {
+		existing = req.unstored.as(req.ContentID)
+	} else if req.ContentID != "" && s.itemRepo != nil {
 		stored, err := s.itemRepo.GetByID(ctx, req.ContentID)
 		if err != nil {
 			// Persistence loads it again and decides; without it the gaps

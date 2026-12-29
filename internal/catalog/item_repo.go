@@ -596,6 +596,11 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 	return inserted, nil
 }
 
+// InsertIfAbsentTx is InsertIfAbsent in the caller's transaction.
+func (r *ItemRepository) InsertIfAbsentTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) (bool, error) {
+	return r.writeItem(ctx, tx, item, false, false)
+}
+
 // SetEpisodeMetadataState stores a series' episode-completeness flag and the
 // time it was checked, leaving every other column as stored. Neither column is
 // searchable, so no search event is queued. It returns ErrItemNotFound when no

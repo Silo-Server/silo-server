@@ -900,7 +900,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
 
-	if req.Mode != ModeIdentify {
+	if req.Mode != ModeIdentify && !req.unstored.pending() {
 		pinned, err := s.pinnedUnmatched(ctx, req.ContentID)
 		if err != nil {
 			return nil, err
@@ -1685,6 +1685,9 @@ func (s *MetadataService) ProcessWithProviders(ctx context.Context, req ProcessR
 
 func (s *MetadataService) prepareProcessRequest(ctx context.Context, req ProcessRequest) (ProcessRequest, error) {
 	req.callerProviderIDs = maps.Clone(req.ProviderIDs)
+	if req.unstored.pending() {
+		return req, nil
+	}
 	durableIDs, err := s.loadDurableProviderIDs(ctx, req.ContentID)
 	if err != nil {
 		return req, err
@@ -2520,6 +2523,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	runtimeMismatch := movieFeatureShortMismatch(movieDuration, accumulator.Runtime) &&
 		!nfoIDSurvived && !anyProviderIDKept(accumulatedIDs, explicitMovieIDs)
 	if nfoRetry || runtimeMismatch {
+		if err := s.storeUnmatched(ctx, &req); err != nil {
+			return nil, err
+		}
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
 		if matchDecision == nil {
 			matchDecision = &MatchDecision{Threshold: automaticMatchAcceptanceFloor}
@@ -2925,6 +2931,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	}
 	// Phase 5: Merge & Persist.
 	if !accumulator.HasMetadata && accumulator.Title == "" {
+		if err := s.storeUnmatched(ctx, &req); err != nil {
+			return nil, err
+		}
 		// Record stale IDs for providers that returned 404.
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
 		if matchDecision == nil {
@@ -3331,7 +3340,7 @@ func (s *MetadataService) mergeAndPersist(
 	// ID before the rest of the write. A later failure reports that ID with
 	// its error, so the caller doesn't act on a row that no longer exists.
 	defer func() {
-		if err != nil && result == nil && req.ContentID != "" && contentID != req.ContentID {
+		if err != nil && result == nil && req.ContentID != "" && contentID != req.ContentID && !req.unstored.pending() {
 			result = &ProcessResult{ContentID: contentID}
 		}
 	}()
@@ -3376,7 +3385,29 @@ func (s *MetadataService) mergeAndPersist(
 	// Load locked fields and durable provider IDs if refreshing an existing item.
 	var locked []MetadataField
 	var durableIDs map[string]string
-	if !isNew && contentID != "" {
+	unstored := req.unstored.pending()
+	if unstored {
+		contentID, mergedIntoExisting, err = s.placeUnstored(ctx, req.unstored, accumulator.ProviderIDs, contentType)
+		if err != nil {
+			return nil, err
+		}
+		if mergedIntoExisting {
+			if err := fence.enter(ctx, contentID); err != nil {
+				return nil, err
+			}
+			existingItem, err = s.itemRepo.GetByID(ctx, contentID)
+			if err != nil {
+				return nil, fmt.Errorf("loading the item a new movie joined: %w", err)
+			}
+			locked = intSliceToFields(existingItem.LockedFields)
+			durableIDs, err = s.loadDurableProviderIDs(ctx, contentID)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			existingItem = req.unstored.as(contentID)
+		}
+	} else if !isNew && contentID != "" {
 		existing, err := s.itemRepo.GetByID(ctx, contentID)
 		if err == nil {
 			existingItem = existing
@@ -3412,8 +3443,9 @@ func (s *MetadataService) mergeAndPersist(
 	// the same way, keeping its locks, and doesn't follow a merge either.
 	rebuildsRow := req.rebuildMatch
 	// Identity repairs (rebinding, local-ID promotion) belong to matching and
-	// refreshes, never to an enrichment write.
-	if !req.writesFieldsOnly() && !isNew && contentID != "" && existingItem != nil && (isProvisionalOwnershipStatus(existingItem.Status) || len(durableIDs) == 0) {
+	// refreshes, never to an enrichment write. placeUnstored did the rebinding
+	// for an unstored movie.
+	if !unstored && !req.writesFieldsOnly() && !isNew && contentID != "" && existingItem != nil && (isProvisionalOwnershipStatus(existingItem.Status) || len(durableIDs) == 0) {
 		reboundTo, err := s.rebindItemByProviderIDsLocked(ctx, contentID, accumulator.ProviderIDs, contentType, req.Mode == ModeIdentify)
 		if err != nil {
 			return nil, err
@@ -3881,6 +3913,7 @@ func (s *MetadataService) mergeAndPersist(
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
 			movieFileID:        req.movieFileID,
+			unstored:           req.unstored,
 			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
@@ -4160,8 +4193,9 @@ func (s *MetadataService) mergeAndPersist(
 	// Ensure library membership exists after successful enrichment. This call
 	// site runs inside mergeAndPersist, so the item is known to be matched at
 	// this point; it uses the matched-only upsert as a secondary confirmation,
-	// on the status the write above just stored.
-	if req.Mode == ModeInitialMatch && req.FolderID != "" {
+	// on the status the write above just stored. A movie the match stored got
+	// its membership with its file link.
+	if req.Mode == ModeInitialMatch && req.FolderID != "" && req.unstored == nil {
 		folderID := 0
 		fmt.Sscanf(req.FolderID, "%d", &folderID)
 		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID, req.movieFileID); err != nil {
@@ -4238,7 +4272,10 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
 	movieFileID int
-	fieldsOnly  bool
+	// unstored, while it has no row, is stored by this write together with its
+	// file link and library membership.
+	unstored   *unstoredItem
+	fieldsOnly bool
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
@@ -4357,6 +4394,12 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	if reboundTo == "" {
 		return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
 	}
+	if reboundTo != contentID && steps.unstored.pending() {
+		// Another match stored the movie since placeUnstored looked. item was
+		// not merged with that row, so writing it there would replace the row's
+		// text, IDs and locked values. The retry joins the row instead.
+		return "", errUnstoredIDTaken
+	}
 	item.ContentID = reboundTo
 	clearDroppedIdentityColumns(item, dropped)
 	if steps.rebound != nil && reboundTo != contentID {
@@ -4407,7 +4450,13 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if err := guardMovieMatch(ctx, tx, steps.movieFileID); err != nil {
+	unstored := steps.unstored.pending()
+	if unstored {
+		err = lockUnstoredFile(ctx, tx, steps.unstored)
+	} else {
+		err = guardMovieMatch(ctx, tx, steps.movieFileID)
+	}
+	if err != nil {
 		return err
 	}
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
@@ -4433,6 +4482,15 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 
 	upsertItem := func() error {
+		if unstored {
+			// A row at this ID appeared since placeUnstored looked. The retry
+			// joins it; writing here would drop what its match stored.
+			inserted, err := itemRepo.InsertIfAbsentTx(ctx, tx, item)
+			if err == nil && !inserted {
+				err = errUnstoredIDTaken
+			}
+			return err
+		}
 		if steps.preserveArtwork {
 			return itemRepo.UpsertPreservingArtworkTx(ctx, tx, item)
 		}
@@ -4482,8 +4540,16 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 			return err
 		}
 	}
+	if unstored {
+		if err := linkUnstoredFile(ctx, tx, steps.unstored, item.ContentID); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit metadata item/provider transaction: %w", err)
+	}
+	if unstored {
+		steps.unstored.contentID = item.ContentID
 	}
 	if steps.sidecar != nil {
 		steps.sidecar.itemRecorded = recorded
@@ -9716,6 +9782,17 @@ type skeletonResult struct {
 	TmdbID           string
 	ImdbID           string
 	TvdbID           string
+	// unstored is set for a new movie the caller matches before it is stored.
+	unstored *unstoredItem
+}
+
+// storedContentID is the item the file is linked to, "" while the movie has
+// no row.
+func (r *skeletonResult) storedContentID() string {
+	if r.unstored != nil {
+		return r.unstored.contentID
+	}
+	return r.ContentID
 }
 
 func hasFolderIDHints(hints *naming.FolderIDHints) bool {
@@ -9968,6 +10045,8 @@ func scannedGroupIdentityChanged(group *models.ScannedMediaGroup, file *models.M
 // are still recorded in skipped_media_roots for admin diagnostics, but they
 // are no longer skipped — a skeleton item is created and entered the match
 // queue with status "pending".
+//
+// A new movie the queue can match first is not stored (unstored_item.go).
 func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models.MediaFile, folderID int, libraryRoots ...string) (*skeletonResult, error) {
 	if s != nil && s.hooks.createOrFindSkeleton != nil {
 		return s.hooks.createOrFindSkeleton(ctx, file, folderID)
@@ -10367,6 +10446,13 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.TmdbID = res.TmdbID
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
+
+	if !splitPinned {
+		if res.unstored = s.unstoredMovie(ctx, item, file); res.unstored != nil {
+			res.ContentID, res.IsNew = contentID, true
+			return res, nil
+		}
+	}
 
 	// A group override can force the ID of an item that is already matched.
 	// Upsert would reset that item to a skeleton, so keep its row. Except for a

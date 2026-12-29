@@ -14,6 +14,18 @@
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
+# A library deleted while a match stores a movie leaves the movie behind, with no
+# file and no library.
+./internal/metadata TestLibraryDeletionSeesAMovieBeingStoredDB
+# A match takes back a file another writer linked meanwhile, adds a movie to a
+# disabled library, or replaces the movie another server stored first.
+./internal/metadata TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB
+# Two servers match one movie at once, and the later one wipes what an admin
+# locked or wrote on it.
+./internal/metadata TestMatchLeavesAMovieStoredMeanwhileAloneDB
+# In a mixed library, or with the TV queue off, another job takes a film's file
+# while the film matches.
+./internal/metadata TestMovieIsLinkedBeforeItsMatchWhereOthersTakeItsFileDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -26,6 +38,8 @@
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
+# A movie that comes back with its library loses the favorites it had.
+./internal/metadata TestReturningMovieKeepsItsFavoriteDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
@@ -36,6 +50,9 @@
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
+# A new movie without a provider tag is renamed across every table when it
+# matches, or loses its tags, favorites and history when a later match finds it.
+./internal/metadata TestUntaggedMovieIsStoredUnderItsMatchDB
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB

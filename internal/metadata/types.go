@@ -125,6 +125,9 @@ type ProcessRequest struct {
 	// movieFileID is the primary file a movie worker matched. A later scan
 	// can convert it to an extra while the providers are answering.
 	movieFileID int
+	// unstored is set while an initial match runs for a movie that has no row
+	// yet; ContentID is then the local ID it would have. See unstored_item.go.
+	unstored *unstoredItem
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
