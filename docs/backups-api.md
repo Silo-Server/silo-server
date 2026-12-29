@@ -632,12 +632,12 @@ for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
 missing titles. Admin backup restores still match retained titles.
 In both cases, an episode ID conflicts when the first provider ID that the
-document and this server both have for it differs. TMDB comes first when it
-numbers the series here, otherwise the order is TVDB, TMDB, then IMDb. Then
-only a unique match by episode provider ID can receive the record, and
-otherwise the episode appears in `unmatched`. On the server that wrote the
-document, an episode that kept its ID while its series was corrected to
-another show still matches by that ID.
+document and this server both have for it differs. TMDB comes first when
+the series has an episode order here that uses TMDB's numbering, otherwise the
+order is TVDB, TMDB, then IMDb. Then only a unique match by episode provider ID
+can receive the record, and otherwise the episode appears in `unmatched`. On
+the server that wrote the document, an episode that kept its ID while its
+series was corrected to another show still matches by that ID.
 
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,

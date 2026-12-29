@@ -1490,9 +1490,11 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). Servers that first numbered a series in
 different orders can assign the same content id to different episodes. The
-first provider id both know decides: TMDB's when TMDB numbers the series here
-(`provider_numbering`), else TVDB, TMDB, then IMDb. The others are often
-inferred, so one that moved does not undo the match. On the server that wrote
+first provider id both know decides: TMDB's when an episode order here records
+TMDB's numbering (`provider_numbering`), else TVDB, TMDB, then IMDb. The others
+are often inferred, so one that moved does not undo the match. A series in
+TMDB's default order records no numbering, so a TVDB id that moved can still
+leave its episode unmatched. On the server that wrote
 the document, a content id still here also stands when the series' own ids
 disagree. Correcting a series to another show replaces its episodes' provider
 ids, and most of their content ids too, but a generated id or one on a dead

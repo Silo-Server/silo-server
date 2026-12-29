@@ -90,9 +90,10 @@ func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string)
 
 // Two servers can first number a series in different orders and mint the
 // same content ID for different episodes. The first provider ID both know
-// decides, starting with the provider that numbers the series here: metadata
-// refreshes infer the others from dates and numbers, so one that moved must
-// not undo a match.
+// decides, starting with TMDB when an episode order records its numbering:
+// metadata refreshes infer the others from dates and numbers, so one that
+// moved must not undo a match. A series in TMDB's default order records no
+// numbering, so a moved TVDB ID can still leave its episode unmatched.
 //
 // Correcting a series to another show replaces its episodes' provider IDs.
 // A watched episode whose generated ID or dead anchor stays is still the same
@@ -139,7 +140,7 @@ func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer, sameServe
 }
 
 // providerIDsDisagree reports whether the first provider ID a and b both
-// have differs: TMDB's when TMDB numbers the series, else in the order a
+// have differs: TMDB's when numbering names it, else in the order a
 // series is matched by.
 func providerIDsDisagree(a, b SeriesRef, numbering string) bool {
 	if numbering == contentid.ProviderTMDB && a.TMDBID != "" && b.TMDBID != "" {
