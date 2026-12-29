@@ -7,8 +7,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
 
-// An edit of a guide's scope, and turning a limited guide on, ask at once for
-// the refreshes that settle whose the channels are; and a channel set back to
+// An edit of a guide's scope, and turning a limited guide on or off, ask at
+// once for the refreshes that settle whose the channels are; and a channel set back to
 // automatic is matched to the guide limited to its live source by name, before
 // the one for every live source that has its guide id.
 func TestAGuideScopeSettlesByItselfDB(t *testing.T) {
@@ -58,6 +58,10 @@ func TestAGuideScopeSettlesByItselfDB(t *testing.T) {
 	require("with one guide", wide, livetv.GuideMatchID)
 	edit(livetv.GuideSourceEdit{Enabled: &on})
 	require("with its own guide turned on", own, livetv.GuideMatchID)
+	edit(livetv.GuideSourceEdit{Enabled: &off})
+	require("with its own guide turned off", wide, livetv.GuideMatchID)
+	edit(livetv.GuideSourceEdit{Enabled: &on})
+	require("with its own guide on again", own, livetv.GuideMatchID)
 
 	other := f.prefix + "other"
 	f.exec(`INSERT INTO tv_sources (id, kind, name) VALUES ($1, 'playlist', $1)`, other)

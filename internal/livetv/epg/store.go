@@ -1,6 +1,7 @@
 package epg
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -260,6 +261,10 @@ func (s *Store) UpdateGuideSourceScope(ctx context.Context, id string, revision 
 			if change, err = s.changeScope(ctx, tx, id, current.Scope, *edit.Scope); err != nil {
 				return err
 			}
+		}
+		if after := cmp.Or(edit.Scope, &current.Scope); current.Enabled && edit.Enabled != nil && !*edit.Enabled && after.Limited {
+			// Off, it goes first for none, and others may take what it has.
+			change.Freed = compact(slices.Concat(change.Freed, after.SourceIDs))
 		}
 		name, enabled, interval := current.Name, current.Enabled, current.RefreshInterval
 		if edit.Name != nil {

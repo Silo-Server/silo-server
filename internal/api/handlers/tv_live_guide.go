@@ -103,10 +103,11 @@ func (g *TVLiveGuide) UpdateGuideSource(ctx context.Context, id string, revision
 		g.scheduleChanged(ctx, change.Released)
 	}
 	// A limited guide source goes before the others only while it is on, so one
-	// read while it was off has channels to take now.
-	if change.Changed || edit.Enabled != nil && *edit.Enabled && source.Scope.Limited {
+	// read while it was off has channels to take now, and one turned off
+	// leaves its own to them.
+	if change.Changed || len(change.Freed) > 0 || edit.Enabled != nil && *edit.Enabled && source.Scope.Limited {
 		if _, err := g.Requests.RequestServing(ctx, change.Freed, id); err != nil {
-			g.logger().WarnContext(ctx, "the guides were not asked to refresh after a guide source's scope changed; they do on their schedule",
+			g.logger().WarnContext(ctx, "the guides were not asked to refresh after an edit of a guide source; one with no schedule needs a refresh by hand",
 				"component", "tv", "guide_source_id", id, "error", err)
 		}
 	}

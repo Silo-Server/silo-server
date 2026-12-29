@@ -9,7 +9,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
 
-// ScopeChange is what an edit of a guide source's scope changed for others.
+// ScopeChange is what an edit of a guide source's scope, or one that turned a
+// limited one off, changed for others.
 type ScopeChange struct {
 	// Changed is an edit that gave the guide source another scope.
 	Changed bool
@@ -17,8 +18,8 @@ type ScopeChange struct {
 	// guide source ended with the edit.
 	Released []string
 	// Freed are the live sources that lost channels, or that the guide source
-	// no longer goes first for (livetv.GuideScopes.First): other guide
-	// sources may match their channels now.
+	// no longer goes first for (livetv.GuideScopes.First), turned off
+	// included: other guide sources may match their channels now.
 	Freed []string
 }
 

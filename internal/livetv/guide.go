@@ -372,13 +372,25 @@ func (s GuideScopes) First(guideSourceID, liveSourceID string) bool {
 	return s[guideSourceID].Enabled && s.serves(guideSourceID, liveSourceID)
 }
 
+// off reports a limited guide source that is turned off.
+func (s GuideScopes) off(guideSourceID string) bool {
+	limited, ok := s[guideSourceID]
+	return ok && !limited.Enabled
+}
+
 // OpenTo reports whether a refresh of a guide source may match the channel
 // by its guide id, and by its name (rules 1 and 2 of MatchGuide).
 func (c MappableChannel) OpenTo(guideSourceID string) (byID, byName bool) {
 	switch current := c.Current; {
 	case current.Match == GuideMatchOverride, current.Match == GuideMatchOff, !c.Scopes.serves(guideSourceID, c.SourceID), c.reserved(guideSourceID):
 		return false, false
-	case current.GuideSourceID == "", current.GuideSourceID == guideSourceID, c.TakenFrom == guideSourceID, current.Match == GuideMatchSharedID:
+	case current.GuideSourceID == "", current.GuideSourceID == guideSourceID, current.Match == GuideMatchSharedID:
+		return true, true
+	case c.Scopes.off(guideSourceID):
+		// Refreshed by hand: what it took, the next refresh of a guide source
+		// that is on would take back.
+		return false, false
+	case c.TakenFrom == guideSourceID, c.Scopes.off(current.GuideSourceID):
 		return true, true
 	case c.Scopes.First(guideSourceID, c.SourceID) && !c.limited(current.GuideSourceID):
 		return true, true
@@ -427,6 +439,10 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 //     Kept, until the misses of the limited one are over (LastMiss): a gap in
 //     the right guide must not bring back the wrong one. Two limited guide
 //     sources, or two that serve every live source, are equals.
+//     Turning a limited guide source off undoes that: any other that serves
+//     the channel's live source takes what it holds, by guide id or by name,
+//     if it has programs ahead. While it is off, a refresh of it takes no
+//     channel another guide source has matched. Turned on, it goes first again.
 //  3. Otherwise the channel's guide id, if a guide channel has exactly that
 //     key, or the same key without regard to case when exactly one does.
 //     Several channels may share one guide channel: each gets its programs,

@@ -57,7 +57,12 @@ func TestMatchGuideScopes(t *testing.T) {
 		{"not while it is kept", "wide", MappableChannel{GuideID: "one.example", Current: held("own", id), Kept: true}, listed, held("own", id), false},
 		{"not one taken from it", "wide", MappableChannel{GuideID: "one.example", Current: held("own", name), TakenFrom: "wide"}, listed, held("own", name), false},
 		{"but once the limited guide's misses are over", "wide", MappableChannel{GuideID: "one.example", Current: held("own", id), Kept: true, LastMiss: true}, listed, held("wide", id), false},
-		{"or while its holder is off", "wide", MappableChannel{GuideID: "one.example", Current: held("off", id), Kept: true}, listed, held("wide", id), false},
+		{"or while its holder is off", "wide", MappableChannel{GuideID: "one.example", Current: held("off", id)}, listed, held("wide", id), false},
+		{"by name too", "wide", MappableChannel{Current: held("off", id)}, listed, held("wide", name), false},
+		{"but not with nothing ahead", "wide", MappableChannel{GuideID: "one.example", Current: held("off", id)}, past, held("off", id), false},
+		{"nor an override of one that is off", "wide", MappableChannel{GuideID: "one.example", Current: held("off", GuideMatchOverride)}, listed, held("off", GuideMatchOverride), false},
+		{"another limited guide takes it from one that is off", "own", MappableChannel{GuideID: "one.example", Current: held("off", id)}, listed, held("own", id), false},
+		{"which refreshed by hand does not take it back", "off", MappableChannel{GuideID: "one.example", Current: held("wide", id), Kept: true, TakenFrom: "off"}, listed, held("wide", id), false},
 		{"or when the limited guide refused its id", "wide", MappableChannel{GuideID: "one.example", Current: held("own", GuideMatchSharedID)}, listed, held("wide", id), false},
 	} {
 		c := tt.channel
