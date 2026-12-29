@@ -956,13 +956,11 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		if err := <-p2Done; err != nil {
 			t.Fatalf("concurrent update with parked sibling: %v", err)
 		}
-		checkCodes(nextID, "{1080p,720p}")
-		checkCodes(parkedID, "{}")
 		check720pCount("concurrent with parked sibling", 2)
 
 		// Remove parkedID so firstID and nextID touch disjoint catalog entries
-		// while open, exercising the deferred commit-time reconciliation in both
-		// commit orders without blocking the concurrent transaction.
+		// while open, exercising overlapping commits in both orders without
+		// blocking the concurrent transaction.
 		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, parkedID); err != nil {
 			t.Fatal(err)
 		}
@@ -1043,8 +1041,8 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 
 		// Concurrent renumber into span while another transaction shrinks the
 		// series's only multi-episode file (leaving no multi-episode files in
-		// the series at commit time): tx5's deferred trigger must still clear
-		// the stale 720p that tx5's immediate trigger read before tx6 committed.
+		// the series at commit time): counts, offset pages, and cursor pages
+		// must all agree at 1.
 		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
 			t.Fatal(err)
 		}
@@ -1075,16 +1073,262 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		if err := tx5.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		checkCodes(nextID, "{1080p}")
 		check720pCount("concurrent renumber while span shrunk", 1)
 
-		// Restore the multi-episode span, then verify deleting the anchor
-		// episode (media_files.episode_id ON DELETE SET NULL) clears 720p from
-		// nextID's episode_catalog_entries row.
+		// Deterministic overlapping COMMIT regression: use a test-only deferred
+		// constraint trigger on the 750th filler episode waiting on TxB's
+		// transaction advisory lock so TxA is guaranteed to stay mid-COMMIT
+		// while TxB sees missing_since IS NOT NULL, renumbers nextID into the
+		// span, and commits. Verify both file-rule counts/pages and live
+		// resolution/bitrate descending preview sorts (including limit 1 offset 1).
+		fillerShow := prefix + "-commit-filler"
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Commit Filler','matched','{}'::text[])`, fillerShow); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, fillerShow, altLib); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := pool.Exec(ctx, `UPDATE media_files SET multi_episode_end = 2 WHERE episode_id = $1`, firstID); err != nil {
 			t.Fatal(err)
 		}
-		check720pCount("restored before anchor delete", 2)
+
+		// Install a test-scoped deferred gate trigger on filler episode #750
+		// that blocks COMMIT on a per-test advisory xact lock held by TxB.
+		lockKey := int64(727400000) + int64(altLib)
+		trigSuffix := fmt.Sprintf("%d_%d", altLib, time.Now().UnixNano()%1000000000)
+		gateFunc := "test_7274_commit_gate_" + trigSuffix
+		gateTrig := "trg_test_7274_commit_gate_" + trigSuffix
+		t.Cleanup(func() {
+			bg := context.Background()
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON public.episodes`, gateTrig))
+			_, _ = pool.Exec(bg, fmt.Sprintf(`DROP FUNCTION IF EXISTS public.%s()`, gateFunc))
+		})
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE FUNCTION public.%s() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				PERFORM pg_advisory_xact_lock(%d);
+				RETURN NULL;
+			END;
+			$$`, gateFunc, lockKey)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+			CREATE CONSTRAINT TRIGGER %s
+			AFTER INSERT ON public.episodes
+			DEFERRABLE INITIALLY DEFERRED
+			FOR EACH ROW
+			WHEN (NEW.series_id = '%s' AND NEW.episode_number = 750)
+			EXECUTE FUNCTION public.%s()`, gateTrig, fillerShow, gateFunc)); err != nil {
+			t.Fatal(err)
+		}
+
+		runForcedCommitOverlap := func(t *testing.T, round int, restoreEp, renumberEp string) {
+			t.Helper()
+			txB, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = txB.Rollback(context.Background()) }()
+			var pidB int
+			if err := txB.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pidB); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := txB.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockKey); err != nil {
+				t.Fatal(err)
+			}
+
+			txA, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pidA int
+			if err := txA.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pidA); err != nil {
+				_ = txA.Rollback(context.Background())
+				t.Fatal(err)
+			}
+			if _, err := txA.Exec(ctx, `UPDATE media_files SET missing_since = NULL WHERE episode_id = $1`, restoreEp); err != nil {
+				_ = txA.Rollback(context.Background())
+				t.Fatal(err)
+			}
+			if _, err := txA.Exec(ctx, `
+				INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+				SELECT $1 || '-' || ($2::integer)::text || '-' || n, $3, $2::integer + 1, n, 'Filler ' || n
+				FROM generate_series(1, 750) n`, fillerShow, round, fillerShow); err != nil {
+				_ = txA.Rollback(context.Background())
+				t.Fatal(err)
+			}
+
+			commitDone := make(chan error, 1)
+			go func() {
+				commitDone <- txA.Commit(ctx)
+			}()
+
+			// Deterministically wait until TxA is executing COMMIT and blocked
+			// on TxB's advisory lock.
+			deadline := time.Now().Add(5 * time.Second)
+			ticker := time.NewTicker(5 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				var waiting bool
+				if err := pool.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1
+						FROM pg_stat_activity
+						WHERE pid = $1
+						  AND state = 'active'
+						  AND query ILIKE 'commit%'
+						  AND $2 = ANY(pg_blocking_pids(pid))
+					)`, pidA, pidB).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				if waiting {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("round %d: timed out waiting for TxA COMMIT to block on TxB", round)
+				}
+				select {
+				case err := <-commitDone:
+					t.Fatalf("round %d: TxA committed before blocking on TxB (err=%v)", round, err)
+				case <-ctx.Done():
+					t.Fatalf("round %d: context cancelled while waiting for TxA COMMIT: %v", round, ctx.Err())
+				case <-ticker.C:
+				}
+			}
+
+			// Verify TxB still sees the restored file as missing while TxA is in COMMIT.
+			var stillMissing bool
+			if err := txB.QueryRow(ctx, `SELECT missing_since IS NOT NULL FROM media_files WHERE episode_id = $1`, restoreEp).Scan(&stillMissing); err != nil {
+				t.Fatal(err)
+			}
+			if !stillMissing {
+				t.Fatalf("round %d: expected TxB to see missing_since IS NOT NULL while TxA is in COMMIT", round)
+			}
+			if _, err := txB.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, renumberEp); err != nil {
+				t.Fatalf("round %d TxB renumber: %v", round, err)
+			}
+			// Verify TxA remained mid-COMMIT throughout TxB's update.
+			var stillWaiting bool
+			if err := pool.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT 1
+					FROM pg_stat_activity
+					WHERE pid = $1
+					  AND state = 'active'
+					  AND query ILIKE 'commit%'
+					  AND $2 = ANY(pg_blocking_pids(pid))
+				)`, pidA, pidB).Scan(&stillWaiting); err != nil {
+				t.Fatal(err)
+			}
+			if !stillWaiting {
+				t.Fatalf("round %d: TxA left COMMIT before TxB finished its update", round)
+			}
+			if err := txB.Commit(ctx); err != nil {
+				t.Fatalf("round %d TxB commit: %v", round, err)
+			}
+			if err := <-commitDone; err != nil {
+				t.Fatalf("round %d TxA commit: %v", round, err)
+			}
+		}
+
+		for round := range 3 {
+			if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, firstID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
+				t.Fatal(err)
+			}
+			check720pCount(fmt.Sprintf("overlap round %d reset", round), 0)
+			runForcedCommitOverlap(t, round, firstID, nextID)
+			check720pCount(fmt.Sprintf("overlap round %d committed", round), 2)
+		}
+
+		// Forced-overlap sorted preview regression: display S02E01-E02 with
+		// shared 2160p/9000 file on First, direct 720p/2000 on Next, and
+		// competing Middle at 1080p/5000. When TxB renumbers Next file_season
+		// 3 -> 2 while TxA is mid-COMMIT restoring the shared 2160p/9000 file,
+		// descending resolution and bitrate previews (with and without a
+		// bitrate predicate, full page and limit 1 offset 1) must rank
+		// First, Next, Middle instead of sorting by stale cached 720p/2000.
+		var sortLib int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, prefix+"-sort-overlap").Scan(&sortLib); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, sortLib)
+		})
+		sortShow := prefix + "-sort-show"
+		sFirst := sortShow + "-first"
+		sNext := sortShow + "-next"
+		sMiddle := sortShow + "-middle"
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Sort Overlap Show','matched',ARRAY['Drama'])`, []any{sortShow}},
+			{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{sortShow, sortLib}},
+			{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,title)
+			  VALUES($1,$4,2,1,2,1,'First'),
+			        ($2,$4,2,2,3,2,'Next'),
+			        ($3,$4,2,3,2,3,'Middle')`, []any{sFirst, sNext, sMiddle, sortShow}},
+			{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at)
+			  VALUES($1,$4,'2026-01-01 00:00:00+00'),
+			        ($2,$4,'2026-01-02 00:00:00+00'),
+			        ($3,$4,'2026-01-03 00:00:00+00')`, []any{sFirst, sNext, sMiddle, sortLib}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,bitrate,multi_episode_start,multi_episode_end,missing_since)
+			  VALUES($1,$2,$3,$4,'2160p',9000,1,2,NOW())`, []any{sortShow, sFirst, sortLib, "/" + sortShow + "/S02E01-E02.mkv"}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,bitrate)
+			  VALUES($1,$2,$3,$4,'720p',2000)`, []any{sortShow, sNext, sortLib, "/" + sortShow + "/next-720p.mkv"}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,bitrate)
+			  VALUES($1,$2,$3,$4,'1080p',5000)`, []any{sortShow, sMiddle, sortLib, "/" + sortShow + "/middle-1080p.mkv"}},
+		} {
+			if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sortAccess := AccessFilter{AllowedLibraryIDs: []int{sortLib}}
+		for round := range 3 {
+			if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, sFirst); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, sNext); err != nil {
+				t.Fatal(err)
+			}
+			runForcedCommitOverlap(t, 10+round, sFirst, sNext)
+
+			for _, sortField := range []string{"resolution", "bitrate"} {
+				for _, withPred := range []bool{false, true} {
+					def := QueryDefinition{
+						MediaScope: "episode",
+						LibraryIDs: []int{sortLib},
+						Match:      "all",
+						Sort:       QuerySort{Field: sortField, Order: "desc"},
+					}
+					if withPred {
+						def.Groups = allGroup(rule("bitrate", "gt", 1000))
+					}
+					items, total, _, err := altExec.PreviewPage(ctx, def, sortAccess, 10, 0, true)
+					if err != nil {
+						t.Fatalf("sort overlap round %d %s (pred=%v) full: %v", round, sortField, withPred, err)
+					}
+					wantOrder := []string{sFirst, sNext, sMiddle}
+					if total != 3 || !slices.Equal(contentIDs(items), wantOrder) {
+						t.Fatalf("sort overlap round %d %s (pred=%v) full = total %d %v, want 3 %v", round, sortField, withPred, total, contentIDs(items), wantOrder)
+					}
+					offItems, offTotal, offHasMore, err := altExec.PreviewPage(ctx, def, sortAccess, 1, 1, true)
+					if err != nil {
+						t.Fatalf("sort overlap round %d %s (pred=%v) limit 1 offset 1: %v", round, sortField, withPred, err)
+					}
+					if offTotal != 3 || !offHasMore || !slices.Equal(contentIDs(offItems), []string{sNext}) {
+						t.Fatalf("sort overlap round %d %s (pred=%v) offset 1 = total %d hasMore=%v %v, want 3 true [%s]", round, sortField, withPred, offTotal, offHasMore, contentIDs(offItems), sNext)
+					}
+				}
+			}
+		}
+
+		// Verify deleting the anchor episode (BEFORE DELETE unlinks the
+		// multi-episode file before OLD disappears) clears 720p from nextID's
+		// episode_catalog_entries row as well as all query paths.
 		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, firstID); err != nil {
 			t.Fatal(err)
 		}

@@ -315,7 +315,7 @@ func (e *QueryExecutor) episodeCatalogSeek(ctx context.Context, def QueryDefinit
 		reader = tx
 	}
 	var episodeID string
-	if err := reader.QueryRow(ctx, sql, args...).Scan(&episodeID); err != nil {
+	if err := e.queryRow(ctx, reader, sql, args).Scan(&episodeID); err != nil {
 		if episodeCatalogEntriesUnavailable(err) {
 			return nil, false, nil
 		}
@@ -391,7 +391,7 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	parentChecks := applyEpisodeCatalogAccessFilter(libraryID, access, &whereParts, &args, &argIdx)
 	e.appendEpisodeCatalogViewerFilters(access, &whereParts, &args, &argIdx)
 
-	queryWhere, queryArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryQueryWhere(plan.entryDef, argIdx)
+	queryWhere, queryArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(plan.entryDef, 3, argIdx, e.InlineRulePredicates)
 	if err != nil || !ok {
 		return episodeCatalogQuery{}, ok, err
 	}
@@ -465,7 +465,7 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	parentChecks := applyEpisodeCatalogAccessFilter(libraryID, access, &whereParts, &args, &argIdx)
 	e.appendEpisodeCatalogViewerFilters(access, &whereParts, &args, &argIdx)
 
-	queryWhere, queryArgs, _, ok, err := buildEpisodeCatalogEntryQueryWhere(def, argIdx)
+	queryWhere, queryArgs, _, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(def, 1, argIdx, e.InlineRulePredicates)
 	if err != nil || !ok {
 		return episodeCatalogQuery{}, ok, err
 	}
@@ -623,7 +623,7 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 	total := 0
 	if includeTotal {
 		countSQL, countArgs := episodeCatalogCountSQL(q.withCTEs, q.from, q.where, q.args, maxResults)
-		if err := e.Pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+		if err := e.queryRow(ctx, e.Pool, countSQL, countArgs).Scan(&total); err != nil {
 			if episodeCatalogEntriesUnavailable(err) {
 				return nil, 0, false, false, nil
 			}
@@ -690,7 +690,7 @@ func (e *QueryExecutor) episodeCatalogTitlePageTotal(ctx context.Context, q epis
 		return b.offset + pageItems, true, nil
 	}
 	countSQL, countArgs := episodeCatalogCountSQL(q.withCTEs, q.from, q.where, q.args, b.maxResults)
-	if err := e.Pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+	if err := e.queryRow(ctx, e.Pool, countSQL, countArgs).Scan(&total); err != nil {
 		if episodeCatalogEntriesUnavailable(err) {
 			return 0, false, nil
 		}
@@ -713,7 +713,7 @@ func (e *QueryExecutor) hydrateEpisodeCatalogTitlePage(ctx context.Context, with
 	sql := "WITH " + ctes + "\nSELECT hydrated.* FROM page" +
 		" JOIN LATERAL (SELECT " + qualifiedListItemColumns("mi") + " FROM " + relation + " OFFSET 0) hydrated ON true" +
 		" ORDER BY page.pos"
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	rows, err := e.query(ctx, e.Pool, sql, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying episode catalog title page: %w", err)
 	}
@@ -1037,7 +1037,7 @@ func (e *QueryExecutor) queryEpisodeCatalogEntryPage(
 	sql string,
 	args ...any,
 ) ([]episodeCatalogEntryPageRow, error) {
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	rows, err := e.query(ctx, e.Pool, sql, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying episode catalog entry page: %w", err)
 	}
@@ -1125,6 +1125,15 @@ func singleEpisodeCatalogLibraryID(def QueryDefinition, access AccessFilter) (in
 }
 
 func buildEpisodeCatalogEntryQueryWhere(def QueryDefinition, argIdx int) (string, []any, int, bool, error) {
+	return buildEpisodeCatalogEntryQueryWhereWithOptions(def, 1, argIdx, false)
+}
+
+func buildEpisodeCatalogEntryQueryWhereWithOptions(
+	def QueryDefinition,
+	libraryArgIdx int,
+	argIdx int,
+	inlineRulePredicates bool,
+) (string, []any, int, bool, error) {
 	if len(def.Groups) == 0 {
 		return "", nil, argIdx, true, nil
 	}
@@ -1133,11 +1142,19 @@ func buildEpisodeCatalogEntryQueryWhere(def QueryDefinition, argIdx int) (string
 	if def.Match == "any" {
 		topJoiner = " OR "
 	}
+	nonEmptyGroups := 0
+	for _, group := range def.Groups {
+		if len(group.Rules) > 0 {
+			nonEmptyGroups++
+		}
+	}
+	anyGroup := def.Match == "any" && nonEmptyGroups > 1
 
 	var args []any
 	var groupClauses []string
 	for _, group := range def.Groups {
-		clause, groupArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryGroupWhere(group, argIdx)
+		inDisjunction := anyGroup || (group.Match == "any" && len(group.Rules) > 1)
+		clause, groupArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryGroupWhere(group, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
 		if err != nil || !ok {
 			return "", nil, argIdx, ok, err
 		}
@@ -1167,7 +1184,13 @@ func buildEpisodeCatalogEntryQueryWhere(def QueryDefinition, argIdx int) (string
 	}
 }
 
-func buildEpisodeCatalogEntryGroupWhere(group QueryGroup, argIdx int) (string, []any, int, bool, error) {
+func buildEpisodeCatalogEntryGroupWhere(
+	group QueryGroup,
+	libraryArgIdx int,
+	argIdx int,
+	inDisjunction bool,
+	inlineRulePredicates bool,
+) (string, []any, int, bool, error) {
 	if len(group.Rules) == 0 {
 		return "", nil, argIdx, true, nil
 	}
@@ -1183,7 +1206,7 @@ func buildEpisodeCatalogEntryGroupWhere(group QueryGroup, argIdx int) (string, [
 	var args []any
 	var clauses []string
 	for _, rule := range group.Rules {
-		clause, ruleArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryRuleWhere(rule, argIdx)
+		clause, ruleArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryRuleWhere(rule, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
 		if err != nil || !ok {
 			return "", nil, argIdx, ok, err
 		}
@@ -1199,7 +1222,13 @@ func buildEpisodeCatalogEntryGroupWhere(group QueryGroup, argIdx int) (string, [
 	return strings.Join(clauses, joiner), args, argIdx, true, nil
 }
 
-func buildEpisodeCatalogEntryRuleWhere(rule QueryRule, argIdx int) (string, []any, int, bool, error) {
+func buildEpisodeCatalogEntryRuleWhere(
+	rule QueryRule,
+	libraryArgIdx int,
+	argIdx int,
+	inDisjunction bool,
+	inlineRulePredicates bool,
+) (string, []any, int, bool, error) {
 	switch rule.Field {
 	case "type":
 		return buildEpisodeCatalogTypeClause(rule, argIdx)
@@ -1229,23 +1258,133 @@ func buildEpisodeCatalogEntryRuleWhere(rule QueryRule, argIdx int) (string, []an
 		return buildEpisodeCatalogComparisonClause("ece.episode_air_date", rule, argIdx, "date")
 	case "status":
 		return buildEpisodeCatalogEqualityClause("ece.status", rule, argIdx)
-	case "resolution":
-		return buildEpisodeCatalogResolutionClause(rule, argIdx)
-	case "hdr":
-		return buildEpisodeCatalogBoolPresenceClause("ece.has_hdr", "ece.has_non_hdr", rule, argIdx)
-	case "dolby_vision":
-		return buildEpisodeCatalogBoolPresenceClause("ece.has_dolby_vision", "ece.has_non_dolby_vision", rule, argIdx)
-	case "bitrate":
-		return buildEpisodeCatalogBitrateClause(rule, argIdx)
-	case "audio_language":
-		return buildEpisodeCatalogLanguageArrayClause("ece.audio_language_codes", rule, argIdx)
-	case "subtitle_language":
-		return buildEpisodeCatalogLanguageArrayClause("ece.subtitle_language_codes", rule, argIdx)
+	case "resolution", "hdr", "dolby_vision", "bitrate", "audio_language", "subtitle_language":
+		return buildEpisodeCatalogLiveFileRuleClause(rule, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
 	case "actor", "director", "writer", "producer", "watched", "favorited", "in_watchlist", "in_progress", "last_watched":
 		return "", nil, argIdx, false, nil
 	default:
 		return "", nil, argIdx, false, nil
 	}
+}
+
+// buildEpisodeCatalogLiveFileRuleClause evaluates episode file rules against
+// live committed media_files and episodes using the same ServedEpisodeIDsSQL /
+// SpannedEpisodeIDsSQL relation that QueryBuilder uses. Reading live served
+// files keeps single-library counts, offset pages, cursor pages, and seeks
+// strictly consistent across concurrent shared-file updates, episode
+// renumbers, and anchor deletions without needing series-wide write locks or
+// deferred triggers.
+func buildEpisodeCatalogLiveFileRuleClause(
+	rule QueryRule,
+	libraryArgIdx int,
+	argIdx int,
+	inDisjunction bool,
+	inlineRulePredicates bool,
+) (string, []any, int, bool, error) {
+	var (
+		predicate string
+		args      []any
+		negate    bool
+	)
+	switch rule.Field {
+	case "resolution":
+		if rule.Op != "is" && rule.Op != "is_not" && rule.Op != "contains" {
+			return "", nil, argIdx, true, fmt.Errorf("unsupported array operator %q", rule.Op)
+		}
+		value, ok := rule.Value.(string)
+		if !ok {
+			return "", nil, argIdx, true, fmt.Errorf("resolution requires a string value")
+		}
+		predicate = fmt.Sprintf("%s = $%d", normalizedResolutionExpr("mf.resolution"), argIdx)
+		args = []any{normalizeResolutionValue(value)}
+		argIdx++
+		negate = rule.Op == "is_not"
+	case "hdr":
+		if rule.Op != "is" {
+			return "", nil, argIdx, true, fmt.Errorf("unsupported boolean operator %q", rule.Op)
+		}
+		value, ok := rule.Value.(bool)
+		if !ok {
+			return "", nil, argIdx, true, fmt.Errorf("hdr requires a boolean value")
+		}
+		predicate = fmt.Sprintf("mf.hdr = $%d", argIdx)
+		args = []any{value}
+		argIdx++
+	case "dolby_vision":
+		if rule.Op != "is" {
+			return "", nil, argIdx, true, fmt.Errorf("unsupported boolean operator %q", rule.Op)
+		}
+		value, ok := rule.Value.(bool)
+		if !ok {
+			return "", nil, argIdx, true, fmt.Errorf("dolby_vision requires a boolean value")
+		}
+		predicate = dolbyVisionPredicate("mf", value, inlineRulePredicates)
+	case "bitrate":
+		switch rule.Op {
+		case "gt", "gte", "lt", "lte":
+			operator := map[string]string{"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[rule.Op]
+			predicate = fmt.Sprintf("mf.bitrate %s $%d", operator, argIdx)
+			args = []any{rule.Value}
+			argIdx++
+		case "between":
+			return "", nil, argIdx, false, nil
+		default:
+			return "", nil, argIdx, true, fmt.Errorf("unsupported bitrate operator %q", rule.Op)
+		}
+	case "audio_language":
+		if rule.Op != "is" && rule.Op != "is_not" && rule.Op != "contains" {
+			return "", nil, argIdx, true, fmt.Errorf("unsupported array operator %q", rule.Op)
+		}
+		value, ok := rule.Value.(string)
+		if !ok {
+			return "", nil, argIdx, true, fmt.Errorf("audio_language requires a string value")
+		}
+		predicate = fmt.Sprintf("mf.audio_language_codes @> ARRAY[$%d]::text[]", argIdx)
+		args = []any{strings.ToLower(value)}
+		argIdx++
+		negate = rule.Op == "is_not"
+	case "subtitle_language":
+		if rule.Op != "is" && rule.Op != "is_not" && rule.Op != "contains" {
+			return "", nil, argIdx, true, fmt.Errorf("unsupported array operator %q", rule.Op)
+		}
+		value, ok := rule.Value.(string)
+		if !ok {
+			return "", nil, argIdx, true, fmt.Errorf("subtitle_language requires a string value")
+		}
+		qb := &QueryBuilder{argIdx: argIdx, inlineRulePredicates: inlineRulePredicates}
+		predicate = qb.subtitleLanguagePredicate("mf", value)
+		args = qb.args
+		argIdx = qb.argIdx
+		negate = rule.Op == "is_not"
+	default:
+		return "", nil, argIdx, false, nil
+	}
+
+	condition := fmt.Sprintf("mf.media_folder_id = $%d\n\t\t  AND %s", libraryArgIdx, predicate)
+	var clause string
+	if inDisjunction {
+		clause = fmt.Sprintf(`(EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE mf.episode_id = ece.episode_id
+		  AND mf.missing_since IS NULL
+		  AND %s
+	) OR ece.episode_id IN (
+		%s
+	))`, condition, SpannedEpisodeIDsSQL(condition))
+	} else {
+		clause = fmt.Sprintf(`EXISTS (
+		SELECT 1
+		FROM (
+			%s
+		) served
+		WHERE served.content_id = ece.episode_id
+	)`, ServedEpisodeIDsSQL(condition))
+	}
+	if negate {
+		clause = "NOT (" + clause + ")"
+	}
+	return clause, args, argIdx, true, nil
 }
 
 func buildEpisodeCatalogTypeClause(rule QueryRule, argIdx int) (string, []any, int, bool, error) {
@@ -1290,25 +1429,6 @@ func buildEpisodeCatalogArrayClause(column string, rule QueryRule, argIdx int) (
 		clause = "NOT (" + clause + ")"
 	}
 	return clause, []any{rule.Value}, argIdx + 1, true, nil
-}
-
-func buildEpisodeCatalogLanguageArrayClause(column string, rule QueryRule, argIdx int) (string, []any, int, bool, error) {
-	value, ok := rule.Value.(string)
-	if !ok {
-		return "", nil, argIdx, true, fmt.Errorf("%s requires a string value", rule.Field)
-	}
-	// Lowered, not trimmed, as the general query binds it.
-	rule.Value = strings.ToLower(value)
-	return buildEpisodeCatalogArrayClause(column, rule, argIdx)
-}
-
-func buildEpisodeCatalogResolutionClause(rule QueryRule, argIdx int) (string, []any, int, bool, error) {
-	value, ok := rule.Value.(string)
-	if !ok {
-		return "", nil, argIdx, true, fmt.Errorf("resolution requires a string value")
-	}
-	rule.Value = normalizeResolutionValue(value)
-	return buildEpisodeCatalogArrayClause("ece.resolution_codes", rule, argIdx)
 }
 
 func buildEpisodeCatalogEqualityClause(column string, rule QueryRule, argIdx int) (string, []any, int, bool, error) {
@@ -1360,43 +1480,28 @@ func buildEpisodeCatalogComparisonClause(column string, rule QueryRule, argIdx i
 	}
 }
 
-func buildEpisodeCatalogBoolPresenceClause(trueColumn, falseColumn string, rule QueryRule, argIdx int) (string, []any, int, bool, error) {
-	if rule.Op != "is" {
-		return "", nil, argIdx, true, fmt.Errorf("unsupported boolean operator %q", rule.Op)
-	}
-	value, ok := rule.Value.(bool)
-	if !ok {
-		return "", nil, argIdx, true, fmt.Errorf("%s requires a boolean value", rule.Field)
-	}
-	if value {
-		return trueColumn, nil, argIdx, true, nil
-	}
-	return falseColumn, nil, argIdx, true, nil
-}
-
-func buildEpisodeCatalogBitrateClause(rule QueryRule, argIdx int) (string, []any, int, bool, error) {
-	switch rule.Op {
-	case "gt", "gte":
-		operator := map[string]string{"gt": ">", "gte": ">="}[rule.Op]
-		return fmt.Sprintf("ece.max_bitrate %s $%d", operator, argIdx), []any{rule.Value}, argIdx + 1, true, nil
-	case "lt", "lte":
-		operator := map[string]string{"lt": "<", "lte": "<="}[rule.Op]
-		return fmt.Sprintf("ece.min_bitrate %s $%d", operator, argIdx), []any{rule.Value}, argIdx + 1, true, nil
-	case "between":
-		return "", nil, argIdx, false, nil
-	default:
-		return "", nil, argIdx, true, fmt.Errorf("unsupported bitrate operator %q", rule.Op)
-	}
-}
-
-// episodeCatalogEntrySortJoin adds the series title and episode numbers that
-// break air-date ties; episode_catalog_entries stores neither.
+// episodeCatalogEntrySortJoin adds the joins needed to sort episode catalog
+// entries accurately: series title and episode numbers break air-date ties,
+// while resolution and bitrate sorts read live served files so concurrent
+// shared-file restores and episode renumbers never sort by stale cached maxima.
 func episodeCatalogEntrySortJoin(field string) string {
-	if field == querySortReleaseDate || field == querySortLastAirDate {
+	switch field {
+	case querySortReleaseDate, querySortLastAirDate:
 		return " JOIN episodes sort_episode ON sort_episode.content_id = ece.episode_id" +
 			" JOIN media_items sort_series ON sort_series.content_id = ece.series_id"
+	case "resolution":
+		return " LEFT JOIN LATERAL (" +
+			"SELECT MAX(public.episode_catalog_resolution_rank(mf.resolution)) AS max_resolution_rank " +
+			"FROM public.episode_serving_files(ece.episode_id, ece.media_folder_id) mf" +
+			") sort_files ON true"
+	case "bitrate":
+		return " LEFT JOIN LATERAL (" +
+			"SELECT MAX(mf.bitrate) FILTER (WHERE mf.bitrate IS NOT NULL AND mf.bitrate > 0) AS max_bitrate " +
+			"FROM public.episode_serving_files(ece.episode_id, ece.media_folder_id) mf" +
+			") sort_files ON true"
+	default:
+		return ""
 	}
-	return ""
 }
 
 func episodeCatalogEntryOrderBy(sortConfig QuerySort) (string, bool) {
@@ -1434,9 +1539,9 @@ func episodeCatalogEntryOrderBy(sortConfig QuerySort) (string, bool) {
 	case "rating_rt_critic", "rating_rt_audience":
 		return "ORDER BY ece.sort_key ASC, ece.episode_id ASC", true
 	case "resolution":
-		return fmt.Sprintf("ORDER BY ece.max_resolution_rank %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
+		return fmt.Sprintf("ORDER BY sort_files.max_resolution_rank %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
 	case "bitrate":
-		return fmt.Sprintf("ORDER BY ece.max_bitrate %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
+		return fmt.Sprintf("ORDER BY sort_files.max_bitrate %s NULLS LAST, ece.sort_key ASC, ece.episode_id ASC", dir), true
 	default:
 		return "", false
 	}
