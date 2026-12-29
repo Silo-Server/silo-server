@@ -10,10 +10,59 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
+
+func TestStagedPacketReadOutlivesFirstStart(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		movie := embeddedsub.NewVerifiedFile(file, "original")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		resume := make(chan struct{})
+		first := make(chan error, 1)
+		go func() {
+			_, err := shareStagedSubtitlePackets(ctx, file.Name(), movie, func(context.Context) ([]embeddedsub.Packet, error) {
+				<-resume // Another consumer still occupies the packet window.
+				_, err := file.Stat()
+				return []embeddedsub.Packet{{Data: []byte("cue")}}, err
+			})
+			movie.Release()
+			first <- err
+		}()
+		synctest.Wait()
+		survivor := make(chan error, 1)
+		go func() {
+			packets, err := shareStagedSubtitlePackets(t.Context(), file.Name(), nil, func(context.Context) ([]embeddedsub.Packet, error) {
+				return nil, errors.New("second start did not join the shared read")
+			})
+			if err == nil && (len(packets) != 1 || string(packets[0].Data) != "cue") {
+				err = errors.New("missing shared cue")
+			}
+			survivor <- err
+		}()
+		synctest.Wait()
+		cancel()
+		err := <-first
+		close(resume)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("first start: %v", err)
+		}
+		if err := <-survivor; err != nil {
+			t.Errorf("surviving start: %v", err)
+		}
+		if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("packet read left the file open: %v", err)
+		}
+	})
+}
 
 func TestShortAudioStagingClosesSource(t *testing.T) {
 	if !audioSourceFD() {

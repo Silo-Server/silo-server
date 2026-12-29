@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -89,7 +88,7 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 		return nil, err
 	}
 	key := cacheKey{path: path, size: info.Size(), mtime: info.ModTime().UnixNano()}
-	return c.index(ctx, key, func(ctx context.Context) (*Index, error) {
+	return c.index(ctx, key, nil, func(ctx context.Context) (*Index, error) {
 		return c.readIndex(ctx, path)
 	})
 }
@@ -97,12 +96,13 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 // IndexFile reads a caller's verified movie without reopening its path.
 // Keep these entries separate from path reads, even for equal size and
 // modification time. A descriptor number alone can be reused after close.
-func (c *Cache) IndexFile(ctx context.Context, file *os.File, revision string) (*Index, error) {
-	if revision == "" {
+func (c *Cache) IndexFile(ctx context.Context, movie *VerifiedFile) (*Index, error) {
+	if movie.Revision() == "" {
 		return nil, ErrFileChanged
 	}
-	key := cacheKey{path: file.Name(), revision: revision}
-	return c.index(ctx, key, func(ctx context.Context) (*Index, error) {
+	file := movie.File()
+	key := cacheKey{path: file.Name(), revision: movie.Revision()}
+	return c.index(ctx, key, movie, func(ctx context.Context) (*Index, error) {
 		start := time.Now()
 		info, err := file.Stat()
 		if err != nil {
@@ -112,7 +112,7 @@ func (c *Cache) IndexFile(ctx context.Context, file *os.File, revision string) (
 	})
 }
 
-func (c *Cache) index(ctx context.Context, key cacheKey, readIndex func(context.Context) (*Index, error)) (*Index, error) {
+func (c *Cache) index(ctx context.Context, key cacheKey, movie *VerifiedFile, readIndex func(context.Context) (*Index, error)) (*Index, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -138,7 +138,11 @@ func (c *Cache) index(ctx context.Context, key cacheKey, readIndex func(context.
 	if !loading {
 		// The read is shared and runs on its own, so any caller, the first
 		// included, can give up on it without failing the others.
-		go c.load(context.WithoutCancel(ctx), key, load, readIndex)
+		movie.Retain()
+		go c.load(context.WithoutCancel(ctx), key, load, func(ctx context.Context) (*Index, error) {
+			defer movie.Release()
+			return readIndex(ctx)
+		})
 	}
 	select {
 	case <-load.done:

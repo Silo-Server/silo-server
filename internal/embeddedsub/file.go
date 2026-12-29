@@ -13,6 +13,53 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
+// VerifiedFile owns a movie opened specifically for subtitle staging.
+// A shared index or packet read can outlive the start that supplied it.
+type VerifiedFile struct {
+	file     *os.File
+	revision string
+	refs     atomic.Int32
+}
+
+// NewVerifiedFile takes ownership of the staging open. The caller releases
+// its reference when staging ends. Never pass the encoder's open here:
+// POSIX_FADV_RANDOM applies to the open file description.
+func NewVerifiedFile(file *os.File, revision string) *VerifiedFile {
+	adviseRandom(file)
+	f := &VerifiedFile{file: file, revision: revision}
+	f.refs.Store(1)
+	return f
+}
+
+// A nil source uses the ordinary path or relay.
+func (f *VerifiedFile) File() *os.File {
+	if f == nil {
+		return nil
+	}
+	return f.file
+}
+
+func (f *VerifiedFile) Revision() string {
+	if f == nil {
+		return ""
+	}
+	return f.revision
+}
+
+// Retain must run while the caller still owns a reference, before it
+// starts the goroutine that will release this one.
+func (f *VerifiedFile) Retain() {
+	if f != nil {
+		f.refs.Add(1)
+	}
+}
+
+func (f *VerifiedFile) Release() {
+	if f != nil && f.refs.Add(-1) == 0 {
+		_ = f.file.Close()
+	}
+}
+
 // sourceOpens bounds open/fstat calls still blocked in the kernel after their
 // caller gives up. Waiting for a slot observes the caller's cancellation too.
 var sourceOpens = make(chan struct{}, 32)

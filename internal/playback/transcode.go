@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
@@ -4531,10 +4532,10 @@ func mediaSubtitleOptions(path string, track int) string {
 // it was escaped for the subtitles filter. Both are retained for seek
 // restarts with the rest of TranscodeOpts.
 func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error {
-	return prepareSubtitleFromSource(ctx, opts, subtitleMovie{})
+	return prepareSubtitleFromSource(ctx, opts, nil)
 }
 
-func prepareSubtitleFromSource(ctx context.Context, opts *TranscodeOpts, movie subtitleMovie) error {
+func prepareSubtitleFromSource(ctx context.Context, opts *TranscodeOpts, movie *embeddedsub.VerifiedFile) error {
 	if !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || NeedsBurnIn(opts.SubtitleCodec) {
 		return nil
 	}
@@ -4583,11 +4584,11 @@ func prepareSubtitleFromSource(ctx context.Context, opts *TranscodeOpts, movie s
 	// inheriting FFmpeg's -format_whitelist or -protocol_whitelist. Verify the
 	// movie itself probes as an admitted container before handing it to libass.
 	var statErr error
-	if movie.file == nil {
+	if movie == nil {
 		_, statErr = fspath.Stat(opts.InputPath)
 	}
 	if statErr == nil {
-		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath, movie.file); err != nil {
+		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath, movie.File()); err != nil {
 			if createdAlias {
 				_ = os.Remove(aliasPath)
 			}

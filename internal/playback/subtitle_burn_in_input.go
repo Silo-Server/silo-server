@@ -9,9 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
-
-	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -74,17 +73,18 @@ var errStagedSubtitleFontsTooLarge = errors.New("subtitle burn-in: source has mo
 // stagedSubtitleReads shares one read of a track among the starts that stage
 // it at the same time: embeddedsub refuses a second read of the same track
 // while one runs.
-var stagedSubtitleReads singleflight.Group
+var stagedSubtitleReads sync.Map // track key -> *stagedPacketRead
+
+type stagedPacketRead struct {
+	done    chan struct{}
+	packets []embeddedsub.Packet
+	err     error
+}
 
 // stagedBurnInSubtitle is a staged text track and the directory of its fonts.
 type stagedBurnInSubtitle struct {
 	trackPath string
 	fontsDir  string
-}
-
-type subtitleMovie struct {
-	file     *os.File
-	revision string
 }
 
 // The launch checks the movie again after staging. A path can point at
@@ -117,23 +117,24 @@ func prepareLaunchSubtitles(ctx context.Context, opts *TranscodeOpts, input *ses
 		}
 		return fmt.Errorf("%w: %w", errAudioSourceUnavailable, err)
 	}
-	defer func() { _ = file.Close() }()
-	return prepareSubtitleFromSource(ctx, opts, subtitleMovie{file, input.revision})
+	movie := embeddedsub.NewVerifiedFile(file, input.revision)
+	defer movie.Release()
+	return prepareSubtitleFromSource(ctx, opts, movie)
 }
 
 // stageBurnInSubtitle writes the burn-in track of opts and the source's
 // attached fonts into a new staging directory in opts.OutputDir. An error
 // means the track can't be staged and libass reads the media file as before;
 // it is ctx's error when ctx ended.
-func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts, movie subtitleMovie) (stagedBurnInSubtitle, error) {
+func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts, movie *embeddedsub.VerifiedFile) (stagedBurnInSubtitle, error) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, stageSubtitleTimeout)
 	defer cancel()
 
 	var idx *embeddedsub.Index
 	var err error
-	if movie.file != nil {
-		idx, err = SubtitleIndexes().IndexFile(ctx, movie.file, movie.revision)
+	if movie != nil {
+		idx, err = SubtitleIndexes().IndexFile(ctx, movie)
 	} else {
 		idx, err = SubtitleIndexes().Index(ctx, opts.InputPath)
 	}
@@ -179,11 +180,11 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts, movie subtitle
 
 // stageBurnInSubtitleFiles writes the fonts, then the track, of a staging.
 // Fonts go first: a source staging refuses is found from its header.
-func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track, staged stagedBurnInSubtitle, movie subtitleMovie) error {
+func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track, staged stagedBurnInSubtitle, movie *embeddedsub.VerifiedFile) error {
 	if err := os.Mkdir(staged.fontsDir, 0o700); err != nil {
 		return err
 	}
-	if err := writeAttachedSubtitleFonts(ctx, opts.InputPath, opts.FFmpegPath, staged.fontsDir, movie.file); err != nil {
+	if err := writeAttachedSubtitleFonts(ctx, opts.InputPath, opts.FFmpegPath, staged.fontsDir, movie.File()); err != nil {
 		return err
 	}
 	packets, err := readStagedSubtitlePackets(ctx, opts.InputPath, idx, track.Number, movie)
@@ -207,19 +208,17 @@ func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embe
 // with every other start staging it now. The read runs to its own deadline
 // when the start that began it gives up, so the starts that joined it, or a
 // retry of the same start, still get its packets.
-func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64, movie subtitleMovie) ([]embeddedsub.Packet, error) {
-	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", path, movie.revision, idx.Size, idx.ModTime.UnixNano(), number)
-	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleTimeout)
-		defer cancel()
+func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64, movie *embeddedsub.VerifiedFile) ([]embeddedsub.Packet, error) {
+	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d", path, movie.Revision(), idx.Size, idx.ModTime.UnixNano(), number)
+	return shareStagedSubtitlePackets(ctx, key, movie, func(ctx context.Context) ([]embeddedsub.Packet, error) {
 		for {
 			res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
-				embeddedsub.ReadOptions{File: movie.file, MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
-			if !errors.Is(err, embeddedsub.ErrReadBusy) {
-				if err != nil {
-					return nil, err
-				}
+				embeddedsub.ReadOptions{Source: movie, MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
+			if err == nil {
 				return res.Packets, nil
+			}
+			if !errors.Is(err, embeddedsub.ErrReadBusy) {
+				return nil, err
 			}
 			select {
 			case <-ctx.Done():
@@ -228,18 +227,34 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 			}
 		}
 	})
+}
+
+func shareStagedSubtitlePackets(ctx context.Context, key string, movie *embeddedsub.VerifiedFile, load func(context.Context) ([]embeddedsub.Packet, error)) ([]embeddedsub.Packet, error) {
+	read := &stagedPacketRead{done: make(chan struct{})}
+	if other, loaded := stagedSubtitleReads.LoadOrStore(key, read); loaded {
+		var ok bool
+		read, ok = other.(*stagedPacketRead)
+		if !ok {
+			return nil, fmt.Errorf("subtitle burn-in: shared read has type %T", other)
+		}
+	} else {
+		// Take ownership before the first waiter can cancel, including
+		// while another read occupies the packet window between attempts.
+		movie.Retain()
+		go func() {
+			defer close(read.done)
+			defer stagedSubtitleReads.Delete(key)
+			defer movie.Release()
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleTimeout)
+			defer cancel()
+			read.packets, read.err = load(ctx)
+		}()
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case r := <-read:
-		if r.Err != nil {
-			return nil, r.Err
-		}
-		packets, ok := r.Val.([]embeddedsub.Packet)
-		if !ok {
-			return nil, fmt.Errorf("subtitle burn-in: shared read returned %T", r.Val)
-		}
-		return packets, nil
+	case <-read.done:
+		return read.packets, read.err
 	}
 }
 

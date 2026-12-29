@@ -1380,8 +1380,12 @@ launch.
 For text burn-in, the server opens the verified movie before staging.
 The subtitle index and cue reader use that file directly. The font probe
 and extractor inherit it. Shared reads include the revision in their keys.
-The server closes the staging file and verifies the same revision again
-when it opens the encoder input. Replacing the directory only during
+Each shared read holds a reference to the staging file before it starts.
+Canceling a start releases its own reference immediately. The file stays
+open across retries for a busy packet window and until the last active
+reader finishes, even if a caller's deadline has passed. Linux random-read
+advice applies to this staging file. The encoder opens the movie separately
+and verifies the same revision again. Replacing the directory only during
 staging cannot change the track or fonts retained for a seek. When libass
 needs the whole movie, the format probe checks the verified file and the
 filter uses the same inherited descriptor as the video input. Without

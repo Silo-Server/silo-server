@@ -15,9 +15,8 @@ import (
 
 // ReadOptions tunes ReadPackets. The zero value uses the defaults.
 type ReadOptions struct {
-	// File borrows the same open movie used for IndexFile. Only random
-	// reads are made. The caller owns the file and its lifetime.
-	File *os.File
+	// Source retains the movie used for IndexFile while packet jobs run.
+	Source *VerifiedFile
 	// Concurrency bounds the reads in flight; 0 means DefaultConcurrency.
 	Concurrency int
 	// Lookback is how far before a window's start ReadPackets looks for
@@ -207,7 +206,7 @@ var packetReads = struct {
 // slot or key while any of its packet workers still hold buffers or a file.
 // The caller also stops waiting, with what read passed to early, once the wait
 // given there is over: a read stalled in the kernel can't hold up a result.
-func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(*Result, error, time.Duration)) (*Result, error)) (*Result, error) {
+func runPacketRead(ctx context.Context, key packetReadKey, movie *VerifiedFile, read func(early func(*Result, error, time.Duration)) (*Result, error)) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -225,6 +224,7 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(
 	}
 	done := make(chan result, 1)
 	expired := make(chan result, 1)
+	movie.Retain()
 	go func() {
 		var (
 			out   result
@@ -245,6 +245,7 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(
 			packetReads.Unlock()
 			done <- out
 		}()
+		defer movie.Release()
 		out.res, out.err = read(early)
 	}()
 	select {
@@ -301,7 +302,7 @@ func ReadPackets(ctx context.Context, path string, idx *Index, number uint64, fr
 		return nil, err
 	}
 	key := packetReadKey{source: cacheKey{path: path, size: idx.Size, mtime: idx.ModTime.UnixNano()}, number: number, from: from, to: to}
-	return runPacketRead(ctx, key, func(early func(*Result, error, time.Duration)) (*Result, error) {
+	return runPacketRead(ctx, key, opts.Source, func(early func(*Result, error, time.Duration)) (*Result, error) {
 		opts.early = early
 		return readPackets(ctx, path, idx, t, from, to, opts)
 	})
@@ -314,9 +315,9 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 	var f io.ReaderAt
 	var info os.FileInfo
 	var err error
-	if opts.File != nil {
-		f = opts.File
-		info, err = opts.File.Stat()
+	if file := opts.Source.File(); file != nil {
+		f = file
+		info, err = file.Stat()
 	} else {
 		file, stat, openErr := openFile(ctx, path)
 		if openErr != nil {
