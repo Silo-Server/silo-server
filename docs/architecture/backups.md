@@ -256,15 +256,16 @@ Blob keys come from the snapshot's references, never from listing the store:
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
 | Card overlay images (`overlay_images.ref` under `overlays.ImageKeyPrefix`) | assets |
 | Uploaded profile avatars (`user_profiles.avatar` starting `upload:`) | operational |
-| Uploaded subtitles (`downloaded_subtitles.s3_key` with provider `upload`), always: they cannot be fetched again | assets |
-| Downloaded subtitles (`downloaded_subtitles.s3_key` from a provider), unless `backup.include_subtitles` is off | assets |
+| Uploaded and generated subtitles (`downloaded_subtitles.s3_key` with provider `upload`, `transcribed` or `translated`), always | assets |
+| Tracks from subtitle sites, unless `backup.include_subtitles` is off | assets |
 
 A backup taken with `backup.include_subtitles` off still dumps every
-`downloaded_subtitles` row. A full restore deletes the provider rows whose
-object is not in the storage the restored server uses (in separate mode,
-all of them), so players do not list tracks with no content; Silo downloads
-them again when they are chosen. Storing a subtitle whose row exists but
-whose object is gone writes the object back under the row.
+`downloaded_subtitles` row. Before writing the files, a full restore checks
+the subtitle keys in `blobs.tar` and, in swap mode, in the live store.
+It removes non-upload tracks missing from both so players can only select
+tracks with files. Older backups could omit generated tracks along with
+downloads. Restoring those tracks requires a new transcription or translation
+job if the files are gone.
 
 For an artwork original (`.../original[.<revision>].<ext>`) the copy also
 takes the stored variants of the same revision in its directory. Only the
