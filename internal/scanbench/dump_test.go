@@ -140,6 +140,7 @@ func TestDiffComparesRacingRowsBothSidesHave(t *testing.T) {
 	claim := func(root, film string) string {
 		return "racing media_item_roots\t{\"root\":\"" + root + "\"}\t{\"root\":\"" + root + "\",\"film\":\"" + film + "\"}\n"
 	}
+	settled := func(root, film string) string { return strings.TrimPrefix(claim(root, film), racingPrefix) }
 	removal := func(film string) string {
 		return "racing " + changeQueueTable + "\t{}\t{\"film\":\"" + film + "\"}\n"
 	}
@@ -150,6 +151,9 @@ func TestDiffComparesRacingRowsBothSidesHave(t *testing.T) {
 	}{
 		{"a lost claim", "media_item_roots", claim("a", "m1") + claim("b", "m2"), claim("a", "m1"), true, 2, 1},
 		{"a claim that names another film", "media_item_roots", claim("a", "m1"), claim("a", "m2"), false, 1, 1},
+		{"a claim only one side calls racing", "media_item_roots", claim("a", "m1"), settled("a", "m1"), true, 1, 0},
+		{"such a claim that names another film", "media_item_roots", claim("a", "m1"), settled("a", "m2"), false, 1, 0},
+		{"a settled claim that is missing", "media_item_roots", claim("a", "m1") + settled("b", "m2"), claim("a", "m1"), false, 1, 1},
 		{"removals without a key", changeQueueTable, removal("m1") + removal("m2"), removal("m2") + removal("m3") + removal("m4"), true, 2, 3},
 	} {
 		d := diff(tc.table, tc.base, tc.head)

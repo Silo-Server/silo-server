@@ -58,9 +58,9 @@ var dumpRacingRows = map[string]string{
 	// Matching one part of a film settles the others. Their rows stay until the
 	// next scan of the library, and no worker may claim them.
 	"movie_match_queue": "leftover rows of files that are matched",
-	// For a file that isn't named like its folder, a match worker records the
-	// folder and the scan a place below it. The scan then deletes what it didn't
-	// record itself, if the worker was faster.
+	// A match worker records the folder a file was seen in, or lies in, and the
+	// scan the place it takes for the title's, which can be below that. The scan
+	// then deletes what it didn't record itself, if the worker was faster.
 	"skipped_media_roots": "folders that only a match worker records",
 	// A moved title leaves its library if the scan sees that the old file is gone
 	// before a worker matches the new one.
@@ -101,9 +101,10 @@ type catalogLabels struct {
 	local                  map[string]bool // path-based IDs the catalog still has
 	// What isRacing looks up: films with several files, the folders and groups
 	// such a film may claim because files of it are there, or were if all of them
-	// are gone, matched files that are still queued, folders with a skipped place
-	// right below them, and removals followed by an addition.
-	several, claims, matched, above, takenBack map[string]bool
+	// are gone, matched files that are still queued, skipped folders that are
+	// some file's folder but no title's place, and removals followed by an
+	// addition.
+	several, claims, matched, workerOnly, takenBack map[string]bool
 	// below counts the files below each folder, named by library ID and path.
 	below map[string]int
 	// Every generated ID was made between these two moments.
@@ -302,7 +303,10 @@ func loadCatalogLabels(ctx context.Context, conn *pgx.Conn) (*catalogLabels, err
 		WHERE (missing_since IS NULL OR gone) AND claim <> ''`)
 	l.matched = set(`SELECT f.id::text, '' FROM movie_match_queue q JOIN media_files f ON f.id = q.media_file_id JOIN media_items i ON i.content_id = f.content_id
 		WHERE lower(trim(i.status)) NOT IN ('pending', 'unmatched', 'ambiguous')`)
-	l.above = set(`SELECT DISTINCT media_folder_id || ' ' || regexp_replace(root_path, '/[^/]*$', ''), '' FROM skipped_media_roots WHERE reason = '` + missingFolderIDs + `'`)
+	l.workerOnly = set(`SELECT s.media_folder_id || ' ' || s.root_path, '' FROM skipped_media_roots s WHERE s.reason = '` + missingFolderIDs + `'
+		AND EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id = s.media_folder_id
+			AND COALESCE(NULLIF(f.observed_root_path, ''), regexp_replace(f.file_path, '/[^/]*$', '')) = s.root_path)
+		AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id = s.media_folder_id AND f.canonical_root_path = s.root_path)`)
 	l.below = make(map[string]int)
 	for _, place := range load(`SELECT id::text, media_folder_id || ' ' || file_path FROM media_files WHERE missing_since IS NULL`) {
 		for i := strings.LastIndexByte(place, '/'); i > 0; i = strings.LastIndexByte(place[:i], '/') {
@@ -416,7 +420,7 @@ func (l *catalogLabels) isRacing(table string, row map[string]any) bool {
 		return l.matched[value("media_file_id")] && row["state"] == "pending" && row["deferred_extra_paths"] == nil &&
 			row["rerun_requested"] != true && row["lease_forced_rerun"] != true
 	case "skipped_media_roots":
-		return row["reason"] == missingFolderIDs && l.above[value("media_folder_id")+" "+value("root_path")]
+		return row["reason"] == missingFolderIDs && l.workerOnly[value("media_folder_id")+" "+value("root_path")]
 	case changeQueueTable:
 		return l.takenBack[value("id")]
 	}
@@ -810,8 +814,9 @@ func (d *DumpDiff) countRacing(table, dump string, base, head int) {
 	}
 }
 
-// addSharedKeys moves the racing rows of a table to its other rows where both
-// sides have one with the same key, or the same row if the table has none.
+// addSharedKeys moves the racing rows of a table to its other rows where the
+// other side has a row with the same key, racing or not, or the same row if the
+// table has no key.
 func addSharedKeys(base, head map[string]map[string]int, table string) {
 	keyOf := func(line string) string {
 		if key, _, _ := strings.Cut(line, "\t"); key != "{}" {
@@ -819,14 +824,16 @@ func addSharedKeys(base, head map[string]map[string]int, table string) {
 		}
 		return line
 	}
-	keysOf := func(rows map[string]int) map[string]bool {
+	keysOf := func(side map[string]map[string]int) map[string]bool {
 		keys := make(map[string]bool)
-		for line := range rows {
-			keys[keyOf(line)] = true
+		for _, name := range []string{table, racingPrefix + table} {
+			for line := range side[name] {
+				keys[keyOf(line)] = true
+			}
 		}
 		return keys
 	}
-	inBase, inHead := keysOf(base[racingPrefix+table]), keysOf(head[racingPrefix+table])
+	inBase, inHead := keysOf(base), keysOf(head)
 	for _, side := range []map[string]map[string]int{base, head} {
 		for line, count := range side[racingPrefix+table] {
 			if key := keyOf(line); inBase[key] && inHead[key] {
