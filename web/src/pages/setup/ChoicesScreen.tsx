@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
 
-import { Choice, Question } from "./Choice";
+import { Choice } from "./Choice";
 import { ADDRESS_KEY, JELLYFIN_KEY, JELLYFIN_WEB_KEY, NAME_KEY, PUSH_KEYS } from "./questionKeys";
 import { SetupForm, SetupHeading, SetupPage, SetupProblem } from "./SetupFrame";
 import { isWebAddress, publicOrigin, withScheme } from "./webAddress";
@@ -31,16 +31,14 @@ export function ChoicesScreen({
 }) {
   const t = useT();
   const [showRelay, setShowRelay] = useState(false);
-  const [errors, setErrors] = useState<{ address?: string; push?: string }>({});
-  const [pushAnswer, setPushAnswer] = useState<boolean>();
+  const [addressError, setAddressError] = useState<string>();
 
   const jellyfin = form.getValue(JELLYFIN_KEY) === "true";
   const nameEnv = form.envVar(NAME_KEY);
   const addressEnv = form.envVar(ADDRESS_KEY);
   const pushEnv = PUSH_KEYS.some((key) => form.envVar(key));
-  // Push is on until someone says no, so only a saved no counts as an answer.
   const savedPush = PUSH_KEYS.some((key) => form.getPersistedValue(key) === "true");
-  const push = pushAnswer ?? (savedPush ? undefined : false);
+  const push = PUSH_KEYS.some((key) => form.getValue(key) === "true");
   const address = form.getValue(ADDRESS_KEY);
   const thisAddress = publicOrigin(window.location);
 
@@ -52,9 +50,7 @@ export function ChoicesScreen({
   }
 
   /** Both platforms together, but a saved difference between them stays. */
-  function answerPush(on: boolean) {
-    setPushAnswer(on);
-    setErrors((current) => ({ ...current, push: undefined }));
+  function setPush(on: boolean) {
     for (const key of PUSH_KEYS) {
       if (on === savedPush) form.resetValue(key);
       else form.setValue(key, String(on));
@@ -63,22 +59,18 @@ export function ChoicesScreen({
 
   function setAddress(value: string) {
     form.setValue(ADDRESS_KEY, value);
-    setErrors((current) => ({ ...current, address: undefined }));
+    setAddressError(undefined);
   }
 
   function next() {
     const full = withScheme(address);
     if (full !== address) form.setValue(ADDRESS_KEY, full);
-    const found = {
-      address:
-        full !== "" && !addressEnv && !isWebAddress(full)
-          ? t("web.setup.choices.addressInvalid")
-          : undefined,
-      push: push === undefined && !pushEnv ? t("web.setup.choices.pushRequired") : undefined,
-    };
-    setErrors(found);
-    if (!found.address && !found.push) onDone();
-    else document.getElementById(found.address ? "setup-address" : "setup-push-allow")?.focus();
+    if (full !== "" && !addressEnv && !isWebAddress(full)) {
+      setAddressError(t("web.setup.choices.addressInvalid"));
+      document.getElementById("setup-address")?.focus();
+      return;
+    }
+    onDone();
   }
 
   if (form.loadError) {
@@ -147,18 +139,18 @@ export function ChoicesScreen({
               value={address}
               placeholder={ADDRESS_EXAMPLE}
               disabled={addressEnv !== undefined}
-              aria-invalid={errors.address ? true : undefined}
+              aria-invalid={addressError ? true : undefined}
               aria-describedby="setup-address-hint"
               onChange={(event) => setAddress(event.target.value)}
             />
             <p
               id="setup-address-hint"
-              role={errors.address ? "alert" : undefined}
+              role={addressError ? "alert" : undefined}
               className={
-                errors.address ? "text-destructive text-xs" : "text-muted-foreground text-xs"
+                addressError ? "text-destructive text-xs" : "text-muted-foreground text-xs"
               }
             >
-              {errors.address ??
+              {addressError ??
                 (addressEnv
                   ? t("web.admin.settings.fields.managedByEnv", { env: addressEnv })
                   : t("web.setup.choices.addressHint"))}
@@ -187,28 +179,29 @@ export function ChoicesScreen({
               <p>{t("web.setup.choices.jellyfinDescription")}</p>
             </Choice>
             {pushEnv ? null : (
-              <Question
-                id="setup-push-allow"
-                title={t("web.setup.choices.pushTitle")}
-                allow={t("web.setup.choices.pushAllow")}
-                deny={t("web.setup.choices.pushDeny")}
-                answer={push}
-                error={errors.push}
-                onAnswer={answerPush}
+              <Choice
+                id="setup-push"
+                label={t("web.setup.choices.pushTitle")}
+                checked={push}
+                onChange={setPush}
+                footer={
+                  <div className="setup-watch grid gap-2">
+                    <button
+                      type="button"
+                      className="text-foreground justify-self-start underline underline-offset-2"
+                      aria-expanded={showRelay}
+                      onClick={() => setShowRelay((shown) => !shown)}
+                    >
+                      {showRelay
+                        ? t("web.setup.features.pushDisclosureHide")
+                        : t("web.setup.features.pushDisclosureShow")}
+                    </button>
+                    {showRelay ? <MobilePushPrivacyDisclosure /> : null}
+                  </div>
+                }
               >
                 <p>{t("web.setup.choices.pushDescription")}</p>
-                <button
-                  type="button"
-                  className="text-foreground justify-self-start underline underline-offset-2"
-                  aria-expanded={showRelay}
-                  onClick={() => setShowRelay((shown) => !shown)}
-                >
-                  {showRelay
-                    ? t("web.setup.features.pushDisclosureHide")
-                    : t("web.setup.features.pushDisclosureShow")}
-                </button>
-                {showRelay ? <MobilePushPrivacyDisclosure /> : null}
-              </Question>
+              </Choice>
             )}
           </ul>
         </SetupForm>

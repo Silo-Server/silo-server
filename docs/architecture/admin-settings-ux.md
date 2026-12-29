@@ -84,8 +84,8 @@ however useful it is:
 
 1. Silo cannot be used without it: the admin account and a library.
 2. It sends data out by default, so the admin gets a say first: online marker
-   lookups and the mobile push relay. The relay is a question with no answer
-   chosen, not a switch that starts on.
+   lookups and the mobile push relay. Both are switches that start on, with
+   what is sent explained beside them, and nothing is saved until setup ends.
 3. It is costly to change after the first scan: metadata language and artwork
    storage.
 4. Most admins change it or decide on it once for everyone: the server name,

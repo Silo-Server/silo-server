@@ -59,11 +59,12 @@ beforeEach(() => {
   stored.current = FRESH;
 });
 
-it("doesn't send phones through the push relay without an answer", async () => {
+const push = () => screen.getByRole("switch", { name: /phone and tablet notifications/ });
+
+it("leaves phone notifications on until someone turns them off", async () => {
   render(<Screen />);
-  await press("Continue");
-  expect(onDone).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("radio", { name: "Don’t allow" }));
+  expect(push()).toBeChecked();
+  await userEvent.click(push());
   await press("Continue");
   expect(onDone).toHaveBeenCalled();
   expect(staged()).toEqual({
@@ -76,7 +77,9 @@ it("changes only what was asked, and keeps platforms that differ on push", async
   stored.current = { ...FRESH, "notifications.android_push_delivery_enabled": "false" };
   render(<Screen />);
   await userEvent.click(screen.getByRole("switch", { name: "Allow Jellyfin apps to connect" }));
-  await userEvent.click(screen.getByRole("radio", { name: "Allow" }));
+  // Off and on again is no change.
+  await userEvent.click(push());
+  await userEvent.click(push());
   await press("Continue");
   expect(onDone).toHaveBeenCalled();
   expect(staged()).toEqual({
