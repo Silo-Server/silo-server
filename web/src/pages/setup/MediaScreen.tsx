@@ -7,7 +7,7 @@ import {
   isCapturedProfileAuthorityActive,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
-import type { Library } from "@/api/types";
+import type { CreateLibraryRequest, Library } from "@/api/types";
 import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import FolderBrowser from "@/components/FolderBrowser";
@@ -16,6 +16,11 @@ import {
   libraryTypeLabel,
   libraryTypeMeta,
 } from "@/components/admin/libraries/libraryTypes";
+import {
+  useLibrarySettings,
+  type LibrarySettingsController,
+  type LibrarySettingsEdit,
+} from "@/components/admin/libraries/useLibrarySettings";
 import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +39,7 @@ import {
   libraryProviderDefaultsQuery,
   useAdminLibraries,
   useDeleteLibrary,
+  useSetLibraryProviders,
   useUpdateLibrary,
 } from "@/hooks/queries/admin/libraries";
 import { useAdminSensitiveStatus } from "@/hooks/queries/admin/settings";
@@ -45,12 +51,14 @@ import { languageOptions } from "@/player/utils/languageNames";
 
 import {
   changedFolders,
+  changedSettings,
   foldersOverlap,
-  libraryRequest,
   metadataLanguageFor,
   parentFolder,
   sameFolders,
 } from "./mediaFolders";
+import { LibrarySettings } from "./LibrarySettings";
+import { LtrPath } from "./LtrPath";
 import {
   SetupForm,
   SetupHeading,
@@ -61,17 +69,9 @@ import {
 } from "./SetupFrame";
 import { S3Dialog } from "./S3Dialog";
 import { S3_SETUP_KEYS } from "./s3Setup";
+import { useWatchedLibraries } from "./useFolderWatch";
 import { useMediaRoot } from "./useMediaRoot";
 import { useStorageReady } from "./useStorageReady";
-
-/** A path inside a sentence, which stays left to right in every language. */
-function LtrPath({ path }: { path: string }) {
-  return (
-    <span dir="ltr">
-      <PathText path={path} />
-    </span>
-  );
-}
 
 /** A library being made, or one being changed. */
 interface LibraryDraft {
@@ -81,9 +81,10 @@ interface LibraryDraft {
   /** Undefined until someone types one: a new library is called after its type. */
   name?: string;
   paths: string[];
+  settings: LibrarySettingsEdit;
 }
 
-const NEW_LIBRARY: LibraryDraft = { type: "", paths: [] };
+const NEW_LIBRARY: LibraryDraft = { type: "", paths: [], settings: {} };
 
 interface DraftErrors {
   type?: string;
@@ -146,6 +147,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   // Deleting turns a library off at once and removes it a little later. One on
   // its way out isn't listed, and its folders can be used again.
   const added = (libraries.data ?? []).filter((library) => library.enabled);
+  const watched = useWatchedLibraries(added);
   // A library someone else deleted meanwhile takes its editor with it.
   const editedGone =
     openDraft?.was !== undefined && !added.some((library) => library.id === openDraft.was?.id);
@@ -158,6 +160,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
   const name = draft?.name ?? suggestedName;
 
   const isNew = draft !== null && draft.was === undefined;
+  const settings = useLibrarySettings({
+    library: draft?.was ?? null,
+    type: draft?.type ?? "",
+    edit: isNew ? { metadataLanguage: language, ...draft.settings } : (draft?.settings ?? {}),
+    onEdit: (edit) => change({ settings: edit }),
+  });
+  const setProviders = useSetLibraryProviders();
   const providers = useQuery({
     ...libraryProviderDefaultsQuery(draft?.type ?? ""),
     enabled: isNew && draft.type !== "",
@@ -245,7 +254,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     // The refreshed list shows that it's gone.
     if (library.was && !before) return {};
 
-    const request = libraryRequest({ paths: library.paths, name, type: library.type, language });
+    const request: CreateLibraryRequest = {
+      name: name.trim(),
+      paths: library.paths,
+      type: library.type,
+      ...settings.settingsBody(),
+      ...(settings.providersBody ? { providers: settings.providersBody } : {}),
+    };
     const isOurs = (entry: Library) =>
       entry.name === request.name &&
       entry.type === request.type &&
@@ -279,9 +294,13 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
       const body = {
         ...(request.name === library.was.name ? {} : { name: request.name }),
         ...(sameFolders(paths, before.paths) ? {} : { paths }),
+        ...changedSettings(library.was, settings.settingsBody()),
       };
       if (Object.keys(body).length > 0) {
         await updateLibrary.mutateAsync({ id: before.id, body });
+      }
+      if (settings.providersBody) {
+        await setProviders.mutateAsync({ id: before.id, body: settings.providersBody });
       }
       return null;
     }
@@ -416,12 +435,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
                     library={library}
                     // One at a time, so a half-made library isn't dropped.
                     canEdit={draft === null}
+                    watched={watched.get(library.id)}
                     onEdit={() =>
                       open({
                         was: library,
                         type: library.type,
                         name: library.name,
                         paths: library.paths,
+                        settings: {},
                       })
                     }
                     onDelete={() => setRemoving(library)}
@@ -440,7 +461,12 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             busy={busy}
             titled={added.length > 0}
             onChange={(patch) => {
-              change(patch);
+              // Another type has other providers.
+              change(
+                patch.type === undefined
+                  ? patch
+                  : { ...patch, settings: { ...draft.settings, levelChains: undefined } },
+              );
               setErrors((prev) => ({
                 ...prev,
                 ...(patch.type === undefined ? {} : { type: undefined, name: undefined }),
@@ -449,6 +475,9 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             }}
             onAddFolders={() => setBrowsing(true)}
             onRemoveFolder={removeFolder}
+            settings={settings}
+            languages={languages}
+            onLanguage={setChosenLanguage}
           >
             {draft.paths.length === 0 ? (
               <RootNotice root={root} onUseRoot={(path) => addFolders([path])} />
@@ -464,33 +493,6 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
             <Plus /> {t("web.setup.library.addAnother")}
           </Button>
         )}
-
-        {isNew ? (
-          <div className="setup-language">
-            <div>
-              <Label htmlFor="setup-language">{t("web.setup.media.language")}</Label>
-              <p id="setup-language-hint" className="setup-note">
-                {t("web.setup.media.languageHint")}
-              </p>
-            </div>
-            <Select value={language} onValueChange={setChosenLanguage} disabled={busy}>
-              <SelectTrigger
-                id="setup-language"
-                aria-describedby="setup-language-hint"
-                className="w-full sm:w-48"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {languages.map((option) => (
-                  <SelectItem key={option.code} value={option.code}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
 
         {noProviders ? (
           <div className="setup-notice" data-tone="warn" role="status">
@@ -566,11 +568,14 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
 function AddedLibrary({
   library,
   canEdit,
+  watched,
   onEdit,
   onDelete,
 }: {
   library: Library;
   canEdit: boolean;
+  /** Left out until the server says, and when watching is off. */
+  watched: boolean | undefined;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -588,6 +593,11 @@ function AddedLibrary({
             <PathText path={path} />
           </p>
         ))}
+        {watched === undefined ? null : (
+          <p className="setup-watched" data-working={watched}>
+            {t(watched ? "web.setup.library.watched" : "web.setup.library.notWatched")}
+          </p>
+        )}
       </div>
       {canEdit ? (
         <Button
@@ -623,6 +633,9 @@ function LibraryEditor({
   onChange,
   onAddFolders,
   onRemoveFolder,
+  settings,
+  languages,
+  onLanguage,
   children,
 }: {
   draft: LibraryDraft;
@@ -634,6 +647,9 @@ function LibraryEditor({
   onChange: (patch: Partial<LibraryDraft>) => void;
   onAddFolders: () => void;
   onRemoveFolder: (path: string) => void;
+  settings: LibrarySettingsController;
+  languages: ReturnType<typeof languageOptions>;
+  onLanguage: (code: string) => void;
   /** Shown in place of the folders while there are none. */
   children: ReactNode;
 }) {
@@ -759,6 +775,37 @@ function LibraryEditor({
           </p>
         ) : null}
       </div>
+
+      {isNew ? (
+        <div className="setup-language">
+          <div>
+            <Label htmlFor="setup-language">{t("web.setup.media.language")}</Label>
+            <p id="setup-language-hint" className="setup-note">
+              {t("web.setup.media.languageHint")}
+            </p>
+          </div>
+          <Select value={settings.metadataLanguage} onValueChange={onLanguage} disabled={busy}>
+            <SelectTrigger
+              id="setup-language"
+              aria-describedby="setup-language-hint"
+              className="w-full sm:w-48"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {languages.map((option) => (
+                <SelectItem key={option.code} value={option.code}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      {draft.type === "" ? null : (
+        <LibrarySettings id={id} settings={settings} paths={draft.paths} isNew={isNew} />
+      )}
     </section>
   );
 }

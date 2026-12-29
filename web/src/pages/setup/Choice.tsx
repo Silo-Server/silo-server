@@ -10,6 +10,7 @@ export function Choice({
   checked,
   disabled,
   onChange,
+  footer,
   children,
 }: {
   id: string;
@@ -17,6 +18,8 @@ export function Choice({
   checked: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
+  /** Below both, for more than a description. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -36,6 +39,7 @@ export function Choice({
         aria-describedby={`${id}-about`}
         onCheckedChange={onChange}
       />
+      {footer}
     </li>
   );
 }

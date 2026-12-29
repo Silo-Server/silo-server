@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Captions,
   Cpu,
+  FolderSync,
   Globe,
   History,
   UserPlus,
@@ -34,6 +35,7 @@ import { readGraphicsCard, type GraphicsCard } from "@/pages/admin-settings/play
 
 import { POSTERS, PosterWall } from "./PosterWall";
 import { ADDRESS_KEY } from "./questionKeys";
+import { useWatchedLibraries } from "./useFolderWatch";
 import { SetupHeading, SetupLoading, SetupPage, SetupProblem } from "./SetupFrame";
 
 const REFRESH_MS = 4_000;
@@ -166,7 +168,7 @@ function Ready({ settings }: { settings: Record<string, string> }) {
           ) : null}
           <Devices publicAddress={settings[ADDRESS_KEY] ?? ""} />
         </div>
-        <NextSteps settings={settings} />
+        <NextSteps settings={settings} libraries={libraries} />
       </div>
     </SetupPage>
   );
@@ -303,6 +305,14 @@ const REMOTE_STEP: NextStep = {
   detail: "web.setup.ready.nextRemoteDetail",
 };
 
+/** Offered when Silo can't watch a library's folders, so new files wait for the nightly scan. */
+const AUTOSCAN_STEP: NextStep = {
+  to: "/admin/autoscan",
+  icon: FolderSync,
+  title: "web.setup.ready.nextAutoscan",
+  detail: "web.setup.ready.nextAutoscanDetail",
+};
+
 const NEXT_STEPS: NextStep[] = [
   {
     to: "/admin/history-import",
@@ -346,8 +356,15 @@ function graphicsStep(card: GraphicsCard | undefined): NextStep[] {
   ];
 }
 
-function NextSteps({ settings }: { settings: Record<string, string> }) {
+function NextSteps({
+  settings,
+  libraries,
+}: {
+  settings: Record<string, string>;
+  libraries: Library[];
+}) {
   const t = useT();
+  const unwatched = [...useWatchedLibraries(libraries).values()].includes(false);
   // Only a server left on automatic is worth telling: one with transcoding or
   // acceleration turned off was set that way.
   const automatic =
@@ -356,6 +373,7 @@ function NextSteps({ settings }: { settings: Record<string, string> }) {
   const hardware = useHWAccelDetection(automatic);
   const card = automatic && hardware.data ? readGraphicsCard(hardware.data) : undefined;
   const steps = [
+    ...(unwatched ? [AUTOSCAN_STEP] : []),
     ...(settings[ADDRESS_KEY] ? [] : [REMOTE_STEP]),
     ...NEXT_STEPS,
     ...graphicsStep(card),

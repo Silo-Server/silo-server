@@ -1,6 +1,4 @@
-import type { CreateLibraryRequest } from "@/api/types";
-import { librarySettingSupport } from "@/components/admin/libraries/libraryTypes";
-import { PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
+import type { CreateLibraryRequest, Library } from "@/api/types";
 
 /**
  * Where media is usually mounted, in the order to look. The first is where the
@@ -61,24 +59,16 @@ export function metadataLanguageFor(appLanguage: string, offered: readonly strin
 }
 
 /**
- * The create request for a library, with the defaults the library editor uses:
- * intro detection follows the type, and each type that has trailers gets all
- * kinds. The server fills in its own metadata providers.
+ * The settings an edit changes. The rest is left out of the update, so another
+ * admin's change to it since the editor opened stays.
  */
-export function libraryRequest(library: {
-  paths: string[];
-  name: string;
-  type: string;
-  language: string;
-}): CreateLibraryRequest {
-  const support = librarySettingSupport(library.type);
-  return {
-    name: library.name.trim(),
-    paths: library.paths,
-    type: library.type,
-    metadata_language: library.language,
-    intro_detection_enabled: support.introDetection && !support.creditsOnlyDetection,
-    trailer_kinds: support.trailers ? [...PROVIDER_TRAILER_KINDS] : [],
-    realtime_monitoring: true,
-  };
+export function changedSettings(
+  was: Library,
+  body: Partial<CreateLibraryRequest>,
+): Partial<CreateLibraryRequest> {
+  return Object.fromEntries(
+    Object.entries(body).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(was[key as keyof Library]),
+    ),
+  );
 }

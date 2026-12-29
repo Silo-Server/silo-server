@@ -101,6 +101,16 @@ steps (watch history, invitations, notification channels, subtitles) appear as
 links on the last page. The graphics card link appears only when no card works,
 and the public address link only when it was left blank.
 
+Setup's library editor has every setting the admin editor has, from the same
+parts (`useLibrarySettings`, `LibraryFormSections`), so a new library setting
+shows up in both. They stay shut in two groups under the name and folders, except
+"Watch for changes": whether real-time monitoring works depends on the folders,
+so setup checks them as they are chosen (`checkRealtimeMonitoringFolder`). A drive
+can accept a watch and still never report a change made elsewhere, so the check
+only says Silo may watch; "Test watching" waits for a change someone makes in the
+folder, and that proves it. When a folder can't be watched, setup points to Autoscan
+and the last page links to it.
+
 Playback reports what the server's own hardware check found instead of asking
 which card to use. The shipped Compose file hands no card to the container, so
 "none found" on its own would often be wrong: the check also lists the machine's

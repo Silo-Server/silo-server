@@ -20,7 +20,7 @@ export function SettingCard({
   footer?: ReactNode;
 }) {
   return (
-    <div className="border-border bg-surface rounded-xl border p-3.5">
+    <div data-slot="setting-card" className="border-border bg-surface rounded-xl border p-3.5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <Label htmlFor={htmlFor}>{title}</Label>

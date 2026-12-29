@@ -39,8 +39,12 @@ import {
   realtimeMonitoringNeedsAttention,
   realtimeMonitoringStatusText,
 } from "./realtimeMonitoring";
-import { contentLevelLabel } from "./useLibraryForm";
-import type { LevelChainItem, LibraryFormController } from "./useLibraryForm";
+import type { LibraryFormController } from "./useLibraryForm";
+import {
+  contentLevelLabel,
+  type LevelChainItem,
+  type LibrarySettingsController,
+} from "./useLibrarySettings";
 import { LibraryTranslatePanel } from "./LibraryTranslatePanel";
 import { LibraryDialogueCard } from "./LibraryDialogueCard";
 import { SettingCard, SWITCH_TOUCH_TARGET } from "./SettingCard";
@@ -212,7 +216,7 @@ export function FolderFields({ form }: { form: LibraryFormController }) {
  * it. It stays out of FolderFields, so the folder list never waits on the
  * monitoring status.
  */
-export function RealtimeMonitoringFields({ form }: { form: LibraryFormController }) {
+export function RealtimeMonitoringFields({ form }: { form: LibrarySettingsController }) {
   const t = useT();
   const { data: status } = useLibraryRealtimeMonitoring();
   const serverOff = status?.server_enabled === false;
@@ -298,7 +302,7 @@ function ProviderLevelSection({
   };
 
   return (
-    <div className="mb-3">
+    <div data-slot="provider-level" className="mb-3">
       <button
         type="button"
         onClick={() => setCollapsed(!collapsed)}
@@ -368,10 +372,10 @@ function boxSetMinMovieOptions(current: number): number[] {
   return [...new Set<number>([...BOX_SET_MIN_MOVIE_OPTIONS, current])].sort((a, b) => a - b);
 }
 
-function BoxSetFields({ form }: { form: LibraryFormController }) {
+function BoxSetFields({ form }: { form: LibrarySettingsController }) {
   const t = useT();
   return (
-    <div className="border-border bg-surface rounded-xl border p-3.5">
+    <div data-slot="setting-card" className="border-border bg-surface rounded-xl border p-3.5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <Label htmlFor="box-sets-enabled">
@@ -449,7 +453,7 @@ function BoxSetFields({ form }: { form: LibraryFormController }) {
   );
 }
 
-function EpisodeOrderField({ form }: { form: LibraryFormController }) {
+function EpisodeOrderField({ form }: { form: LibrarySettingsController }) {
   const t = useT();
   const current = form.episodeOrderProvider;
   const provider = providerLabel(current);
@@ -460,7 +464,7 @@ function EpisodeOrderField({ form }: { form: LibraryFormController }) {
     episodeChain.length === 0 ||
     episodeChain.some((item) => item.enabled && item.provider_slug.toLowerCase() === fallback);
   return (
-    <div className="border-border bg-surface rounded-xl border p-3.5">
+    <div data-slot="setting-card" className="border-border bg-surface rounded-xl border p-3.5">
       <div className="min-w-0 space-y-2.5">
         <div className="space-y-1">
           <Label id="episode-order-label">
@@ -517,28 +521,37 @@ function EpisodeOrderField({ form }: { form: LibraryFormController }) {
   );
 }
 
-export function MetadataFields({ form }: { form: LibraryFormController }) {
+export function MetadataFields({
+  form,
+  withLanguage = true,
+}: {
+  form: LibrarySettingsController;
+  /** False where the language is asked elsewhere on the page. */
+  withLanguage?: boolean;
+}) {
   const t = useT();
   return (
     <div className="space-y-5">
-      <div className="space-y-1.5">
-        <Label>{t("web.admin.common.libraryEditor.metadata.language")}</Label>
-        <Select value={form.metadataLanguage} onValueChange={form.setMetadataLanguage}>
-          <SelectTrigger className="w-full data-[size=default]:h-11 sm:w-64 sm:data-[size=default]:h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {libraryMetadataLanguages().map((lang) => (
-              <SelectItem key={lang.code} value={lang.code}>
-                {lang.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-muted-foreground text-xs">
-          {t("web.admin.common.libraryEditor.metadata.languageHelp")}
-        </p>
-      </div>
+      {withLanguage ? (
+        <div className="space-y-1.5">
+          <Label>{t("web.admin.common.libraryEditor.metadata.language")}</Label>
+          <Select value={form.metadataLanguage} onValueChange={form.setMetadataLanguage}>
+            <SelectTrigger className="w-full data-[size=default]:h-11 sm:w-64 sm:data-[size=default]:h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {libraryMetadataLanguages().map((lang) => (
+                <SelectItem key={lang.code} value={lang.code}>
+                  {lang.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">
+            {t("web.admin.common.libraryEditor.metadata.languageHelp")}
+          </p>
+        </div>
+      ) : null}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-0.5">
           <Label htmlFor="auto-translate-metadata">
@@ -659,7 +672,7 @@ export function AdvancedFields({
   trickplaySupported,
   trickplaySidecarsSupported,
 }: {
-  form: LibraryFormController;
+  form: LibrarySettingsController;
   chapterThumbnailsSupported: boolean;
   /** Undefined when the server does not offer seek previews. */
   trickplaySupported?: boolean;

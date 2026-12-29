@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { Library } from "@/api/types";
+
 import {
   changedFolders,
+  changedSettings,
   foldersOverlap,
-  libraryRequest,
   metadataLanguageFor,
   parentFolder,
 } from "./mediaFolders";
@@ -32,6 +34,20 @@ describe("editing a library's folders", () => {
   });
 });
 
+describe("editing a library's settings", () => {
+  it("sends only what was changed, so another admin's change stays", () => {
+    const was = { metadata_language: "en", realtime_monitoring: true, trailer_kinds: ["trailer"] };
+    expect(
+      changedSettings(was as unknown as Library, {
+        metadata_language: "en",
+        realtime_monitoring: false,
+        trailer_kinds: ["trailer"],
+        chapter_thumbnails_enabled: true,
+      }),
+    ).toEqual({ realtime_monitoring: false, chapter_thumbnails_enabled: true });
+  });
+});
+
 describe("a new library", () => {
   it("starts in the interface's language, by the codes libraries accept", () => {
     const offered = ["en", "pt", "zh", "no"];
@@ -39,11 +55,5 @@ describe("a new library", () => {
     expect(metadataLanguageFor("zh-Hans", offered)).toBe("zh");
     expect(metadataLanguageFor("nb", offered)).toBe("no");
     expect(metadataLanguageFor("ca", offered)).toBe("en");
-  });
-
-  it("asks for intro detection where the editor does; the API leaves it off", () => {
-    const request = (type: string) =>
-      libraryRequest({ paths: ["/m"], name: "M", type, language: "en" }).intro_detection_enabled;
-    expect([request("series"), request("mixed"), request("movies")]).toEqual([true, true, false]);
   });
 });

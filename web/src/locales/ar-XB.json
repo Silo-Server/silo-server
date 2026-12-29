@@ -201741,5 +201741,223 @@
       "type": 0,
       "value": "\u200F\u202EWrapped year\u202C"
     }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch for changes\u202C"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo updates this library within seconds when files are added, renamed or removed.\u202C"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking whether Silo can watch these folders…\u202C"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server lets Silo watch these folders. Test it to be sure changes come through.\u202C"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a pooled or shared drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E). Changes made outside this mount may not reach Silo, so test it to be sure.\u202C"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a network drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E), which doesn’t tell Silo about changes, so Silo can’t watch it.\u202C"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server has reached its limit of watched folders, so Silo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe nightly scan will still find new files. To pick them up sooner, set up Autoscan after setup so Sonarr, Radarr and other apps tell Silo when files arrive.\u202C"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the nightly scan, Autoscan or “Scan now” will find new files.\u202C"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest watching\u202C"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest again\u202C"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake a new folder in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAny change directly in that folder counts. Silo will wait one minute and update here as soon as it sees one.\u202C"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA minute passed and Silo didn’t see any change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo saw the change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, so watching works. If you made a test folder, you can delete it now.\u202C"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t run the test.\u202C"
+    }
+  ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and artwork\u202C"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhich providers Silo asks, in what order, and whether to read files saved next to your media.\u202C"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreviews and skip detection\u202C"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChapter thumbnails, seek previews, and finding parts to skip. These run on the processor in the background.\u202C"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatching for changes\u202C"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t watch for changes\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up Autoscan\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet Sonarr, Radarr and other apps tell Silo when new files arrive\u202C"
+    }
   ]
 }

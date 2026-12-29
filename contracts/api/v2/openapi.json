@@ -57712,6 +57712,13 @@
             ],
             "type": "boolean"
           },
+          "realtime_monitoring_check": {
+            "description": "This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -71129,6 +71136,54 @@
           "file_path",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "RealtimeMonitoringCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "Something changed directly in the folder while the request waited",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "filesystem": {
+            "description": "The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "outside_changes_missed": {
+            "description": "The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "state": {
+            "description": "What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited",
+            "enum": [
+              "monitoring",
+              "unsupported_filesystem",
+              "unsupported_platform",
+              "limit_reached",
+              "root_unavailable",
+              "error"
+            ],
+            "examples": [
+              "monitoring"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "filesystem",
+          "outside_changes_missed",
+          "changed"
         ],
         "type": "object"
       },
@@ -267727,6 +267782,177 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/libraries/realtime-monitoring/check": {
+      "get": {
+        "operationId": "checkRealtimeMonitoringFolder",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Absolute folder path on the server",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Absolute folder path on the server",
+              "examples": [
+                "/mnt/media/movies"
+              ],
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait for a change directly in the folder; 0 answers at once",
+            "explode": false,
+            "in": "query",
+            "name": "wait_seconds",
+            "schema": {
+              "default": 0,
+              "description": "How long to wait for a change directly in the folder; 0 answers at once",
+              "format": "int64",
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeMonitoringCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server.",
+        "tags": [
+          "libraries"
+        ],
+        "x-silo-class": "acting_admin"
       }
     },
     "/api/v2/libraries/reorder": {

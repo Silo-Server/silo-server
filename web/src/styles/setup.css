@@ -773,6 +773,141 @@
   gap: 0.375rem;
 }
 
+.setup-choice > .setup-watch {
+  flex-basis: 100%;
+}
+
+.setup-choice:has(> .setup-watch) {
+  flex-wrap: wrap;
+  row-gap: 0.875rem;
+}
+
+/* The switch stays beside its name when the result wraps below. */
+.setup-choice:has(> .setup-watch) > :first-child {
+  flex-basis: 12rem;
+}
+
+.setup-watch {
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.setup-watch-problem {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+}
+
+.setup-watch-line,
+.setup-watch-try {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.setup-watch-line svg,
+.setup-watch-try > svg {
+  flex-shrink: 0;
+  margin-top: 0.1875rem;
+}
+
+.setup-watch-line[data-tone="good"] svg {
+  color: var(--success);
+}
+
+.setup-watched {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.setup-watched[data-working="false"] {
+  color: var(--warning);
+}
+
+.setup-group {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  width: 100%;
+  padding-block: 1.25rem;
+  text-align: start;
+}
+
+.setup-group > svg {
+  color: var(--muted-foreground);
+}
+
+.setup-group:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 0.375rem;
+}
+
+.setup-group[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.setup-group-body {
+  padding-bottom: 1.5rem;
+}
+
+.setup-group-body[hidden] {
+  display: none;
+}
+
+/* The admin editor's own fields, set in this page's type and without its cards. */
+.setup-group-body .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.setup-group-body [data-slot="label"] + p {
+  margin-top: 0.375rem;
+}
+
+.setup-group-body [data-slot="setting-card"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.setup-group-body .space-y-3 > [data-slot="setting-card"] + [data-slot="setting-card"] {
+  margin-top: 1.25rem;
+}
+
+.setup-group-body [data-slot="provider-level"] > button {
+  gap: 0.5rem;
+  color: var(--foreground);
+  font-weight: var(--font-weight-medium, 500);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.setup-group-body [data-slot="provider-level"] .font-mono {
+  font-family: inherit;
+}
+
+.setup-group-body [data-slot="provider-level"] [data-slot="button"] {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.setup-group-body [data-slot="provider-level"] [data-slot="button"] svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (pointer: coarse) {
+  .setup-group-body [data-slot="provider-level"] [data-slot="button"] {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
 .setup-notice {
   scroll-margin-block: 1.5rem;
   display: grid;
