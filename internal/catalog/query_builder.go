@@ -1224,16 +1224,18 @@ func timestampRuleClause(column string, rule QueryRule, argIdx int) (string, []a
 	}
 }
 
-// A plain date ends at the next local midnight. Advance the date before
-// casting in the database session's time zone so a day can be 23 or 25 hours.
-// A bound with a time, even midnight, compares at that instant.
+// Midnight can occur twice. PostgreSQL picks the second occurrence when
+// casting a date to timestamptz, so compare the item's local date instead.
+// Keep a wider bound on the bare timestamp for the catalog's range indexes.
 func timestampComparison(column, op string, value any, argIdx int) string {
-	if s, ok := value.(string); ok && (op == "gt" || op == "lte") {
+	if s, ok := value.(string); ok {
 		if _, err := time.Parse(time.DateOnly, strings.TrimSpace(s)); err == nil {
-			if op == "gt" {
-				return fmt.Sprintf("%s >= ($%d::date + 1)::timestamptz", column, argIdx)
+			day := fmt.Sprintf("$%d::date", argIdx)
+			match := fmt.Sprintf("(%s)::date %s %s", column, comparisonSQL[op], day)
+			if op == "gt" || op == "gte" {
+				return fmt.Sprintf("(%s >= (%s - 1)::timestamptz AND %s)", column, day, match)
 			}
-			return fmt.Sprintf("%s < ($%d::date + 1)::timestamptz", column, argIdx)
+			return fmt.Sprintf("(%s < (%s + 1)::timestamptz AND %s)", column, day, match)
 		}
 	}
 	return fmt.Sprintf("%s %s $%d::timestamptz", column, comparisonSQL[op], argIdx)

@@ -260,9 +260,9 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	}
 
 	t.Run("calendar bounds", func(t *testing.T) {
-		// New York's 25-hour day ends at 05:00 UTC the next morning.
+		// Havana's 25-hour day starts with two occurrences of midnight.
 		cfg := pool.Config()
-		cfg.ConnConfig.RuntimeParams["timezone"] = "America/New_York"
+		cfg.ConnConfig.RuntimeParams["timezone"] = "America/Havana"
 		local, err := pgxpool.NewWithConfig(ctx, cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -270,8 +270,12 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		defer local.Close()
 		const day = "2024-11-03"
 		const first = "2024-11-03T00:00:00-04:00"
+		const second = "2024-11-03T00:00:00-05:00"
 		const last = "2024-11-03T23:59:59.999999-05:00"
 		const next = "2024-11-04T00:00:00-05:00"
+		batchEquivExec(t, local, `UPDATE media_items SET created_at = CASE content_id
+			WHEN $1 THEN $3::timestamptz ELSE $4::timestamptz END WHERE content_id IN ($1, $2)`,
+			id("fresh"), id("stale"), first, second)
 		batchEquivExec(t, local, `UPDATE episodes SET created_at = CASE content_id
 			WHEN $1 THEN $3::timestamptz ELSE $4::timestamptz END WHERE content_id IN ($1, $2)`,
 			id("fresh-e1"), id("stale-e1"), last, next)
@@ -285,6 +289,9 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 			rules       []QueryRule
 			want        []string
 		}{
+			{"both midnights", "series", []QueryRule{{Field: "added_at", Op: "between", Value: sameDay}}, []string{id("fresh"), id("stale")}},
+			{"after previous day", "series", []QueryRule{{Field: "added_at", Op: "gt", Value: "2024-11-02"}}, []string{id("fresh"), id("stale")}},
+			{"before first midnight", "series", []QueryRule{{Field: "added_at", Op: "lt", Value: day}}, nil},
 			{"added on", "episode", []QueryRule{{Field: "added_at", Op: "between", Value: sameDay}}, []string{id("fresh-e1")}},
 			{"added after", "episode", []QueryRule{{Field: "added_at", Op: "gt", Value: day}}, []string{id("stale-e1")}},
 			{"added after instant", "episode", []QueryRule{{Field: "added_at", Op: "gt", Value: first}}, []string{id("fresh-e1"), id("stale-e1")}},
