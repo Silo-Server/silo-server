@@ -225,6 +225,10 @@ func replayLine(j job, opts RunOptions) (*Run, error) {
 		// The bootstrap would take each of its episodes for a series.
 		return nil, fmt.Errorf("season %q has no series", season.Season)
 	}
+	if season.Series == "" && len(season.Files) > 0 {
+		// A movie export may leave the series out; each is then its own.
+		season.Series = "file" + strconv.Itoa(season.Files[0].File)
+	}
 	run := &Run{Markers: map[rowKey]Marker{}}
 	if opts.Series != nil && !opts.Series[season.Series] {
 		return run, nil
@@ -280,8 +284,6 @@ func (r *Run) add(season *Season, f *File, kind string, p intromarkers.ReplayPla
 	if kindUnchanged != nil {
 		row.Unchanged = *kindUnchanged
 	}
-	// A movie export may leave the series out; each is then its own.
-	row.Series = cmp.Or(row.Series, "file"+strconv.Itoa(f.File))
 	if row.Truth != nil {
 		row.Bounded = slices.ContainsFunc(f.Chapters, func(c Chapter) bool { return c.Start >= row.Truth[1]-timeTolerance })
 	}
@@ -295,43 +297,54 @@ func (r *Run) add(season *Season, f *File, kind string, p intromarkers.ReplayPla
 
 var markersHeader = []string{"file", "kind", "start", "end", "confidence", "algorithm"}
 
-// Write stores the run in dir, creating it.
+// Write stores the run in dir, creating it. A directory is a run once it holds
+// infoFile, so that goes first when dir held an earlier run and is written last:
+// a write that fails leaves no mix of the two that Load would accept.
 func (r *Run) Write(dir string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
-	return errors.Join(
-		writeFile(filepath.Join(dir, markersFile), func(w io.Writer) error {
-			table := csv.NewWriter(w)
-			_ = table.Write(markersHeader) // Flush reports the error.
-			seconds := func(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
-			for i := range r.Rows {
-				row := &r.Rows[i]
-				if m, ok := r.Markers[row.key()]; ok {
-					_ = table.Write([]string{
-						strconv.Itoa(row.File), row.Kind, seconds(m.Start), seconds(m.End),
-						strconv.FormatFloat(m.Confidence, 'f', 2, 64), m.Algorithm,
-					})
-				}
-			}
-			table.Flush()
-			return table.Error()
-		}),
-		writeFile(filepath.Join(dir, rowsFile), func(w io.Writer) error {
-			encoder := json.NewEncoder(w)
-			for i := range r.Rows {
-				if err := encoder.Encode(&r.Rows[i]); err != nil {
-					return err
-				}
-			}
-			return nil
-		}),
-		writeFile(filepath.Join(dir, infoFile), func(w io.Writer) error {
-			encoder := json.NewEncoder(w)
-			encoder.SetIndent("", "  ")
-			return encoder.Encode(r.Info)
-		}),
-	)
+	if err := os.Remove(filepath.Join(dir, infoFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := errors.Join(
+		writeFile(filepath.Join(dir, markersFile), r.writeMarkers),
+		writeFile(filepath.Join(dir, rowsFile), r.writeRows),
+	); err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(dir, infoFile), func(w io.Writer) error {
+		encoder := json.NewEncoder(w)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(r.Info)
+	})
+}
+
+func (r *Run) writeMarkers(w io.Writer) error {
+	table := csv.NewWriter(w)
+	_ = table.Write(markersHeader) // Flush reports the error.
+	seconds := func(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+	for i := range r.Rows {
+		row := &r.Rows[i]
+		if m, ok := r.Markers[row.key()]; ok {
+			_ = table.Write([]string{
+				strconv.Itoa(row.File), row.Kind, seconds(m.Start), seconds(m.End),
+				strconv.FormatFloat(m.Confidence, 'f', -1, 64), m.Algorithm,
+			})
+		}
+	}
+	table.Flush()
+	return table.Error()
+}
+
+func (r *Run) writeRows(w io.Writer) error {
+	encoder := json.NewEncoder(w)
+	for i := range r.Rows {
+		if err := encoder.Encode(&r.Rows[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func writeFile(path string, write func(io.Writer) error) error {

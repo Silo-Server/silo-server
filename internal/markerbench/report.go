@@ -4,7 +4,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -254,8 +253,7 @@ func (f *fidelity) add(stored *Stored, marker Marker, found bool) {
 		f.same++
 	case apart > writerToleranceSeconds:
 		f.farther++
-	// markers.csv holds a confidence to two decimals, as every detector gives it.
-	case marker.Algorithm == stored.Algorithm && stored.Confidence != nil && math.Abs(marker.Confidence-*stored.Confidence) < 0.005:
+	case marker.Algorithm == stored.Algorithm && stored.Confidence != nil && marker.Confidence == *stored.Confidence:
 		f.kept++
 	default:
 		f.notKept++

@@ -3,6 +3,7 @@ package markerbench
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -249,5 +250,44 @@ func TestCompareRefusesRunsThatDifferInMoreThanTheDetector(t *testing.T) {
 		if (err == nil) != (tt.want == "") || (err != nil && !strings.Contains(err.Error(), tt.want)) {
 			t.Errorf("%s: error %v, want %q", tt.name, err, tt.want)
 		}
+	}
+}
+
+// A run that fails to replace an older one in the same directory must not leave
+// a mix of the two that reads as a run.
+func TestFailedWriteLeavesNoRun(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "seasons.jsonl")
+	writeSeasons(t, input, 2)
+	out := filepath.Join(dir, "run")
+	write := func(mode Mode) error {
+		run, err := Execute(RunOptions{Mode: mode, Seasons: []string{input}, Workers: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run.Write(out)
+	}
+	if err := write(ModeHidden); err != nil {
+		t.Fatal(err)
+	}
+	// A directory in its place makes the markers unwritable, for root too.
+	markers := filepath.Join(out, markersFile)
+	if err := errors.Join(os.Remove(markers), os.Mkdir(markers, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(ModeReplay); err == nil {
+		t.Fatal("writing over an unwritable file succeeded")
+	}
+	if _, err := os.Stat(filepath.Join(out, infoFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s is still there (%v), so the directory reads as a run", infoFile, err)
+	}
+	if err := os.Remove(markers); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(ModeReplay); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := Load(out, nil); err != nil || run.Info.Mode != ModeReplay {
+		t.Fatalf("the directory cannot be used again: %v", err)
 	}
 }
