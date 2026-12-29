@@ -43,8 +43,10 @@ type ContentMatcher interface {
 // ArtworkRevisionTracker persists the object manifest for an immutable
 // revision. The cacher first records an empty, image-type-backed manifest so
 // partial uploads remain collectible, then replaces it with the exact keys
-// only after every upload succeeds.
+// only after every upload succeeds. created is false for a revision already on
+// record, whose objects may be in the store.
 type ArtworkRevisionTracker interface {
+	StartArtworkRevision(ctx context.Context, originalPath, imageType string) (created bool, err error)
 	TrackArtworkRevision(ctx context.Context, originalPath, imageType string, objectKeys []string) error
 }
 
@@ -326,11 +328,12 @@ func (c *Cacher) storeEncoded(ctx context.Context, req CacheRequest, result *ima
 	revision := result.Revision()
 	variantPaths := buildVariantPaths(basePath, revision, result)
 	originalPath := variantPaths[artworkkey.OriginalVariant]
-	if err := c.trackRevision(ctx, req.ImageType, originalPath, nil); err != nil {
+	created, err := c.startRevision(ctx, req.ImageType, originalPath)
+	if err != nil {
 		return nil, err
 	}
 
-	uploadStats, err := c.uploadVariants(ctx, result, variantPaths)
+	uploadStats, err := c.uploadVariants(ctx, result, variantPaths, created)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +421,14 @@ type uploadVariantStats struct {
 	existing int
 }
 
-func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantResult, variantPaths map[string]string) (uploadVariantStats, error) {
+// uploadVariants stores the variants the store does not already hold. For a new
+// revision it does not ask: nothing was uploaded for it before, so each lookup
+// would cost a storage request to learn that. Writing an object that is there
+// after all, from before revisions were tracked, only repeats its bytes: the
+// key contains their hash.
+func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantResult, variantPaths map[string]string, newRevision bool) (uploadVariantStats, error) {
+	matcher, compare := c.s3.(ContentMatcher)
+	compare = compare && !newRevision
 	var wg sync.WaitGroup
 	uploadErrs := make([]error, len(result.Variants))
 	stats := make([]uploadVariantStats, len(result.Variants))
@@ -427,7 +437,7 @@ func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantRe
 		go func(idx int, variant imageutil.Variant) {
 			defer wg.Done()
 			key := variantPaths[variant.Key]
-			if matcher, ok := c.s3.(ContentMatcher); ok {
+			if compare {
 				matches, err := matcher.Matches(ctx, key, variant.Data)
 				if err != nil {
 					uploadErrs[idx] = fmt.Errorf("imagecache: compare %s: %w", key, err)
@@ -465,6 +475,19 @@ func buildVariantPaths(basePath, revision string, result *imageutil.VariantResul
 		paths[variant.Key] = artworkkey.Build(basePath, variant.Key, revision, result.Ext)
 	}
 	return paths
+}
+
+// startRevision records the revision before its upload. created is false
+// without a tracker, which could not tell.
+func (c *Cacher) startRevision(ctx context.Context, imageType metadata.ImageType, originalPath string) (created bool, err error) {
+	if c == nil || c.revisionTracker == nil {
+		return false, nil
+	}
+	created, err = c.revisionTracker.StartArtworkRevision(ctx, originalPath, metadata.ImageTypeToString(imageType))
+	if err != nil {
+		return false, fmt.Errorf("imagecache: track artwork revision: %w", err)
+	}
+	return created, nil
 }
 
 func (c *Cacher) trackRevision(ctx context.Context, imageType metadata.ImageType, originalPath string, variantPaths map[string]string) error {
