@@ -72,17 +72,11 @@ BEGIN
         locked := FOUND;
 
         IF NOT locked THEN
-            -- A file edit cannot see an uncommitted membership. Serialize
-            -- first refreshes on the episode until the entry exists.
-            IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
-                -- A fixed snapshot cannot see a membership committed while
-                -- waiting. Publish a row version so PostgreSQL rejects a
-                -- stale writer with 40001 instead of losing its refresh.
-                UPDATE public.episodes SET updated_at = updated_at WHERE content_id = p_episode_id;
-            ELSE
-                PERFORM 1 FROM public.episodes
-                WHERE content_id = p_episode_id FOR NO KEY UPDATE;
-            END IF;
+            -- A file edit and a restore can each miss the other's commit.
+            -- Either one may have a fixed snapshot, so even a READ COMMITTED
+            -- writer must publish a row version. A lock alone would let the
+            -- stale transaction commit instead of failing with 40001.
+            UPDATE public.episodes SET updated_at = updated_at WHERE content_id = p_episode_id;
             IF EXISTS (SELECT 1 FROM public.episode_catalog_entries
                        WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id) THEN
                 CONTINUE;
@@ -379,6 +373,14 @@ CREATE FUNCTION public.reserve_episode_catalog_link() RETURNS trigger LANGUAGE p
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.episode_catalog_entries
                    WHERE media_folder_id = NEW.media_folder_id AND episode_id = NEW.episode_id) THEN
+        -- The first-seen trigger clears every held date after insertion.
+        -- Take those files first, in the same order as a file writer that
+        -- needs the episode to refresh its sort keys.
+        PERFORM 1 FROM public.media_files
+        WHERE episode_id = NEW.episode_id AND media_folder_id = NEW.media_folder_id
+          AND held_episode_first_seen_at IS NOT NULL
+        ORDER BY id FOR NO KEY UPDATE;
+
         PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
     END IF;
     RETURN NEW;
@@ -401,13 +403,12 @@ BEGIN
     )
     ORDER BY si.content_id FOR NO KEY UPDATE;
 
-    IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
-        -- An edit with a snapshot predating the membership must retry too.
-        UPDATE public.media_items SET updated_at = updated_at
-        WHERE content_id IN (
-            SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
-        );
-    END IF;
+    -- A series edit with an older snapshot cannot enumerate the new
+    -- membership. Publish a parent version so that edit has to retry.
+    UPDATE public.media_items SET updated_at = updated_at
+    WHERE content_id IN (
+        SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
+    );
 
     PERFORM public.refresh_episode_catalog_entry(n.episode_id, n.media_folder_id)
     FROM new_links n;

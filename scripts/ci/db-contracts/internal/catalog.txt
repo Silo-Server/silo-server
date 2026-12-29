@@ -57,3 +57,4 @@
 ./internal/catalog TestUpsertTitlesForIdentityDB
 ./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres
 ./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
+./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres

@@ -55,3 +55,6 @@
 
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
+
+# A series refresh retries if an episode membership returns during the unlink.
+./internal/scanner TestClearSeriesDuringMembershipRestoreDB
