@@ -33016,6 +33016,46 @@
       "value": "\u200F\u202Eskipped\u202C"
     }
   ],
+  "web.admin.common.thisConnection.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis connection counts as local. To check another viewer, open \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eplayback history\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.common.thisConnection.remote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis connection counts as remote. To check another viewer, open \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eplayback history\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
