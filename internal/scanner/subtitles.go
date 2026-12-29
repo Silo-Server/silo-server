@@ -297,21 +297,20 @@ func isMovieFeature(path string) bool {
 	return !extra
 }
 
-// sidecarSuffix is naming.SubtitleSuffix with one more rule for a name that
-// matches only when case is ignored: it does not belong to the video when
-// another video in the folder, from the videos list, has exactly that name or
-// differs from this video's name only in case ("Movie" and "movie").
+// Prefer the longest matching video name (Film.CD2 over Film). When
+// names differ only in case, require an exact match to break the tie.
 func sidecarSuffix(mediaBase, base string, videos []string) (string, bool) {
 	suffix, ok := naming.SubtitleSuffix(mediaBase, base)
-	if !ok || base[:len(base)-len(suffix)] == mediaBase {
+	if !ok || base == mediaBase {
 		return suffix, ok
 	}
+	exact := base[:len(base)-len(suffix)] == mediaBase
 	for _, video := range videos {
 		if video == mediaBase {
 			continue
 		}
-		if strings.EqualFold(video, mediaBase) ||
-			strings.HasPrefix(base, video) && (len(base) == len(video) || base[len(video)] == '.') {
+		other, matches := naming.SubtitleSuffix(video, base)
+		if matches && (len(other) < len(suffix) || len(other) == len(suffix) && !exact) {
 			return "", false
 		}
 	}

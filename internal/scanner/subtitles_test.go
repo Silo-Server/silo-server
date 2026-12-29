@@ -6,6 +6,18 @@ import (
 	"testing"
 )
 
+func TestSidecarBelongsToMostSpecificVideo(t *testing.T) {
+	videos := []string{"Film.2010", "Film.2010.CD1", "Film.2010.CD2"}
+	for _, base := range []string{"Film.2010.CD2.en", "Film.2010.cd2.en"} {
+		for _, video := range videos {
+			suffix, ok := sidecarSuffix(video, base, videos)
+			if ok != (video == "Film.2010.CD2") || ok && suffix != ".en" {
+				t.Errorf("sidecarSuffix(%q, %q) = %q, %t", video, base, suffix, ok)
+			}
+		}
+	}
+}
+
 func TestExternalSubtitleDirCacheKeepsSidecarsWhenASubtitleFolderFails(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"Movie.mkv", "Movie.en.srt", "Subs/English.srt"} {
