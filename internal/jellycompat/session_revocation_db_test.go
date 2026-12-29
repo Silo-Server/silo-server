@@ -52,8 +52,8 @@ func TestRevokedCompatSessionStaysDeletedPostgres(t *testing.T) {
 	}
 	setAccess := func(s *Session) error { s.StreamAppAccessToken = "new-access"; return nil }
 
-	// Past half the TTL: Lookup extends both sessions to start+37h.
-	now = start.Add(13 * time.Hour)
+	// Past half the TTL: Lookup extends both sessions by the database's clock.
+	jellyfin12Exec(t, pool, `UPDATE jellycompat_sessions SET expires_at = now() + interval '1 hour' WHERE streamapp_user_id = $1`, user.ID)
 	for _, token := range []string{extendToken, refreshToken} {
 		if _, err := store.Lookup(ctx, token); err != nil {
 			t.Fatalf("live session %s: %v", token, err)
@@ -66,8 +66,8 @@ func TestRevokedCompatSessionStaysDeletedPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := now.Add(24 * time.Hour); !stored.ExpiresAt.Equal(want) || stored.StreamAppAccessToken != "new-access" {
-		t.Fatalf("live session row = expires %v access %q, want expires %v access new-access", stored.ExpiresAt, stored.StreamAppAccessToken, want)
+	if want := start.Add(24 * time.Hour); stored.ExpiresAt.Before(want) || stored.ExpiresAt.After(time.Now().Add(24*time.Hour)) || stored.StreamAppAccessToken != "new-access" {
+		t.Fatalf("live session row = expires %v access %q, want expires about %v access new-access", stored.ExpiresAt, stored.StreamAppAccessToken, want)
 	}
 
 	tx, err := pool.Begin(ctx)
@@ -84,7 +84,7 @@ func TestRevokedCompatSessionStaysDeletedPostgres(t *testing.T) {
 
 	// The store has not evicted the account. Past half the TTL again, so
 	// Lookup tries to extend the cached copy.
-	now = start.Add(26 * time.Hour)
+	now = start.Add(13 * time.Hour)
 	if _, err := store.Lookup(ctx, extendToken); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("extending a revoked session = %v, want ErrSessionNotFound", err)
 	}
@@ -316,5 +316,66 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	})
 	if got := expiry(behind); got.Before(start.Add(limit)) || got.After(time.Now().Add(limit)) {
 		t.Errorf("server with its clock behind left the session ending %v after sign-in, want about %v", got.Sub(start), limit)
+	}
+}
+
+// refreshingLogins stands in for another request that stores refreshed Silo
+// tokens after a lookup read the session: a lookup checks the login session then.
+type refreshingLogins struct{ refresh func() error }
+
+func (l refreshingLogins) LoginSessionActive(context.Context, string) (bool, error) {
+	return true, l.refresh()
+}
+
+// A lookup that changes a session's expiry must not put back Silo tokens another
+// request has just refreshed, and must not end the session when this server's
+// clock is far behind the other servers'.
+func TestLookupRenewsOnlyTheExpiryDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	ctx := t.Context()
+	user := loginTestAccount(t, pool, fmt.Sprintf("jfrenew%d", suffix), fmt.Sprintf("jfrenew%d@example.test", suffix), true)
+	cipher, err := secret.New([]byte("jellycompat-renew-test-key-0123456789"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwts := auth.NewJWTService("jellycompat-renew-secret-0123456789", time.Hour, 24*time.Hour)
+	bridgedRefresh, err := jwts.GenerateRefreshToken(user.ID, models.RoleUser, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSessionRepository(pool, cipher)
+	const limit = 720 * time.Hour
+	start := time.Now().UTC().Truncate(time.Microsecond)
+	for name, tc := range map[string]struct{ left, clockBehind time.Duration }{
+		"extended":                     {left: time.Hour},
+		"shortened":                    {left: 87600 * time.Hour},
+		"shortened, server far behind": {left: 87600 * time.Hour, clockBehind: 2 * limit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			session := Session{Token: uuid.NewString(), StreamAppUserID: user.ID, PseudoUserID: uuid.New(), StreamAppAccessToken: "old-access",
+				StreamAppRefreshToken: bridgedRefresh, StreamAppTokenExpiry: start, CreatedAt: start.Add(-3 * limit), ExpiresAt: start.Add(tc.left)}
+			if err := repo.Upsert(ctx, session); err != nil {
+				t.Fatal(err)
+			}
+			store := NewPersistentSessionStore(limit, func() time.Time { return time.Now().Add(-tc.clockBehind) }, repo).
+				WithLoginSessions(refreshingLogins{refresh: func() error {
+					refreshed := session
+					refreshed.StreamAppAccessToken = "new-access"
+					return repo.UpdateByToken(ctx, refreshed)
+				}})
+			if _, err := store.Lookup(ctx, session.Token); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := repo.GetByToken(ctx, session.Token, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored.StreamAppAccessToken != "new-access" {
+				t.Errorf("lookup put back the access token from before the refresh: %q", stored.StreamAppAccessToken)
+			}
+			if stored.ExpiresAt.Before(start.Add(limit)) || stored.ExpiresAt.After(time.Now().Add(limit)) {
+				t.Errorf("session ends %v after its use, want about %v", stored.ExpiresAt.Sub(start), limit)
+			}
+		})
 	}
 }

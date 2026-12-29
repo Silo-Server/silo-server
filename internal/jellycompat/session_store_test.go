@@ -17,7 +17,7 @@ type rowSessionRepo struct {
 	// deleteErr, when set, is returned by DeleteByToken, which then keeps the row.
 	deleteErr error
 	// afterGet and afterUpdate, when set, run after GetByToken has read a row
-	// or UpdateByToken has written one, as a revocation committing then.
+	// or UpdateByToken or RenewExpiry has written one, as a revocation committing then.
 	afterGet    func()
 	afterUpdate func()
 }
@@ -36,6 +36,15 @@ func (r *rowSessionRepo) UpdateByToken(_ context.Context, session Session) error
 		r.afterUpdate()
 	}
 	return nil
+}
+
+func (r *rowSessionRepo) RenewExpiry(ctx context.Context, token string, ttl time.Duration) (time.Time, error) {
+	session, ok := r.rows[token]
+	if !ok {
+		return time.Time{}, ErrSessionNotFound
+	}
+	session.ExpiresAt = session.ExpiresAt.Add(ttl)
+	return session.ExpiresAt, r.UpdateByToken(ctx, session)
 }
 
 func (r *rowSessionRepo) GetByToken(_ context.Context, token string, _ time.Time) (*Session, error) {

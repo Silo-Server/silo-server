@@ -21,6 +21,7 @@ var ErrSessionNotFound = errors.New("compat session not found")
 type sessionPersistence interface {
 	Upsert(ctx context.Context, session Session) error
 	UpdateByToken(ctx context.Context, session Session) error
+	RenewExpiry(ctx context.Context, token string, ttl time.Duration) (time.Time, error)
 	GetByToken(ctx context.Context, token string, now time.Time) (*Session, error)
 	DeleteByToken(ctx context.Context, token string) error
 }
@@ -328,33 +329,37 @@ func (s *SessionStore) checkLoginSession(ctx context.Context, session *Session) 
 
 // maybeExtendSession extends the session's ExpiresAt if more than half the TTL
 // has elapsed, and shortens it to the full TTL if it was stored under a longer
-// one, unless this server's clock is behind the session's creation: its now
-// plus the TTL could already be over for other servers. The stored row is updated,
-// never re-created: when it is gone, the session was signed out, possibly after
-// the lookup read it, so the copy is dropped and ErrSessionNotFound returned.
-// Any other store error keeps the session and is only logged.
+// one. A persistent store decides both by the database's clock and writes only
+// the expiry (see RenewExpiry). It never re-creates the row: when it is gone,
+// the session was signed out, possibly after the lookup read it, so the copy is
+// dropped and ErrSessionNotFound returned. Any other store error keeps the
+// session and is only logged.
 func (s *SessionStore) maybeExtendSession(session *Session, token string, evictions uint64) error {
 	if s.ttl <= 0 || session.ExpiresAt.IsZero() {
 		return nil
 	}
 	now := s.now()
 	remaining := session.ExpiresAt.Sub(now)
-	if remaining >= s.ttl/2 && (remaining <= s.ttl || session.CreatedAt.After(now)) {
+	if s.repo == nil {
+		if remaining < s.ttl/2 {
+			session.ExpiresAt = now.Add(s.ttl)
+			s.cache(token, *session, evictions)
+		}
 		return nil
 	}
-	session.ExpiresAt = now.Add(s.ttl)
-
-	if s.repo != nil {
-		err := s.repo.UpdateByToken(context.Background(), *session)
-		if errors.Is(err, ErrSessionNotFound) {
-			s.uncache(token)
-			return ErrSessionNotFound
-		}
-		if err != nil {
-			slog.Warn("jellycompat session store extend failed", "token_prefix", safeTokenPrefix(token), "error", logredact.SanitizeText(err.Error()))
-		}
+	if remaining >= s.ttl/2 && remaining <= s.ttl {
+		return nil
 	}
-	s.cache(token, *session, evictions)
+	expiresAt, err := s.repo.RenewExpiry(context.Background(), token, s.ttl)
+	switch {
+	case errors.Is(err, ErrSessionNotFound):
+		s.uncache(token)
+		return ErrSessionNotFound
+	case err != nil:
+		slog.Warn("jellycompat session store extend failed", "token_prefix", safeTokenPrefix(token), "error", logredact.SanitizeText(err.Error()))
+	default:
+		session.ExpiresAt = expiresAt
+	}
 	return nil
 }
 

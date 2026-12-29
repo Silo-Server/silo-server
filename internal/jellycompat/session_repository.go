@@ -163,8 +163,8 @@ func (r *SessionRepository) upsert(ctx context.Context, db sessionExecer, sessio
 
 // UpdateByToken rewrites a stored compat session. It never inserts: when the
 // row is gone (signed out, swept after expiry, or deleted by an account-wide
-// revocation) it returns ErrSessionNotFound, so a sliding extension or token
-// refresh that races a revocation cannot bring the session back.
+// revocation) it returns ErrSessionNotFound, so a token refresh that races a
+// revocation cannot bring the session back.
 func (r *SessionRepository) UpdateByToken(ctx context.Context, session Session) error {
 	accessToken, refreshToken, err := r.encryptTokens(session)
 	if err != nil {
@@ -272,19 +272,23 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 	return int(tag.RowsAffected()), nil
 }
 
+// outlastsLimitSQL matches a compat session that would last longer than the
+// limit, $1 seconds, from now. Now is the database's clock, so a server whose
+// own clock is behind cannot end sessions other servers serve. A session created
+// after now does not match: the database's clock is behind too, as on a board
+// that starts before its time is set, and an end set by it could already be over
+// once it is.
+const outlastsLimitSQL = `(expires_at > now() + make_interval(secs => $1) AND created_at <= now())`
+
 // CapExpiry shortens every compat session that would last longer than ttl from
-// now to end then. It never extends one. Now is the database's clock, so a
-// server whose own clock is behind cannot end sessions other servers serve. It
-// never waits either, so it cannot deadlock with a sign-out or a token refresh:
-// it skips a session another transaction holds, which is being ended or is in
-// use and shortened by its next lookup. A session created after now is left
-// alone: the database's clock is behind too, as on a board that starts before
-// its time is set, and the new end could already be over once it is.
+// now to end then (see outlastsLimitSQL). It never extends one. It never waits
+// either, so it cannot deadlock with a sign-out or a token refresh: it skips a
+// session another transaction holds, which is being ended or is in use and
+// shortened by its next lookup.
 func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) error {
 	if _, err := r.pool.Exec(ctx, `
 		WITH long AS MATERIALIZED (
-			SELECT token FROM jellycompat_sessions
-			WHERE expires_at > now() + make_interval(secs => $1) AND created_at <= now()
+			SELECT token FROM jellycompat_sessions WHERE `+outlastsLimitSQL+`
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE jellycompat_sessions s SET expires_at = now() + make_interval(secs => $1)
@@ -292,4 +296,27 @@ func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) er
 		return fmt.Errorf("shorten compat sessions: %w", err)
 	}
 	return nil
+}
+
+// RenewExpiry gives a compat session in use the full ttl from the database's now
+// when less than half of it is left or the session would outlast it (see
+// outlastsLimitSQL), and otherwise leaves it. It returns the stored expiry, or
+// ErrSessionNotFound when the session was signed out or has expired. It writes
+// nothing else, so it cannot undo a token refresh that committed meanwhile.
+func (r *SessionRepository) RenewExpiry(ctx context.Context, token string, ttl time.Duration) (time.Time, error) {
+	var expiresAt time.Time
+	err := r.pool.QueryRow(ctx, `
+		UPDATE jellycompat_sessions SET expires_at = CASE
+			WHEN expires_at < now() + make_interval(secs => $1) / 2 OR `+outlastsLimitSQL+`
+			THEN now() + make_interval(secs => $1)
+			ELSE expires_at END
+		WHERE token = $2 AND expires_at > now()
+		RETURNING expires_at`, ttl.Seconds(), token).Scan(&expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrSessionNotFound
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("renew compat session: %w", err)
+	}
+	return expiresAt, nil
 }
