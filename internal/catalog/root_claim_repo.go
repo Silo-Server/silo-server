@@ -214,6 +214,14 @@ func (r *RootClaimRepository) ListByContentID(ctx context.Context, contentID str
 	return scanRootClaims(rows)
 }
 
+// DeleteByFolderAndContentID drops the claims one item holds in a folder.
+func (r *RootClaimRepository) DeleteByFolderAndContentID(ctx context.Context, folderID int, contentID string) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM media_item_roots WHERE media_folder_id = $1 AND content_id = $2`, folderID, contentID); err != nil {
+		return fmt.Errorf("deleting an item's root claims: %w", err)
+	}
+	return nil
+}
+
 // DeleteByFolderAndRoot removes a single root claim.
 func (r *RootClaimRepository) DeleteByFolderAndRoot(ctx context.Context, folderID int, rootPath string) error {
 	_, err := r.pool.Exec(ctx, `

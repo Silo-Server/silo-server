@@ -325,6 +325,10 @@ func (r *itemRefreshTestFileRepo) GetByEpisodeID(_ context.Context, _ string) ([
 	return nil, nil
 }
 
+func (r *itemRefreshTestFileRepo) ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
+	return r.GetByFolderAndPathPrefix(ctx, folderID, pathPrefix)
+}
+
 func (r *itemRefreshTestFileRepo) GetByFolderAndPathPrefix(_ context.Context, _ int, _ string) ([]*models.MediaFile, error) {
 	r.reads++
 	if r.clearedPath != "" && r.reads <= r.unlinkedReads {
@@ -350,6 +354,10 @@ type itemRefreshTestRootClaimRepo struct {
 	deletedRoot string
 }
 
+func (r *itemRefreshTestRootClaimRepo) DeleteByFolderAndContentID(context.Context, int, string) error {
+	return nil
+}
+
 func (r *itemRefreshTestRootClaimRepo) DeleteByFolderAndRoot(_ context.Context, _ int, rootPath string) error {
 	r.deletedRoot = rootPath
 	return nil
@@ -357,6 +365,10 @@ func (r *itemRefreshTestRootClaimRepo) DeleteByFolderAndRoot(_ context.Context, 
 
 type itemRefreshTestGroupClaimRepo struct {
 	deletedPath string
+}
+
+func (r *itemRefreshTestGroupClaimRepo) DeleteByFolderAndContentID(context.Context, int, string) error {
+	return nil
 }
 
 func (r *itemRefreshTestGroupClaimRepo) DeleteByFolderAndObservedPathPrefix(_ context.Context, _ int, pathPrefix string) error {

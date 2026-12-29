@@ -303,7 +303,7 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 	if len(groupFiles) == 0 {
 		groupFiles = []*models.MediaFile{representative}
 		if skeleton != nil && skeleton.Type == "series" && w.service != nil && w.service.fileRepo != nil {
-			loadedFiles, err := w.service.fileRepo.ListByObservedRootPath(ctx, representative.MediaFolderID, skeleton.ObservedRootPath)
+			loadedFiles, err := w.service.fileRepo.ListSeriesFilesByObservedRootPath(ctx, representative.MediaFolderID, skeleton.ObservedRootPath)
 			if err != nil {
 				slog.WarnContext(ctx, "metadata: failed to load observed-root files", "component", "metadata",
 					"folder_id", representative.MediaFolderID,
@@ -1313,7 +1313,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		return 0, fmt.Errorf("series root matching requires file repo and queue claimer")
 	}
 
-	groupFiles, err := w.service.fileRepo.ListByObservedRootPath(ctx, job.MediaFolderID, job.ObservedRootPath)
+	groupFiles, err := w.service.fileRepo.ListSeriesFilesByObservedRootPath(ctx, job.MediaFolderID, job.ObservedRootPath)
 	if err != nil {
 		return 0, fmt.Errorf("loading files for series root %d/%s: %w", job.MediaFolderID, job.ObservedRootPath, err)
 	}
@@ -1593,7 +1593,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				return 0, fmt.Errorf("ensuring series episode links for %s: %w", finalContentID, err)
 			}
 		}
-		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
+		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID, matchContentTypeSeries); ok {
 			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
 		}
 	}

@@ -391,8 +391,8 @@ func (r *FileRepository) StandInFor(ctx context.Context, fileID int) (standInFor
 // ItemIdentity returns the identity provider IDs matching compares a file's
 // tags with for a catalog item (its stored provider ID rows, with its TMDB,
 // TVDB and IMDb columns filling any it lacks), whether the item is matched,
-// and whether it exists.
-func (r *FileRepository) ItemIdentity(ctx context.Context, contentID string) (ids map[string]string, matched, found bool, err error) {
+// and whether it exists with itemType.
+func (r *FileRepository) ItemIdentity(ctx context.Context, contentID, itemType string) (ids map[string]string, matched, found bool, err error) {
 	var tmdb, imdb, tvdb, status string
 	var rows map[string]string
 	err = r.pool.QueryRow(ctx, `
@@ -404,7 +404,7 @@ func (r *FileRepository) ItemIdentity(ctx context.Context, contentID string) (id
 				  AND lower(p.provider) IN ('tmdb', 'tvdb', 'imdb')
 				  AND btrim(p.provider_id) <> ''
 			), '{}'::jsonb)
-		FROM media_items mi WHERE mi.content_id = $1`, contentID).Scan(&tmdb, &imdb, &tvdb, &status, &rows)
+		FROM media_items mi WHERE mi.content_id = $1 AND mi.type = $2`, contentID, itemType).Scan(&tmdb, &imdb, &tvdb, &status, &rows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, false, nil
 	}
@@ -421,8 +421,8 @@ func (r *FileRepository) ItemIdentity(ctx context.Context, contentID string) (id
 // ClaimedContentID returns the matched title that confirmed ownership gives a
 // file with this content group or content root, the first two steps of
 // matching: the group claim, then the root claim. It returns "" when neither
-// names a matched title.
-func (r *FileRepository) ClaimedContentID(ctx context.Context, folderID, groupKeyVersion int, contentGroupKey, canonicalRootPath string) (string, error) {
+// names a matched title of itemType.
+func (r *FileRepository) ClaimedContentID(ctx context.Context, folderID, groupKeyVersion int, contentGroupKey, canonicalRootPath, itemType string) (string, error) {
 	var contentID string
 	err := r.pool.QueryRow(ctx, `
 		SELECT claim.content_id FROM (
@@ -435,8 +435,9 @@ func (r *FileRepository) ClaimedContentID(ctx context.Context, folderID, groupKe
 			WHERE mir.media_folder_id = $1 AND mir.canonical_root_path = $4 AND $4 <> ''
 		) claim
 		JOIN media_items mi ON mi.content_id = claim.content_id AND lower(btrim(mi.status)) = 'matched'
+		  AND mi.type = $5
 		ORDER BY claim.rank
-		LIMIT 1`, folderID, groupKeyVersion, contentGroupKey, canonicalRootPath).Scan(&contentID)
+		LIMIT 1`, folderID, groupKeyVersion, contentGroupKey, canonicalRootPath, itemType).Scan(&contentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

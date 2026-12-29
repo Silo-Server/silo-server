@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,16 +118,19 @@ type itemRefreshFileRepo interface {
 	GetByContentID(ctx context.Context, contentID string) ([]*models.MediaFile, error)
 	GetByEpisodeID(ctx context.Context, episodeID string) ([]*models.MediaFile, error)
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
+	ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
 	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
 type itemRefreshRootClaimRepo interface {
 	DeleteByFolderAndRoot(ctx context.Context, folderID int, rootPath string) error
+	DeleteByFolderAndContentID(ctx context.Context, folderID int, contentID string) error
 }
 
 type itemRefreshGroupClaimRepo interface {
 	DeleteByFolderAndObservedPathPrefix(ctx context.Context, folderID int, pathPrefix string) error
+	DeleteByFolderAndContentID(ctx context.Context, folderID int, contentID string) error
 }
 
 type itemRefreshSkippedRootRepo interface {
@@ -329,7 +333,7 @@ func (r *ItemRefreshResolver) buildRequest(ctx context.Context, folderID int, sc
 }
 
 func (r *ItemRefreshResolver) buildCompleteRequest(ctx context.Context, file *models.MediaFile, req *ItemRefreshRequest) (*ItemRefreshRequest, error) {
-	scanPath, canonicalRootPath, err := r.deriveCompleteRefreshScope(ctx, file)
+	scanPath, canonicalRootPath, err := r.deriveCompleteRefreshScope(ctx, file, req.RequestedType)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +341,7 @@ func (r *ItemRefreshResolver) buildCompleteRequest(ctx context.Context, file *mo
 	return r.buildRequest(ctx, file.MediaFolderID, scanPath, req)
 }
 
-func (r *ItemRefreshResolver) deriveCompleteRefreshScope(ctx context.Context, file *models.MediaFile) (string, string, error) {
+func (r *ItemRefreshResolver) deriveCompleteRefreshScope(ctx context.Context, file *models.MediaFile, requestedType string) (string, string, error) {
 	folder, err := r.folderRepo.GetByID(ctx, file.MediaFolderID)
 	if err != nil {
 		return "", "", err
@@ -347,6 +351,17 @@ func (r *ItemRefreshResolver) deriveCompleteRefreshScope(ctx context.Context, fi
 	parentDir := filepath.Clean(filepath.Dir(cleanFilePath))
 	if file.CanonicalRootPath != "" {
 		canonicalRootPath := filepath.Clean(file.CanonicalRootPath)
+		if requestedType == "movie" && folder != nil && librarykind.IsMixed(folder.Type) {
+			// This root can be the folder of a show. Then only the film is in
+			// scope.
+			shared, err := holdsEpisodes(ctx, r.fileRepo, file.MediaFolderID, canonicalRootPath)
+			if err != nil {
+				return "", "", err
+			}
+			if shared {
+				return cleanFilePath, "", nil
+			}
+		}
 		switch {
 		case shouldRefreshSeriesCanonicalRoot(folder, file):
 			return canonicalRootPath, canonicalRootPath, nil
@@ -362,6 +377,18 @@ func (r *ItemRefreshResolver) deriveCompleteRefreshScope(ctx context.Context, fi
 		return parentDir, "", nil
 	}
 	return cleanFilePath, "", nil
+}
+
+// holdsEpisodes reports whether a path in a mixed library holds files of a show,
+// missing ones included.
+// A Complete Refresh of a film clears every link and claim in its scope, so its
+// scope must not hold any.
+func holdsEpisodes(ctx context.Context, files itemRefreshFileRepo, folderID int, path string) (bool, error) {
+	found, err := files.ListSeriesFilesByPathPrefix(ctx, folderID, path)
+	if err != nil {
+		return false, fmt.Errorf("listing the episodes beside a film: %w", err)
+	}
+	return slices.ContainsFunc(found, func(file *models.MediaFile) bool { return file.ExtraID == "" }), nil
 }
 
 func shouldRefreshSeriesCanonicalRoot(folder *models.MediaFolder, file *models.MediaFile) bool {
@@ -806,6 +833,27 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 		}
 		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID)
 	}
+	if req.RequestedType == "movie" && librarykind.IsMixed(folder.Type) {
+		// A show can have been added since the request was queued.
+		shared, err := holdsEpisodes(ctx, e.fileRepo, req.ScanFolderID, req.ScanPath)
+		if err != nil {
+			return err
+		}
+		if shared {
+			return errors.New("movie refresh scope changed since the request was queued")
+		}
+		if req.CanonicalRootPath == "" {
+			// The film shares its root with a show, so its claims go by owner.
+			if err := e.rootClaimRepo.DeleteByFolderAndContentID(ctx, req.ScanFolderID, req.RequestedContentID); err != nil {
+				return err
+			}
+			if e.groupClaimRepo != nil {
+				if err := e.groupClaimRepo.DeleteByFolderAndContentID(ctx, req.ScanFolderID, req.RequestedContentID); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if req.CanonicalRootPath != "" {
 		if err := e.rootClaimRepo.DeleteByFolderAndRoot(ctx, req.ScanFolderID, req.CanonicalRootPath); err != nil {
 			return fmt.Errorf("deleting root claim: %w", err)
@@ -861,9 +909,14 @@ func (e *ItemRefreshExecutor) resolveRelinkedTargets(ctx context.Context, req It
 
 // resolveCompleteRefreshTargets resolves the rebuilt item from the scope's
 // linked files, and reports how many present files in the scope are still
-// unlinked. A local extra keeps no content link, so it doesn't count.
+// unlinked. A local extra keeps no content link, so it doesn't count. Neither
+// does a film below the folder of a show that is refreshed.
 func (e *ItemRefreshExecutor) resolveCompleteRefreshTargets(ctx context.Context, req ItemRefreshRequest) (string, string, int, error) {
-	files, err := e.fileRepo.GetByFolderAndPathPrefix(ctx, req.ScanFolderID, req.ScanPath)
+	listFiles := e.fileRepo.GetByFolderAndPathPrefix
+	if isSeriesTarget(req.RequestedType) {
+		listFiles = e.fileRepo.ListSeriesFilesByPathPrefix
+	}
+	files, err := listFiles(ctx, req.ScanFolderID, req.ScanPath)
 	if err != nil {
 		return "", "", 0, fmt.Errorf("loading rebuilt files: %w", err)
 	}

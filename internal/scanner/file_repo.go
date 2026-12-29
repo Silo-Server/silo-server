@@ -3474,6 +3474,56 @@ func (r *FileRepository) ListByGroupKey(ctx context.Context, folderID int, group
 	return scanMediaFiles(rows)
 }
 
+// ownFilmSQL holds for a media_files row (mf) that is a film of its own in a
+// mixed library, where a film can lie in a show's folder and share its root.
+// Work on a show leaves these files out. A group override can make a file part
+// of a series without changing its base_type.
+const ownFilmSQL = `(lower(trim(mf.base_type)) = 'movie'
+	AND EXISTS (
+		SELECT 1 FROM media_folders folder
+		WHERE folder.id = mf.media_folder_id AND lower(trim(folder.type)) = 'mixed'
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM media_group_overrides o
+		WHERE o.media_folder_id = mf.media_folder_id
+		  AND o.group_key_version = mf.group_key_version
+		  AND o.content_group_key = mf.content_group_key
+		  AND o.forced_type = 'series'
+	))`
+
+// ListSeriesFilesByObservedRootPath is ListByObservedRootPath without the
+// films that share the show's folder.
+func (r *FileRepository) ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+mfFileColumns+` FROM media_files mf
+		WHERE mf.media_folder_id = $1
+		  AND mf.observed_root_path = $2
+		  AND mf.missing_since IS NULL
+		  AND NOT `+ownFilmSQL+`
+		ORDER BY mf.file_path ASC`, folderID, observedRootPath)
+	if err != nil {
+		return nil, fmt.Errorf("querying series files by observed root path: %w", err)
+	}
+	defer rows.Close()
+
+	return scanMediaFiles(rows)
+}
+
+// ListSeriesFilesByPathPrefix is GetByFolderAndPathPrefix without the films
+// below the show's folder.
+func (r *FileRepository) ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
+	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{pathPrefix}, 2)
+	rows, err := r.pool.Query(ctx, `SELECT `+mfFileColumns+` FROM media_files mf
+		WHERE mf.media_folder_id = $1 AND (`+strings.Join(clauses, " OR ")+`)
+		  AND NOT `+ownFilmSQL+`
+		ORDER BY mf.file_path ASC`, append([]any{folderID}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("querying series files by path prefix: %w", err)
+	}
+	defer rows.Close()
+
+	return scanMediaFiles(rows)
+}
+
 // ListByObservedRootPath returns all present media files sharing one observed
 // root path inside a media folder.
 func (r *FileRepository) ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error) {
@@ -3911,9 +3961,10 @@ func (r *FileRepository) unwrittenFileError(ctx context.Context, fileID int) err
 	return ErrFileMoved
 }
 
-// UpdateContentIDByObservedRootPath assigns one content item to all present
-// files under the same observed root path in a media folder. Files an admin
-// split pinned with a file-scope identity override keep their item. It returns
+// UpdateContentIDByObservedRootPath assigns one series to all present files
+// under the same observed root path in a media folder. A film a mixed library
+// keeps in the show's folder shares that root and keeps its own item, as do
+// files an admin split pinned with a file-scope identity override. It returns
 // the number of files relinked and the distinct content IDs they were linked
 // to before, so the caller can reconcile memberships those items may have lost.
 func (r *FileRepository) UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error) {
@@ -3930,6 +3981,7 @@ func (r *FileRepository) UpdateContentIDByObservedRootPath(ctx context.Context, 
 			  AND mf.observed_root_path = $3
 			  AND mf.missing_since IS NULL
 			  AND mf.extra_id IS NULL
+			  AND NOT `+ownFilmSQL+`
 			  AND (mf.content_id IS NULL OR mf.content_id <> $1)
 			  AND NOT EXISTS (
 				SELECT 1
@@ -3958,7 +4010,7 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, "")
+	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, "", false)
 	if err != nil {
 		return 0, err
 	}
@@ -3971,6 +4023,8 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // ClearSeriesForRefresh verifies the queued owner before clearing claims or
 // links. Lock files in the same order as Match Item. The snapshot also keeps
 // a newly scanned file out of the later UPDATE if it was not checked here.
+// A film a mixed library keeps below the show's folder has its own item, so it
+// neither counts against the owner nor loses its link.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -3987,9 +4041,10 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 		           SELECT FROM media_item_libraries WHERE media_folder_id=$1 AND content_id=$4
 		       )
 		FROM (
-			SELECT content_id, refresh_unlink_job_id FROM media_files
+			SELECT content_id, refresh_unlink_job_id FROM media_files mf
 			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
 			  AND (file_path=$2 OR file_path LIKE $3)
+			  AND NOT `+ownFilmSQL+`
 			ORDER BY id FOR UPDATE
 		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID, jobID).Scan(&owned, &resumable)
 	if err != nil {
@@ -4006,23 +4061,24 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 	if err := catalog.ClearSeriesClaimsTx(ctx, tx, folderID, pathPrefix, root, seriesID); err != nil {
 		return err
 	}
-	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, jobID); err != nil {
+	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, jobID, true); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, jobID string) (int, error) {
+func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, jobID string, keepFilms bool) (int, error) {
 	var cleared int
 	var oldEpisodeIDs []string
 	var affectedSeriesIDs []string
 	err := tx.QueryRow(ctx, `
 		WITH previous AS (
 			SELECT id, media_folder_id, episode_id AS old_episode_id
-			FROM media_files
+			FROM media_files mf
 			WHERE media_folder_id = $1
 			  AND missing_since IS NULL
 			  AND (file_path = $2 OR file_path LIKE $3 ESCAPE '\')
+			  AND NOT ($5 AND `+ownFilmSQL+`)
 			  AND (
 				content_id IS NOT NULL OR
 				episode_id IS NOT NULL OR
@@ -4054,7 +4110,7 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 		FROM cleared c
 		JOIN previous p ON p.id = c.id
 		LEFT JOIN episodes e ON e.content_id = p.old_episode_id
-	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), jobID).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
+	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), jobID, keepFilms).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
 	if err != nil {
 		return 0, fmt.Errorf("clearing media file content links by path prefix: %w", err)
 	}
@@ -4273,21 +4329,24 @@ func findContentIDByRootPath(ctx context.Context, queryer fileQueryer, folderID 
 	return contentID, nil
 }
 
-// FindContentIDByObservedRootPath finds an existing linked content item for
-// files under the same observed root path within a media folder.
-func (r *FileRepository) FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string) (string, error) {
-	return r.findContentIDByObservedRootPath(ctx, folderID, observedRootPath, preferredType, 0)
+// FindContentIDByObservedRootPath finds an existing linked content item of
+// itemType for files under the same observed root path within a media folder.
+// A show's folder in a mixed library can also hold a film, so an item of
+// another type is no substitute.
+func (r *FileRepository) FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, itemType string) (string, error) {
+	return r.findContentIDByObservedRootPath(ctx, folderID, observedRootPath, itemType, 0)
 }
 
 // FindOtherContentIDByObservedRootPath is FindContentIDByObservedRootPath
 // over every file but excludeFileID, the lookup matching makes for a file
 // that is not linked yet.
-func (r *FileRepository) FindOtherContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string, excludeFileID int) (string, error) {
-	return r.findContentIDByObservedRootPath(ctx, folderID, observedRootPath, preferredType, excludeFileID)
+func (r *FileRepository) FindOtherContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, itemType string, excludeFileID int) (string, error) {
+	return r.findContentIDByObservedRootPath(ctx, folderID, observedRootPath, itemType, excludeFileID)
 }
 
-func (r *FileRepository) findContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string, excludeFileID int) (string, error) {
-	query := `SELECT mf.content_id
+func (r *FileRepository) findContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, itemType string, excludeFileID int) (string, error) {
+	var contentID string
+	err := r.pool.QueryRow(ctx, `SELECT mf.content_id
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.media_folder_id = $1
@@ -4295,18 +4354,9 @@ func (r *FileRepository) findContentIDByObservedRootPath(ctx context.Context, fo
 		  AND mf.content_id IS NOT NULL
 		  AND mf.missing_since IS NULL
 		  AND mf.id <> $3
-		ORDER BY `
-
-	args := []any{folderID, observedRootPath, excludeFileID}
-	if preferredType != "" {
-		query += `CASE WHEN mi.type = $4 THEN 0 ELSE 1 END, `
-		args = append(args, preferredType)
-	}
-	query += `CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
-		mf.id ASC LIMIT 1`
-
-	var contentID string
-	err := r.pool.QueryRow(ctx, query, args...).Scan(&contentID)
+		  AND mi.type = $4
+		ORDER BY CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
+		mf.id ASC LIMIT 1`, folderID, observedRootPath, excludeFileID, itemType).Scan(&contentID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil

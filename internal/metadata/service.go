@@ -43,6 +43,7 @@ type FileContentUpdater interface {
 	FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string) (string, error)
 	ListByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error)
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
+	ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
 }
 
@@ -10196,7 +10197,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			return nil, fmt.Errorf("loading claimed content group: %w", err)
 		}
 		if claimedGroup != nil {
-			if existing, ok := s.confirmedOwnershipItem(ctx, claimedGroup.ContentID); ok {
+			if existing, ok := s.confirmedOwnershipItem(ctx, claimedGroup.ContentID, res.Type); ok {
 				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("claiming confirmed content group: %w", linkErr)
 				}
@@ -10213,7 +10214,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			return nil, fmt.Errorf("loading claimed root path: %w", err)
 		}
 		if claimedRoot != nil {
-			if existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID); ok {
+			if existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID, res.Type); ok {
 				s.claimRoot(ctx, folderID, contentRootPath, existing.ContentID)
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)
@@ -10294,7 +10295,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				existing = nil
 				anchored, deriveErr := deriveLogicalContentID(res.Type, contentid.ProviderIDs{Tmdb: res.TmdbID, Imdb: res.ImdbID, Tvdb: res.TvdbID}, "")
 				if deriveErr == nil && contentid.IsProviderAnchored(anchored) {
-					existing, _ = s.confirmedOwnershipItem(ctx, anchored)
+					existing, _ = s.confirmedOwnershipItem(ctx, anchored, res.Type)
 				}
 			}
 		}
@@ -10368,27 +10369,30 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
-	// A group override can force the ID of an item that is already matched.
-	// Upsert would reset that item to a skeleton, so keep its row. Except for a
-	// flat series file, the match still runs and adds a new season's episodes.
-	var alreadyMatched bool
-	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
-		existing, err := s.itemRepo.GetByID(ctx, contentID)
-		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
-			return nil, fmt.Errorf("loading the item a group override names: %w", err)
-		}
-		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
-	}
-
-	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
-		// Another node may have created, and even matched, this group's item
-		// after the group check above. Upsert would reset it to a skeleton, so
-		// only the first creator writes it and later ones link to it.
-		inserted, err := inserter.InsertIfAbsent(ctx, item)
-		if err != nil {
+	inserted := false
+	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok {
+		if inserted, err = inserter.InsertIfAbsent(ctx, item); err != nil {
 			return nil, fmt.Errorf("creating skeleton item: %w", err)
 		}
-		if !inserted {
+	}
+	// Upsert would reset the item that already holds this ID to a skeleton.
+	var alreadyMatched bool
+	if !inserted {
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		switch {
+		case errors.Is(err, catalog.ErrItemNotFound):
+		case err != nil:
+			return nil, fmt.Errorf("loading the item that holds a new item's ID: %w", err)
+		case existing != nil && existing.Type != res.Type:
+			// IDs are derived from the path or its tags, and older servers
+			// turned a film's item into the show whose folder it shares. Leave
+			// that title alone and take an ID that names the type.
+			contentID = contentid.ForLocal(res.Type + ":" + localAnchorPath)
+			item.ContentID = contentID
+			_, alreadyMatched = s.confirmedOwnershipItem(ctx, contentID, res.Type)
+		case existing != nil && flatSeriesGroup:
+			// Another node created, and may have matched, this group's item
+			// after the group check above. Only the first creator writes it.
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, contentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
@@ -10397,10 +10401,15 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			}
 			res.ContentID = contentID
 			return res, nil
+		case existing != nil && groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID):
+			// A group override can force the ID of an item that is already
+			// matched. The match still runs and adds a new season's episodes.
+			alreadyMatched = isConfirmedOwnershipStatus(existing.Status)
 		}
-	} else if !alreadyMatched {
-		if err := s.itemRepo.Upsert(ctx, item); err != nil {
-			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		if !alreadyMatched {
+			if err := s.itemRepo.Upsert(ctx, item); err != nil {
+				return nil, fmt.Errorf("creating skeleton item: %w", err)
+			}
 		}
 	}
 
@@ -10719,12 +10728,15 @@ func isConfirmedOwnershipStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "matched")
 }
 
-func (s *MetadataService) confirmedOwnershipItem(ctx context.Context, contentID string) (*models.MediaItem, bool) {
+// confirmedOwnershipItem returns the item at contentID if it is matched and has
+// itemType. A claim or an ID can name a title of another kind: a show and a
+// film in one folder share its root claim, and older servers crossed the two.
+func (s *MetadataService) confirmedOwnershipItem(ctx context.Context, contentID, itemType string) (*models.MediaItem, bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" {
 		return nil, false
 	}
 	item, err := s.itemRepo.GetByID(ctx, contentID)
-	if err != nil || item == nil || !isConfirmedOwnershipStatus(item.Status) {
+	if err != nil || item == nil || item.Type != itemType || !isConfirmedOwnershipStatus(item.Status) {
 		return nil, false
 	}
 	return item, true

@@ -39,3 +39,13 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A film in a show's folder can't be moved to a corrected match, or moving it
+# takes the show's claims along.
+./internal/metadata TestFilmBesideShowMovesToCorrectedMatchDB
+# A file an operator made part of a show drops out of it on a Complete Refresh.
+./internal/metadata TestFileForcedIntoShowStaysWithItDB
+# A show loses all its episodes to a film stored in its folder, or the film
+# disappears into the show.
+./internal/metadata TestFilmInShowFolderKeepsBothTitlesDB
+# Matching a film turns a show that holds the film's ID into an unmatched film.
+./internal/metadata TestFilmLeavesShowOnItsIDAloneDB

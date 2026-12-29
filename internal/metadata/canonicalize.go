@@ -103,6 +103,10 @@ func (s *MetadataService) reanchorContentID(
 	// of a retryable error.
 	existing, err := s.itemRepo.GetByID(ctx, target)
 	switch {
+	case err == nil && existing != nil && existing.Type != normalizeItemTypeForContentID(itemType):
+		// Older servers could leave a show on the ID of a film from its folder
+		// (see createOrFindSkeleton). They are two titles, so keep both.
+		return from, false, nil
 	case err == nil && existing != nil:
 		// A row already at the target id is the same logical item; merge onto it.
 		// This also runs when refreshing an already-matched local item, so the

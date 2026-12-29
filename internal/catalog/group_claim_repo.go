@@ -13,6 +13,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// groupClaimedByOtherKindSQL holds, while a claim (EXCLUDED) meets a stored one,
+// when the stored owner is a title of another kind. Such a title never owned the
+// group rightly, so it gives way. Otherwise the first owner keeps the claim.
+const groupClaimedByOtherKindSQL = `(SELECT type FROM media_items WHERE content_id = media_item_groups.content_id)
+			<> (SELECT type FROM media_items WHERE content_id = EXCLUDED.content_id)`
+
 type GroupClaimRepository struct {
 	pool *pgxpool.Pool
 }
@@ -65,7 +71,8 @@ func (r *GroupClaimRepository) ClaimGroup(
 		INSERT INTO media_item_groups (media_folder_id, group_key_version, content_group_key, content_id)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (media_folder_id, group_key_version, content_group_key)
-		DO UPDATE SET last_seen_at = NOW()
+		DO UPDATE SET last_seen_at = NOW(),
+			content_id = CASE WHEN `+groupClaimedByOtherKindSQL+` THEN EXCLUDED.content_id ELSE media_item_groups.content_id END
 	`, folderID, groupKeyVersion, contentGroupKey, contentID)
 	if err != nil {
 		return fmt.Errorf("claiming content group: %w", err)
@@ -131,8 +138,8 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 		INSERT INTO media_item_groups (media_folder_id, group_key_version, content_group_key, content_id)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (media_folder_id, group_key_version, content_group_key)
-		DO UPDATE SET last_seen_at = NOW()
-		WHERE media_item_groups.content_id = EXCLUDED.content_id
+		DO UPDATE SET content_id = EXCLUDED.content_id, last_seen_at = NOW()
+		WHERE media_item_groups.content_id = EXCLUDED.content_id OR `+groupClaimedByOtherKindSQL+`
 	`, folderID, groupKeyVersion, contentGroupKey, contentID)
 	if err != nil {
 		return fmt.Errorf("claiming content group: %w", err)
@@ -151,6 +158,14 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit group claim transaction: %w", err)
+	}
+	return nil
+}
+
+// DeleteByFolderAndContentID drops the claims one item holds in a folder.
+func (r *GroupClaimRepository) DeleteByFolderAndContentID(ctx context.Context, folderID int, contentID string) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM media_item_groups WHERE media_folder_id = $1 AND content_id = $2`, folderID, contentID); err != nil {
+		return fmt.Errorf("deleting an item's group claims: %w", err)
 	}
 	return nil
 }
