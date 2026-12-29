@@ -88,6 +88,7 @@ const GROUPS: AccessGroup[] = [
     transcode_allowed: true,
     audio_transcode_allowed: true,
     max_streams: 0,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 0,
     max_local_stream_bitrate_kbps: 0,
@@ -110,6 +111,7 @@ const GROUPS: AccessGroup[] = [
     transcode_allowed: false,
     audio_transcode_allowed: true,
     max_streams: 1,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 8000,
     max_local_stream_bitrate_kbps: 0,
@@ -144,6 +146,9 @@ const USER: AdminUser = {
   access_group_id: null,
   max_playback_quality: null,
   max_streams: null,
+  reserved_live_streams: 0,
+  conditional_live_streams: null,
+  live_stream_priority: 50,
   max_transcodes: null,
   max_remote_stream_bitrate_kbps: null,
   max_local_stream_bitrate_kbps: null,
@@ -162,6 +167,7 @@ const USER: AdminUser = {
     library_ids: null,
     max_playback_quality: "",
     max_streams: 0,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 0,
     max_local_stream_bitrate_kbps: 0,
@@ -243,6 +249,29 @@ afterEach(() => {
 });
 
 describe("card editing", () => {
+  it("saves all three live stream allowances", async () => {
+    const ui = userEvent.setup();
+    mount();
+    const playback = await edit(ui, "Playback & streaming");
+    await customize(ui, playback, "Standard live streams");
+    await ui.click(within(playback).getByRole("combobox", { name: "Standard live streams" }));
+    await ui.click(await screen.findByRole("option", { name: "Up to" }));
+    for (const [name, value] of [
+      ["Standard live streams", "3"],
+      ["Reserved live streams", "1"],
+      ["Live stream priority", "80"],
+    ] as const) {
+      const field = within(playback).getByRole("spinbutton", { name });
+      await ui.clear(field);
+      await ui.type(field, value);
+    }
+    expect(await save(ui, playback)).toEqual({
+      conditional_live_streams: 3,
+      reserved_live_streams: 1,
+      live_stream_priority: 80,
+    });
+  });
+
   it("keeps the draft after a 412 and waits for Reload and review", async () => {
     const ui = userEvent.setup();
     mocks.update.mockRejectedValueOnce(conflict()).mockResolvedValue(undefined);
@@ -331,8 +360,8 @@ describe("sources and inherited values", () => {
     const ui = userEvent.setup();
     mount();
     const playback = await edit(ui, "Playback & streaming");
-    await customize(ui, playback, "Simultaneous streams");
-    const streams = within(playback).getByRole("spinbutton", { name: "Simultaneous streams" });
+    await customize(ui, playback, "Total streams");
+    const streams = within(playback).getByRole("spinbutton", { name: "Total streams" });
     await ui.clear(streams);
     expect(
       within(playback).getByText("Enter a whole number, or switch back to Default."),
@@ -340,5 +369,26 @@ describe("sources and inherited values", () => {
     expect(within(playback).getByRole("button", { name: "Save" })).toBeDisabled();
     await ui.type(streams, "3");
     expect(await save(ui, playback)).toEqual({ max_streams: 3 });
+  });
+
+  it("says what the total leaves of video transcoding, by default and with no limit of its own", async () => {
+    const ui = userEvent.setup();
+    mount({
+      ...USER,
+      max_streams: 2,
+      effective_policy: { ...USER.effective_policy, max_streams: 2 },
+    });
+    const playback = await edit(ui, "Playback & streaming");
+    expect(
+      within(segment(playback, "Video transcoding")).getByRole("button", {
+        name: "Default · Up to 2 at a time",
+      }),
+    ).toBeVisible();
+    await customize(ui, playback, "Video transcoding");
+    expect(
+      within(playback).getByText("Total streams is 2, so no more than that can play."),
+    ).toBeVisible();
+    // What is saved is what was chosen, not what the total leaves of it.
+    expect(await save(ui, playback)).toEqual({ transcode_allowed: true, max_transcodes: 0 });
   });
 });

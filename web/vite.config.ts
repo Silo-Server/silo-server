@@ -35,10 +35,15 @@ function brotliQualityForAsset(fileName: string, byteLength: number): number {
   return BROTLI_QUALITY_MAX;
 }
 
-// These tests need globals or Node APIs unavailable or non-configurable in VM
-// contexts, so they run on the threads pool and everything else on vmThreads.
+// These tests need isolation between files or Node APIs unavailable in VM
+// contexts. They run on the threads pool and everything else on vmThreads.
 // TODO: make each one VM-safe (see the TODO in the file) and empty this list.
 const THREADS_TESTS = [
+  // With one worker vmThreads runs these suites in the same VM. The first
+  // request mock then answers later suites' guarded reads without their
+  // ETags. Keep each TV admin page and write suite in its own context.
+  "src/pages/admin-tv/**/*.test.tsx",
+  "src/pages/admin-tv/channelSave.test.ts",
   "src/api/v2/request.deadline.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",
@@ -259,7 +264,7 @@ const ADMIN_MESSAGE_PREFIX = "web.admin.";
 /**
  * Non-launch route namespaces split into `?part=extra` and loaded alongside
  * lazy routes so initial launch never downloads settings, collections, player,
- * watch-party, setup, reader, or curator dialog strings up front.
+ * watch-party, setup, reader, Live TV, or curator dialog strings up front.
  */
 const EXTRA_MESSAGE_PREFIXES = [
   "web.settings.",
@@ -289,10 +294,14 @@ const EXTRA_MESSAGE_PREFIXES = [
   "web.item.translate.",
   "web.item.match.",
   "web.item.images.",
+  "web.tv.",
+  "tv.",
+  "settings.liveBuffer.",
 ] as const;
 
 /** Sub-prefixes inside EXTRA_MESSAGE_PREFIXES used directly by the eager launch shell. */
 const EAGER_EXTRA_EXCEPTIONS = [
+  "web.home.rows.kinds.tvOnNow",
   "web.settings.overlays.",
   "web.settings.notifications.push.error.",
   "web.settings.offlineChangeNotSaved",
@@ -306,6 +315,7 @@ const EAGER_EXTRA_EXCEPTIONS = [
   "web.player.error.",
   "web.player.watch.",
   // Home and search expose party actions before the room route loads.
+  "watchParty.soloGuard.confirm",
   "web.player.room.leave",
   "web.watchTogether.actions.genericFailed",
   "web.watchTogether.candidate.stageForRoom",
@@ -316,7 +326,10 @@ const EAGER_EXTRA_EXCEPTIONS = [
   "web.watchTogether.hub.codeLabel",
   "web.watchTogether.playing.guestNote",
   "web.watchTogether.playing.hostNote",
+  "web.watchTogether.room.hostFooter",
   "web.watchTogether.voting.playForEveryone",
+  // The sidebar's entry.
+  "web.tv.title",
 ] as const;
 
 export type CatalogPart = "app" | "extra" | "admin";

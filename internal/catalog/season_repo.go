@@ -55,7 +55,7 @@ const seasonColumns = `content_id, series_id, season_number, title, default_meta
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at,
 	backdrop_path, backdrop_source_path, backdrop_thumbhash, locked_fields,
-	original_title, tagline, imdb_id, tmdb_id, tvdb_id`
+	original_title, tagline, imdb_id, tmdb_id, tvdb_id, overview_language`
 
 // scanSeason scans a single row into a *models.Season.
 func scanSeason(row pgx.Row) (*models.Season, error) {
@@ -85,6 +85,7 @@ func scanSeason(row pgx.Row) (*models.Season, error) {
 		&s.ImdbID,
 		&s.TmdbID,
 		&s.TvdbID,
+		&s.OverviewLanguage,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -125,6 +126,7 @@ func scanSeasons(rows pgx.Rows) ([]*models.Season, error) {
 			&s.ImdbID,
 			&s.TmdbID,
 			&s.TvdbID,
+			&s.OverviewLanguage,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning season row: %w", err)
@@ -137,10 +139,21 @@ func scanSeasons(rows pgx.Rows) ([]*models.Season, error) {
 	return seasons, nil
 }
 
-// seasonArtworkAssignments keeps a season poster an admin picked after the
-// writer read the season; see lockedArtworkAssignments.
-var seasonArtworkAssignments = lockedArtworkAssignments("seasons", childSlotLockedSQL("seasons", fieldPosterLocked),
-	"poster_path", "poster_source_path", "poster_thumbhash")
+var seasonConflictUpdate = func() string {
+	var list []childConflictAssignment
+	for _, c := range seasonLockedColumns {
+		list = append(list, childConflictAssignment{c.column, lockedExpression(seasonsTable, c)})
+	}
+	list = append(list, childConflictAssignment{"default_metadata_language", "COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), seasons.default_metadata_language)"})
+	locked := childSlotLockedSQL(seasonsTable, fieldPosterLocked)
+	for _, column := range []string{"poster_path", "poster_source_path", "poster_thumbhash"} {
+		list = append(list, childConflictAssignment{column, lockedArtworkExpression(seasonsTable, locked, column, "poster_path")})
+	}
+	for _, column := range []string{"metadata_s3_path", "metadata_etag", "metadata_source"} {
+		list = append(list, childConflictAssignment{column, "EXCLUDED." + column})
+	}
+	return renderChildConflictUpdate(seasonsTable, list)
+}()
 
 // writeSeasonBackdrops sets the backdrop of each season marked WriteBackdrop,
 // in the upsert's transaction after the row is written and locked. It writes
@@ -236,33 +249,29 @@ func (r *SeasonRepository) Upsert(ctx context.Context, s *models.Season) error {
 		INSERT INTO seasons (
 			content_id, series_id, season_number, title, default_metadata_language, overview,
 			air_date, poster_path, poster_source_path, poster_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source, overview_language
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10,
-			$11, $12, $13
+			$11, $12, $13, $14
 		)
-		ON CONFLICT (series_id, season_number) DO UPDATE SET
-			` + seasonLockableAssignments + `,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), seasons.default_metadata_language),
-			` + seasonArtworkAssignments + `,
-			metadata_s3_path = EXCLUDED.metadata_s3_path,
-			metadata_etag = EXCLUDED.metadata_etag,
-			metadata_source = EXCLUDED.metadata_source,
-			updated_at = NOW()
+		ON CONFLICT (series_id, season_number) ` + seasonConflictUpdate + `
 		RETURNING content_id, xmax = 0`
 
 	var storedContentID string
 	err := retryArtworkUpsert(func() error {
 		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
-			locked, err := lockArtworkRowsForUpsert(ctx, tx, `
-			SELECT content_id FROM seasons WHERE series_id = $1 AND season_number = $2 FOR NO KEY UPDATE`,
-				s.SeriesID, s.SeasonNumber)
-			if err != nil {
-				return err
+			var lockedID string
+			err := tx.QueryRow(ctx, `
+				SELECT content_id FROM seasons
+				WHERE series_id = $1 AND season_number = $2 FOR NO KEY UPDATE`,
+				s.SeriesID, s.SeasonNumber).Scan(&lockedID)
+			locked := err == nil
+			if !locked && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("locking season: %w", err)
 			}
 			var inserted bool
-			if err := tx.QueryRow(ctx, query,
+			err = tx.QueryRow(ctx, query,
 				s.ContentID,
 				s.SeriesID,
 				s.SeasonNumber,
@@ -276,11 +285,16 @@ func (r *SeasonRepository) Upsert(ctx context.Context, s *models.Season) error {
 				s.MetadataS3Path,
 				s.MetadataEtag,
 				s.MetadataSource,
-			).Scan(&storedContentID, &inserted); err != nil {
+				s.OverviewLanguage,
+			).Scan(&storedContentID, &inserted)
+			if errors.Is(err, pgx.ErrNoRows) {
+				// RETURNING omits an unchanged season. Its ID came from the lock.
+				storedContentID = lockedID
+			} else if err != nil {
 				return err
 			}
-			if err := checkArtworkRowLocked(locked, storedContentID, inserted); err != nil {
-				return err
+			if !inserted && (!locked || storedContentID != lockedID) {
+				return errArtworkRowAppeared
 			}
 			return writeSeasonBackdrops(ctx, tx, []*models.Season{s})
 		})
@@ -290,6 +304,39 @@ func (r *SeasonRepository) Upsert(ctx context.Context, s *models.Season) error {
 	}
 	s.ContentID = storedContentID
 	return nil
+}
+
+type seasonKey struct {
+	series string
+	number int32
+}
+
+// The conflict update skips seasons whose effective values are unchanged.
+// Keep each stored ID from the artwork lock so those seasons need no second
+// lookup when RETURNING omits them.
+func lockSeasonIDs(ctx context.Context, tx pgx.Tx, seriesIDs []string, numbers []int32) (map[seasonKey]string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT series_id, season_number, seasons.content_id FROM seasons
+		JOIN UNNEST($1::text[], $2::int[]) AS target(series_id, season_number) USING (series_id, season_number)
+		ORDER BY seasons.content_id
+		FOR NO KEY UPDATE OF seasons`, seriesIDs, numbers)
+	if err != nil {
+		return nil, fmt.Errorf("locking seasons: %w", err)
+	}
+	defer rows.Close()
+	ids := make(map[seasonKey]string, len(numbers))
+	for rows.Next() {
+		var key seasonKey
+		var id string
+		if err := rows.Scan(&key.series, &key.number, &id); err != nil {
+			return nil, fmt.Errorf("scanning locked season: %w", err)
+		}
+		ids[key] = id
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading locked seasons: %w", err)
+	}
+	return ids, nil
 }
 
 // BulkUpsert inserts or updates multiple seasons in a single round-trip using
@@ -321,6 +368,7 @@ func (r *SeasonRepository) BulkUpsert(ctx context.Context, seasons []*models.Sea
 	metaS3Paths := make([]string, len(seasons))
 	metaEtags := make([]string, len(seasons))
 	metaSources := make([]string, len(seasons))
+	overviewLanguages := make([]string, len(seasons))
 
 	for i, s := range seasons {
 		contentIDs[i] = s.ContentID
@@ -336,65 +384,62 @@ func (r *SeasonRepository) BulkUpsert(ctx context.Context, seasons []*models.Sea
 		metaS3Paths[i] = s.MetadataS3Path
 		metaEtags[i] = s.MetadataEtag
 		metaSources[i] = s.MetadataSource
+		overviewLanguages[i] = s.OverviewLanguage
 	}
 
 	query := `
 		INSERT INTO seasons (
 			content_id, series_id, season_number, title, default_metadata_language, overview,
 			air_date, poster_path, poster_source_path, poster_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source, overview_language
 		)
 		SELECT * FROM UNNEST(
 			$1::text[], $2::text[], $3::int[], $4::text[], $5::text[], $6::text[],
 			$7::date[], $8::text[], $9::text[], $10::text[],
-			$11::text[], $12::text[], $13::text[]
+			$11::text[], $12::text[], $13::text[], $14::text[]
 		)
-		ON CONFLICT (series_id, season_number) DO UPDATE SET
-			` + seasonLockableAssignments + `,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), seasons.default_metadata_language),
-			` + seasonArtworkAssignments + `,
-			metadata_s3_path = EXCLUDED.metadata_s3_path,
-			metadata_etag = EXCLUDED.metadata_etag,
-			metadata_source = EXCLUDED.metadata_source,
-			updated_at = NOW()
-		RETURNING content_id, season_number, xmax = 0`
+		ON CONFLICT (series_id, season_number) ` + seasonConflictUpdate + `
+		RETURNING series_id, season_number, content_id, xmax = 0`
 
-	// Build a map to write back content IDs by season number.
-	returnedIDs := make(map[int32]string, len(seasons))
+	var storedIDs map[seasonKey]string
 	err := retryArtworkUpsert(func() error {
 		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
-			locked, err := lockArtworkRowsForUpsert(ctx, tx, `
-			SELECT seasons.content_id FROM seasons
-			JOIN UNNEST($1::text[], $2::int[]) AS target(series_id, season_number) USING (series_id, season_number)
-			ORDER BY seasons.content_id
-			FOR NO KEY UPDATE OF seasons`, seriesIDs, seasonNums)
+			ids, err := lockSeasonIDs(ctx, tx, seriesIDs, seasonNums)
 			if err != nil {
 				return err
 			}
 			rows, err := tx.Query(ctx, query,
 				contentIDs, seriesIDs, seasonNums, titles, defaultMetadataLanguages, overviews,
 				airDates, posterPaths, posterSourcePaths, posterThumbs,
-				metaS3Paths, metaEtags, metaSources,
+				metaS3Paths, metaEtags, metaSources, overviewLanguages,
 			)
 			if err != nil {
 				return fmt.Errorf("bulk upserting seasons: %w", err)
 			}
 			defer rows.Close()
 			for rows.Next() {
-				var cid string
-				var sn int32
+				var key seasonKey
+				var id string
 				var inserted bool
-				if err := rows.Scan(&cid, &sn, &inserted); err != nil {
-					return fmt.Errorf("scanning bulk upsert season result: %w", err)
+				if err := rows.Scan(&key.series, &key.number, &id, &inserted); err != nil {
+					return fmt.Errorf("scanning upserted season: %w", err)
 				}
-				if err := checkArtworkRowLocked(locked, cid, inserted); err != nil {
-					return err
+				if lockedID, ok := ids[key]; !inserted && (!ok || lockedID != id) {
+					return errArtworkRowAppeared
 				}
-				returnedIDs[sn] = cid
+				ids[key] = id
 			}
 			if err := rows.Err(); err != nil {
-				return fmt.Errorf("iterating bulk upsert season results: %w", err)
+				return fmt.Errorf("reading upserted seasons: %w", err)
 			}
+			// A row that appeared after the lock may itself have been skipped.
+			// Retry before writing any backdrops from the older snapshot.
+			for i, series := range seriesIDs {
+				if _, ok := ids[seasonKey{series, seasonNums[i]}]; !ok {
+					return errArtworkRowAppeared
+				}
+			}
+			storedIDs = ids
 			return writeSeasonBackdrops(ctx, tx, seasons)
 		})
 	})
@@ -402,12 +447,9 @@ func (r *SeasonRepository) BulkUpsert(ctx context.Context, seasons []*models.Sea
 		return err
 	}
 
-	for _, s := range seasons {
-		if cid, ok := returnedIDs[int32(s.SeasonNumber)]; ok {
-			s.ContentID = cid
-		}
+	for i, s := range seasons {
+		s.ContentID = storedIDs[seasonKey{seriesIDs[i], seasonNums[i]}]
 	}
-
 	return nil
 }
 
@@ -528,14 +570,20 @@ func (r *SeasonRepository) UpdateMetadata(ctx context.Context, contentID string,
 	addString("title", upd.Title)
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
+	if upd.Overview != nil {
+		setClauses = append(setClauses, keepTextLanguageSQL(childColumnOverviewLanguage, childColumnOverview, argIdx-1))
+	}
 	addString(childColumnTagline, upd.Tagline)
 	addString(childColumnImdbID, upd.ImdbID)
 	addString(childColumnTmdbID, upd.TmdbID)
 	addString(childColumnTvdbID, upd.TvdbID)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, seasonLockedColumns, seasonArtworkLocks))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, seasonLockedColumns, seasonArtworkLocks)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("season_number", upd.SeasonNumber)
 	addString("air_date", upd.AirDate)

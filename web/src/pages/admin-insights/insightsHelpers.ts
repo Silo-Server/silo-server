@@ -18,6 +18,7 @@ export const INSIGHTS_TABS = [
   "bandwidth",
   "downloads",
   "ai",
+  "livetv",
 ] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];
 /** The live streams tab, which the page opens on when the URL names no tab. */

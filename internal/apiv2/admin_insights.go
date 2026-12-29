@@ -38,6 +38,7 @@ type AdminInsightsCapabilities struct {
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
 	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
 	Downloads       bool `json:"downloads,omitempty" doc:"True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters"`
+	Invitations     bool `json:"invitations,omitempty" doc:"True when this interactive login session can claim or dismiss the invitation for the active profile"`
 }
 
 type AdminInsightsCapabilitiesOutput struct {
@@ -587,7 +588,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		Operation: humaOp(http.MethodGet, Prefix+"/admin/insights/capabilities", "getAdminInsightsCapabilities", "admin-observability", "Discover Monitor -> Insights tabs and archival datasets supported by this server."),
 		Class:     ClassActingAdmin,
 	}
-	Register(reg, capOp, func(_ context.Context, _ *CapabilityInput) (*AdminInsightsCapabilitiesOutput, error) {
+	Register(reg, capOp, func(ctx context.Context, _ *CapabilityInput) (*AdminInsightsCapabilitiesOutput, error) {
 		out := new(AdminInsightsCapabilitiesOutput)
 		available := reg.deps.AdminInsights != nil
 		out.Body.State = configuredCapabilityState(available)
@@ -602,6 +603,9 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.Problems = available
 		out.Body.ProblemsPage = available
 		out.Body.Downloads = reg.deps.AdminMediaTransfers != nil
+		claims := claimsFrom(ctx)
+		out.Body.Invitations = available && reg.deps.Wrapped != nil && profileFrom(ctx) != "" &&
+			claims.IsOwnLoginSession() && !claims.IsGrantedApp()
 		return out, nil
 	})
 }

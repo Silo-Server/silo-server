@@ -90,6 +90,7 @@ export const KIND_ICONS: Partial<Record<string, LucideIcon>> = {
   award_winners: Award,
   collection: Layers,
   collection_posters: LayoutGrid,
+  tv_on_now: Tv,
   custom_filter: ListFilter,
   genre: ListFilter,
 };

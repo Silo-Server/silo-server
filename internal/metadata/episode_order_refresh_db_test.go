@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -434,6 +436,285 @@ func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLock
 		t.Fatalf("season 1 refresh in two languages: %v", err)
 	}
 	checkUnlisted(1, 7, true, "TMDB S1E7 a French season refresh created")
+}
+
+// A scheduled refresh of the whole series must move a fileless episode on the
+// calendar when its provider reschedules it. A fallback provider may number
+// the series differently, so its date during an outage cannot move the episode.
+func TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	episodes := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: "2099-01-05", ProviderIDs: map[string]string{"tvdb": "t4" + fx.tvdbID}},
+		{SeasonNumber: 1, EpisodeNumber: 5, Title: "Reunion", AirDate: "2099-01-19", ProviderIDs: map[string]string{"tvdb": "t5" + fx.tvdbID}},
+		{SeasonNumber: 1, EpisodeNumber: 6, Title: "Finale", AirDate: "2099-01-26", ProviderIDs: map[string]string{"tvdb": "t6" + fx.tvdbID}},
+	}
+	tvdb := &languageTextProvider{
+		slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": episodes},
+	}
+	tmdb := &languageTextProvider{
+		slug: "tmdb", types: []string{"series"}, seasons: tvdb.seasons,
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: "2099-01-08", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+		}},
+	}
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	finale, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locks := []int{int(FieldReleaseDates)}
+	if err := f.episodes.UpdateMetadata(ctx, finale.ContentID, &catalog.MetadataUpdate{LockedFields: &locks}); err != nil {
+		t.Fatal(err)
+	}
+	checkUpcoming := func(wantDate string) {
+		t.Helper()
+		since := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+		upcoming, _, err := f.episodes.ListUpcoming(ctx, since, fx.series, "", 0, 10, 0, catalog.AccessFilter{}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, ep := range upcoming {
+			got = append(got, fmt.Sprintf("E%d %s", ep.EpisodeNumber, ep.AirDate.Format(time.DateOnly)))
+		}
+		want := []string{"E4 " + wantDate, "E5 2099-01-19", "E6 2099-01-26"}
+		if !slices.Equal(got, want) {
+			t.Errorf("upcoming episodes = %v, want %v", got, want)
+		}
+	}
+	checkUpcoming("2099-01-05")
+
+	down := episodeFailingProvider{languageTextProvider: tvdb, err: errors.New("tvdb: HTTP 503: unavailable")}
+	refreshSeriesWith(t, f, fx.series, down, tmdb)
+	checkUpcoming("2099-01-05")
+
+	episodes[0].AirDate = "2099-01-12"
+	episodes[1].AirDate = ""           // No new date for E5.
+	episodes[2].AirDate = "2099-02-02" // E6 is locked.
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	checkUpcoming("2099-01-12")
+
+	series, err := f.items.GetByID(ctx, fx.series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episodes[0].AirDate, episodes[1].AirDate = "2099/13/45", "0000-01-01"
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
+		tvdb.seasons["en"], episodes, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+	checkUpcoming("2099-01-12")
+
+	t.Run("same_provider_slug_in_two_libraries", func(t *testing.T) {
+		// Both libraries carry the series. Neither has a file for E4, so
+		// only the numbering installation can decide whether its date moves.
+		plugin := func(id int, date string) *PluginProvider {
+			p := newTestPluginProvider(t, "tvdb", &fakePluginMetadataClient{
+				response: &pluginv1.GetMetadataResponse{Item: &pluginv1.MetadataItem{
+					ProviderId: fx.tvdbID, ItemType: "series", Title: "Blue Box",
+				}},
+				seasonsResp: &pluginv1.GetSeasonsResponse{Seasons: []*pluginv1.SeasonRecord{{SeasonNumber: 1}}},
+				episodesResp: &pluginv1.GetEpisodesResponse{Episodes: []*pluginv1.EpisodeRecord{
+					{ProviderId: "t4" + fx.tvdbID, SeasonNumber: 1, EpisodeNumber: 4, Title: "Return", AirDate: date},
+				}},
+			})
+			p.installationID = id
+			return p
+		}
+		down := func(id int) *PluginProvider {
+			p := newTestPluginProvider(t, "tvdb", &fakePluginMetadataClient{getEpisodesErr: errors.New("episodes unavailable")})
+			p.installationID = id
+			return p
+		}
+		primaryID := insertTestInstallation(t, pool, "plugin", true)
+		secondaryID := insertTestInstallation(t, pool, "plugin", true)
+		insertTestCapability(t, pool, primaryID, "tvdb", `{}`)
+		insertTestCapability(t, pool, secondaryID, "tvdb", `{}`)
+		first, second := plugin(primaryID, ""), plugin(secondaryID, "2099-02-09")
+		var folder int
+		if err := pool.QueryRow(ctx, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, fx.series).Scan(&folder); err != nil {
+			t.Fatal(err)
+		}
+		f.service.chainRepo = NewChainRepository(pool)
+		setChain := func(folderID, installationID int) {
+			t.Helper()
+			if err := f.service.chainRepo.SetChain(ctx, folderID, []ChainEntry{{
+				PluginInstallationID: installationID, CapabilityID: "tvdb", ContentLevel: "episode", Enabled: true,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setChain(folder, primaryID)
+		cacheSeriesChains(t, pool, f, fx.series, first)
+		other := insertTestFolder(t, pool, "series")
+		setChain(other, secondaryID)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, fx.series, other); err != nil {
+			t.Fatal(err)
+		}
+		f.service.chainCache[strconv.Itoa(other)+":episode"] = chainCacheEntry{providers: []Provider{second}, expiresAt: time.Now().Add(time.Hour)}
+		checkDate := func(want string) {
+			t.Helper()
+			ep, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ep.AirDate == nil || ep.AirDate.Format(time.DateOnly) != want {
+				t.Errorf("E4 date = %v, want %s", ep.AirDate, want)
+			}
+		}
+		refreshOther := func() {
+			t.Helper()
+			if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+				ContentID: fx.series, FolderID: strconv.Itoa(other), Language: "en", Mode: ModeScheduledRefresh,
+			}, []Provider{second}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		refreshOther()
+		checkDate("2099-01-12")
+		// The same rule applies when both installations answer in one pass.
+		refreshSeriesWith(t, f, fx.series, first, second)
+		checkDate("2099-01-12")
+		refreshSeriesWith(t, f, fx.series, down(primaryID), second)
+		checkDate("2099-01-12")
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-02-16"), down(secondaryID))
+		checkDate("2099-02-16")
+
+		// Change the chain after the provider response has been merged.
+		f.service.episodeRepo = changeChainBeforeWrite{f.episodes, func() { setChain(folder, secondaryID) }}
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-02-23"), second)
+		checkDate("2099-02-16")
+		f.service.episodeRepo = f.episodes
+		setChain(folder, primaryID)
+
+		// A library edit or split holds these rows. Waiting for them here
+		// blocks scans and deadlocks with a split, which holds the series.
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = holder.Rollback(ctx) }()
+		if _, err := holder.Exec(ctx, `SELECT 1 FROM media_folders f JOIN media_item_libraries l ON l.media_folder_id = f.id
+			WHERE l.content_id = $1 FOR NO KEY UPDATE OF f, l`, fx.series); err != nil {
+			t.Fatal(err)
+		}
+		editCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if _, err := f.service.ProcessWithProviders(editCtx, ProcessRequest{
+			ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh,
+		}, []Provider{plugin(primaryID, "2099-02-23"), second}); err != nil {
+			t.Errorf("refresh during a library edit: %v", err)
+		}
+		checkDate("2099-02-23")
+		if err := holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+
+		// A saved order selects the provider by slug. Only the series'
+		// chosen installation of it can reschedule a fileless episode.
+		if _, err := pool.Exec(ctx, `INSERT INTO series_episode_orders (series_id, provider, order_id, layout)
+			VALUES ($1, 'tvdb', 'dvd', 'seasons')`, fx.series); err != nil {
+			t.Fatal(err)
+		}
+		refreshSeriesWith(t, f, fx.series, plugin(primaryID, "2099-03-02"), second)
+		checkDate("2099-03-02")
+		refreshOther()
+		checkDate("2099-03-02")
+		refreshSeriesWith(t, f, fx.series, first, second)
+		checkDate("2099-03-02")
+	})
+}
+
+type changeChainBeforeWrite struct {
+	metadataEpisodeRepo
+	change func()
+}
+
+func (r changeChainBeforeWrite) BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error {
+	r.change()
+	return r.metadataEpisodeRepo.BulkUpsert(ctx, seriesID, episodes)
+}
+
+type singleEpisodeFallbackRepo struct{ metadataEpisodeRepo }
+
+func (singleEpisodeFallbackRepo) BulkUpsert(context.Context, string, []*models.Episode) error {
+	return errors.New("exercise single-row fallback")
+}
+
+func TestScopedRefreshKeepsRestoredLibraryDateDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	for _, single := range []bool{false, true} {
+		t.Run(fmt.Sprintf("single=%t", single), func(t *testing.T) {
+			f := newIdentifyLockFixture(pool)
+			fx := seedDefaultOrderAnimeSeries(t, pool, f)
+			ctx := t.Context()
+			series, err := f.items.GetByID(ctx, fx.series)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var folder int
+			if err := pool.QueryRow(ctx, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, fx.series).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			other := insertTestFolder(t, pool, "series")
+			if _, err := pool.Exec(ctx, `UPDATE episodes SET air_date = '2099-01-05' WHERE series_id = $1`, fx.series); err != nil {
+				t.Fatal(err)
+			}
+			// Keep the restored membership invisible until the refresh waits
+			// for the series lock held by the membership writer.
+			restore, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = restore.Rollback(ctx) }()
+			if _, err := restore.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, other); err != nil {
+				t.Fatal(err)
+			}
+			if err := catalog.RefreshSeriesAirDates(ctx, restore, []string{fx.series}); err != nil {
+				t.Fatal(err)
+			}
+			if single {
+				f.service.episodeRepo = singleEpisodeFallbackRepo{f.episodes}
+			}
+			ctx = withEpisodeStructure(ctx, episodeStructure{dateFolderID: folder, reviseDates: true})
+			// The fallback must try the shared episode first, while the restore is pending.
+			episodes := []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 3, refreshAirDate: "2099-01-12", Overview: "Revised"},
+				{SeasonNumber: 1, EpisodeNumber: 1, refreshAirDate: "2099-01-12"},
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := f.service.persistSeasonAndEpisodeRows(ctx, series, map[string]string{"tvdb": fx.tvdbID}, "en", "en",
+					[]SeasonResult{{SeasonNumber: 1}}, episodes, MergeFillEmpty)
+				done <- err
+			}()
+			waitForMediaItemLockWait(t, pool, done)
+			if err := restore.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			for number, want := range map[int]string{1: "2099-01-12", 3: "2099-01-05"} {
+				ep, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, number)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if ep.AirDate == nil || ep.AirDate.Format(time.DateOnly) != want {
+					t.Errorf("episode %d date = %v, want %s", number, ep.AirDate, want)
+				}
+				if number == 3 && ep.Overview != "Revised" {
+					t.Errorf("shared episode overview = %q, want Revised", ep.Overview)
+				}
+			}
+		})
+	}
 }
 
 // A refresh of one episode queues one of its season when the provider that

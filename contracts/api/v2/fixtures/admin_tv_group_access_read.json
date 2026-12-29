@@ -1,0 +1,20 @@
+{
+  "subject": {
+    "kind": "group",
+    "group_id": "3",
+    "name": "Family"
+  },
+  "mode": "restricted",
+  "allowances": [
+    {
+      "target": {
+        "kind": "source",
+        "source_id": "src-1"
+      },
+      "source_name": "Rooftop antenna",
+      "channels": 42,
+      "granted_by_user_id": "1",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    }
+  ]
+}

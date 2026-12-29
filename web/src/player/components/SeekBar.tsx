@@ -1,3 +1,4 @@
+import { joinRanges } from "../diskBuffer/policy";
 import { PreviewImage } from "./PreviewImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkerKind, MarkerRegionView, PlayerChapter } from "../types";
@@ -10,6 +11,10 @@ interface SeekBarProps {
   currentTime: number;
   duration: number;
   buffered: TimeRanges | null;
+  /** Stretches held on disk past the media buffer, as `[start, end]`. */
+  diskRanges?: [number, number][];
+  /** Where the stream both of those are timed on starts in the title, in seconds. */
+  bufferOffset?: number;
   chapters?: PlayerChapter[];
   /** Marker regions to highlight on the track (intro/recap/credits/preview). */
   regions?: MarkerRegionView[];
@@ -30,6 +35,11 @@ interface SeekBarProps {
   trickplayUpdatedAt?: number;
   /** A preview sheet failed to load, as when its URL expired. */
   onTrickplayError?: () => void;
+  /**
+   * Where a tuned channel is, in seconds. The track past it is dimmed and a
+   * tick marks it: nothing seeks beyond.
+   */
+  liveEdge?: number;
 }
 
 /** Half the width of the preview bubble when it shows an image (w-48). */
@@ -130,6 +140,8 @@ export function SeekBar({
   currentTime,
   duration,
   buffered,
+  diskRanges,
+  bufferOffset = 0,
   chapters = [],
   regions = [],
   editing = false,
@@ -141,6 +153,7 @@ export function SeekBar({
   trickplay = null,
   trickplayUpdatedAt,
   onTrickplayError,
+  liveEdge,
 }: SeekBarProps) {
   const t = useT();
   const barRef = useRef<HTMLDivElement>(null);
@@ -387,10 +400,16 @@ export function SeekBar({
 
   // Calculate all buffered ranges as percentages.
   const bufferedRanges: Array<{ startPercent: number; widthPercent: number }> = [];
-  if (buffered && duration > 0) {
-    for (let i = 0; i < buffered.length; i++) {
-      const startPercent = (buffered.start(i) / duration) * 100;
-      const endPercent = (buffered.end(i) / duration) * 100;
+  if (duration > 0) {
+    // The media buffer usually lies inside a disk range. Overlapping
+    // translucent bars would show that part brighter, so they are joined.
+    const ranges = [...(diskRanges ?? [])];
+    for (let i = 0; buffered && i < buffered.length; i++) {
+      ranges.push([buffered.start(i), buffered.end(i)]);
+    }
+    for (const [start, end] of joinRanges(ranges)) {
+      const startPercent = ((start + bufferOffset) / duration) * 100;
+      const endPercent = ((end + bufferOffset) / duration) * 100;
       bufferedRanges.push({ startPercent, widthPercent: endPercent - startPercent });
     }
   }
@@ -569,6 +588,23 @@ export function SeekBar({
               style={{ width: `${playedPercent}%` }}
             />
           </div>
+          {/* The channel's position: the track beyond it is out of reach. */}
+          {liveEdge !== undefined && duration > 0 ? (
+            <>
+              <div
+                aria-hidden="true"
+                data-testid="seek-live-beyond"
+                className="pointer-events-none absolute inset-y-0 right-0 z-[1] rounded-e-full bg-black/60"
+                style={{ left: `${trackPercent(liveEdge, duration)}%` }}
+              />
+              <div
+                aria-hidden="true"
+                data-testid="seek-live-edge"
+                className="pointer-events-none absolute top-1/2 z-[2] h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--hud-lamp)]"
+                style={{ left: `${trackPercent(liveEdge, duration)}%` }}
+              />
+            </>
+          ) : null}
           {/* Hover position: a hairline the preview's caret points at. */}
           {previewTime !== null && !dragging && duration > 0 ? (
             <div

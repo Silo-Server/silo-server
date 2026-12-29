@@ -102,7 +102,7 @@ type AdminBackupRestoreAccount struct {
 // AdminBackupRestorePolicyDifference is one policy field this server would
 // grant more of.
 type AdminBackupRestorePolicyDifference struct {
-	Field  string `json:"field" enum:"library_ids,max_playback_quality,max_streams,max_transcodes,max_remote_stream_bitrate_kbps,max_local_stream_bitrate_kbps,max_profiles,download_allowed,download_transcode_allowed,transcode_allowed,audio_transcode_allowed,requests_allowed,permissions"`
+	Field  string `json:"field" enum:"library_ids,max_playback_quality,max_streams,reserved_live_streams,conditional_live_streams,live_stream_priority,max_transcodes,max_remote_stream_bitrate_kbps,max_local_stream_bitrate_kbps,max_profiles,download_allowed,download_transcode_allowed,transcode_allowed,audio_transcode_allowed,requests_allowed,permissions"`
 	Backup string `json:"backup" doc:"The value in the backup, as display text"`
 	Here   string `json:"here" doc:"The value this server would give, as display text"`
 }

@@ -45,27 +45,33 @@ function ColorPalette({
 }: ColorPaletteProps) {
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-labelledby={labelId}
       aria-describedby={descriptionId}
       className={`flex flex-wrap gap-2 ${disabled ? "opacity-40" : ""}`}
     >
-      {colors.map((color) => (
-        <button
-          key={color.hex}
-          type="button"
-          title={color.label}
-          aria-label={color.label}
-          onClick={() => onChange(color.hex)}
-          disabled={disabled}
-          // The selected mark sits on the page, past a gap, so it stays
-          // visible whatever the swatch's own color is.
-          className={`h-7 w-7 rounded-full transition-transform hover:scale-110 ${
-            selected === color.hex ? "ring-primary ring-offset-background ring-2 ring-offset-2" : ""
-          } ${color.hex === "#000000" ? "inset-ring inset-ring-white/20" : ""}`}
-          style={{ backgroundColor: color.hex }}
-        />
-      ))}
+      {colors.map((color) => {
+        const isSelected = color.hex.toLowerCase() === selected.toLowerCase();
+        return (
+          <button
+            key={color.hex}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            data-slot="color-swatch"
+            title={color.label}
+            aria-label={color.label}
+            onClick={() => onChange(color.hex)}
+            disabled={disabled}
+            // The selected mark sits on the page, past a gap, so it stays
+            // visible whatever the swatch's own color is.
+            className={`h-7 w-7 rounded-full transition-transform hover:scale-110 ${
+              isSelected ? "ring-primary ring-offset-background ring-2 ring-offset-2" : ""
+            } ${color.hex === "#000000" ? "inset-ring inset-ring-white/20" : ""}`}
+            style={{ backgroundColor: color.hex }}
+          />
+        );
+      })}
     </div>
   );
 }

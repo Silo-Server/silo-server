@@ -11,11 +11,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// The upsert assignments a refresh writes a season's or episode's own fields
-// through. They read the row's locks inside the write, because a refresh reads
-// the row long before it writes: an edit saved in between must still win.
-var seasonLockableAssignments = lockedAssignments(seasonsTable, seasonLockedColumns)
-
 const (
 	seasonsTable  = "seasons"
 	episodesTable = "episodes"
@@ -31,6 +26,10 @@ const (
 	childColumnTvdbID        = "tvdb_id"
 	sqlEmptyText             = "''"
 	sqlNull                  = "NULL"
+
+	// The language of the overview when it is not the row's; it locks, clears
+	// and resets with the overview.
+	childColumnOverviewLanguage = "overview_language"
 
 	// The titles metadata's fallbackSeasonTitle and fallbackEpisodeTitle give a
 	// row the provider has no title for. A cleared row the new show doesn't
@@ -54,18 +53,19 @@ var (
 	seasonLockedColumns = []childLockedColumn{
 		{childColumnTitle, fieldNameLocked, sqlDefaultSeasonTitle},
 		{childColumnOverview, fieldOverviewLocked, sqlEmptyText},
+		{childColumnOverviewLanguage, fieldOverviewLocked, sqlEmptyText},
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 	}
 	episodeLockedColumns = []childLockedColumn{
 		{childColumnTitle, fieldNameLocked, sqlDefaultEpisodeTitle},
 		{childColumnOverview, fieldOverviewLocked, sqlEmptyText},
+		{childColumnOverviewLanguage, fieldOverviewLocked, sqlEmptyText},
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 		{childColumnRuntime, fieldRuntimeLocked, sqlNull},
 	}
 )
 
-// The image slots a season or episode shows, each with its own lock. The
-// artwork upserts read them (childSlotLockedSQL), not lockedAssignments.
+// Each image slot has its own lock, checked by childSlotLockedSQL.
 var (
 	seasonArtworkLocks  = []int{fieldPosterLocked, fieldBackdropLocked}
 	episodeArtworkLocks = []int{fieldStillLocked}
@@ -81,15 +81,42 @@ var (
 	episodeEditedColumns   = childEditedTextColumns
 )
 
-func lockedAssignments(table string, columns []childLockedColumn) string {
-	return joinColumns(columns, ",\n", func(c childLockedColumn) string {
-		return c.column + " = " + lockedExpression(table, c)
-	})
+// A refresh reads a season or episode long before it writes. Its conflict
+// update applies the row's current locks and compares those same expressions
+// to the stored values, so unchanged fields never cause a timestamp-only write.
+type childConflictAssignment struct{ column, expr string }
+
+func renderChildConflictUpdate(table string, list []childConflictAssignment) string {
+	sets := make([]string, len(list))
+	stored := make([]string, len(list))
+	written := make([]string, len(list))
+	for i, a := range list {
+		sets[i] = a.column + " = " + a.expr
+		stored[i] = table + "." + a.column
+		written[i] = a.expr
+	}
+	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
+		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
+}
+
+// keepTextLanguageSQL is the assignment an edit setting text to argument arg
+// gives its language column: a changed text is in the row's language.
+func keepTextLanguageSQL(language, text string, arg int) string {
+	return fmt.Sprintf("%[1]s = CASE WHEN %[2]s = $%[3]d THEN %[1]s ELSE '' END", language, text, arg)
 }
 
 // lockedExpression is the value a refresh's conflict update gives c: the stored
 // value while the row locks the field, the incoming one otherwise.
 func lockedExpression(table string, c childLockedColumn) string {
+	if c.column == childColumnOverviewLanguage || c.column == columnTaglineLanguage {
+		// A locked text outlives a change of the row's language, so text that
+		// had no language of its own takes the row's old one.
+		return fmt.Sprintf(`CASE WHEN %[2]d <> ALL(%[3]s.locked_fields) THEN EXCLUDED.%[1]s
+				WHEN %[3]s.%[1]s = '' AND EXCLUDED.default_metadata_language <> ''
+					AND EXCLUDED.default_metadata_language <> %[3]s.default_metadata_language
+				THEN %[3]s.default_metadata_language
+				ELSE %[3]s.%[1]s END`, c.column, c.field, table)
+	}
 	return fmt.Sprintf("CASE WHEN %[2]d = ANY(%[3]s.locked_fields) THEN %[3]s.%[1]s ELSE EXCLUDED.%[1]s END",
 		c.column, c.field, table)
 }
@@ -107,7 +134,7 @@ func joinColumns(columns []childLockedColumn, sep string, render func(childLocke
 func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []int {
 	kept := []int{}
 	for _, c := range columns {
-		if slices.Contains(fields, c.field) {
+		if slices.Contains(fields, c.field) && !slices.Contains(kept, c.field) {
 			kept = append(kept, c.field)
 		}
 	}
@@ -245,7 +272,7 @@ func resetColumns(columns []childLockedColumn, keepText bool) []childLockedColum
 		return columns
 	}
 	return slices.DeleteFunc(slices.Clone(columns), func(c childLockedColumn) bool {
-		return c.column == childColumnTitle || c.column == childColumnOverview
+		return c.field == fieldNameLocked || c.field == fieldOverviewLocked
 	})
 }
 

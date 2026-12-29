@@ -1,9 +1,16 @@
 import { useCallback, useState, type ReactNode } from "react";
 
+import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
+
+import type { AcceptedProgressReport } from "../hooks/useWatchProgress";
+import type { PlayerPlace } from "../types";
 import { CompanionButton } from "./CompanionButton";
 import { CompanionPanel, type CompanionTab } from "./CompanionPanel";
+import { followPlayhead, playheadAt } from "./followPlayhead";
+import { linePlayStart } from "./linePlayStart";
 import { PauseCard } from "./PauseCard";
 import { StartChip } from "./StartChip";
+import { useAsk, type AskSource, type PlayerSeek } from "./useAsk";
 import { SO_FAR_FLOOR_SECONDS, usePausePoint } from "./usePausePoint";
 import type { PauseReceipt } from "./usePlayStarted";
 import { recapStartKey } from "./useRecapStart";
@@ -27,8 +34,10 @@ interface UseCompanionOptions {
   subtitleLanguage: string | undefined;
   /** False for a Watch Party guest, who cannot seek. */
   canReplay: boolean;
-  /** Seeks the player to a position in the file, in seconds. */
-  onReplay: (seconds: number) => void;
+  /** Seeks the player to a position in the file, in seconds. False when the player refused. */
+  onReplay: (seconds: number, line?: number) => unknown;
+  /** The last seek the player started, `onReplay`'s included: Ask forgets what it lands before. */
+  seek?: PlayerSeek | null;
   /** False while the player is minimized or in the corner. */
   enabled: boolean;
   /** The playback attempt the viewer is playing in; recaps are asked for in its name. */
@@ -41,25 +50,46 @@ interface UseCompanionOptions {
   paused?: boolean;
   /** The number of the pause the player began last; a pause is numbered before its progress report is sent. */
   pauseId?: number;
+  /** Whether playback stands at the end of the media, where the video pauses itself. */
+  ended?: boolean;
   /** The last progress report the server accepted, when it said the video was paused. */
   pauseReceipt?: PauseReceipt | null;
   /** True while the file playing is one part of a film split across files. */
   splitFilm?: boolean;
+  /** True while that part is not the first: Ask then draws on the parts before it. */
+  laterPart?: boolean;
+  /** The profile watching: what one profile asked is never shown to another. */
+  profileId: string;
+  /** Reports the playhead now, and resolves once the server has accepted it; Ask sends it first. */
+  reportCurrentProgress: () => Promise<AcceptedProgressReport>;
+  /** True in a Watch Party room, hosting or not: an earlier line is then text, without Play. */
+  inRoom?: boolean;
+  /** True while the room holds everyone paused until all are ready. */
+  roomWaiting?: boolean;
+  /** What Play on a line of an earlier episode or part needs; without it the line is text. */
+  earlier?: {
+    /** Where the file playing sits, which the way back names. */
+    place: PlayerPlace;
+    /** Starts another file in place of this one. */
+    start: (start: WatchPlaybackStartInput) => void;
+  };
 }
 
 /**
  * The places the player shows Watch Companion: a control-bar button, a panel
  * beside the picture, the pause card, and, when the server writes recaps, the
  * start chip. All are absent until the server says the companion is available
- * to this viewer. Without recaps (no text provider, a granted app, a library
- * that is off, which the recap sections report as `off`, or one whose state the
- * read has not yet answered) the panel and the card hold "Just said" alone.
+ * to this viewer. Without recaps or Ask (no text provider, a granted app, a
+ * library that is off, which the recap sections report as `off`, or one whose
+ * state the read has not yet answered) the panel and the card hold "Just said"
+ * alone.
  *
  * "Just said" reads the lines before one playhead, taken when the panel opens
  * or the tab is chosen. Replaying a line moves the playhead, and the list
  * stays as it was until the viewer opens the panel or the tab again. The pause
  * card and "So far" belong to the point of the last sustained pause, and stay
- * as they were until the viewer pauses somewhere else.
+ * as they were until the viewer pauses somewhere else. When the playhead goes
+ * back before either, it goes: nothing shown is from after the playhead.
  */
 export function useCompanion({
   contentId,
@@ -68,14 +98,22 @@ export function useCompanion({
   subtitleLanguage,
   canReplay,
   onReplay,
+  seek = null,
   enabled,
   attemptId,
   playStarted = false,
   overlayShowing = false,
   paused = false,
   pauseId = 0,
+  ended = false,
   pauseReceipt = null,
   splitFilm = false,
+  laterPart = false,
+  profileId,
+  reportCurrentProgress,
+  inRoom = false,
+  roomWaiting = false,
+  earlier,
 }: UseCompanionOptions): {
   button: ReactNode;
   panel: ReactNode;
@@ -85,21 +123,25 @@ export function useCompanion({
   open: boolean;
 } {
   const capability = useWatchCompanionCapability(enabled && contentId !== undefined);
-  const available = capability.data?.state === "available" && capability.data.allowed;
+  // The query keeps its answer while the player is minimized, when nothing here is shown: a pause
+  // there must not ask for a recap.
+  const available = enabled && capability.data?.state === "available" && capability.data.allowed;
   const recapsOffered = available && capability.data?.recaps === true;
-  // The server offers recaps to the viewer, but a library that is off (or not opted in) answers
-  // every section `off`: only Just said works there. The read is the chip's, so it costs no request.
-  // Recaps wait for that answer: while the read is pending or has failed, the library may be off,
-  // and a recap asked of it is refused with 409. A cached answer from an earlier visit is no answer:
-  // an admin may have opted the library out since. The read starts afresh (`revalidate`), and only a
-  // read that finished since this player began it (`isFetchedAfterMount`) and did not fail answers.
+  const askOffered = available && capability.data?.ask === true;
+  // The server offers recaps and Ask to the viewer, but a library that is off (or not opted in)
+  // answers every section `off`: only Just said works there. The read is the chip's, so it costs no
+  // request. Both wait for that answer: while the read is pending or has failed, the library may be
+  // off, and a recap or a question sent for it is refused with 409. A cached answer from an earlier
+  // visit is no answer: an admin may have opted the library out since. The read starts afresh
+  // (`revalidate`), and only a read that finished since this player began it (`isFetchedAfterMount`)
+  // and did not fail answers.
   // Another file is another timeline: its answer, its panel and its chip start over.
   const fileKey = `${contentId ?? ""}:${fileId ?? ""}`;
   const sections = useWatchCompanionRead({
     contentId: contentId ?? "",
     fileId: fileId ?? 0,
     openLastSeason: false,
-    enabled: recapsOffered && contentId !== undefined && fileId != null,
+    enabled: (recapsOffered || askOffered) && contentId !== undefined && fileId != null,
     revalidate: true,
   });
   const answer =
@@ -109,8 +151,8 @@ export function useCompanion({
   const answeredOn =
     answer && !(answer.previously.state === "off" && answer.last_season.state === "off");
   // The last answer decides, so a later poll that fails (a node restarting while a recap is being
-  // written) leaves recaps as they were, and the chip stays mounted. A later answer, `off`
-  // included, replaces it.
+  // written) leaves recaps and Ask as they were, and the chip stays mounted. A later answer,
+  // `off` included, replaces it.
   // The server says `not_an_episode` for a movie.
   const answeredMovie =
     answer?.previously.state === "empty" && answer.previously.reason === "not_an_episode";
@@ -122,6 +164,7 @@ export function useCompanion({
   }
   const libraryOn = answered?.key === fileKey && answered.on;
   const recaps = recapsOffered && libraryOn;
+  const ask = askOffered && libraryOn;
   // Kept here, not in the chip or the panel: they unmount while the player is minimized or the
   // panel is closed, and a request already sent for this attempt is not sent again.
   const claim = useRequestRecord();
@@ -138,7 +181,7 @@ export function useCompanion({
   );
   // A recap asked for that will not be written: the server refused it, or its writer is gone.
   const unwritable = (kind: RecapKind) => {
-    const key = recapStartKey(attemptId, fileId, kind);
+    const key = recapStartKey(attemptId, fileId, kind, sections.data?.[kind]?.language);
     return (
       refused.has(key) ||
       writerLost(sections.data?.[kind], sections.dataUpdatedAt, accepted.get(key))
@@ -147,10 +190,37 @@ export function useCompanion({
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<CompanionTab>("justSaid");
-  const [point, setPoint] = useState(0);
+  // The place "Just said" is for. It moves back with the playhead: its lines would be ones to come.
+  const [said, setSaid] = useState(() => ({ point: 0, playhead: playheadAt(0, seek) }));
+  const followed = followPlayhead(said.playhead, said.point, currentTime, seek, inRoom);
+  const point = followed.behind ? Math.floor(followed.playhead.seen) : said.point;
+  if (followed.playhead !== said.playhead) setSaid({ point, playhead: followed.playhead });
+  const setPoint = (at: number) => setSaid({ point: at, playhead: playheadAt(at, seek) });
   const [lastSeasonOpen, setLastSeasonOpen] = useState(false);
+  // Kept here too: the answer outlives the closed panel and another tab.
+  const askSession = useAsk({
+    profileId,
+    attemptId,
+    contentId,
+    fileId,
+    currentTime,
+    shown: ask && enabled && open && tab === "ask",
+    seek,
+    reportCurrentProgress,
+    onSeek: onReplay,
+  });
 
-  const pause = usePausePoint({ resetKey: fileKey, paused, pauseId, receipt: pauseReceipt });
+  const pause = usePausePoint({
+    resetKey: fileKey,
+    paused,
+    pauseId,
+    ended,
+    receipt: pauseReceipt,
+    seek,
+    currentTime,
+    inRoom,
+    enabled: enabled && !roomWaiting,
+  });
   const soFar = useSoFar({ contentId, fileId, attemptId, point: pause.point, recaps });
   const [openedFor, setOpenedFor] = useState(fileKey);
   if (openedFor !== fileKey) {
@@ -161,7 +231,11 @@ export function useCompanion({
 
   const close = useCallback(() => setOpen(false), []);
   const toggle = () => {
-    if (!open) setPoint(Math.floor(currentTime));
+    if (!open) {
+      setPoint(Math.floor(currentTime));
+      // A first read that failed left the panel with Just said alone.
+      if (sections.isError) void sections.refetch();
+    }
     setOpen(!open);
   };
   const selectTab = (next: CompanionTab) => {
@@ -192,9 +266,20 @@ export function useCompanion({
     pause.point >= SO_FAR_FLOOR_SECONDS &&
     !open;
 
-  if (!enabled || !available || contentId === undefined || fileId == null) {
+  if (!available || contentId === undefined || fileId == null) {
     return { button: undefined, panel: null, chip: null, card: null, open: false };
   }
+  const playEarlier =
+    earlier && !inRoom
+      ? (source: AskSource, askedAt: number) => {
+          setOpen(false);
+          earlier.start({
+            contentId: source.content_id,
+            ...linePlayStart(source.file_id, source.start_seconds),
+            returnTarget: { contentId, fileId, seconds: askedAt, ...earlier.place },
+          });
+        }
+      : null;
   return {
     button: <CompanionButton open={open} onClick={toggle} />,
     panel: (
@@ -222,6 +307,17 @@ export function useCompanion({
               }
             : null
         }
+        ask={
+          ask
+            ? {
+                movie: answered?.movie === true,
+                laterPart,
+                currentTime,
+                session: askSession,
+                playEarlier,
+              }
+            : null
+        }
       />
     ),
     chip: recaps ? (
@@ -240,12 +336,15 @@ export function useCompanion({
     ) : null,
     card:
       cardShowing && pause.point !== null ? (
-        <PauseCard
-          justSaid={{ contentId, fileId, at: pause.point, language: subtitleLanguage }}
-          soFar={soFar}
-          onOpen={openFromCard}
-          onClose={pause.dismiss}
-        />
+        // Named so that the player's styles can hide the card while the Back chip shows.
+        <div className="hud-companion-card contents">
+          <PauseCard
+            justSaid={{ contentId, fileId, at: pause.point, language: subtitleLanguage }}
+            soFar={soFar}
+            onOpen={openFromCard}
+            onClose={pause.dismiss}
+          />
+        </div>
       ) : null,
     open,
   };

@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   markAdminInsightsRefresh,
   useAdminInsightsCapabilities,
@@ -38,6 +40,8 @@ import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
 import { SubtitleJobs } from "./SubtitleJobs";
 import { LiveActivityTab } from "./LiveActivityTab";
+import { LiveTvTab } from "./LiveTvTab";
+import { adminTvLiveKeys } from "@/pages/admin-tv/live/liveQueries";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
 import { PersonDetailSheet } from "./PersonDetailSheet";
@@ -90,6 +94,11 @@ export default function AdminInsights() {
   } = useAdminInsightsCapabilities();
   const hasProblems = capabilities?.problems === true;
   const hasDownloads = capabilities?.downloads === true;
+  const hasWrapped =
+    !capabilitiesFailed &&
+    capabilities?.state === "available" &&
+    capabilities.allowed &&
+    capabilities.breakdowns;
   const checkingTab =
     (filters.tab === "problems" || filters.tab === "downloads") && capabilitiesPending;
   const activeTab: InsightsTab =
@@ -170,6 +179,7 @@ export default function AdminInsights() {
           refetchSessions(),
           refreshSubtitleJobs(queryClient),
           capabilitiesFailed && refetchCapabilities(),
+          queryClient.invalidateQueries({ queryKey: adminTvLiveKeys.streams() }),
         ]);
       } else {
         markAdminInsightsRefresh();
@@ -216,8 +226,7 @@ export default function AdminInsights() {
       filters.libraryId !== undefined ||
       filters.userId !== undefined);
 
-  // The tabs don't fit a phone: the strip scrolls sideways there and keeps
-  // the active tab in view.
+  // Keep the active tab in view when the strip overflows on a phone.
   const {
     ref: tabStrip,
     edges: tabEdges,
@@ -225,13 +234,14 @@ export default function AdminInsights() {
   } = useScrollStrip<HTMLDivElement>(`[role="tab"][data-state="active"]`, activeTab);
   // Bandwidth and AI usage are kept per UTC day for the whole server.
   const utcServerTab = activeTab === "bandwidth" || activeTab === "ai";
-  const showLibraryFilter = !utcServerTab && activeTab !== "downloads";
+  const showLibraryFilter = !utcServerTab && activeTab !== "livetv" && activeTab !== "downloads";
   const showAccountFilter =
     activeTab === "playback" ||
     activeTab === "problems" ||
     activeTab === "titles" ||
     activeTab === "library" ||
     activeTab === "devices" ||
+    activeTab === "livetv" ||
     activeTab === "downloads";
   const showTimezoneFilter = !utcServerTab;
   // The detail panels honor only the filters this tab shows: an account or
@@ -253,6 +263,12 @@ export default function AdminInsights() {
           subtitle={t("web.admin.insights.subtitle")}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {hasWrapped ? (
+                <WrappedLauncher
+                  serverInvitations={capabilities?.invitations}
+                  serverTitle={t("web.admin.insights.wrapped.serverTitle")}
+                />
+              ) : null}
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/admin/history">
                   <History className="h-3.5 w-3.5" />
@@ -284,6 +300,15 @@ export default function AdminInsights() {
           }
         />
 
+        <SeasonalWrapped
+          admin={{
+            title: (year) => t("web.admin.insights.wrapped.inviteTitle", { year }),
+            description: t("web.admin.insights.wrapped.inviteDescription"),
+            watch: t("web.admin.insights.wrapped.inviteWatch"),
+            storyTitle: t("web.admin.insights.wrapped.serverTitle"),
+          }}
+          ready={hasWrapped && !!capabilities?.invitations && !detail.titleId && !detail.person}
+        />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
           <div
             ref={tabStrip}
@@ -330,6 +355,9 @@ export default function AdminInsights() {
               )}
               <TabsTrigger value="ai" className="flex-none">
                 {t("web.admin.insights.tabs.ai")}
+              </TabsTrigger>
+              <TabsTrigger value="livetv" className="flex-none">
+                {t("web.admin.insights.tabs.liveTv")}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -538,6 +566,9 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="ai" className="mt-0 space-y-5">
             {activeTab === "ai" ? <AiUsageTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="livetv" className="mt-0 space-y-5">
+            {activeTab === "livetv" ? <LiveTvTab filters={filters} /> : null}
           </TabsContent>
         </Tabs>
 

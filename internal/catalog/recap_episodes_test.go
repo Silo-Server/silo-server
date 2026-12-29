@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +98,34 @@ func recapIDs(rows []RecapEpisode) []string {
 		out[i] = r.ContentID
 	}
 	return out
+}
+
+// TestEarlierSeriesEpisodes runs the query a Watch Companion question's plan
+// reads, against Postgres: every episode shown before the playing one, from
+// every season, specials and unlisted rows included, and never an episode no
+// library holds.
+func TestEarlierSeriesEpisodes(t *testing.T) {
+	s := seedRecapSeries(t)
+	repo := NewEpisodeRepository(s.pool)
+	for _, tc := range []struct {
+		season, number int
+		want           []string
+	}{
+		{4, 2, []string{"s0e1", "s1e1", "s1e2", "s2e1", "s2e2", "s2e3", "s2e4", "s3e1", "s4e1"}},
+		{2, 3, []string{"s0e1", "s1e1", "s1e2", "s2e1", "s2e2"}},
+	} {
+		rows, err := repo.EarlierSeriesEpisodes(t.Context(), s.id, tc.season, tc.number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := recapIDs(rows)
+		for i := range got {
+			got[i] = strings.TrimPrefix(got[i], s.id+"-")
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("before s%de%d = %v, want %v", tc.season, tc.number, got, tc.want)
+		}
+	}
 }
 
 // TestRecapEpisodeQueriesDB runs the two queries a Watch Companion recap plan

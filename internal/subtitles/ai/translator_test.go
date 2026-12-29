@@ -88,7 +88,7 @@ func waitUntilDispatchQueued(t *testing.T) {
 		for goroutine := range strings.SplitSeq(dump, "\n\n") {
 			header, rest, _ := strings.Cut(goroutine, "\n")
 			topFrame, _, _ := strings.Cut(rest, "\n")
-			if strings.Contains(header, "[select") && strings.Contains(topFrame, "jobrunner.(*Runner).Dispatch.func1(") {
+			if strings.Contains(header, "[select") && strings.Contains(topFrame, "jobrunner.(*Runner).dispatch.func1(") {
 				return
 			}
 		}

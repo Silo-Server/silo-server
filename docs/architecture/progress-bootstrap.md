@@ -64,10 +64,14 @@ it is not a Go structure estimate or a claim about compressed disk allocation.
 Batches contain at most 200 candidate entries. These limits are safety bounds,
 not a latency or throughput promise.
 
-Snapshots expire after 15 minutes. Reads enforce expiry independently of cleanup.
-`Cleanup` removes expired payloads and retains admission metadata for another
-24 hours; it is idempotent across nodes. The application runs bounded startup and minute cleanup passes. The repository
-does not start background workers itself.
+Snapshots expire after 15 minutes. Authorized page rechecks also expire a
+snapshot early when a captured item loses visibility, including removed titles.
+Captured payloads stay immutable, and racing readers both receive a reset. Early
+expiry releases the active slot, allowing replacement with a fresh request ID.
+Reads enforce expiry independently of cleanup. `Cleanup` removes expired
+payloads and retains admission metadata for another 24 hours; it is idempotent
+across nodes. The application runs bounded startup and minute cleanup passes.
+The repository does not start background workers itself.
 
 ## Validation and remaining integration
 
@@ -94,7 +98,10 @@ evaluate those facts; custom policy is never replaced with a local approximation
 The strict preference path propagates read failures rather than applying degraded
 visibility defaults. A final fresh transaction rechecks generation, authority and
 returned-item visibility, with mandatory current-credential/PIN callbacks around
-the operation. The transport supplies that callback from authenticated request state; a nil
+the operation.
+After the final authority check, the service rechecks that the snapshot is still
+active before returning any page, including terminal pages.
+The transport supplies that callback from authenticated request state; a nil
 callback is rejected.
 
 Application lifecycle wiring starts RunCleanup with its cancellable context.

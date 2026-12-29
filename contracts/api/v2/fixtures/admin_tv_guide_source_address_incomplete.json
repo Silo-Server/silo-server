@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "headers and allow_private belong to an address: send them with url or file, which replaces the address whole",
+  "instance": "urn:silo:request:0000000000000000000003da",
+  "errors": [
+    {
+      "location": "body.url",
+      "code": "required",
+      "detail": "headers and allow_private belong to an address: send them with url or file, which replaces the address whole"
+    }
+  ]
+}
