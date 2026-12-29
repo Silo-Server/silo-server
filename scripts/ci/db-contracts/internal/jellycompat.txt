@@ -1,3 +1,5 @@
+# Resume omits the shared higher-resolution source for an episode.
+./internal/jellycompat TestResumeSharedEpisodeSourcesDB
 # An episode in a Jellyfin app shows the wrong season, or the name of a season
 # from a series the viewer can't open.
 ./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
@@ -11,3 +13,5 @@
 # A restricted profile's watched list repeats or drops titles between pages, or
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
+# A Jellyfin viewer sees no movie to resume after watching an episode.
+./internal/jellycompat TestResumeMovieAfterNewerEpisodeDB

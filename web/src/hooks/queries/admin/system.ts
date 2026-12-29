@@ -28,7 +28,21 @@ interface BuildInfo {
 
 export interface RenderDeviceInfo {
   path: string;
+  /** The card's PCI slot, which `host_gpus` names it by too. */
+  pci_address?: string;
   description: string;
+}
+
+export interface HostGPU {
+  /** "intel", "nvidia" or "amd". */
+  vendor: string;
+  pci_address: string;
+  /**
+   * "available" when Silo can open the device, which doesn't mean it works.
+   * Otherwise what is in the way: "not_shared" (the container wasn't given
+   * the device), "no_permission" or "no_driver".
+   */
+  access: string;
 }
 
 export interface NodeHWAccel {
@@ -62,6 +76,8 @@ export interface HWAccelInfo {
   node_url?: string;
   /** Validated tone-map executors on this server or its transcode nodes. */
   tone_map_capabilities?: ToneMapCapability[];
+  /** The machine's graphics cards, including any Silo can't use. Older nodes leave it out. */
+  host_gpus?: HostGPU[];
   /** Per-node inventories when transcode nodes are registered. */
   nodes?: NodeHWAccel[];
 }
@@ -105,7 +121,11 @@ export function useSystemResources(enabled = true) {
   });
 }
 
-export function useHWAccelDetection(enabled = true) {
+/** `refreshMs` says how soon to check again, given the latest answer. */
+export function useHWAccelDetection(
+  enabled = true,
+  refreshMs?: (latest: HWAccelInfo) => number | false,
+) {
   const profileContext = captureProfileRequestContext();
   return useQuery({
     queryKey: [
@@ -130,6 +150,7 @@ export function useHWAccelDetection(enabled = true) {
     },
     staleTime: 60_000,
     retry: false,
+    refetchInterval: ({ state }) => (state.data && refreshMs?.(state.data)) ?? false,
     enabled: enabled && profileContext !== null,
   });
 }

@@ -18,6 +18,8 @@ import type {
   VideoFitMode,
 } from "../types";
 import { ChannelBar } from "@/components/tv/ChannelBar";
+import { DiskBuffer } from "../diskBuffer";
+import { DISK_BUFFER_CHOICES, setDiskBufferLimitBytes } from "../diskBuffer/settings";
 import { VideoPlayer } from "./VideoPlayer";
 
 const realtimeOptions = vi.hoisted(() => ({
@@ -1286,6 +1288,26 @@ describe("VideoPlayer lost connection", () => {
     // A change queued behind the replan in flight resumes at the target too.
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(1_200);
     expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(1_200, false);
+  });
+
+  it("plays a seek target on disk after hls.js gave up, without a reconnect", async () => {
+    vi.stubGlobal("indexedDB", { databases: vi.fn(async () => []) });
+    setDiskBufferLimitBytes(DISK_BUFFER_CHOICES[1]);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(DiskBuffer.prototype, "holds").mockImplementation((position) => position === 1_200);
+    try {
+      const onConnectionLost = vi.fn();
+      const { video } = await drainingHlsStream({ onConnectionLost });
+      hlsJS.startLoad.mockClear();
+
+      act(() => controls.current?.onSeek(1_200));
+      expect(video.currentTime).toBe(1_200);
+      expect(hlsJS.startLoad).toHaveBeenCalledExactlyOnceWith(1_200, true);
+      expect(onConnectionLost).not.toHaveBeenCalled();
+    } finally {
+      setDiskBufferLimitBytes(0);
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each([

@@ -7,7 +7,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-// TestLibraryDialogueProcessingPersistsDB: the Watch Companion opt-in is off
+// TestLibraryDialogueProcessingPersistsDB: the Understory opt-in is off
 // for a new library, create and update save it, and an update that leaves it
 // out keeps what the library had.
 func TestLibraryDialogueProcessingPersistsDB(t *testing.T) {

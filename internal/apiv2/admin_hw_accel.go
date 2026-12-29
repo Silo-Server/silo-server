@@ -30,6 +30,7 @@ type AdminHardwareAcceleration struct {
 	ToneMapCapabilities       []AdminHardwareToneMapCapability `json:"tone_map_capabilities,omitempty"`
 	BootID                    string                           `json:"boot_id,omitempty"`
 	NVIDIAGPUUUIDs            []string                         `json:"nvidia_gpu_uuids,omitempty"`
+	HostGPUs                  []playback.HostGPU               `json:"host_gpus,omitempty" doc:"Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden"`
 	CapabilityHash            string                           `json:"capability_hash,omitempty"`
 	ProbeRequestTimeoutMillis int64                            `json:"probe_request_timeout_ms,omitempty"`
 	Nodes                     []NodeHWAccel                    `json:"nodes,omitempty"`
@@ -60,7 +61,7 @@ func registerAdminHardwareAcceleration(reg *Registry) {
 			nodes[i] = NodeHWAccel(node)
 		}
 		v := inventory.HWAccelInfo
-		body := AdminHardwareAcceleration{Resolved: v.Resolved, RenderDevices: append([]string{}, v.RenderDevices...), RenderDeviceDetails: append([]playback.RenderDeviceInfo{}, v.RenderDeviceDetails...), IntelDetected: v.IntelDetected, DetectedBackends: v.DetectedBackends, Source: v.Source, NodeURL: v.NodeURL, Transformations: v.Transformations, TransportFeatures: v.TransportFeatures, BootID: v.BootID, NVIDIAGPUUUIDs: v.NVIDIAGPUUUIDs, CapabilityHash: v.CapabilityHash, ProbeRequestTimeoutMillis: v.ProbeRequestTimeoutMillis, Nodes: nodes}
+		body := AdminHardwareAcceleration{Resolved: v.Resolved, RenderDevices: append([]string{}, v.RenderDevices...), RenderDeviceDetails: append([]playback.RenderDeviceInfo{}, v.RenderDeviceDetails...), IntelDetected: v.IntelDetected, DetectedBackends: v.DetectedBackends, Source: v.Source, NodeURL: v.NodeURL, Transformations: v.Transformations, TransportFeatures: v.TransportFeatures, BootID: v.BootID, NVIDIAGPUUUIDs: v.NVIDIAGPUUUIDs, HostGPUs: v.HostGPUs, CapabilityHash: v.CapabilityHash, ProbeRequestTimeoutMillis: v.ProbeRequestTimeoutMillis, Nodes: nodes}
 		for _, capability := range v.ToneMapCapabilities {
 			body.ToneMapCapabilities = append(body.ToneMapCapabilities, AdminHardwareToneMapCapability(capability))
 		}
