@@ -30081,7 +30081,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa para "
     },
     {
       "type": 1,
@@ -30089,39 +30089,19 @@
     },
     {
       "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, além das descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. Quando alguém faz uma pergunta em Perguntar, o Silo envia a pergunta e o texto das legendas até o ponto em que a pessoa está nesse título e nos episódios anteriores ao mesmo provedor. O Silo não armazena a pergunta nem a resposta. Falas recentes funciona sem isso."
+      "value": "Permite resumos e respostas de IA nesta biblioteca. Quando alguém assiste ou usa o Understory, o Silo envia o texto das legendas, as descrições dos episódios e as perguntas dessa pessoa ao provedor de texto definido em Serviços de IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Processar diálogos"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA (atualmente "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. O recurso “Acabou de ser dito” funciona sem isso."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quando alguém inicia um episódio, pausa um episódio ou filme, ou abre Me atualize, o Silo envia o texto das legendas desse título e dos episódios anteriores que ele resume, junto com as descrições desses episódios, ao provedor de texto definido em Serviços de IA. Ele escreve resumos, traduz esses resumos para o idioma do app de quem assiste e os armazena neste servidor. O recurso “Acabou de ser dito” funciona sem isso."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -55920,13 +55900,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Perguntar do Watch Companion"
+      "value": "Perguntar do Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Resumos do Watch Companion"
+      "value": "Resumos do Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -77976,7 +77956,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Modelo do Watch Companion"
+      "value": "Modelo do Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -78067,6 +78047,12 @@
       "value": "Converte uma faixa de legendas existente para outro idioma, sob solicitação."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78100,7 +78086,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Oferece aos espectadores “Últimas falas” no player, com as falas mais recentes, sem IA. Resumos e perguntas em “Perguntar” também exigem o modelo de texto e “Processar diálogos” ativado nas configurações de cada biblioteca."
+      "value": "Mostra resumos da história, as últimas falas e respostas a perguntas. Usa IA somente nas bibliotecas em que o Understory também está ativado."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86793,6 +86779,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " encontrada, mas o Silo não consegue usá-la."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -174676,6 +174676,30 @@
       "value": "Transcodificação"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer em disco"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " à frente"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -190504,6 +190528,24 @@
       "value": "Salvo apenas neste navegador. Outros navegadores e apps mantêm a própria escolha."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Mantém um buffer do vídeo em disco para que os saltos dentro dele sejam mais rápidos e a reprodução continue se sua conexão ficar lenta ou cair. Ele é limpo quando a reprodução termina, e alguns arquivos usam um buffer menor ou não o usam. Vale a partir do próximo vídeo que você iniciar."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer em disco"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -195929,10 +195971,126 @@
       "value": "Crie a conta de administrador"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Adiciona um botão Traduzir às páginas dos títulos quando uma descrição não está no idioma de quem está vendo."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Concluir sem esperar"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Conecte a OpenAI, o Gemini ou um provedor que você mesmo executa, como o Ollama, e escolha para que o Silo vai usá-lo. Esta etapa é opcional; configure ou altere depois, no Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Escolha um modelo."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modelos a usar"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nenhum provedor conectado. Você pode concluir a configuração sem um."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Provedor de IA"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Sugere títulos com base no que cada pessoa assiste, preparados durante a noite. O provedor recebe o nome, os gêneros, o elenco e a descrição de cada título, não quem assistiu ao quê."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Remover "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "O Silo reinicia por alguns segundos quando a configuração termina. Qualquer varredura em andamento é retomada."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "O Silo está reiniciando para aplicar suas configurações. A configuração termina quando ele voltar."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Aplicando suas configurações"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Recursos de IA"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Para links em convites, e-mails e notificações; deixe em branco para usar só em casa. Isso não abre o Silo para a internet; quem faz isso é seu domínio ou proxy reverso."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Informe um endereço completo, como https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço web fora de casa"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Usar "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Concluir configuração"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apps feitos para o Jellyfin, como Infuse e Swiftfin, podem entrar e reproduzir do Silo. Ativado por padrão; os apps do próprio Silo não precisam disso."
     }
   ],
   "web.setup.choices.lede": [
@@ -195959,16 +196117,34 @@
       "value": "Pular aberturas e créditos"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Não permitir"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Envia notificações para os apps de iOS e Android pelo serviço de retransmissão do Silo."
+      "value": "Para chegar aos apps de iOS e Android, o Silo envia uma solicitação pelo serviço de retransmissão de push do projeto Silo e, depois, pela Apple ou pelo Google. O serviço de retransmissão nunca recebe títulos, textos de mensagens nem nomes. O app busca o conteúdo no seu próprio servidor."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Notificações no celular"
+      "value": "Escolha se quer permitir notificações no celular e no tablet."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Permitir notificações no celular e no tablet?"
     }
   ],
   "web.setup.choices.reload": [
@@ -196503,61 +196679,6 @@
       "value": "Adicione sua mídia"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adicionar "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteca"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adicionar "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de bibliotecas"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Adicionar "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotecas"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -196762,6 +196883,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A maioria dos arquivos é reproduzida como está. Quando um dispositivo não consegue reproduzir um arquivo, o Silo o converte enquanto você assiste. Uma placa de vídeo torna isso muito mais rápido."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -196798,6 +196925,12 @@
       "value": "Detectando hardware…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "As pessoas podem salvar filmes e séries para assistir offline. O Silo cria uma cópia menor ou mais compatível quando um dispositivo precisa."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -196824,6 +196957,248 @@
       "value": "Mais opções em Admin › Configurações › Reprodução."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem todo dispositivo consegue reproduzir arquivos 4K. Convertê-los enquanto você assiste é o trabalho mais pesado que o Silo faz."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Não permitir"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Se você não permitir, um arquivo 4K só será reproduzido em dispositivos compatíveis, a menos que você também tenha uma versão de qualidade inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Escolha se o Silo pode converter vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permitir que o Silo converta vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo torna isso viável, então é recomendável permitir."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sem uma placa de vídeo, a maioria dos servidores não consegue acompanhar, e a reprodução pode pausar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "O Silo ainda não consegue usar sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Procurando uma placa de vídeo…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Suas configurações de reprodução ou seus nós de transcodificação definem como o Silo converte vídeo. Você pode alterá-los em Admin depois da configuração."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A conversão de vídeo já está definida"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ocultar erro"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostrar erro"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "O Silo consegue detectá-la, mas uma conversão de teste falhou. Até que isso seja corrigido, o Silo converte vídeo no processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo não passou no teste"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Ler o guia completo"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas o driver dela não está em execução. Configure o driver "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no servidor e reinicie o Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas a conta com que o Silo é executado não tem permissão para usá-la."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "O Silo converte vídeo no processador. Isso funciona, embora o 4K possa ter dificuldades. Se este servidor tiver uma placa, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dê ao Silo acesso a ela"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nenhuma placa de vídeo encontrada"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Ela está neste servidor, mas o contêiner do Silo não tem acesso a ela."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "O Silo fez uma conversão de teste e vai usá-la ao converter vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Sua placa de vídeo está pronta"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "No docker-compose.yml, remova o # antes destas linhas. Se elas não estiverem lá, adicione-as no serviço do Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Na mesma pasta, execute:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instale o "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " no servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "O Silo reinicia e esta página se atualiza sozinha."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu procurar uma placa de vídeo"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -196846,6 +197221,12 @@
     {
       "type": 0,
       "value": "Nenhum mapeador de tons por hardware validado foi encontrado ainda; ativar esta opção aqui não causa problemas."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurar a reprodução"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -196946,6 +197327,12 @@
       "value": "Conta"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -196962,6 +197349,12 @@
     {
       "type": 0,
       "value": "Mídia"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reprodução"
     }
   ],
   "web.setup.rail.account": [
@@ -197030,6 +197423,18 @@
       "value": "Adicionar uma biblioteca"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Fora de casa"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Em casa"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -197046,6 +197451,12 @@
     {
       "type": 0,
       "value": "Instale o app Silo, informe este endereço e entre com a conta que você acabou de criar."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instale o app Silo, informe um destes endereços e entre com a conta que você acabou de criar."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -197072,6 +197483,12 @@
     {
       "type": 0,
       "value": "Ir para o Início"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Os títulos estão chegando enquanto o Silo busca os pôsteres. Você já pode começar a assistir."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -197104,6 +197521,12 @@
       "value": "Suas bibliotecas"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Procurando seus títulos…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -197128,6 +197551,12 @@
       "value": "O Silo não encontrou uma, então converte os vídeos no processador"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Até que ela seja configurada, o Silo converte vídeo no processador"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -197150,6 +197579,18 @@
     {
       "type": 0,
       "value": "Dê a cada pessoa a própria conta"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configurar notificações"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notificações por e-mail, Discord, webhooks e no navegador"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -197222,16 +197663,80 @@
       "value": "Varrendo…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Os pôsteres aparecem aqui conforme o Silo encontra seus títulos."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Começar a assistir"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "O Silo testa o bucket, salva essas configurações e reinicia sozinho; depois, a configuração continua. Escolha o S3 agora se quiser usá-lo; mudar depois significa copiar os arquivos."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Mantenha o acesso público desativado. Por padrão, o Silo guarda os arquivos privados aqui e fornece links que expiram."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Celulares, TVs e navegadores baixam os pôsteres direto deste endereço. Não use um endereço que só este servidor consegue acessar."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opcional. O Silo cria dentro dela uma pasta para as artes e outra para arquivos privados, ou na raiz do bucket se ficar em branco."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Informe a chave de acesso e a chave secreta."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Mais opções"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket para arquivos privados"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Para fotos de perfil e relatórios de problemas; necessário se qualquer pessoa puder ler o bucket principal. Deixe em branco para mantê-los em uma pasta própria no mesmo bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Falha no teste do bucket de arquivos privados: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testar e usar o S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Salvar artes no S3"
     }
   ],
   "web.setup.server.footnote": [

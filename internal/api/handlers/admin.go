@@ -1432,7 +1432,7 @@ var adminSettingDependencyGroups = [][]string{
 	{"matcher.enable_tv_series_root_queue", "matcher.enable_tv_series_group_queue"},
 	{"ai.max_concurrent_jobs", "subtitle_ai.max_concurrent_jobs"},
 	{"ai.chat_model", "subtitle_ai.chat_model", "ai.reasoning_effort"}, //nolint:goconst // Keep the complete setting dependency explicit.
-	{config.WatchCompanionChatModelSettingKey, config.WatchCompanionReasoningEffortSettingKey},
+	{config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey},
 	// A provider binding is checked against the registry it names, and the
 	// text binding against the auth mode that can leave it idle.
 	append([]string{config.AIProvidersSettingKey, config.AIAuthModeSettingKey}, config.AIProviderBindingKeys()...),
@@ -2033,7 +2033,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "clientip.trusted_proxies must be a comma-separated list of CIDRs: " + err.Error()}
 		}
 		req.Value = normalized
-	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model", config.WatchCompanionChatModelSettingKey:
+	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model", config.UnderstoryChatModelSettingKey:
 		req.Value = strings.TrimSpace(req.Value)
 	case "metadata_ai.on_view":
 		switch req.Value {
@@ -2254,7 +2254,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 			// A provider binding is checked against the registry the dependency
 			// group pulls in, as the batch write does.
 			if isPlaybackRoutingPairSetting(key) || key == adminAIChatModelKey || key == adminAILegacyChatModelKey || key == adminAIReasoningEffortKey ||
-				key == config.WatchCompanionChatModelSettingKey || key == config.WatchCompanionReasoningEffortSettingKey ||
+				key == config.UnderstoryChatModelSettingKey || key == config.UnderstoryReasoningEffortSettingKey ||
 				slices.Contains(config.AIProviderBindingKeys(), key) {
 				changed := map[string]string{key: req.Value}
 				validationSnapshot := adminSettingsValidationSnapshot(h.activeAdminSettings(prospective), changed)

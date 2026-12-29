@@ -53,7 +53,7 @@ func newWatchCompanionHandler(t *testing.T, pool *pgxpool.Pool, viewers *dialogu
 	deps.CatalogAccess = viewers
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = catalogH
-	deps.WatchCompanionEnabled = func() bool { return true }
+	deps.UnderstoryEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	return newTestHandler(t, deps)
 }
@@ -197,12 +197,12 @@ func TestWatchDialogueLinesDB(t *testing.T) {
 	})
 }
 
-// TestWatchCompanionFollowsLiveSetting: watch_companion.enabled applies to a
+// TestWatchCompanionFollowsLiveSetting: understory.enabled applies to a
 // running server, and off refuses the reads rather than only hiding them.
 func TestWatchCompanionFollowsLiveSetting(t *testing.T) {
 	deps, _ := catalogDeps(t)
 	on := false
-	deps.WatchCompanionEnabled = func() bool { return on }
+	deps.UnderstoryEnabled = func() bool { return on }
 	deps.WatchCompanion = handlers.NewCatalogResourceHandler(nil)
 	h := newTestHandler(t, deps)
 	get := func(path string) *httptest.ResponseRecorder {
