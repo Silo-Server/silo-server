@@ -1747,8 +1747,9 @@ BoxSet children return them as items of type `episode` and `season` (`Episode` a
 Jellyfin BoxSet children), in member order unless a sort
 is set, with their series and numbers set as on any other episode or season card, and
 `item_count` counts them. Shuffle and Play all play a season member as its episodes. A BoxSet
-request with a sort keeps such a collection's curated order, and one with an item-type or member
-filter lists its titles only. A viewer sees one when they can see its series and it has a file
+request with a sort or an item-type filter keeps such a collection's curated order and lists the
+members of the types asked for, unless the filter leaves out both episodes and seasons. A search,
+catalog or user-state filter lists its titles only. A viewer sees one when they can see its series and it has a file
 in a library they may open; an episode that is also in a library hidden from them is hidden, as
 everywhere else. File rules and file sorts judge an episode member by its own files and a season
 member by the files of its episodes the viewer can play, in the libraries the request covers.

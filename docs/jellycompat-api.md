@@ -400,8 +400,8 @@ added, newest first, or by the creator's default sort when that is shown. A
 listing that filters by item type keeps the catalog's sort, except that an
 episode-scoped smart collection lists in its own order, which is date added,
 newest first, when that order is by a hidden rating. A stored collection that
-holds episodes or seasons keeps its stored order with `SortBy`, or with an
-item-type filter that admits either type. A search, catalog, or user-state
+holds episodes or seasons keeps its stored order, even with `SortBy`, unless an
+item-type filter leaves out both types. A search, catalog, or user-state
 filter lists only its movies and series. A saved sort on
 viewer state (progress, date viewed, plays) applies only on a server whose user
 store runs catalog SQL; otherwise the listing keeps the collection's own order,
