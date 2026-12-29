@@ -158,10 +158,11 @@ func EpisodeFileLibraryAccessSQL(alias string, access AccessFilter, args *[]any,
 
 // LibraryCollectionHoldsEpisodesOrSeasons reports whether a stored
 // collection has an episode or season member, which readers of its titles
-// alone would leave out.
-func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, pool *pgxpool.Pool, collectionID string) (bool, error) {
+// alone would leave out. q is the pool, or the transaction whose snapshot the
+// members are then read from.
+func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, q searchQuerier, collectionID string) (bool, error) {
 	var holds bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
 		WHERE collection_id = $1 AND media_item_id IS NULL)`, collectionID).Scan(&holds); err != nil {
 		return false, fmt.Errorf("checking collection episode members: %w", err)
 	}
@@ -173,7 +174,7 @@ func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, pool *pgxpool.
 // an episode or season member and def lists titles, and returns the
 // definition and access to apply. A titles-only collection keeps the plain
 // title query.
-func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter, error) {
+func readLibraryCollectionMembers(ctx context.Context, q searchQuerier, executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter, error) {
 	if isEpisodeCatalogScope(def.MediaScope) {
 		// Keep the episode relation and its visibility checks, but judge file
 		// rules and sorts by every file serving each member, including spans.
@@ -182,7 +183,7 @@ func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, execu
 		executor.MemberDisabledLibraryIDs = access.DisabledLibraryIDs
 		return def, access, nil
 	}
-	holds, err := LibraryCollectionHoldsEpisodesOrSeasons(ctx, pool, collectionID)
+	holds, err := LibraryCollectionHoldsEpisodesOrSeasons(ctx, q, collectionID)
 	if err != nil {
 		return def, access, err
 	}

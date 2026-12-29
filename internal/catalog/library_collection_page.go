@@ -22,9 +22,10 @@ import (
 // orders the result. So the window is the page the native API lists for the
 // same viewer and sort, and per-request work stays proportional to the page.
 //
-// The total and the window read one repeatable-read snapshot, so a sync that
-// replaces the membership between them cannot shift the window against the
-// total. A sort on viewer state the selected user store does not hold answers
+// The total and the window read one repeatable-read snapshot, as does the
+// check for episode and season members that picks how they are read, so a sync
+// that replaces the membership between them cannot shift the window against
+// the total. A sort on viewer state the selected user store does not hold answers
 // ErrCatalogStorageUnsupported, unwrapped, before any query.
 func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
@@ -66,14 +67,6 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 			return nil, 0, err
 		}
 		executor.SourceWhere, executor.SourceArgs = predicate, args
-	} else {
-		executor.SourceWhere = libraryMembershipSourceWhere
-		executor.SourceArgs = []any{c.ID}
-		var err error
-		def, access, err = readLibraryCollectionMembers(ctx, r.itemRepo.pool, executor, c.ID, def, access)
-		if err != nil {
-			return nil, 0, err
-		}
 	}
 
 	tx, err := r.itemRepo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -81,6 +74,15 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		return nil, 0, fmt.Errorf("beginning library collection page: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if !membership.Live {
+		executor.SourceWhere = libraryMembershipSourceWhere
+		executor.SourceArgs = []any{c.ID}
+		def, access, err = readLibraryCollectionMembers(ctx, tx, executor, c.ID, def, access)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
 
 	countSQL, countArgs, err := executor.buildCountQuery(def, access)
 	if err != nil {

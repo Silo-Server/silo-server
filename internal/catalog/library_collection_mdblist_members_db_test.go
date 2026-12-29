@@ -384,8 +384,7 @@ func checkShuffleDuringSync(t *testing.T, pool *pgxpool.Pool, id string, viewer 
 	if err := repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := pool.Config()
-	sync := &collectionSyncTracer{replace: func() error {
+	reader, sync := poolSyncingBefore(t, pool, "cursor_membership", func() error {
 		return repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{
 			{MediaItemID: season, Kind: CollectionMemberSeason}, {MediaItemID: movie},
 		})
@@ -412,7 +411,31 @@ type collectionSyncTracer struct {
 }
 
 func (tr *collectionSyncTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	if tr.replace != nil && strings.Contains(q.SQL, "cursor_membership") {
+	checkPageDuringSync(t, pool, c, viewer, episode, movie)
+}
+
+// checkPageDuringSync: a sync that swaps a collection's titles for episodes
+// while its page is read leaves the page the old members or the new ones,
+// never an empty collection that held neither.
+func checkPageDuringSync(t *testing.T, pool *pgxpool.Pool, c *models.LibraryCollection, viewer AccessFilter, episode, movie string) {
+	t.Helper()
+	ctx := t.Context()
+	repo := NewLibraryCollectionRepository(pool)
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{{MediaItemID: movie}}); err != nil {
+		t.Fatal(err)
+	}
+	reader, sync := poolSyncingBefore(t, pool, "COUNT(", func() error {
+		return repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}})
+	})
+	resolver := NewCatalogResolver(NewBrowseRepository(reader), NewItemRepository(reader))
+	ids, total, err := resolver.LibraryCollectionPage(ctx, c, viewer, QuerySort{Field: "title", Order: "asc"}, 0, 0)
+	if err != nil || sync.err != nil || sync.replace != nil {
+		t.Fatalf("page read %v, sync %v, pending %t", err, sync.err, sync.replace != nil)
+	}
+	if total != 1 || (!slices.Equal(ids, []string{movie}) && !slices.Equal(ids, []string{episode})) {
+		t.Errorf("page during a sync = %v (total %d), want the movie or the episode", ids, total)
+	}
+	if tr.replace != nil && strings.Contains(q.SQL, tr.before) {
 		tr.err = tr.replace()
 		tr.replace = nil
 	}
@@ -442,10 +465,24 @@ func TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB(t *testin
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
 		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, tv)
+	before  string
 	})
 	for _, q := range []struct {
 		sql  string
 		args []any
+func poolSyncingBefore(t *testing.T, pool *pgxpool.Pool, before string, replace func() error) (*pgxpool.Pool, *collectionSyncTracer) {
+	t.Helper()
+	cfg := pool.Config()
+	sync := &collectionSyncTracer{before: before, replace: replace}
+	cfg.ConnConfig.Tracer = sync
+	reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reader.Close)
+	return reader, sync
+}
+
 	}{
 		{`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'p')`, []any{profile, userID}},
 		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[])`, []any{series}},
