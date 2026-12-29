@@ -42,7 +42,10 @@ WITH unlinked AS (
 INSERT INTO series_root_match_queue (media_folder_id, observed_root_path)
 SELECT DISTINCT media_folder_id, observed_root_path FROM unlinked
 WHERE base_type = 'series' AND missing_since IS NULL AND observed_root_path <> ''
-ON CONFLICT (media_folder_id, observed_root_path) DO NOTHING;
+ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE
+SET state = 'pending', available_at = NOW(), parked_at = NULL, deterministic_attempt_count = 0,
+    failure_kind = '', failure_detail = '{}'::jsonb, last_error = ''
+WHERE series_root_match_queue.lease_token = '';
 
 -- The same jobs claimed the film's group for the show, or the show's group for
 -- the film. Drop those claims too, except where a file kept its link above.

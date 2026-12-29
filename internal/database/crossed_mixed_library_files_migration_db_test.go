@@ -35,6 +35,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			(901, '/Show/E01.mkv', 'series', 'show', 'show'),
 			(901, '/Show/E02.mkv', 'series', 'show', 'film'),
 			(901, '/Other/E03.mkv', 'series', 'other', 'film'),
+			(901, '/Parked/E04.mkv', 'series', 'parked', 'film'),
 			(901, '/Other/Other.mkv', 'movie', 'other', 'show'),
 			(901, '/Show/Film.mkv', 'movie', 'film', 'show'),
 			(901, '/Show/Own.mkv', 'movie', 'own', 'film'),
@@ -52,6 +53,8 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			(901, 1, 'v1|movie|own', 'film'), (901, 1, 'v1|movie|forced', 'show'), (901, 1, 'v1|movie|ignored', 'ignored');
 		INSERT INTO series_root_match_queue (media_folder_id, observed_root_path, available_at) VALUES
 			(901, '/901/Show', NOW() + INTERVAL '1 day'), (901, '/901/Elsewhere', NOW() + INTERVAL '1 day');
+		INSERT INTO series_root_match_queue (media_folder_id, observed_root_path, state, parked_at, available_at)
+			VALUES (901, '/901/Parked', 'parked', NOW(), NOW());
 		INSERT INTO movie_match_queue (media_file_id, media_folder_id, state, parked_at, available_at)
 		SELECT id, 901, 'parked', NOW(), NOW() + INTERVAL '1 day' FROM media_files
 		WHERE file_path IN ('/901/Show/Film.mkv', '/901/Show/New.mkv')`)
@@ -79,15 +82,15 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		want        map[string]string
 	}{
 		{"file links", `SELECT file_path, COALESCE(content_id, '') FROM media_files`, map[string]string{
-			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/E03.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
+			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/E03.mkv": "", "/901/Parked/E04.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
 			"/901/Show/Forced.mkv": "show", "/901/Show/Split.mkv": "show", "/901/Show/Ignored.mkv": "ignored", "/901/Show/New.mkv": "",
 			"/902/Show/Stale.mkv": "show"}},
 		{"group claims", `SELECT content_group_key, content_id FROM media_item_groups`, map[string]string{
 			"v1|movie|own": "film", "v1|movie|forced": "show", "v1|movie|ignored": "ignored"}},
-		{"due jobs", `SELECT observed_root_path, (available_at <= NOW())::text FROM series_root_match_queue
+		{"due jobs", `SELECT observed_root_path, (state = 'pending' AND available_at <= NOW())::text FROM series_root_match_queue
 			UNION ALL SELECT mf.file_path, (q.state = 'pending' AND q.available_at <= NOW())::text
 			FROM movie_match_queue q JOIN media_files mf ON mf.id = q.media_file_id`, map[string]string{
-			"/901/Show": "true", "/901/Other": "true", "/901/Elsewhere": "false",
+			"/901/Show": "true", "/901/Other": "true", "/901/Parked": "true", "/901/Elsewhere": "false",
 			"/901/Show/Film.mkv": "true", "/901/Other/Other.mkv": "true", "/901/Show/New.mkv": "false"}},
 	} {
 		if got := read(check.query); !maps.Equal(got, check.want) {
