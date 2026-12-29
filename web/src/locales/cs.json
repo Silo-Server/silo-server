@@ -212422,6 +212422,44 @@
       "value": "Funkce AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Spouští se v 04:00 podle časového pásma serveru, uchovává 7 kopií a před upgradem vytvoří zálohu."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo zálohuje databázi a nahranou grafiku, avatary a titulky, ne vaše mediální soubory. Plán můžete později změnit v části Správa."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nastavení záloh serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Používá se bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zálohujte svůj server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212474,6 +212512,12 @@
       "value": "Nastavení serveru se nepodařilo načíst."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadejte úplnou adresu bez cesty, například http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -212501,7 +212545,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aby se oznámení dostala do aplikací pro iOS a Android, posílá Silo požadavek přes přenosovou službu projektu Silo a poté přes Apple nebo Google. Přenosová služba nikdy nedostane názvy titulů, text zpráv ani jména. Obsah si aplikace načte přímo z vašeho serveru."
+      "value": "Používá službu Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212513,7 +212557,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Povolit oznámení na telefonu a tabletu?"
+      "value": "Povolit push oznámení"
     }
   ],
   "web.setup.choices.reload": [
@@ -212964,10 +213008,40 @@
       "value": "Vaše knihovny"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Názvy a obrázky"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kterých poskytovatelů se Silo ptá, v jakém pořadí a zda má číst soubory uložené vedle vašich médií."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nová knihovna"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Změny nelze sledovat"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Náhledy a detekce přeskakování"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatury kapitol, náhledy při posouvání a hledání částí k přeskočení. Běží na pozadí na procesoru."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -213058,6 +213132,12 @@
     {
       "type": 0,
       "value": "Přidejte svá média"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Změny se sledují"
     }
   ],
   "web.setup.media.addFailed": [
@@ -213168,6 +213248,18 @@
     {
       "type": 0,
       "value": "Nenalezena žádná složka s médii"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Další jazyky"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Záložní jazyk pro případ, že název chybí, a další jazyky, které se uloží při prvním prohledávání."
     }
   ],
   "web.setup.media.overlaps": [
@@ -213718,6 +213810,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Zálohy"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213910,6 +214008,24 @@
     {
       "type": 0,
       "value": "Hledání vašich titulů…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastavit Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Nechte Sonarr, Radarr a další aplikace upozorňovat Silo na nové soubory"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potvrdit klíč pro zálohy"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -214754,6 +214870,176 @@
     {
       "type": 0,
       "value": "Ponechte prázdné, chcete-li zachovat uložené uživatelské jméno."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Ověřování, zda Silo může sledovat tyto složky…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Když soubory přidáte, přejmenujete nebo odeberete, Silo tuto knihovnu během několika sekund aktualizuje."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nemůže sledovat složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Noční prohledávání nové soubory stále najde. Chcete-li je zachytit dříve, nastavte po dokončení úvodního nastavení Autoscan, aby Sonarr, Radarr a další aplikace upozorňovaly Silo na nové soubory."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tento server dosáhl limitu sledovaných složek, takže Silo nemůže sledovat složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Složka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na síťovém disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), který o změnách Silo neinformuje, takže ji Silo nemůže sledovat."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Uplynula minuta a Silo ve složce "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nezaznamenalo žádnou změnu."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nové soubory najde jen noční prohledávání, Autoscan nebo „Prohledat nyní“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Na tomto serveru může Silo tyto složky sledovat. Otestujte to, abyste měli jistotu, že se změny projeví."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Sledovat změny"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Otestovat sledování"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Otestovat znovu"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Počítá se jakákoli změna přímo v této složce. Silo počká jednu minutu, a jakmile nějakou změnu zaznamená, zobrazí to zde."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Test se nepodařilo spustit."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Vytvořte novou složku v umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Složka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na sdruženém nebo sdíleném disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Silo nemusí zaznamenat změny provedené mimo toto připojení, proto sledování otestujte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo zaznamenalo změnu ve složce "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", takže sledování funguje. Pokud jste vytvořili testovací složku, můžete ji teď smazat."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
