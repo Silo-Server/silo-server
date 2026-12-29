@@ -152,6 +152,49 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("superseded = %v, want %v", got, want)
 			}
+
+			if backend.name == "sqlite" {
+				filter := NewContinueWatchingProgressFilter(pool)
+				for _, tc := range []struct {
+					name       string
+					resume     string
+					candidates []string
+				}{
+					{"no later episode", episode("later", 1, 3), nil},
+					{"later episodes only", episode("later", 1, 1), []string{episode("later", 1, 2), episode("later", 1, 3)}},
+				} {
+					t.Run(tc.name, func(t *testing.T) {
+						lookup := &recordingResumeProgressStore{UserStore: store}
+						resume := []userstore.WatchProgress{{MediaItemID: tc.resume, UpdatedAt: start.Format(time.RFC3339)}}
+						if _, err := filter.SupersededEpisodeProgressIDs(ctx, lookup, profile, resume); err != nil {
+							t.Fatal(err)
+						}
+						if lookup.fullReads != 0 {
+							t.Errorf("read the profile's entire progress history %d times", lookup.fullReads)
+						}
+						slices.Sort(lookup.itemIDs)
+						if !slices.Equal(lookup.itemIDs, tc.candidates) {
+							t.Errorf("looked up %v, want %v", lookup.itemIDs, tc.candidates)
+						}
+					})
+				}
+			}
 		})
 	}
+}
+
+type recordingResumeProgressStore struct {
+	userstore.UserStore
+	fullReads int
+	itemIDs   []string
+}
+
+func (s *recordingResumeProgressStore) ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error) {
+	s.fullReads++
+	return s.UserStore.ListProgressItemIDs(ctx, profileID)
+}
+
+func (s *recordingResumeProgressStore) ListProgressByMediaItems(ctx context.Context, profileID string, itemIDs []string) (map[string]userstore.WatchProgress, error) {
+	s.itemIDs = append(s.itemIDs, itemIDs...)
+	return s.UserStore.ListProgressByMediaItems(ctx, profileID, itemIDs)
 }

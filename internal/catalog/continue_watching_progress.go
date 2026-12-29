@@ -20,13 +20,6 @@ type ProgressSnapshot struct {
 	UpdatedAt time.Time
 }
 
-// ContinueWatchingProgressStore is what the superseded-episode check reads.
-// userstore.UserStore satisfies it.
-type ContinueWatchingProgressStore interface {
-	PlayableTargetProgressStore
-	ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error)
-}
-
 // ContinueWatchingProgressFilter identifies in-progress entries that Continue
 // Watching surfaces should hide: episodes superseded by a later-completed
 // episode in the same series. The first-party sections fetcher and the
@@ -47,7 +40,7 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 // own progress. Those entries are stale: the viewer already moved past them.
 // Non-episode entries never match. The length of the profile's history does
 // not limit the answer.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ContinueWatchingProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
+func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store PlayableTargetProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
 	superseded := make(map[string]struct{})
 	if f == nil || f.pool == nil {
 		return superseded, nil
@@ -189,7 +182,7 @@ func completedProgressSinceSQL(itemRange string) string {
 // laterEpisodeCompletions returns the progress of every episode after one of
 // the in-progress ids in its series that was completed after since, for a
 // store whose progress the catalog database cannot join.
-func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Context, store ContinueWatchingProgressStore, profileID string, ids []string, since time.Time) ([]ProgressSnapshot, error) {
+func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Context, store PlayableTargetProgressStore, profileID string, ids []string, since time.Time) ([]ProgressSnapshot, error) {
 	rows, err := f.pool.Query(ctx, laterEpisodesQuery, ids)
 	if err != nil {
 		return nil, fmt.Errorf("querying later episodes of in-progress series: %w", err)
@@ -198,20 +191,9 @@ func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Con
 	if err != nil {
 		return nil, fmt.Errorf("scanning later episodes of in-progress series: %w", err)
 	}
-	// Most later episodes of a long series are unwatched. One read of the
-	// profile's item IDs saves looking each of them up.
-	itemIDs, err := store.ListProgressItemIDs(ctx, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("listing progress items for superseded episodes: %w", err)
+	if len(later) == 0 {
+		return nil, nil
 	}
-	hasProgress := make(map[string]struct{}, len(itemIDs))
-	for _, id := range itemIDs {
-		hasProgress[id] = struct{}{}
-	}
-	later = slices.DeleteFunc(later, func(id string) bool {
-		_, ok := hasProgress[id]
-		return !ok
-	})
 	progress, err := listPlayableTargetProgress(ctx, store, profileID, later)
 	if err != nil {
 		return nil, fmt.Errorf("listing completed progress for superseded episodes: %w", err)
