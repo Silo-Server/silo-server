@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
+import { captureProfileRequestContext, setAccessToken, setProfileId } from "@/api/client";
 import type { AIProvider } from "@/hooks/queries/admin/aiProviders";
+import { adminSettingsKey } from "@/api/v2/adminSettingsSnapshot";
 
 import AISettings from "./AISettings";
 import { AIProvidersList } from "./AIProviders";
@@ -131,3 +133,63 @@ it.each([
   const tile = within(screen.getByRole("group", { name: "Text model" }));
   expect(await tile.findByText("Configured")).toBeVisible();
 });
+
+it.each(["provider", "address"])(
+  "ignores a text model test that finishes after the %s changed",
+  async (change) => {
+    setAccessToken("account");
+    setProfileId("owner");
+    Element.prototype.scrollIntoView = vi.fn();
+    let finish!: (result: { success: boolean; message: string }) => void;
+    const check = "POST /api/v2/admin/settings/check/{kind}";
+    const checked = new Promise((resolve) => (finish = resolve));
+    mocks.v2
+      .mockReset()
+      .mockImplementation((operation) => (operation === check ? checked : new Promise(() => {})));
+    const ollama: AIProvider = { ...provider, id: "ollama-1", type: "ollama", name: "Ollama" };
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    client.setQueryData(adminSettingsKey(captureProfileRequestContext()!), {
+      "ai.text_provider_id": provider.id,
+      "ai.chat_model": "gpt-6",
+    });
+    client.setQueryData(["admin", "serverSettings", "sensitive-status"], { configured: [] });
+    const providersKey = ["admin", "ai", "providers"];
+    client.setQueryData(providersKey, { providers: [provider, ollama], types });
+    client.setQueryData([...providersKey, provider.id, "models"], {
+      success: true,
+      models: [{ id: change === "address" ? "llama3" : "gpt-6" }],
+    });
+    client.setQueryData([...providersKey, ollama.id, "models"], {
+      success: true,
+      models: [{ id: "llama3" }],
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <AISettings />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    const tile = within(screen.getByRole("group", { name: "Text model" }));
+    await user.click(tile.getByRole("button", { name: "Manage" }));
+    await user.click(tile.getByRole("button", { name: "Test text model" }));
+    await waitFor(() => expect(mocks.v2).toHaveBeenCalledWith(check, expect.anything()));
+
+    if (change === "provider") {
+      tile.getByRole("combobox", { name: "Provider" }).focus();
+      await user.keyboard("{Enter}");
+      await user.click(await screen.findByRole("option", { name: "Ollama" }));
+    } else {
+      const moved = { ...provider, base_url: "https://gateway.example.com" };
+      act(() => client.setQueryData(providersKey, { providers: [moved, ollama], types }));
+    }
+    expect(await tile.findByText(/doesn’t list this model/)).toBeVisible();
+    await act(async () => finish({ success: true, message: "Connected" }));
+    await waitFor(() =>
+      expect(tile.getByRole("button", { name: "Test text model" })).toBeEnabled(),
+    );
+    expect(tile.getByText(/doesn’t list this model/)).toBeVisible();
+    expect(tile.queryByText(/Connected/)).toBeNull();
+  },
+);

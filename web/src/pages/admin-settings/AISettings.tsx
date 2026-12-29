@@ -128,6 +128,8 @@ interface AITestState {
   message: string;
   at: number;
   durationMs: number;
+  /** The tile's values the test ran with. */
+  tested?: string;
 }
 
 /** A passed test's message with how long ago it ran and how long it took. */
@@ -797,6 +799,13 @@ export default function AISettings() {
     capabilities.isSuccess &&
     !!capabilities.data &&
     !capabilities.data.reasoning_levels.includes(reasoningEffort);
+  // A result shows only beside the values it tested: one that arrives late can
+  // be for a provider, model or address that has changed since.
+  const textTested = [
+    ...TEXT_AI_KEYS.map((key) => form.getValue(key)),
+    currentModel,
+    providers.find((provider) => provider.id === textProviderID)?.base_url,
+  ].join("\u0000");
   const textDirty = TEXT_AI_KEYS.some((key) => form.isDirty(key));
   const speechDirty = SPEECH_AI_KEYS.some((key) => form.isDirty(key));
   const advancedChangedCount = AI_ADVANCED_KEYS.filter((key) => form.isDirty(key)).length;
@@ -858,6 +867,7 @@ export default function AISettings() {
         message: result.message,
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } catch (error) {
       if (!isCapturedProfileAuthorityActive(authority)) return;
@@ -867,6 +877,7 @@ export default function AISettings() {
           error instanceof Error ? error.message : t("web.admin.settings.ai.page.textCheckFailed"),
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } finally {
       if (authMode === "chatgpt" && isCapturedProfileAuthorityActive(authority)) {
@@ -1021,7 +1032,7 @@ export default function AISettings() {
               onSettingsTransitionStarted={form.beginSettingsTransition}
               onTest={() => void checkTextConnection()}
               isTesting={textCheck.isPending}
-              test={textResult}
+              test={textResult?.tested === textTested ? textResult : undefined}
               // A staged edit forces its tile open: the save bar must never
               // block on a field the admin cannot see.
               expanded={expandedTile === "text" || textDirty}
