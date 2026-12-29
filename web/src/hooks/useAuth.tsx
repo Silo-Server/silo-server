@@ -58,10 +58,6 @@ interface AuthState {
   loading: boolean;
   setupLoading: boolean;
   setupRequired: boolean;
-  /** The first-run wizard was finished on this server; /setup must not reopen. */
-  setupCompleted: boolean;
-  /** Re-reads the public setup status, e.g. after the wizard records completion. */
-  refreshSetupStatus: () => Promise<void>;
   providers: AuthProviderOption[];
   /** Re-reads the server's current sign-in providers and local-password policy. */
   refreshSignInProviders: () => Promise<void>;
@@ -330,7 +326,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [setupLoading, setSetupLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
-  const [setupCompleted, setSetupCompleted] = useState(false);
   // Public discovery is fetched explicitly at boot and when a sign-in surface
   // needs it. Clearing account caches must not start another public read.
   const providerQuery = useQuery({ ...authProviderQueryOptions(), enabled: false }, queryClient);
@@ -576,16 +571,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useFollowOtherTabs(followBrowserSession);
 
-  const refreshSetupStatus = useCallback(async () => {
-    try {
-      const status = await v2("GET /api/v2/system/setup");
-      setSetupRequired(status.needs_setup);
-      setSetupCompleted(status.wizard_completed === true);
-    } catch {
-      // Keep the last known status; the next app load re-reads it.
-    }
-  }, []);
-
   const endSession = useCallback(
     (withProvider: boolean) => {
       // Fire and forget the server logout, and the sign-in provider's own
@@ -684,8 +669,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function loadSetupStatus() {
       try {
         // Independent reads: a failed provider list must not blank the setup
-        // status, or an admin visiting /setup during that outage would see
-        // the finished wizard again.
+        // status, or a new server would open on sign-in.
         const [status] = await Promise.allSettled([
           v2("GET /api/v2/system/setup"),
           queryClient.fetchQuery(authProviderQueryOptions()),
@@ -695,10 +679,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (status.status === "fulfilled") {
           setSetupRequired(status.value.needs_setup);
-          setSetupCompleted(status.value.wizard_completed === true);
         } else {
           setSetupRequired(false);
-          setSetupCompleted(false);
         }
       } finally {
         if (!cancelled) {
@@ -936,8 +918,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         setupLoading,
         setupRequired,
-        setupCompleted,
-        refreshSetupStatus,
         providers,
         refreshSignInProviders,
         sessionRestoreUnavailable,

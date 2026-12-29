@@ -936,6 +936,23 @@ func artworkIdentityInputs(effective map[string]string) (backend string, inputs 
 	return backend, inputs
 }
 
+// StorageLocationChanged reports whether the saved settings place artwork or
+// private objects somewhere other than running, the settings a process started
+// with. Saved values count even where this process's environment overrides
+// them: another server can start on them.
+func StorageLocationChanged(running, saved map[string]string) bool {
+	runningBackend, runningInputs := artworkIdentityInputs(config.EffectiveAdminSettings(running))
+	backend, inputs := artworkIdentityInputs(config.EffectiveAdminSettings(saved))
+	if backend != runningBackend {
+		return true
+	}
+	if backend == blobstore.BackendLocal &&
+		blobstore.SameLocalRoot(assetsIdentity(backend, runningInputs), assetsIdentity(backend, inputs)) {
+		inputs[artworkLocalPathKey] = runningInputs[artworkLocalPathKey]
+	}
+	return !maps.Equal(inputs, runningInputs)
+}
+
 // rejectArtworkIdentityChange refuses a write that would move artwork storage
 // after it has been recorded. A write that leaves the location settings as they
 // are saves, including re-saving the same values or adding a bucket an explicit
