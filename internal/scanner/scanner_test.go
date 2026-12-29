@@ -8,6 +8,32 @@ import (
 	"testing"
 )
 
+func TestSeasonFoldersInsideShowExtras(t *testing.T) {
+	t.Parallel()
+
+	roots := []string{filepath.FromSlash("/tv")}
+	show := filepath.Join(roots[0], "Show")
+	episode := filepath.Join(show, "Season 01", "Show S01E01.mkv")
+	for _, tc := range []struct {
+		name      string
+		wantExtra bool
+	}{
+		{"Season 01 - Behind the Scenes.mkv", true},
+		{"Season 01 - Extra 5.mkv", true},
+		{"Extras S01E01.mkv", false},
+		{"E02.mkv", false},
+	} {
+		path := filepath.Join(show, "Extras", "Season 01", tc.name)
+		classifier := newExtrasClassifier("series", roots, roots, []string{episode, path})
+		extra, ok := classifier.classify(path)
+		if ok != tc.wantExtra {
+			t.Errorf("%s: classified as extra = %v, want %v", path, ok, tc.wantExtra)
+		} else if ok && extraParentLookupDir(extra) != show {
+			t.Errorf("%s: expected an extra owned by Show, got %q", path, extraParentLookupDir(extra))
+		}
+	}
+}
+
 func TestCollectLogicalFilePaths_PreservesLogicalSymlinkRootPaths(t *testing.T) {
 	t.Parallel()
 
