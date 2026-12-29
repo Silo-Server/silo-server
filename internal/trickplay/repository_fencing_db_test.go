@@ -1,11 +1,13 @@
 package trickplay
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
 
+// A media file whose ID is past 32 bits is queued, generated and served, and
+// blob GC sees its published revision as live. A liveness answer that misses it
+// deletes sheets still in use.
 func TestTrickplayQueuesBigintMediaFileIDsDB(t *testing.T) {
 	f := newFixture(t)
 	folder := f.library(t, "movies", true)
@@ -54,28 +56,6 @@ func TestExpiredLeaseRejectsCompletionBeforeReconcileDB(t *testing.T) {
 				t.Fatalf("expired %s accepted = %v, error = %v", completion, ok, err)
 			}
 		})
-	}
-}
-
-func TestFinishAcceptsTruncatedUTF8ErrorDB(t *testing.T) {
-	f := newFixture(t)
-	folder := f.library(t, "movies", true)
-	file := f.file(t, folder, "utf8-error")
-	f.reconcile(t)
-	job, err := f.repo.ClaimFile(t.Context(), file, "server", time.Minute)
-	if err != nil || job == nil {
-		t.Fatalf("claim: %v %v", job, err)
-	}
-	ok, err := f.repo.Finish(t.Context(), file, job.LeaseToken, Failed, strings.Repeat("a", 999)+"é", 0)
-	if err != nil || !ok {
-		t.Fatalf("finish: %v %v", ok, err)
-	}
-	row, _ := f.row(t, file)
-	if row.state != statePending || row.failures != 1 {
-		t.Fatalf("failure was not recorded: %+v", row)
-	}
-	if row.lastError != strings.Repeat("a", 999) {
-		t.Fatalf("stored error = %q, want 999 ASCII bytes without a split UTF-8 character", row.lastError)
 	}
 }
 

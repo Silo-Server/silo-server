@@ -57,10 +57,12 @@ type Stream struct {
 	Height             int               `json:"height"`
 	DisplayAspectRatio string            `json:"display_aspect_ratio"`
 	FieldOrder         string            `json:"field_order"`
+	RFrameRate         string            `json:"r_frame_rate"`
 	AvgFrameRate       string            `json:"avg_frame_rate"`
 	StartTime          string            `json:"start_time"`
 	Duration           string            `json:"duration"`
 	BitRate            string            `json:"bit_rate"`
+	TimeBase           string            `json:"time_base"`
 	ColorRange         string            `json:"color_range"`
 	ColorTransfer      string            `json:"color_transfer"`
 	ColorPrimaries     string            `json:"color_primaries"`
@@ -84,16 +86,24 @@ type Stream struct {
 	FrameSideDataRead bool `json:"-"`
 	// FrameColorRange is the range FFmpeg reported on that first frame.
 	FrameColorRange string `json:"-"`
+	// MaxDecPicBuffering is the decoded picture buffer the stream's sequence
+	// parameter set declares, read for the streams
+	// models.HEVCLevelNeedsDecPicBuffering selects. Nil when it was not read.
+	MaxDecPicBuffering *int `json:"-"`
 	// ExtradataSize is the size of an attachment stream's file (a Matroska
 	// font, for example): FFmpeg carries attachment payloads as extradata.
 	ExtradataSize int64 `json:"extradata_size"`
+	// ExtradataHash lets the scanner match a later parameter set read to
+	// this stream without dumping every attachment in the main probe.
+	ExtradataHash string `json:"extradata_hash"`
 }
 
 // Disposition is the subset of FFprobe disposition flags used by scans.
 type Disposition struct {
-	Default     int `json:"default"`
-	Forced      int `json:"forced"`
-	AttachedPic int `json:"attached_pic"`
+	Default         int `json:"default"`
+	Forced          int `json:"forced"`
+	HearingImpaired int `json:"hearing_impaired"`
+	AttachedPic     int `json:"attached_pic"`
 }
 
 // SideData describes FFprobe metadata attached to a stream.
@@ -220,7 +230,7 @@ func NormalizeVideoTrack(stream Stream) models.VideoTrack {
 		Height:              stream.Height,
 		AspectRatio:         stream.DisplayAspectRatio,
 		Interlaced:          isInterlaced(stream.FieldOrder),
-		FrameRate:           normalizeFrameRate(stream.AvgFrameRate),
+		FrameRate:           videoFrameRate(stream),
 		Bitrate:             parseNumeric(stream.BitRate) / 1000,
 		VideoRange:          videoRangeLabel(stream, dvProfile),
 		VideoRangeType:      videoRangeType(stream, dvProfile, dvConfig.DVBLCompatID, hdr10Plus),
@@ -232,6 +242,7 @@ func NormalizeVideoTrack(stream Stream) models.VideoTrack {
 		BitDepth:            models.NormalizeVideoBitDepth(parseBitDepth(stream), stream.PixFmt, stream.Profile),
 		PixelFormat:         stream.PixFmt,
 		ReferenceFrames:     stream.Refs,
+		MaxDecPicBuffering:  stream.MaxDecPicBuffering,
 	}
 }
 
@@ -287,6 +298,15 @@ func HasHDR10Plus(sideData []SideData) bool {
 	return hasHDR10Plus(sideData)
 }
 
+// Dolby Vision range types. DOVI has no compatible base layer; the others
+// name the base layer a display without Dolby Vision shows.
+const (
+	rangeTypeDOVI          = "DOVI"
+	rangeTypeDOVIWithHDR10 = "DOVIWithHDR10"
+	rangeTypeDOVIWithSDR   = "DOVIWithSDR"
+	rangeTypeDOVIWithHLG   = "DOVIWithHLG"
+)
+
 // Dolby Vision range types whose base layer also carries HDR10+ metadata.
 const (
 	rangeTypeDOVIWithHDR10Plus   = "DOVIWithHDR10Plus"
@@ -300,7 +320,7 @@ const (
 func RangeTypeWithHDR10Plus(track models.VideoTrack) string {
 	if track.DVProfile <= 0 {
 		switch rangeType := strings.TrimSpace(track.VideoRangeType); {
-		case strings.EqualFold(rangeType, "DOVIWithHDR10"), strings.EqualFold(rangeType, rangeTypeDOVIWithHDR10Plus):
+		case strings.EqualFold(rangeType, rangeTypeDOVIWithHDR10), strings.EqualFold(rangeType, rangeTypeDOVIWithHDR10Plus):
 			return rangeTypeDOVIWithHDR10Plus
 		case strings.EqualFold(rangeType, "DOVIWithEL"), strings.EqualFold(rangeType, rangeTypeDOVIWithELHDR10Plus):
 			return rangeTypeDOVIWithELHDR10Plus
@@ -331,11 +351,34 @@ func videoRangeLabel(stream Stream, dvProfile int) string {
 	return ""
 }
 
+// Profile10RangeType returns the range type of a Dolby Vision profile 10
+// (AV1) stream from its base-layer compatibility id, as Jellyfin maps it:
+// 10.1 has an HDR10 base layer, 10.2 an SDR one and 10.4 an HLG one. Unlike
+// profile 8 it never guesses from the transfer characteristics, because a
+// 10.0 stream with no compatible base layer is PQ-tagged as well, and a
+// display without Dolby Vision cannot show it. Id 0 and any id Jellyfin does
+// not map stay DOVI.
+func Profile10RangeType(compatID int, hdr10Plus bool) string {
+	switch compatID {
+	case 1:
+		if hdr10Plus {
+			return rangeTypeDOVIWithHDR10Plus
+		}
+		return rangeTypeDOVIWithHDR10
+	case 2:
+		return rangeTypeDOVIWithSDR
+	case 4:
+		return rangeTypeDOVIWithHLG
+	default:
+		return rangeTypeDOVI
+	}
+}
+
 func videoRangeType(stream Stream, dvProfile, compatID int, hdr10Plus bool) string {
 	if dvProfile > 0 {
 		switch dvProfile {
 		case 5:
-			return "DOVI"
+			return rangeTypeDOVI
 		case 7:
 			if hdr10Plus {
 				return rangeTypeDOVIWithELHDR10Plus
@@ -347,22 +390,24 @@ func videoRangeType(stream Stream, dvProfile, compatID int, hdr10Plus bool) stri
 			}
 			switch compatID {
 			case 1:
-				return "DOVIWithHDR10"
+				return rangeTypeDOVIWithHDR10
 			case 2:
-				return "DOVIWithSDR"
+				return rangeTypeDOVIWithSDR
 			case 4:
-				return "DOVIWithHLG"
+				return rangeTypeDOVIWithHLG
 			default:
 				if isHLG(stream.ColorTransfer) {
-					return "DOVIWithHLG"
+					return rangeTypeDOVIWithHLG
 				}
 				if isHDR(stream.ColorTransfer) {
-					return "DOVIWithHDR10"
+					return rangeTypeDOVIWithHDR10
 				}
-				return "DOVIWithSDR"
+				return rangeTypeDOVIWithSDR
 			}
+		case 10:
+			return Profile10RangeType(compatID, hdr10Plus)
 		default:
-			return "DOVI"
+			return rangeTypeDOVI
 		}
 	}
 	if hdr10Plus {
@@ -434,6 +479,20 @@ func bitrateKbps(raw string) int {
 func parseNumeric(raw string) int {
 	value, _ := strconv.Atoi(raw)
 	return value
+}
+
+func videoFrameRate(stream Stream) string {
+	average := normalizeFrameRate(stream.AvgFrameRate)
+	if average != "" || stream.CodecName != "wmv3" {
+		return average
+	}
+	// ASF can omit the average for WMV3. FFprobe's base rate can also
+	// describe a timestamp clock, so keep the planner's plausibility bound.
+	rate := normalizeFrameRate(stream.RFrameRate)
+	if fps, err := strconv.ParseFloat(rate, 64); err == nil && fps > 0 && fps <= 240 {
+		return rate
+	}
+	return ""
 }
 
 func normalizeFrameRate(raw string) string {

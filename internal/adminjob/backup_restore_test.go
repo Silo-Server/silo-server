@@ -38,7 +38,7 @@ func TestBackupRestoreFencingDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	staleBefore := func() time.Time { return time.Now().UTC().Add(-2 * time.Minute) }
+	const staleAfter = 2 * time.Minute
 
 	// An item holding the row lock: recovery waits for its commit, then sees
 	// the heartbeat the commit wrote and leaves the job running.
@@ -55,7 +55,7 @@ func TestBackupRestoreFencingDB(t *testing.T) {
 	<-locked
 	recovered := make(chan error, 1)
 	go func() {
-		_, err := r.RequeueStaleRunning(context.Background(), staleBefore())
+		_, err := r.RequeueStaleRunning(context.Background(), staleAfter)
 		recovered <- err
 	}()
 	select {
@@ -89,7 +89,7 @@ func TestBackupRestoreFencingDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.RequeueStaleRunning(ctx, staleBefore()); err != nil {
+	if _, err := r.RequeueStaleRunning(ctx, staleAfter); err != nil {
 		t.Fatal(err)
 	}
 	current, err = r.GetByID(ctx, job.ID)
@@ -151,15 +151,11 @@ func checkLongItem(t *testing.T, r *Repository, worker *Repository, id string) {
 	beat := make(chan error, 1)
 	go func() { beat <- worker.TouchHeartbeat(context.Background(), id) }()
 	waitFor(1)
-	// Anything older than now is stale: the item's transaction and the
-	// waiting heartbeat's statement both began before it.
-	var window time.Time
-	if err := r.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&window); err != nil {
-		t.Fatal(err)
-	}
+	// Any heartbeat from before this recovery starts is stale: the item's
+	// transaction and the waiting heartbeat's statement both began earlier.
 	recovered := make(chan error, 1)
 	go func() {
-		_, err := r.RequeueStaleRunning(context.Background(), window)
+		_, err := r.RequeueStaleRunning(context.Background(), 0)
 		recovered <- err
 	}()
 	waitFor(2)

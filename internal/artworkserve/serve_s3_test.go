@@ -1,0 +1,131 @@
+package artworkserve
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/s3client"
+	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
+)
+
+type s3ArtworkFixture struct {
+	srv     *s3test.Server
+	store   blobstore.Store
+	key     string
+	payload []byte
+}
+
+func newS3ArtworkFixture(t *testing.T) s3ArtworkFixture {
+	t.Helper()
+	srv := s3test.New(t, "artwork")
+	client := s3client.NewClient(s3client.BucketConfig{
+		Endpoint: srv.URL, Bucket: "artwork", AccessKey: "test", SecretKey: "test", PathStyle: true,
+	})
+	// Wrap through WithMutationFence to verify wrapper chains preserve ConditionalGetter.
+	store := blobstore.WithMutationFence(blobstore.NewS3(client))
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	payload := make([]byte, 65536)
+	for i := range payload {
+		payload[i] = byte(i % 251)
+	}
+	if err := store.Put(t.Context(), key, payload); err != nil {
+		t.Fatal(err)
+	}
+	return s3ArtworkFixture{srv: srv, store: store, key: key, payload: payload}
+}
+
+func serveReq(store blobstore.Store, repair Repairer, key, method string, headers map[string]string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(method, "/", nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	Serve(rec, req, store, repair, key, func() string { return "public, max-age=2592000, immutable" }, Errors{
+		NotFound: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "not found", http.StatusNotFound) },
+		Unavailable: func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		},
+	})
+	return rec
+}
+
+func requireS3Counts(t *testing.T, srv *s3test.Server, label string, wantBytes, wantGets, wantHeads int64) {
+	t.Helper()
+	if srv.BodyBytesSent() != wantBytes || srv.GetRequests() != wantGets || srv.HeadRequests() != wantHeads {
+		t.Fatalf("%s S3 traffic: bytes=%d gets=%d heads=%d, want %d/%d/%d",
+			label, srv.BodyBytesSent(), srv.GetRequests(), srv.HeadRequests(), wantBytes, wantGets, wantHeads)
+	}
+}
+
+func TestServeS3HeadAndConditional304AvoidBodyEgress(t *testing.T) {
+	f := newS3ArtworkFixture(t)
+
+	// Full GET baseline.
+	f.srv.ResetCounters()
+	full := serveReq(f.store, nil, f.key, http.MethodGet, nil)
+	if full.Code != http.StatusOK || !bytes.Equal(full.Body.Bytes(), f.payload) {
+		t.Fatalf("full GET: status=%d len=%d", full.Code, full.Body.Len())
+	}
+	etag := full.Header().Get("ETag")
+	lastMod := full.Header().Get("Last-Modified")
+	requireS3Counts(t, f.srv, "full GET", int64(len(f.payload)), 1, 0)
+
+	// HEAD uses S3 HeadObject: 0 S3 GETs, 1 S3 HEAD, 0 body bytes.
+	f.srv.ResetCounters()
+	head := serveReq(f.store, nil, f.key, http.MethodHead, nil)
+	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") != strconv.Itoa(len(f.payload)) || head.Header().Get("ETag") != etag {
+		t.Fatalf("HEAD: status=%d len=%d headers=%v", head.Code, head.Body.Len(), head.Header())
+	}
+	requireS3Counts(t, f.srv, "HEAD", 0, 0, 1)
+
+	// Strong If-None-Match: 1 conditional S3 GET -> 304, 0 body bytes.
+	f.srv.ResetCounters()
+	notMod := serveReq(f.store, nil, f.key, http.MethodGet, map[string]string{"If-None-Match": etag})
+	if notMod.Code != http.StatusNotModified || notMod.Body.Len() != 0 || notMod.Header().Get("ETag") != etag || notMod.Header().Get("Cache-Control") != "public, max-age=2592000, immutable" {
+		t.Fatalf("strong 304: status=%d len=%d headers=%v", notMod.Code, notMod.Body.Len(), notMod.Header())
+	}
+	requireS3Counts(t, f.srv, "strong 304", 0, 1, 0)
+
+	// Weak/multi-ETag list: HeadObject -> 304, 0 GETs, 0 body bytes.
+	f.srv.ResetCounters()
+	weak := serveReq(f.store, nil, f.key, http.MethodGet, map[string]string{"If-None-Match": `"other", W/` + etag})
+	if weak.Code != http.StatusNotModified || weak.Body.Len() != 0 || weak.Header().Get("ETag") != etag {
+		t.Fatalf("weak/list 304: status=%d len=%d headers=%v", weak.Code, weak.Body.Len(), weak.Header())
+	}
+	requireS3Counts(t, f.srv, "weak/list 304", 0, 0, 1)
+
+	// If-Modified-Since >= Last-Modified: 304, 0 body bytes.
+	f.srv.ResetCounters()
+	imsTime, err := http.ParseTime(lastMod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ims := serveReq(f.store, nil, f.key, http.MethodGet, map[string]string{"If-Modified-Since": imsTime.Add(time.Second).UTC().Format(http.TimeFormat)})
+	if ims.Code != http.StatusNotModified || ims.Body.Len() != 0 {
+		t.Fatalf("If-Modified-Since 304: status=%d len=%d", ims.Code, ims.Body.Len())
+	}
+	requireS3Counts(t, f.srv, "If-Modified-Since 304", 0, 1, 0)
+
+	// Multi-header If-None-Match (RFC 9110 §5.3): must inspect every header line,
+	// not forward only the first line to S3.
+	f.srv.ResetCounters()
+	multiRec := httptest.NewRecorder()
+	multiReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	multiReq.Header.Add("If-None-Match", `"stale-first-line"`)
+	multiReq.Header.Add("If-None-Match", etag)
+	Serve(multiRec, multiReq, f.store, nil, f.key, func() string { return "public, max-age=2592000, immutable" }, Errors{
+		NotFound: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "not found", http.StatusNotFound) },
+		Unavailable: func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		},
+	})
+	if multiRec.Code != http.StatusNotModified || multiRec.Body.Len() != 0 || multiRec.Header().Get("ETag") != etag {
+		t.Fatalf("multi-header If-None-Match 304: status=%d len=%d headers=%v", multiRec.Code, multiRec.Body.Len(), multiRec.Header())
+	}
+	requireS3Counts(t, f.srv, "multi-header 304", 0, 0, 1)
+}

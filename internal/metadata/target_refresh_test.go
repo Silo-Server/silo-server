@@ -28,8 +28,6 @@ func (p *targetRefreshProvider) Slug() string {
 
 func (p *targetRefreshProvider) Name() string { return "target-refresh" }
 
-func (p *targetRefreshProvider) ForTypes() []string { return []string{"series"} }
-
 func (p *targetRefreshProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
 	return append([]SearchResult(nil), p.searchResults...), nil
 }
@@ -123,7 +121,7 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 		t.Fatalf("seed placeholder episode: %v", err)
 	}
 
-	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetEpisode, episodeID); err != nil {
+	if err := h.service.RefreshScheduledTargetForLibrary(context.Background(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
 		t.Fatalf("RefreshScheduledTarget episode: %v", err)
 	}
 

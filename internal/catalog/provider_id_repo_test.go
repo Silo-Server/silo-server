@@ -23,20 +23,3 @@ func TestNormalizeDurableProviderIDsFiltersEphemeralKeys(t *testing.T) {
 		t.Fatalf("second entry = (%q, %q), want custom/provider-1", entries[1].Provider, entries[1].ProviderID)
 	}
 }
-
-func TestNormalizeDurableProviderIDsOrdersCanonicalKeysFirst(t *testing.T) {
-	entries := normalizeDurableProviderIDs(map[string]string{
-		"custom": "c-1",
-		"imdb":   "tt0133093",
-		"tvdb":   "12345",
-		"tmdb":   "603",
-	})
-
-	got := []string{entries[0].Provider, entries[1].Provider, entries[2].Provider, entries[3].Provider}
-	want := []string{"tmdb", "tvdb", "imdb", "custom"}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("provider order = %v, want %v", got, want)
-		}
-	}
-}

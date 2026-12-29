@@ -249,6 +249,28 @@ export const HW_ACCEL_OPTIONS = [
   },
 ];
 
+/** The `playback.transcode_preset` choices in speed-to-quality order. */
+export const TRANSCODE_PRESET_OPTIONS = [
+  {
+    value: "speed",
+    get label() {
+      return t("web.admin.settings.playback.transcoding.presetSpeed");
+    },
+  },
+  {
+    value: "balanced",
+    get label() {
+      return t("web.admin.settings.playback.transcoding.presetBalanced");
+    },
+  },
+  {
+    value: "quality",
+    get label() {
+      return t("web.admin.settings.playback.transcoding.presetQuality");
+    },
+  },
+];
+
 /** Human name for a resolved hardware-acceleration backend. */
 export function formatResolved(resolved: string): string {
   return HW_ACCEL_OPTIONS.find((option) => option.value === resolved)?.label ?? resolved;

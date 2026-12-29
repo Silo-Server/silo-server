@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "host": {
+        "id": "api",
+        "role": "api",
+        "name": "API"
+      },
+      "user_id": "7",
+      "username": "account-7",
+      "device_id": "device-phone",
+      "class": "direct",
+      "address_family": "ipv4",
+      "peer_endpoint": "127.0.0.1:41641",
+      "local_port": 8094,
+      "connected_at": "2026-01-02T03:04:05.678Z"
+    },
+    {
+      "host": {
+        "id": "api",
+        "role": "api",
+        "name": "API"
+      },
+      "user_id": "7",
+      "username": "account-7",
+      "device_id": "device-tv",
+      "device_name": "tv-7",
+      "class": "direct",
+      "address_family": "ipv4",
+      "peer_endpoint": "127.0.0.1:41641",
+      "local_port": 8094,
+      "connected_at": "2026-01-02T03:04:05.678Z"
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7InUiOjcsImQiOiJkZXZpY2UtdHYifX0.CYBEXHtdkBAcLjIeWNmRks5PDBi6O-n5hr_4pVuDvUA",
+    "has_more": true
+  },
+  "total": 5,
+  "engine_running": true
+}

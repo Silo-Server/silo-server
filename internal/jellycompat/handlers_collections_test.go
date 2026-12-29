@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -127,7 +126,7 @@ func (f *fakeBatchItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]
 	return f.byIDs(contentIDs), nil
 }
 
-func (f *fakeBatchItemRepo) GetByIDsWithAccess(_ context.Context, contentIDs []string, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
+func (f *fakeBatchItemRepo) GetListedByIDsWithAccess(_ context.Context, contentIDs []string, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
 	return f.byIDs(contentIDs), nil
 }
 
@@ -156,7 +155,6 @@ func newCollectionsTestHandler(collections *fakeCollectionSource, libraries []up
 		userData:    &mockUserDataService{},
 		codec:       codec,
 		mapper:      newMapper(codec, &config.Config{}),
-		images:      NewImageCache(time.Hour, time.Now),
 		collections: collections,
 		itemRepo:    itemRepo,
 	}

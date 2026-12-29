@@ -32,15 +32,9 @@ type AdminPlaybackControlHandler struct {
 	// session's control lane (admin_playback_relay.go); nil serves every
 	// request here.
 	relay *playback.ControlRelay
-}
-
-func requiresLivePlaybackControl(name playback.CommandName) bool {
-	switch name {
-	case playback.CommandPause, playback.CommandUnpause:
-		return true
-	default:
-		return false
-	}
+	// beforeReplayWait, when set by a test, runs as a replay of a message
+	// starts waiting for the player's answer (admin_playback_commands.go).
+	beforeReplayWait func()
 }
 
 func NewAdminPlaybackControlHandler(playbackHandler *PlaybackHandler) *AdminPlaybackControlHandler {

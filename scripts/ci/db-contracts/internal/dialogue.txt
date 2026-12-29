@@ -1,0 +1,11 @@
+# The reader's "missing" test agrees with the claim statement on every row state.
+./internal/dialogue TestClassifyAgreesWithClaimDB
+# The dialogue transcript store: a failed rebuild backs off on every node, one node holds a build, and payloads come back in the order asked.
+./internal/dialogue TestDialogueStoreBackoffAndLeaseDB
+# A build inside a failed file's backoff reads nothing and leaves the failure count alone, and a build never takes another node's live lease over a source that already failed.
+./internal/dialogue TestEnsureHonorsBackoffOfAFailedRowDB
+./internal/dialogue TestEnsureLeavesALiveLeaseOfASkippedSourceAloneDB
+# Two servers at different payload versions share the dialogue transcript table, and no sequence of their claims, completions and failures leaves an older-version row over a newer one.
+./internal/dialogue TestNoWriterDowngradesANewerRowDB
+# The two batch reads of dialogue sources: downloaded subtitles of several files, and sidecar corrections by file and content hash, each returning only what was asked.
+./internal/dialogue TestSourceReadsDB

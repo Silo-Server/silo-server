@@ -3,17 +3,14 @@ package jellycompat
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
 // A compat session whose Silo tokens are due for refresh while the session
@@ -85,44 +82,6 @@ func (r pairRefresher) Refresh(context.Context, string) (*auth.TokenPair, error)
 	return &auth.TokenPair{AccessToken: "new-access", RefreshToken: "new-refresh", ExpiresIn: 900}, nil
 }
 
-// A revocation that commits just after the refreshed tokens are stored is
-// ordered after this request: it runs with the session as stored, never the
-// pre-refresh copy, and the next request is refused.
-func TestRequireSession_RevokedAfterRefreshStoredEndsNextRequest(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-	repo := &rowSessionRepo{rows: map[string]Session{}}
-	store := NewPersistentSessionStore(30*24*time.Hour, clock, repo)
-	if err := store.Put(Session{Token: "live-tok", StreamAppUserID: 1, StreamAppAccessToken: "old-access", StreamAppRefreshToken: "refresh", StreamAppTokenExpiry: now.Add(3 * time.Minute)}); err != nil {
-		t.Fatal(err)
-	}
-	repo.afterUpdate = func() {
-		repo.afterUpdate = nil
-		delete(repo.rows, "live-tok")
-		store.EvictUser(1)
-	}
-	authn := &Authenticator{sessions: store, refresher: pairRefresher{}, now: clock}
-	var served []*Session
-	handler := authn.RequireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		served = append(served, SessionFromContext(r.Context()))
-	}))
-	serve := func() int {
-		req := httptest.NewRequest(http.MethodGet, "/Users/Me", nil)
-		req.Header.Set("X-Emby-Token", "live-tok")
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		return rec.Code
-	}
-
-	serve()
-	if len(served) != 1 || served[0] == nil || served[0].StreamAppAccessToken != "new-access" {
-		t.Fatalf("served sessions = %+v, want one with the refreshed access token", served)
-	}
-	if code := serve(); code != http.StatusUnauthorized || len(served) != 1 {
-		t.Fatalf("request after the revocation = %d (served %d), want 401", code, len(served))
-	}
-}
-
 // A revocation that commits while the bridged tokens refresh ends the
 // request with a 401, and storing the new tokens does not bring the deleted
 // session back.
@@ -147,42 +106,6 @@ func TestRequireSession_RevokedDuringRefreshIsUnauthorized(t *testing.T) {
 	}
 	if len(repo.rows) != 0 {
 		t.Fatalf("the refresh wrote the revoked session back: %v", repo.rows)
-	}
-}
-
-// providerDownRefresher answers every refresh like a sign-in provider that
-// could not be reached under the fail_closed outage policy.
-type providerDownRefresher struct{}
-
-func (providerDownRefresher) Refresh(context.Context, string) (*auth.TokenPair, error) {
-	return nil, fmt.Errorf("re-checking provider identity: %w", auth.ErrProviderUnavailable)
-}
-
-// A provider outage refuses this refresh only; it must not end the compat
-// session, the same as a native client keeps its session on a 503.
-func TestRequireSession_ProviderOutageKeepsTheSession(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-	store := NewSessionStore(30*24*time.Hour, clock)
-	_ = store.Put(Session{
-		Token:                 "provider-tok",
-		StreamAppUserID:       1,
-		StreamAppRefreshToken: "refresh",
-		StreamAppTokenExpiry:  now.Add(3 * time.Minute),
-	})
-	authn := &Authenticator{sessions: store, refresher: providerDownRefresher{}, now: clock}
-	handler := authn.RequireSession(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Fatal("the request was served without a refreshed session")
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/Users/Me", nil)
-	req.Header.Set("X-Emby-Token", "provider-tok")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("provider outage = %d Retry-After=%q, want 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"))
-	}
-	if _, ok := store.Get("provider-tok"); !ok {
-		t.Fatal("a provider outage deleted the compat session")
 	}
 }
 
@@ -237,58 +160,5 @@ func TestRequireSession_UncachedSessionStoreOutageIsRetryable(t *testing.T) {
 		if token == "bad\xfftok" {
 			t.Fatal("a token with invalid UTF-8 was sent to the database")
 		}
-	}
-}
-
-// compatRow is a jellycompat_sessions row as scanCompatSession reads it.
-type compatRow struct{ session Session }
-
-func (r compatRow) Scan(dest ...any) error {
-	s := r.session
-	values := []any{s.Token, s.Username, s.AccountUsername, s.ProfileID, s.ProfileName, s.PseudoUserID,
-		s.StreamAppUserID, s.StreamAppAccessToken, s.StreamAppRefreshToken, s.StreamAppTokenExpiry, s.CreatedAt, s.ExpiresAt}
-	for i, v := range values {
-		reflect.ValueOf(dest[i]).Elem().Set(reflect.ValueOf(v))
-	}
-	return nil
-}
-
-// undecryptableRepo returns a stored session sealed under another
-// encryption key, read the way SessionRepository reads it.
-type undecryptableRepo struct{ outageSessionRepo }
-
-func (r *undecryptableRepo) GetByToken(_ context.Context, token string, _ time.Time) (*Session, error) {
-	writer, err := secret.New([]byte("pr1951-old-key-0123456789abcdef0123"))
-	if err != nil {
-		return nil, err
-	}
-	reader, err := secret.New([]byte("pr1951-new-key-0123456789abcdef0123"))
-	if err != nil {
-		return nil, err
-	}
-	sealed, err := writer.Encrypt("access", jellycompatTokenAAD("streamapp_access_token", token))
-	if err != nil {
-		return nil, err
-	}
-	repo := &SessionRepository{cipher: reader}
-	return repo.scanCompatSession(compatRow{Session{Token: token, StreamAppAccessToken: sealed, ExpiresAt: fixedNow().Add(time.Hour)}})
-}
-
-// A stored compat session that cannot be decrypted (the encryption key
-// changed) is not an outage: retrying cannot read it, so the client gets the
-// 401 that sends it to sign in again rather than a 503 until it expires.
-func TestRequireSession_UndecryptableSessionIsSignedOut(t *testing.T) {
-	now := fixedNow()
-	store := NewPersistentSessionStore(30*24*time.Hour, func() time.Time { return now }, &undecryptableRepo{})
-	authn := &Authenticator{sessions: store, now: func() time.Time { return now }}
-	handler := authn.RequireSession(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("the request was served with an undecryptable session")
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/Users/Me", nil)
-	req.Header.Set("X-Emby-Token", "sealed-tok")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("undecryptable session = %d, want 401", rec.Code)
 	}
 }

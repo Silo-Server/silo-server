@@ -711,6 +711,8 @@ type HistoryExport struct {
 }
 
 type ScrobbleSession struct {
+	PartyProviderAccountID *string
+
 	PlaybackSessionID   string
 	ConnectionID        string
 	MediaItemID         string
@@ -733,6 +735,10 @@ type ScrobbleSession struct {
 	StopSentAt          *time.Time
 	HistoryReconciledAt *time.Time
 	LastError           string
+	// EndedAt is when the play ended, and ListedAt when listEndedScrobbles read
+	// it. Only that sets them.
+	EndedAt  time.Time
+	ListedAt time.Time
 }
 
 type ExportResult struct {
@@ -748,7 +754,7 @@ type ScrobbleEvent struct {
 	MediaItemID       string
 	ProviderItemKey   string
 	Kind              string
-	Title             string // Title, Year and the series pair are filled at dispatch; see Service.withScrobbleTitles.
+	Title             string // Title, Year and the series pair are filled at dispatch; see scrobbleWithTitles.
 	Year              int
 	IMDbID            string
 	TMDBID            string

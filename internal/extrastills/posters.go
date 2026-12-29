@@ -79,9 +79,9 @@ const (
 	posterNotSaved
 	// posterFailed: a failure that may pass.
 	posterFailed
-	// posterSkipped: the file could not be loaded. A deleted file drops out of
-	// the list by itself, and a database error says nothing about the share,
-	// so it neither counts toward the stop nor clears the count.
+	// posterSkipped: the file could not be loaded or HDR thumbnails are
+	// disabled by policy. Neither says anything about the share, so it neither
+	// counts toward the stop nor clears the count.
 	posterSkipped
 )
 
@@ -189,6 +189,19 @@ func (p *posterPass) recordFailure(ctx context.Context, file *models.MediaFile, 
 		return posterFailed, nil
 	}
 	identity := mediaartifact.Identity{FileHash: file.FileHash, FileSize: file.FileSize, DurationSeconds: float64(file.Duration)}
+	if errors.Is(err, chapterthumbs.ErrHDRDisabled) {
+		// A fixed deferral rather than a failure: the policy says nothing about
+		// the file, so it must not grow the backoff while the policy stays
+		// disabled and leave the file waiting days once it is enabled again.
+		slog.InfoContext(ctx, "frame posters: skipping HDR file while HDR thumbnail policy is disabled", attrs...)
+		if err := p.failures.RecordFailure(ctx, mediaartifact.Failure{
+			MediaFileID: file.ID, Key: framePosterKey, Identity: identity, RecordedBy: framePosterRecorder, Error: err.Error(),
+			Defer: retryDelay,
+		}); err != nil {
+			slog.WarnContext(ctx, "frame posters: recording failure failed", append(attrs, "error", err)...)
+		}
+		return posterSkipped, nil
+	}
 	if errors.Is(err, chapterthumbs.ErrUndecodableFile) {
 		slog.WarnContext(ctx, "frame posters: file cannot be decoded; skipped until it changes", append(attrs, "error", err)...)
 		if err := p.failures.Upsert(ctx, mediaartifact.Artifact{

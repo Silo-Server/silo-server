@@ -5,108 +5,161 @@ import (
 	"slices"
 )
 
+type mmrCandidate struct {
+	item       int
+	vector     candidateVector
+	similarity float64
+	compared   int
+}
+
 // applyMMR re-ranks candidates using Maximal Marginal Relevance to balance
 // relevance against diversity. It selects up to limit items from candidates,
 // choosing each successive item to maximize:
 //
 //	score = λ × normalizedRelevance - (1-λ) × maxSimilarityToSelected
 //
-// Candidates without an entry in embeddings are scored by relevance alone.
+// A candidate without an embedding (no entry, or an empty one) has no
+// similarity to measure, so it takes the round's typical redundancy instead:
+// the mean maxSimilarityToSelected of the embedded candidates still in the
+// pool. It is weighed by λ like every other candidate, so it neither jumps
+// ahead of embedded titles for lack of a penalty nor sinks below them for
+// carrying the worst one. Picks without an embedding raise no candidate's
+// similarity.
 // Candidates whose score is NaN or infinite cannot be ranked and are left out;
 // pgvector's cosine distance to a zero-norm embedding is NaN.
 //
-// Each remaining candidate keeps its highest similarity to the picks so far,
-// updated against only the newest pick, so a call costs O(n·k) cosines for n
-// candidates and k picks rather than O(n·k²).
-func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda float64, limit int) []ScoredItem {
-	if slices.ContainsFunc(candidates, nonFiniteScore) {
-		candidates = slices.DeleteFunc(slices.Clone(candidates), nonFiniteScore)
-	}
+// A candidate's highest similarity only increases as we add picks. Until
+// its score could win a round we can defer those dot products. Each pair
+// is still evaluated at most once.
+func applyMMR(candidates []ScoredItem, embeddings embeddingLookup, lambda float64, limit int) []ScoredItem {
 	if len(candidates) == 0 || limit <= 0 {
 		return nil
 	}
-	if limit > len(candidates) {
-		limit = len(candidates)
-	}
-
-	// Find max relevance score for normalization.
-	maxScore := candidates[0].Score
-	for _, c := range candidates[1:] {
-		if c.Score > maxScore {
-			maxScore = c.Score
+	remaining := make([]mmrCandidate, 0, len(candidates))
+	missing, best := 0, 0
+	maxScore := 0.0
+	for i, c := range candidates {
+		if nonFiniteScore(c) {
+			continue
 		}
+		if len(remaining) == 0 || c.Score > candidates[remaining[best].item].Score {
+			best = len(remaining)
+		}
+		maxScore = max(maxScore, math.Abs(c.Score))
+		v := embeddings(c.MediaItemID)
+		if v.norm == 0 {
+			missing++
+		}
+		remaining = append(remaining, mmrCandidate{item: i, vector: v})
+	}
+	limit = min(limit, len(remaining))
+	if limit == 0 {
+		return nil
 	}
 	if maxScore == 0 {
-		maxScore = 1 // avoid division by zero
+		maxScore = 1
 	}
-
-	// remaining holds the candidates still available; maxSim[i] is
-	// remaining[i]'s highest similarity to a pick with an embedding. Picks
-	// remove their entry from both slices together.
-	remaining := make([]int, len(candidates))
-	for i := range remaining {
-		remaining[i] = i
-	}
-	maxSim := make([]float64, len(candidates))
 	selected := make([]ScoredItem, 0, limit)
-
-	take := func(at int) {
-		pick := candidates[remaining[at]]
-		selected = append(selected, pick)
-		remaining = append(remaining[:at], remaining[at+1:]...)
-		maxSim = append(maxSim[:at], maxSim[at+1:]...)
-		pickEmb, ok := embeddings[pick.MediaItemID]
-		if !ok {
-			return
+	rankAll := limit == len(remaining)
+	var deferred []candidateVector
+	if !rankAll {
+		deferred = make([]candidateVector, 0, limit)
+	}
+	for {
+		pick := remaining[best]
+		selected = append(selected, candidates[pick.item])
+		if len(selected) == limit {
+			return selected
 		}
-		for i, ri := range remaining {
-			candidateEmb := embeddings[candidates[ri].MediaItemID]
-			if candidateEmb == nil {
-				continue
+		remaining = slices.Delete(remaining, best, best+1)
+		switch {
+		case pick.vector.norm == 0:
+			missing--
+		case rankAll || missing > 0:
+			// Full rankings need every pair. A missing vector also needs
+			// exact scores to take their mean. Batch these comparisons.
+			updateAllSimilarities(remaining, pick.vector)
+		default:
+			// No candidates join the pool after ranking starts. Once
+			// all remaining titles have vectors we can defer updates
+			// for the rest of this ranking.
+			deferred = append(deferred, pick.vector)
+		}
+
+		// Until the last unembedded title leaves the pool its neutral
+		// penalty needs every embedded candidate's exact similarity.
+		neutral := 0.0
+		if missing > 0 && missing < len(remaining) {
+			for i := range remaining {
+				c := &remaining[i]
+				if c.vector.norm != 0 {
+					neutral += c.similarity
+				}
 			}
-			if sim := cosineSimilarity(candidateEmb, pickEmb); sim > maxSim[i] {
-				maxSim[i] = sim
+			neutral /= float64(len(remaining) - missing)
+		}
+		best = 0
+		highest := math.Inf(-1)
+		for i := range remaining {
+			c := &remaining[i]
+			relevance := lambda * candidates[c.item].Score / maxScore
+			sim := neutral
+			if c.vector.norm != 0 {
+				// Equality cannot displace the earlier candidate. For
+				// lambda above 1 similarity would be a reward.
+				if lambda <= 1 && relevance-(1-lambda)*c.similarity <= highest {
+					continue
+				}
+				for _, v := range deferred[c.compared:] {
+					c.observe(c.vector.cosine(v))
+				}
+				c.compared = len(deferred)
+				sim = c.similarity
+			}
+			score := relevance - (1-lambda)*sim
+			if score > highest {
+				highest, best = score, i
 			}
 		}
 	}
+}
 
-	// First pick: highest relevance score.
-	bestIdx := 0
-	for i, ri := range remaining {
-		if candidates[ri].Score > candidates[remaining[bestIdx]].Score {
-			bestIdx = i
+func (c *mmrCandidate) observe(sim float64) {
+	if sim > c.similarity {
+		c.similarity = sim
+	}
+}
+
+func updateAllSimilarities(remaining []mmrCandidate, pick candidateVector) {
+	// Missing or differently sized vectors need not split a batch.
+	// Keep the candidate order for the mean and the next pick.
+	var batch [4]int
+	n := 0
+	for i := range remaining {
+		c := &remaining[i]
+		if c.vector.norm == 0 {
+			continue
+		}
+		if !pick.batchable(c.vector) {
+			c.observe(c.vector.cosine(pick))
+			continue
+		}
+		batch[n] = i
+		n++
+		if n == len(batch) {
+			dots := pick.dots4(remaining[batch[0]].vector, remaining[batch[1]].vector,
+				remaining[batch[2]].vector, remaining[batch[3]].vector)
+			for j, dot := range dots {
+				item := &remaining[batch[j]]
+				item.observe(dot / (item.vector.norm * pick.norm))
+			}
+			n = 0
 		}
 	}
-	take(bestIdx)
-
-	// Subsequent picks via MMR scoring.
-	for len(selected) < limit && len(remaining) > 0 {
-		// remaining[0] stands in when no score beats -Inf, as when dividing
-		// by a tiny maxScore overflows, so every round picks.
-		bestMMRIdx := 0
-		bestMMRScore := math.Inf(-1)
-
-		for i, ri := range remaining {
-			normalizedRelevance := candidates[ri].Score / maxScore
-
-			var mmrScore float64
-			if embeddings[candidates[ri].MediaItemID] == nil {
-				// No embedding available — use relevance only.
-				mmrScore = normalizedRelevance
-			} else {
-				mmrScore = lambda*normalizedRelevance - (1-lambda)*maxSim[i]
-			}
-
-			if mmrScore > bestMMRScore {
-				bestMMRScore = mmrScore
-				bestMMRIdx = i
-			}
-		}
-
-		take(bestMMRIdx)
+	for _, i := range batch[:n] {
+		c := &remaining[i]
+		c.observe(c.vector.cosine(pick))
 	}
-
-	return selected
 }
 
 // nonFiniteScore reports whether item's Score is NaN or infinite. NaN fails
@@ -138,7 +191,7 @@ func applyGenreCap(items []ScoredItem, genres map[string][]string) []ScoredItem 
 	next := 0
 	for ; next < len(items) && len(out) < window; next++ {
 		item := items[next]
-		itemGenres := distinctGenres(genres[item.MediaItemID])
+		itemGenres := distinctStrings(genres[item.MediaItemID])
 		if slices.ContainsFunc(itemGenres, func(g string) bool { return counts[g] >= maxPerGenre }) {
 			skipped = append(skipped, item)
 			continue
@@ -154,12 +207,12 @@ func applyGenreCap(items []ScoredItem, genres map[string][]string) []ScoredItem 
 	return append(out, items[next:]...)
 }
 
-// distinctGenres returns genres without blanks and repeats.
-func distinctGenres(genres []string) []string {
-	out := make([]string, 0, len(genres))
-	for _, g := range genres {
-		if g != "" && !slices.Contains(out, g) {
-			out = append(out, g)
+// distinctStrings returns values without blanks and repeats.
+func distinctStrings(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
 	return out

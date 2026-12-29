@@ -1,4 +1,5 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
+import type { Ref } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 
 import type { GuidedFormState } from "@/components/collections/CollectionGuidedRulesEditor";
@@ -27,16 +28,28 @@ interface CatalogFilterBarProps {
   onUpdate: (patch: Partial<GuidedFormState>) => void;
   activeFilterCount: number;
   onOpenFilters: () => void;
+  /** The Filters button, so the sheet can return focus to it on close. */
+  filtersButtonRef?: Ref<HTMLButtonElement>;
   showMediaScopeSelector?: boolean;
   allowPersonalizedSorts?: PersonalizedSorts;
   sortRelevanceScope?: QuerySortRelevanceScope;
   resultCountLabel?: string;
   resultCountLoading?: boolean;
   sourceOrderLabel?: string;
+  collectionDefaultSort?: CollectionDefaultSort;
   allowEpisodeMediaScope?: boolean;
 }
 
+/** A collection's default sort, for the menu's choice that goes back to it. */
+export interface CollectionDefaultSort {
+  /** Absent without a default, or when its library's list doesn't show the collection. */
+  field: unknown;
+  onSelect: () => void;
+}
+
 export const CATALOG_SOURCE_ORDER_SORT_FIELD = "__source_order";
+// An action, never the selected value: the menu shows the sort that applies.
+const COLLECTION_DEFAULT_SORT = "__collection_default";
 
 const CATALOG_MEDIA_SCOPE_OPTIONS = [
   { value: "all", label: "web.catalog.mediaType.allMedia" },
@@ -54,12 +67,14 @@ export default function CatalogFilterBar({
   onUpdate,
   activeFilterCount,
   onOpenFilters,
+  filtersButtonRef,
   showMediaScopeSelector = true,
   allowPersonalizedSorts = false,
   sortRelevanceScope,
   resultCountLabel,
   resultCountLoading = false,
   sourceOrderLabel,
+  collectionDefaultSort,
   allowEpisodeMediaScope = true,
 }: CatalogFilterBarProps) {
   const t = useT();
@@ -85,9 +100,14 @@ export default function CatalogFilterBar({
           shownRatingSources,
         },
       );
+  // Offered only for a default the menu can name. Without one, or with a rating
+  // the server hides, Collection Order already gives the same list.
+  const defaultSortOption = sortOptions.find(
+    (option) => option.value === collectionDefaultSort?.field,
+  );
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div data-nav-group="toolbar" className="flex flex-wrap items-center gap-3">
       {showMediaScopeSelector ? (
         <Select
           value={state.mediaScope}
@@ -127,6 +147,10 @@ export default function CatalogFilterBar({
       <Select
         value={selectedSort.field}
         onValueChange={(v) => {
+          if (v === COLLECTION_DEFAULT_SORT) {
+            collectionDefaultSort?.onSelect();
+            return;
+          }
           if (v === CATALOG_SOURCE_ORDER_SORT_FIELD) {
             onUpdate({ sortField: CATALOG_SOURCE_ORDER_SORT_FIELD });
             return;
@@ -169,6 +193,11 @@ export default function CatalogFilterBar({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
+          {defaultSortOption ? (
+            <SelectItem value={COLLECTION_DEFAULT_SORT}>
+              {t("web.catalog.sort.defaultNamed", { sort: defaultSortOption.label })}
+            </SelectItem>
+          ) : null}
           {sourceOrderLabel ? (
             <SelectItem value={CATALOG_SOURCE_ORDER_SORT_FIELD}>{sourceOrderLabel}</SelectItem>
           ) : null}
@@ -197,7 +226,13 @@ export default function CatalogFilterBar({
       )}
 
       {/* Filters button */}
-      <Button variant="outline" size="sm" onClick={onOpenFilters} className="gap-2">
+      <Button
+        ref={filtersButtonRef}
+        variant="outline"
+        size="sm"
+        onClick={onOpenFilters}
+        className="gap-2"
+      >
         <SlidersHorizontal className="h-4 w-4" />
         {t("web.catalog.filters.open")}
         {activeFilterCount > 0 && (

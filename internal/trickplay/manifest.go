@@ -2,11 +2,12 @@ package trickplay
 
 import (
 	"strconv"
-	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 )
 
 // keyRoot holds every sheet: trickplay/<media_files.id>/<revision>/.
-const keyRoot = "trickplay/"
+const keyRoot = artworkkey.TrickplayPrefix
 
 // Manifest describes a file's published sheets.
 type Manifest struct {
@@ -37,7 +38,7 @@ func revisionPrefix(fileID int, revision int64) string {
 
 // SheetKey is the storage key of sheet index. The revision repeats in the
 // file name so artworkkey.Revision reads it: the artwork route then serves
-// the sheet as immutable, and signed URLs stay stable for a day.
+// the sheet as immutable, and signed URLs stay stable for the 72-hour window.
 func SheetKey(fileID int, revision int64, index int) string {
 	rev := strconv.FormatInt(revision, 10)
 	return revisionPrefix(fileID, revision) + strconv.Itoa(index) + "." + rev + ".jpg"
@@ -46,9 +47,4 @@ func SheetKey(fileID int, revision int64, index int) string {
 // SheetKey is the storage key of the manifest's sheet index.
 func (m Manifest) SheetKey(index int) string {
 	return SheetKey(m.FileID, m.Revision, index)
-}
-
-// IsKey reports whether key is a trickplay sheet key.
-func IsKey(key string) bool {
-	return strings.HasPrefix(key, keyRoot)
 }

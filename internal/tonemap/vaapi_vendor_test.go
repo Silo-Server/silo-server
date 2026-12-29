@@ -1,8 +1,12 @@
 package tonemap
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -11,4 +15,78 @@ import (
 func TestMain(m *testing.M) {
 	sysfsRoot = filepath.Join(os.TempDir(), "silo-tonemap-test-no-sysfs")
 	os.Exit(m.Run())
+}
+
+// TestProbeToneMapsAMDVAAPIHDROnVulkan covers the filter choice for a VAAPI
+// device list of AMD GPUs: libplacebo when its smokes pass, tonemap_vaapi when
+// they fail (a host without a Vulkan driver), and no libplacebo smoke at all
+// for another vendor.
+func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
+	const device = "/dev/dri/renderD999"
+	const filters = " .S. zscale V->V\n .S. tonemapx V->V\n .S. sidedata V->V\n .S. hwmap V->V\n .S. hwupload V->V\n .S. hwdownload V->V\n" +
+		" .S. scale_vaapi V->V\n .S. tonemap_vaapi V->V\n ... libplacebo N->V\n"
+	withVendor := func(t *testing.T, vendor string) {
+		t.Helper()
+		previous := sysfsRoot
+		t.Cleanup(func() { sysfsRoot = previous })
+		sysfsRoot = t.TempDir()
+		dir := filepath.Join(sysfsRoot, "class", "drm", filepath.Base(device), "device")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte(vendor+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := func(t *testing.T, failVulkan bool) (Capabilities, []string) {
+		t.Helper()
+		resetProbeCache(t)
+		var smokes []string
+		runner := listingRunner(nil, filters, "libx264 h264_vaapi", func(args string) ([]byte, error) {
+			smokes = append(smokes, args)
+			if failVulkan && strings.Contains(args, "vulkan=") {
+				return []byte("Failed to create Vulkan device"), errors.New("exit status 1")
+			}
+			return nil, nil
+		})
+		return ProbeWithRunner(context.Background(), "/ffmpeg", BackendVAAPI, device, runner), smokes
+	}
+
+	t.Run("AMD", func(t *testing.T) {
+		withVendor(t, amdPCIVendorID)
+		got, smokes := probe(t, false)
+		for _, kind := range append(StandardSourceKinds(), SourceDolbyVision) {
+			if got.FilterFor(ModeHardware, kind) != HardwareFilterLibplacebo {
+				t.Fatalf("hardware filter for %s = %q, want %q", kind, got.FilterFor(ModeHardware, kind), HardwareFilterLibplacebo)
+			}
+		}
+		if got.Supports(ModeHardware, SourcePQFullRange) {
+			t.Fatalf("capabilities = %#v, want no hardware full-range PQ", got)
+		}
+		for _, smoke := range smokes {
+			hdr := strings.Contains(smoke, HardwareFilterLibplacebo+"=")
+			if hdr != strings.Contains(smoke, "-init_hw_device drm=dr:"+device+" -init_hw_device vaapi=va@dr -init_hw_device vulkan=vk@dr -filter_hw_device vk") {
+				t.Fatalf("smoke declares a Vulkan device without tone mapping on it, or the reverse: %s", smoke)
+			}
+		}
+	})
+
+	t.Run("AMD without a Vulkan driver", func(t *testing.T) {
+		withVendor(t, amdPCIVendorID)
+		got, _ := probe(t, true)
+		if filter := got.FilterFor(ModeHardware, SourceSDRBT709); filter != HardwareFilterVAAPI {
+			t.Fatalf("hardware filter = %q, want the %q fallback", filter, HardwareFilterVAAPI)
+		}
+	})
+
+	t.Run("other vendor", func(t *testing.T) {
+		withVendor(t, "0x1af4")
+		got, smokes := probe(t, false)
+		if filter := got.FilterFor(ModeHardware, SourcePQ); filter != HardwareFilterVAAPI {
+			t.Fatalf("hardware filter = %q, want %q", filter, HardwareFilterVAAPI)
+		}
+		if slices.ContainsFunc(smokes, func(smoke string) bool { return strings.Contains(smoke, HardwareFilterLibplacebo) }) {
+			t.Fatalf("probe smoke tested libplacebo on a GPU that is not AMD: %q", smokes)
+		}
+	})
 }

@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import {
+  Flag,
   Info,
   MoreHorizontal,
   PictureInPicture2,
@@ -54,13 +55,23 @@ export function TitleBlock({
         </div>
       ) : null}
       {meta.length > 0 ? (
-        <div className="hud-meta" title={meta.map((part) => part.text).join(` ${SEPARATOR} `)}>
+        <div
+          className="hud-meta overflow-hidden"
+          title={meta.map((part) => part.text).join(` ${SEPARATOR} `)}
+        >
           {meta.map((part, index) => (
-            <span key={index} className="flex min-w-0 items-center gap-2">
+            // The first part gives way last: it is cut only when it alone is too long.
+            <span
+              key={index}
+              className={cn(
+                "flex min-w-0 items-center gap-2",
+                index === 0 && "max-w-full shrink-0",
+              )}
+            >
               {index > 0 ? <span aria-hidden="true" className="hud-dot" /> : null}
               <span
                 dir={part.isTitle ? "auto" : undefined}
-                className={cn(index === 0 ? "shrink-0" : "truncate", part.isTitle && "bidi-text")}
+                className={cn("truncate", part.isTitle && "bidi-text")}
               >
                 {part.text}
               </span>
@@ -142,6 +153,7 @@ interface MoreMenuItemsProps {
   markerEditAvailable: boolean;
   markerEditActive: boolean;
   onToggleMarkerEdit?: () => void;
+  onReportProblem?: () => void;
 }
 
 /** The less frequent controls, shared by the desktop More menu and the compact overflow. */
@@ -156,6 +168,7 @@ export function MoreMenuItems({
   markerEditAvailable,
   markerEditActive,
   onToggleMarkerEdit,
+  onReportProblem,
 }: MoreMenuItemsProps) {
   const t = useT();
   return (
@@ -193,6 +206,16 @@ export function MoreMenuItems({
           onClick={() => {
             onTogglePiP();
             close();
+          }}
+        />
+      )}
+      {onReportProblem && (
+        <OverflowAction
+          icon={<Flag />}
+          label={t("web.issues.actions.reportProblem")}
+          onClick={() => {
+            close();
+            onReportProblem();
           }}
         />
       )}

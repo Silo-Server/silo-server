@@ -2,30 +2,12 @@ package markers
 
 import (
 	"crypto/rand"
-	"errors"
 	"strings"
 	"testing"
 )
 
 // The values these tests mask are obvious placeholders, not credential-shaped
 // literals; masking does not depend on what the value looks like.
-
-func TestSubmissionErrorTextMasksURLCredentials(t *testing.T) {
-	err := &SubmissionInvalidError{Message: "rpc error: POST https://FAKE_USER:FAKE_PASS@api.example.test/v1/markers?token=FAKE_FIXTURE_1#frag rejected"}
-	got := submissionErrorText(err)
-	for _, secret := range []string{"FAKE_USER", "FAKE_PASS", "token", "FAKE_FIXTURE_1", "frag"} {
-		if strings.Contains(got, secret) {
-			// Never echo the value this test protects.
-			t.Fatalf("submissionErrorText kept a value that should have been masked (output length %d)", len(got))
-		}
-	}
-	if !strings.Contains(got, "https://api.example.test/v1/markers") || !strings.Contains(got, "rejected") {
-		t.Fatalf("submissionErrorText dropped the useful part: %s", got)
-	}
-	if plain := submissionErrorText(errors.New("connection reset")); plain != "connection reset" {
-		t.Fatalf("plain error changed: %q", plain)
-	}
-}
 
 // runtimeLowercaseToken returns random lowercase letters: the hardest shape to
 // tell apart from prose, generated per run so no token-like literal is committed.

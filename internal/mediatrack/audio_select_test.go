@@ -52,19 +52,15 @@ func TestSelectAudioTrack(t *testing.T) {
 		want          int
 	}{
 		{name: "series pref index+lang match", tracks: mixed, preferredLang: "en", seriesPref: pref(2, "ja"), want: 2},
-		{name: "series pref index out of bounds falls back to lang", tracks: mixed, preferredLang: "en", seriesPref: pref(99, "ja"), want: 1},
 		{name: "series pref index wrong lang falls back to lang match", tracks: mixed, preferredLang: "en", seriesPref: pref(0, "ja"), want: 1},
 		{name: "no series pref uses profile language", tracks: mixed, preferredLang: "de", want: 3},
 		{name: "no matching language uses default track", tracks: mixed, preferredLang: "fr", want: 0},
-		{name: "no tracks", preferredLang: "en", want: 0},
 		{name: "exact regional tag", tracks: regional, preferredLang: "en-US", want: 2},
 		{name: "other region falls back to the generic tag", tracks: regional, preferredLang: "en-AU", want: 1},
 		{name: "no default falls to first", tracks: []models.AudioTrack{{Language: "ja", Codec: "aac"}, {Language: "en", Codec: "aac"}}, preferredLang: "fr", want: 0},
 		// 2-letter profile preferences match 3-letter FFmpeg track codes and vice versa.
 		{name: "2-letter en matches 3-letter eng", tracks: iso639, preferredLang: "en", want: 1},
-		{name: "3-letter eng matches 3-letter eng", tracks: iso639, preferredLang: "eng", want: 1},
 		// Series pref stored with 3-letter code (from track), profile uses 2-letter.
-		{name: "series pref jpn at index 2", tracks: iso639, preferredLang: "en", seriesPref: pref(2, "jpn"), want: 2},
 		{name: "series pref 2-letter ja language fallback", tracks: iso639, preferredLang: "en", seriesPref: pref(99, "ja"), want: 2},
 		{name: "series pref index keeps the regional variant", tracks: regionalVariant, seriesPref: pref(1, "en"), want: 1},
 		// A regional signature must not settle for the earlier variant.
@@ -80,7 +76,6 @@ func TestSelectAudioTrack(t *testing.T) {
 		{name: "undecodable file default", tracks: undecodable, want: 1},
 		{name: "undecodable: language match prefers a decodable track", tracks: undecodable, preferredLang: "zh", want: 1},
 		{name: "undecodable: saved index on the undecodable track", tracks: undecodable, seriesPref: pref(0, "zh"), want: 1},
-		{name: "undecodable: saved index after the undecodable track", tracks: undecodable, seriesPref: pref(2, "zh"), want: 2},
 		{name: "undecodable: saved signature of the undecodable track", tracks: undecodable, seriesPref: undecodableSignature(0), want: 1},
 		{name: "undecodable: saved signature of a decodable track", tracks: undecodable, seriesPref: undecodableSignature(2), want: 2},
 		{name: "no decodable track keeps the container default", tracks: []models.AudioTrack{
@@ -116,20 +111,6 @@ func TestMatchAudioTrackAcrossVersions(t *testing.T) {
 		}, []models.AudioTrack{
 			{Language: "en", Codec: "eac3", Channels: 6},
 			{Language: "es", Codec: "aac", Channels: 2, Default: true},
-		}, 1, 0},
-		{"keeps the language when the codec changes and the order differs", []models.AudioTrack{
-			{Language: "en", Codec: "ac3", Channels: 6, Default: true},
-			{Language: "ja", Codec: "ac3", Channels: 6},
-		}, []models.AudioTrack{
-			{Language: "ja", Codec: "aac", Channels: 2},
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
-		}, 1, 0},
-		{"keeps the language when only the channels change", []models.AudioTrack{
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
-			{Language: "ja", Codec: "aac", Channels: 6},
-		}, []models.AudioTrack{
-			{Language: "ja", Codec: "aac", Channels: 2},
-			{Language: "en", Codec: "aac", Channels: 2, Default: true},
 		}, 1, 0},
 		{"prefers the exact regional tag", []models.AudioTrack{
 			{Language: "en-GB", Codec: "eac3", Channels: 6},

@@ -29,6 +29,11 @@ var (
 	// the frozen v1 surface and the Jellyfin one keep answering not_permitted;
 	// the v2 login, the web login page and the app redirect tell it apart.
 	ErrAccountRequired = fmt.Errorf("%w: no account on this server, and account creation is off", ErrNotPermitted)
+	// ErrDemoRestricted: a linking flow ended on an account that is not an
+	// administrator while the server runs in demo mode, whose visitors share
+	// that account. It is an ErrNotPermitted, so every transport answers
+	// not_permitted.
+	ErrDemoRestricted = fmt.Errorf("%w: demo mode keeps how the shared account signs in", ErrNotPermitted)
 	// ErrEmailInUse: a new account would take an email another account
 	// already holds, and email auto-match does not apply.
 	ErrEmailInUse = errors.New("an account with this email already exists")
@@ -67,6 +72,9 @@ type ExternalIdentity struct {
 	// EmailVerified is nil when the provider did not say.
 	EmailVerified *bool
 	ManagedRole   pluginv1.AuthManagedRole
+	// GroupMembership is the complete membership the provider read for this
+	// answer; nil when it could not establish one.
+	GroupMembership *GroupMembership
 	// RefreshState is the plugin's opaque state for later CheckAccount
 	// calls: nil keeps the stored state, an empty Struct clears it.
 	RefreshState *structpb.Struct
@@ -96,14 +104,15 @@ func externalIdentityFromResponse(ctx context.Context, installationID int, respo
 		return ExternalIdentity{}, ErrInvalidCredentials
 	}
 	return ExternalIdentity{
-		Subject:       subject,
-		Issuer:        strings.TrimSpace(response.GetIssuer()),
-		Username:      strings.TrimSpace(response.GetUsername()),
-		Email:         strings.TrimSpace(response.GetEmail()),
-		DisplayName:   strings.TrimSpace(response.GetDisplayName()),
-		EmailVerified: response.EmailVerified,
-		ManagedRole:   response.GetManagedRole(),
-		RefreshState:  response.GetRefreshState(),
+		Subject:         subject,
+		Issuer:          strings.TrimSpace(response.GetIssuer()),
+		Username:        strings.TrimSpace(response.GetUsername()),
+		Email:           strings.TrimSpace(response.GetEmail()),
+		DisplayName:     strings.TrimSpace(response.GetDisplayName()),
+		EmailVerified:   response.EmailVerified,
+		ManagedRole:     response.GetManagedRole(),
+		GroupMembership: membershipFromResponse(response.GetGroupMembership()),
+		RefreshState:    response.GetRefreshState(),
 	}, nil
 }
 
@@ -134,7 +143,7 @@ func pluginCallError(ctx context.Context, installationID int, op string, err err
 	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, ErrUserDisabled):
 		return err
 	case errors.Is(err, plugins.ErrInstallationDisabled):
-		return ErrInvalidCredentials
+		return &signInRefusalError{err: ErrInvalidCredentials, reason: "sign-in provider turned off"}
 	}
 	if st, ok := status.FromError(err); ok && st.Code() == codes.Unauthenticated {
 		return ErrInvalidCredentials

@@ -41,12 +41,30 @@ import {
   useUnmatchedLibraryItems,
 } from "@/hooks/queries/admin/libraries";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useT } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
+import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { cn } from "@/lib/utils";
 
 // IGNORABLE_UNMATCHED_TYPES are the content types an admin can mark as
 // intentionally unmatched.
 const IGNORABLE_UNMATCHED_TYPES = new Set(["movie", "series"]);
+
+/**
+ * The label for an item's match status, which the API sends as English
+ * data. A status the server doesn't send shows as sent.
+ */
+function statusLabel(t: Translate, status: string): string {
+  switch (status) {
+    case "unmatched":
+      return t("web.admin.libraries.unmatched.status.unmatched");
+    case "pending":
+      return t("web.admin.libraries.unmatched.status.pending");
+    case "ambiguous":
+      return t("web.admin.libraries.unmatched.status.ambiguous");
+    default:
+      return status;
+  }
+}
 
 export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
@@ -172,10 +190,13 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
   );
 
   // The linked title and its year, as the table's first cell and a card's heading.
+  // The title can be in either script: it reads in its own direction, so "100% Wolf"
+  // keeps its digits first in a right-to-left page.
   const titleWithYear = (u: UnmatchedLibraryItem) => (
     <>
       <Link
         to={`/item/${u.content_id}`}
+        dir="auto"
         className="hover:text-primary underline-offset-2 hover:underline"
       >
         {u.title}
@@ -199,9 +220,14 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
             setPage(0);
           }}
         >
+          {/* Sized to the selected label (180px at least) so longer translations aren't cut off. */}
           <SelectTrigger
             aria-label={t("web.admin.libraries.unmatched.viewLabel")}
-            className={cn("h-8 w-full text-xs sm:w-[180px]", TOUCH_CONTROL_CLASS, "max-lg:text-sm")}
+            className={cn(
+              "h-8 w-full text-xs sm:w-auto sm:min-w-[180px] sm:shrink-0",
+              TOUCH_CONTROL_CLASS,
+              "max-lg:text-sm",
+            )}
           >
             <SelectValue />
           </SelectTrigger>
@@ -266,12 +292,14 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
                 items.map((u) => (
                   <TableRow key={u.content_id}>
                     <TableCell className="font-medium">{titleWithYear(u)}</TableCell>
-                    <TableCell className="text-sm">{u.library_name}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{u.content_type}</Badge>
+                    <TableCell className="text-sm">
+                      <span dir="auto">{u.library_name}</span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{u.status}</Badge>
+                      <Badge variant="outline">{itemTypeLabel(t, u.content_type)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{statusLabel(t, u.status)}</Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">{rowActions(u, "h-7 text-xs")}</div>
@@ -291,14 +319,16 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
               <h3 className="font-medium break-words">{titleWithYear(u)}</h3>
               <CardFields>
                 <CardField label={t("web.admin.libraries.column.library")}>
-                  {u.library_name}
+                  <span dir="auto">{u.library_name}</span>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.type")}>
-                  <Badge variant="outline">{u.content_type}</Badge>
+                  <Badge variant="outline" className="max-w-full whitespace-normal">
+                    {itemTypeLabel(t, u.content_type)}
+                  </Badge>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.status")}>
                   <Badge variant="secondary" className="max-w-full whitespace-normal">
-                    {u.status}
+                    {statusLabel(t, u.status)}
                   </Badge>
                 </CardField>
               </CardFields>

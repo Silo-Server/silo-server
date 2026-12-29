@@ -36,7 +36,10 @@ var (
 // number, such as "Season". It is not a season number: the episode numbers in
 // the file names still decide the season.
 func isBareSeasonDirectory(segment string) bool {
-	return bareSeasonDirectoryRe.MatchString(strings.TrimSpace(segment))
+	segment = strings.TrimSpace(segment)
+	// The longest label, with every letter folded to a multibyte rune, is far
+	// below this bound.
+	return len(segment) <= 48 && bareSeasonDirectoryRe.MatchString(segment)
 }
 
 // isBareSeasonFolder is isBareSeasonDirectory for a folder that holds a file
@@ -55,21 +58,26 @@ func isBareSeasonFolder(segment, fileTitle string) bool {
 // number (or, in the number-first form, after the label): only years,
 // provider tags, and release tokens may follow.
 func seasonLabelStandsAlone(label, rest string) bool {
-	if !wordSeasonDirectoryLabelRe.MatchString(label) {
-		return true
-	}
+	return !wordSeasonDirectoryLabelRe.MatchString(label) || onlyReleaseDetailsFollow(rest)
+}
+
+// onlyReleaseDetailsFollow reports whether rest, the text after a season
+// number, holds nothing but years, provider tags, and release tokens.
+func onlyReleaseDetailsFollow(rest string) bool {
 	rest = stripFolderTags(rest)
 	for {
 		rest = strings.TrimLeft(rest, " ._-[](){}")
 		if rest == "" {
 			return true
 		}
-		if !seasonYearPrefixRe.MatchString(rest) {
+		if len(rest) < 4 || (rest[0] != '1' && rest[0] != '2') || !seasonYearPrefixRe.MatchString(rest) {
 			break
 		}
 		rest = rest[4:]
 	}
-	return startsWithMatch(episodeTechnicalRe, rest) || startsWithMatch(inferReleaseTokenRe, rest) || startsWithMatch(inferTechnicalSuffixRe, rest)
+	return (mayHaveEpisodeTechnicalTerm(rest) && startsWithMatch(episodeTechnicalRe, rest)) ||
+		(mayHaveReleaseToken(rest) && startsWithMatch(inferReleaseTokenRe, rest)) ||
+		(mayHaveTechnicalSuffix(rest) && startsWithMatch(inferTechnicalSuffixRe, rest))
 }
 
 func startsWithMatch(re *regexp.Regexp, value string) bool {
@@ -91,18 +99,30 @@ func mayBeShowFolder(segment, fileStem string) bool {
 
 // seasonDirectoryNumber recognizes a season directory without borrowing numbers
 // from a show title. A title before the season label must match the parent show
-// directory, as in Show/Show.S02.1080p; Season 2 needs no parent evidence.
+// directory, as in Show/Show.S02.1080p, unless the parent carries provider IDs;
+// Season 2 needs no parent evidence.
 // topLevel marks a folder directly in the library folder, which may be the show.
 func seasonDirectoryNumber(segment, parent string, allowNumeric, topLevel bool) (int, bool) {
+	return seasonDirectoryNumberUnder(segment, parent, allowNumeric, topLevel, true)
+}
+
+// seasonDirectoryNumberUnder is seasonDirectoryNumber for a parent that may
+// not be a show folder: a configured library folder's provider IDs name no
+// show, so with parentMayBeShow false only a matching title counts.
+func seasonDirectoryNumberUnder(segment, parent string, allowNumeric, topLevel, parentMayBeShow bool) (int, bool) {
 	segment = strings.TrimSpace(segment)
-	if specialsDirRe.MatchString(segment) {
+	if isSpecialsDir(segment) {
 		return 0, true
 	}
-	if allowNumeric && numericSeasonDirRe.MatchString(segment) {
+	if allowNumeric && isShortDigits(segment) {
 		number, _ := strconv.Atoi(segment)
 		return number, true
 	}
-	if match := reversedSeasonDirectoryRe.FindStringSubmatchIndex(segment); match != nil {
+	if !hasASCIIDigit(segment) {
+		// Every numbered form below needs a digit.
+		return 0, false
+	}
+	if match := findReversedSeasonDirectory(segment); match != nil {
 		label := segment[match[6]:match[7]]
 		// 21st S.W.A.T. is a title; an ordinal needs a spelled-out label.
 		ordinalLetter := match[4] >= 0 && strings.EqualFold(label, "s")
@@ -111,19 +131,74 @@ func seasonDirectoryNumber(segment, parent string, allowNumeric, topLevel bool) 
 			return number, true
 		}
 	}
+	var matches [][]int
+	if !isASCIIText(segment) || mayHaveSeasonLabel(segment) {
+		matches = seasonDirectoryTokenRe.FindAllStringSubmatchIndex(segment, -1)
+	}
+	if len(matches) == 0 {
+		return 0, false
+	}
 	parent = filepath.Base(strings.ReplaceAll(parent, `\`, "/"))
 	parentName, _ := parseTitleYearCandidate(parent)
 	parentTitle := normalizeInferComparable(parentName)
-	for _, match := range seasonDirectoryTokenRe.FindAllStringSubmatchIndex(segment, -1) {
+	// A provider-tagged parent names one show, so its season folders may
+	// carry another title for it (an original-title show folder holding
+	// international-title seasons: فوضى {tmdb-227604}/Fauda - S01). A folder
+	// with its own provider tag names its own show. Only the short S01 form
+	// counts there, with the number right after the S and only release
+	// details after it: Season and Series also appear in titles (Open Season
+	// 2, World Series 2020), as do a spaced S (U.S. 2020) and an S inside a
+	// title (35mm S1 Scan), and a prefix with release details is a release
+	// name whose group may look like one (Movie.2160p.WEB-DL-S3). A token
+	// whose title matches the parent wins over this fallback.
+	parentTagged := parentMayBeShow && ParseFolderIDs(parent) != nil && ParseFolderIDs(segment) == nil
+	fallback, hasFallback := 0, false
+	for _, match := range matches {
+		label := segment[match[2]:match[3]]
+		number, _ := strconv.Atoi(segment[match[4]:match[5]])
 		prefix := normalizeInferComparable(segment[:match[0]])
 		if prefix != "" && (parentTitle == "" || prefix != parentTitle) {
+			if parentTagged && !hasFallback && strings.EqualFold(label, "s") && match[3] == match[4] &&
+				onlyReleaseDetailsFollow(segment[match[5]:]) && !matchTechnicalSuffix(segment[:match[0]]) {
+				fallback, hasFallback = number, true
+			}
 			continue
 		}
-		if prefix == "" && topLevel && !seasonLabelStandsAlone(segment[match[2]:match[3]], segment[match[5]:]) {
+		if prefix == "" && topLevel && !seasonLabelStandsAlone(label, segment[match[5]:]) {
 			continue
 		}
-		number, _ := strconv.Atoi(segment[match[4]:match[5]])
 		return number, true
 	}
-	return 0, false
+	return fallback, hasFallback
+}
+
+// mayHaveSeasonLabel is a necessary condition for seasonDirectoryTokenRe on
+// ASCII text. Every ASCII-spellable label starts with s, t, or k and is all
+// letters, and the pattern puts it at a token boundary followed by optional
+// separators and a digit.
+func mayHaveSeasonLabel(segment string) bool {
+	for i := 0; i < len(segment); i++ {
+		if i > 0 && !isSeasonTokenBoundary(segment[i-1]) {
+			continue
+		}
+		if c := lowerASCII(segment[i]); c != 's' && c != 't' && c != 'k' {
+			continue
+		}
+		end := i + 1
+		for end < len(segment) && isASCIILetter(segment[end]) {
+			end++
+		}
+		if separatorsThenDigit(segment, end) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSeasonTokenBoundary(b byte) bool {
+	return b == ' ' || b == '.' || b == '_' || b == '-' || b == '[' || b == ']'
+}
+
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }

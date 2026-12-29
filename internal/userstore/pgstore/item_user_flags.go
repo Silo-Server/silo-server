@@ -16,7 +16,11 @@ var _ userstore.ItemUserFlagStore = (*PostgresUserStore)(nil)
 // one ID at a time. OFFSET 0 keeps each EXISTS a per-ID index probe: without
 // it the planner may hash every completed row the profile has, which for a
 // long watch history costs far more than the page's probes, and the probe
-// keeps one plan for every profile, so a cached generic plan is safe.
+// keeps one plan for every profile, so a cached generic plan is safe. The
+// progress probe says completed IS TRUE (the column is NOT NULL, so the rows
+// match) because completed alone matches the partial index
+// idx_uwp_profile_completed_cursor, which cannot seek the item; a generic plan
+// that chose it read the profile's completed history for each played ID.
 var itemUserFlagsSQL = `SELECT 'favorite', media_item_id FROM user_favorites
 	WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
 UNION ALL
@@ -30,7 +34,7 @@ SELECT 'played', t.media_item_id FROM unnest($4::text[]) AS t(media_item_id)
 	WHERE EXISTS (
 		SELECT 1 FROM user_watch_progress wp
 		WHERE wp.user_id = $1 AND wp.profile_id = $2 AND wp.media_item_id = t.media_item_id
-		  AND wp.completed AND ` + visibleProgressSQL("wp") + `
+		  AND wp.completed IS TRUE AND ` + visibleProgressSQL("wp") + `
 		OFFSET 0
 	) OR EXISTS (
 		SELECT 1 FROM user_watch_history h

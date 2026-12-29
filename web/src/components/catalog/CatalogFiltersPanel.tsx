@@ -1,5 +1,5 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import {
   createEmptyQueryDefinition,
@@ -24,7 +24,10 @@ import {
 } from "@/pages/catalogSearchParams";
 
 import ActiveFilterBadges from "./ActiveFilterBadges";
-import CatalogFilterBar, { CATALOG_SOURCE_ORDER_SORT_FIELD } from "./CatalogFilterBar";
+import CatalogFilterBar, {
+  CATALOG_SOURCE_ORDER_SORT_FIELD,
+  type CollectionDefaultSort,
+} from "./CatalogFilterBar";
 import CatalogFilterSheet from "./CatalogFilterSheet";
 import { getActiveFilterBadges } from "./catalogFilterBadges";
 
@@ -45,6 +48,7 @@ export interface CatalogFiltersPanelProps {
    * viewer picks another, and picking it again sends `sort=relevance`.
    */
   relevanceSort?: boolean;
+  collectionDefaultSort?: CollectionDefaultSort;
 }
 
 export default function CatalogFiltersPanel({
@@ -60,11 +64,13 @@ export default function CatalogFiltersPanel({
   resultCountLoading = false,
   libraryType,
   relevanceSort = false,
+  collectionDefaultSort,
 }: CatalogFiltersPanelProps) {
   const t = useT();
   // Badge labels come from a plain helper; recompute them on a language change.
   const language = useAppLanguage();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const [editorMode, setEditorMode] = useState<"guided" | "advanced">("guided");
 
   const isLocked = state.source === "section";
@@ -188,6 +194,7 @@ export default function CatalogFiltersPanel({
         onUpdate={updateToolbar}
         activeFilterCount={activeCount}
         onOpenFilters={() => setSheetOpen(true)}
+        filtersButtonRef={filtersButtonRef}
         showMediaScopeSelector={showMediaScopeSelector}
         allowPersonalizedSorts={allowPersonalizedSorts}
         sortRelevanceScope={sortRelevanceScope}
@@ -204,6 +211,7 @@ export default function CatalogFiltersPanel({
                   ? t("web.catalog.sort.listOrder")
                   : undefined
         }
+        collectionDefaultSort={collectionDefaultSort}
         allowEpisodeMediaScope={!isCollectionSource}
       />
 
@@ -214,6 +222,7 @@ export default function CatalogFiltersPanel({
           state={state}
           open={sheetOpen}
           onOpenChange={setSheetOpen}
+          returnFocusRef={filtersButtonRef}
           guidedState={guidedState}
           onUpdate={updateGuided}
           libraries={libraryOptions}
@@ -245,6 +254,7 @@ export function CatalogFilterSheetContainer({
   state,
   open,
   onOpenChange,
+  returnFocusRef,
   guidedState,
   onUpdate,
   libraries,
@@ -264,6 +274,7 @@ export function CatalogFilterSheetContainer({
   state: CatalogSearchState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   guidedState: GuidedFormState;
   onUpdate: (patch: Partial<GuidedFormState>) => void;
   libraries: Array<{ id: number; name: string }>;
@@ -289,6 +300,7 @@ export function CatalogFilterSheetContainer({
     <CatalogFilterSheet
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusRef={returnFocusRef}
       state={guidedState}
       onUpdate={onUpdate}
       libraries={libraries}

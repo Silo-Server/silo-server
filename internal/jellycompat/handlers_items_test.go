@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -40,6 +40,10 @@ func (s *countingContentService) GetItemDetail(_ context.Context, _ *Session, co
 	// content ID is requested that we did not pre-stage. Tests should still
 	// observe getItemDetailCalls to detect unexpected lookups.
 	return &upstreamItemDetail{ContentID: contentID}, nil
+}
+
+func (s *countingContentService) GetItemVersions(context.Context, *Session, string) ([]catalog.FileVersion, error) {
+	panic("unused")
 }
 
 func (s *countingContentService) GetItemDetailsByIDs(ctx context.Context, session *Session, contentIDs []string, libraryID *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
@@ -96,20 +100,6 @@ func (s *countingContentService) ListItemFilters(context.Context, *Session, url.
 func (s *countingContentService) EnrichSeriesUserData(context.Context, *Session, []upstreamListItem) {
 }
 
-type recordingSearchContentService struct {
-	countingContentService
-	options []SearchItemsOptions
-	result  *upstreamBrowseResponse
-}
-
-func (s *recordingSearchContentService) SearchItems(_ context.Context, _ *Session, opts SearchItemsOptions) (*upstreamBrowseResponse, error) {
-	s.options = append(s.options, opts)
-	if s.result != nil {
-		return s.result, nil
-	}
-	return &upstreamBrowseResponse{Items: []upstreamListItem{}}, nil
-}
-
 func performEpisodesRequest(t *testing.T, h *ItemsHandler, target, seriesID string) queryResultDTO {
 	t.Helper()
 	req := httptest.NewRequest("GET", target, nil)
@@ -160,7 +150,6 @@ func TestHandleEpisodes_AuthoritativeSeasonID(t *testing.T) {
 		userData:    &mockUserDataService{},
 		codec:       codec,
 		mapper:      newMapper(codec, &config.Config{}),
-		images:      NewImageCache(time.Hour, time.Now),
 		episodeRepo: episodeRepo,
 		seasonRepo: &fakeSeasonByIDRepo{seasons: map[string]*models.Season{
 			seasonContentID: {ContentID: seasonContentID, SeriesID: seriesContentID, SeasonNumber: 1},

@@ -18,9 +18,10 @@ import {
   subtitleWindowUrl,
 } from "../utils/subtitleWindows";
 
-// A PGS composition stays on screen until the next one replaces it, and the
-// server's positioned extract starts at the window, so a fresh window reaches
-// back far enough to include a subtitle already showing at the playhead.
+// A PGS composition stays on screen until the next one replaces it. The server
+// starts a window early enough to draw its first screen, but only when it can,
+// so a fresh window also reaches back to include a subtitle already showing at
+// the playhead.
 const SEEK_BACKOFF = 10;
 // Decoding is the costly step, and a crafted stream could redefine a huge
 // object on every display set. Real streams stay well under this, even a

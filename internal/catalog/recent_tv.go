@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const (
@@ -32,9 +33,12 @@ const (
 // rows.
 type RecentTVTarget struct {
 	ContentID string
-	EventID   string
-	Type      string
-	AddedAt   time.Time
+	// SeriesID is the show the event belongs to: ContentID itself on a series
+	// target.
+	SeriesID string
+	EventID  string
+	Type     string
+	AddedAt  time.Time
 	// PlayContentID is a profile-INDEPENDENT anchor hint: the episode this
 	// availability event is about. It ignores progress and other per-profile
 	// state. (Events form only from arrivals within the playback-quality
@@ -556,13 +560,14 @@ func (r *RecentTVRepository) List(ctx context.Context, q RecentTVQuery) ([]Recen
 // more targets exist instead of counting them. Only LibraryIDs, Access,
 // SnapshotAt, and Limit apply.
 //
-// It picks a cutoff, the Nth newest availability row, and groups the complete
-// history of every show with an arrival at or after it. Every event whose
-// newest arrival is at or after the cutoff belongs to such a show, so those
-// events are exact; older events of other shows are not needed to rank them.
-// When the cutoff yields too few targets it moves back, and when the window
-// grows past recentTVNewestMaxWindow (typically just after a bulk import) it
-// falls back to the full List query.
+// It picks a cutoff, the Nth newest availability row, and groups the recent
+// arrivals of every show with an arrival at or after it, reaching back far
+// enough that each event touching the cutoff is whole (see
+// buildRecentTVNewestQuery). Every event whose newest arrival is at or after
+// the cutoff belongs to such a show, so those events are exact; older events
+// of other shows are not needed to rank them.
+// When a window yields too few targets the cutoff moves back. If even the
+// largest window falls short, the full List query handles the remaining cases.
 func (r *RecentTVRepository) ListNewest(ctx context.Context, q RecentTVQuery) ([]RecentTVTarget, bool, error) {
 	if r == nil || r.pool == nil || len(q.LibraryIDs) == 0 {
 		return []RecentTVTarget{}, false, nil
@@ -612,35 +617,46 @@ const (
 // lookups far above their real cost, which can cross jit_above_cost; compiling
 // then costs several times more than executing the few-millisecond query.
 func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQuery) (targets []RecentTVTarget, found bool, err error) {
-	for window := (q.Limit + 1) * recentTVNewestWindowGrowth; window <= recentTVNewestMaxWindow; window *= recentTVNewestWindowGrowth {
-		var cutoff time.Time
-		haveCutoff := false
+	window := (q.Limit + 1) * recentTVNewestWindowGrowth
+	var before *time.Time
+	previous := 0
+	for window <= recentTVNewestMaxWindow {
+		// The last query included every arrival tied at its cutoff, even
+		// when a whole import shared one timestamp. Seek strictly past them
+		// for the additional rows and look back another window for the floor.
+		step := window - previous
+		var cutoff, floor *time.Time
 		err := queryWithoutJIT(ctx, r.pool, `
-			SELECT recent.first_seen_at
-			FROM unnest($1::int[]) AS folder(id)
-			CROSS JOIN LATERAL (
-				SELECT el.first_seen_at
-				FROM episode_libraries el
-				WHERE el.media_folder_id = folder.id
-				ORDER BY el.first_seen_at DESC
-				LIMIT $2
-			) recent
-			ORDER BY recent.first_seen_at DESC
-			OFFSET $2 - 1
-			LIMIT 1
-		`, []any{q.LibraryIDs, window}, func(rows pgx.Rows) error {
-			haveCutoff = true
-			return rows.Scan(&cutoff)
+			SELECT newest[$2], newest[$3]
+			FROM (
+				SELECT array_agg(first_seen_at ORDER BY first_seen_at DESC) AS newest
+				FROM (
+					SELECT recent.first_seen_at
+					FROM unnest($1::int[]) AS folder(id)
+					CROSS JOIN LATERAL (
+						SELECT el.first_seen_at
+						FROM episode_libraries el
+						WHERE el.media_folder_id = folder.id
+						  AND el.first_seen_at < COALESCE($4::timestamptz, 'infinity')
+						ORDER BY el.first_seen_at DESC
+						LIMIT $3
+					) recent
+					ORDER BY recent.first_seen_at DESC
+					LIMIT $3
+				) top
+			) arrivals
+		`, []any{q.LibraryIDs, step, step + window*recentTVNewestLookbackWindows, before}, func(rows pgx.Rows) error {
+			return rows.Scan(&cutoff, &floor)
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("finding recently-added TV cutoff: %w", err)
 		}
-		if !haveCutoff {
+		if cutoff == nil {
 			// Fewer arrivals than the window: grouping everything is the
 			// full query's job.
 			return nil, false, nil
 		}
-		sqlText, args := buildRecentTVNewestQuery(q, cutoff)
+		sqlText, args := buildRecentTVNewestQuery(q, *cutoff, floor)
 		page := recentTVTargetRows{targets: newRecentTVTargets(q.Limit + 1)}
 		if err := queryWithoutJIT(ctx, r.pool, sqlText, args, page.scan); err != nil {
 			return nil, false, fmt.Errorf("listing recently-added TV events: %w", err)
@@ -648,23 +664,57 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 		if len(page.targets) > q.Limit {
 			return page.targets, true, nil
 		}
+		// A bulk import can fill a window with just a few shows. Use the
+		// remaining budget before falling back to grouping the entire library.
+		if window == recentTVNewestMaxWindow {
+			break
+		}
+		before = cutoff
+		previous = window
+		window = min(window*recentTVNewestWindowGrowth, recentTVNewestMaxWindow)
 	}
 	return nil, false, nil
 }
 
+const (
+	// recentTVNewestLookback is how far before its cutoff a ListNewest window
+	// reads arrivals (see buildRecentTVNewestQuery). It must exceed
+	// recentTVArrivalGap; a day settles all but day-long import chains.
+	recentTVNewestLookback = 24 * time.Hour
+	// recentTVNewestLookbackWindows caps that read at this many windows of
+	// arrivals before the cutoff. Just after a bulk import or a first scan, a
+	// day holds far more arrivals than the active shows' histories: the
+	// lookback then starts at that floor, and those shows read their whole
+	// history instead.
+	recentTVNewestLookbackWindows = 1
+)
+
 // buildRecentTVNewestQuery renders one ListNewest window: unique targets whose
-// newest arrival is at or after cutoff, grouped from the full availability
-// history of the shows active since cutoff.
-func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any) {
+// newest arrival is at or after cutoff, grouped from the recent arrivals of
+// the shows active since cutoff. The lookback starts recentTVNewestLookback
+// before cutoff, or at floor when that is later (nil: no floor). floor must not
+// be after cutoff, or arrivals between them would go unread.
+func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time, floor *time.Time) (string, []any) {
 	c := buildRecentTVConditions(q)
-	args := append(c.args, cutoff, q.Limit+1, 0)
-	cutoffIdx, limitIdx, offsetIdx := c.argIdx, c.argIdx+1, c.argIdx+2
-	// DISTINCT runs once over the few index rows past the cutoff; the lateral
-	// then reads each active show's history through episodes(series_id).
-	// Shows the caller cannot see are skipped here, not after grouping, so a
-	// restricted profile's windows stay as cheap as an open one's.
-	arrivalRows := fmt.Sprintf(`SELECT active.series_id, history.episode_id, history.first_seen_at
-		FROM (
+	args := append(c.args, cutoff, q.Limit+1, 0, floor)
+	cutoffIdx, limitIdx, offsetIdx, floorIdx := c.argIdx, c.argIdx+1, c.argIdx+2, c.argIdx+3
+	// GREATEST ignores a NULL floor.
+	lookbackStart := fmt.Sprintf("GREATEST($%d::timestamptz - interval '%d seconds', $%d::timestamptz)", cutoffIdx, int64(recentTVNewestLookback/time.Second), floorIdx)
+	// DISTINCT runs once over the few index rows past the cutoff. Shows the
+	// caller cannot see are skipped here, not after grouping, so a restricted
+	// profile's windows stay as cheap as an open one's.
+	//
+	// recent reads the libraries' arrivals since the lookback start through
+	// their arrival-time index and keeps the active shows' ones, so a show
+	// with years of episodes costs only its latest ones. Grouping them gives
+	// every event the full history gives, except that the first event may be
+	// cut short: an event is exact when it starts at least recentTVArrivalGap
+	// after the lookback start, because an earlier arrival within the gap
+	// would then also be read. A show whose event reaching the cutoff starts
+	// sooner (an import chain running for a day, or a show active during a
+	// bulk import that moved the lookback start up to the floor) reads its
+	// whole history instead.
+	arrivalRows := fmt.Sprintf(`WITH active AS MATERIALIZED (
 			SELECT DISTINCT e.series_id
 			FROM episode_libraries el
 			JOIN episodes e ON e.content_id = el.episode_id
@@ -672,14 +722,29 @@ func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any)
 			WHERE el.media_folder_id = ANY($1)
 			  AND el.first_seen_at >= $%[2]d
 			  AND %[3]s
-		) active
+		),
+		recent AS MATERIALIZED (%[4]s),
+		unsettled AS MATERIALIZED (
+			SELECT DISTINCT series_id
+			FROM (%[5]s) recent_events
+			WHERE first_seen_at >= $%[2]d
+			  AND event_start < %[6]s + interval '%[7]d seconds'
+		)
+		SELECT series_id, episode_id, first_seen_at
+		FROM recent
+		WHERE series_id NOT IN (SELECT series_id FROM unsettled)
+		UNION ALL
+		SELECT unsettled.series_id, history.episode_id, history.first_seen_at
+		FROM unsettled
 		CROSS JOIN LATERAL (
 			SELECT el.episode_id, el.first_seen_at
 			FROM episodes e
 			JOIN episode_libraries el ON el.episode_id = e.content_id
-			WHERE e.series_id = active.series_id
+			WHERE e.series_id = unsettled.series_id
 			  AND %[1]s
-		) history`, c.episodeRows, cutoffIdx, c.eventWhere)
+		) history`, c.episodeRows, cutoffIdx, c.eventWhere,
+		recentTVArrivalRowsSQL("el.first_seen_at >= "+lookbackStart+"\n\t\t\t  AND e.series_id IN (SELECT series_id FROM active)\n\t\t\t  AND "+c.episodeRows),
+		recentTVArrivalEventsSQL("SELECT * FROM recent"), lookbackStart, int64(recentTVArrivalGap/time.Second))
 	recentSeries := fmt.Sprintf(`%s
 		  AND mi.content_id IN (
 			SELECT mil_recent.content_id
@@ -765,16 +830,12 @@ func buildRecentTVConditions(q RecentTVQuery) recentTVConditions {
 	appendAllowedContentCondition("mi.content_id", access.AllowedContentIDs, &seriesConditions, &args, &argIdx)
 
 	if prefix := strings.TrimSpace(q.NamePrefix); prefix != "" {
-		pattern := likePrefixPattern(strings.ToLower(prefix))
-		eventConditions = append(eventConditions, fmt.Sprintf(
-			"(LOWER(COALESCE(NULLIF(BTRIM(si.sort_title), ''), si.title)) LIKE $%d ESCAPE '\\' OR LOWER(aer.episode_title) LIKE $%d ESCAPE '\\')",
-			argIdx, argIdx,
-		))
-		seriesConditions = append(seriesConditions, fmt.Sprintf(
-			"LOWER(COALESCE(NULLIF(BTRIM(mi.sort_title), ''), mi.title)) LIKE $%d ESCAPE '\\'",
-			argIdx,
-		))
-		args = append(args, pattern)
+		eventSeries, arg := namePrefixCondition(strings.ReplaceAll(sortTitleKeyExpr, "mi.", "si."), prefix, argIdx)
+		eventEpisode, _ := namePrefixCondition(episodeTitleKey("aer.episode_title"), prefix, argIdx)
+		eventConditions = append(eventConditions, "("+eventSeries+" OR "+eventEpisode+")")
+		seriesCondition, _ := sortTitlePrefixCondition(prefix, argIdx)
+		seriesConditions = append(seriesConditions, seriesCondition)
+		args = append(args, arg)
 		argIdx++
 	}
 	c := recentTVConditions{
@@ -847,9 +908,9 @@ type recentTVTargetRows struct {
 }
 
 func (p *recentTVTargetRows) scan(rows pgx.Rows) error {
-	var contentID, targetType, playContentID, eventID *string
+	var contentID, targetType, seriesID, playContentID, eventID *string
 	var addedAt *time.Time
-	scanArgs := []any{&contentID, &targetType, &addedAt, &playContentID, &eventID}
+	scanArgs := []any{&contentID, &targetType, &addedAt, &seriesID, &playContentID, &eventID}
 	if p.withTotal {
 		scanArgs = append(scanArgs, &p.total)
 	}
@@ -858,6 +919,9 @@ func (p *recentTVTargetRows) scan(rows pgx.Rows) error {
 	}
 	if contentID != nil && targetType != nil && addedAt != nil {
 		target := RecentTVTarget{ContentID: *contentID, Type: *targetType, AddedAt: *addedAt}
+		if seriesID != nil {
+			target.SeriesID = *seriesID
+		}
 		if eventID != nil {
 			target.EventID = *eventID
 		}
@@ -1024,7 +1088,7 @@ func recentTVEventIDSQL(eventStart string) string {
 // query shape has produced the same page columns.
 func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 	return fmt.Sprintf(`
-	SELECT page.target_id, page.target_type, page.added_at,
+	SELECT page.target_id, page.target_type, page.added_at, page.series_id,
 	       COALESCE(page.single_episode_id, play_target.content_id) AS play_content_id, %[3]s AS event_id%[1]s
 	%[2]s
 	-- Anchor hint only: profile-independent by design, so this page can be
@@ -1054,6 +1118,18 @@ func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 	) play_target ON true
 	ORDER BY page.added_at DESC, page.target_type ASC, page.target_id ASC, page.event_start ASC NULLS FIRST
 	`, totalColumn, fromClause, recentTVEventIDSQL("page.event_start"))
+}
+
+// UseSeriesPoster puts the series poster on the card of a single-episode
+// arrival, so it matches the series cards beside it in an arrival-grouped
+// Recently Added list. An episode card's own poster is its season's first; it
+// stays when the series has none. Episode-scoped rows are not grouped and keep
+// it too. The thumbhash moves with the path so the placeholder matches the image.
+func UseSeriesPoster(item *models.MediaItem, path, thumbhash string) {
+	if path == "" {
+		return
+	}
+	item.PosterPath, item.PosterThumbhash = path, thumbhash
 }
 
 func appendAllowedContentCondition(column string, allowed []string, conditions *[]string, args *[]any, argIdx *int) {

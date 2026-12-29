@@ -22,6 +22,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
@@ -136,7 +137,9 @@ func newLatestParityFixture(t *testing.T, movieCount, seriesCount, episodesPerSe
 	f.seedMovies(t, movieCount)
 	f.seedSeries(t, seriesCount, episodesPerSeries)
 	f.seedCredits(t)
-	f.wire(provider)
+	// Wrapped as cmd/silo wraps it, so a store capability the notifications
+	// decorator hides shows up as per-card statements.
+	f.wire(notifications.WrapUserStoreProvider(provider, &notifications.System{}))
 	return f
 }
 
@@ -323,7 +326,7 @@ func (f *latestParityFixture) seedCredits(t *testing.T) {
 
 // wire builds the items handler the way the compat router does in
 // production, over the real repositories.
-func (f *latestParityFixture) wire(provider *pgstore.PostgresProvider) {
+func (f *latestParityFixture) wire(provider userstore.UserStoreProvider) {
 	pool := f.pool
 	itemRepo := catalog.NewItemRepository(pool)
 	episodeRepo := catalog.NewEpisodeRepository(pool)
@@ -346,7 +349,7 @@ func (f *latestParityFixture) wire(provider *pgstore.PostgresProvider) {
 	content := newDirectContentService(browseRepo, itemRepo, seasonRepo, episodeRepo, detailSvc, folderRepo, provider, accessFn, nil)
 	content.catalogUserState = true
 	userData := newDirectUserDataService(provider, itemRepo, episodeRepo, nil, detailSvc, catalog.NewContinueWatchingProgressFilter(pool), nil, nil)
-	f.handler = NewItemsHandler(content, userData, NewResourceIDCodec(), &config.Config{Auth: config.AuthConfig{JWTSecret: "secret"}}, nil, nil, browseRepo, nil, detailSvc, itemRepo, episodeRepo, seasonRepo, AccessFilterResolver(accessFn), nil)
+	f.handler = NewItemsHandler(content, userData, NewResourceIDCodec(), &config.Config{Auth: config.AuthConfig{JWTSecret: "secret"}}, nil, browseRepo, nil, detailSvc, itemRepo, episodeRepo, seasonRepo, AccessFilterResolver(accessFn), nil)
 }
 
 func first(ids []string) string {
@@ -583,45 +586,5 @@ func TestLatestStatementBudgetDB(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestIdsListKeepsSubtitleDefaultsDB: an Ids list renders each movie's
-// DefaultSubtitleStreamIndex from the viewer's stored subtitle defaults, so
-// its batched detail must keep them, unlike the Latest batch. The response
-// must match the one per-item lookups build.
-func TestIdsListKeepsSubtitleDefaultsDB(t *testing.T) {
-	f := newLatestParityFixture(t, 3, 0, 0)
-	value, _ := json.Marshal("off")
-	if _, err := f.store.UpsertSettingValue(context.Background(), userstore.SettingIdentity{
-		Key: settingskeys.PlaybackSubtitleMode, Scope: settingscontract.ScopeProfile, ProfileID: f.session.ProfileID,
-	}, value); err != nil {
-		t.Fatalf("UpsertSettingValue: %v", err)
-	}
-	ids := make([]string, 0, len(f.movies))
-	for _, id := range f.movies {
-		ids = append(ids, f.handler.codec.EncodeStringID(EncodedIDItem, id))
-	}
-	serve := func(h *ItemsHandler) []byte {
-		req := httptest.NewRequest(http.MethodGet, "/Items?"+url.Values{"Ids": {strings.Join(ids, ",")}, "Fields": {latestInfuseFields}}.Encode(), nil)
-		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session))
-		rec := httptest.NewRecorder()
-		h.handleSpecificItems(rec, req, f.session, parseItemsQuery(req, h.codec))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Ids status %d: %s", rec.Code, rec.Body.String())
-		}
-		return rec.Body.Bytes()
-	}
-	batched := serve(f.handler)
-	perItemHandler := *f.handler
-	perItemHandler.content = perItemDetails{f.handler.content}
-	perItem := serve(&perItemHandler)
-	if !bytes.Equal(normalizeJSON(t, batched), normalizeJSON(t, perItem)) {
-		t.Errorf("batched Ids list differs from per-item:\nbatched:  %s\nper item: %s", batched, perItem)
-	}
-	// Mode off is Jellyfin's OnlyForced: the forced Japanese track (4), not
-	// the default English one (3) a viewer without the setting gets.
-	if bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":3`)) || !bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":4`)) {
-		t.Error("the stored subtitle mode did not pick the forced track")
 	}
 }

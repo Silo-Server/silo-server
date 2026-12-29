@@ -48,6 +48,9 @@ var SensitiveSettingKeys = map[string]bool{
 	"auth.jwt_secret": true,
 	// Audiobookshelf-compat HMAC signing key (generated + persisted as hex).
 	"audiobooks.abs.jwt_secret": true,
+	// Ed25519 stream token keys, private halves included (internal/auth;
+	// generated and rotated by the server, one JSON value).
+	config.StreamSigningKeysSettingKey: true,
 
 	// S3 — public assets, private internal, user DB, plus the legacy
 	// "operational" aliases db_loader still reads as fallbacks (L155-192;

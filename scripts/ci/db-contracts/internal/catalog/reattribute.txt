@@ -1,0 +1,3 @@
+# A resume point saved while an episode's or title's state moves is replaced by
+# an older one.
+./internal/catalog/reattribute TestMoveKeepsProgressSavedDuringItDB

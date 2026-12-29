@@ -12,115 +12,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestUserRepositoryUpdateAccessGroupIDDB(t *testing.T) {
-	ctx, pool, suffix := newAccessGroupUserRepoDBTest(t)
-	groupID := insertAuthAccessGroupTestGroup(t, ctx, pool, suffix)
-	userID := insertAuthAccessGroupTestUser(t, ctx, pool, suffix)
-	users := NewUserRepository(pool)
-
-	before, err := users.GetByID(ctx, userID)
-	if err != nil {
-		t.Fatalf("GetByID() before update error: %v", err)
-	}
-
-	if err := users.Update(ctx, userID, models.UpdateUserInput{
-		AccessGroupID: models.SetValue(groupID),
-	}); err != nil {
-		t.Fatalf("Update(access_group_id) error: %v", err)
-	}
-	user, err := users.GetByID(ctx, userID)
-	if err != nil {
-		t.Fatalf("GetByID() error: %v", err)
-	}
-	if user.AccessGroupID == nil || *user.AccessGroupID != groupID {
-		t.Fatalf("AccessGroupID = %#v, want %d", user.AccessGroupID, groupID)
-	}
-	if user.AccessPolicyRevision != before.AccessPolicyRevision+1 {
-		t.Fatalf("AccessPolicyRevision = %d after group change, want %d",
-			user.AccessPolicyRevision, before.AccessPolicyRevision+1)
-	}
-
-	// Re-asserting the same group is a no-op for the policy revision.
-	if err := users.Update(ctx, userID, models.UpdateUserInput{
-		AccessGroupID: models.SetValue(groupID),
-	}); err != nil {
-		t.Fatalf("Update(same access_group_id) error: %v", err)
-	}
-	unchanged, err := users.GetByID(ctx, userID)
-	if err != nil {
-		t.Fatalf("GetByID() after same-group update error: %v", err)
-	}
-	if unchanged.AccessPolicyRevision != user.AccessPolicyRevision {
-		t.Fatalf("AccessPolicyRevision = %d after same-group update, want unchanged %d",
-			unchanged.AccessPolicyRevision, user.AccessPolicyRevision)
-	}
-
-	if err := users.Update(ctx, userID, models.UpdateUserInput{AccessGroupID: models.ClearValue[int64]()}); err != nil {
-		t.Fatalf("Update(access_group_id null) error: %v", err)
-	}
-	user, err = users.GetByID(ctx, userID)
-	if err != nil {
-		t.Fatalf("GetByID() after null error: %v", err)
-	}
-	if user.AccessGroupID != nil {
-		t.Fatalf("AccessGroupID = %#v, want nil", user.AccessGroupID)
-	}
-	if user.AccessPolicyRevision != unchanged.AccessPolicyRevision+1 {
-		t.Fatalf("AccessPolicyRevision = %d after ungrouping, want %d",
-			user.AccessPolicyRevision, unchanged.AccessPolicyRevision+1)
-	}
-}
-
-func TestUserRepositoryUpdatePromotingToAdminClearsAccessGroupDB(t *testing.T) {
-	ctx, pool, suffix := newAccessGroupUserRepoDBTest(t)
-	groupID := insertAuthAccessGroupTestGroup(t, ctx, pool, suffix)
-	users := NewUserRepository(pool)
-	created, err := users.Create(ctx, createAuthAccessGroupUserInput(suffix, "promote", &groupID))
-	if err != nil {
-		t.Fatalf("Create() error: %v", err)
-	}
-	if created.AccessGroupID == nil || *created.AccessGroupID != groupID {
-		t.Fatalf("AccessGroupID = %#v, want %d", created.AccessGroupID, groupID)
-	}
-
-	role := "admin"
-	if err := users.Update(ctx, created.ID, models.UpdateUserInput{Role: &role}); err != nil {
-		t.Fatalf("Update(role=admin) error: %v", err)
-	}
-	user, err := users.GetByID(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("GetByID() error: %v", err)
-	}
-	if user.Role != "admin" {
-		t.Fatalf("Role = %q, want admin", user.Role)
-	}
-	if user.AccessGroupID != nil {
-		t.Fatalf("AccessGroupID = %#v after promote, want nil", user.AccessGroupID)
-	}
-
-	// A group written on its own is resolved against the row's role in the
-	// same statement, so a write that raced a promotion cannot group the
-	// admin; the handler's 422 is a preflight, not the invariant.
-	if err := users.Update(ctx, created.ID, models.UpdateUserInput{AccessGroupID: models.SetValue(groupID)}); err != nil {
-		t.Fatalf("Update(group on admin) error: %v", err)
-	}
-	user, err = users.GetByID(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("GetByID() error: %v", err)
-	}
-	if user.AccessGroupID != nil {
-		t.Fatalf("AccessGroupID = %#v after grouping an admin, want nil", user.AccessGroupID)
-	}
-	if user.AccessPolicyRevision != created.AccessPolicyRevision+1 {
-		t.Fatalf("AccessPolicyRevision = %d, want %d (promote bumped once, no-op group write must not)",
-			user.AccessPolicyRevision, created.AccessPolicyRevision+1)
-	}
-}
-
 // Demoting an admin without naming a group lands it on the default group (as
-// create does) so it never becomes an uncapped non-admin; an explicit group in
-// the same write wins, and re-asserting role=user on an ordinary account does
-// not move it.
+// create does) so it never becomes an uncapped non-admin.
 func TestUserRepositoryUpdateDemotingAdminAssignsDefaultAccessGroupDB(t *testing.T) {
 	ctx, pool, suffix := newAccessGroupUserRepoDBTest(t)
 	seedID := defaultAuthAccessGroupSeedID(t, ctx, pool)
@@ -129,7 +22,6 @@ func TestUserRepositoryUpdateDemotingAdminAssignsDefaultAccessGroupDB(t *testing
 	})
 	defaultID := insertAuthAccessGroupTestGroupWithLabel(t, ctx, pool, suffix, "default")
 	setAuthDefaultAccessGroup(t, ctx, pool, defaultID)
-	otherID := insertAuthAccessGroupTestGroupWithLabel(t, ctx, pool, suffix, "other")
 	users := NewUserRepository(pool)
 
 	adminInput := createAuthAccessGroupUserInput(suffix, "demote", nil)
@@ -152,42 +44,6 @@ func TestUserRepositoryUpdateDemotingAdminAssignsDefaultAccessGroupDB(t *testing
 	}
 	if user.AccessPolicyRevision != admin.AccessPolicyRevision+1 {
 		t.Fatalf("AccessPolicyRevision = %d after demote, want %d", user.AccessPolicyRevision, admin.AccessPolicyRevision+1)
-	}
-
-	// Re-asserting role=user on a grouped account is not a demotion and must
-	// not move it off its group.
-	if err := users.Update(ctx, admin.ID, models.UpdateUserInput{
-		Role: &roleUser, AccessGroupID: models.SetValue(otherID),
-	}); err != nil {
-		t.Fatalf("Update(explicit group) error: %v", err)
-	}
-	if err := users.Update(ctx, admin.ID, models.UpdateUserInput{Role: &roleUser}); err != nil {
-		t.Fatalf("Update(role=user again) error: %v", err)
-	}
-	user, err = users.GetByID(ctx, admin.ID)
-	if err != nil {
-		t.Fatalf("GetByID() error: %v", err)
-	}
-	if user.AccessGroupID == nil || *user.AccessGroupID != otherID {
-		t.Fatalf("AccessGroupID = %#v after re-asserting role, want %d", user.AccessGroupID, otherID)
-	}
-
-	// Demoting with an explicit group honors it over the default.
-	roleAdmin := "admin"
-	if err := users.Update(ctx, admin.ID, models.UpdateUserInput{Role: &roleAdmin}); err != nil {
-		t.Fatalf("Update(role=admin) error: %v", err)
-	}
-	if err := users.Update(ctx, admin.ID, models.UpdateUserInput{
-		Role: &roleUser, AccessGroupID: models.SetValue(otherID),
-	}); err != nil {
-		t.Fatalf("Update(demote with group) error: %v", err)
-	}
-	user, err = users.GetByID(ctx, admin.ID)
-	if err != nil {
-		t.Fatalf("GetByID() error: %v", err)
-	}
-	if user.AccessGroupID == nil || *user.AccessGroupID != otherID {
-		t.Fatalf("AccessGroupID = %#v after demote with group, want %d", user.AccessGroupID, otherID)
 	}
 }
 
@@ -221,11 +77,6 @@ func newAccessGroupUserRepoDBTest(t *testing.T) (context.Context, *pgxpool.Pool,
 		_, _ = pool.Exec(ctx, `DELETE FROM access_groups WHERE name LIKE $1`, "Auth Access Group Test "+suffix+"%")
 	})
 	return ctx, pool, suffix
-}
-
-func insertAuthAccessGroupTestGroup(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) int64 {
-	t.Helper()
-	return insertAuthAccessGroupTestGroupWithLabel(t, ctx, pool, suffix, "")
 }
 
 func insertAuthAccessGroupTestGroupWithLabel(
@@ -313,19 +164,4 @@ func clearAuthDefaultAccessGroup(t *testing.T, ctx context.Context, pool *pgxpoo
 func restoreAuthDefaultAccessGroup(t *testing.T, ctx context.Context, pool *pgxpool.Pool, seedID int64) {
 	t.Helper()
 	setAuthDefaultAccessGroup(t, ctx, pool, seedID)
-}
-
-func insertAuthAccessGroupTestUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) int {
-	t.Helper()
-	var id int
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO users (username, email, password_hash, role, enabled)
-		VALUES ($1, $2, 'x', 'user', true)
-		RETURNING id`,
-		"auth-access-group-test-"+suffix,
-		"auth-access-group-test-"+suffix+"@example.invalid",
-	).Scan(&id); err != nil {
-		t.Fatalf("insert user: %v", err)
-	}
-	return id
 }

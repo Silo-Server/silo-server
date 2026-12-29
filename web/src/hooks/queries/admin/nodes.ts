@@ -28,7 +28,7 @@ import { t } from "@/i18n";
 
 const ADMIN_STALE_TIME = 30_000;
 
-export async function fetchAdminNodes(
+async function fetchAdminNodes(
   profileContext = captureProfileRequestContext(),
 ): Promise<StreamNode[]> {
   if (!profileContext) throw new StaleApiRequestContextError();

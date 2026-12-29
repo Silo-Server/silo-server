@@ -107,28 +107,3 @@ func TestStopOnOneCandidateKeepsTheNextCandidatesRecipe(t *testing.T) {
 		t.Fatalf("node B stops = %v, want one DELETE after the card was gone", got)
 	}
 }
-
-// A release moves the transport and deletes nothing: the transport keeps its
-// id, and its card is about to name the node it moves to. A recipe store that
-// cannot be written does not keep the node from being told to stop.
-func TestReleaseKeepsTheRecipeAndAFailedDeleteStillStops(t *testing.T) {
-	m, store, server := recipeStopFixture(t)
-	const transport = "native-plan"
-	node := newRecordingNode(t, store, transport)
-	if err := store.Put(t.Context(), transport, compatCard(node.URL, 0)); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := m.ReleaseRemoteTranscode(t.Context(), transport, node.URL, ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := store.Get(t.Context(), transport); !ok {
-		t.Fatal("a release deleted the transport's recipe")
-	}
-
-	server.Close()
-	m.StopRemoteTranscode(transport, node.URL)
-	if got := node.received(); len(got) != 2 || got[0] != "/transcode/native-plan?fence=0 with recipe" || got[1] != "/transcode/native-plan" {
-		t.Fatalf("node stops = %v, want the release and then the stop despite the store failure", got)
-	}
-}

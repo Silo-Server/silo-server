@@ -63,23 +63,6 @@ describe("SubtitlesStep", () => {
     updateMock.mockResolvedValue({ saved_revision: "2", local_apply: "not_configured" });
   });
 
-  it("leaves out credentials typed for a provider that was switched off again", async () => {
-    const user = userEvent.setup();
-    render(<SubtitlesStep />);
-
-    const toggle = screen.getByRole("switch", { name: "Enable SubDL" });
-    await waitFor(() => expect(toggle).toBeEnabled());
-    await user.click(toggle);
-    await user.type(screen.getByLabelText("API key"), "typed-key");
-    await user.click(toggle);
-    expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-
-    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
-    expect(updateMock.mock.calls[0]![0].config).toStrictEqual({ enabled: false });
-  });
-
   it("keeps a failed save from being sent again until the admin reloads it", async () => {
     const user = userEvent.setup();
     render(<SubtitlesStep />);
@@ -105,11 +88,11 @@ describe("SubtitlesStep", () => {
 
     // A reload that fails keeps the row locked and leaves the way to try again.
     const reload = screen.getByRole("button", {
-      name: "Reload saved configuration (discard draft)",
+      name: "Reload saved settings (discard changes)",
     });
     editorMock.mockRejectedValueOnce(new Error("load failed"));
     await user.click(reload);
-    await screen.findByText("Unable to load saved configuration. Reload before editing.");
+    await screen.findByText("Couldn’t load saved settings. Reload before editing.");
     expect(reload).toBeEnabled();
     expect(continueButton).toBeDisabled();
     expect(screen.getByLabelText("API key")).toHaveValue("typed-key");

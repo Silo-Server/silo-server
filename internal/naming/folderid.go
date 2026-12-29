@@ -24,7 +24,13 @@ var bracketedBareImdbPattern = regexp.MustCompile(`(?i)(?:\((tt\d{7,10})\)|\[(tt
 // file name, such as {tmdb-27205}, [imdbid-tt1375666], or [tt1375666]. It does
 // not consider trailing bare IDs or folderType-based heuristics.
 func ParseStructuredFolderIDs(name string) *FolderIDHints {
-	matches := folderIDPattern.FindAllStringSubmatch(name, -1)
+	if !mayHaveProviderTag(name) {
+		return nil
+	}
+	var matches [][]string
+	if containsFoldASCII(name, "db") {
+		matches = folderIDPattern.FindAllStringSubmatch(name, -1)
+	}
 	hints := &FolderIDHints{}
 	for _, m := range matches {
 		provider, id := "", ""
@@ -51,10 +57,11 @@ func ParseStructuredFolderIDs(name string) *FolderIDHints {
 		}
 	}
 
-	if m := bracketedBareImdbPattern.FindStringSubmatch(name); m != nil && hints.ImdbID == "" {
-		for _, value := range m[1:] {
-			if isIMDbProviderID(value) {
-				hints.ImdbID = strings.ToLower(value)
+	if hints.ImdbID == "" && containsFoldASCII(name, "tt") {
+		m := bracketedBareImdbPattern.FindStringSubmatch(name)
+		for i := 1; m != nil && i < len(m); i++ {
+			if isIMDbProviderID(m[i]) {
+				hints.ImdbID = strings.ToLower(m[i])
 				break
 			}
 		}
@@ -84,12 +91,14 @@ func AnyFileNameHasProviderTag(files []*models.MediaFile) bool {
 	return false
 }
 
+// isIMDbProviderID reports a whole value of the form tt followed by 7 to 10
+// digits that are not all zero.
 func isIMDbProviderID(value string) bool {
-	value = strings.ToLower(strings.TrimSpace(value))
-	if !trailingImdbIDPattern.MatchString(value) {
+	value = strings.TrimSpace(value)
+	if len(value) < 9 || len(value) > 12 || lowerASCII(value[0]) != 't' || lowerASCII(value[1]) != 't' {
 		return false
 	}
-	return providerid.IsPositiveDecimal(strings.TrimPrefix(value, "tt"))
+	return providerid.IsPositiveDecimal(value[2:])
 }
 
 // ParseFolderIDs extracts external provider IDs from a folder name. Mirroring
@@ -108,6 +117,9 @@ func ParseFolderIDs(folderName string) *FolderIDHints {
 	// ("Show [tvdbid-81189] tt1375666"); an explicit structured imdb tag still
 	// wins when both are present.
 	trimmed := strings.TrimSpace(folderName)
+	if !endsWithDigit(trimmed) || !containsFoldASCII(trimmed, "tt") {
+		return hints
+	}
 	if m := trailingImdbIDPattern.FindStringSubmatch(trimmed); m != nil {
 		if hints == nil {
 			return &FolderIDHints{ImdbID: strings.ToLower(m[1])}
@@ -118,4 +130,8 @@ func ParseFolderIDs(folderName string) *FolderIDHints {
 	}
 
 	return hints
+}
+
+func endsWithDigit(s string) bool {
+	return s != "" && s[len(s)-1] >= '0' && s[len(s)-1] <= '9'
 }

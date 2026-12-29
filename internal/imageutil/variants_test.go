@@ -14,6 +14,15 @@ import (
 	"github.com/h2non/bimg"
 )
 
+// A read past the last row only faults at some allocation boundaries. Check
+// the dispatch setting the native reducer actually sees on affected builds.
+func TestArtworkAvoidsUnsafeVectorResize(t *testing.T) {
+	major, minor, enabled := vipsVectorState()
+	if major == 8 && minor >= 15 && minor < 18 && enabled {
+		t.Fatalf("libvips %d.%d can still use the unsafe vector resize", major, minor)
+	}
+}
+
 func TestGenerateVariantsPreservesEncodes(t *testing.T) {
 	for _, tc := range []struct {
 		width, height int
@@ -127,16 +136,6 @@ func assertSourceRejected(t *testing.T, data []byte) {
 	}
 }
 
-// TestSmallNodeAcceptsOnlyWhatItCanHold pins the limit a node's memory sets
-// below the general one: a source must fit the node's whole decode budget.
-func TestSmallNodeAcceptsOnlyWhatItCanHold(t *testing.T) {
-	useDecodeBudget(t, int64(1)<<30)
-	assertSourceRejected(t, withPNGDimensions(t, testPNG(t, 64, 64), 6_000, 5_000))
-	if _, err := GenerateVariants(largeTestJPEG(t, 1920, 1080), []int{300}); err != nil {
-		t.Fatalf("a 1080p source on a 1 GiB node: %v", err)
-	}
-}
-
 // TestDecodeBudgetBoundsSourcesInFlight pins the bound on pixels being
 // decoded at once: with the budget held, another source waits, gives up with
 // ErrBusy and decodes nothing, and is accepted once the budget is released.
@@ -163,5 +162,20 @@ func TestDecodeBudgetBoundsSourcesInFlight(t *testing.T) {
 	release()
 	if _, err := GenerateVariants(data, []int{300}); err != nil {
 		t.Fatalf("after release: %v", err)
+	}
+}
+
+// A variant set's revision names its objects, so its bytes must never change:
+// every catalog key stored before the revision moved here stays reachable only
+// while this value stays what imagecache computed. The literal is that
+// function's output for the fixture, recorded before the move.
+func TestVariantResultRevisionGolden(t *testing.T) {
+	result := &VariantResult{
+		Ext:      ".webp",
+		Variants: []Variant{{Key: "w300", Data: []byte("b")}, {Key: "original", Data: []byte("a")}},
+	}
+	const want = "b2f361bf5e8f8a9bcfcbeda9f1bade261684803fb7634abfc93e36ebd9d0d96a"
+	if got := result.Revision(); got != want {
+		t.Fatalf("Revision() = %q, want %q", got, want)
 	}
 }

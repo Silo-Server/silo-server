@@ -61,5 +61,13 @@ func (h *WatchTogetherHandler) RoomPicker(ctx context.Context, room string, user
 	if err != nil {
 		return watchtogether.PickerView{}, err
 	}
+	rows.SharedHistory, err = h.Service.SharedHistory(ctx, user, profile, members, filter)
+	if err != nil {
+		return watchtogether.PickerView{}, err
+	}
+	rows.HiddenPersonal, err = h.Service.HiddenPersonal(ctx, user, profile, h.MemberState)
+	if err != nil {
+		return watchtogether.PickerView{}, err
+	}
 	return watchtogether.ResolvePicker(ctx, h.Details, filter, members, rows)
 }

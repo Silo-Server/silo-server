@@ -17,6 +17,11 @@ var indexLoadTimeout = 30 * time.Second
 
 const maxIndexReads = 8
 
+// indexIdleTime is how long an unused index is kept. A player reading a
+// subtitle track comes back within minutes; a paused one that returns later
+// costs a few reads.
+const indexIdleTime = 30 * time.Minute
+
 var errIndexReadBusy = errors.New("embeddedsub: index read limit reached")
 
 // indexReads bounds outstanding cached reads, including ones still blocked
@@ -25,8 +30,9 @@ var indexReads = make(chan struct{}, maxIndexReads)
 
 // Cache keeps recently read indexes in memory, keyed by path, size and
 // modification time, so a file that changes gets a fresh index. It holds
-// up to a byte budget, evicting the least recently used. Concurrent misses
-// for one file share a single read. It is safe for concurrent use.
+// up to a byte budget, evicting the least recently used, and drops an index
+// nothing has used for indexIdleTime. Concurrent misses for one file share a
+// single read. It is safe for concurrent use.
 type Cache struct {
 	maxBytes  int64
 	readIndex func(context.Context, string) (*Index, error)
@@ -36,6 +42,8 @@ type Cache struct {
 	lru     *list.List // of cacheKey, most recent first
 	entries map[cacheKey]*cacheEntry
 	loading map[cacheKey]*cacheLoad
+	// expiry runs expire while the cache holds anything; nil when empty.
+	expiry *time.Timer
 }
 
 type cacheKey struct {
@@ -48,6 +56,7 @@ type cacheEntry struct {
 	idx  *Index
 	size int64
 	elem *list.Element
+	used time.Time
 }
 
 type cacheLoad struct {
@@ -81,7 +90,7 @@ func (c *Cache) Index(ctx context.Context, path string) (*Index, error) {
 
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
-		c.lru.MoveToFront(e.elem)
+		c.touch(e)
 		c.mu.Unlock()
 		return e.idx, nil
 	}
@@ -165,18 +174,48 @@ func (c *Cache) load(ctx context.Context, key cacheKey, load *cacheLoad) {
 // add stores idx under key and evicts down to the budget. c.mu is held.
 func (c *Cache) add(key cacheKey, idx *Index) {
 	if e, ok := c.entries[key]; ok {
-		c.lru.MoveToFront(e.elem)
+		c.touch(e)
 		return
 	}
 	size := idx.memSize()
 	if size > c.maxBytes {
 		return
 	}
-	c.entries[key] = &cacheEntry{idx: idx, size: size, elem: c.lru.PushFront(key)}
+	c.entries[key] = &cacheEntry{idx: idx, size: size, elem: c.lru.PushFront(key), used: time.Now()}
 	c.used += size
 	for c.used > c.maxBytes {
-		oldest, _ := c.lru.Remove(c.lru.Back()).(cacheKey)
-		c.used -= c.entries[oldest].size
-		delete(c.entries, oldest)
+		c.evictOldest()
 	}
+	if c.expiry == nil {
+		c.expiry = time.AfterFunc(indexIdleTime, c.expire)
+	}
+}
+
+// touch records a use of e. c.mu is held.
+func (c *Cache) touch(e *cacheEntry) {
+	e.used = time.Now()
+	c.lru.MoveToFront(e.elem)
+}
+
+// evictOldest drops the least recently used index. c.mu is held.
+func (c *Cache) evictOldest() {
+	oldest, _ := c.lru.Remove(c.lru.Back()).(cacheKey)
+	c.used -= c.entries[oldest].size
+	delete(c.entries, oldest)
+}
+
+// expire drops the indexes unused for indexIdleTime and runs again when the
+// next one is due.
+func (c *Cache) expire() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for c.lru.Len() > 0 {
+		oldest, _ := c.lru.Back().Value.(cacheKey)
+		if left := indexIdleTime - time.Since(c.entries[oldest].used); left > 0 {
+			c.expiry.Reset(left)
+			return
+		}
+		c.evictOldest()
+	}
+	c.expiry = nil
 }

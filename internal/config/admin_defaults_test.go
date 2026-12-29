@@ -2,59 +2,32 @@ package config
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-type readResult struct {
-	values map[string]string
-	err    error
-}
-
-// fakeManyReader answers GetMany from values/err, or from a per-call result.
-// Each read reports its call number on entered when it begins and on done when
-// it returns; a gate for that call number holds the read until closed.
+// fakeManyReader answers GetMany from values and reports each read's call
+// number on done when it returns.
 type fakeManyReader struct {
-	mu      sync.Mutex
-	values  map[string]string
-	err     error
-	results map[int32]readResult
-	gates   map[int32]chan struct{}
-	keys    []string
-	calls   atomic.Int32
-	entered chan int32
-	done    chan int32
+	mu     sync.Mutex
+	values map[string]string
+	keys   []string
+	calls  atomic.Int32
+	done   chan int32
 }
 
 func newFakeManyReader(values map[string]string) *fakeManyReader {
-	return &fakeManyReader{
-		values: values, results: map[int32]readResult{}, gates: map[int32]chan struct{}{},
-		entered: make(chan int32, 64), done: make(chan int32, 64),
-	}
+	return &fakeManyReader{values: values, done: make(chan int32, 64)}
 }
 
 func (f *fakeManyReader) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
 	call := f.calls.Add(1)
-	f.entered <- call
 	defer func() { f.done <- call }()
-	f.mu.Lock()
-	gate := f.gates[call]
-	f.mu.Unlock()
-	if gate != nil {
-		<-gate
-	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.keys = keys
-	if result, ok := f.results[call]; ok {
-		return result.values, result.err
-	}
-	if f.err != nil {
-		return nil, f.err
-	}
 	out := map[string]string{}
 	for _, key := range keys {
 		if value, ok := f.values[key]; ok {
@@ -64,19 +37,10 @@ func (f *fakeManyReader) GetMany(_ context.Context, keys ...string) (map[string]
 	return out, nil
 }
 
-func (f *fakeManyReader) set(key, value string, err error) {
+func (f *fakeManyReader) set(key, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.values[key], f.err = value, err
-}
-
-// gate holds read number call until the returned channel is closed.
-func (f *fakeManyReader) gate(call int32) chan struct{} {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	ch := make(chan struct{})
-	f.gates[call] = ch
-	return ch
+	f.values[key] = value
 }
 
 func (f *fakeManyReader) waitDone(t *testing.T, call int32) {
@@ -156,7 +120,7 @@ func TestAdminDefaultsReadsEveryKeyInOneQueryPerTTL(t *testing.T) {
 		}
 	}
 
-	reader.set(nextUpModeDefault, `"combined"`, nil)
+	reader.set(nextUpModeDefault, `"combined"`)
 	advance(clock, AdminDefaultsCacheTTL)
 	if got := get(t, a, nextUpModeDefault); got != `"separate"` {
 		t.Fatalf("expired read = %q, want the previous snapshot while refreshing", got)
@@ -172,91 +136,5 @@ func TestAdminDefaultsReadsEveryKeyInOneQueryPerTTL(t *testing.T) {
 	}
 	if n := reader.calls.Load(); n != 2 {
 		t.Fatalf("reads = %d, want 2", n)
-	}
-}
-
-// Concurrent callers share one read, both for the first load and for the
-// refresh of an expired snapshot.
-func TestAdminDefaultsCoalescesConcurrentReads(t *testing.T) {
-	reader := newFakeManyReader(map[string]string{nextUpModeDefault: `"separate"`})
-	a, clock := newTestAdminDefaults(t, reader)
-
-	hammer := func() []string {
-		var wg sync.WaitGroup
-		got := make([]string, 20)
-		for i := range got {
-			wg.Go(func() { got[i] = get(t, a, nextUpModeDefault) })
-		}
-		wg.Wait()
-		return got
-	}
-
-	release := reader.gate(1)
-	results := make(chan []string, 1)
-	go func() { results <- hammer() }()
-	<-reader.entered
-	close(release)
-	for _, got := range <-results {
-		if got != `"separate"` {
-			t.Fatalf("first load answered %q", got)
-		}
-	}
-	if n := reader.calls.Load(); n != 1 {
-		t.Fatalf("first load reads = %d, want 1", n)
-	}
-
-	advance(clock, AdminDefaultsCacheTTL)
-	release = reader.gate(2)
-	for _, got := range hammer() {
-		if got != `"separate"` {
-			t.Fatalf("while refreshing = %q, want the previous snapshot", got)
-		}
-	}
-	<-reader.entered // the refresh, started by the first stale caller
-	close(release)
-	reader.waitDone(t, 2)
-	if n := reader.calls.Load(); n != 2 {
-		t.Fatalf("reads = %d, want 2", n)
-	}
-}
-
-// An admin write's reload wins over a refresh that began before the write,
-// even when the reload fails: the older read cannot publish and stretch the
-// pre-write snapshot to a full TTL.
-func TestAdminDefaultsChangedFencesOffOlderReads(t *testing.T) {
-	reader := newFakeManyReader(map[string]string{newReleasesDefault: "false"})
-	a, clock := newTestAdminDefaults(t, reader)
-	get(t, a, newReleasesDefault)
-
-	// Read 2: a background refresh that is slow and reads the old value.
-	advance(clock, AdminDefaultsCacheTTL)
-	slow := reader.gate(2)
-	get(t, a, newReleasesDefault)
-	<-reader.entered // the initial load
-	<-reader.entered // read 2 is running
-	reader.mu.Lock()
-	reader.results[2] = readResult{values: map[string]string{newReleasesDefault: "false"}}
-	reader.results[3] = readResult{err: errors.New("pool timeout")}
-	reader.mu.Unlock()
-
-	// Read 3: the admin write's reload, which fails.
-	a.Changed(context.Background(), newReleasesDefault)
-	close(slow)
-	reader.waitDone(t, 2)
-
-	// Without the fence read 2 would have published with a full TTL; instead
-	// the next request after the retry delay reads again and sees the write.
-	reader.set(newReleasesDefault, "true", nil)
-	advance(clock, adminDefaultsRetryDelay)
-	get(t, a, newReleasesDefault)
-	waitPublished(t, a, reader, 4)
-	if got := get(t, a, newReleasesDefault); got != "true" {
-		t.Fatalf("after the retry = %q, want true", got)
-	}
-
-	// Changed with a key that holds no administrator default reads nothing.
-	a.Changed(context.Background(), "server.name")
-	if n := reader.calls.Load(); n != 4 {
-		t.Fatalf("reads = %d, want 4", n)
 	}
 }

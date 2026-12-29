@@ -1,6 +1,7 @@
 package userdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -64,6 +65,32 @@ func GetCollectionSortPreference(db *sql.DB, profileID, collectionKind, collecti
 			profileID, collectionKind, collectionID, err)
 	}
 	return &pref, nil
+}
+
+// ListCollectionSortPreferences returns every sort preference profileID
+// saved, ordered by kind, then collection id.
+func ListCollectionSortPreferences(ctx context.Context, db *sql.DB, profileID string) ([]CollectionSortPreference, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT profile_id, collection_kind, collection_id, sort_field, sort_order, updated_at
+		FROM collection_sort_preferences
+		WHERE profile_id = ?
+		ORDER BY collection_kind, collection_id`, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("listing collection sort preferences for profile %q: %w", profileID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	prefs := []CollectionSortPreference{}
+	for rows.Next() {
+		var pref CollectionSortPreference
+		if err := rows.Scan(&pref.ProfileID, &pref.CollectionKind, &pref.CollectionID, &pref.SortField, &pref.SortOrder, &pref.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("listing collection sort preferences for profile %q: %w", profileID, err)
+		}
+		prefs = append(prefs, pref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing collection sort preferences for profile %q: %w", profileID, err)
+	}
+	return prefs, nil
 }
 
 // ClearCollectionSortPreference drops the override so the collection falls back

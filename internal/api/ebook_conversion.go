@@ -20,10 +20,12 @@ import (
 const ebookKindleConversionSettingKey = "ebook.kindle_conversion_enabled"
 
 // buildEbookConversion wires the in-process Kindle->EPUB converter for the read
-// handler. It compiles the embedded WASM module once at startup; if that fails
-// the feature stays off (returns nil) and the raw original is served as before.
-// The admin flag is read with a short TTL (see ebookFlagPredicate), so it can be
-// toggled without a restart yet does not hit the DB on every read.
+// handler. It compiles the embedded WASM module the first time the admin flag
+// is found on, so a server that never turns the feature on doesn't hold a
+// compiled module; if that fails the feature stays off and the raw original is
+// served as before. The admin flag is read with a short TTL (see
+// ebookFlagPredicate), so it can be toggled without a restart yet does not hit
+// the DB on every read.
 //
 // The Converter (a wazero runtime, ~no external resources — per-conversion
 // scratch dirs are cleaned as they go) is intentionally owned for the process
@@ -35,22 +37,43 @@ func buildEbookConversion(deps Dependencies, settings serversettings.SettingsSto
 	if settings == nil {
 		return nil
 	}
-	converter, err := ebookconvert.NewConverter(context.Background(), ebookconvert.Options{})
-	if err != nil {
-		slog.Warn("ebook Kindle->EPUB conversion unavailable: converter init failed", "error", err)
-		return nil
-	}
-	cache, err := ebookconvert.NewCache(converter, ebookconvert.CacheOptions{Dir: ebookConversionCacheDir(deps.CurrentConfig())})
-	if err != nil {
-		slog.Warn("ebook Kindle->EPUB conversion unavailable: cache init failed", "error", err)
-		_ = converter.Close(context.Background())
-		return nil
-	}
-	slog.Info("ebook Kindle->EPUB conversion ready (admin-flag gated)", "setting", ebookKindleConversionSettingKey)
+	load := lazyEbookConverter(sync.OnceValue(func() *ebookconvert.Cache {
+		converter, err := ebookconvert.NewConverter(context.Background(), ebookconvert.Options{})
+		if err != nil {
+			slog.Warn("ebook Kindle->EPUB conversion unavailable: converter init failed", "error", err)
+			return nil
+		}
+		cache, err := ebookconvert.NewCache(converter, ebookconvert.CacheOptions{Dir: ebookConversionCacheDir(deps.CurrentConfig())})
+		if err != nil {
+			slog.Warn("ebook Kindle->EPUB conversion unavailable: cache init failed", "error", err)
+			_ = converter.Close(context.Background())
+			return nil
+		}
+		slog.Info("ebook Kindle->EPUB conversion ready", "setting", ebookKindleConversionSettingKey)
+		return cache
+	}))
+	enabled := ebookFlagPredicate(settings, ebookKindleConversionSettingKey)
 	return &handlers.EbookConversion{
-		Converter: cache,
-		Enabled:   ebookFlagPredicate(settings, ebookKindleConversionSettingKey),
+		Converter: load,
+		Enabled:   func(ctx context.Context) bool { return enabled(ctx) && load() != nil },
 	}
+}
+
+// lazyEbookConverter is a converter built on first use; nil when it cannot be.
+type lazyEbookConverter func() *ebookconvert.Cache
+
+func (load lazyEbookConverter) GetOrConvert(ctx context.Context, srcPath string, key ebookconvert.SourceKey) (*os.File, error) {
+	if cache := load(); cache != nil {
+		return cache.GetOrConvert(ctx, srcPath, key)
+	}
+	return nil, ebookconvert.ErrUnavailable
+}
+
+func (load lazyEbookConverter) Lookup(key ebookconvert.SourceKey) (*os.File, error, bool) {
+	if cache := load(); cache != nil {
+		return cache.Lookup(key)
+	}
+	return nil, ebookconvert.ErrUnavailable, false
 }
 
 // ebookFlagPredicate returns a cached boolean reader for a server setting. The

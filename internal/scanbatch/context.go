@@ -23,3 +23,20 @@ func RunID(ctx context.Context) string {
 	runID, _ := ctx.Value(runIDKey{}).(string)
 	return strings.TrimSpace(runID)
 }
+
+type refreshJobIDKey struct{}
+
+// WithRefreshJobID identifies the Complete Refresh that cleared a series.
+// The job ID stays the same when a retry starts a new scan run.
+func WithRefreshJobID(ctx context.Context, jobID string) context.Context {
+	return context.WithValue(ctx, refreshJobIDKey{}, jobID)
+}
+
+// RefreshJobID is empty for scans outside a series refresh.
+func RefreshJobID(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(refreshJobIDKey{}).(string)
+	return id
+}

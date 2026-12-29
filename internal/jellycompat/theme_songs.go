@@ -100,7 +100,7 @@ func (h *ItemsHandler) handleThemeItem(w http.ResponseWriter, r *http.Request, s
 		writeThemeLookupError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.themeSongItem(file))
+	writeJSONWithETag(w, r, h.themeSongItem(file))
 }
 
 func (h *ItemsHandler) HandleThemeSongs(w http.ResponseWriter, r *http.Request) {

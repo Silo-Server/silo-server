@@ -9,7 +9,8 @@ import (
 // ratings list a title page renders, and which sources clients show.
 type RatingsCapability struct {
 	Capability
-	Sources []RatingsCapabilitySource `json:"sources" doc:"The rating sources title pages and cards show, in display order: imdb and tmdb, then each source a metadata plugin declares and an administrator turned on. A card or detail carries rating_rt_critic or rating_rt_audience only when its source is listed. Empty, never null"`
+	Sources      []RatingsCapabilitySource `json:"sources" doc:"The rating sources title pages and cards show, in display order: imdb and tmdb, then each source a metadata plugin declares and an administrator turned on. A card or detail carries rating_rt_critic or rating_rt_audience only when its source is listed. Empty, never null"`
+	BatchRatings bool                      `json:"batch_ratings,omitempty" required:"false" doc:"Whether patchRatings (PATCH /api/v2/ratings) is served to atomically set and/or remove up to 100 ratings in one request" example:"true"`
 }
 
 // RatingsCapabilitySource is one rating source clients show.
@@ -27,13 +28,13 @@ type RatingsCapabilityOutput struct {
 }
 
 func registerRatingsCapability(reg *Registry) {
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/ratings", "getRatingsCapability", "catalog",
-		"Whether item detail carries the ratings list, and the rating sources title pages and cards show.")), reg.getRatingsCapability)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/ratings", "getRatingsCapability", "catalog",
+		"Whether item detail carries the ratings list, and the rating sources title pages and cards show.")), grantedCapability), reg.getRatingsCapability)
 }
 
 func (reg *Registry) getRatingsCapability(ctx context.Context, _ *CapabilityInput) (*RatingsCapabilityOutput, error) {
 	shown := reg.ratingSelection(ctx).Shown()
-	doc := RatingsCapability{Capability: Capability{State: StateAvailable}, Sources: make([]RatingsCapabilitySource, 0, len(shown))}
+	doc := RatingsCapability{Capability: Capability{State: StateAvailable}, Sources: make([]RatingsCapabilitySource, 0, len(shown)), BatchRatings: reg.deps.Ratings != nil}
 	for _, definition := range shown {
 		doc.Sources = append(doc.Sources, RatingsCapabilitySource{Source: definition.Source, Name: definition.Name})
 	}

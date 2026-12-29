@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/collage"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -292,31 +294,11 @@ func (q *collageBuildQueue) finish(ref CollectionCollageRef, failed bool, now ti
 // path, since it may be deleting objects the build would upload; the build
 // must then wait for a later read.
 func reserveCollectionCollagePath(ctx context.Context, pool *pgxpool.Pool, path string) (held bool, err error) {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("beginning collection collage reservation: %w", err)
+	keys := []string{path}
+	for _, width := range CollectionPosterWidths {
+		keys = append(keys, artworkkey.Variant(path, "w"+strconv.Itoa(width)))
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	err = tx.QueryRow(ctx, `
-		SELECT locked_at IS NOT NULL
-		FROM artwork_revision_gc_candidates
-		WHERE original_path = $1
-		FOR UPDATE
-	`, path).Scan(&held)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
-		return false, fmt.Errorf("checking collection collage reservation: %w", err)
-	case held:
-		return true, nil
-	}
-	if _, err := tx.Exec(ctx, `SELECT public.queue_collection_poster_objects($1)`, path); err != nil {
-		return false, fmt.Errorf("reserving collection collage path: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("committing collection collage reservation: %w", err)
-	}
-	return false, nil
+	return NewArtworkReservations(pool).Reserve(ctx, path, "poster", keys)
 }
 
 // releaseCollectionCollageReservation drops the collector's queue entry for a

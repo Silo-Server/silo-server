@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "hosts": [
+    {
+      "host": {
+        "id": "api",
+        "role": "api",
+        "name": "API"
+      },
+      "checked_at": "2026-01-02T03:04:05.678Z",
+      "features": [
+        {
+          "feature": "direct",
+          "kind": "local",
+          "state": "off",
+          "reason": "disabled"
+        }
+      ],
+      "knobs": [],
+      "endpoint_candidates": {
+        "items": [
+          {
+            "endpoint": "127.0.0.1:51820",
+            "source": "announced"
+          },
+          {
+            "endpoint": "127.0.0.2:41641",
+            "source": "stun"
+          },
+          {
+            "endpoint": "127.0.0.3:41641",
+            "source": "local"
+          }
+        ]
+      }
+    }
+  ]
+}

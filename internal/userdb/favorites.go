@@ -145,9 +145,9 @@ func GetFavorite(db *sql.DB, profileID, mediaItemID string) (*Favorite, error) {
 func GetWatchlistEntry(db *sql.DB, profileID, mediaItemID string) (*WatchlistEntry, error) {
 	var e WatchlistEntry
 	err := db.QueryRow(
-		`SELECT profile_id, media_item_id, added_at FROM watchlist WHERE profile_id = ? AND media_item_id = ?`,
+		`SELECT profile_id, media_item_id, added_at, COALESCE(entry_version, 'legacy') FROM watchlist WHERE profile_id = ? AND media_item_id = ?`,
 		profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &e.AddedAt)
+	).Scan(&e.ProfileID, &e.MediaItemID, &e.AddedAt, &e.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -211,9 +211,15 @@ func AddToWatchlist(db *sql.DB, profileID, mediaItemID string) (bool, error) {
 // AddToWatchlistAt adds a media item to a profile's watchlist with an explicit
 // added-at timestamp (used when importing from an external provider).
 func AddToWatchlistAt(db *sql.DB, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return addWatchlistEntry(db, profileID, mediaItemID, addedAt, "")
+}
+
+// SQLite can reuse a deleted rowid, and an import can reuse added_at.
+func addWatchlistEntry(db *sql.DB, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
 	result, err := db.Exec(
-		`INSERT OR IGNORE INTO watchlist (profile_id, media_item_id, added_at) VALUES (?, ?, ?)`,
-		profileID, mediaItemID, addedAt.UTC().Format(time.RFC3339),
+		`INSERT OR IGNORE INTO watchlist (profile_id, media_item_id, added_at, entry_version)
+         VALUES (?, ?, ?, COALESCE(NULLIF(?, ''), hex(randomblob(16))))`,
+		profileID, mediaItemID, addedAt.UTC().Format(time.RFC3339), source,
 	)
 	if err != nil {
 		return false, err

@@ -27,6 +27,11 @@ var (
 // testRegister reuse these schemas through runtimeSchemaRegistry instead of
 // running Huma's reflection and message precomputation on every NewHandler
 // call.
+//
+// schemas lists every component by name. Only those a request is validated
+// against have a value (requestSchemas); one that only responses use is nil,
+// because the document that shows it is the committed artifact and nothing
+// validates a response.
 type baseSchemaSnapshot struct {
 	schemas  map[string]*huma.Schema
 	types    map[string]reflect.Type
@@ -45,8 +50,9 @@ var sharedRuntimeSchemas = sync.OnceValue(func() *baseSchemaSnapshot {
 		types:    make(map[string]reflect.Type, len(srcMap)),
 		declared: reg.Declared(),
 	}
-	for name, schema := range srcMap {
-		snap.schemas[name] = schema
+	requests := requestSchemas(api.OpenAPI())
+	for name := range srcMap {
+		snap.schemas[name] = requests[name]
 		if typ := src.TypeFromRef(schemaRefPrefix + name); typ != nil {
 			snap.types[name] = typ
 		}
@@ -54,11 +60,84 @@ var sharedRuntimeSchemas = sync.OnceValue(func() *baseSchemaSnapshot {
 	return snap
 })
 
+// requestSchemas returns the components reachable from any operation's
+// parameters or request body: all that Huma validates.
+func requestSchemas(oapi *huma.OpenAPI) map[string]*huma.Schema {
+	found := map[string]*huma.Schema{}
+	var visit func(s *huma.Schema)
+	visit = func(s *huma.Schema) {
+		if s == nil {
+			return
+		}
+		if name, ok := strings.CutPrefix(s.Ref, schemaRefPrefix); ok && found[name] == nil {
+			found[name] = oapi.Components.Schemas.SchemaFromRef(s.Ref)
+			visit(found[name])
+		}
+		visit(s.Items)
+		visit(s.Not)
+		if extra, ok := s.AdditionalProperties.(*huma.Schema); ok {
+			visit(extra)
+		}
+		for _, property := range s.Properties {
+			visit(property)
+		}
+		for _, options := range [][]*huma.Schema{s.OneOf, s.AnyOf, s.AllOf} {
+			for _, option := range options {
+				visit(option)
+			}
+		}
+	}
+	eachOperation(oapi, func(op *huma.Operation) {
+		for _, param := range op.Parameters {
+			visit(param.Schema)
+		}
+		if op.RequestBody != nil {
+			for _, media := range op.RequestBody.Content {
+				visit(media.Schema)
+			}
+		}
+	})
+	return found
+}
+
+func eachOperation(oapi *huma.OpenAPI, fn func(*huma.Operation)) {
+	for _, item := range oapi.Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Options, item.Head, item.Patch, item.Trace} {
+			if op != nil {
+				fn(op)
+			}
+		}
+	}
+}
+
+// releaseDocs drops the documentation Huma keeps with every registered
+// operation and no request reads. A listener serves the committed document. A
+// request reads its operation's query parameters (queryParams; Huma validates
+// parameters from its own copy) and whether the success is a gzip export
+// (normalizeAccept), so only those stay.
+func releaseDocs(oapi *huma.OpenAPI) {
+	eachOperation(oapi, func(op *huma.Operation) {
+		var query []*huma.Param
+		for _, param := range op.Parameters {
+			if param.In == paramInQuery {
+				query = append(query, param)
+			}
+		}
+		op.Parameters = query
+		if succeedsWithGzip(op) {
+			op.Responses = map[string]*huma.Response{"200": op.Responses["200"]}
+		} else {
+			op.Responses = nil
+		}
+	})
+}
+
 // runtimeSchemaRegistry is a read-only huma.Registry backed by
 // baseSchemaSnapshot. Production and standard test routers (deps.testRegister
 // == nil) use it to resolve base struct types to $ref without re-running Huma
 // reflection or message precomputation; callers that mutate or extend schemas
-// (GenerateOpenAPI, testRegister) use humaConfig() instead.
+// (GenerateOpenAPI, testRegister) use humaConfig() instead, unless a test only
+// adds probe types and opts into probeSchemaRegistry.
 type runtimeSchemaRegistry struct {
 	base      *baseSchemaSnapshot
 	seenForms map[string]bool
@@ -174,4 +253,66 @@ func (r *runtimeSchemaRegistry) MarshalJSON() ([]byte, error) {
 
 func (r *runtimeSchemaRegistry) MarshalYAML() (any, error) {
 	return nil, errReadOnlySchemaRegistry
+}
+
+// probeSchemaRegistry resolves base types read-only from the shared snapshot,
+// as runtimeSchemaRegistry does, and builds any other type, such as a test
+// probe's, in a registry of its own.
+type probeSchemaRegistry struct {
+	*runtimeSchemaRegistry
+	probes huma.Registry
+}
+
+func probeHumaConfig() huma.Config {
+	cfg := humaConfig()
+	cfg.Components.Schemas = &probeSchemaRegistry{
+		runtimeSchemaRegistry: newRuntimeSchemaRegistry(),
+		probes:                huma.NewMapRegistry(schemaRefPrefix, nativeSchemaName),
+	}
+	return cfg
+}
+
+func (r *probeSchemaRegistry) Schema(t reflect.Type, allowRef bool, hint string) *huma.Schema {
+	origType := t
+	t = derefType(t)
+	if t.Kind() == reflect.Array || t.Kind() == reflect.Slice {
+		origType = t
+	}
+	if alias, ok := r.aliases[t]; ok {
+		return r.Schema(alias, allowRef, hint)
+	}
+	if !schemaGetsRef(t) {
+		// Recurse through this registry, so a probe type inside a slice or
+		// map is built here rather than refused by the snapshot.
+		return huma.SchemaFromType(r, origType)
+	}
+	if _, ok := r.base.schemas[nativeSchemaName(origType, hint)]; ok {
+		return r.runtimeSchemaRegistry.Schema(origType, allowRef, hint)
+	}
+	return r.probes.Schema(origType, allowRef, hint)
+}
+
+func (r *probeSchemaRegistry) SchemaFromRef(ref string) *huma.Schema {
+	if s := r.runtimeSchemaRegistry.SchemaFromRef(ref); s != nil {
+		return s
+	}
+	return r.probes.SchemaFromRef(ref)
+}
+
+func (r *probeSchemaRegistry) TypeFromRef(ref string) reflect.Type {
+	if t := r.runtimeSchemaRegistry.TypeFromRef(ref); t != nil {
+		return t
+	}
+	return r.probes.TypeFromRef(ref)
+}
+
+// Map holds only the schemas built for probes; the base schemas stay
+// read-only.
+func (r *probeSchemaRegistry) Map() map[string]*huma.Schema {
+	return r.probes.Map()
+}
+
+func (r *probeSchemaRegistry) RegisterTypeAlias(t reflect.Type, alias reflect.Type) {
+	r.runtimeSchemaRegistry.RegisterTypeAlias(t, alias)
+	r.probes.RegisterTypeAlias(t, alias)
 }

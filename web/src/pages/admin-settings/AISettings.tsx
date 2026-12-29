@@ -27,8 +27,10 @@ import { cn } from "@/lib/utils";
 import { SaveBar } from "@/components/SaveBar";
 
 import { providerOptions } from "@/lib/aiProviders";
+import { useWatchCompanionCapability } from "@/player/companion/useWatchCompanion";
 import { AIProvidersList } from "./AIProviders";
 import { ModelField } from "./AIModelField";
+import { ReasoningLevelField, ServiceTierField } from "./AITextModelFields";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import {
@@ -37,6 +39,8 @@ import {
   useChatGPTModels,
 } from "@/hooks/queries/admin/chatgpt";
 import { ChatGPTConnection } from "./ChatGPTConnection";
+import { UnderstoryModel } from "./UnderstoryModel";
+import { UNDERSTORY_MODEL_KEYS } from "./understoryModelKeys";
 
 // ---------------------------------------------------------------------------
 // Setting keys
@@ -64,6 +68,8 @@ const AI_FEATURE_KEYS = [
   "subtitle_ai.transcribe_enabled",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
+  "understory.enabled",
+  ...UNDERSTORY_MODEL_KEYS,
 ];
 
 const AI_ADVANCED_KEYS = [
@@ -244,10 +250,12 @@ function TextModelTile({
   reasoningLevels,
   reasoningAttention,
   serviceTier,
+  savedServiceTier,
   serviceTiers,
   serviceTierDirty,
   chatGPTSupported,
   chatModel,
+  understoryHasOwnModel,
   ready,
   canTest,
   dirty,
@@ -274,10 +282,14 @@ function TextModelTile({
    */
   reasoningAttention: boolean;
   serviceTier: string;
+  /** The saved tier, which a kept row always offers so the edit can be undone. */
+  savedServiceTier: string;
   serviceTiers: string[];
   serviceTierDirty: boolean;
   chatGPTSupported: boolean;
   chatModel: string;
+  /** Understory has its own model, so this one writes no recaps. */
+  understoryHasOwnModel: boolean;
   ready: boolean;
   canTest: boolean;
   dirty: boolean;
@@ -294,6 +306,9 @@ function TextModelTile({
   onCollapse: () => void;
 }) {
   const t = useT();
+  // With Understory on offer, the text model writes recaps and answers questions too.
+  const understoryOffered = useWatchCompanionCapability(true).data?.state === "available";
+  const writesRecaps = understoryOffered && !understoryHasOwnModel;
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
@@ -306,11 +321,20 @@ function TextModelTile({
   const provider = providers.find((candidate) => candidate.id === providerID);
   const selected = chatGPT ? CHATGPT_PROVIDER : providerID;
   const supportsServiceTier = !chatGPT && provider?.type === "openai" && serviceTiers.length > 0;
+  // A tier picked before switching to a provider or plan without tiers stays
+  // in view, marked as changed, so Save never writes a value the admin can't
+  // see.
+  const serviceTierKept = !supportsServiceTier && serviceTierDirty;
+  const showServiceTier = supportsServiceTier || serviceTierKept;
 
   return (
     <ProviderTile
       name={t("web.admin.settings.ai.jobs.text")}
-      tagline={t("web.admin.settings.ai.text.tagline")}
+      tagline={
+        writesRecaps
+          ? t("web.admin.settings.ai.text.taglineWithRecapsAndQuestions")
+          : t("web.admin.settings.ai.text.tagline")
+      }
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}
       state={state}
       statePill={
@@ -378,49 +402,23 @@ function TextModelTile({
       )}
       <AdvancedSection
         id="ai.text-model"
-        count={supportsServiceTier ? 2 : 1}
-        forceOpen={reasoningAttention || (supportsServiceTier && serviceTierDirty)}
+        count={showServiceTier ? 2 : 1}
+        forceOpen={reasoningAttention || serviceTierDirty}
       >
-        <SettingField
-          label={t("web.admin.settings.ai.text.reasoningLevel")}
-          type="select"
-          value={reasoningEffort || "default"}
+        <ReasoningLevelField
+          value={reasoningEffort}
+          levels={reasoningLevels}
           description={t("web.admin.settings.ai.text.reasoningDescription")}
-          onChange={(next) => onChange("ai.reasoning_effort", next === "default" ? "" : next)}
+          onChange={(next) => onChange("ai.reasoning_effort", next)}
           restartRequired={restartKeys.has("ai.reasoning_effort")}
-          options={[
-            { value: "default", label: t("web.admin.settings.ai.text.reasoningDefault") },
-            ...reasoningLevels.map((level) => ({
-              value: level,
-              label: t("web.admin.settings.ai.text.reasoningOption", {
-                level,
-                fallback: level.charAt(0).toUpperCase() + level.slice(1),
-              }),
-            })),
-            ...(reasoningEffort && !reasoningLevels.includes(reasoningEffort)
-              ? [
-                  {
-                    value: reasoningEffort,
-                    label: t("web.admin.settings.ai.text.reasoningUnsupported", {
-                      level: reasoningEffort,
-                    }),
-                    disabled: true,
-                  },
-                ]
-              : []),
-          ]}
         />
-        {supportsServiceTier && (
-          <SettingField
-            label={t("web.admin.settings.ai.text.serviceTier")}
-            type="select"
-            value={serviceTier || "default"}
-            description={t("web.admin.settings.ai.text.serviceTierDescription")}
-            onChange={(next) => onChange("ai.service_tier", next === "default" ? "" : next)}
-            options={serviceTiers.map((tier) => ({
-              value: tier,
-              label: t("web.admin.settings.ai.text.serviceTierOption", { tier }),
-            }))}
+        {showServiceTier && (
+          <ServiceTierField
+            value={serviceTier}
+            savedValue={savedServiceTier}
+            tiers={serviceTiers}
+            dirty={serviceTierKept}
+            onChange={(next) => onChange("ai.service_tier", next)}
           />
         )}
       </AdvancedSection>
@@ -655,7 +653,34 @@ export default function AISettings() {
     authenticatedAccount?.client_id ?? "",
     authMode === "chatgpt" && !!authenticatedAccount,
   );
-  if (form.isLoading || providerList.isLoading) {
+  // Without loaded settings every field would show an empty or built-in
+  // value, so show the error instead of a form. A failed re-read after a
+  // successful load keeps the form and its drafts. The provider list counts
+  // too: without it every saved provider would read as removed and every
+  // feature as needing a model.
+  const settingsFailed = form.loadError && !form.loaded;
+  const providersFailed = providerList.isError && !providerList.data;
+  if (settingsFailed || providersFailed) {
+    return (
+      <div className="space-y-4">
+        <SettingsPageHeader title={t("web.admin.settings.ai.page.title")} />
+        <p role="alert">{t("web.admin.settings.ai.page.loadError")}</p>
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (settingsFailed) void form.retryLoad();
+            if (providersFailed) void providerList.refetch();
+          }}
+        >
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+
+  // isPending also holds the skeleton while a query has not started (no
+  // profile yet) or is paused offline, when isLoading is false.
+  if (form.isPending || providerList.isPending) {
     return (
       <div
         className="max-w-5xl space-y-6"
@@ -675,6 +700,21 @@ export default function AISettings() {
 
   const providers = providerList.data?.providers ?? [];
   const providerTypes = providerList.data?.types ?? [];
+  // Like the stored providers, the plan is listed only once it is set up: it
+  // serves text, or an account still holds its sign-in. Otherwise it is
+  // offered under Add provider. Signing out keeps the account in the status
+  // list as needing login, so needs_login accounts don't count. While the plan
+  // isn't serving text, the row names that account, the active one first.
+  const signedInAccounts = (connection.data?.accounts ?? []).filter(
+    (account) => !account.needs_login,
+  );
+  const listedAccount =
+    authMode === "chatgpt"
+      ? authenticatedAccount
+      : (signedInAccounts.find(
+          (account) => account.client_id === connection.data?.active_client_id,
+        ) ?? signedInAccounts[0]);
+  const showChatGPTRow = authMode === "chatgpt" || (chatGPTSupported && !!listedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
@@ -722,11 +762,25 @@ export default function AISettings() {
   }
 
   // The ChatGPT plan is chosen by authentication mode; any other choice is an
-  // API-key provider. The provider id is kept while the plan serves text, so
-  // switching back restores it.
+  // API-key provider. The saved provider id is kept while the plan serves
+  // text, so switching back restores it; a staged one is taken back, since the
+  // provider select no longer shows it.
   function selectTextProvider(next: string) {
+    // Understory's model was picked at the saved provider: another one
+    // may not serve it, so clear it, and restore it with the saved provider.
+    const savedMode = form.getPersistedValue("ai.auth_mode") || "api_key";
+    const saved =
+      next === CHATGPT_PROVIDER
+        ? savedMode === "chatgpt"
+        : savedMode === "api_key" &&
+          form.getPersistedValue("ai.text_provider_id") === (next === NO_PROVIDER ? "" : next);
+    for (const key of UNDERSTORY_MODEL_KEYS) {
+      if (saved) form.resetValue(key);
+      else if (form.getValue(key) !== "") form.setValue(key, "");
+    }
     if (next === CHATGPT_PROVIDER) {
       setValue("ai.auth_mode", "chatgpt");
+      form.resetValue("ai.text_provider_id");
       return;
     }
     setValue("ai.auth_mode", "api_key");
@@ -877,9 +931,9 @@ export default function AISettings() {
               types={providerTypes}
               onChooseChatGPT={chatGPTSupported ? openChatGPTSetup : undefined}
               leading={
-                chatGPTSupported || authMode === "chatgpt" ? (
+                showChatGPTRow ? (
                   <ChatGPTProviderRow
-                    email={authenticatedAccount?.email}
+                    email={listedAccount?.email}
                     inUse={authMode === "chatgpt"}
                     onManage={openChatGPTSetup}
                   />
@@ -901,10 +955,12 @@ export default function AISettings() {
               reasoningLevels={capabilities.data?.reasoning_levels ?? []}
               reasoningAttention={form.isDirty("ai.reasoning_effort") || reasoningUnsupported}
               serviceTier={value("ai.service_tier")}
+              savedServiceTier={form.getPersistedValue("ai.service_tier")}
               serviceTiers={capabilities.data?.openai_service_tiers ?? []}
               serviceTierDirty={form.isDirty("ai.service_tier")}
               chatGPTSupported={chatGPTSupported}
               chatModel={chatModel}
+              understoryHasOwnModel={value("understory.chat_model") !== ""}
               ready={textReady}
               canTest={textCanTest}
               dirty={textDirty}
@@ -1023,6 +1079,29 @@ export default function AISettings() {
               : t("web.admin.settings.ai.features.viewerTranslationInactive")
           }
           restartRequired={restartKeys.has("metadata_ai.on_view")}
+        />
+        {/* Not tied to the text model: Just said works without one. */}
+        <SettingField
+          label={t("web.admin.settings.ai.features.understory")}
+          type="toggle"
+          value={value("understory.enabled", "false")}
+          onChange={(next) => setValue("understory.enabled", next)}
+          description={t("web.admin.settings.ai.features.watchCompanionDescription")}
+          restartRequired={restartKeys.has("understory.enabled")}
+        />
+        <UnderstoryModel
+          form={form}
+          chatGPT={authMode === "chatgpt"}
+          chatGPTModels={chatGPTModels.data?.models ?? []}
+          provider={providers.find(
+            (provider) => provider.id === textProviderID && provider.capabilities.includes("chat"),
+          )}
+          sharedModel={chatModel}
+          onChecked={() => {
+            if (authMode !== "chatgpt") return;
+            void connection.refetch();
+            void chatGPTModels.refetch();
+          }}
         />
         <AdvancedSection
           id="ai.tuning"

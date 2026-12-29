@@ -20,8 +20,7 @@ import (
 )
 
 // The semantic diff is oasdiff (github.com/oasdiff/oasdiff), pinned by exact
-// version in go.mod and by checksum in go.sum like every other dependency;
-// TestDiffToolIsPinned refuses a replace directive or a pseudo-version.
+// version in go.mod and by checksum in go.sum like every other dependency.
 // Upgrading it is a dedicated dependency PR: the seeded fixture in
 // testdata/breaking must still be detected before the upgrade is accepted.
 
@@ -49,12 +48,16 @@ type Change struct {
 }
 
 // additiveRules lowers to INFO the oasdiff rules that flag a change the
-// contract policy (docs/architecture/api-contract.md) calls additive: response
-// enums gain values and clients keep an unknown fallback. Request enums stay
-// closed, so their removals keep oasdiff's level; their additions are already
-// INFO. Existing values are never renamed, so Diff keeps an addition breaking
-// when the same response property loses a value in the same diff.
+// contract policy (docs/architecture/api-contract.md) calls additive: optional
+// response properties (clients ignore unknown fields even though Huma emits
+// additionalProperties:false on response objects, which oasdiff v1.45+ promotes
+// to ERR) and response enums gaining values (clients keep an unknown fallback).
+// Request enums stay closed, so their removals keep oasdiff's level; their
+// additions are already INFO. Existing values are never renamed, so Diff keeps
+// a response enum addition breaking when the same property loses a value in the
+// same diff. Adding a required response property remains breaking.
 var additiveRules = map[string]checker.Level{
+	checker.ResponseOptionalPropertyAddedId:  checker.INFO,
 	checker.ResponsePropertyEnumValueAddedId: checker.INFO,
 }
 

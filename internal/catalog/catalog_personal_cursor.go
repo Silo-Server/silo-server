@@ -75,6 +75,7 @@ func applyHistoryCursorSource(executor *QueryExecutor, req CatalogRequest, acces
 	// viewed-at ordering key from that join. DISTINCT ON (display_id) makes the
 	// join a semi-join, so it filters exactly like the previous EXISTS did.
 	base, args := buildHistoryDisplayBaseQuery(access, &snapshot, isEpisodeCatalogScope(req.Query.MediaScope))
+	executor.historySource = true
 	executor.SourceArgs = args
 	executor.SourceWhere = ""
 	executor.SourceCTE = historyCursorCTE + " AS (" + base + ")"
@@ -86,14 +87,18 @@ func applyHistoryCursorSource(executor *QueryExecutor, req CatalogRequest, acces
 
 // Available episodes and completion match WatchlistVisibility: a series with
 // no available episodes remains visible, and a newly available unwatched
-// episode makes a previously completed series visible again.
+// episode makes a previously completed series visible again. The progress
+// probe says completed IS TRUE (the column is NOT NULL, so the rows match)
+// because completed alone matches the partial index
+// idx_uwp_profile_completed_cursor, which cannot seek the episode; a generic
+// plan that chose it read the profile's completed history for each episode.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
 ) OR EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
- AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed
+ AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed IS TRUE
  AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before))
 ))`
 

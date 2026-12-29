@@ -1,9 +1,4 @@
-import type {
-  FileVersion,
-  VersionAudioTrack,
-  VersionSubtitleTrack,
-  VersionVideoTrack,
-} from "@/api/types";
+import type { FileVersion, VersionAudioTrack, VersionVideoTrack } from "@/api/types";
 import { displayLanguageName, getLanguageName } from "@/lib/languageNames";
 import {
   audioTrackAtmosEvidence,
@@ -12,7 +7,7 @@ import {
   formatSampleRate,
 } from "@/lib/mediaFormat";
 import { formatLocale, pinnedLocaleUnlessLocalized } from "@/lib/appLocale";
-import { numberText, t } from "@/i18n";
+import { t } from "@/i18n";
 
 /**
  * Atmos evidence for the audio stream a version's codec_audio describes. The
@@ -105,52 +100,11 @@ export function audioTitle(track: VersionAudioTrack): string {
   );
 }
 
-export function subtitleTitle(track: VersionSubtitleTrack): string {
-  const language = formatLanguageName(track.language);
-  const title =
-    track.title || track.embedded_title || track.codec || t("web.detail.mediaInfo.subtitle");
-
-  const languageLower = language.toLowerCase();
-  const titleLower = title.toLowerCase();
-
-  if (language && title && !titleLower.includes(languageLower)) {
-    return `${language} - ${title}`;
-  }
-
-  return title || language;
-}
-
-export function compactVideoMeta(track: VersionVideoTrack): string {
-  return metadataLine([
-    track.profile,
-    track.aspect_ratio,
-    track.frame_rate
-      ? t("web.detail.mediaInfo.frameRate", { rate: numberText(track.frame_rate) })
-      : "",
-    formatBitrate(track.bitrate),
-    track.bit_depth ? t("web.detail.mediaInfo.bitDepth", { depth: track.bit_depth }) : "",
-    track.video_range,
-    track.dolby_vision,
-    track.color_space,
-    track.interlaced ? t("web.detail.mediaInfo.interlaced") : "",
-  ]);
-}
-
 export function compactAudioMeta(track: VersionAudioTrack): string {
   return metadataLine([
     track.layout,
     formatBitrate(track.bitrate),
     formatSampleRate(track.sample_rate),
     track.bit_depth ? t("web.detail.mediaInfo.bitDepth", { depth: track.bit_depth }) : "",
-  ]);
-}
-
-export function compactSubtitleMeta(track: VersionSubtitleTrack): string {
-  return metadataLine([
-    track.external ? t("web.detail.mediaInfo.external") : t("web.detail.mediaInfo.embedded"),
-    track.forced ? t("web.detail.mediaInfo.forced") : "",
-    track.hearing_impaired ? t("web.detail.mediaInfo.hearingImpairedShort") : "",
-    track.default ? t("web.detail.mediaInfo.defaultBadge") : "",
-    track.resolution,
   ]);
 }

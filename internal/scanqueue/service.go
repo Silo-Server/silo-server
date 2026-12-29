@@ -12,19 +12,23 @@ import (
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
 const scanRunUnknown = "unknown"
 
 const (
-	defaultPollInterval      = 2 * time.Second
-	defaultHeartbeatInterval = 10 * time.Second
-	defaultStaleAfter        = 2 * time.Minute
+	defaultPollInterval        = 2 * time.Second
+	defaultMaxIdlePollInterval = 10 * time.Second
+	defaultHeartbeatInterval   = 10 * time.Second
+	defaultStaleCheckInterval  = 30 * time.Second
+	defaultStaleAfter          = 2 * time.Minute
 )
 
 type folderLoader interface {
@@ -46,8 +50,13 @@ type Service struct {
 	maxConcurrentLibraries int
 	maxConcurrentScoped    int
 	pollInterval           time.Duration
+	maxIdlePollInterval    time.Duration
 	heartbeatInterval      time.Duration
+	staleCheckInterval     time.Duration
 	staleAfter             time.Duration
+	wake                   chan struct{}
+	queued                 workpoll.Signal // accepted runs to dispatch
+	active                 workpoll.Signal // runs to recover if their server dies
 	stop                   chan struct{}
 	stopOnce               sync.Once
 	runningMu              sync.Mutex
@@ -86,22 +95,42 @@ func NewService(
 		maxConcurrentLibraries: maxConcurrentLibraries,
 		maxConcurrentScoped:    maxConcurrentScoped,
 		pollInterval:           defaultPollInterval,
+		maxIdlePollInterval:    defaultMaxIdlePollInterval,
 		heartbeatInterval:      defaultHeartbeatInterval,
+		staleCheckInterval:     defaultStaleCheckInterval,
 		staleAfter:             defaultStaleAfter,
+		wake:                   make(chan struct{}, 1),
 		stop:                   make(chan struct{}),
 		runningCancels:         make(map[string]runningCancel),
 	}
 }
 
-func (s *Service) Start() {
+func (s *Service) Start(queues *workpoll.Poller) {
 	if s == nil || s.repo == nil || s.folders == nil || s.ingester == nil {
 		return
 	}
+	s.queued = queues.Watch(workpoll.Queue{
+		Name:    "scan_runs_accepted",
+		HasWork: `EXISTS (SELECT 1 FROM scan_runs WHERE status = 'accepted')`,
+		Every:   s.maxIdlePollInterval,
+	})
+	s.active = queues.Watch(workpoll.Queue{
+		Name:    "scan_runs_active",
+		HasWork: `EXISTS (SELECT 1 FROM scan_runs WHERE status IN ('accepted', 'running'))`,
+		Every:   s.staleCheckInterval,
+	})
 
 	go s.maintenanceLoop()
-	workerCount := s.maxConcurrentLibraries + s.maxConcurrentScoped
-	for i := 0; i < workerCount; i++ {
-		go s.workerLoop()
+	go s.dispatchLoop()
+}
+
+func (s *Service) wakeDispatcher() {
+	if s == nil || s.wake == nil {
+		return
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -133,6 +162,9 @@ func (s *Service) EnqueueScan(ctx context.Context, folderID int, mode, path, tri
 	}
 	if created {
 		s.publish(ctx, "scan.accepted", run)
+	}
+	if created || (run != nil && run.Status == StatusAccepted) {
+		s.wakeDispatcher()
 	}
 	return created, nil
 }
@@ -171,6 +203,7 @@ func (s *Service) enqueueScans(ctx context.Context, targets []scantrigger.Target
 		return nil, err
 	}
 	outcomes := make([]scantrigger.EnqueueOutcome, 0, len(runs))
+	shouldWake := false
 	for i, run := range runs {
 		outcome := scantrigger.EnqueueOutcome{Created: i < len(created) && created[i]}
 		if run != nil {
@@ -182,7 +215,13 @@ func (s *Service) enqueueScans(ctx context.Context, targets []scantrigger.Target
 		if outcome.Created {
 			s.publish(ctx, "scan.accepted", run)
 		}
+		if outcome.Created || (run != nil && run.Status == StatusAccepted) {
+			shouldWake = true
+		}
 		outcomes = append(outcomes, outcome)
+	}
+	if shouldWake {
+		s.wakeDispatcher()
 	}
 	return outcomes, nil
 }
@@ -242,10 +281,6 @@ func (s *Service) CancelByLibrary(ctx context.Context, libraryID int) (int, erro
 	return cancelled, nil
 }
 
-func (s *Service) ListActive(ctx context.Context) ([]evt.ScanRun, error) {
-	return s.listActive(ctx, 0)
-}
-
 func (s *Service) ListActiveSnapshot(ctx context.Context, limit int) ([]evt.ScanRun, error) {
 	return s.listActive(ctx, limit)
 }
@@ -274,19 +309,15 @@ func (s *Service) listActive(ctx context.Context, limit int) ([]evt.ScanRun, err
 }
 
 func (s *Service) maintenanceLoop() {
-	s.requeueStale()
-
-	ticker := time.NewTicker(s.heartbeatInterval)
-	defer ticker.Stop()
-
 	for {
+		s.requeueStale()
 		select {
 		case <-s.stop:
 			return
 		case <-s.appCtx.Done():
 			return
-		case <-ticker.C:
-			s.requeueStale()
+		case <-s.active.C:
+		case <-time.After(s.active.Interval):
 		}
 	}
 }
@@ -312,45 +343,134 @@ func (s *Service) requeueStale() {
 	if requeued > 0 {
 		workmetrics.Recovered("scan", int64(requeued))
 		slog.Info("scan queue: requeued stale runs", "count", requeued)
+		s.wakeDispatcher()
 	}
 }
 
-func (s *Service) workerLoop() {
-	for {
+// stopped reports whether Stop() has been called or the application context
+// has ended. Unlike shuttingDown, it stops the dispatcher from claiming new
+// runs without treating in-flight scans as a process shutdown.
+func (s *Service) stopped() bool {
+	if s.appCtx != nil && s.appCtx.Err() != nil {
+		return true
+	}
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// dispatchLoop replaces N concurrent polling worker loops with one dispatcher
+// backed by a bounded worker semaphore. Local enqueues and worker completions
+// wake it immediately, and s.queued when another server accepted a run; its own
+// poll backs off while idle so an empty queue does not keep multiple PostgreSQL
+// connections warm.
+func (s *Service) dispatchLoop() {
+	workerCap := max(1, s.maxConcurrentLibraries+s.maxConcurrentScoped)
+	sem := make(chan struct{}, workerCap)
+
+	base := s.pollInterval
+	if base <= 0 {
+		base = defaultPollInterval
+	}
+	maxIdle := max(base, s.queued.Interval)
+	interval := base
+	woken := true
+	timer := time.NewTimer(interval)
+	timer.Stop()
+	defer timer.Stop()
+
+	for !s.stopped() {
+		// Wait directly for a worker slot when full; this never deadlocks even
+		// if s.wake is nil and ignores unrelated enqueues while full.
 		select {
 		case <-s.stop:
 			return
 		case <-s.appCtx.Done():
 			return
-		default:
+		case sem <- struct{}{}:
+		}
+		if s.stopped() {
+			<-sem
+			return
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		run, err := s.repo.ClaimNextAccepted(ctx, s.maxConcurrentLibraries, s.maxConcurrentScoped)
-		cancel()
-		if err != nil {
-			slog.Warn("scan queue: failed to claim run", "error", err)
-			s.wait()
+		claimedAny := false
+		holdingSlot := true
+		for !s.stopped() {
+			if !holdingSlot {
+				select {
+				case sem <- struct{}{}:
+					holdingSlot = true
+				default:
+					break
+				}
+				if !holdingSlot {
+					break
+				}
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			run, err := s.repo.ClaimNextAccepted(ctx, s.maxConcurrentLibraries, s.maxConcurrentScoped)
+			cancel()
+			if err != nil {
+				<-sem
+				holdingSlot = false
+				slog.Warn("scan queue: failed to claim run", "error", err)
+				break
+			}
+			if run == nil {
+				<-sem
+				holdingSlot = false
+				break
+			}
+
+			claimedAny = true
+			holdingSlot = false
+			go func(claimed *models.ScanRun) {
+				defer func() {
+					<-sem
+					s.wakeDispatcher()
+				}()
+				s.publish(context.Background(), "scan.started", claimed)
+				s.process(claimed)
+			}(run)
+		}
+		if holdingSlot {
+			<-sem
+		}
+		if s.stopped() {
+			return
+		}
+		if len(sem) == cap(sem) {
+			// Every slot is now busy; the top of the loop will block on sem.
+			interval = base
+			woken = true
 			continue
 		}
-		if run == nil {
-			s.wait()
-			continue
+
+		if claimedAny || woken {
+			interval = base
+		} else {
+			interval = min(interval*2, maxIdle)
 		}
-
-		s.publish(context.Background(), "scan.started", run)
-		s.process(run)
-	}
-}
-
-func (s *Service) wait() {
-	timer := time.NewTimer(s.pollInterval)
-	defer timer.Stop()
-
-	select {
-	case <-s.stop:
-	case <-s.appCtx.Done():
-	case <-timer.C:
+		woken = false
+		timer.Reset(interval)
+		select {
+		case <-s.stop:
+			return
+		case <-s.appCtx.Done():
+			return
+		case <-s.wake:
+			timer.Stop()
+			interval = base
+			woken = true
+		case <-s.queued.C:
+			timer.Stop()
+		case <-timer.C:
+		}
 	}
 }
 
@@ -610,7 +730,8 @@ func (s *Service) failRun(claimed *models.ScanRun, runErr error) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr))
+	sweep, _ := errors.AsType[*scanner.TrashError](runErr)
+	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr), sweep)
 	if errors.Is(err, ErrScanRunNotFound) {
 		return s.claimLost(ctx, claimed)
 	}

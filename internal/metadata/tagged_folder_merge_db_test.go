@@ -41,14 +41,13 @@ func (m catalogMovie) ids() map[string]string {
 // Its title search is loose the way TMDB's is: every title of the year that
 // shares a word with the query comes back.
 type stubTMDB struct {
-	mu     sync.Mutex
-	movies []catalogMovie
+	mu       sync.Mutex
+	movies   []catalogMovie
+	searches int
 }
 
-func (p *stubTMDB) Slug() string       { return "tmdb" }
-func (p *stubTMDB) Name() string       { return "The Movie Database" }
-func (p *stubTMDB) ForTypes() []string { return []string{"movie"} }
-
+func (p *stubTMDB) Slug() string { return "tmdb" }
+func (p *stubTMDB) Name() string { return "The Movie Database" }
 func (p *stubTMDB) find(ids map[string]string) (catalogMovie, bool) {
 	for _, key := range []string{"tmdb", "imdb", "tvdb"} {
 		value := ids[key]
@@ -68,6 +67,7 @@ func (p *stubTMDB) find(ids map[string]string) (catalogMovie, bool) {
 func (p *stubTMDB) Search(_ context.Context, query metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.searches++
 	result := func(m catalogMovie) metadata.SearchResult {
 		return metadata.SearchResult{Name: m.title, Year: m.year, ProviderIDs: m.ids(), Provider: "tmdb"}
 	}
@@ -113,12 +113,26 @@ func (p *stubTMDB) GetMetadata(_ context.Context, req metadata.MetadataRequest) 
 // libraries against Postgres: the scanner, the movie match queue, the match
 // worker and the library ingest executor that drives them.
 type ingestHarness struct {
+	scan     *scanner.Scanner
 	pool     *pgxpool.Pool
 	folders  *catalog.FolderRepository
 	executor *libraryingest.Executor
+	service  *metadata.MetadataService
 }
 
 func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarness {
+	t.Helper()
+	return newMovieIngestHarness(t, true, providers...)
+}
+
+// finalPassMatcher leaves the movie queue untouched until the walk finishes.
+type finalPassMatcher struct{ libraryingest.Matcher }
+
+func (finalPassMatcher) ProcessBatchByFolderAndPathPrefix(context.Context, int, string, time.Time) (int, error) {
+	return 0, nil
+}
+
+func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.Provider) *ingestHarness {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -133,7 +147,7 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 	files := scanner.NewFileRepository(pool)
 	folders := catalog.NewFolderRepository(pool)
 	skipped := metadata.NewSkippedRootRepository(pool)
-	service := metadata.NewMetadataService(nil, nil, nil,
+	service := metadata.NewMetadataService(metadata.NewChainRepository(pool), nil, nil,
 		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
 		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
 		catalog.NewLibraryItemRepository(pool), folders,
@@ -149,10 +163,16 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, metadata.NewSeriesRootMatchQueueRepository(pool)))
 	scan.SetMovieQueueSyncer(movieQueue)
 
+	var matcher libraryingest.Matcher = worker
+	if !concurrent {
+		matcher = finalPassMatcher{worker}
+	}
 	return &ingestHarness{
+		scan:     scan,
 		pool:     pool,
+		service:  service,
 		folders:  folders,
-		executor: libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil),
+		executor: libraryingest.NewExecutor(scan, matcher, folders, skipped, nil, nil),
 	}
 }
 

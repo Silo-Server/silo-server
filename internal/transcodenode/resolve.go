@@ -6,13 +6,17 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // streamTokenHeader carries the stream token a relay forwards with a media
-// request. The node passes it to the core unread.
-const streamTokenHeader = "X-Silo-Stream-Token" //nolint:gosec // a header name, not a credential
+// request. The node passes it to the core unread. It is the header a relay
+// permit's signature covers, so a relay cannot swap the token of a request
+// it signed.
+const streamTokenHeader = nodeauth.RelayStreamTokenHeader
 
 // errNoCore is a node wired without the core's playback authority.
 var errNoCore = errors.New("transcode node has no core client")
@@ -105,8 +109,10 @@ var (
 // be rebuilt.
 func writeReconstructFailure(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errReconstructDenied), errors.Is(err, errTranscodeStopped):
+	case errors.Is(err, errReconstructDenied), errors.Is(err, errTranscodeStopped), errors.Is(err, playback.ErrKeyframePlanChanged):
 		writeStreamDenied(w)
+	case errors.Is(err, playback.ErrKeyframePlanUnavailable):
+		http.Error(w, playback.ErrKeyframePlanUnavailable.Error(), http.StatusServiceUnavailable)
 	case errors.Is(err, errReconstructUnavailable):
 		http.Error(w, "recipe authority unavailable", http.StatusServiceUnavailable)
 	case err != nil && isToneMapRecipeError(err):

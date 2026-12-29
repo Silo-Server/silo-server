@@ -126,27 +126,75 @@ func TestMediaScopeRowsMatchSeeAllPostgres(t *testing.T) {
 	}
 }
 
-// An episode row longer than one catalog cursor page reads several pages.
-func TestEpisodeScopeRowReadsPastOneCursorPagePostgres(t *testing.T) {
+func TestHomeRankingsCountCompletedPlaysPostgres(t *testing.T) {
+	ctx := t.Context()
 	pool, prefix := mediaScopeTestPool(t)
-	library := seedScopeLibrary(t, pool, prefix, "series")
-	exec := seedExec(t, pool)
-	exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}'::text[])`, prefix+"series")
-	exec(scopeMembershipSQL, prefix+"series", library)
-	episodes := make([]string, 202)
-	for i := range episodes {
-		episodes[i] = fmt.Sprintf("%sepisode-%03d", prefix, i)
+	movies := seedScopeLibrary(t, pool, prefix, "movies")
+	shows := seedScopeLibrary(t, pool, prefix, "series")
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
 	}
-	seedScopeEpisodes(t, pool, prefix+"series", library, 1, episodes...)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
 
-	section := ResolvedSection{ID: "long", SectionType: SectionRecentlyReleased, Title: "Row", ItemLimit: 201, Config: defaultMediaScopeConfig("episode")}
-	row, err := NewFetcher(pool).FetchOne(context.Background(), section, &library, nil, 0, "", catalog.AccessFilter{})
-	if err != nil {
-		t.Fatalf("FetchOne: %v", err)
+	exec := seedExec(t, pool)
+	title := func(name, kind string, library int) string {
+		id := prefix + name
+		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, $2, $1)`, id, kind)
+		exec(scopeMembershipSQL, id, library)
+		return id
 	}
-	distinct := slices.Compact(sortedContentIDs(row.Items))
-	if len(row.Items) != 201 || len(distinct) != 201 || row.TotalCount <= 201 {
-		t.Fatalf("row = %d distinct of %d items, total %d; want 201 distinct episodes and more beyond", len(distinct), len(row.Items), row.TotalCount)
+	history := func(profile, id string, source userstore.WatchHistorySource, completed bool, hoursAgo int) {
+		exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, source, completed, watched_at)
+			VALUES ($1, $2, $3, $4, $5, $6, NOW() - make_interval(hours => $7))`,
+			uuid.NewString(), userID, profile, id, source, completed, hoursAgo)
+	}
+
+	// Two viewers put the movie first in Trending. Three episodes watched
+	// by one viewer put the series first in Most Watched.
+	movie := title("movie", "movie", movies)
+	history("viewer", movie, "playback", true, 8)
+	history("other", movie, "playback", true, 7)
+	series := title("series", "series", shows)
+	episodes := []string{series + "-1", series + "-2", series + "-3"}
+	seedScopeEpisodes(t, pool, series, shows, 1, episodes...)
+	for i, episode := range episodes {
+		history("viewer", episode, "playback", true, 6-i)
+	}
+	legacy := title("legacy", "movie", movies)
+	history("viewer", legacy, "legacy", true, 3)
+
+	// Marking a whole series watched records one completed entry per episode.
+	marked := title("marked", "series", shows)
+	marks := []string{marked + "-1", marked + "-2", marked + "-3", marked + "-4"}
+	seedScopeEpisodes(t, pool, marked, shows, 1, marks...)
+	for _, episode := range marks {
+		history("other", episode, "manual", true, 2)
+	}
+	history("viewer", title("jellycompat", "movie", movies), "jellycompat", true, 2)
+	history("viewer", title("import", "movie", movies), "import", true, 2)
+	history("viewer", title("plugin", "movie", movies), userstore.PluginWatchSource(1, "trakt"), true, 2)
+	unfinished := title("unfinished", "movie", movies)
+	history("other", unfinished, "playback", false, 1)
+	history("viewer", unfinished, "legacy", false, 1)
+
+	fetcher := NewFetcher(pool)
+	for _, tc := range []struct {
+		section SectionType
+		want    []string
+	}{
+		{SectionTrendingOnServer, []string{movie, series, legacy}},
+		{SectionMostWatched, []string{series, movie, legacy}},
+		// The activity feed still shows the other profile's latest history.
+		{SectionProfileActivityFeed, []string{unfinished, marked, movie}},
+	} {
+		row, err := fetcher.FetchOne(ctx, ResolvedSection{SectionType: tc.section, ItemLimit: 20}, nil, []int{movies, shows}, userID, "viewer", catalog.AccessFilter{})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.section, err)
+		}
+		if got := contentIDs(row.Items); !slices.Equal(got, tc.want) {
+			t.Errorf("%s = %v, want %v", tc.section, got, tc.want)
+		}
 	}
 }
 

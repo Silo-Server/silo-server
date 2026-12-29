@@ -30,8 +30,9 @@ type DecisionLogPartitionManager interface {
 // CleanupDecisionLogsOnce runs one policy decision log retention pass. It
 // returns the number of deleted rows plus the first error encountered, so
 // callers (the task manager) can report a degraded pass instead of silently
-// letting policy_decisions grow unbounded. A partition drop that found the
-// table busy is not returned: the row deletes still prune that pass.
+// letting policy_decisions grow unbounded. A partition create or drop that
+// found the table busy is not returned: partitions are created days ahead and
+// partman retries the create, and the row deletes still prune that pass.
 func CleanupDecisionLogsOnce(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -53,7 +54,9 @@ func CleanupDecisionLogsOnce(
 	if pm != nil {
 		if err := pm.EnsureFuturePartitions(ctx); err != nil {
 			slog.WarnContext(ctx, "policy decision log ensure future partitions error", "component", "policy", "error", err)
-			firstErr = err
+			if !errors.Is(err, partman.ErrPartitionBusy) {
+				firstErr = err
+			}
 		}
 
 		partitionCleanupFailed := false

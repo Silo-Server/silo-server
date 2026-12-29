@@ -1,0 +1,92 @@
+{
+ "items": {
+  "opus": "Opus Author/The Opus Book",
+  "flac": "Lab Anthology/The FLAC Book",
+  "wav": "Wave Author/The WAV Book",
+  "adts": "AAC Author/The ADTS Book"
+ },
+ "calls": [
+  {
+   "name": "play opus, client supports mp3/mp4 only",
+   "method": "POST",
+   "path": "/api/items/{opus}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "deviceId": "absdiff-tc"
+    },
+    "mediaPlayer": "AVPlayer",
+    "supportedMimeTypes": [
+     "audio/mpeg",
+     "audio/mp4",
+     "audio/aac"
+    ]
+   },
+   "capture": {
+    "s1": "id",
+    "u1": "audioTracks.0.contentUrl"
+   }
+  },
+  {
+   "name": "close opus",
+   "method": "POST",
+   "path": "/api/session/{s1}/close",
+   "body": {
+    "currentTime": 0,
+    "timeListened": 0
+   }
+  },
+  {
+   "name": "play flac, client supports mp3/mp4 only",
+   "method": "POST",
+   "path": "/api/items/{flac}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "deviceId": "absdiff-tc"
+    },
+    "mediaPlayer": "AVPlayer",
+    "supportedMimeTypes": [
+     "audio/mpeg",
+     "audio/mp4"
+    ]
+   },
+   "capture": {
+    "s2": "id"
+   }
+  },
+  {
+   "name": "close flac",
+   "method": "POST",
+   "path": "/api/session/{s2}/close",
+   "body": {
+    "currentTime": 0,
+    "timeListened": 0
+   }
+  },
+  {
+   "name": "play opus, no supportedMimeTypes",
+   "method": "POST",
+   "path": "/api/items/{opus}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "deviceId": "absdiff-tc"
+    },
+    "mediaPlayer": "AVPlayer"
+   },
+   "capture": {
+    "s3": "id"
+   }
+  },
+  {
+   "name": "close opus 2",
+   "method": "POST",
+   "path": "/api/session/{s3}/close",
+   "body": {
+    "currentTime": 0,
+    "timeListened": 0
+   }
+  }
+ ]
+}

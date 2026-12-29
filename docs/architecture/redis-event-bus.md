@@ -14,10 +14,16 @@ and events stay in the process.
 The bus has seven channels: `silo:catalog`, `silo:admin`, `silo:playback`,
 `silo:logs`, `silo:events`, `silo:transcode-move` and `silo:playback:control`.
 Code, logs and other documents use these names. `silo:transcode-move` carries
-only transcode move requests from proxy nodes, so subscribers that react to
-every `silo:playback` message never see them. `silo:playback:control` carries
+only the transcode move requests an API server publishes for a proxy that could
+not reach a transcode node, so subscribers that react to every `silo:playback`
+message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
 ([playback control relay](playback-control-relay.md)).
+
+A server also uses `silo:playback:remote` to wake devices waiting on another
+node when their viewer's roster changes. It names the viewer and carries no
+state. A Redis user without access to it still starts, and those devices notice
+changes within a second.
 
 Redis scopes keys by database number but not pub/sub. A published message
 reaches every subscriber of the channel on that server, whichever database
@@ -81,9 +87,20 @@ server to move to.
   sessions for that account, and one that misses `node_pool_changed` keeps its
   old node list until it restarts or a node change is made through it. The
   scoping itself had this effect on installs on a non-zero database number.
+- Catalog events also end stale serving of the shared Home rows. Each node
+  keeps its own catalog revision, so a node that misses another server's
+  catalog event serves its cached rows for up to an hour after they were
+  built instead of 15 minutes, and a row can show a title's old name, rating
+  or ranking. Past 15 minutes, the server checks the whole row against
+  current library membership for every viewer. It rebuilds the row if any
+  title has left, so See All never mistakes a shortened page for the end
+  of the list. Collection rows, rows containing episodes and rows for
+  profiles with maturity limits expire at 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
-  channels by pattern (`&silo:*`), and a node that is refused a subscription
-  exits at startup.
+  channels by pattern (`&silo:*`), and the Redis connection check refuses a
+  user who is not granted every channel
+  ([admin settings](../admin-settings-api.md)). A user granted the channels
+  by name has to be granted every channel listed above.
 - A Sentinel subscription has to notice a silent master by itself. Read
   through `pubsub.Channel()`, it stays on a master that froze for as long as
   the connection stays open.

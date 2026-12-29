@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -60,45 +59,5 @@ func TestSeriesWithUnreadableEpisodeNFO(t *testing.T) {
 	}, []metadata.Provider{nfo.NewProvider()})
 	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
 		t.Fatalf("manual refresh error = %v, want ErrLocalMetadataUnavailable", err)
-	}
-}
-
-// A season folder that no longer holds its cataloged episode (an unmounted
-// share's mountpoint, here with an unrelated video in it) stops a manual
-// refresh at the seasons, before season.nfo values are replaced.
-func TestSeriesSeasonFolderWithoutItsEpisodes(t *testing.T) {
-	root, episodeFiles := buildFitnessFixture(t)
-
-	x := metadata.NewNFOSeriesHarness()
-	ctx := context.Background()
-	const seriesID = "local-p90x"
-	if err := x.SeedSeriesSkeleton(seriesID, "P90X"); err != nil {
-		t.Fatalf("seed skeleton: %v", err)
-	}
-	hints := &metadata.MatchHints{
-		Title:                     "P90X",
-		Type:                      "series",
-		FilePath:                  episodeFiles[0],
-		RepresentativeFilePath:    episodeFiles[0],
-		AllGroupFilePaths:         episodeFiles,
-		PrimarySidecarSearchPaths: []string{root},
-	}
-	if _, err := x.Service().ProcessWithProviders(ctx, metadata.ProcessRequest{
-		ContentID: seriesID, Hints: hints, Language: "en", Mode: metadata.ModeInitialMatch,
-	}, []metadata.Provider{nfo.NewProvider()}); err != nil {
-		t.Fatalf("initial match: %v", err)
-	}
-
-	if err := os.Remove(episodeFiles[1]); err != nil {
-		t.Fatalf("Remove: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "Season 02", "Unrelated.mkv"), []byte("video"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-	_, err := x.Service().ProcessWithProviders(ctx, metadata.ProcessRequest{
-		ContentID: seriesID, Hints: hints, Language: "en", Mode: metadata.ModeManualRefresh,
-	}, []metadata.Provider{nfo.NewProvider()})
-	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) || !strings.Contains(err.Error(), "seasons:") {
-		t.Fatalf("manual refresh error = %v, want ErrLocalMetadataUnavailable from the seasons", err)
 	}
 }

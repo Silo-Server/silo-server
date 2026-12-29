@@ -1,6 +1,6 @@
 import { compactHdrSuffix, prettyResolution } from "@/lib/mediaFormat";
 import { t } from "@/i18n";
-import type { OverlayDef, OverlayIconId } from "../types";
+import type { OverlayData, OverlayDef, OverlayIconId } from "../types";
 
 // Tech overlays — derived from the media file (codec, container, resolution,
 // audio properties). All data flows through OverlaySummary on the backend.
@@ -27,6 +27,22 @@ function videoCodecIcon(value: string | undefined): OverlayIconId | null {
   if (!value) return null;
   if (value === "AV1") return "av1";
   return "film";
+}
+
+// Keep the audio format intact, even when its name contains spaces.
+// With no audio, resolution and dynamic range can each take a line.
+export function formatOverlayLines(id: string, data: OverlayData): string[] {
+  if (id !== "resolution_hdr" && id !== "resolution_hdr_audio") return [];
+  const resolution = prettyResolution(data.resolution);
+  if (id === "resolution_hdr" && !resolution) return [];
+  const video = [resolution, compactHdrSuffix(data.hdr)].filter((part): part is string =>
+    Boolean(part),
+  );
+  if (id === "resolution_hdr_audio" && data.audio) {
+    const videoLine = video.join(" ");
+    return videoLine ? [videoLine, data.audio] : [data.audio];
+  }
+  return video;
 }
 
 export const TECH_OVERLAYS: readonly OverlayDef[] = [
@@ -79,12 +95,7 @@ export const TECH_OVERLAYS: readonly OverlayDef[] = [
     defaultPosition: "top-left",
     defaultEnabled: false,
     iconCapable: true,
-    getValue: (d) => {
-      const res = prettyResolution(d.resolution);
-      if (!res) return null;
-      const hdr = compactHdrSuffix(d.hdr);
-      return hdr ? `${res} ${hdr}` : res;
-    },
+    getValue: (d) => formatOverlayLines("resolution_hdr", d).join(" ") || null,
     // Only the DV circle mark works next to a combined label; a wordmark
     // (HDR10) would visually duplicate the label's HDR suffix.
     getIcon: (d) => (d.hdr?.includes("DV") ? "dolby-vision" : null),
@@ -110,10 +121,7 @@ export const TECH_OVERLAYS: readonly OverlayDef[] = [
     introducedInManifest: 26,
     // The parts the file has, so a file without a known resolution still
     // shows its audio codec while the standalone audio badge is hidden.
-    getValue: (d) =>
-      [prettyResolution(d.resolution), compactHdrSuffix(d.hdr), d.audio]
-        .filter(Boolean)
-        .join(" ") || null,
+    getValue: (d) => formatOverlayLines("resolution_hdr_audio", d).join(" ") || null,
     // Same rule as the Resolution + HDR badge: an Atmos or HDR10 wordmark
     // would repeat words already in the label.
     getIcon: (d) => (d.hdr?.includes("DV") ? "dolby-vision" : null),

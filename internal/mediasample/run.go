@@ -36,9 +36,14 @@ type Runner struct {
 	// starts ffmpeg.
 	Exec ExecFunc
 	// Capabilities returns the binary's inventory when a run needs it, which
-	// only software tone mapping of images and sheets does so far. Nil means
-	// LoadCapabilities; tests replace it.
+	// HDR tone mapping of images and sheets does. Nil means LoadCapabilities;
+	// tests replace it.
 	Capabilities func(ctx context.Context, ffmpegPath string) (Capabilities, error)
+	// IsIntelVAAPI reports whether a VAAPI render device is an Intel GPU,
+	// which tone maps HDR images on OpenCL rather than downloading for
+	// software conversion. Nil defaults to tonemap.IsIntelDRMDevice; tests
+	// replace it so they do not depend on the host machine's GPUs.
+	IsIntelVAAPI func(device string) bool
 	// Fallback reports whether a run moves on to its next attempt after
 	// attempt failed with failure. Nil always moves on. A run never moves on
 	// once the caller's context has ended.
@@ -101,6 +106,11 @@ type Result struct {
 	SheetTileHeight int `json:"sheet_tile_height,omitzero"`
 	// Speech holds the speech levels when the request asked for them.
 	Speech *SpeechLevels `json:"speech,omitempty"`
+	// VideoFrames is ffmpeg's own count of the frames the Stats output
+	// received, from its last progress line, when the request asked for
+	// Stats. It tells a span without a frame (zero) from statistics the
+	// log parsers could not read. Nil when ffmpeg printed no count.
+	VideoFrames *int64 `json:"video_frames,omitempty"`
 	// Decoder names the attempt that produced the result: "software", or
 	// "hardware:<accel>".
 	Decoder string `json:"decoder"`
@@ -117,8 +127,9 @@ func (r Runner) Run(ctx context.Context, req Request) (Result, error) {
 	failure := &Error{}
 	toneMap := &toneMapResolver{}
 	keyframes := sheetKeyframes(ctx, req)
+	syncSamples := &syncSampleCheck{}
 	for _, attempt := range req.attempts() {
-		result, attemptErr := r.runAttempt(ctx, req, attempt, toneMap, keyframes)
+		result, attemptErr := r.runAttempt(ctx, req, attempt, toneMap, keyframes, syncSamples)
 		if attemptErr == nil {
 			return result, nil
 		}
@@ -131,7 +142,7 @@ func (r Runner) Run(ctx context.Context, req Request) (Result, error) {
 	return Result{}, failure
 }
 
-func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, toneMap *toneMapResolver, keyframes []float64) (Result, *AttemptError) {
+func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, toneMap *toneMapResolver, keyframes []float64, syncSamples *syncSampleCheck) (Result, *AttemptError) {
 	decoder := softwareDecoder
 	if attempt.Hardware {
 		decoder = "hardware:" + r.HWAccel
@@ -156,7 +167,7 @@ func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, to
 	}
 	var sheetsGraph string
 	if req.Sheets != nil {
-		graph, failure := r.prepareSheets(ctx, req, attempt, toneMap)
+		graph, failure := r.prepareSheets(ctx, req, attempt, hw, toneMap)
 		if failure != nil {
 			failure.Decoder = decoder
 			return Result{}, failure
@@ -171,7 +182,7 @@ func (r Runner) runAttempt(ctx context.Context, req Request, attempt Attempt, to
 		attemptCtx, cancel = context.WithDeadline(ctx, deadline)
 		defer cancel()
 	}
-	run := attemptRun{runner: r, ctx: ctx, attemptCtx: attemptCtx, deadline: deadline, attempt: attempt, hw: hw, decoder: decoder, sheetsGraph: sheetsGraph, toneMap: toneMap, keyframes: keyframes}
+	run := attemptRun{runner: r, ctx: ctx, attemptCtx: attemptCtx, deadline: deadline, attempt: attempt, hw: hw, decoder: decoder, sheetsGraph: sheetsGraph, toneMap: toneMap, keyframes: keyframes, syncSamples: syncSamples}
 	switch {
 	case req.At != nil:
 		return run.image(req, imageArgs)
@@ -229,6 +240,9 @@ type attemptRun struct {
 	// keyframes are the input's video keyframe times a Sheets list starts
 	// its entries at (see keyframes.go), nil for sample-time entries.
 	keyframes []float64
+	// syncSamples is the run's check for an MP4 input that lists no sync
+	// samples (see syncsamples.go).
+	syncSamples *syncSampleCheck
 }
 
 // samples runs a Samples request. Unless it reads through, it probes the
@@ -238,22 +252,21 @@ type attemptRun struct {
 // codec decides how their keyframes are decoded (see keyframeSkipFor and
 // keyframeLowDelayFor).
 //
-// Sheets read through a list that comes back empty because the decoder
-// dropped keyframes as duplicates are read again as that window. One decoder serves every
-// entry of a list, and nothing resets it between them: an HEVC CRA keyframe
-// after a jump takes a picture order count derived from the previous
-// sample's, and when that count matches a picture still in the decoder's
-// buffer, the decoder drops the keyframe ("Duplicate POC in a sequence").
-// Open-GOP encodes then lose most of their samples on every run. A window
-// decodes its keyframes in order, so their counts stay consistent. A list
-// that is empty for another reason, such as a truncated or damaged file,
-// still fails.
+// Sheets read through a list that comes back empty are read again as a
+// window when the decoder dropped keyframes as duplicates, or when the video
+// is H.264. One decoder serves every entry of a list, and nothing resets it
+// between them: an HEVC CRA keyframe after a jump takes a picture order
+// count derived from the previous sample's, and when that count matches a
+// picture still in the decoder's buffer, the decoder drops the keyframe
+// ("Duplicate POC in a sequence"). Open-GOP encodes then lose most of their
+// samples on every run. A window decodes its keyframes in order, so their
+// counts stay consistent. An H.264 decoder that skips every non-keyframe
+// can also drop open-GOP keyframes as out of order, without logging
+// anything, since the count can seem to run backwards over the skipped
+// pictures. Other empty lists still fail.
 func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 	var listFailure *AttemptError
-	// illegalShortTerm records an H.264 list that discarded keyframes over
-	// skipped reference pictures. A keyframes-only window discards the same
-	// keyframes, so such a list goes straight to the reference-picture read.
-	illegalShortTerm := false
+	window := sampledWindow(req.Samples.Seconds)
 	// Sheets always probe: the codec decides how keyframes are read (see
 	// keyframeSkipFor), even for a read-through window.
 	if !req.Samples.ReadThrough || req.Sheets != nil {
@@ -272,35 +285,46 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 				return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonArgs, Err: err}
 			}
 			req.Sheets = &out
-			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.toneMap)
+			graph, failure := a.runner.prepareSheets(a.attemptCtx, req, a.attempt, a.hw, a.toneMap)
 			if failure != nil {
 				failure.Decoder = a.decoder
 				return Result{}, failure
 			}
 			a.sheetsGraph = graph
 		}
-		if !req.Samples.ReadThrough && header.info.seeksToKeyframes() {
+		// An MP4 that lists no sync samples seeks every entry to its start
+		// (see syncsamples.go).
+		if !req.Samples.ReadThrough && header.info.seeksToKeyframes() &&
+			(!header.info.isMP4() || !a.syncSamples.lacks(a.attemptCtx, req.Input)) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			duplicates := false
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&duplicates), watchIllegalShortTerm(&illegalShortTerm))
-			if failure == nil || failure.Reason != ReasonEmpty || !duplicates {
+			loggedDrop := false
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop))
+			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
+			// H.264 can lose open-GOP keyframes without a message (see
+			// above), and a keyframes-only window loses the same ones, so
+			// the window decodes the reference pictures. Damage to the file
+			// empties a list too, so after a silent loss the window also
+			// checks what it decoded against the packets it read
+			// (verifyKeyframes). A logged drop explains the loss, and the
+			// check would refuse a file that flags ordinary pictures as
+			// keyframes.
+			h264 := header.info.VideoCodec == "h264"
+			if !loggedDrop && !h264 {
+				return result, failure
+			}
+			window.verifyKeyframes = h264 && !loggedDrop
+			window.referencePictures = h264
 			listFailure = failure
 		}
 	}
-	window := sampledWindow(req.Samples.Seconds)
 	windowReq := req
 	windowReq.Samples = nil
 	windowReq.Window = &window
 	if req.Sheets != nil {
-		if listFailure != nil && illegalShortTerm {
-			referenceWindow := window
-			referenceWindow.referencePictures = true
-			windowReq.Window = &referenceWindow
-		}
 		duplicates := false
 		result, failure := a.sheets(windowReq, req.Samples.Seconds, 0, watchDuplicatePOC(&duplicates))
 		// Keyframes a whole picture order count cycle apart collide in a
@@ -351,13 +375,14 @@ func (a attemptRun) decode(req Request, inputStart float64) (Result, *AttemptErr
 		handlers = append(handlers, silences.line)
 	}
 	var stats *statsParser
+	var progress progressParser
 	if req.Stats != nil {
 		if req.Samples != nil {
 			stats = newSampledStatsParser(req.statsGraph(a.attempt, a.hw.Accel))
 		} else {
 			stats = newStatsParser(req.statsGraph(a.attempt, a.hw.Accel), req.Window.StartSeconds)
 		}
-		handlers = append(handlers, stats.line)
+		handlers = append(handlers, stats.line, progress.line)
 	}
 	var stdout io.Writer
 	var fingerprint *bytes.Buffer
@@ -386,6 +411,7 @@ func (a attemptRun) decode(req Request, inputStart float64) (Result, *AttemptErr
 	}
 	if stats != nil {
 		result.Frames = stats.result()
+		result.VideoFrames = progress.frames
 	}
 	return result, nil
 }
@@ -407,14 +433,6 @@ const illegalShortTermMessage = "illegal short term buffer state"
 // illegalShortTermMessage.
 func droppedKeyframe(line string) bool {
 	return strings.Contains(line, duplicatePOCMessage) || strings.Contains(line, illegalShortTermMessage)
-}
-
-// watchIllegalShortTerm returns a log handler that sets *seen once ffmpeg
-// logs illegalShortTermMessage.
-func watchIllegalShortTerm(seen *bool) func(string) {
-	return func(line string) {
-		*seen = *seen || strings.Contains(line, illegalShortTermMessage)
-	}
 }
 
 // watchDuplicatePOC returns a log handler that sets *seen once ffmpeg logs
@@ -509,6 +527,7 @@ func (a attemptRun) readSheets(req Request, times []float64, plan listPlan, onDi
 		offset = req.Window.StartSeconds
 	}
 	assembler := newSheetAssembler(*req.Sheets, times, req.Samples != nil, offset, sampledSheetsList.span)
+	assembler.verifyKeyframes = req.Window != nil && req.Window.verifyKeyframes
 	if req.Samples != nil {
 		assembler.plan = plan
 		assembler.onDisorder = onDisorder

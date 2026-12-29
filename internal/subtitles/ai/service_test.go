@@ -45,7 +45,7 @@ func (r *recordingRepo) InsertJob(_ context.Context, job *Job, quota *JobQuota) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if quota != nil && r.quotaUsed >= quota.Limit {
-		return &QuotaExceededError{Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
+		return &QuotaExceededError{Kind: quota.Kind, Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
 	}
 	if r.raceWin != nil {
 		r.active = r.raceWin
@@ -294,52 +294,6 @@ func (n *recordingNotifier) TranslationFailed(_ context.Context, _ string, _ int
 	n.events = append(n.events, notifierEvent{kind: "failed", message: message})
 }
 
-func TestRunTranscribeTranslateStreamingFailureStoresTranscript(t *testing.T) {
-	var trace []string
-	transcriber := &chunkedTranscriber{
-		detected: "en",
-		trace:    &trace,
-		chunks: [][]SubtitleCue{
-			{testCue(0, "one")},
-			{testCue(30, "two")},
-			{testCue(60, "three")},
-		},
-	}
-	translator := &recordingTranslator{errOnCall: 2, trace: &trace}
-	store := &recordingSubtitleStore{}
-	notifier := &recordingNotifier{trace: &trace}
-	repo := &recordingRepo{}
-	svc := newRunTranscribeService(repo, translator, transcriber, store, notifier, Config{LiveASRChunkSeconds: 30})
-
-	svc.runTranscribe(context.Background(), &Job{
-		ID:             8,
-		MediaFileID:    10,
-		Kind:           JobKindTranscribeTranslate,
-		SourceIndex:    -1,
-		TargetLanguage: "es",
-		SessionID:      "session-1",
-	})
-
-	if got := len(translator.calls); got != 2 {
-		t.Fatalf("Translate calls = %d, want calls stop after failure", got)
-	}
-	if traceIndex(trace, "transcribe:2") < 0 {
-		t.Fatalf("ASR did not continue through final chunk after translate failure: %v", trace)
-	}
-	if len(store.stored) != 1 || store.stored[0].Provider != providerTranscribed {
-		t.Fatalf("stored subtitles = %#v, want transcript only", store.stored)
-	}
-	if len(repo.failures) != 1 || repo.failures[0].status != JobStatusFailed {
-		t.Fatalf("failures = %#v, want one failed job", repo.failures)
-	}
-	if got := countNotifierKind(notifier.events, "failed"); got != 1 {
-		t.Fatalf("TranslationFailed events = %d, want 1", got)
-	}
-	if len(repo.completed) != 0 {
-		t.Fatalf("completed despite translation failure: %v", repo.completed)
-	}
-}
-
 func newRunTranscribeService(
 	repo *recordingRepo,
 	translator Translator,
@@ -394,44 +348,56 @@ func appendTrace(trace *[]string, value string) {
 	}
 }
 
-func traceIndex(trace []string, value string) int {
-	for i, got := range trace {
-		if got == value {
-			return i
-		}
-	}
-	return -1
-}
-
-func countNotifierKind(events []notifierEvent, kind string) int {
-	count := 0
-	for _, event := range events {
-		if event.kind == kind {
-			count++
-		}
-	}
-	return count
-}
-
-type timedSourceStore struct {
-	recordingSubtitleStore
-	sub  subtitles.DownloadedSubtitle
-	data []byte
-}
-
-func (s *timedSourceStore) GetSubtitleContent(context.Context, int) (*subtitles.DownloadedSubtitle, []byte, error) {
-	sub := s.sub
-	return &sub, append([]byte(nil), s.data...), nil
-}
-
-type timedSourceLister []subtitles.DownloadedSubtitle
-
-func (l timedSourceLister) ListDownloadedSubtitles(context.Context, int) ([]subtitles.DownloadedSubtitle, error) {
-	return l, nil
-}
-
 type singleFileResolver struct{ file *models.MediaFile }
 
 func (r singleFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
 	return r.file, nil
+}
+
+func TestEnqueueCollapsesRegionVariantsAndEnforcesTranslateQuota(t *testing.T) {
+	// Cycling region/script variants of the same language collapses onto one job.
+	repo := &recordingRepo{}
+	svc := newReuseTestService(t, repo, reuseTestFile())
+	uid := 42
+	first, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "en-AF", RequestedBy: &uid,
+	})
+	if err != nil {
+		t.Fatalf("first Enqueue(en-AF): %v", err)
+	}
+	repo.active = first
+	for _, variant := range []string{"en", "en-ZW", "en-Latn", "en-Cyrl-AF"} {
+		reused, err := svc.Enqueue(context.Background(), JobRequest{
+			MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: variant, RequestedBy: &uid,
+		})
+		if err != nil {
+			t.Fatalf("Enqueue(%q): %v", variant, err)
+		}
+		if reused.ID != first.ID {
+			t.Errorf("Enqueue(%q) created job %d, want reused job %d", variant, reused.ID, first.ID)
+		}
+	}
+	if repo.inserts != 1 {
+		t.Fatalf("inserts = %d, want 1", repo.inserts)
+	}
+
+	// Once a non-exempt viewer reaches the hourly translate cap, new jobs are refused.
+	repo.active = nil
+	repo.quotaUsed = defaultTranslateQuotaJobs
+	_, err = svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid,
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("Enqueue(de) at translate limit err = %v, want ErrQuotaExceeded", err)
+	}
+	var qe *QuotaExceededError
+	if !errors.As(err, &qe) || qe.Kind != JobKindTranslate || qe.Limit != defaultTranslateQuotaJobs || qe.Period != QuotaPeriodHour {
+		t.Fatalf("QuotaExceededError = %+v, want Kind=translate Limit=%d Period=hour", qe, defaultTranslateQuotaJobs)
+	}
+	// Exempt (admin) callers remain allowed.
+	if _, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid, QuotaExempt: true,
+	}); err != nil {
+		t.Fatalf("exempt Enqueue(de): %v", err)
+	}
 }

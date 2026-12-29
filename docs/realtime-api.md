@@ -51,13 +51,11 @@ Connect to `GET /api/v2/events/ws` with exactly these offered subprotocols,
 in order: `silo.events.v2`, `silo.ticket.<ticket>`. The server selects only
 `silo.events.v2`, never the credential-bearing entry. Neither bearer tokens nor
 tickets belong in the URL. Only the `channels` query selection is needed for
-clients using declared subscriptions. Request bodies are refused. An `http` or
-`https` Origin must equal the configured public origin, the request's own scheme
-and host, or a connected network access overlay origin (see
-[native-raw-handshakes.md](architecture/native-raw-handshakes.md#websocket-origin-behind-a-reverse-proxy)).
-Forwarded host headers grant no Origin exception. Native clients may omit Origin, and packaged apps
-may send an opaque (`null`) or non-web Origin such as `file://`; both need the same session proof.
-Malformed upgrades and rejected origins do not consume valid tickets.
+clients using declared subscriptions. Request bodies are refused. Any Origin is
+accepted, or none: a page on another origin, a packaged app's `null` or app-scheme
+Origin and a native client all need the same ticket (see
+[native-raw-handshakes.md](architecture/native-raw-handshakes.md#websocket-origin)).
+Malformed upgrades do not consume valid tickets.
 
 Consumption is atomic through Redis `GETDEL`. A Redis failure fails closed.
 Without Redis, tickets are process-local and require affinity to the minting
@@ -85,7 +83,15 @@ The shared event implementation still applies channel eligibility, the subscribe
 grace period, inbound frame limits, snapshots, ping/pong and delivery filtering.
 The handshake version does not rewrite another domain's event payload.
 Web consumers capture account/profile authority before minting and discard
-connection results and frames after that authority changes.
+connection results and frames after that authority changes. When a mint or a
+connection fails, the web app retries after 1 second, doubling to 30 seconds,
+with up to half of each wait taken off at random, and never sooner than a
+refused mint's `Retry-After` (capped at 60 seconds). A connection that receives
+`hello` starts the next reconnect from 1 second again. Some closes set their own
+wait instead (see [Close codes](#close-codes)): after `4001` the web app
+reconnects at once, after `4002` it refreshes the session and waits 30 seconds,
+and after `4004` it waits 5 seconds. A `profile_required` rejection of the
+notifications channel reconnects on its own backoff of up to 5 minutes.
 
 ### API-key handshake
 
@@ -266,10 +272,17 @@ server sends them. Each event's `data` is:
   or `stopped`.
 - `session` on a started, paused or resumed event: the session's row as
   `GET /api/v2/admin/sessions` returns it, with `lifecycle_seq` equal to `seq`.
-  Absent when no server has a live row for it.
+  Absent when no server has a live row for it. It never carries `egress`; read
+  that from the list with `include_egress=true`
+  ([admin-api.md](admin-api.md#session-egress)).
 - `end_reason` and `history` on `session.stopped`: the history entry the end
   recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
-  stored ones, so a later history read agrees with the event.
+  stored ones, so a later history read agrees with the event. Its `profile_name` is
+  resolved when the entry is read for the event, as that endpoint resolves it: the
+  profile's current display name, the stored name when the current one is
+  unavailable, or the profile ID when neither is known. A history read after a
+  later rename can return a different name for the same entry; `profile_id` does
+  not change.
 
 The envelope's `event_id` is `playback-lifecycle:<seq>`.
 
@@ -277,7 +290,9 @@ The envelope's `event_id` is `playback-lifecycle:<seq>`.
 session's numbers rise in the order its transitions were accepted, whichever API
 server published them; numbers are not contiguous and are only comparable within one
 session. A native session's pause and resume follow the client's progress
-sequence: a progress sample that arrives after a newer one changes nothing.
+sequence: a progress sample that arrives after a newer one changes nothing. A
+pause or resume the player confirms over its control socket is a transition too,
+unless progress accepted after the confirmation arrived already decided the state.
 Jellyfin and Audiobookshelf reports carry no sequence and follow arrival
 order. A session starts once and ends once; its id never starts again.
 
@@ -344,6 +359,145 @@ one download written close together can arrive out of order and can share an
 `at`, which has millisecond precision. The envelope's `event_id` is an opaque
 identifier and carries no order. Treat an event as a sign that the download
 changed, and read its current state from the admin routes.
+
+### TV channel changes
+
+The `tv` channel tells a profile that its TV lineup or guide changed. It
+carries two events for that, and each has the same body: the receiving
+profile's `lineup_revision`, the opaque value the channel list, the collection
+list, the guide and tune also return. Neither names a channel, a collection or
+a program. A third event, `tv.session_ended`, is about one of the profile's
+own live sessions and is described at the end of this section.
+
+```json
+{"type":"event","channel":"tv","event":"tv.guide_changed","event_id":"01KAC5…","timestamp":"2026-12-03T04:10:00.120Z","data":{"lineup_revision":"3f6c1d0a9b8e4c57a1d2e3f405162738"}}
+```
+
+- `tv.guide_changed`: programs changed on at least one channel the profile sees
+  (a schedule was rebuilt); or an administrator created, edited or deleted a
+  channel and that changed what the profile sees; or the profile became, or
+  stopped being, a child profile; or a change to its collections gave the
+  profile its first channel or took its last. Read `GET /api/v2/tv/capabilities`
+  again: the profile may have gained or lost Live TV. Also sent to every
+  subscribed profile when an administrator turns TV channels on or off or live
+  channels return after an outage, and when the connection finds on its own that
+  the profile's revision is not the one it last sent (see "Delivery" below).
+- `tv.collections_changed`: the profile's collections, favorites or hidden
+  collections changed: its own write on another device, an administrator's edit
+  to a collection it is offered or allowed that moved its `lineup_revision`, or
+  a change to the collections granted to it.
+
+The body is `null` in one case: TV channels were turned on or off, or live
+channels returned, and the server could not read the profile's revision. Treat
+`null` as a revision other than yours.
+
+On either event, compare `lineup_revision` with the one you hold. If it
+differs, reload the channel list and the collections and drop guide pages and
+guide cursors (a cursor from the old revision answers `400 invalid_cursor`).
+On `tv.guide_changed` drop cached guide pages and re-tune even when the
+revision is the same: a schedule change does not move it. A read that answers
+`409 capability_disabled` after an event means TV channels were turned off.
+
+Several changes made close together arrive as one event. When they would have
+been both kinds, the one event is `tv.guide_changed`, so the handling above
+covers them: it reloads the lists when the revision differs.
+
+`tv` requires a connection bound to a profile, as `notifications` does; an
+unbound connection is refused the channel with `profile_required`. It is
+offered to every signed-in account and to no API key or remote-playback
+handoff. The subscribe snapshot is `{"lineup_revision": "…"}`, the profile's
+revision when the subscription began, or `null` when the server could not read
+it; reload on `null`, and on a revision other than yours. After a `null`
+snapshot the connection keeps trying, and sends `tv.guide_changed` with the
+revision once it can be read.
+
+The snapshot does not say whether a schedule changed while you were not
+subscribed: the revision does not follow the schedule. On every snapshot,
+after a reconnect included, drop cached guide pages and re-tune, whatever the
+revision.
+
+Events are per profile. What the server publishes internally is a cue that
+names the channels or collections that changed; a cue is never forwarded.
+Each connection decides it against the receiving profile's own projection, so:
+
+- A change to a channel or collection the profile does not see sends that
+  profile nothing: no frame, not an empty one. This covers an administrator's
+  edit or delete, a schedule rebuild, a collection another profile was
+  granted, and another profile's favorites and hidden collections, a sibling
+  profile's included. An administrator's own connection follows the same rule
+  for its profile.
+- A profile is sent an event for a cue only when the cue names a channel that
+  is in the profile's lineup, or a collection the profile is offered or allowed
+  and sees a channel of, before or after the change, or is addressed to that
+  profile, or is the one for the on/off switch or for live channels returning.
+  A profile whose revision moved for some other reason is not told on such a
+  cue: an edit it cannot see never decides when it hears of anything.
+- A profile's own favorite or hidden-collection write reaches that profile's
+  other connections only. A write that changes nothing sends nothing.
+- What is not hidden: a profile that sees a channel is told when that
+  channel's schedule was rebuilt, even if the rebuild only moved programs the
+  profile may not play. The guide already shows that profile the time such
+  programs take.
+
+#### Delivery
+
+An event is delayed on purpose. A connection waits between 0.5 and 1.5
+seconds after the first cue, folds the cues that arrive meanwhile, and reads
+the profile's lineup once for all of them. So a burst of changes costs each
+connection one read per wait, not one per change, and the last change of a
+burst is always covered by an event.
+
+Delivery is at most once, and a connection recovers from a lost cue by
+itself:
+
+- When the server dropped a cue for a slow connection, that connection reads
+  the profile's revision again 2 to 10 seconds later and sends
+  `tv.guide_changed` if it is not the one it last sent.
+- Every connection also checks its profile's revision with no cue, every 5 to
+  15 minutes. This covers a cue lost between servers. It costs one lineup read
+  per subscribed connection per check.
+- A lineup read that fails is tried again, after 1 to 3 seconds at first and
+  up to a minute apart, and the cues it was for are decided then.
+
+These checks compare the revision, which does not follow the schedule. A lost
+cue for a schedule rebuild is therefore not recovered by them: a client's
+guide pages stay as they were until it reloads them, and tune always answers
+from the current schedule. A reconnect covers every gap, handled as the
+snapshot paragraph above says.
+
+The server publishes nothing while TV channels are turned off, apart from the
+event for the switch itself.
+
+`tv.session_ended` tells a profile that the server ended one of its live TV
+sessions for a reason other than the player's own stop:
+
+```json
+{"type":"event","channel":"tv","event":"tv.session_ended","event_id":"01KAC5…","timestamp":"2026-12-06T18:04:50.120Z","data":{"session_id":"…","reason":"signed_out"}}
+```
+
+`reason` is the session's `end_reason` as
+[the TV API](tv-api.md#heartbeat-state-and-the-end) lists it. Unlike the two
+lineup events it is not decided against a lineup or folded with others: the
+server publishes it addressed to the session's profile, and it reaches that
+profile's connections as it is and no other profile's, account's or
+administrator's. A player holding that session stops; one that misses the
+event learns the same from its next fetch or heartbeat. It is sent with TV
+channels turned off too, since turning them off is one of its causes.
+
+`tv_admin` is admin-only, as `downloads` is, and refused to every other
+connection as `forbidden`. Its subscribe snapshot is `null`. It carries three
+events, none of which holds an address, a credential or an error's text:
+
+- `tv.source_updated`: a live source or a guide source was created, edited or
+  deleted, or a refresh of it finished. The body is
+  `{"kind": "source" | "guide_source", "id": "…"}`, with `"deleted": true`
+  for one that no longer exists. Read the source again.
+- `tv.capacity_changed`: the streams in use changed. The body is `null`; read
+  `GET /api/v2/admin/tv/streams`. At most one is sent a second.
+- `tv.admin_lineup_changed`: a channel or a collection changed while TV
+  channels are turned off. No viewer is told of anything then; this tells the
+  other servers that their copy of the admin channel list is behind. The body
+  is `null`; read the list again.
 
 ### Access changes
 
@@ -434,19 +588,23 @@ that the playback session exists in the session manager and belongs to the
 caller's account and profile (`403 permission_denied` when it belongs to someone
 else); and that a presented `installation_id` matches the server's
 (`409 conflict`). A session the manager does not hold is read from its durable
-playback attempt, because a restart empties the manager and a live session is
-rebuilt under the same id by the player's next media request, on the replica
-that serves it (see
-[restart-resilient playback](architecture/restart-resilient-playback.md)). For
-the session's owner the answer separates three cases:
+playback attempt, because a restart empties the manager. If the caller's attempt
+is still live, this replica tries to restore the session for control under the
+same id from its stored recipe and mint the ticket (see
+[restart-resilient playback](architecture/restart-resilient-playback.md#control-requests-after-a-restart)).
+Otherwise, for the session's owner, the error response covers three cases:
 
-- the attempt was stopped (by the player, an administrator, expiry or an
-  abort): `410 playback_session_ended`. The session is gone for good, so the
-  client stops minting and does not retry;
-- the attempt is still live and this replica has not rebuilt the session:
-  `503 dependency_unavailable` with `Retry-After`. Retry the mint later. The
-  control socket still needs the session affinity the other session routes
-  need, so a replica that never serves the player's media keeps answering this;
+- the attempt was stopped (by the player, an administrator, expiry, an abort
+  or the paused timeout): `410 playback_session_ended`, or
+  `410 playback_session_paused_timeout` when the paused timeout ended an
+  attempt that listed client feature `paused_timeout_v1`
+  ([protocol v3 §6.3](architecture/playback-protocol-v3.md)). The session is
+  gone for good, so the client stops minting and does not retry;
+- the attempt is still live and this replica cannot restore the session (no
+  recipe is stored for its current plan, for example without Redis):
+  `503 dependency_unavailable` with
+  `Retry-After`. Retry the mint later; the player's next media request may
+  rebuild the session;
 - no attempt exists, or it has expired: `404 not_found`.
 
 A caller that is not the attempt's account and profile gets `404 not_found`,
@@ -461,14 +619,16 @@ expire unused.
 Connect to `GET /api/v2/playback/sessions/{session_id}/control/ws`
 (`connectPlaybackControlSocket`) offering exactly `silo.playback-control.v2`
 then `silo.ticket.<ticket>`; the server selects only the protocol. Neither
-bearer tokens nor tickets belong in the URL, request bodies are refused, and an
-Origin, when present, must pass the same check as the events socket. Malformed
-upgrades and rejected origins do not consume the credential. At upgrade the
+bearer tokens nor tickets belong in the URL, request bodies are refused, and any
+Origin is accepted, as on the events socket. Malformed upgrades do not consume
+the credential. At upgrade the
 credential is consumed atomically (Redis `GETDEL`; process-local without
 Redis), login authority is re-validated, and ownership and installation are
 re-admitted against the credential's captured binding: a binding that moved
 since minting is `409` and the credential is spent. A credential presented for
-another session is `403`; a session this replica no longer holds is `404`.
+another session is `403`. If this replica does not hold the session, it tries to
+restore it the same way as during minting; an ended or unknown session is `404`,
+and one it cannot restore is `503`.
 
 The connection is the session's single realtime lane. A reconnect resumes the
 lane only for the same account, profile and installation: it takes the lane
@@ -491,7 +651,7 @@ connection with `1009` (message too big).
 `protocol`, an empty string when this server does not serve the handshake. The web
 player mints under captured profile authority for every connection, offers the
 protocol pair, and discards frames once that authority changes. It stops minting
-after a `410 playback_session_ended`. Any other refused mint is retried under the
+after any `410`. Any other refused mint is retried under the
 same authority with a backoff that grows to one attempt every 30 seconds, and
 never sooner than the refusal's `Retry-After` (capped at 60 seconds).
 
@@ -563,7 +723,7 @@ The existing web initial-room read sends proof only in the header, captures auth
 
 ### Set guest transport policy
 
-`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
+`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. To allow seeking and manual skips, explicitly include `guests_can_seek:true` with `guest_play_pause` on servers advertising `party_upgrades`. Omission or `host_only` clears the extra grant. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
 
 Success returns a no-store `200` room snapshot and renewed existing room proof. The owning service retains generation-based persistence and local snapshot broadcasts. If a competing writer wins the generation check, it can return the refreshed winning snapshot without retrying or broadcasting the failed write. Clients must use that returned policy rather than assuming the requested value was stored. When the room ends at the requested policy, the server also saves it as the host profile's `watch_party.guest_control_policy` setting (see [settings-api.md](settings-api.md)), so the next room that profile hosts starts with it on every client. A write that loses the generation check to a different policy saves nothing. Concurrent saves are last-writer-wins. A failed save is logged and does not fail the request. Natural-idempotent classification describes the policy value; it does not promise an unchanged generation or suppress successful-write broadcasts.
 
@@ -583,7 +743,7 @@ The actual web code-entry and invite auto-join/retry actions copy input and capt
 
 A changed selection retains the existing service behavior: reset playback anchor to zero and paused, enter waiting with resume-on-ready, advance selection revision and generation, clear prior member playback-session/readiness/buffering/ignore-wait state, and broadcast the room snapshot across connected API servers. The writer locks the authoritative database row and compares resolved content, file and library identity before any reset. An identical current selection preserves anchor, revision, generation, member readiness, waiting timer and broadcasts. That no-op applies only while the room is playing: selecting the item a lobby has merely staged starts it, because staging is not playback. This is a current-state no-op, not a historical replay receipt: after a different intervening selection, the old request can select its content again. The operation remains non-retryable. A competing generation writer can cause the service to return its refreshed winning snapshot without replaying the failed selection. Clients must use the returned snapshot.
 
-The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md). Native Watch Party UI remains inactive.
+The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md).
 
 ### Stage room content without starting it
 
@@ -688,13 +848,13 @@ The ticket store itself does not validate current account/session/profile author
 
 `POST /api/v2/watch-together/rooms/{room_id}/ws-ticket` (`createWatchTogetherSocketTicket`) requires authenticated profile/demo authority, an expiring access login session, and the original `X-Room-Token` matching room/account/profile. API keys and profile-only room proof cannot delegate a socket. The room proof must have a valid HS256 signature and signed expiry. Current session validity, enabled account/role, profile PIN verification, viewer scope, and room existence are checked before minting. The response carries `ticket`, `expires_in`, `max_connection_seconds` (300), and `protocol` (`silo.room.v2`). Credential storage failure returns 503; invalid original proof or authority returns 403; closed rooms return 409. No automatic room-proof renewal occurs here.
 
-Connect with `GET /api/v2/watch-together/rooms/{room_id}/ws` (`connectWatchTogetherSocket`), offering exactly `silo.room.v2` and `silo.ticket.<ticket>` in that order. Only `silo.room.v2` is echoed. Request bodies and all query strings are refused, including legacy bearer/profile/PIN/room credentials. A supplied browser Origin must pass the same check as the events socket: the configured public origin, the request's own scheme and host, or a connected overlay origin; absent, opaque (`null`) and non-http(s) Origins are permitted for independently authenticated native callers and packaged apps. Forwarded host headers do not authorize an Origin; only a trusted proxy's single `X-Forwarded-Proto` value can supply the scheme for the request-origin match. Malformed upgrades are refused before consuming the credential. After consumption, current session/account/profile/PIN/scope and room existence are checked again before 101.
+Connect with `GET /api/v2/watch-together/rooms/{room_id}/ws` (`connectWatchTogetherSocket`), offering exactly `silo.room.v2` and `silo.ticket.<ticket>` in that order. Only `silo.room.v2` is echoed. Request bodies and all query strings are refused, including legacy bearer/profile/PIN/room credentials. Any Origin is accepted, or none, as on the events socket; the ticket authorizes. Malformed upgrades are refused before consuming the credential. After consumption, current session/account/profile/PIN/scope and room existence are checked again before 101.
 
 The handler closes the underlying socket at the earlier of five minutes, access expiry, or original room-proof expiry. Every 15 seconds it rechecks current authority and room existence with a two-second validation timeout; errors close the connection rather than extending its deadline, with the close codes in [Close codes](#close-codes). Revocation is therefore bounded by that polling interval and timeout, not instantaneous. Missing Redis prevents runtime socket wiring; Redis errors never use an in-memory fallback.
 
 After the upgrade, Connect, Disconnect(false), initial snapshots, attach-session/transport/state-report/ready/buffering messages and ping/pong run through the room service. A client message larger than 64 KiB closes the connection with `1009` (message too big) and runs the disconnect callback. There is no leave message. Membership and readiness are shared through the room coordinator. Cancellation closes the transport so a blocked read releases and executes the existing disconnect callback. These raw frame shapes are not the typed HTTP room snapshot schema. No playback/provider operation is implied by obtaining a ticket.
 
-The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, sends no authentication retry, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current; it does not replay a refused ticket request. Terminal ticket refusals stop reconnecting; transient failures retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
+The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current. When the access token has expired or still carries the account's old role, the hook refreshes it and retries the ticket request once with the same profile and room proof. Terminal ticket refusals, including a `401` that remains after the refresh, stop reconnecting; transient failures, including a refresh the server could not answer, retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
 
 ### Replaced room connections
 
@@ -816,6 +976,58 @@ seconds; it is a safety net rather than the expected path. It takes effect only
 once at least one attached member is ready, so a room where nobody is ready
 keeps waiting. Past the deadline, the first `ready` resumes the room.
 
+
+### Episode countdown, controls and activity
+
+Check `party_upgrades` on `GET /api/v2/watch-together/capabilities`. Apps that
+understand these messages send `{"type":"party_features","preparation":true}`
+after every room socket connection, including a reconnect. Use false if the
+player cannot prepare paused. Keep the existing socket protocol. A client
+without preparation support sees a staged lobby during a pending transition.
+While the server awaits the feature message, that provisional lobby carries
+`preparation_pending: true`. Keep the prepared player on this snapshot, even
+if it arrives over HTTP. A real cancellation returns a lobby without the flag.
+
+- `party_options` is a host message. Send `auto_advance` to change the
+  default for future episodes or send `guest_control_policy` with
+  `guests_can_seek` to change playback permissions. To grant full control,
+  send `guest_play_pause` and true together. Older HTTP requests omit the extra
+  field and clear the seek grant. The host profile stores both choices.
+- Read `self_can_control_transport` and `self_can_seek` independently. A
+  guest uses the same `transport_request` as the host. For a manual intro or
+  recap skip, send a seek with the destination and `intent` of `skip_intro`
+  or `skip_recap`. During preparation use only host transition controls.
+- A host can send `{"type":"party_start","resume":true}` to start the
+  staged title at the offered `resume_position_seconds`. The existing start
+  endpoint plays it from the beginning. Rejoin uses the live room clock.
+- In a picker response prefer `shared_history` when present, even if empty.
+  Keep the current profile's Home resume list private and filter it with
+  `hidden_personal`. Send `hide_together` or `hide_personal` with
+  `content_id` and `hidden:true` for one row. Undo sends false.
+- For `hide_together`, `hide_personal`, `party_start` or `advance_action`,
+  include a unique `request_id` of 1 to 64 ASCII letters, digits, hyphens or
+  underscores to request a reply. Only the sending socket receives
+  `{"type":"party_result","action":"hide_personal","request_id":"hide-1","ok":true}`.
+  The action names the original message type. A rejected operation returns
+  `ok: false` and the usual error. A snapshot may arrive before the reply.
+  If disconnected or connected to a server without replies, check the
+  current picker or room before assuming the change took effect.
+- A playing snapshot with `up_next` identifies the new selection. The object
+  includes `transition_id`, UTC `starts_at`, `ready_count` and
+  `participant_count`. Use the room clock for display. The host sends
+  `advance_action` with the same `transition_id` and `action` set to
+  `play_now` or `cancel`. Cancel keeps the episode staged in the lobby.
+- Start one paused playback attempt with `watch_party_preparation` containing
+  `room_id` and `transition_id`. Attach it on this socket. Report readiness
+  for this session and command once the player can advance from the target.
+  Wait for the scheduled Play command even at zero. Send `party_started`
+  with the attached `session_id` after playback advances.
+- The server sends `room_activity` to other participating clients with
+  `event_id`, `actor_name`, `action` and `position_seconds`. Actions are
+  `joined`, `left`, `play`, `pause`, `seek`, `skip_intro` and `skip_recap`.
+  Display these notices briefly. They carry no authority to move the player.
+  The server allows three seconds for a dropped connection to return before
+  announcing a departure.
 
 ### Room membership and buffering
 

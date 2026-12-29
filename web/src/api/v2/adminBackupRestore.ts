@@ -12,6 +12,7 @@ export type RestoreSelection = components["schemas"]["AdminBackupRestoreSelectio
 export type RestoreJob = components["schemas"]["AdminTaskJob"];
 export type RestoreReport = components["schemas"]["AdminBackupRestoreReport"];
 export type RestoreReportItem = RestoreReport["items"][number];
+export type RestoreReportSetting = NonNullable<RestoreReportItem["settings"]>[number];
 export type RestoreReason = NonNullable<RestoreItem["reason"]>;
 /** What a restore replaces in a section or writes to a template collection. */
 export type RestoreChange =

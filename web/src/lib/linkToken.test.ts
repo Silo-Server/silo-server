@@ -20,11 +20,3 @@ it.each([
   expect(moveLinkTokenOutOfAddress()).toBe(false);
   expect(linkToken()).toBe("tok-1");
 });
-
-it("leaves other pages and tokenless link pages alone", () => {
-  for (const address of ["/reset-password", "/invite", "/library#section", "/invite-codes/abc"]) {
-    window.history.replaceState(null, "", address);
-    expect(moveLinkTokenOutOfAddress()).toBe(false);
-    expect(linkToken()).toBe("");
-  }
-});

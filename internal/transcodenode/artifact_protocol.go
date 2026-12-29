@@ -39,6 +39,7 @@ func ProtocolArtifacts() []workerprotocol.Operation {
 			for _, name := range []string{"ETag", "Last-Modified", "Accept-Ranges", "Content-Range", "Content-Length", "Content-Disposition"} {
 				headers[name] = &huma.Param{Schema: &huma.Schema{Type: huma.TypeString}, Description: "Standard ServeContent response metadata, when applicable."}
 			}
+			op.Description += " A proxy that holds no node key signs with a relay permit for this artifact (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. Deletion takes the node's key only."
 			op.Responses["200"] = &huma.Response{Description: "Prepared MP4", Headers: headers, Content: map[string]*huma.MediaType{mp4: binary}}
 			op.Responses["206"] = &huma.Response{Description: "Requested byte ranges", Headers: headers, Content: map[string]*huma.MediaType{mp4: binary, "multipart/byteranges": binary}}
 			op.Responses["304"] = &huma.Response{Description: "Not Modified", Headers: headers}

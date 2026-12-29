@@ -3,5 +3,6 @@
   "quick_actions_enabled": false,
   "quick_actions_default": "both",
   "images": [],
-  "image_uploads_available": false
+  "image_uploads_available": false,
+  "custom_overlays": []
 }

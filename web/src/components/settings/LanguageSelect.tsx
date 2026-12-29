@@ -39,7 +39,7 @@ interface LanguageSelectProps {
   allowOther?: boolean;
   "aria-label"?: string;
   "aria-describedby"?: string;
-  /** Leading sentinel items ("No preference", "Inherit", …) as SelectItems. */
+  /** Leading sentinel items ("Original language", "Inherit", …) as SelectItems. */
   children?: ReactNode;
 }
 

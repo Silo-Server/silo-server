@@ -77,6 +77,51 @@ func ConfigSchemaFieldSets(schema *pluginv1.ConfigSchema) (publicFields, secretF
 	return publicFields, secretFields
 }
 
+// UserConfigKeySets splits the keys of the manifest's per-account settings
+// into those safe to show an administrator and those holding credentials.
+// Each user_config_schema entry is one value, so an entry is secret when its
+// JSON Schema or admin form marks anything in it a credential, as
+// ConfigSchemaFieldSets judges a field. A schema this server cannot audit (an
+// external $ref, or one that does not parse) counts as secret, and a key the
+// manifest declares more than once is secret when any declaration is.
+func UserConfigKeySets(manifest *pluginv1.PluginManifest) (publicKeys, secretKeys []string) {
+	secret := make(map[string]bool)
+	var keys []string
+	for _, schema := range manifest.GetUserConfigSchema() {
+		key := schema.GetKey()
+		if key == "" {
+			continue
+		}
+		if _, seen := secret[key]; !seen {
+			keys = append(keys, key)
+		}
+		_, fields := ConfigSchemaFieldSets(schema)
+		secret[key] = secret[key] || len(fields) > 0 || userConfigValueIsSecret(schema.GetJsonSchema())
+	}
+	for _, key := range keys {
+		if secret[key] {
+			secretKeys = append(secretKeys, key)
+		} else {
+			publicKeys = append(publicKeys, key)
+		}
+	}
+	return publicKeys, secretKeys
+}
+
+// userConfigValueIsSecret reports whether a value schema marks the value
+// itself a credential (writeOnly, or format password), not only a property.
+// An empty schema leaves the value unconstrained, which marks nothing.
+func userConfigValueIsSecret(jsonSchema string) bool {
+	if strings.TrimSpace(jsonSchema) == "" {
+		return false
+	}
+	var document any
+	if json.Unmarshal([]byte(jsonSchema), &document) != nil {
+		return true
+	}
+	return jsonSchemaContainsSecret(document, document, make(map[string]bool))
+}
+
 // GlobalConfigSecretFields returns top-level fields the plugin manifest marks
 // as credentials, including objects that contain nested credentials.
 func GlobalConfigSecretFields(manifest *pluginv1.PluginManifest, configKey string) []string {

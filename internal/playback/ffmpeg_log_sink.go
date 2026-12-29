@@ -26,10 +26,14 @@ type FFmpegLogSink interface {
 
 // FFmpegLogAttrs captures stable context for ffmpeg logs.
 type FFmpegLogAttrs struct {
-	NodeType           string
-	ExecutionMode      string
-	InputPath          string
-	OutputDir          string
+	NodeType      string
+	ExecutionMode string
+	InputPath     string
+	OutputDir     string
+	// TransportID is the process id a transcode runs under when it differs
+	// from the playback session its lines are filed under: a transcode
+	// node's transport id. Empty when they are the same.
+	TransportID        string
 	TargetResolution   string
 	TargetVideoCodec   string
 	TargetAudioCodec   string
@@ -107,6 +111,9 @@ func (s *SlogFFmpegLogSink) baseArgs(sessionID string, attrs FFmpegLogAttrs) []a
 	}
 	if v := strings.TrimSpace(attrs.OutputDir); v != "" {
 		args = append(args, "output_dir", v)
+	}
+	if v := strings.TrimSpace(attrs.TransportID); v != "" {
+		args = append(args, "transport_id", v)
 	}
 	return args
 }

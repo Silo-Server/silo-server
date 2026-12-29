@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
@@ -91,6 +92,67 @@ func (h *FilesystemHandler) BrowseDirectoryPage(ctx context.Context, path, nameP
 		return CatalogImportSource{Key: full}, true
 	}, false)
 	return FilesystemDirectoryPage{Path: path, Parent: filepath.Dir(path), Entries: entries}, err
+}
+
+// ListSubdirectories reads path in a single directory pass and returns up to
+// maxEntries sorted absolute subdirectory paths (including symlinks to
+// directories), avoiding repeated full-directory scans when callers need more
+// than one BrowseDirectoryPage.
+func (h *FilesystemHandler) ListSubdirectories(ctx context.Context, path string, maxEntries int) ([]string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		path = string(filepath.Separator)
+	}
+	if !filepath.IsAbs(path) {
+		return nil, apiError(http.StatusBadRequest, "bad_request", "path must be absolute")
+	}
+	if maxEntries < 1 {
+		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid directory limit")
+	}
+	path = filepath.Clean(path)
+	fsPath := fspath.Decode(path)
+	dir, err := os.Open(fsPath) //nolint:gosec // G304: admin-only filesystem browser path validated as absolute above
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, apiError(http.StatusNotFound, "not_found", "Directory not found")
+		}
+		return nil, apiError(http.StatusBadRequest, "bad_request", "Cannot open directory")
+	}
+	defer func() { _ = dir.Close() }()
+	var out []string
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		entries, err := dir.ReadDir(256)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, apiError(http.StatusBadRequest, "bad_request", "Cannot read directory")
+		}
+		for _, entry := range entries {
+			fullFS := filepath.Join(fsPath, entry.Name())
+			if !entry.IsDir() {
+				if entry.Type()&os.ModeSymlink == 0 {
+					continue
+				}
+				info, statErr := os.Stat(fullFS)
+				if statErr != nil || !info.IsDir() {
+					continue
+				}
+			}
+			out = append(out, fspath.Encode(fullFS))
+		}
+		if len(out) > maxEntries {
+			slices.Sort(out)
+			out = out[:maxEntries]
+		}
+		if errors.Is(err, io.EOF) {
+			slices.Sort(out)
+			if len(out) > maxEntries {
+				out = out[:maxEntries]
+			}
+			return out, nil
+		}
+	}
 }
 
 // Directory enumeration is not ordered by the OS. Scan in fixed batches and keep

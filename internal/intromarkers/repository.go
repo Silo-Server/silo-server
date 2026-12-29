@@ -7,11 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
@@ -70,7 +71,6 @@ const candidateFileColumns = `
 	       COALESCE(mf.file_hash, ''),
 	       COALESCE(mf.file_size, 0),
 	       COALESCE(mf.duration, 0),
-	       COALESCE(mf.presentation_group_key, ''),
 	       COALESCE(mf.edition_key, ''),
 	       mf.chapters,
 	       mf.audio_tracks,
@@ -81,6 +81,9 @@ const candidateFileColumns = `
 	       mf.intro_markers_source,
 	       mf.intro_markers_confidence,
 	       mf.intro_markers_algorithm,
+	       mf.intro_markers_detected_at,
+	       CASE WHEN mf.intro_markers_source IN ('plugin', 'online') AND jsonb_array_length(mf.marker_segments) >= 2
+	            THEN mf.marker_segments END,
 	       mf.credits_start,
 	       mf.credits_end,
 	       mf.credits_markers_source,
@@ -110,68 +113,102 @@ const baseCandidateWhere = `
 	  AND COALESCE(mf.multi_episode_end, 0) = 0
 	  AND COALESCE(mf.presentation_part_total, 1) <= 1`
 
-// CountEligibleCandidates counts the episode files the library-wide run
-// checks.
-func (r *Repository) CountEligibleCandidates(ctx context.Context) (int, error) {
-	var count int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*)`+baseCandidateFrom+baseCandidateWhere).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting intro marker candidates: %w", err)
-	}
-	return count, nil
-}
-
-// episodeCandidateCursor is the last season a page of
-// ListEligibleCandidatePage covered.
-type episodeCandidateCursor struct {
-	seasonID string
-}
-
-// ListEligibleCandidatePage returns the eligible episode files of the next
-// seasons, up to seasons of them, after the season at after (nil for the first
-// page). A page holds every eligible file of each season it covers, in every
-// library, so a season group and all versions of an episode always land in one
-// page. A season with no eligible file still counts toward seasons. The
-// returned cursor is nil once no seasons remain.
-//
-// The seasons are listed first, from the episodes index, so each page reads
-// only its own seasons' files instead of sorting the whole candidate set.
-func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
-	from := ""
-	if after != nil {
-		from = after.seasonID
-	}
+// ListEpisodeSeasons lists every season in the order a scheduled run checks
+// them: those never tried first, then those tried longest ago. An attempt
+// (seasonAttemptHash) and every stored analysis count, whatever the status,
+// kind or configuration.
+func (r *Repository) ListEpisodeSeasons(ctx context.Context) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT season_id
-		FROM episodes
-		WHERE season_id > $1
-		GROUP BY season_id
-		ORDER BY season_id
-		LIMIT $2`, from, seasons)
+		SELECT seasons.content_id
+		FROM seasons
+		LEFT JOIN (
+			SELECT season_id, MAX(analyzed_at) AS tried_at
+			FROM intro_season_analysis_state
+			GROUP BY season_id
+		) latest ON latest.season_id = seasons.content_id
+		ORDER BY latest.tried_at NULLS FIRST, seasons.content_id`)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return nil, fmt.Errorf("listing intro marker seasons: %w", err)
 	}
 	seasonIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return nil, fmt.Errorf("listing intro marker seasons: %w", err)
+	}
+	return seasonIDs, nil
+}
+
+// ListEligibleCandidatePage returns the eligible episode files of seasonIDs,
+// leaving out the seasons whose check recorded under rules still holds. A page
+// holds every eligible file of each other season, in every library, so a
+// season group and all versions of an episode always land in one page.
+//
+// The page is read in one snapshot. A season's record says that what its digest
+// names was checked, so the files and stored analyses the run goes on to check
+// must be the ones the digest covers: a library whose detection is off for a
+// moment between two reads would otherwise look done.
+func (r *Repository) ListEligibleCandidatePage(ctx context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error) {
+	var page episodeCandidatePage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return page.read(ctx, tx, seasonIDs, rules)
+	})
+	return page, err
+}
+
+// read fills the page from tx, reading only the files of seasonIDs.
+func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, seasonIDs []string, rules seasonCheckRules) error {
+	if rules.digest != "" {
+		var err error
+		if seasonIDs, err = page.checkSeasons(ctx, tx, seasonIDs, rules); err != nil {
+			return err
+		}
 	}
 	if len(seasonIDs) == 0 {
-		return nil, nil, nil
+		return nil
 	}
-	rows, err = r.pool.Query(ctx, baseCandidateSelect+`
+	rows, err := tx.Query(ctx, baseCandidateSelect+`
 		  AND e.season_id = ANY($1::text[])
 		ORDER BY e.season_id, mf.media_folder_id, mf.episode_id, mf.id`, seasonIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidates: %w", err)
+		return fmt.Errorf("listing intro marker candidates: %w", err)
 	}
-	candidates, err := scanCandidates(rows)
+	if page.candidates, err = appendCandidates(page.candidates, rows); err != nil {
+		return err
+	}
+	groupUntaggedAudio(page.candidates, page.candidates)
+	// The attempts are no part of the digest: they only order the page's work.
+	return page.readStates(ctx, tx, seasonIDs, append([]string{seasonAttemptHash(kindIntro), seasonAttemptHash(kindCredits)}, rules.analysisHashes...))
+}
+
+// readStates loads the states of seasonIDs stored under any of hashes (see
+// LoadSeasonState). Each holds only its input signature, status, and time,
+// which decide whether an analysis still stands.
+func (page *episodeCandidatePage) readStates(ctx context.Context, tx pgx.Tx, seasonIDs, hashes []string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT media_folder_id, season_id, analysis_group_key, config_hash, input_signature, status, analyzed_at
+		FROM intro_season_analysis_state
+		WHERE season_id = ANY($1::text[])
+		  AND algorithm_version = $2
+		  AND config_hash = ANY($3::text[])`, seasonIDs, AlgorithmVersion, hashes)
 	if err != nil {
-		return nil, nil, err
+		return fmt.Errorf("loading intro season states: %w", err)
 	}
-	var next *episodeCandidateCursor
-	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+	defer rows.Close()
+	page.states = map[seasonStateKey]SeasonState{}
+	for rows.Next() {
+		var (
+			key   seasonStateKey
+			state SeasonState
+		)
+		if err := rows.Scan(&key.group.mediaFolderID, &key.group.seasonID, &key.group.analysisGroupKey, &key.analysisHash,
+			&state.InputSignature, &state.Status, &state.AnalyzedAt); err != nil {
+			return fmt.Errorf("scanning intro season state: %w", err)
+		}
+		page.states[key] = state
 	}
-	return candidates, next, nil
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating intro season states: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error) {
@@ -181,7 +218,47 @@ func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID str
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker candidates for episode %s: %w", episodeID, err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
+}
+
+// scanGroupedCandidates scans candidates that may be part of their seasons, and
+// reads the audio languages of the seasons that have a file without one, for
+// groupUntaggedAudio.
+func (r *Repository) scanGroupedCandidates(ctx context.Context, rows pgx.Rows) ([]Candidate, error) {
+	candidates, err := scanCandidates(rows)
+	if err != nil {
+		return nil, err
+	}
+	var seasonIDs []string
+	for i := range candidates {
+		if candidates[i].audioUntagged() && !slices.Contains(seasonIDs, candidates[i].SeasonID) {
+			seasonIDs = append(seasonIDs, candidates[i].SeasonID)
+		}
+	}
+	if len(seasonIDs) == 0 {
+		return candidates, nil
+	}
+	rows, err = r.pool.Query(ctx, `
+		SELECT mf.media_folder_id, e.season_id, mf.episode_id, COALESCE(mf.edition_key, ''), mf.audio_tracks`+
+		baseCandidateFrom+baseCandidateWhere+`
+		  AND e.season_id = ANY($1::text[])`, seasonIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing season audio languages: %w", err)
+	}
+	season, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Candidate, error) {
+		var (
+			c      Candidate
+			tracks []audioTrackLanguage
+		)
+		err := row.Scan(&c.MediaFolderID, &c.SeasonID, &c.EpisodeID, &c.EditionKey, &tracks)
+		c.AudioLanguage = effectiveAudioLanguage(tracks)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading season audio languages: %w", err)
+	}
+	groupUntaggedAudio(candidates, season)
+	return candidates, nil
 }
 
 func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error) {
@@ -196,6 +273,7 @@ func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID i
 	if err != nil {
 		return nil, err
 	}
+	groupUntaggedAudio(candidates, candidates)
 	filtered := candidates[:0]
 	for _, candidate := range candidates {
 		if candidate.AnalysisGroupKey() == analysisGroupKey {
@@ -252,7 +330,7 @@ func (r *Repository) ListChapterSilenceBackfillCandidates(ctx context.Context, l
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker silence backfill candidates: %w", err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
 }
 
 func (r *Repository) LoadSilenceRefinementAttempt(ctx context.Context, fileID int) (*SilenceRefinementAttempt, error) {
@@ -453,84 +531,141 @@ func (r *Repository) IsFileInEnabledLibrary(ctx context.Context, fileID int) (bo
 	return true, nil
 }
 
+// candidateRow scans one candidate row. The JSON columns are read in the
+// driver's memory and decoded into slices each row reuses, keeping only the
+// fields detection reads: a page holds thousands of rows, and their probe
+// metadata is many times larger than what is kept of it.
+type candidateRow struct {
+	candidate                                   Candidate
+	chapters, audio, subtitles, sidecars, video pgtype.DriverBytes
+	chapterBounds                               []chapterBounds
+	audioTracks                                 []audioTrackLanguage
+	embeddedSubtitles                           []embeddedSubtitle
+	sidecarSubtitles                            []sidecarSubtitle
+	inventory                                   signatureParts
+}
+
+// destinations are the scan destinations of the candidate columns, which stay
+// valid for every row.
+func (r *candidateRow) destinations() []any {
+	c := &r.candidate
+	return []any{
+		&c.FileID,
+		&c.EpisodeID,
+		&c.SeasonID,
+		&c.MediaFolderID,
+		&c.FilePath,
+		&c.FileHash,
+		&c.FileSize,
+		&c.DurationSeconds,
+		&c.EditionKey,
+		&r.chapters,
+		&r.audio,
+		&r.subtitles,
+		&r.sidecars,
+		&c.IntroStart,
+		&c.IntroEnd,
+		&c.IntroMarkersSource,
+		&c.IntroMarkersConfidence,
+		&c.IntroMarkersAlgorithm,
+		&c.IntroMarkersDetectedAt,
+		&c.ProviderIntros,
+		&c.CreditsStart,
+		&c.CreditsEnd,
+		&c.CreditsMarkersSource,
+		&c.CreditsMarkersConfidence,
+		&c.CreditsMarkersAlgorithm,
+		&c.PreviewStart,
+		&c.MarkersSource,
+		&c.ContentID,
+		&c.ExtraID,
+		&c.SeasonNumber,
+		&c.EpisodeNumber,
+		&c.FileModifiedAt,
+		&c.MarkersInvalidatedAt,
+		&c.CodecVideo,
+		&c.CodecAudio,
+		&r.video,
+	}
+}
+
+// decode fills the candidate from the row's JSON columns.
+func (r *candidateRow) decode() error {
+	c := &r.candidate
+	c.ChaptersHash = chaptersHash(r.chapters)
+	if err := decodeReused(r.chapters, &r.chapterBounds); err != nil {
+		return fmt.Errorf("unmarshaling chapters for file %d: %w", c.FileID, err)
+	}
+	if len(r.chapterBounds) > 0 {
+		c.Chapters = make([]models.MediaChapter, len(r.chapterBounds))
+		for i, chapter := range r.chapterBounds {
+			c.Chapters[i] = models.MediaChapter{Title: chapter.Title, StartSeconds: chapter.StartSeconds, EndSeconds: chapter.EndSeconds}
+		}
+	}
+	if err := decodeReused(r.audio, &r.audioTracks); err != nil {
+		return fmt.Errorf("unmarshaling audio tracks for file %d: %w", c.FileID, err)
+	}
+	c.AudioLanguage = effectiveAudioLanguage(r.audioTracks)
+	// The bit depth only shapes a hardware decode, so a video track that
+	// does not parse leaves it unknown rather than failing the scan.
+	var video struct {
+		BitDepth    int    `json:"bit_depth"`
+		PixelFormat string `json:"pixel_format"`
+		Profile     string `json:"profile"`
+	}
+	if len(r.video) > 0 && json.Unmarshal(r.video, &video) == nil {
+		c.VideoBitDepth = models.NormalizeVideoBitDepth(video.BitDepth, video.PixelFormat, video.Profile)
+	}
+	if err := decodeReused(r.subtitles, &r.embeddedSubtitles); err != nil {
+		return fmt.Errorf("unmarshaling subtitle tracks for file %d: %w", c.FileID, err)
+	}
+	if err := decodeReused(r.sidecars, &r.sidecarSubtitles); err != nil {
+		return fmt.Errorf("unmarshaling external subtitles for file %d: %w", c.FileID, err)
+	}
+	c.SubtitleInventory = subtitleInventory(&r.inventory, r.embeddedSubtitles, r.sidecarSubtitles)
+	return nil
+}
+
+// chapterBounds are the fields of a stored models.MediaChapter detection and
+// the marker writer's chapter check read.
+type chapterBounds struct {
+	Title        string  `json:"title"`
+	StartSeconds float64 `json:"start_seconds"`
+	EndSeconds   float64 `json:"end_seconds"`
+}
+
+// decodeReused decodes a JSON array into the memory of values, which is left
+// empty when raw holds no array. It clears that memory first: the decoder
+// leaves a field an element does not name as it found it.
+func decodeReused[T any](raw []byte, values *[]T) error {
+	clear((*values)[:cap(*values)])
+	*values = (*values)[:0]
+	if len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, values)
+}
+
 // scanCandidates scans candidates from rows. A query that selects more
 // columns after the candidate columns passes their destinations as extra;
 // after the scan they hold the last row's values.
 func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
+	return appendCandidates(nil, rows, extra...)
+}
+
+func appendCandidates(candidates []Candidate, rows pgx.Rows, extra ...any) ([]Candidate, error) {
 	defer rows.Close()
-	var candidates []Candidate
+	var row candidateRow
+	destinations := append(row.destinations(), extra...)
 	for rows.Next() {
-		var c Candidate
-		var chaptersJSON, audioTracksJSON, subtitleTracksJSON, externalSubtitlesJSON, videoTrackJSON []byte
-		if err := rows.Scan(append([]any{
-			&c.FileID,
-			&c.EpisodeID,
-			&c.SeasonID,
-			&c.MediaFolderID,
-			&c.FilePath,
-			&c.FileHash,
-			&c.FileSize,
-			&c.DurationSeconds,
-			&c.PresentationGroupKey,
-			&c.EditionKey,
-			&chaptersJSON,
-			&audioTracksJSON,
-			&subtitleTracksJSON,
-			&externalSubtitlesJSON,
-			&c.IntroStart,
-			&c.IntroEnd,
-			&c.IntroMarkersSource,
-			&c.IntroMarkersConfidence,
-			&c.IntroMarkersAlgorithm,
-			&c.CreditsStart,
-			&c.CreditsEnd,
-			&c.CreditsMarkersSource,
-			&c.CreditsMarkersConfidence,
-			&c.CreditsMarkersAlgorithm,
-			&c.PreviewStart,
-			&c.MarkersSource,
-			&c.ContentID,
-			&c.ExtraID,
-			&c.SeasonNumber,
-			&c.EpisodeNumber,
-			&c.FileModifiedAt,
-			&c.MarkersInvalidatedAt,
-			&c.CodecVideo,
-			&c.CodecAudio,
-			&videoTrackJSON,
-		}, extra...)...); err != nil {
+		row.candidate = Candidate{}
+		if err := rows.Scan(destinations...); err != nil {
 			return nil, fmt.Errorf("scanning intro marker candidate: %w", err)
 		}
-		c.ChaptersHash = chaptersHash(chaptersJSON)
-		if len(chaptersJSON) > 0 {
-			if err := json.Unmarshal(chaptersJSON, &c.Chapters); err != nil {
-				return nil, fmt.Errorf("unmarshaling chapters for file %d: %w", c.FileID, err)
-			}
+		if err := row.decode(); err != nil {
+			return nil, err
 		}
-		if len(audioTracksJSON) > 0 {
-			var tracks []models.AudioTrack
-			if err := json.Unmarshal(audioTracksJSON, &tracks); err != nil {
-				return nil, fmt.Errorf("unmarshaling audio tracks for file %d: %w", c.FileID, err)
-			}
-			c.AudioLanguage = effectiveAudioLanguage(tracks)
-		}
-		// The bit depth only shapes a hardware decode, so a video track that
-		// does not parse leaves it unknown rather than failing the scan.
-		var videoTrack models.VideoTrack
-		if len(videoTrackJSON) > 0 && json.Unmarshal(videoTrackJSON, &videoTrack) == nil {
-			c.VideoBitDepth = models.NormalizeVideoBitDepth(videoTrack.BitDepth, videoTrack.PixelFormat, videoTrack.Profile)
-		}
-		if len(subtitleTracksJSON) > 0 {
-			if err := json.Unmarshal(subtitleTracksJSON, &c.SubtitleTracks); err != nil {
-				return nil, fmt.Errorf("unmarshaling subtitle tracks for file %d: %w", c.FileID, err)
-			}
-		}
-		if len(externalSubtitlesJSON) > 0 {
-			if err := json.Unmarshal(externalSubtitlesJSON, &c.ExternalSubtitles); err != nil {
-				return nil, fmt.Errorf("unmarshaling external subtitles for file %d: %w", c.FileID, err)
-			}
-		}
-		candidates = append(candidates, c)
+		candidates = append(candidates, row.candidate)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating intro marker candidates: %w", err)
@@ -543,7 +678,9 @@ func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 // can compute the same value from mf.chapters::text.
 func chaptersHash(raw []byte) string {
 	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	var text [2 * sha256.Size]byte
+	hex.Encode(text[:], sum[:])
+	return string(text[:])
 }
 
 // CountEnabledLibraries counts the enabled libraries with marker detection on
@@ -606,6 +743,8 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 		update.CreditsStart, update.CreditsEnd = &patch.Start, &patch.End
 	} else {
 		update.IntroStart, update.IntroEnd = &patch.Start, &patch.End
+		update.ReplaceScannerIntro = patch.ReplaceScannerIntro
+		update.IntroCopySource = patch.IntroCopySource
 	}
 	return update, nil
 }
@@ -613,18 +752,30 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 // LoadArtifact returns a file's stored artifact for key whatever its status,
 // or nil when there is none.
 func (r *Repository) LoadArtifact(ctx context.Context, fileID int, key mediaartifact.Key) (*mediaartifact.Artifact, error) {
-	return r.artifacts.Load(ctx, fileID, key)
+	artifact, err := r.artifacts.Load(ctx, fileID, key)
+	if err != nil || artifact == nil {
+		return nil, err
+	}
+	return new(unpackArtifact(*artifact)), nil
 }
 
 // LoadArtifacts returns the stored artifacts for key of the given files,
 // keyed by file ID.
 func (r *Repository) LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error) {
-	return r.artifacts.LoadMany(ctx, fileIDs, key)
+	artifacts, err := r.artifacts.LoadMany(ctx, fileIDs, key)
+	if err != nil {
+		return nil, err
+	}
+	for fileID, artifact := range artifacts {
+		artifacts[fileID] = unpackArtifact(artifact)
+	}
+	return artifacts, nil
 }
 
-// UpsertArtifact stores a complete or unusable artifact.
+// UpsertArtifact stores a complete or unusable artifact, with its payload
+// packed (see packed_payload.go).
 func (r *Repository) UpsertArtifact(ctx context.Context, a mediaartifact.Artifact) error {
-	return r.artifacts.Upsert(ctx, a)
+	return r.artifacts.Upsert(ctx, packArtifact(a))
 }
 
 // RecordArtifactFailure records a failed analysis with a backed-off retry
@@ -660,11 +811,10 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 	if err != nil {
 		return nil, err
 	}
-	if artifact.State(introFingerprintIdentity(candidate, cfg), "", time.Time{}) != mediaartifact.Ready ||
-		artifact.PayloadFormat != ChromaprintFormat {
+	if artifact.State(introFingerprintIdentity(candidate, cfg), "", time.Time{}) != mediaartifact.Ready {
 		return nil, nil
 	}
-	points := mediasample.DecodeRawFingerprint(artifact.Payload)
+	points, silences := decodeFingerprintPayload(artifact.PayloadFormat, artifact.Payload, artifact.WindowStartSeconds)
 	if len(points) == 0 {
 		return nil, nil
 	}
@@ -680,6 +830,7 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 		FingerprintFormat:     artifact.PayloadFormat,
 		SampleDurationSeconds: artifact.SampleDurationSeconds,
 		Points:                points,
+		Silences:              silences,
 	}, nil
 }
 
@@ -704,7 +855,7 @@ func (r *Repository) UpsertFingerprint(ctx context.Context, fp Fingerprint) erro
 		PayloadFormat:         fp.FingerprintFormat,
 		SampleDurationSeconds: fp.SampleDurationSeconds,
 		ItemCount:             len(fp.Points),
-		Payload:               mediasample.EncodeRawFingerprint(fp.Points),
+		Payload:               fingerprintPayload(fp),
 	})
 }
 
@@ -801,7 +952,37 @@ func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, a
 	return nil
 }
 
-func effectiveAudioLanguage(tracks []models.AudioTrack) string {
+// UnsettleSeasonState drops a season group's stored analysis under
+// analysisHash (see LoadSeasonState), so the next run analyzes the group again
+// whatever its input signature.
+func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {
+	_, err := r.pool.Exec(ctx, `
+		DELETE FROM intro_season_analysis_state
+		WHERE season_id = $1
+		  AND media_folder_id = $2
+		  AND analysis_group_key = $3
+		  AND algorithm_version = $4
+		  AND config_hash = $5`,
+		state.SeasonID,
+		state.MediaFolderID,
+		state.AnalysisGroupKey,
+		AlgorithmVersion,
+		analysisHash,
+	)
+	if err != nil {
+		return fmt.Errorf("unsettling intro season state: %w", err)
+	}
+	return nil
+}
+
+// audioTrackLanguage is what a candidate needs of a stored
+// models.AudioTrack.
+type audioTrackLanguage struct {
+	Language string `json:"language"`
+	Default  bool   `json:"default"`
+}
+
+func effectiveAudioLanguage(tracks []audioTrackLanguage) string {
 	for _, track := range tracks {
 		if track.Default && strings.TrimSpace(track.Language) != "" {
 			return strings.TrimSpace(track.Language)
@@ -815,55 +996,32 @@ func effectiveAudioLanguage(tracks []models.AudioTrack) string {
 	return ""
 }
 
-// InputSignature identifies what a season group's analysis read. It also
-// covers when the database last invalidated each file's markers: a rematch or
-// a new modification time clears the markers the analysis wrote without
-// changing anything it reads, and must send the group back to analysis. A file
-// that was never invalidated adds nothing, so its signature is the one stored
-// before invalidation times existed.
-func InputSignature(candidates []Candidate) string {
-	parts := make([]string, 0, len(candidates))
-	for _, c := range candidates {
-		part := fmt.Sprintf("%d:%s:%d:%.3f:%s:%s",
-			c.FileID,
-			c.FileHash,
-			c.FileSize,
-			c.DurationSeconds,
-			c.EpisodeID,
-			subtitleInventorySignature(c),
-		)
-		if c.MarkersInvalidatedAt != nil {
-			part += fmt.Sprintf(":invalidated=%d", c.MarkersInvalidatedAt.UnixMicro())
+// decodeFingerprintPayload reads a stored intro fingerprint in either payload
+// format. It returns no points for a payload that is not usable, which the
+// caller treats as a cache miss: the file is fingerprinted again and the row
+// replaced.
+func decodeFingerprintPayload(format string, payload []byte, windowStart float64) ([]uint32, []mediasample.Interval) {
+	switch format {
+	case ChromaprintFormat:
+		// Stored before the fingerprint pass detected silences: the match
+		// keeps its edges rather than reading the opening again.
+		return mediasample.DecodeRawFingerprint(payload), nil
+	case chromaprintSilenceFormat:
+		points, silences, err := decodeFingerprintSilences(payload, windowStart)
+		if err != nil {
+			return nil, nil
 		}
-		parts = append(parts, part)
+		return points, silences
+	default:
+		return nil, nil
 	}
-	sort.Strings(parts)
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
-	return hex.EncodeToString(sum[:])
 }
 
-func subtitleInventorySignature(candidate Candidate) string {
-	parts := make([]string, 0, len(candidate.ExternalSubtitles)+len(candidate.SubtitleTracks))
-	for _, sub := range candidate.ExternalSubtitles {
-		parts = append(parts, fmt.Sprintf("ext:%s:%s:%s:%t:%t:%t",
-			sub.Path,
-			sub.Language,
-			sub.Format,
-			sub.Forced,
-			sub.Default,
-			sub.HearingImpaired,
-		))
+// fingerprintPayload encodes fp's points, with its silences when its format
+// carries them.
+func fingerprintPayload(fp Fingerprint) []byte {
+	if fp.FingerprintFormat == chromaprintSilenceFormat {
+		return encodeFingerprintSilences(fp.Points, fp.Silences, fp.WindowStartSeconds)
 	}
-	for _, track := range candidate.SubtitleTracks {
-		parts = append(parts, fmt.Sprintf("emb:%d:%s:%s:%t:%t:%t",
-			track.Index,
-			track.Language,
-			track.Codec,
-			track.Forced,
-			track.Default,
-			track.HearingImpaired,
-		))
-	}
-	sort.Strings(parts)
-	return strings.Join(parts, ",")
+	return mediasample.EncodeRawFingerprint(fp.Points)
 }

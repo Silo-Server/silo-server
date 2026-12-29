@@ -80,6 +80,8 @@ type viewerCountCollections struct {
 	pool  *pgxpool.Pool
 	repo  *catalog.LibraryCollectionRepository
 	shown int
+	// other is the second library, which "mixed" also spans.
+	other int
 	// ids maps each seeded collection's name to its ID.
 	ids map[string]string
 }
@@ -135,7 +137,7 @@ func seedViewerCountCollections(t *testing.T) viewerCountCollections {
 	series, chapter := item("series", 7, shown), item("chapter", 7, shown)
 	exec(`INSERT INTO manga_chapters(chapter_content_id,series_content_id) VALUES($1,$2)`, chapter, series)
 
-	f := viewerCountCollections{pool: pool, repo: catalog.NewLibraryCollectionRepository(pool), shown: shown, ids: map[string]string{}}
+	f := viewerCountCollections{pool: pool, repo: catalog.NewLibraryCollectionRepository(pool), shown: shown, other: other, ids: map[string]string{}}
 	create := func(name, kind string, libraries []int, query string, members ...string) {
 		t.Helper()
 		input := catalog.CreateLibraryCollectionInput{LibraryID: libraries[0], LibraryIDs: libraries, Slug: prefix + "-" + name, Title: name, CollectionType: kind, Visibility: "visible"}

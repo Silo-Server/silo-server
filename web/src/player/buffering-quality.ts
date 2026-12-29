@@ -75,37 +75,6 @@ const REARM_AFTER_UNADOPTED_MS = 60_000;
 /** The contract's floor for `bandwidth_estimate_kbps`. */
 const MIN_ESTIMATE_KBPS = 100;
 
-/** The constants the shared vectors pin, by their names there. */
-export const BUFFERING_QUALITY_CONSTANTS = {
-  STARTUP_GRACE_MS,
-  STALL_MIN_MS,
-  RENDERER_WAIT_BUFFER_MS,
-  STALLS_BEFORE_TRIGGER,
-  STALL_WINDOW_MS,
-  LONG_STALL_MS,
-  PROMPT_SECONDS: BUFFERING_PILL_MS / 1000,
-  REOFFER_MIN_MS,
-  NO_LOWER_COOLDOWN_MS,
-  REARM_AFTER_UNADOPTED_MS,
-  STEP_DOWN_RATIO: 0.7,
-  MIN_ESTIMATE_KBPS,
-} as const;
-
-/**
- * What the pills and notices say in English, the same on every client; the
- * shared vectors pin it. The player shows the catalog's `bufferingQuality.*`
- * messages, which carry this English.
- */
-export const BUFFERING_QUALITY_COPY = {
-  prompt_title: "Playback keeps buffering",
-  prompt_lower: "Lower quality",
-  prompt_keep: "Keep quality",
-  undo_caption: "Quality lowered to stop buffering",
-  undo_action: "Restore quality",
-  lowered: "Quality lowered to stop buffering",
-  cant_lower: "Can't lower quality for this video",
-} as const;
-
 /**
  * The estimate Auto replans with after `deliveredKbps` stalled, or undefined
  * when it would fall below the contract's floor. Auto plans for 80% of an
@@ -195,6 +164,12 @@ export class BufferingQualityController {
    * evidence that the plan's media arrived too slowly.
    */
   private attemptPlayed = false;
+  /**
+   * Continuous playing time since the clean window last started over: at plan
+   * adoption, a counted stall, a viewer's pause (not the media's end), a
+   * resume, and an outage's start.
+   */
+  private cleanPlayedMs = 0;
 
   constructor(
     public mode: BufferingMode,
@@ -207,6 +182,16 @@ export class BufferingQualityController {
      * cannot measure it.
      */
     private measuredKbps?: () => number | undefined,
+    /**
+     * The clean window started over, so the recovery meter discards what it
+     * measured before now.
+     */
+    private onCleanWindowRestart?: () => void,
+    /**
+     * The media element loads the current plan itself, so nothing can ever
+     * measure it. False where a measurement is only missing.
+     */
+    private unmeasurable?: () => boolean,
   ) {
     this.lastTick = now;
   }
@@ -294,9 +279,18 @@ export class BufferingQualityController {
 
   /** The player stops: report the plan that was playing. */
   stop(now: number) {
+    this.endSummary(now);
+    this.plan = undefined;
+  }
+
+  /**
+   * Reports the playing plan now: its media ended, or a start that replaces
+   * it is about to go out and the summary has to reach the server first. The
+   * plan stays adopted, but what it plays from here is not summarized.
+   */
+  endSummary(now: number) {
     this.tick(now, false);
     this.flush(now);
-    this.plan = undefined;
     this.summary = undefined;
   }
 
@@ -314,10 +308,10 @@ export class BufferingQualityController {
           this.adopt(event.plan, event.controllerInitiated, event.continuesStart, now);
         break;
       case "play":
-        this.paused = false;
+        this.resume();
         break;
       case "playing":
-        this.paused = false;
+        this.resume();
         this.playing = true;
         this.graceEndsAt ??= now + STARTUP_GRACE_MS;
         // The attempt's first frame ends its start's wait, which counts
@@ -340,6 +334,7 @@ export class BufferingQualityController {
         if (!this.outage && this.stall === undefined) this.beginStall(now);
         break;
       case "pause":
+        if (!event.ended) this.restartCleanWindow();
         this.paused = true;
         this.playing = false;
         this.endStallUncounted(now);
@@ -360,6 +355,7 @@ export class BufferingQualityController {
         // A stall that overlaps an outage is the outage's.
         this.outage = true;
         this.clearStall();
+        this.restartCleanWindow();
         break;
       case "transport_error_end":
         this.outage = false;
@@ -463,7 +459,10 @@ export class BufferingQualityController {
     this.lastTick = now;
     if (this.summary) {
       this.summary.buffering_mode = this.mode;
-      if (this.playing && !this.paused && !this.waiting) this.summary.played_ms += elapsed;
+      if (this.playing && !this.paused && !this.waiting) {
+        this.summary.played_ms += elapsed;
+        this.cleanPlayedMs += elapsed;
+      }
     }
     if (this.pill && !this.paused) {
       this.remainingMs -= elapsed;
@@ -522,6 +521,7 @@ export class BufferingQualityController {
       buffering_mode: this.mode,
       buffering_action: "none",
     };
+    this.restartCleanWindow();
     this.pill = null;
     this.deferredPill = null;
     this.waiting = false;
@@ -578,6 +578,18 @@ export class BufferingQualityController {
     this.stallBegan = undefined;
   }
 
+  /** A resume after a pause starts the clean window over. */
+  private resume() {
+    if (this.paused) this.restartCleanWindow();
+    this.paused = false;
+  }
+
+  /** Nothing played or received before now counts as recovery evidence. */
+  private restartCleanWindow() {
+    this.cleanPlayedMs = 0;
+    this.onCleanWindowRestart?.();
+  }
+
   /**
    * A pause, seek or reload ends a stall without counting it; its time so far
    * still counts in the summary's total and longest.
@@ -609,14 +621,22 @@ export class BufferingQualityController {
       const duration = Math.max(0, now - this.stallBegan);
       this.summary.stall_total_ms += duration;
       this.summary.stall_longest_ms = Math.max(this.summary.stall_longest_ms, duration);
-      if (duration >= STALL_MIN_MS) this.summary.stall_count++;
+      if (duration >= STALL_MIN_MS) {
+        this.summary.stall_count++;
+        this.restartCleanWindow();
+      }
     }
     this.clearStall();
   }
 
   private flush(now: number) {
     this.finishStall(now);
-    if (this.plan && this.summary) this.onSummary?.(this.plan, { ...this.summary });
+    if (this.plan && this.summary) {
+      this.onSummary?.(this.plan, {
+        ...this.summary,
+        clean_played_ms: Math.floor(this.cleanPlayedMs),
+      });
+    }
   }
 
   /**
@@ -643,10 +663,12 @@ export class BufferingQualityController {
   }
 
   /**
-   * The evidence a lowering needs before the attempt has played, and a start
-   * deadline's always: the plan's media arrived more slowly than it plays.
-   * Without a measurement, or with one at the delivered bitrate or above, the
-   * link may be silent, or the stream failing for another reason.
+   * Slow-link evidence: the plan's media arrived more slowly than it plays. A
+   * lowering needs it to teach the server a limit, unless the plan is
+   * unmeasurable, and to happen at all before the attempt has played or at a
+   * start deadline. Without a measurement, or with one at the delivered
+   * bitrate or above, the link may be silent, the server slow, or the stream
+   * failing for another reason.
    */
   private mediaArrivedSlowly() {
     const kbps = this.measuredKbps?.();
@@ -725,15 +747,21 @@ export class BufferingQualityController {
     this.setAction(undo ? "lowered" : "accepted");
     // Kept from the moment the lowering is sent; the next one replaces it.
     if (plan.quality === "auto") this.keep(estimate);
-    // A lowered Auto teaches the server a limit; a picked quality steps down
-    // one rung for this playback only.
+    // With slow-link evidence, a lowered Auto teaches the server a limit.
+    // Without it the stall may be the server's own, so the estimate goes
+    // without a source: the server plans under it and records nothing. A plan
+    // the element loads itself never has evidence, so its stall still names
+    // the link: otherwise every title on a slow one would start too high and
+    // stall. A picked quality steps down one rung for this playback only.
     const body: BufferingReplan =
       plan.quality === "auto"
         ? {
             operation: "quality_change",
             quality_preference: "auto",
             bandwidth_estimate_kbps: estimate,
-            bandwidth_estimate_source: "observed_rebuffer",
+            ...(this.mediaArrivedSlowly() || this.unmeasurable?.()
+              ? { bandwidth_estimate_source: "observed_rebuffer" as const }
+              : {}),
           }
         : { operation: "quality_change", quality_preference: rung.label };
     this.emit({ type: "replan", body }, now);

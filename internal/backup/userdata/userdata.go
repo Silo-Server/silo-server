@@ -60,6 +60,11 @@ type Export struct {
 	Items []string
 	// Blobs are the files Data references that must travel with it.
 	Blobs []Blob
+	// Omit leaves the type out of a profile export: a type added after the
+	// format shipped sets it when it has nothing to carry, so that export
+	// stays importable by a server without the type. Restore sets carry
+	// every type.
+	Omit bool
 }
 
 // Blob is a carried file.
@@ -149,6 +154,10 @@ type Target struct {
 	// have edited. Its import must not write rows other accounts read, such
 	// as shared watchlist titles, from the document.
 	Untrusted bool
+	// Vetted is what a type read about an untrusted document before the
+	// import's transaction opened (its Vet method), by type id: what the
+	// profile may have, which only a read outside that transaction can say.
+	Vetted map[string]any
 }
 
 // The configuration fields that name a collection.
@@ -291,7 +300,15 @@ type Keep struct {
 	// MaxContentRating is the profile's rating ceiling for watchlisted
 	// titles outside the library; "" keeps every title (HasTitle).
 	MaxContentRating string
+	// MaxBytes stops an export whose document grows past it with
+	// ErrTooLarge, so a document its caller would refuse is not built whole
+	// first; 0 sets no limit. Only a type whose documents are large checks
+	// it: the caller still checks the size it gets.
+	MaxBytes int
 }
+
+// ErrTooLarge reports an export stopped at Keep.MaxBytes.
+var ErrTooLarge = errors.New("the document is over the export's size limit")
 
 // Has reports whether rows about item are kept.
 func (k Keep) Has(item string) bool { return k.Item == nil || k.Item(item) }

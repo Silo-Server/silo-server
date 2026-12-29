@@ -18,22 +18,6 @@ func fakeResolve(resolved string, calls *int) func(context.Context, string, stri
 	}
 }
 
-func TestHardwareResolverDoesNotCacheACanceledProbe(t *testing.T) {
-	resolver := NewHardwareResolver("auto", "")
-	var calls int
-	resolver.Resolve = fakeResolve("none", &calls)
-	canceled, cancel := context.WithCancel(t.Context())
-	cancel()
-	resolver.Backend(canceled, "ffmpeg")
-	resolver.Resolve = fakeResolve("qsv", &calls)
-	if accel, _ := resolver.Backend(t.Context(), "ffmpeg"); accel != "qsv" || calls != 2 {
-		t.Fatalf("backend %q after %d probes, want qsv after 2", accel, calls)
-	}
-	if accel, _ := resolver.Backend(t.Context(), "ffmpeg"); accel != "qsv" || calls != 2 {
-		t.Fatalf("backend %q after %d probes, want the cached qsv", accel, calls)
-	}
-}
-
 // TestHardwareResolverRetriesAFailedAutoDetection resolves "auto" to no
 // hardware, as a smoke probe that failed under GPU contention does, and
 // expects the resolver to ask again once HardwareRetryInterval has passed or

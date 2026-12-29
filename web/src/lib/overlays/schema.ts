@@ -41,21 +41,23 @@ function isKnownOverlayId(v: unknown): v is OverlayId {
   );
 }
 
+export function isOverlayPosition(v: unknown): v is OverlayPosition {
+  return typeof v === "string" && (OVERLAY_POSITIONS as readonly string[]).includes(v);
+}
+
 // The stored position, or null when it is not one. The contract keeps
 // top-right valid for documents written before the corner held watch status;
 // such a badge moves to the right-edge rail, the same side of the card.
 function parsePosition(v: unknown): OverlayPosition | null {
   if (v === "top-right") return "right-edge";
-  return typeof v === "string" && (OVERLAY_POSITIONS as readonly string[]).includes(v)
-    ? (v as OverlayPosition)
-    : null;
+  return isOverlayPosition(v) ? v : null;
 }
 
 function isValidPreset(v: unknown): v is PresetId {
   return typeof v === "string" && (PRESET_IDS as readonly string[]).includes(v);
 }
 
-function isHexColor(v: unknown): v is string {
+export function isHexColor(v: unknown): v is string {
   return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
 }
 
@@ -77,9 +79,30 @@ const FONT_WEIGHTS: readonly OverlayFontWeight[] = ["regular", "semibold", "extr
 export const STYLE_SIZE_MIN = 0.75;
 export const STYLE_SIZE_MAX = 2;
 
-function parseValueImages(v: unknown): Record<string, string> | undefined {
+export function parseJsonObject(raw: unknown): Record<string, unknown> | null {
+  if (raw == null) return null;
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    if (!raw) return null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+}
+
+export function parseValueImages(
+  v: unknown,
+  options?: { preserveEmpty?: boolean },
+): Record<string, string> | undefined {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const entries = Object.entries(v as Record<string, unknown>)
+  const rawEntries = Object.entries(v as Record<string, unknown>);
+  if (options?.preserveEmpty && rawEntries.length === 0) return {};
+  const entries = rawEntries
     .filter(
       (entry): entry is [string, string] =>
         entry[0].length > 0 &&
@@ -194,18 +217,8 @@ function parseV2(parsed: Record<string, unknown>): CardOverlayPrefs {
 // legacy JSON-string encoding, and anything malformed, always landing on a
 // complete prefs document.
 export function parseOverlayPrefs(raw: unknown): CardOverlayPrefs {
-  if (raw == null) return buildDefaultPrefs();
-  let parsed: unknown = raw;
-  if (typeof raw === "string") {
-    if (!raw) return buildDefaultPrefs();
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return buildDefaultPrefs();
-    }
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return buildDefaultPrefs();
-  const obj = parsed as Record<string, unknown>;
+  const obj = parseJsonObject(raw);
+  if (!obj) return buildDefaultPrefs();
   if (looksLikeV2(obj)) return parseV2(obj);
   return migrateFromV1(obj);
 }
@@ -214,16 +227,8 @@ export function parseOverlayPrefs(raw: unknown): CardOverlayPrefs {
 // parsing fills in the rest of the registry. The server validated that value,
 // so it accepts every one of them.
 export function storedOverlayIds(raw: unknown): ReadonlySet<string> {
-  let parsed = raw;
-  if (typeof raw === "string") {
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return new Set();
-    }
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return new Set();
-  const obj = parsed as Record<string, unknown>;
+  const obj = parseJsonObject(raw);
+  if (!obj) return new Set();
   const items = looksLikeV2(obj) ? obj.items : obj;
   return new Set(items && typeof items === "object" ? Object.keys(items) : []);
 }
@@ -293,9 +298,10 @@ export function overlayPrefsForServer(
   prefs: CardOverlayPrefs,
   support: OverlayServerSupport,
 ): CardOverlayPrefs {
+  const { custom: _custom, ...basePrefs } = prefs;
   const styles = supportsOverlayStyles(support);
   const items = Object.fromEntries(
-    Object.entries(prefs.items)
+    Object.entries(basePrefs.items)
       .filter(([id]) => isOverlaySupportedBy(id as OverlayId, support))
       .map(([id, item]) => {
         if (styles) return [id, item];
@@ -303,15 +309,17 @@ export function overlayPrefsForServer(
         return [id, { ...rest, position: LEGACY_POSITION[item.position] ?? item.position }];
       }),
   ) as CardOverlayPrefs["items"];
-  const order = prefs.order.filter((id) => isOverlaySupportedBy(id, support));
-  if (styles) return { ...prefs, order, items };
-  const { style: _style, ...rest } = prefs;
-  const preset = prefs.preset === "plate" || prefs.preset === "band" ? "classic" : prefs.preset;
+  const order = basePrefs.order.filter((id) => isOverlaySupportedBy(id, support));
+  if (styles) return { ...basePrefs, order, items };
+  const { style: _style, ...rest } = basePrefs;
+  const preset =
+    basePrefs.preset === "plate" || basePrefs.preset === "band" ? "classic" : basePrefs.preset;
   return { ...rest, preset, order, items };
 }
 
 export function serializeOverlayPrefs(prefs: CardOverlayPrefs): string {
-  return JSON.stringify(prefs);
+  const { custom: _custom, ...basePrefs } = prefs;
+  return JSON.stringify(basePrefs);
 }
 
 // Combined badges and the badges whose information each already shows,

@@ -43,6 +43,18 @@ export function buildBoxSetHref({ id, libraryId }: { id: string; libraryId: stri
   return appendQuery(`/box-sets/${encodeURIComponent(id)}`, { library_id: libraryId });
 }
 
+export function buildPlaybackHistoryHref({
+  contentId,
+  type,
+}: {
+  contentId: string;
+  type: PlayableMediaType | undefined;
+}) {
+  return appendQuery("/admin/history", {
+    [type === "series" ? "series_id" : "media_item_id"]: contentId,
+  });
+}
+
 export function buildMediaPlayHref({
   contentId,
   type,

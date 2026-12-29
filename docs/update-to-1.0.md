@@ -19,11 +19,10 @@ are not supported.
 
 1.0 is not reachable directly from an arbitrary alpha build. Existing installations update
 0.x → the final pre-1.0 release → 1.0. The final pre-1.0 release is the last one that carries the
-full historical migration chain, the Go data migrations, and the one-way SQLite-to-Postgres
-per-user store import. Silo 1.0 ships one squashed schema baseline behind a guard that accepts only
-an empty database or a database left at exactly the final pre-1.0 release's last migration
-version; anything else refuses to start and tells the administrator to update to the final
-pre-1.0 release first.
+full historical migration chain and the Go data migrations. Silo 1.0 ships one squashed schema
+baseline behind a guard that accepts only an empty database or a database left at exactly the final
+pre-1.0 release's last migration version; anything else refuses to start and tells the
+administrator to update to the final pre-1.0 release first.
 
 Silo's general release policy requires a verified backup before every upgrade and does not
 guarantee downgrade or in-place rollback compatibility between releases. See
@@ -88,11 +87,15 @@ unavailable.
   backup can be restored. Silo takes its own database backup before startup migrations when
   backups are on (see [before upgrades](architecture/backups.md#before-upgrades)), but that copy
   stays at the backup destination, by default on the same server, so keep an off-server copy too.
-- [ ] If `userdb.backend=sqlite` is configured, back up the local SQLite user store at
-  `/var/lib/silo/userdb` with the same care and verify it can be restored. The final pre-1.0
-  release's one-way SQLite-to-Postgres import reads this data; losing the directory loses profiles and per-user
-  state. Confirm the path is persisted by the deployment — the default Compose file does not
-  persist it (see the deployment guide).
+- [ ] If `userdb.backend=sqlite` is configured, back up the SQLite user store at
+  `/var/lib/silo/userdb` and verify it can be restored. Check if your Compose file mounts `/config`
+  in the `silo` service: the current `docker-compose.yml` does, so the store is on the host at
+  `config/silo/userdb` under `SILO_DATA_ROOT`. Files with separate PostgreSQL and Redis containers
+  (`docker-compose.advanced.yml` or an earlier `docker-compose.yml`) do not, so it is not on the
+  host and updating the image or running `docker compose down` can lose it. Before updating or
+  removing the container, stop Silo and copy out the whole `userdb` directory (SQLite keeps recent
+  writes in side files there). Silo 1.0 keeps per-user data only in PostgreSQL. No release imports
+  a SQLite store, so profiles, watch history, lists, and settings have to be set up again.
 - [ ] Preserve the current server configuration, secret material, deployment manifests, and the
   exact final pre-1.0 server image or binary needed for the documented recovery procedure.
 - [ ] Record the public Silo URL and every reverse-proxy or load-balancer route that refers to
@@ -138,6 +141,9 @@ unavailable.
    builds.
 6. Existing login sessions, refresh tokens, profile security state, and API keys remain valid
    until normal expiry or revocation. Sign in again only when the normal session flow requires it.
+   One exception: a login session opened before this version has no record of how it was opened,
+   so managing the account's app keys and devices from it is refused (`403 permission_denied`)
+   until the person signs in once more. Refreshing the session does not change that.
    Opening plugin content through 1.0 reissues its separate five-minute access cookie on the v2
    path.
 Steps 7 to 11 are the v1-retirement steps. A deployment that completed them when it updated to
@@ -159,11 +165,12 @@ Remote transcode nodes (`MODE=transcode`) no longer connect to PostgreSQL or Red
 use the shared `SECRET_KEY`. Each node starts with two settings, `SILO_CORE_URL` and
 `SILO_NODE_KEY`, and takes everything else from the main server. The update is coordinated: a
 transcode node from an earlier release cannot work with an updated main server, and an updated
-node cannot work with an earlier main server. Proxy nodes keep their current settings.
+node cannot work with an earlier main server. Proxy nodes change the same way; see
+[proxy nodes](#proxy-nodes) below, and update them in the same window.
 
 1. Stop every transcode node. Drain it first if it still runs playback (see
    [node drain](architecture/node-drain.md)).
-2. Update the main server, every API replica, and every proxy node, and let the migrations finish.
+2. Update the main server and every API replica, and let the migrations finish.
 3. Issue each transcode node a key: on the nodes page of the administration UI, or with
    `POST /api/v2/admin/nodes/{id}/key`. The key is shown once. Issuing again replaces it, and the
    previous key stops working at once. A node still running with the replaced key shuts down at
@@ -191,14 +198,14 @@ node cannot work with an earlier main server. Proxy nodes keep their current set
    fields read-only. See
    [node-declared configuration](admin-api.md#node-declared-configuration). Set
    `SILO_NODE_URL` and `SILO_NODE_NAME` for each node separately: unlike `NODE_URL` and
-   `NODE_NAME` below, a transcode node acts on them, so a value copied from a proxy's `.env`
-   would point the transcode node's entry at the proxy.
+   `NODE_NAME` below, a transcode node acts on them, so a value copied from another node's
+   `.env` would point this node's entry at the other node.
 
    The node ignores `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `NODE_URL`, and `NODE_NAME`, with
    one warning at startup, so they can stay in a shared `.env`. The shipped `docker-compose.yml`
    still asks for a `SECRET_KEY` value; the node does not use it. A node on the bundled image no
-   longer needs the main server's PostgreSQL or Redis ports; turn node access off once no proxy
-   uses them.
+   longer needs the main server's PostgreSQL or Redis ports; turn node access off once every
+   proxy and transcode node is updated.
 
 The network between the main server and its transcode nodes must allow both directions: the
 node calls the API at `SILO_CORE_URL`, and the API servers and proxies call the node at its
@@ -271,6 +278,47 @@ Check afterwards:
   `silo_node_source_bytes_sent_total` grows for that node.
 
 [Transcode nodes](architecture/transcode-nodes.md) describes the design.
+
+## Proxy nodes
+
+Proxy nodes (`MODE=proxy`) no longer connect to PostgreSQL or Redis and no longer use `SECRET_KEY`.
+Like a transcode node, each proxy starts with `SILO_CORE_URL` and `SILO_NODE_KEY` and takes
+everything else from the main server. The update is coordinated: update every API replica, every
+transcode node and every proxy together. A proxy from an earlier release is reported unhealthy by
+an updated main server and gets no playback, and an updated proxy cannot work with an earlier
+main server. The media URLs clients hold for a proxy stop working at the update, so viewers on a
+proxy start playback again once.
+
+1. Update the main server and every API replica, and update the transcode nodes as above.
+2. Issue each proxy a key: on the nodes page of the administration UI, or with
+   `POST /api/v2/admin/nodes/{id}/key`. The key is shown once. The proxy's entry keeps its
+   address, public URL and group.
+3. Update each proxy and start it with:
+   - `MODE=proxy`;
+   - `SILO_CORE_URL`, the main server's URL as the proxy reaches it. Use `https://` unless the
+     network between the two is trusted: a plain-HTTP URL to another host starts with a warning;
+   - `SILO_NODE_KEY` (or `SILO_NODE_KEY_FILE`), the key from step 2;
+   - `PORT`, its listen port.
+
+   Remove `DATABASE_URL`, `REDIS_URL` and `SECRET_KEY` from the proxy's environment. They are no
+   longer used; a proxy that still has them ignores them with one warning. (The shipped
+   `docker-compose.yml` still asks for a `SECRET_KEY` value; any value does, and the proxy does
+   not read it.) A proxy started without `SILO_CORE_URL` or `SILO_NODE_KEY` stops with an error
+   that names both.
+4. If a proxy declared `SILO_NODE_PUBLIC_URL` or `SILO_NODE_GROUP` before, those fields were locked
+   in the administration UI. The values stay in effect and the locks are released when the updated
+   proxy first starts; the public URL and group are set by an administrator only from now on, and
+   a proxy that still sets the variables ignores them with a warning. `SILO_NODE_MAX_STREAMS` and
+   `SILO_NODE_MAX_BANDWIDTH_KBPS` still apply, but only when they lower the entry's cap, and a cap
+   the entry takes stays locked in the administration UI while the variable is set.
+5. Once no proxy uses them, close the main server's PostgreSQL and Redis ports to the proxy hosts
+   (`ENABLE_NODE_ACCESS` on the bundled image).
+
+Network access provider plugins no longer run on proxy nodes; clients that reach the server through
+a provider are served by the main server. A proxy that joined a provider's network before (a
+Tailscale device, for example) stays listed there with nothing in Silo to remove it: remove those
+devices in the provider's own console. See [proxy nodes](architecture/proxy-nodes.md) for the
+design.
 
 ## Integration checklist
 
@@ -367,9 +415,8 @@ unchanged.
 
 Refresh nested form field, section, condition and validation types too. Plugin and
 watch-provider forms share the native form schemas; consumers should not retain
-separate generated copies of plugin implementation types. The schema ownership
-allowlist and explicit names live in `internal/apiv2/schema_ownership_test.go` and
-`internal/apiv2/schema_names.go`.
+separate generated copies of plugin implementation types. The explicit schema
+names live in `internal/apiv2/schema_names.go`.
 
 For each native repository, validate:
 

@@ -148,7 +148,7 @@ var defaultJellyfinCompatServerIDFromDB = uuid.NewSHA1(
 
 // LoadFromDB builds a Config from a map of server_settings key-value pairs.
 // The map keys use dot-notation (e.g., "auth.jwt_secret"). Missing or empty
-// keys fall back to the same defaults as setDefaults().
+// keys fall back to their defaults.
 func LoadFromDB(m map[string]string) (*Config, error) {
 	cfg := &Config{}
 
@@ -345,6 +345,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	if cfg.Metadata.FallbackLanguage == MetadataFallbackOriginal {
 		cfg.Metadata.FallbackLanguage = ""
 	}
+	cfg.Metadata.SavedLanguages = stringOr(m, MetadataSavedLanguagesSettingKey, "")
 	detectionWorkers, err := intOr(m, MarkersDetectionWorkersSettingKey, 1)
 	if err != nil {
 		return nil, err
@@ -408,6 +409,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		return nil, err
 	}
 	cfg.Playback.TranscodeEnabled = transcodeEnabled
+	cfg.Playback.TranscodePreset = PlaybackTranscodePreset(stringOr(m, PlaybackTranscodePresetSettingKey, DefaultPlaybackTranscodePreset))
 	cfg.Playback.Routing = playbackRoutingPolicyFromSettings(m)
 	if err := validatePlaybackRoutingPolicy(cfg.Playback.Routing); err != nil {
 		return nil, err
@@ -601,6 +603,12 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		slog.Warn("invalid metadata_ai.on_view setting; using off", "value", onView)
 		cfg.MetadataAI.OnView = "off"
 	}
+
+	understoryEnabled, err := boolOr(m, UnderstoryEnabledSettingKey, false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Understory.Enabled = understoryEnabled
 
 	// Download
 	downloadEnabled, err := boolOr(m, "download.enabled", false)

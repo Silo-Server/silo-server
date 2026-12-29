@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 // Channel modes shared by every watermark-sweep notification channel (email,
@@ -33,6 +35,9 @@ const (
 var transactionalDeliveryTypes = []string{
 	DeliveryTypeRequestApproved,
 	DeliveryTypeRequestDeclined,
+	DeliveryTypeIssueResolved,
+	DeliveryTypeIssueDismissed,
+	DeliveryTypeIssueReply,
 }
 
 // ValidChannelMode reports whether mode is a recognized account-channel mode.
@@ -243,7 +248,7 @@ func (w *accountChannelWorker[K]) Nudge() {
 
 // Run sweeps eligible recipients until ctx is canceled.
 func (w *accountChannelWorker[K]) Run(ctx context.Context) {
-	ticker := time.NewTicker(channelPollInterval)
+	ticker := pace.NewTicker(channelPollInterval)
 	defer ticker.Stop()
 	for {
 		select {

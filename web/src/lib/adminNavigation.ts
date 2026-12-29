@@ -12,6 +12,8 @@
  * label and description.
  */
 import {
+  Antenna,
+  BarChart3,
   Blocks,
   Bot,
   CalendarClock,
@@ -20,17 +22,18 @@ import {
   DatabaseBackup,
   Download,
   FileWarning,
+  Flag,
   HardDriveDownload,
   History,
   KeyRound,
   LayoutDashboard,
   LayoutPanelTop,
+  ListVideo,
   Library,
   MonitorSmartphone,
   PlayCircle,
   Puzzle,
   Radar,
-  Radio,
   Rows2,
   ScrollText,
   Send,
@@ -39,6 +42,7 @@ import {
   Shield,
   ShieldCheck,
   SkipForward,
+  Tv,
   Users,
   UsersRound,
   Wrench,
@@ -61,7 +65,17 @@ export interface AdminNavItem extends SettingsSearchItem {
   icon: LucideIcon;
   href: string;
   exact?: boolean;
+  /** Pages of this entry that do not sit under its own address. */
+  alsoUnder?: readonly string[];
   external?: boolean;
+}
+
+/** Whether the page at `pathname` is this entry's: its own, or one beneath it. */
+export function isAdminNavItemActive(item: AdminNavItem, pathname: string): boolean {
+  if (item.exact) return pathname === item.href;
+  return [item.href, ...(item.alsoUnder ?? [])].some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
 }
 
 /** A sidebar topic: a heading that opens to list its pages. */
@@ -108,6 +122,7 @@ interface NavPageDefinition {
   icon: LucideIcon;
   href: string;
   exact?: boolean;
+  alsoUnder?: readonly string[];
 }
 
 const PAGES = {
@@ -119,12 +134,33 @@ const PAGES = {
     href: "/admin",
     exact: true,
   },
-  activity: {
-    labelKey: "web.admin.shell.nav.page.activity.label",
-    descriptionKey: "web.admin.shell.nav.page.activity.description",
-    keywords: ["streams", "sessions", "now playing", "transcode"],
-    icon: Radio,
-    href: "/admin/activity",
+  insights: {
+    labelKey: "web.admin.shell.nav.page.insights.label",
+    descriptionKey: "web.admin.shell.nav.page.insights.description",
+    keywords: [
+      "activity",
+      "live",
+      "streams",
+      "sessions",
+      "now playing",
+      "transcription",
+      "translation",
+      "analytics",
+      "insights",
+      "playback",
+      "watch time",
+      "bandwidth",
+      "egress",
+      "downloads",
+      "devices",
+      "codecs",
+      "transcode",
+      "heatmap",
+      "leaderboard",
+    ],
+    settings: ["web.admin.subtitleJobs.title"],
+    icon: BarChart3,
+    href: "/admin/insights",
   },
   logs: {
     labelKey: "web.admin.shell.nav.page.logs.label",
@@ -188,6 +224,13 @@ const PAGES = {
     href: "/admin/requests",
     // The Discover page editor is its own page below this path.
     exact: true,
+  },
+  issues: {
+    labelKey: "web.admin.shell.nav.page.issues.label",
+    descriptionKey: "web.admin.shell.nav.page.issues.description",
+    keywords: ["problem reports", "issues", "playback problems", "report a problem", "seerr"],
+    icon: Flag,
+    href: "/admin/issues",
   },
   requestDiscover: {
     labelKey: "web.admin.shell.nav.page.requestDiscover.label",
@@ -351,6 +394,28 @@ const PAGES = {
     icon: KeyRound,
     href: "/admin/api-keys",
   },
+  tvChannels: {
+    labelKey: "web.admin.tv.nav.channels",
+    descriptionKey: "web.admin.tv.setup.emptyHelp",
+    keywords: ["tv", "scheduled channels", "schedule rule", "lineup", "guide"],
+    icon: Tv,
+    href: "/admin/live/channels",
+  },
+  tvCollections: {
+    labelKey: "web.admin.tv.nav.collections",
+    descriptionKey: "web.admin.tv.collections.subtitle",
+    keywords: ["tv", "channel collections", "channel groups", "kids channels", "grants"],
+    icon: ListVideo,
+    href: "/admin/live/collections",
+  },
+  tvSources: {
+    labelKey: "web.admin.tv.setup.sources",
+    descriptionKey: "web.admin.tv.live.sources.subtitle",
+    keywords: ["tv", "live", "tuner", "antenna", "playlist", "guide", "streams", "watching"],
+    icon: Antenna,
+    href: "/admin/live/sources",
+    alsoUnder: ["/admin/live/guide-sources"],
+  },
   maintenance: {
     labelKey: "web.admin.shell.nav.page.maintenance.label",
     descriptionKey: "web.admin.shell.nav.page.maintenance.description",
@@ -376,6 +441,7 @@ function navPage(page: NavPageDefinition, labelKey: MessageKey = page.labelKey):
     icon: page.icon,
     href: page.href,
     exact: page.exact,
+    alsoUnder: page.alsoUnder,
   };
 }
 
@@ -488,6 +554,13 @@ function groupOf(
   };
 }
 
+export const TV_ADMIN_TOPIC = navTopic("tv", "web.tv.title", Tv, [
+  navPage(PAGES.tvChannels),
+  navPage(PAGES.tvSources),
+  navPage(PAGES.tvCollections),
+  settingsPage("live-tv", SETTINGS),
+]);
+
 /**
  * The admin sidebar. Tools and settings sit together under the topic they are
  * about, so an admin looks for "Requests", not "request settings"; a topic's own
@@ -496,7 +569,7 @@ function groupOf(
 export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   navSection("monitor", "web.admin.shell.nav.section.monitor", [
     navPage(PAGES.dashboard),
-    navPage(PAGES.activity),
+    navPage(PAGES.insights),
     navTopic("logs", "web.admin.shell.nav.topic.logs", ScrollText, [
       navPage(PAGES.logs, "web.admin.shell.nav.item.serverLog"),
       navPage(PAGES.diagnostics, "web.admin.shell.nav.item.clientDiagnostics"),
@@ -521,6 +594,10 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
       navPage(PAGES.requestDiscover),
       settingsPage("requests", SETTINGS),
     ]),
+    navTopic("issues", "web.admin.shell.nav.topic.issues", Flag, [
+      navPage(PAGES.issues, "web.admin.shell.nav.item.queue"),
+      settingsPage("issues", SETTINGS),
+    ]),
     navTopic("users", "web.admin.shell.nav.topic.users", Users, [
       navPage(PAGES.users),
       navPage(PAGES.accessGroups),
@@ -533,6 +610,7 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
       navPage(PAGES.nodes),
       settingsPage("playback", SETTINGS),
     ]),
+    TV_ADMIN_TOPIC,
     navTopic("downloads", "web.admin.shell.nav.topic.downloads", HardDriveDownload, [
       navPage(PAGES.downloads, "web.admin.shell.nav.item.preparedFiles"),
       settingsPage("downloads", SETTINGS),

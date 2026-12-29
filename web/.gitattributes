@@ -1,0 +1,8 @@
+# Decoder builds record exact source and output bytes, including on Windows.
+wasm/**/*.sh text eol=lf
+wasm/**/*.c text eol=lf
+wasm/**/*.patch text eol=lf
+wasm/**/SHA256SUMS text eol=lf
+wasm/*.tar.xz binary
+src/player/engine/wasm/*.mjs text eol=lf
+src/player/engine/wasm/*.wasm binary

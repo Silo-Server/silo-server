@@ -1,5 +1,5 @@
 {
-  "revision": "f9622d80ff66956bdd64fcc3445fe57706ac2ce1c8b02df9e470959604c20337",
+  "revision": "a9bee319e46ca6ce72ce9bda0bcffbd8efee1c856ecb7ba11e8e57b55d95889d",
   "state": "available",
   "allowed": true,
   "groups": true,
@@ -11,12 +11,17 @@
   ],
   "artwork": true,
   "item_reorder": true,
+  "items_batch": false,
+  "max_items_per_replace": 0,
+  "max_items_per_patch": 0,
   "template_summaries": true,
   "mdblist_search": true,
+  "mdblist_account_lists": false,
   "schedule_time_zone": {
     "utc_offset": "-05:00",
     "abbreviation": "CDT",
     "name": "America/Chicago"
   },
-  "section_references": true
+  "section_references": true,
+  "hide_watched": true
 }

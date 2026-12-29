@@ -3,21 +3,33 @@ package watchtogether
 import (
 	"context"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
-// Host expiry must run even when this process has never seen the room. A node
-// can lose every socket without publishing a disconnect or retaining a timer.
-func (s *Service) runHostExpirySweeper() {
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-s.janitorStop:
-			return
-		case <-ticker.C:
+// StartHostExpirySweep closes open rooms whose host is gone, until Close. It
+// must run even when this process has never seen the room: a node can lose
+// every socket without publishing a disconnect or retaining a timer.
+func (s *Service) StartHostExpirySweep(queues *workpoll.Poller) {
+	if _, shared := s.repo.(*Repository); !shared {
+		return
+	}
+	open := queues.Watch(workpoll.Queue{
+		Name:    "open_watch_together_rooms",
+		HasWork: `EXISTS (SELECT 1 FROM watch_together_rooms WHERE phase IN ('lobby', 'playing'))`,
+		Every:   15 * time.Second,
+	})
+	go func() {
+		for {
+			select {
+			case <-s.janitorStop:
+				return
+			case <-open.C:
+			case <-time.After(open.Interval):
+			}
 			s.sweepExpiredHosts(context.Background())
 		}
-	}
+	}()
 }
 
 func (s *Service) sweepExpiredHosts(ctx context.Context) {

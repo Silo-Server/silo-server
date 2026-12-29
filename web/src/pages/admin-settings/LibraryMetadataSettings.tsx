@@ -30,12 +30,20 @@ import {
   isNodeBackedExecution,
   subtitleSyncExecutionOptions,
 } from "./playbackSettings.utils";
+import { SavedLanguagesField } from "./SavedLanguagesField";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { WORKER_SETTING_DEFAULTS, hasWorkerOverrides } from "./settingsWorkerDefaults";
 
+const SAVED_LANGUAGES_KEY = "metadata.saved_languages";
+
 // Skip markers are on Playback, search on its own Search page, and saving
 // provider artwork on Storage; none of their keys are loaded here.
-const GENERAL_KEYS = ["catalog.scope_versions_to_library", "metadata.fallback_language"];
+const GENERAL_KEYS = [
+  "catalog.scope_versions_to_library",
+  "catalog.show_unavailable_episodes",
+  "metadata.fallback_language",
+  SAVED_LANGUAGES_KEY,
+];
 
 // The server takes two-letter codes; regional variants such as pt-BR are left out.
 function fallbackLanguageOptions(t: Translate) {
@@ -196,6 +204,18 @@ export default function LibraryMetadataSettings() {
             restartRequired={restartKeys.has("catalog.scope_versions_to_library")}
           />
           <SettingField
+            label={t("web.admin.settings.libraryMetadata.general.unavailableEpisodes.label")}
+            type="toggle"
+            description={t(
+              "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description",
+            )}
+            value={
+              form.getValue("catalog.show_unavailable_episodes") === "false" ? "false" : "true"
+            }
+            onChange={(value) => form.setValue("catalog.show_unavailable_episodes", value)}
+            restartRequired={restartKeys.has("catalog.show_unavailable_episodes")}
+          />
+          <SettingField
             label={t("web.admin.settings.libraryMetadata.general.fallbackLanguage.label")}
             type="select"
             description={t(
@@ -205,6 +225,11 @@ export default function LibraryMetadataSettings() {
             onChange={(value) => form.setValue("metadata.fallback_language", value)}
             options={fallbackLanguageOptions(t)}
             restartRequired={restartKeys.has("metadata.fallback_language")}
+          />
+          <SavedLanguagesField
+            value={form.getValue(SAVED_LANGUAGES_KEY)}
+            persistedValue={form.getPersistedValue(SAVED_LANGUAGES_KEY)}
+            onChange={(value) => form.setValue(SAVED_LANGUAGES_KEY, value)}
           />
         </FieldGroup>
 

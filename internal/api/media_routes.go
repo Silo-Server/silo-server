@@ -2,10 +2,17 @@ package api
 
 import (
 	"net/http"
+	"net/netip"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
+)
+
+const (
+	liveSegmentPattern = "/api/v2/tv/live/s/{token}/e/{epoch}/{segment}"
+	liveStreamPattern  = "/api/v2/tv/live/s/{token}/stream.ts"
 )
 
 var nativeMediaRoutes = []streamtelemetry.MediaRoute{
@@ -21,6 +28,8 @@ var nativeMediaRoutes = []streamtelemetry.MediaRoute{
 	nativeRoute(http.MethodHead, "/api/v2/direct-download", streamtelemetry.ClassTransfer, false),
 	nativeRoute(http.MethodGet, "/api/v2/direct-download-proxy", streamtelemetry.ClassTransfer, false),
 	nativeRoute(http.MethodHead, "/api/v2/direct-download-proxy", streamtelemetry.ClassTransfer, false),
+	nativeRoute(http.MethodGet, liveSegmentPattern, streamtelemetry.ClassPlayback, true),
+	nativeRoute(http.MethodGet, liveStreamPattern, streamtelemetry.ClassPlayback, true),
 }
 
 func nativeRoute(method, pattern string, class streamtelemetry.Class, capRelevant bool) streamtelemetry.MediaRoute {
@@ -38,8 +47,28 @@ func nativeCapture(pattern string) func(*http.Request) streamtelemetry.CaptureSe
 			DeviceID:  r.Header.Get("X-Silo-Device-ID"),
 			Client:    streamtelemetry.ClientVariant{Name: client.Name, Version: client.Version, Build: client.Build, Channel: client.Channel},
 			UserAgent: client.UserAgent, ReceivedAt: time.Now(),
+			Transport: directTransport(r),
 		}
 	}
+}
+
+// directTransport describes a request that arrived over a direct path; a
+// request on any other path has the zero value.
+func directTransport(r *http.Request) streamtelemetry.Transport {
+	direct := netaccess.PathFromContext(r.Context()).Direct
+	if direct == nil {
+		return streamtelemetry.Transport{}
+	}
+	transport := streamtelemetry.Transport{PathKind: streamtelemetry.PathKindDirect, Class: direct.Class, HostID: direct.HostID,
+		LocalPort: int(direct.LocalPort), PathGeneration: direct.PathGeneration}
+	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		transport.PeerPort = int(peer.Port())
+		transport.AddressFamily = "ipv6"
+		if peer.Addr().Unmap().Is4() {
+			transport.AddressFamily = "ipv4"
+		}
+	}
+	return transport
 }
 
 var playbackV2MediaRoutes = []streamtelemetry.MediaRoute{
@@ -48,6 +77,9 @@ var playbackV2MediaRoutes = []streamtelemetry.MediaRoute{
 	nativeRoute(http.MethodGet, "/api/v2/playback/transcode/{session_id}/master.m3u8", streamtelemetry.ClassManifest, true),
 	nativeRoute(http.MethodHead, "/api/v2/playback/transcode/{session_id}/master.m3u8", streamtelemetry.ClassManifest, true),
 	nativeRoute(http.MethodGet, "/api/v2/playback/transcode/{session_id}/segment/{name}", streamtelemetry.ClassPlayback, true),
+	nativeRoute(http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", streamtelemetry.ClassManifest, true),
+	nativeRoute(http.MethodHead, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", streamtelemetry.ClassManifest, true),
+	nativeRoute(http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}", streamtelemetry.ClassPlayback, true),
 	nativeRoute(http.MethodGet, "/api/v2/stream/{session_id}/subtitles/{track}", streamtelemetry.ClassPlayback, true),
 	nativeRoute(http.MethodHead, "/api/v2/stream/{session_id}/subtitles/{track}", streamtelemetry.ClassPlayback, true),
 }

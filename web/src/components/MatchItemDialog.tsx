@@ -25,6 +25,7 @@ import { useT } from "@/i18n";
 
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { libraryIdsOfFiles } from "@/lib/itemLibraries";
+import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { cn } from "@/lib/utils";
 import { formatDecimal } from "@/lib/numberFormat";
 
@@ -136,8 +137,11 @@ export default function MatchItemDialog({
   // scanner read from the folder and file names instead, once per answer,
   // leaving any field the admin has edited. Search waits for it, so a quick click
   // cannot search the stale year.
+  // Apply can move the files before it finishes fetching metadata. A
+  // catalog update must not refetch hints for the old item in that library.
+  const applyMutation = useApplyItemMatch();
   const { data: hints, isLoading: hintsLoading } = useItemMatchHints(
-    open && !searchBlocked ? item.content_id : undefined,
+    open && !searchBlocked && !applyMutation.isPending ? item.content_id : undefined,
     libraryId,
   );
   const [seededHints, setSeededHints] = useState<typeof hints>();
@@ -168,7 +172,6 @@ export default function MatchItemDialog({
   const [searchedScope, setSearchedScope] = useState<number>();
 
   const searchMutation = useSearchItemMatchCandidates(item.content_id);
-  const applyMutation = useApplyItemMatch();
   const searchDisabled = searchMutation.isPending || searchBlocked || hintsLoading;
 
   // Results found under another library's settings do not apply to this one,
@@ -290,14 +293,16 @@ export default function MatchItemDialog({
         <div className="overlay-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pe-1">
           {/* Current item summary */}
           <div className="bg-muted/50 shrink-0 rounded-lg px-3 py-2 text-sm">
-            <span className="font-medium">{item.title}</span>
+            <span dir="auto" className="font-medium">
+              {item.title}
+            </span>
             {item.year ? (
               <span className="text-muted-foreground ms-2">
                 {t("web.item.dialog.yearInParens", { year: item.year })}
               </span>
             ) : null}
             <Badge variant="secondary" className="ms-2 text-[0.625rem]">
-              {item.type}
+              {itemTypeLabel(t, item.type)}
             </Badge>
           </div>
 
@@ -335,6 +340,10 @@ export default function MatchItemDialog({
                 <Label htmlFor="match-title">{t("web.item.dialog.fieldTitle")}</Label>
                 <Input
                   id="match-title"
+                  // The title reads in its own direction on the page's start side; the
+                  // translated placeholder keeps the page's direction.
+                  dir={title ? "auto" : undefined}
+                  className="align-with-page"
                   value={title}
                   onChange={editField(setTitle)}
                   placeholder={t("web.item.dialog.fieldTitle")}
@@ -502,7 +511,9 @@ export default function MatchItemDialog({
                           <div className="bg-muted h-24 w-16 shrink-0 rounded" />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">{displayTitle}</div>
+                          <div dir="auto" className="bidi-text truncate text-sm font-medium">
+                            {displayTitle}
+                          </div>
                           {matchedFallbackTitle ? (
                             <div className="text-muted-foreground truncate text-xs">
                               {t("web.item.match.nativeTitle", { title: candidate.title })}

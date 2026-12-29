@@ -1,37 +1,37 @@
 import { SettingRow } from "@/components/settings/SettingRow";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useT, type Translate } from "@/i18n";
+import { NextUpSelect } from "@/components/settings/NextUpSelect";
+import { useNextUpChoice } from "@/components/settings/useNextUpChoice";
+import { useT } from "@/i18n";
 import { settingDescription } from "@/lib/settingsText";
-import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 
-/** Show Next Up choices, in seconds before the end; 0 is "At end". The native apps offer the same. */
-const NEXT_UP_PROMPT_CHOICES = [0, 10, 30, 60, 120];
-
-function nextUpPromptLabel(t: Translate, seconds: number) {
-  if (seconds <= 0) return t("settings.nextUp.atEnd");
-  if (seconds % 60 === 0) {
-    return t("settings.nextUp.minutesBeforeEnd", { count: seconds / 60 });
-  }
-  return t("settings.nextUp.secondsBeforeEnd", { count: seconds });
-}
-
-/** The Show Next Up row: how long before the end of the file Next Up opens. */
+/**
+ * The Show Next Up row: Off, or how long before the end of the file Next Up
+ * opens. Off is offered only where the server defines next_up_enabled.
+ */
 export function NextUpPromptSetting({
+  enabled,
   seconds,
+  offOffered,
   disabled,
-  onChange,
+  save,
 }: {
+  enabled: boolean;
   seconds: number;
+  offOffered: boolean;
+  /**
+   * Held until the capabilities and values arrive, also when either read
+   * fails: a failed read means unknown, not old or default. Until then a choice
+   * would not know whether to write next_up_enabled (so a seconds choice could
+   * leave Next Up off), the row could show a lead time while Next Up is off,
+   * and a device override would go uncleared.
+   */
   disabled: boolean;
-  onChange: (seconds: number) => void;
+  /** The profile writer, which also clears a device override on the key. */
+  save: (key: SettingKey, value: unknown, assertActive: () => void) => Promise<void>;
 }) {
   const t = useT();
+  const { saving, choose } = useNextUpChoice(offOffered, save);
   return (
     <SettingRow
       label={t("settings.nextUp.title")}
@@ -39,24 +39,14 @@ export function NextUpPromptSetting({
         SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS],
       )}
       control={(id) => (
-        <Select
-          value={String(seconds)}
-          disabled={disabled}
-          onValueChange={(value) => onChange(Number(value))}
-        >
-          <SelectTrigger id={id} className="w-full sm:w-[220px]">
-            {/* Named here, so a value another client stored off the list
-                (the device slider allows any second) still reads as itself. */}
-            <SelectValue>{nextUpPromptLabel(t, seconds)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {NEXT_UP_PROMPT_CHOICES.map((choice) => (
-              <SelectItem key={choice} value={String(choice)}>
-                {nextUpPromptLabel(t, choice)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <NextUpSelect
+          id={id}
+          enabled={enabled}
+          seconds={seconds}
+          offOffered={offOffered}
+          disabled={disabled || saving}
+          onChange={choose}
+        />
       )}
     />
   );

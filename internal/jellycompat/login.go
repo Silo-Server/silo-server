@@ -1,6 +1,7 @@
 package jellycompat
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -106,7 +107,10 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 	basePw, pinCandidate := auth.SplitPasswordPIN(password)
 	// CompatLogin refuses a temporary password: Jellyfin clients cannot run the
 	// password change it requires.
-	tokenPair, user, usedFallback, err := r.authService.CompatLoginWithLocalFallback(ctx, accountUsername, password, basePw, userAgent, remoteIP, signInBudgetName(combinedUsername))
+	// The attempt IDs use what was typed, not the account parseLogin found,
+	// so the budget does not tell a stranger which accounts exist.
+	signInCtx := auth.WithSignInTypedName(ctx, combinedUsername)
+	tokenPair, user, usedFallback, err := r.authService.CompatLoginWithLocalFallback(signInCtx, accountUsername, password, basePw, userAgent, remoteIP, signInBudgetName(combinedUsername))
 	if err != nil {
 		return nil, mapAuthError(err)
 	}
@@ -135,7 +139,9 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 		})
 	}
 
-	profile, err := selectProfile(accountUsername, requestedProfile, hasExplicitProfile, profiles)
+	// Restored accounts can have an email but no username.
+	profileName := cmp.Or(user.Username, accountUsername)
+	profile, err := selectProfile(profileName, requestedProfile, hasExplicitProfile, profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -475,10 +481,13 @@ func selectNamedProfile(profileName string, profiles []upstreamProfile) (upstrea
 }
 
 // Jellyfin's answer to a refused sign-in: the error code, and the message
-// of a plain credentials failure.
+// of a plain credentials failure. The message is the same for a name with no
+// account, a wrong password and an account with no password, so it does not
+// tell a stranger which names exist or have a password; it names Quick
+// Connect for the last.
 const (
 	loginErrorCode            = "InvalidUsernameOrPassword"
-	invalidCredentialsMessage = "Invalid username or password"
+	invalidCredentialsMessage = "Invalid username or password. Accounts without a password sign in with Quick Connect."
 )
 
 func mapLoginError(err error) (int, string, string) {
@@ -539,4 +548,24 @@ func mapAuthError(err error) error {
 		return &HTTPError{StatusCode: http.StatusUnauthorized, Message: invalidCredentialsMessage}
 	}
 	return err
+}
+
+// SignInProfile is what bare-name sign-in reads of a profile.
+type SignInProfile struct {
+	Name   string
+	HasPIN bool
+}
+
+// BareNameSelectsProfile reports whether signing in with the bare account
+// name, no #profile suffix, selects one of these profiles: the one profile
+// named like the account; failing that, the one profile with no PIN.
+// Otherwise the person must sign in as account#Name. It is selectProfile's
+// own rule, so the two can't drift.
+func BareNameSelectsProfile(accountUsername string, profiles []SignInProfile) bool {
+	candidates := make([]upstreamProfile, len(profiles))
+	for i, p := range profiles {
+		candidates[i] = upstreamProfile{Name: p.Name, HasPIN: p.HasPIN}
+	}
+	_, err := selectProfile(accountUsername, "", false, candidates)
+	return err == nil
 }

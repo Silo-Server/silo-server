@@ -7,6 +7,7 @@ import { PlatformTile, classifyPlatform, platformLabel } from "@/components/admi
 import { Button } from "@/components/ui/button";
 import { useAdminUserDevices } from "@/hooks/queries/admin/userActivity";
 import { useT } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { TOUCH_HIT_AREA } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 
@@ -93,10 +94,16 @@ export function DevicesCard({ userId }: { userId: number }) {
               key={device.device_id}
               leading={<PlatformTile kind={classifyPlatform(device.device_platform)} />}
               title={device.device_name || t("web.admin.users.detail.common.unnamedDevice")}
-              titleDir="auto"
+              titleKind="name"
               meta={
                 <>
                   {platformLabel(device.device_platform)}
+                  {device.client_version ? (
+                    <>
+                      {" · "}
+                      <bdi>{formatAppVersion(device.client_version, device.client_build)}</bdi>
+                    </>
+                  ) : null}
                   {device.override_count > 0 ? (
                     <>
                       {" · "}

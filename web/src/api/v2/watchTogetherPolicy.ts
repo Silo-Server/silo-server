@@ -10,12 +10,13 @@ export async function updateRoomPolicy(
   roomId: string,
   policy: GuestControlPolicy,
   authority = captureProfileRequestContext(),
+  guestsCanSeek = false,
 ) {
   if (!authority || !isCapturedProfileAuthorityActive(authority))
     throw new StaleApiRequestContextError();
   const result = await v2("PATCH /api/v2/watch-together/rooms/{room_id}/policy", {
     path: { room_id: roomId },
-    body: { guest_control_policy: policy },
+    body: { guest_control_policy: policy, ...(guestsCanSeek ? { guests_can_seek: true } : {}) },
     profileContext: authority,
     retryAuthentication: false,
   }).catch((error: unknown) => {

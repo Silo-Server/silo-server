@@ -1,10 +1,14 @@
 {
-  "revision": "160ec1ce4b69b216c999f29715ed4ddda5458d4075c48748406c3e993537fa18",
+  "revision": "6ce4c026c7b31d0ca0c3ac3b3deb0f6e7a8d3064ec7afb342c6c16e6742d5a2a",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
   "trickplay": true,
+  "trickplay_sidecars": true,
   "trickplay_supported": false,
   "ignore_unmatched": true,
-  "box_sets": true
+  "batch_ignore_unmatched": true,
+  "box_sets": true,
+  "unlinked_episode_files": true,
+  "episode_ordering": true
 }

@@ -64,8 +64,20 @@ type localSidecarStore interface {
 	Upsert(ctx context.Context, records []localSidecarRecord) error
 	AdvanceFolderDigest(ctx context.Context, folderID int, contentID, fingerprint, digest string) error
 	SeriesChildren(ctx context.Context, seriesID string) (map[int]string, map[episodeResultKey]string, error)
-	LockItem(ctx context.Context, folderID int, contentID string) (unlock func(), locked bool, err error)
+	LockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
+	TryLockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
 	ContentIDOfFile(ctx context.Context, folderID int, path string) (string, error)
+	ItemArtworkState(ctx context.Context, contentID string) (members []int, hasObservations bool, err error)
+	ArtworkObservations(ctx context.Context, targetType, contentID string) ([]localArtworkObservation, error)
+	CommitArtworkObservations(ctx context.Context, commit artworkCommit) error
+	ChildArtworkState(ctx context.Context, seriesID string) (map[childArtworkKey][]int, error)
+	ChildArtworkObservations(ctx context.Context, seriesID string) (map[childArtworkKey]map[int]LocalArtworkView, error)
+	CommitArtworkObservationBatch(ctx context.Context, commits []artworkCommit) error
+	ReconcileMayFindTargets(ctx context.Context, folderID int) (bool, error)
+	MarkArtworkObserved(ctx context.Context, folderID int, itemID, targetType string, contentIDs []string) error
+	ReconcileTargets(ctx context.Context, q reconcileQuery) ([]reconcileTarget, error)
+	WriteSeasonArtwork(ctx context.Context, rows []childArtworkRow) error
+	WriteEpisodeArtwork(ctx context.Context, rows []childArtworkRow) error
 }
 
 // localSidecarLockSlots bounds the item locks one process holds or waits for
@@ -230,12 +242,7 @@ func (r *LocalSidecarRepository) Upsert(ctx context.Context, records []localSide
 	if err := storeRecordsIfUnchanged(ctx, tx, conditional); err != nil {
 		return err
 	}
-	if err := storeRecords(ctx, tx, updates, `DO UPDATE SET
-			item_id = EXCLUDED.item_id,
-			fingerprint = EXCLUDED.fingerprint,
-			folder_digest = EXCLUDED.folder_digest,
-			provider_ids = EXCLUDED.provider_ids,
-			checked_at = EXCLUDED.checked_at`); err != nil {
+	if err := storeRecords(ctx, tx, updates, localSidecarReplace); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -295,6 +302,49 @@ func columnsOf(records []localSidecarRecord) (recordColumns, error) {
 		}
 	}
 	return c, nil
+}
+
+// localSidecarReplace is the conflict clause of a record that replaces the one
+// stored for its target.
+const localSidecarReplace = `DO UPDATE SET
+			item_id = EXCLUDED.item_id,
+			fingerprint = EXCLUDED.fingerprint,
+			folder_digest = EXCLUDED.folder_digest,
+			provider_ids = EXCLUDED.provider_ids,
+			checked_at = EXCLUDED.checked_at`
+
+// writeItemWithMatchRecord runs upsert, the write that moves an item to
+// matched, and stores record in the same transaction when the item was absent
+// or a skeleton (pending or unmatched). It reports whether it stored the
+// record. A scan lists only matched items, so the record is committed before
+// any scan can see the item, and no scan has stored one for a skeleton:
+// replacing is safe. A row that was already matched keeps its records, which a
+// scan may have advanced past what this match read. An existing row is read
+// under the row lock the upsert takes anyway, so no other writer changes its
+// status between the read and the write. An absent row has nothing to lock, so
+// a writer that inserts it between the read and the write is not excluded; every
+// caller of an initial match passes a skeleton's ID, so the row exists.
+func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, upsert func() error) (bool, error) {
+	var status string
+	var skeleton bool
+	switch err := tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, record.ContentID).Scan(&status); {
+	case errors.Is(err, pgx.ErrNoRows):
+		skeleton = true
+	case err != nil:
+		return false, fmt.Errorf("reading status of %s: %w", record.ContentID, err)
+	default:
+		skeleton = isSkeletonLikeStatus(status)
+	}
+	if err := upsert(); err != nil {
+		return false, err
+	}
+	if !skeleton {
+		return false, nil
+	}
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // storeRecords inserts records, resolving a conflict with onConflict.
@@ -401,17 +451,35 @@ func (r *LocalSidecarRepository) SeriesChildren(ctx context.Context, seriesID st
 	return seasons, episodes, nil
 }
 
-// LockItem takes a cluster-wide lock on one item's local sidecar state in a
-// library, held until unlock is called. A scan and the scheduled refresh, on
-// any node, then re-apply an item and store its fingerprints one at a time, so
-// a stored fingerprint never describes newer files than the item shows.
+// LockItem takes a cluster-wide lock on one title's local sidecar and artwork
+// state, held until unlock is called. The lock names the title, not a library:
+// a scan and the scheduled refresh, on any node and in any library holding the
+// title, then re-apply it and store its fingerprints and artwork observations
+// one at a time, so a stored fingerprint never describes newer files than the
+// item shows and one library's write never publishes art chosen from a view
+// another library has already replaced.
 //
 // It waits up to lockWait in all, for a slot, a connection and another
 // holder, so an edit saved while one re-applies the item is applied right
 // after it. locked is false when the wait runs out; the next check then looks
 // again.
-func (r *LocalSidecarRepository) LockItem(ctx context.Context, folderID int, contentID string) (func(), bool, error) {
-	deadline := time.Now().Add(r.lockWait)
+func (r *LocalSidecarRepository) LockItem(ctx context.Context, contentID string) (func(), bool, error) {
+	return r.lockItem(ctx, contentID, r.lockWait)
+}
+
+// localSidecarLockConnectWait bounds the connection a small pool's lock opens
+// for itself (lockConnConfig), apart from the lock's own wait.
+const localSidecarLockConnectWait = time.Second
+
+// TryLockItem is LockItem that gives up after one millisecond, for a write that
+// already holds a lock another thing may wait on and must not wait for this one
+// (pglock waits at least a millisecond).
+func (r *LocalSidecarRepository) TryLockItem(ctx context.Context, contentID string) (func(), bool, error) {
+	return r.lockItem(ctx, contentID, time.Millisecond)
+}
+
+func (r *LocalSidecarRepository) lockItem(ctx context.Context, contentID string, wait time.Duration) (func(), bool, error) {
+	deadline := time.Now().Add(wait)
 	waitCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	timedOut := func(err error) bool { return ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) }
@@ -424,7 +492,7 @@ func (r *LocalSidecarRepository) LockItem(ctx context.Context, folderID int, con
 		return nil, false, ctx.Err()
 	}
 	releaseSlot := func() { <-r.slots }
-	key := localSidecarLockKey(folderID, contentID)
+	key := localSidecarLockKey(contentID)
 
 	if r.lockConnConfig == nil {
 		lock, locked, err := pglock.Acquire(ctx, r.pool, key, time.Until(deadline))
@@ -444,7 +512,11 @@ func (r *LocalSidecarRepository) LockItem(ctx context.Context, folderID int, con
 	// A small pool cannot spare a connection for the lock: the re-apply needs
 	// them. The lock takes a connection of its own instead, one per process (a
 	// single slot), as the chapter thumbnail locks do for one-connection pools.
-	conn, err := pgx.ConnectConfig(waitCtx, r.lockConnConfig.Copy())
+	// Connecting has its own budget, as pglock gives a pool's connection:
+	// TryLockItem's millisecond is for the lock, and no handshake fits in it.
+	connectCtx, cancelConnect := context.WithTimeout(ctx, max(time.Until(deadline), localSidecarLockConnectWait))
+	conn, err := pgx.ConnectConfig(connectCtx, r.lockConnConfig.Copy())
+	cancelConnect()
 	if err != nil {
 		releaseSlot()
 		if timedOut(err) {
@@ -472,10 +544,10 @@ func (r *LocalSidecarRepository) LockItem(ctx context.Context, folderID int, con
 	return closeConn, true, nil
 }
 
-// localSidecarLockKey is the advisory lock key of one item's local sidecar
-// state in a library.
-func localSidecarLockKey(folderID int, contentID string) int64 {
+// localSidecarLockKey is the advisory lock key of one title's local sidecar and
+// artwork state.
+func localSidecarLockKey(contentID string) int64 {
 	h := fnv.New64a()
-	_, _ = fmt.Fprintf(h, "local_sidecar:%d:%s", folderID, contentID)
+	_, _ = fmt.Fprintf(h, "local_sidecar:%s", contentID)
 	return int64(h.Sum64()) //nolint:gosec // a hash; wrapping into the sign bit is fine for a lock key
 }

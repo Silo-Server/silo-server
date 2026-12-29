@@ -10,9 +10,12 @@ export interface PlayerConfig {
   apiBaseUrl: string;
   /** Sync getter for the current JWT access token. */
   getAccessToken: () => string | null;
-  /** Sync getter for the current profile ID. */
+  /**
+   * Sync getter for the profile this player acts for. A host that can switch
+   * profiles must keep answering with the one that started playback.
+   */
   getProfileId: () => string | null;
-  /** Sync getter for the current verified profile token, when one exists. */
+  /** Sync getter for that profile's verified token, when one exists. */
   getProfileToken?: () => string | null;
   /**
    * The device headers every player request carries: at least the stable

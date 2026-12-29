@@ -16,9 +16,9 @@ const (
 )
 
 // Claims are the unified ABS JWT claim set. Different `Type` values denote
-// access, refresh, or session tokens.
+// access or refresh tokens.
 type Claims struct {
-	Type      string `json:"type"`          // access | refresh | session
+	Type      string `json:"type"`          // access | refresh
 	UserID    string `json:"sub"`           // user id
 	ProfileID string `json:"pid,omitempty"` // empty = account with no profiles
 	// PINRevision is the profile's PIN revision at sign-in, carried through
@@ -29,7 +29,6 @@ type Claims struct {
 	DeviceID    string `json:"device_id,omitempty"`
 	SessionID   string `json:"sid,omitempty"`
 	BookID      string `json:"bid,omitempty"`
-	FileIdx     int    `json:"fidx,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -56,21 +55,6 @@ func IssueRefreshToken(secret []byte, userID, profileID string, pinRevision *int
 		ProfileID:   profileID,
 		PINRevision: pinRevision,
 		JTI:         jti,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-		},
-	})
-}
-
-// IssueSessionToken mints a streaming-capability JWT used in the public route.
-func IssueSessionToken(secret []byte, userID, sessionID, bookID string, fileIdx int, ttl time.Duration) (string, error) {
-	return issueJWT(secret, Claims{
-		Type:      "session",
-		UserID:    userID,
-		SessionID: sessionID,
-		BookID:    bookID,
-		FileIdx:   fileIdx,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

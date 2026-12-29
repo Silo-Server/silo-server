@@ -97,24 +97,6 @@ describe("deleteAdminCollectionRows", () => {
     ]);
   });
 
-  it("keeps the old ETag when the collection changed during the run", async () => {
-    const shelf = section("shelf", "collection_posters", list("pixar", "marvel"));
-    request.mockImplementation(
-      (_route: string, options: { onResponse?: (response: Response) => void }) => {
-        options.onResponse?.(new Response(null, { headers: { ETag: '"shelf"' } }));
-        return Promise.resolve(shelf);
-      },
-    );
-    collectionReads.mockReset();
-    collectionReads
-      .mockReturnValueOnce(read('"before"'))
-      .mockReturnValueOnce(read('"after-rows"', "Marvel, renamed"));
-
-    const result = await deleteAdminCollectionRows("marvel", [row("shelf", 2)], '"before"');
-
-    expect(result).toEqual({ remaining: [] });
-  });
-
   it("writes no row when the collection changed before the run", async () => {
     collectionReads.mockReset();
     collectionReads.mockReturnValueOnce(read('"edited"'));

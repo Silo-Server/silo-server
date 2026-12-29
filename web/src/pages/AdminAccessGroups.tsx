@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
+import { ClampedText } from "@/components/ClampedText";
 import { useAuth } from "@/hooks/useAuth";
 import {
   accessGroupScope,
@@ -21,8 +22,9 @@ import {
   useCreateAccessGroup,
 } from "@/hooks/queries/admin/accessGroups";
 import { useRequestGroupLimit } from "@/hooks/queries/admin/requests";
+import { useGroupTvAccess, type GroupTvAccess } from "@/hooks/queries/admin/tvAccess";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { useT, type MessageKey } from "@/i18n";
+import { numberText, useT, type MessageKey } from "@/i18n";
 import { requestGroupLimitSummary } from "@/lib/requestAccess";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
@@ -63,6 +65,9 @@ function AccessGroupsPage() {
   const location = useLocation();
   const locationKey = useRef(location.key);
   const createGroup = useCreateAccessGroup();
+  const tvAccess = useGroupTvAccess(
+    selectedId === undefined ? (groups.data ?? []).map((group) => String(group.id)) : [],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -232,7 +237,12 @@ function AccessGroupsPage() {
       {groups.data && groups.data.length > 0 && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {groups.data.map((group) => (
-            <AccessGroupCard key={group.id} group={group} onClick={() => select(group.id)} />
+            <AccessGroupCard
+              key={group.id}
+              group={group}
+              tv={tvAccess(String(group.id))}
+              onClick={() => select(group.id)}
+            />
           ))}
         </div>
       )}
@@ -240,8 +250,18 @@ function AccessGroupsPage() {
   );
 }
 
-function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () => void }) {
+function AccessGroupCard({
+  group,
+  tv,
+  onClick,
+}: {
+  group: AccessGroup;
+  /** What the group gives its members of Live TV; undefined where there is nothing to say. */
+  tv?: GroupTvAccess;
+  onClick: () => void;
+}) {
   const t = useT();
+  const label = t("web.tv.title");
   const requestLimit = useRequestGroupLimit(Number(group.id));
   // The group's own request approval and limit, when it sets any; a group
   // that only follows the server-wide defaults says nothing more.
@@ -265,6 +285,19 @@ function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () =
       ? t("web.admin.access.groups.card.requestsOn")
       : t("web.admin.access.groups.card.requestsOff"),
     ...(requestTerms ? [requestTerms] : []),
+    ...(tv === undefined
+      ? []
+      : tv === "all"
+        ? [t("web.admin.access.groups.card.tvAll", { label })]
+        : tv === 0
+          ? [t("web.admin.access.groups.card.tvNone", { label })]
+          : [
+              t("web.admin.access.groups.card.tvSome", {
+                label,
+                count: tv,
+                count_text: numberText(tv),
+              }),
+            ]),
   ];
   return (
     <button
@@ -275,12 +308,12 @@ function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () =
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2
-              dir="auto"
-              className="align-with-page truncate text-base font-semibold tracking-tight max-lg:line-clamp-2 max-lg:whitespace-normal"
-            >
-              {group.name}
-            </h2>
+            <ClampedText
+              as="h2"
+              kind="name"
+              text={group.name}
+              className="truncate text-base font-semibold tracking-tight max-lg:line-clamp-2 max-lg:whitespace-normal"
+            />
             {group.is_default && (
               <span className="border-border text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
                 {t("web.admin.access.groups.card.default")}
@@ -288,12 +321,11 @@ function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () =
             )}
           </div>
           {group.description && (
-            <p
-              dir="auto"
-              className="align-with-page text-muted-foreground mt-0.5 line-clamp-2 text-sm"
-            >
-              {group.description}
-            </p>
+            <ClampedText
+              kind="name"
+              text={group.description}
+              className="text-muted-foreground mt-0.5 line-clamp-2 text-sm"
+            />
           )}
         </div>
         <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">

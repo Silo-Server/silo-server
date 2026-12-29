@@ -17,7 +17,7 @@ const SLOW_POLL_INTERVAL_MS = 10_000;
 const SLOW_POLL_LIMIT_MS = 5 * 60_000;
 
 /** What the hook needs from a page: a detail document, or a season's episode list. */
-export type OnViewTranslationTarget = Pick<
+type OnViewTranslationTarget = Pick<
   ItemDetail,
   "content_id" | "pending_translation_language" | "series_id" | "season_number"
 >;

@@ -8,9 +8,9 @@ import (
 
 // Hardware decode backends a hardware attempt can use, named as
 // playback.ResolveHWAccelWithFFmpegContext resolves the configured
-// accelerator. NVENC decodes on CUDA, and only Sheets outputs use it (see
-// SupportsHardwareSheets): the stats chains intro fingerprints are cached
-// from, and the images of chapter thumbnails, stay as they were.
+// accelerator. NVENC decodes on CUDA for Sheets and Images outputs (see
+// SupportsHardwareSheets and SupportsHardwareImages); the stats chains intro
+// fingerprints are cached from stay as they were.
 const (
 	hwAccelQSV          = "qsv"
 	hwAccelVAAPI        = "vaapi"
@@ -64,11 +64,21 @@ func SupportsHardwareSheets(accel string) bool {
 	return SupportsHardwareDecode(accel) || accel == hwAccelNVENC
 }
 
+// SupportsHardwareImages reports whether hardware attempts of an Images
+// request can decode on the resolved accelerator accel: every accelerator
+// SupportsHardwareDecode names, and NVENC's CUDA decoder.
+func SupportsHardwareImages(accel string) bool {
+	return SupportsHardwareDecode(accel) || accel == hwAccelNVENC
+}
+
 // supportsHardware reports whether a hardware attempt of req can decode on
 // accel.
 func (r Request) supportsHardware(accel string) bool {
 	if r.Sheets != nil {
 		return SupportsHardwareSheets(accel)
+	}
+	if r.Images != nil {
+		return SupportsHardwareImages(accel)
 	}
 	return SupportsHardwareDecode(accel)
 }
@@ -86,12 +96,19 @@ func (r Request) supportsHardware(accel string) bool {
 // decode, such as VP8, ffmpeg quietly decodes in software, and the frames
 // then fail the download instead of passing as hardware-decoded.
 func hardwareDecodeArgs(hw hardwareDecode, vtSurfaces bool) ([]string, error) {
+	return hardwareDecodeArgsWithOpenCL(hw, vtSurfaces, false)
+}
+
+func hardwareDecodeArgsWithOpenCL(hw hardwareDecode, vtSurfaces, openCL bool) ([]string, error) {
 	switch hw.Accel {
 	case hwAccelQSV:
 		if hw.Device == "" {
 			return nil, fmt.Errorf("qsv requires a render device")
 		}
 		args := tonemap.QSVInitDeviceArgs(hw.Device)
+		if openCL {
+			args = append(args, initHWDeviceOption, "opencl=ocl@va")
+		}
 		return append(args,
 			filterHWDeviceOption, "va",
 			hwaccelOption, hwAccelVAAPI,
@@ -102,6 +119,9 @@ func hardwareDecodeArgs(hw hardwareDecode, vtSurfaces bool) ([]string, error) {
 			return nil, fmt.Errorf("vaapi requires a render device")
 		}
 		args := tonemap.VAAPIInitDeviceArgs("hw", hw.Device)
+		if openCL {
+			args = append(args, initHWDeviceOption, "opencl=ocl@hw")
+		}
 		return append(args,
 			filterHWDeviceOption, "hw",
 			hwaccelOption, hwAccelVAAPI,

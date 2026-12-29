@@ -3,8 +3,18 @@
 The PostgreSQL provider in `internal/catalog` combines media items, provider
 aliases, and episode catalog entries. Title words use normalized `simple`
 vectors; overview fallback uses English stemming. Completed title words are
-ANDed and the final word uses a prefix. Short inputs retain the exact-title or
-leading-title admission rules in `search_query.go`.
+ANDed and the final word uses a prefix. Short inputs follow the admission rules
+in `search_query.go`. Lengths are counted after normalization, so "six" counts
+as "6":
+
+- One or two letters match whole titles only.
+- Three letters match as a complete word of a title or alias, without a prefix
+  or overview fallback, so "bts" finds "BTS Break the Silence".
+- Common three-letter articles (`commonShortWords`: "the", "der", "les", ...)
+  match whole titles only. "The" can match a quarter of a catalog, and ranking
+  those rows came close to the three-second search deadline.
+- Several words with a final word under four letters match titles that start
+  with the query.
 
 ## Documents and maintenance
 
@@ -66,12 +76,16 @@ each repeat of a query word, so it ranked "From Star Wars to Star Wars" above
 the films and an alias "The Godfather & the Lady" above "The Godfather 2". The
 episode exact tier computes the same rank for its constant prefix score. A
 media title also counts as exact when it is the query followed by the item's
-own year, as providers title remakes and reboots ("Castle (2009)"); short
+own year, as providers title remakes and reboots ("Castle (2009)");
 whole-title admission accepts that form too. Episode titles have no year of
 their own and do not use this rule. Access filtering precedes results, and any
 accessible title or alias match suppresses the entire overview family.
 Overview matches must meet the existing rank floor. This gate applies to the
 complete family, including on later cursor pages.
+
+When a query matches a complete three-letter word, position and length count
+only variants that contain that word. If "BTSX" has the alias "Another Road
+to BTS", only the alias earns a score for "BTS".
 
 Ranks are `float8`. A cursor carries each key as text and seeks with it cast
 to `numeric`; PostgreSQL compares that with a `real` rank as `float8`, so a
@@ -167,7 +181,9 @@ scoring and admission.
 Catalog and section badges select a file winner in SQL and decode only that
 file's track metadata. Their historical tie orders differ and remain distinct.
 SQL resolution and HDR ordering must match `internal/overlays`, including Go's
-Unicode whitespace rules.
+Unicode whitespace rules. The HDR rank runs its regex tests only for tracks
+that pass a regex-free check, so that check must hold for every track those
+tests can rank as HDR or Dolby Vision.
 
 For a PostgreSQL progress store sharing the catalog pool and account, series
 and season play targets select the validated anchor, newest visible resumable
@@ -176,10 +192,17 @@ supplies the visible-progress relation, so profile history hiding and the
 second-precision `updated_at` used for resume ties stay defined in `pgstore`.
 Availability, history hiding, library access, and quality limits apply to every
 branch. First-episode selection compares indexed winners from each
-scope, with regular seasons before specials. Completed-progress checks keep
-their unique-key lookup when statistics lag a bulk import, avoiding repeated
-scans of a materialized profile history. Other stores retain their own progress
-reads, and leaf-only cards retain the existing query.
+scope, with regular seasons before specials. The first-unwatched walk reads
+the profile's progress in the requested series once, as one primary-key range
+seek per provider-anchored series (an episode ID embeds its series anchor), and
+tests each episode against the completed rows before looking for its file. The
+read is fenced so it never becomes a pass over the profile's history, and it
+leaves completion to the lookup so the completed-history cursor index, which
+cannot bound the range, never serves it. The lookup hashes the set whatever the
+planner estimates for it. Episodes whose ID lacks the series prefix keep the
+unique-key lookup, which also holds when statistics lag a bulk import. Each
+card reads its own scopes rather than scanning every card's. Other stores
+retain their own progress reads, and leaf-only cards retain the existing query.
 
 Database tests in `scripts/ci/db-pins.txt` enforce document and ordering parity,
 cursor behavior, winner accuracy, and query/row/function-call budgets. Timing

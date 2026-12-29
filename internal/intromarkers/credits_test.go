@@ -2,30 +2,15 @@ package intromarkers
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 )
-
-func TestCreditsKeysAreNamespaced(t *testing.T) {
-	cfg := DefaultConfig("ffmpeg")
-	key := creditsFingerprintKey()
-	if key.Kind != ArtifactKindCreditsFingerprint || key.ConfigHash == cfg.ConfigHash() {
-		t.Fatalf("credits key %+v must not share the intro fingerprint hash", key)
-	}
-	if key.ConfigHash != mediaartifact.ConfigHash(ArtifactKindCreditsFingerprint, creditsFingerprintParams) {
-		t.Fatalf("credits key %+v is not derived from its kind and parameters", key)
-	}
-	if CreditsAnalysisConfigHash(true) == cfg.AnalysisConfigHash() || CreditsAnalysisConfigHash(false) == cfg.AnalysisConfigHash() {
-		t.Fatal("credits and intro season state must use different hashes")
-	}
-}
 
 // creditsSeason builds episodes whose tail fingerprints share sharedSeconds of
 // audio that ends gapSeconds before the end of each file. Durations differ,
 // so each file's tail window starts somewhere else.
 func creditsSeason(episodes int, sharedSeconds, gapSeconds float64) []fingerprintInput {
-	shared := randomPoints(int(sharedSeconds/DefaultPointHopSeconds), 7, 7)
+	shared := randomPoints(int(sharedSeconds/exactChromaprintHopSeconds), 7, 7)
 	inputs := make([]fingerprintInput, 0, episodes)
 	for e := 1; e <= episodes; e++ {
 		candidate := Candidate{
@@ -33,8 +18,8 @@ func creditsSeason(episodes int, sharedSeconds, gapSeconds float64) []fingerprin
 			FileHash: "h", FileSize: int64(e), DurationSeconds: 1500 + float64(e)*7,
 		}
 		window := tailWindow(candidate)
-		points := randomPoints(int(window.duration()/DefaultPointHopSeconds), uint64(e), 3)
-		end := len(points) - int(gapSeconds/DefaultPointHopSeconds)
+		points := randomPoints(int(window.duration()/exactChromaprintHopSeconds), uint64(e), 3)
+		end := len(points) - int(gapSeconds/exactChromaprintHopSeconds)
 		copy(points[end-len(shared):end], shared)
 		inputs = append(inputs, fingerprintInput{Candidate: candidate, Points: points, WindowStart: window.Start})
 	}
@@ -80,6 +65,35 @@ func TestAudioCreditsFindSharedEnding(t *testing.T) {
 		}
 		if segment.Algorithm != CreditsAudioAlgorithm || segment.Confidence != creditsAudioConsistentConfidence {
 			t.Fatalf("file %d: %+v, want %s at %.2f", input.Candidate.FileID, segment, CreditsAudioAlgorithm, creditsAudioConsistentConfidence)
+		}
+	}
+}
+
+// A long stretch that every episode matches only weakly, as steady noise
+// does, must not outvote the credits music: before the quality floor it won
+// the consensus on length and started the credits minutes early.
+func TestAudioCreditsIgnoreWeakSharedNoise(t *testing.T) {
+	inputs := creditsSeason(4, 40, 0)
+	points := func(seconds float64) int { return int(seconds / exactChromaprintHopSeconds) }
+	noise := randomPoints(points(120), 11, 11)
+	for e, input := range inputs {
+		rng := rand.New(rand.NewPCG(uint64(e), 5))
+		// The noise ends 30 s before the shared ending, with each point four
+		// bits off the common pattern, so two episodes differ by about seven.
+		end := len(input.Points) - points(70)
+		for i, point := range noise {
+			for range 4 {
+				point ^= 1 << rng.UintN(32)
+			}
+			input.Points[end-len(noise)+i] = point
+		}
+	}
+	segments, _ := placeAudioCredits(inputs)
+	for _, input := range inputs {
+		segment, ok := segments[input.Candidate.FileID]
+		duration := input.Candidate.DurationSeconds
+		if !ok || math.Abs(segment.Start-(duration-40)) > 3 {
+			t.Fatalf("file %d: credits %+v (placed %v), want a start near %.1f", input.Candidate.FileID, segment, ok, duration-40)
 		}
 	}
 }

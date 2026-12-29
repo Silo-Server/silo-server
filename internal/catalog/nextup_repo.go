@@ -41,6 +41,10 @@ type NextUpQuery struct {
 	// global lookup excludes. ListNextUp loads them; a series-scoped lookup
 	// never excludes its own series.
 	droppedSeriesIDs []string
+
+	// A source hide outlives a temporary file outage. Only the import
+	// eligibility check counts a resume point without a playable file.
+	includeMissingResume bool
 }
 
 // NextUpResult is one row from the next-up query.
@@ -56,9 +60,8 @@ type NextUpResult struct {
 	// caught up on moves to the front when its next episode arrives.
 	ActivityAt  time.Time
 	IsResumable bool // true if this is an in-progress item (enableResumable)
-	// unplayable marks a resumable episode with no version within the
-	// viewer's playback-quality ceiling: it holds its series back instead of
-	// being offered.
+	// unplayable marks a resumable episode with no file the viewer
+	// can play. It holds its series back instead of being offered.
 	unplayable bool
 }
 
@@ -71,6 +74,15 @@ type NextUpRepository struct {
 // NewNextUpRepository creates a NextUpRepository.
 func NewNextUpRepository(pool *pgxpool.Pool, storeProvider userstore.UserStoreProvider) *NextUpRepository {
 	return &NextUpRepository{pool: pool, storeProvider: storeProvider}
+}
+
+// HasNextUpForImport checks whether a source hide applies to a series.
+func (r *NextUpRepository) HasNextUpForImport(ctx context.Context, userID int, profileID, seriesID string) (bool, error) {
+	rows, err := r.ListNextUp(ctx, NextUpQuery{
+		UserID: userID, ProfileID: profileID, SeriesID: seriesID, Limit: 1, EnableResumable: true,
+		includeMissingResume: true,
+	})
+	return len(rows) > 0, err
 }
 
 // ListNextUp returns the next unwatched episode per series for the given user.
@@ -191,9 +203,8 @@ func (r *NextUpRepository) ListNextUp(ctx context.Context, q NextUpQuery) ([]Nex
 			// "next aired" row the completed-episodes branch produced.
 			// The user is mid-watching this episode; surfacing the
 			// following one would skip past their actual position. When
-			// that episode can't play under the quality ceiling, the series
-			// waits rather than skipping ahead.
-			if resumable[0].unplayable {
+			// that episode has no playable file, the series waits.
+			if resumable[0].unplayable && !q.includeMissingResume {
 				return nil, nil
 			}
 			return resumable, nil
@@ -475,7 +486,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	// The successor stays the next episode with any present file. When none of
-	// its files fits the viewer's quality ceiling the series waits off Next Up
+	// its files meets the viewer's access and quality limits, the series waits
 	// until one arrives, rather than skipping to a later episode. An excluded
 	// successor also leaves its series out, and so does a series outside the
 	// requested libraries or the viewer's access. Filtering here rather than
@@ -487,12 +498,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		DisabledLibraryIDs: q.AccessFilter.DisabledLibraryIDs,
 	}, &resultConditions, &args, &nextArg)
 	ApplySectionAccessFilter("si", q.AccessFilter, &resultConditions, &args, &nextArg)
-	if playable := EpisodePlayableUnderCeilingSQL("next_ep.content_id", q.AccessFilter, func(value any) int {
-		// Numbered from args itself: the release scope above binds a value
-		// without advancing argIdx.
-		args = append(args, value)
-		return len(args)
-	}); playable != "" {
+	access := q.AccessFilter
+	if access.AllowedLibraryIDs != nil || len(access.DisabledLibraryIDs) > 0 || access.MaxPlaybackQuality != "" {
+		playable := episodePlayableSQL("next_ep.content_id", access, func(value any) int {
+			// Numbered from args itself: the release scope above binds a value
+			// without advancing argIdx.
+			args = append(args, value)
+			return len(args)
+		})
 		resultConditions = append(resultConditions, playable)
 	}
 	if len(q.ExcludeEpisodeIDs) > 0 {
@@ -817,16 +830,12 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		args = append(args, q.droppedSeriesIDs)
 		seriesFilter = fmt.Sprintf(" AND NOT (e.series_id = ANY($%d::text[]))", len(args))
 	}
-	// Whether the started episode has a version within the playback-quality
-	// ceiling. It stays in the result either way, so a blocked episode holds
-	// its series back instead of letting a later episode take its place.
-	playable := cursorTruePredicate
-	if ceiling := EpisodePlayableUnderCeilingSQL("e.content_id", q.AccessFilter, func(value any) int {
+	// Keep the started episode even when its file is missing or inaccessible.
+	// It holds its series back instead of letting a later episode take its place.
+	playable := episodePlayableSQL("e.content_id", q.AccessFilter, func(value any) int {
 		args = append(args, value)
 		return len(args)
-	}); ceiling != "" {
-		playable = ceiling
-	}
+	})
 
 	query := fmt.Sprintf(`
 		SELECT DISTINCT ON (e.series_id)

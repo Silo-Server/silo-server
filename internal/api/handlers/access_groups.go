@@ -19,6 +19,9 @@ type AccessGroupHandler struct {
 	// RecWorker is told when a group's libraries change or the group is
 	// deleted, so its members' recommendations are rebuilt. Optional.
 	RecWorker AccountsScopeNotifier
+	// TVAccess is told when a group is deleted and its members move, which
+	// changes the Live TV allowances they hold. Optional.
+	TVAccess TVAccessNotifier
 }
 
 func NewAccessGroupHandler(store AccessGroupStore) *AccessGroupHandler {

@@ -9,8 +9,8 @@
 # Silo's Docker image bundles PostgreSQL and Redis, and leaves both off here
 # because DATABASE_URL and REDIS_URL name the services below. It runs Silo as
 # PUID:PGID rather than root, so that account needs read access to MEDIA_ROOT,
-# and it takes ownership of the plugins, artwork, compat, transcode, and
-# download directories on start.
+# and it takes ownership of the plugins, artwork, compat, transcode, download
+# and live TV segment directories on start.
 #
 # Hardware transcoding (VA-API or NVIDIA) is commented out in the silo service.
 # New installs should use docker-compose.yml. Moving an install of this layout
@@ -67,6 +67,10 @@ services:
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
       MEILI_UPGRADE_DB: ${MEILI_UPGRADE_DB:-false}
+      MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-512MiB}
+      MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-2}
+      MIMALLOC_ARENA_EAGER_COMMIT: ${MIMALLOC_ARENA_EAGER_COMMIT:-0}
+      MIMALLOC_PURGE_DELAY: ${MIMALLOC_PURGE_DELAY:-10}
     ports:
       - "${MEILISEARCH_HOST:-127.0.0.1}:${MEILISEARCH_PORT:-7700}:7700"
     volumes:
@@ -94,8 +98,11 @@ services:
       # The container always listens on these ports. PORT, JF_PORT and ABS_PORT
       # in .env change only the ports published on the host.
       PORT: "8080"
+      SILO_PEER_URL: ${SILO_PEER_URL:-}
       JF_PORT: "8096"
       ABS_PORT: "13378"
+      SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
+      SILO_SYNC_ENABLED: ${SILO_SYNC_ENABLED:-false}
       # The account that runs Silo and owns its directories. It needs read
       # access to the media. To start without root instead, see
       # https://siloserver.org/docs/docker#run-silo-without-root
@@ -114,11 +121,15 @@ services:
       - "${PORT:-8090}:8080"
       - "${JF_PORT:-8096}:8096"
       - "${ABS_PORT:-13378}:13378"
+      # Direct connections. The engine advertises the UDP port it binds, so the
+      # host and container ports must be equal; one variable sets both.
+      - "${SILO_NET_DIRECT_UDP_PORT:-8094}:${SILO_NET_DIRECT_UDP_PORT:-8094}/udp"
     volumes:
       - ${MEDIA_ROOT:?Set MEDIA_ROOT in .env to the host media path}:${MEDIA_CONTAINER_ROOT:-/mnt/media}:ro
       - ${SILO_DATA_ROOT:-/opt/silo}/plugins:/var/lib/silo/plugins
       - ${SILO_DATA_ROOT:-/opt/silo}/artwork:/var/lib/silo/artwork
       - ${SILO_DATA_ROOT:-/opt/silo}/compat:/var/lib/silo/compat
+      # The .livetv directory holds the shared rewind buffer for each active live channel.
       - ${SILO_DATA_ROOT:-/opt/silo}/transcode:/tmp/silo-transcode
       # Prepared downloads. While "Prepared file directory" (download.artifact_dir)
       # is blank, Silo keeps them beside the transcode directory rather than in
@@ -135,7 +146,8 @@ services:
       # LXC's limits, so mounting them makes CPU, load, and memory report this
       # container's share instead of the whole machine's. On bare metal or a VM
       # they are the same files Silo reads anyway, so they do no harm. Silo uses
-      # each one separately; removing one only reverts that reading. See
+      # each one separately; removing one only reverts that reading. The memory
+      # file also sizes Silo's heap limit, image budget and artwork workers. See
       # docs/architecture/observability.md#node-resource-sampling.
       - /proc/meminfo:/host/proc/meminfo:ro
       - /proc/stat:/host/proc/stat:ro

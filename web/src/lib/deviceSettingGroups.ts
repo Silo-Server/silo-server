@@ -65,6 +65,7 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "playback.subtitle_mode": "subtitles",
   "playback.show_forced_subtitles": "subtitles",
   "playback.subtitle_appearance": "subtitles",
+  "playback.subtitle_brightness": "subtitles",
   "playback.preferred_quality": "picture",
   "playback.max_bitrate_kbps": "picture",
   "playback.cellular_preferred_quality": "picture",
@@ -87,6 +88,8 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "player.subtitle_sync_ms": "subtitles",
   "player.sleep_timer_default_minutes": "episodes",
   "ui.title_art": "appearance",
+  "tv.live_buffer_seconds": "picture",
+  "tv.on_screen_logos": "picture",
 };
 
 /**
@@ -98,9 +101,12 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
  * state rather than a preference — it has no control in the manifest at all.
  * `playback.auto_play_next_preview` has no effect in any player, so a control
  * here would save a choice that changes nothing.
+ * The Show Next Up picker renders the enabled key with its lead time.
+ * Only the lead time needs a row in the Episodes group.
  */
 const HIDDEN_KEYS = new Set<string>([
   "playback.auto_play_next_preview",
+  "playback.next_up_enabled",
   "ui.app_language",
   "ui.theme",
   "ui.text_scale",
@@ -251,17 +257,4 @@ export function groupDeviceSettings(
     description: t(GROUP_META[id].description),
     keys: byGroup.get(id) ?? [],
   }));
-}
-
-/**
- * Every device-scoped key this screen deliberately does not show against a
- * server supporting [supportedKeys]. A deprecated key is only among them while
- * its replacement is available, which is the same rule the grouping applies.
- */
-export function hiddenDeviceSettingKeys(
-  supportedKeys: readonly SettingKey[] = ALL_DEVICE_SETTING_KEYS,
-): SettingKey[] {
-  return ALL_DEVICE_SETTING_KEYS.filter(
-    (key) => HIDDEN_KEYS.has(key) || isSupersededOnServer(key, supportedKeys),
-  );
 }

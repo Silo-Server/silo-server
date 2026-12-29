@@ -21,10 +21,8 @@ type languageTextProvider struct {
 	requested []string
 }
 
-func (p *languageTextProvider) Slug() string       { return p.slug }
-func (p *languageTextProvider) Name() string       { return p.slug }
-func (p *languageTextProvider) ForTypes() []string { return p.types }
-
+func (p *languageTextProvider) Slug() string { return p.slug }
+func (p *languageTextProvider) Name() string { return p.slug }
 func (p *languageTextProvider) record(language string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -33,12 +31,6 @@ func (p *languageTextProvider) record(language string) error {
 		return errors.New("provider unavailable")
 	}
 	return nil
-}
-
-func (p *languageTextProvider) askedFor(language string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return slices.Contains(p.requested, language)
 }
 
 func (p *languageTextProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {

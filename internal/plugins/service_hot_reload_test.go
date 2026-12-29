@@ -6,11 +6,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -19,74 +22,91 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
-// A plugin built on a newer SDK may use an enum value this server doesn't
-// know; its installed manifest.json keeps it as a number, while the running
-// client's copy dropped it at start. That is not drift, so the client stays.
-func TestServiceEnsureClientIgnoresEnumValuesTheServerDoesNotKnow(t *testing.T) {
-	ctx := context.Background()
-	installed := testPluginManifest(t, "silo.metadb", "0.0.36")
-	installed.Capabilities[0].ConfigSchema = []*pluginv1.ConfigSchema{{
-		Key:        "connection",
-		JsonSchema: `{"type":"object","properties":{"accent":{"type":"string"}}}`,
-		AdminForm: &pluginv1.AdminFormDescriptor{Fields: []*pluginv1.AdminFormField{
-			{Key: "accent", Control: pluginv1.AdminFormControl(99)},
-		}},
-	}}
-	installPath := writeInstalledPluginManifest(t, installed)
-
-	store := newFakeServiceInstallationStore(&Installation{
-		ID:          3,
-		PluginID:    installed.GetPluginId(),
-		Version:     installed.GetVersion(),
-		InstallPath: installPath,
-		Enabled:     true,
-	})
-	host := &fakeServiceHost{clientResult: &fakePluginClient{manifest: pluginhost.KnownManifest(installed)}}
-	service := &Service{installations: store, host: host}
-
-	if _, err := service.MetadataProviderClient(ctx, 3, "metadb"); err != nil {
-		t.Fatalf("MetadataProviderClient() returned error: %v", err)
-	}
-	if len(host.stopped) != 0 || len(host.started) != 0 {
-		t.Fatalf("stopped = %v, started %d times; want the running client kept", host.stopped, len(host.started))
-	}
+type cloningManifestClient struct {
+	fakePluginClient
+	manifestReads atomic.Int64
 }
 
-func TestServiceEnsureClientKeepsHealthyClientWhenInstalledManifestUnavailable(t *testing.T) {
-	ctx := context.Background()
+func (c *cloningManifestClient) Manifest() *pluginv1.PluginManifest {
+	c.manifestReads.Add(1)
+	return proto.CloneOf(c.manifest)
+}
 
-	installDir := t.TempDir()
-	installPath := filepath.Join(installDir, "plugin")
-	if err := os.WriteFile(installPath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
-		t.Fatalf("WriteFile(%q) returned error: %v", installPath, err)
+func settledInstallation(tb testing.TB) (*Service, *fakeServiceInstallationStore, *cloningManifestClient, string) {
+	tb.Helper()
+	manifest := &pluginv1.PluginManifest{
+		PluginId: "silo.metadb", Version: "0.0.36", SiloApiVersion: DefaultSiloAPIVersion,
+		Checksum:           "sha256-placeholder",
+		SupportedPlatforms: []*pluginv1.SupportedPlatform{{Os: "darwin", Arch: "arm64"}},
+		Capabilities: []*pluginv1.CapabilityDescriptor{{
+			Type: "metadata_provider.v1", Id: "metadb", DisplayName: "MetaDB",
+		}},
 	}
+	installPath := writeInstalledPluginManifest(tb, manifest)
+	manifestPath := InstalledManifestPath(installPath)
+	settled := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(manifestPath, settled, settled); err != nil {
+		tb.Fatal(err)
+	}
+	installation := &Installation{
+		ID: 3, PluginID: manifest.GetPluginId(), Version: manifest.GetVersion(),
+		InstallPath: installPath, Enabled: true,
+	}
+	store := newFakeServiceInstallationStore(installation)
+	client := &cloningManifestClient{fakePluginClient: fakePluginClient{manifest: manifest}}
+	host := &countingHerdHost{current: map[int]pluginClient{3: client}, startResult: client}
+	service := &Service{installations: store, host: host}
+	service.running.store(3, runtimeOf(installation))
+	if _, err := service.ensureClient(context.Background(), 3); err != nil {
+		tb.Fatal(err)
+	}
+	if _, ok := service.verifiedManifests[3]; !ok {
+		tb.Fatal("matching settled manifest was not remembered")
+	}
+	return service, store, client, manifestPath
+}
 
-	runningClient := &fakePluginClient{manifest: testPluginManifest(t, "silo.metadb", "0.0.36")}
-	store := newFakeServiceInstallationStore(&Installation{
-		ID:          3,
-		PluginID:    "silo.metadb",
-		Version:     "0.0.36",
-		InstallPath: installPath,
-		Enabled:     true,
-	})
-	host := &fakeServiceHost{clientResult: runningClient}
-	service := &Service{
-		installations: store,
-		host:          host,
+func TestEnsureClientDropsVerificationOnLifecycleChanges(t *testing.T) {
+	service, store, client, _ := settledInstallation(t)
+	ctx := t.Context()
+	service.InvalidateInstallationCache()
+	if _, err := service.IsInstallationEnabled(ctx, 3); err != nil {
+		t.Fatal(err)
 	}
-
-	got, err := service.ensureClient(ctx, 3)
-	if err != nil {
-		t.Fatalf("ensureClient() returned error: %v", err)
+	if got := service.recentlyVerifiedClient(3); got != nil {
+		t.Fatal("the old verification survived reloading the installation row")
 	}
-	if got != runningClient {
-		t.Fatalf("ensureClient() returned %#v, want existing running client %#v", got, runningClient)
+	if _, err := service.ensureClient(ctx, 3); err != nil {
+		t.Fatal(err)
 	}
-	if len(host.started) != 0 {
-		t.Fatalf("start calls = %d, want 0", len(host.started))
+	if _, err := service.Start(ctx, 3); err != nil {
+		t.Fatal(err)
 	}
-	if len(host.stopped) != 0 {
-		t.Fatalf("stop calls = %d, want 0", len(host.stopped))
+	if got := service.recentlyVerifiedClient(3); got != nil {
+		t.Fatal("the old verification survived Start")
+	}
+	if got, err := service.ensureClient(ctx, 3); err != nil || got != client {
+		t.Fatalf("ensureClient() = (%v, %v), want the running client", got, err)
+	}
+	if err := service.Stop(3); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := service.verifiedManifests[3]; ok {
+		t.Fatal("the old verification survived Stop")
+	}
+	for range 2 { // Launch and verify the replacement.
+		if _, err := service.ensureClient(ctx, 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Update(ctx, 3, UpdateInstallationInput{Enabled: new(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.StopUnlessEnabled(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := service.ensureClient(ctx, 3); got != nil || !errors.Is(err, ErrInstallationDisabled) {
+		t.Fatalf("ensureClient() after disable = (%v, %v), want ErrInstallationDisabled", got, err)
 	}
 }
 
@@ -130,9 +150,8 @@ func (f *fakeServiceHost) Shutdown(context.Context) error {
 }
 
 type fakePluginClient struct {
+	pluginClient
 	manifest              *pluginv1.PluginManifest
-	metadataProviderCalls int
-	markerProvider        *pluginhost.MarkerProviderClient
 	configurationChecks   *pluginhost.ConfigurationChecksClient
 	configurationCheckErr error
 }
@@ -141,56 +160,7 @@ func (f *fakePluginClient) Manifest() *pluginv1.PluginManifest {
 	return f.manifest
 }
 
-func (f *fakePluginClient) MetadataProvider(string) (*pluginhost.MetadataProviderClient, error) {
-	f.metadataProviderCalls++
-	return nil, nil
-}
-
-func (f *fakePluginClient) ImageResolver(string) (*pluginhost.ImageResolverClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) MarkerProvider(string) (*pluginhost.MarkerProviderClient, error) {
-	return f.markerProvider, nil
-}
-
-func (f *fakePluginClient) MediaAnalyzer(string) (*pluginhost.MediaAnalyzerClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) ScheduledTask(string) (*pluginhost.ScheduledTaskClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) ScanSource(string) (*pluginhost.ScanSourceClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) RequestRouter(string) (*pluginhost.RequestRouterClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) EventConsumer(string) (*pluginhost.EventConsumerClient, error) {
-	return nil, nil
-}
-
 func (f *fakePluginClient) AuthProvider(string) (*pluginhost.AuthProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) HTTPRoutes(string) (*pluginhost.HTTPRoutesClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) WatchSyncProvider(string) (*pluginhost.WatchSyncProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) NetworkAccessProvider(string) (*pluginhost.NetworkAccessProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) NotificationChannel(string) (*pluginhost.NotificationChannelClient, error) {
 	return nil, nil
 }
 
@@ -405,7 +375,7 @@ func (s *fakeServiceInstallationStore) GetArchive(_ context.Context, installatio
 	return nil, ErrArchiveNotFound
 }
 
-func writeInstalledPluginManifest(t *testing.T, manifest *pluginv1.PluginManifest) string {
+func writeInstalledPluginManifest(t testing.TB, manifest *pluginv1.PluginManifest) string {
 	t.Helper()
 
 	installDir := t.TempDir()

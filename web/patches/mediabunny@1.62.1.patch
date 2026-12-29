@@ -1,0 +1,22 @@
+diff --git a/dist/modules/src/isobmff/isobmff-demuxer.js b/dist/modules/src/isobmff/isobmff-demuxer.js
+index 83fcffba36aa4fe5b98360f0fc99b0e3f1cb8e91..397f926b671fb8ebf50f8fe6d87e83f41d842efd 100644
+--- a/dist/modules/src/isobmff/isobmff-demuxer.js
++++ b/dist/modules/src/isobmff/isobmff-demuxer.js
+@@ -812,7 +812,8 @@ export class IsobmffDemuxer extends Demuxer {
+                                 track.info.codec = 'avc';
+                                 track.info.avcType = codecName === 'avc1' ? 1 : 3;
+                             }
+-                            else if (codecName === 'hvc1' || codecName === 'hev1') {
++                            else if (codecName === 'hvc1' || codecName === 'hev1'
++                                || (entries === 1 && track.info.codecDescription && (lowercaseBoxName === 'dvh1' || lowercaseBoxName === 'dvhe'))) {
+                                 track.info.codec = 'hevc';
+                             }
+                             else if (codecName === 'vp08') {
+diff --git a/src/isobmff/isobmff-demuxer.ts b/src/isobmff/isobmff-demuxer.ts
+index e743af508e4318e5629da1686cc22436c48f8675..42a7f53c25256f4367a4874fc76163966d4240be 100644
+--- a/src/isobmff/isobmff-demuxer.ts
++++ b/src/isobmff/isobmff-demuxer.ts
+@@ -1280 +1280,2 @@ export class IsobmffDemuxer extends Demuxer {
+-						} else if (codecName === 'hvc1' || codecName === 'hev1') {
++						} else if (codecName === 'hvc1' || codecName === 'hev1'
++							|| (entries === 1 && track.info.codecDescription && (lowercaseBoxName === 'dvh1' || lowercaseBoxName === 'dvhe'))) {

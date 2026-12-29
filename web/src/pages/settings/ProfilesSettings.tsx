@@ -55,7 +55,9 @@ export default function ProfilesSettings() {
     avatarUploadEnabled,
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
+    farmAvatarsSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries({
@@ -260,7 +262,9 @@ export default function ProfilesSettings() {
         avatarUploadEnabled={avatarUploadEnabled}
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+        farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         onOpenChange={(open) => {
           setEditorOpen(open);
           if (!open) {

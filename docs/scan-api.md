@@ -135,7 +135,7 @@ Errors are RFC 9457 problem documents. The trailing segment of `type` is the sta
 
 | Status | Problem code             | Cause |
 | ------ | ------------------------ | ----- |
-| 400    | `malformed_request`      | Malformed JSON body, or a target the resolver rejects: neither `library_id` nor `path` supplied, a path outside the library's roots, a missing or uninspectable path, a path that is neither file nor directory, a permission-denied path, an ambiguous path matching several libraries, or an unsupported media extension. |
+| 400    | `malformed_request`      | Malformed JSON body, or a target the resolver rejects: neither `library_id` nor `path` supplied, a path outside the library's roots, a missing or uninspectable path, a path that is neither file nor directory, a permission-denied path, an ambiguous path matching several libraries, an unsupported media extension, or a hidden (dot-prefixed) file. |
 | 401    | `authentication_required` / `invalid_token` / `session_expired` / `token_refresh_required` | Missing, unreadable, or expired credential, or an access token to refresh after a role change. |
 | 403    | `permission_denied`      | The caller is not an acting administrator. The demo-mode guard also answers here; it exempts acting administrators. |
 | 403    | `profile_verification_required` | A PIN-protected profile without `X-Profile-Token`. |
@@ -234,6 +234,16 @@ Use:
 
 Autoscan discovers library roots from `GET /Library/VirtualFolders` and sends changed paths to
 `POST /Library/Media/Updated`. The paths must be server-side paths as Silo sees them.
+
+Autoscan sends one path per request, usually a folder. If Silo cannot inspect that path (for
+example, when its account cannot enter the parent folder), Silo answers `400` and Autoscan stops
+processing until it is restarted; fix the parent folder's permissions first.
+
+For tools that send several paths in one request, Silo logs a warning and skips any path it cannot
+inspect, queues scans for the rest, and answers `204`. A `204` response can therefore include
+skipped paths that the tool will not send again; the server log names them. Silo answers `400` when
+skipping those paths leaves nothing to scan. A path matching several libraries (`400`) or in a
+disabled library (`409`) still rejects the whole request.
 
 ### Alternative: Autoscan custom script target
 

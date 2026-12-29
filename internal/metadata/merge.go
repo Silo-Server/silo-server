@@ -24,8 +24,8 @@ func MergeMetadata(source, target *MetadataResult, locked []MetadataField, mode 
 		mergeScalar(&target.SortTitle, source.SortTitle, mode)
 	}
 	if !isLocked(FieldOverview) {
-		mergeScalar(&target.Overview, source.Overview, mode)
-		mergeScalar(&target.Tagline, source.Tagline, mode)
+		mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
+		mergeText(&target.Tagline, &target.taglineLanguage, source.Tagline, source.taglineLanguage, mode)
 	}
 	if !isLocked(FieldRuntime) {
 		mergeInt(&target.Runtime, source.Runtime, mode)
@@ -56,6 +56,7 @@ func MergeMetadata(source, target *MetadataResult, locked []MetadataField, mode 
 	// Series fields (not lockable — structural)
 	mergeInt(&target.SeasonCount, source.SeasonCount, mode)
 	mergeScalar(&target.ShowStatus, source.ShowStatus, mode)
+	mergeScalar(&target.EpisodeLabels, source.EpisodeLabels, mode)
 	if !isLocked(FieldAirSchedule) {
 		mergeScalar(&target.AirTime, source.AirTime, mode)
 		mergeScalar(&target.AirTimezone, source.AirTimezone, mode)
@@ -79,12 +80,16 @@ func MergeMetadata(source, target *MetadataResult, locked []MetadataField, mode 
 	// Smart merge people (unified cast/crew); each role group has its own lock.
 	mergePeopleUnlocked(&target.People, source.People, mode, isLocked(FieldCast), isLocked(FieldCrew))
 
-	// Images
-	if !isLocked(FieldImages) {
+	// Images: FieldImages locks every slot, each slot lock its own.
+	if !isLocked(FieldImages) && !isLocked(FieldPoster) {
 		mergeScalar(&target.PosterPath, source.PosterPath, mode)
 		mergeScalar(&target.PosterThumbhash, source.PosterThumbhash, mode)
+	}
+	if !isLocked(FieldImages) && !isLocked(FieldBackdrop) {
 		mergeScalar(&target.BackdropPath, source.BackdropPath, mode)
 		mergeScalar(&target.BackdropThumbhash, source.BackdropThumbhash, mode)
+	}
+	if !isLocked(FieldImages) && !isLocked(FieldLogo) {
 		mergeScalar(&target.LogoPath, source.LogoPath, mode)
 	}
 
@@ -136,6 +141,7 @@ func MergeGlobalMetadata(source, target *MetadataResult, locked []MetadataField,
 	mergeScalar(&target.OriginalLanguage, source.OriginalLanguage, mode)
 	mergeInt(&target.SeasonCount, source.SeasonCount, mode)
 	mergeScalar(&target.ShowStatus, source.ShowStatus, mode)
+	mergeScalar(&target.EpisodeLabels, source.EpisodeLabels, mode)
 	if !isLocked(FieldAirSchedule) {
 		mergeScalar(&target.AirTime, source.AirTime, mode)
 		mergeScalar(&target.AirTimezone, source.AirTimezone, mode)
@@ -197,7 +203,7 @@ func MergeSeasonResult(source, target *SeasonResult, mode MergeMode) {
 	mergeScalar(&target.ContentID, source.ContentID, mode)
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeScalar(&target.Title, source.Title, mode)
-	mergeScalar(&target.Overview, source.Overview, mode)
+	mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
 	mergeScalar(&target.AirDate, source.AirDate, mode)
 	mergeScalar(&target.PosterPath, source.PosterPath, mode)
 	mergeScalar(&target.PosterThumbhash, source.PosterThumbhash, mode)
@@ -215,7 +221,7 @@ func MergeEpisodeResult(source, target *EpisodeResult, mode MergeMode) {
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeInt(&target.EpisodeNumber, source.EpisodeNumber, mode)
 	mergeScalar(&target.Title, source.Title, mode)
-	mergeScalar(&target.Overview, source.Overview, mode)
+	mergeText(&target.Overview, &target.OverviewLanguage, source.Overview, source.OverviewLanguage, mode)
 	mergeScalar(&target.AirDate, source.AirDate, mode)
 	mergeInt(&target.Runtime, source.Runtime, mode)
 	mergeFloat(&target.Ratings.IMDB, source.Ratings.IMDB, mode)
@@ -353,6 +359,7 @@ func clearPreviousMatch(stored *MetadataResult, locked []MetadataField) {
 		stored.FirstAirDate, stored.LastAirDate = "", ""
 	}
 	stored.OriginalLanguage, stored.ShowStatus, stored.SeasonCount = "", "", 0
+	stored.EpisodeLabels = ""
 	if !isFieldLocked(locked, FieldAirSchedule) {
 		stored.AirTime, stored.AirTimezone = "", ""
 	}
@@ -395,6 +402,13 @@ func mergeScalar(target *string, source string, mode MergeMode) {
 	}
 	if mode == MergeReplaceUnlocked || *target == "" {
 		*target = source
+	}
+}
+
+// mergeText is mergeScalar for text whose language goes with it.
+func mergeText(target, targetLanguage *string, source, sourceLanguage string, mode MergeMode) {
+	if source != "" && (mode == MergeReplaceUnlocked || *target == "") {
+		*target, *targetLanguage = source, sourceLanguage
 	}
 }
 

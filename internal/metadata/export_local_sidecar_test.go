@@ -181,7 +181,59 @@ func (f *fakeLocalSidecarStore) ContentIDOfFile(_ context.Context, folderID int,
 	return "", nil
 }
 
-func (f *fakeLocalSidecarStore) LockItem(context.Context, int, string) (func(), bool, error) {
+// The fake holds no artwork observations: every title reads as held by one
+// library with none stored, so writes take today's path.
+func (f *fakeLocalSidecarStore) ItemArtworkState(context.Context, string) ([]int, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakeLocalSidecarStore) ArtworkObservations(context.Context, string, string) ([]localArtworkObservation, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservations(context.Context, artworkCommit) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkState(context.Context, string) (map[childArtworkKey][]int, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkObservations(context.Context, string) (map[childArtworkKey]map[int]LocalArtworkView, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservationBatch(context.Context, []artworkCommit) error {
+	return nil
+}
+
+// The fake finds nothing to reconcile, so a scan check changes nothing beyond
+// its fingerprints.
+func (f *fakeLocalSidecarStore) ReconcileMayFindTargets(context.Context, int) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeLocalSidecarStore) MarkArtworkObserved(context.Context, int, string, string, []string) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ReconcileTargets(context.Context, reconcileQuery) ([]reconcileTarget, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) WriteSeasonArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) WriteEpisodeArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) TryLockItem(ctx context.Context, contentID string) (func(), bool, error) {
+	return f.LockItem(ctx, contentID)
+}
+
+func (f *fakeLocalSidecarStore) LockItem(context.Context, string) (func(), bool, error) {
 	f.mu.Lock()
 	onLock, busy := f.onLock, f.busy
 	f.onLock = nil
@@ -220,23 +272,14 @@ func (x *NFOSeriesHarness) UseLocalSidecars(folderID int, chain ...Provider) {
 	if s.chainCache == nil {
 		s.chainCache = make(map[string]chainCacheEntry)
 	}
-	for _, level := range []string{"movie", "series", "season", "episode"} {
+	// Every level a library can have: with no local provider, the check for
+	// one walks them all, and a level left out would reach the service's
+	// chain repository, which the harness does not set.
+	for _, level := range ContentLevelsForLibraryType("mixed") {
 		s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
 			providers: chain,
 			expiresAt: time.Now().Add(time.Hour),
 		}
-	}
-}
-
-// SetLevelChain makes chain the provider chain of one content level of a
-// library.
-func (x *NFOSeriesHarness) SetLevelChain(folderID int, level string, chain ...Provider) {
-	s := x.h.service
-	s.chainCacheMu.Lock()
-	defer s.chainCacheMu.Unlock()
-	s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
-		providers: chain,
-		expiresAt: time.Now().Add(time.Hour),
 	}
 }
 
@@ -253,15 +296,6 @@ func (x *NFOSeriesHarness) LocalSidecarFingerprint(folderID int, targetType, con
 	return store.records[localSidecarRecordKey(folderID, targetType, contentID)].Fingerprint
 }
 
-// ForgetLocalSidecar drops a target's stored record, as if the target had
-// appeared after its item was recorded.
-func (x *NFOSeriesHarness) ForgetLocalSidecar(folderID int, targetType, contentID string) {
-	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	delete(store.records, localSidecarRecordKey(folderID, targetType, contentID))
-}
-
 // BeforeNextLocalSidecarLock runs fn once when a check next takes an item's
 // lock, as if another node had held the lock and finished first.
 func (x *NFOSeriesHarness) BeforeNextLocalSidecarLock(fn func()) {
@@ -269,62 +303,6 @@ func (x *NFOSeriesHarness) BeforeNextLocalSidecarLock(fn func()) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.onLock = fn
-}
-
-// BeforeNextLocalSidecarUpsert runs fn once just before the next write of
-// records is applied, as if another check had stored first.
-func (x *NFOSeriesHarness) BeforeNextLocalSidecarUpsert(fn func()) {
-	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	store.onUpsert = fn
-}
-
-// HoldLocalSidecarLocks makes every item lock read as held by another check
-// while held is true.
-func (x *NFOSeriesHarness) HoldLocalSidecarLocks(held bool) {
-	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	store.busy = held
-}
-
-// LocalSidecarUpserts counts the store's upsert calls.
-func (x *NFOSeriesHarness) LocalSidecarUpserts() int {
-	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	return store.upserts
-}
-
-// SetFolderLanguage gives a library a metadata language.
-func (x *NFOSeriesHarness) SetFolderLanguage(folderID int, language string) {
-	x.h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
-		folderID: {ID: folderID, Type: "movies", Enabled: true, MetadataLanguage: language},
-	}}
-}
-
-// OnNthFileListing runs fn when an item's files are listed for the n-th time
-// from now, before that listing returns.
-func (x *NFOSeriesHarness) OnNthFileListing(n int, fn func()) {
-	x.h.fileRepo.mu.Lock()
-	defer x.h.fileRepo.mu.Unlock()
-	x.h.fileRepo.listHook, x.h.fileRepo.listHookIn = fn, n
-}
-
-// FailNthFileListing makes the n-th next listing of an item's files fail with
-// err, and only that one.
-func (x *NFOSeriesHarness) FailNthFileListing(n int, err error) {
-	x.h.fileRepo.mu.Lock()
-	defer x.h.fileRepo.mu.Unlock()
-	x.h.fileRepo.listErr, x.h.fileRepo.listErrIn = err, n
-}
-
-// FailFileListings makes listing an item's files fail with err.
-func (x *NFOSeriesHarness) FailFileListings(err error) {
-	x.h.fileRepo.mu.Lock()
-	defer x.h.fileRepo.mu.Unlock()
-	x.h.fileRepo.listErr = err
 }
 
 // SeedMatchedItem seeds a matched item.
@@ -336,6 +314,52 @@ func (x *NFOSeriesHarness) SeedMatchedItem(item models.MediaItem) error {
 		}
 	}
 	return x.h.itemRepo.Upsert(context.Background(), &item)
+}
+
+// SeedPendingItem seeds an item as the scanner's skeleton stores it, with
+// status "pending", which an initial match turns into a matched item.
+func (x *NFOSeriesHarness) SeedPendingItem(contentID, title, contentType string) error {
+	return x.h.itemRepo.Upsert(context.Background(), &models.MediaItem{
+		ContentID: contentID,
+		Type:      contentType,
+		Title:     title,
+		Status:    "pending",
+		Studios:   []string{},
+		Networks:  []string{},
+		Countries: []string{},
+		Genres:    []string{},
+	})
+}
+
+// MatchSidecarStage names a point of an initial match's sidecar record.
+type MatchSidecarStage = matchSidecarStage
+
+const (
+	// AfterFirstMatchStamp is right after the first stamp, before the match
+	// reads any file.
+	AfterFirstMatchStamp = matchSidecarFirstStamp
+	// BeforeSecondMatchStamp is after the match's last provider read.
+	BeforeSecondMatchStamp = matchSidecarBeforeSecondStamp
+	// AfterMatchItemCommit is after the item's transaction committed.
+	AfterMatchItemCommit = matchSidecarItemCommitted
+	// BeforeMatchChildWrite is before the seasons' and episodes' records are
+	// stored.
+	BeforeMatchChildWrite = matchSidecarBeforeChildWrite
+)
+
+// AtMatchSidecarStage runs fn each time an initial match reaches stage. Hooks
+// for different stages stack.
+func (x *NFOSeriesHarness) AtMatchSidecarStage(stage MatchSidecarStage, fn func()) {
+	hooks := &x.h.service.hooks
+	previous := hooks.matchSidecarStage
+	hooks.matchSidecarStage = func(ctx context.Context, got matchSidecarStage) {
+		if previous != nil {
+			previous(ctx, got)
+		}
+		if got == stage {
+			fn()
+		}
+	}
 }
 
 // RecordProcess replaces the metadata pipeline with a recorder, so a test can
@@ -392,64 +416,6 @@ func (r *identityChoiceItemRepo) MarkIdentityChosen(_ context.Context, contentID
 }
 
 var _ metadataIdentityChoiceRepo = (*identityChoiceItemRepo)(nil)
-
-// FailIdentityChoiceReads makes reading an item's Identify choice fail with
-// err; nil restores it.
-func (x *NFOSeriesHarness) FailIdentityChoiceReads(err error) {
-	repo, ok := x.h.service.itemRepo.(*identityChoiceItemRepo)
-	if !ok {
-		repo = &identityChoiceItemRepo{fakeItemRepo: x.h.itemRepo, chosen: make(map[string]bool)}
-		x.h.service.itemRepo = repo
-	}
-	repo.err = err
-}
-
-// failingObservedLocations fails every observed-location lookup.
-type failingObservedLocations struct{ err error }
-
-func (r failingObservedLocations) Get(context.Context, int, string) (*models.ObservedMediaLocation, error) {
-	return nil, r.err
-}
-
-// FailObservedLocationLookups makes looking up a file's observed root fail
-// with err; nil removes the observed-location repository again.
-func (x *NFOSeriesHarness) FailObservedLocationLookups(err error) {
-	if err == nil {
-		x.h.service.observedLocationRepo = nil
-		return
-	}
-	x.h.service.observedLocationRepo = failingObservedLocations{err: err}
-}
-
-// FailFolderLookups makes loading a library fail with err; nil restores it.
-func (x *NFOSeriesHarness) FailFolderLookups(folderID int, err error) {
-	repo, ok := x.h.service.folderRepo.(*fakeMetadataFolderRepo)
-	if !ok {
-		repo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
-			folderID: {ID: folderID, Type: "movies", Enabled: true},
-		}}
-		x.h.service.folderRepo = repo
-	}
-	if err == nil {
-		delete(repo.lookupErrs, folderID)
-		return
-	}
-	if repo.lookupErrs == nil {
-		repo.lookupErrs = make(map[int]error)
-	}
-	repo.lookupErrs[folderID] = err
-}
-
-// RecordDeadProviderID records a provider ID of an item as dead (a 404), as
-// a refresh does.
-func (x *NFOSeriesHarness) RecordDeadProviderID(contentID, provider, providerID string) {
-	repo, ok := x.h.service.staleIDRepo.(*fakeStaleIDRepo)
-	if !ok {
-		repo = newFakeStaleIDRepo()
-		x.h.service.staleIDRepo = repo
-	}
-	_ = repo.Upsert(context.Background(), contentID, provider, providerID)
-}
 
 // MarkIdentityChosen records that an admin chose an item's identity with
 // Identify.

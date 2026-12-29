@@ -52,6 +52,9 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
     access_group_id: user.access_group_id === null ? null : numericID(user.access_group_id),
     max_playback_quality: user.max_playback_quality,
     max_streams: user.max_streams,
+    reserved_live_streams: user.reserved_live_streams ?? 0,
+    conditional_live_streams: user.conditional_live_streams ?? null,
+    live_stream_priority: user.live_stream_priority ?? 50,
     max_transcodes: user.max_transcodes,
     max_remote_stream_bitrate_kbps: user.max_remote_stream_bitrate_kbps,
     max_local_stream_bitrate_kbps: user.max_local_stream_bitrate_kbps,
@@ -65,6 +68,7 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
     password_change_required: user.password_change_required,
     is_owner: user.is_owner,
     break_glass: user.break_glass,
+    local_password_allowed: user.local_password_allowed,
     effective_policy: {
       library_ids:
         user.effective_policy.library_ids === null
@@ -72,6 +76,7 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
           : user.effective_policy.library_ids.map(numericID),
       max_playback_quality: user.effective_policy.max_playback_quality,
       max_streams: user.effective_policy.max_streams,
+      conditional_live_streams: user.effective_policy.conditional_live_streams ?? -1,
       max_transcodes: user.effective_policy.max_transcodes,
       max_remote_stream_bitrate_kbps: user.effective_policy.max_remote_stream_bitrate_kbps,
       max_local_stream_bitrate_kbps: user.effective_policy.max_local_stream_bitrate_kbps,
@@ -240,6 +245,25 @@ export async function issueAdminPasswordReset(
   const result = await v2("POST /api/v2/admin/users/{id}/password-reset", {
     path: { id: String(id) },
     body: { delivery },
+    profileContext,
+    retryAuthentication: false,
+  });
+  requireAdminUserAuthority(profileContext);
+  return result;
+}
+export type AdminSignInLink = V2Result<"POST /api/v2/admin/users/{user_id}/sign-in-links">;
+
+/** Makes a single-use sign-in link for an account, replacing its earlier
+ * ones; `sendEmail` also emails it to the account's address. */
+export async function createAdminSignInLink(
+  id: number,
+  sendEmail: boolean,
+  profileContext = captureAdminUserAuthority(),
+): Promise<AdminSignInLink> {
+  requireAdminUserAuthority(profileContext);
+  const result = await v2("POST /api/v2/admin/users/{user_id}/sign-in-links", {
+    path: { user_id: String(id) },
+    body: { send_email: sendEmail },
     profileContext,
     retryAuthentication: false,
   });

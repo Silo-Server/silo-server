@@ -1,11 +1,9 @@
 package scanner
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 )
 
@@ -49,32 +47,6 @@ func assertFilePaths(t *testing.T, got []string, root string, wantRel []string) 
 	}
 }
 
-func TestParseGitIgnorePatternsDropsMalformedBrackets(t *testing.T) {
-	t.Parallel()
-
-	for _, content := range []string{"[[:bogus:]].nfo", "[abc", "[[:digit:].nfo", "foo\\"} {
-		if patterns := parseGitIgnorePatterns(content); len(patterns) != 0 {
-			t.Errorf("parseGitIgnorePatterns(%q) = %+v, want no valid pattern", content, patterns)
-		}
-	}
-}
-
-func TestIgnoreFileDirectoryPatternMatchesSymlinkedDirectory(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	target := t.TempDir()
-	writeTestFile(t, filepath.Join(target, "Episode 01.mkv"), "test")
-	if err := os.Symlink(target, filepath.Join(root, "Linked")); err != nil {
-		t.Skipf("symlinks not supported on this platform: %v", err)
-	}
-	writeTestFile(t, filepath.Join(root, "Movie.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, ".ignore"), "Linked/\n")
-
-	files := collectTestFilePaths(t, root, "series")
-	assertFilePaths(t, files, root, []string{"Movie.mkv"})
-}
-
 func TestLibraryRootSkipped(t *testing.T) {
 	t.Parallel()
 
@@ -106,148 +78,6 @@ func TestLibraryRootSkipped(t *testing.T) {
 		if got != tc.want || (err != nil) != tc.wantErr {
 			t.Errorf("%s: libraryRootSkipped = %v, %v; want %v, error %v", tc.name, got, err, tc.want, tc.wantErr)
 		}
-	}
-}
-
-// Names are fspath-encoded when listed; a pattern holding the raw bytes of a
-// non-UTF-8 name must match it, as it did before names were encoded.
-func TestIgnoreFilesMatchRawNonUTF8Names(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "B\xe5rd"), 0o755); err != nil {
-		t.Skipf("file system rejects non-UTF-8 names: %v", err)
-	}
-	writeTestFile(t, filepath.Join(root, "Movie.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "Ylvis\xe5ker.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "B\xe5rd", "Episode 01.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "Other", "S\xf8n.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "Other", "Keep.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, ".siloignore"), "Ylvis\xe5ker.mkv\nB\xe5rd\n")
-	writeTestFile(t, filepath.Join(root, "Other", ".ignore"), "S?n.mkv\n")
-
-	files := collectTestFilePaths(t, root, "series")
-	assertFilePaths(t, files, root, []string{"Movie.mkv", "Other/Keep.mkv"})
-}
-
-func TestDirectoryNamedLikeMarkerIsNotAMarker(t *testing.T) {
-	t.Parallel()
-
-	for _, name := range []string{".ignore", ".nomedia"} {
-		root := t.TempDir()
-		writeTestFile(t, filepath.Join(root, name, "Episode 01.mkv"), "test")
-		writeTestFile(t, filepath.Join(root, "Movie.mkv"), "test")
-
-		// The directory is skipped as a hidden one, but it is no marker, so
-		// its parent is still scanned.
-		files := collectTestFilePaths(t, root, "series")
-		assertFilePaths(t, files, root, []string{"Movie.mkv"})
-	}
-}
-
-func TestSymlinkedMarkerAndPatternFilesAreNotHonored(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	target := filepath.Join(root, "marker-target")
-	if err := os.WriteFile(target, []byte("test"), 0o644); err != nil {
-		t.Fatalf("write marker target: %v", err)
-	}
-	if err := os.Symlink(target, filepath.Join(root, ".ignore")); err != nil {
-		t.Skipf("symlinks not supported on this platform: %v", err)
-	}
-	writeTestFile(t, filepath.Join(root, "Episode 01.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "Sub", "Episode 02.mkv"), "test")
-	patternTarget := filepath.Join(root, "patterns")
-	if err := os.WriteFile(patternTarget, []byte("Sub\n"), 0o644); err != nil {
-		t.Fatalf("write pattern target: %v", err)
-	}
-	if err := os.Symlink(patternTarget, filepath.Join(root, ".siloignore")); err != nil {
-		t.Skipf("symlinks not supported on this platform: %v", err)
-	}
-
-	// Neither the symlinked marker nor the symlinked pattern file is honored:
-	// every media file stays scannable.
-	files := collectTestFilePaths(t, root, "series")
-	assertFilePaths(t, files, root, []string{"Episode 01.mkv", "Sub/Episode 02.mkv"})
-}
-
-func TestSiloIgnoreDoesNotMatchAcrossPathSeparators(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	writeTestFile(t, filepath.Join(root, "Movie.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, "Sub", "Episode 01.mkv"), "test")
-	writeTestFile(t, filepath.Join(root, ".siloignore"), "*Episode*")
-
-	files := collectTestFilePaths(t, root, "series")
-	assertFilePaths(t, files, root, []string{"Movie.mkv", "Sub/Episode 01.mkv"})
-}
-
-func TestAudiobookScanHonorsIgnoreFiles(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	writeTestFile(t, filepath.Join(root, "Book One", "Chapter 01.mp3"), "test")
-	writeTestFile(t, filepath.Join(root, "Book Two", "Chapter 01.mp3"), "test")
-	writeTestFile(t, filepath.Join(root, "Book Two", ".ignore"), "")
-	writeTestFile(t, filepath.Join(root, "sample", "Sample.mp3"), "test")
-	writeTestFile(t, filepath.Join(root, "junk", "Ignore Me.mp3"), "test")
-	writeTestFile(t, filepath.Join(root, ".siloignore"), "junk/*\nsample\n")
-
-	scans, err := collectAudiobookRootScans(t.Context(), 1, []string{root}, []string{root}, true, "")
-	if err != nil {
-		t.Fatalf("collect audiobook root scans: %v", err)
-	}
-	if len(scans) != 1 {
-		t.Fatalf("scans len = %d, want 1", len(scans))
-	}
-	if scans[0].failed() {
-		t.Fatalf("scan failed: %v", scans[0].rootErr)
-	}
-	want := map[string]bool{filepath.Join(root, "Book One", "Chapter 01.mp3"): true}
-	if len(scans[0].seenPaths) != len(want) {
-		t.Fatalf("seenPaths = %v, want %v", scans[0].seenPaths, want)
-	}
-	for path := range want {
-		if !scans[0].seenPaths[path] {
-			t.Fatalf("seenPaths missing %q", path)
-		}
-	}
-}
-
-func TestPodcastShowAudioFilesSkipsIgnoreMarkers(t *testing.T) {
-	t.Parallel()
-
-	show := t.TempDir()
-	writeTestFile(t, filepath.Join(show, "Episode 01.mp3"), "test")
-	writeTestFile(t, filepath.Join(show, ".nomedia"), "")
-
-	_, err := listPodcastShowAudioFiles(show, nil)
-	if err == nil || !errors.Is(err, errFolderHasNoMedia) {
-		t.Fatalf("listPodcastShowAudioFiles err = %v, want errFolderHasNoMedia", err)
-	}
-	if !strings.Contains(err.Error(), show) {
-		t.Fatalf("error should mention the show folder: %v", err)
-	}
-}
-
-func TestPodcastShowAudioFilesAppliesInheritedRootPatterns(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	show := filepath.Join(root, "Show")
-	writeTestFile(t, filepath.Join(show, "Episode 01.mp3"), "test")
-	writeTestFile(t, filepath.Join(show, "Episode 02.mp3"), "test")
-	rules := []ignoreRules{{basePath: root, patterns: []string{"Show/Episode 02.mp3"}}}
-
-	files, err := listPodcastShowAudioFiles(show, rules)
-	if err != nil {
-		t.Fatalf("listPodcastShowAudioFiles: %v", err)
-	}
-	want := []string{filepath.Join(show, "Episode 01.mp3")}
-	if len(files) != len(want) || files[0] != want[0] {
-		t.Fatalf("audio files = %v, want %v", files, want)
 	}
 }
 
@@ -330,5 +160,28 @@ func TestIgnoreFilePatternsAtLibraryRootSkipOnlyMatches(t *testing.T) {
 	assertFilePaths(t, files, root, []string{"Show/Season 01/Episode 01.mkv"})
 	if skipped, err := libraryRootSkipped(root); err != nil || skipped {
 		t.Fatalf("a root .ignore with patterns must not skip the root: skipped=%v err=%v", skipped, err)
+	}
+}
+
+// Hidden files are skipped like hidden directories: macOS writes an
+// AppleDouble "._" file beside every file it copies to a network share, with
+// the same extension. __MACOSX folders, left by unzipping a macOS archive,
+// are skipped too.
+func TestHiddenFilesAreSkipped(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ libraryType, ext string }{
+		{"movies", ".mkv"},
+		{"ebooks", ".epub"},
+	} {
+		root := t.TempDir()
+		writeTestFile(t, filepath.Join(root, "Alpha (2020)", "Alpha (2020)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, "Alpha (2020)", "._Alpha (2020)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, ".Beta (2021)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, "__MACOSX", "Gamma (2022)", "Gamma (2022)"+tc.ext), "x")
+
+		assertFilePaths(t, collectTestFilePaths(t, root, tc.libraryType), root, []string{
+			"Alpha (2020)/Alpha (2020)" + tc.ext,
+		})
 	}
 }

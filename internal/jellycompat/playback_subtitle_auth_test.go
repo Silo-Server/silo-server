@@ -217,24 +217,3 @@ func TestHandleSubtitleStreamReturnsJellyfinJSONForExternalSRT(t *testing.T) {
 		t.Fatalf("TrackEvents = %#v, want parsed external cue", body.TrackEvents)
 	}
 }
-
-type fakeSubtitleBlobs map[string][]byte
-
-func (fakeSubtitleBlobs) Put(context.Context, string, []byte) error { return nil }
-func (b fakeSubtitleBlobs) Get(_ context.Context, key string) ([]byte, error) {
-	return append([]byte(nil), b[key]...), nil
-}
-func (fakeSubtitleBlobs) Delete(context.Context, string) error { return nil }
-
-type fakeSidecarTimings map[string]*subtitles.ExternalTiming
-
-func (f fakeSidecarTimings) ExternalTiming(_ context.Context, _ int, sha string) (*subtitles.ExternalTiming, error) {
-	return f[sha], nil
-}
-
-// recordedPlays stands in for the sync service and records played subtitles.
-type recordedPlays struct{ targets []subtitles.SyncTarget }
-
-func (p *recordedPlays) SubtitlePlayed(_ context.Context, target subtitles.SyncTarget) {
-	p.targets = append(p.targets, target)
-}

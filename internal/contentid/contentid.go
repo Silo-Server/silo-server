@@ -236,6 +236,34 @@ func ForEpisode(seriesContentID string, seasonNumber, episodeNumber int) (string
 		strconv.Itoa(seasonNumber) + sep + strconv.Itoa(episodeNumber), true
 }
 
+// ReanchorEpisodeID moves an episode content ID composed under series
+// fromSeries to series toSeries, keeping the ID's own season and episode
+// numbers: an episode keeps the ID composed from the numbers it was created
+// at when an order change renumbers it, so those can differ from the numbers
+// it has now. Returns ("", false) when episodeID is not composed under
+// fromSeries or toSeries is not provider-anchored.
+//
+//	episode-tmdb-1399-1-5, series-tmdb-1399, series-tvdb-121361 -> episode-tvdb-121361-1-5
+func ReanchorEpisodeID(episodeID, fromSeries, toSeries string) (string, bool) {
+	fromBody, ok := seriesBody(fromSeries)
+	if !ok {
+		return "", false
+	}
+	toBody, ok := seriesBody(toSeries)
+	if !ok {
+		return "", false
+	}
+	numbers, ok := strings.CutPrefix(strings.TrimSpace(episodeID), kindEpisode+sep+fromBody+sep)
+	if !ok {
+		return "", false
+	}
+	season, episode, ok := strings.Cut(numbers, sep)
+	if !ok || !numericIDPattern.MatchString(season) || !numericIDPattern.MatchString(episode) {
+		return "", false
+	}
+	return kindEpisode + sep + toBody + sep + numbers, true
+}
+
 // ForLocal returns a content_id in the disjoint "local-" namespace for an item
 // with no provider anchor, derived from a normalized path so the same library
 // on the same server stays stable across rescans. It can never collide with a

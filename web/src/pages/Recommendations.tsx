@@ -1,9 +1,13 @@
 import { useDiscover, useTasteProfile } from "@/hooks/queries/recommendations";
 import type { DiscoverRow } from "@/api/v2/recommendations";
+import { captureProfileRequestContext } from "@/api/client";
+import { isTransientV2Error } from "@/api/v2/request";
+import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import SectionItemCard from "@/components/SectionItemCard";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
+import { FullBleedPageHeader } from "@/components/page/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -161,58 +165,69 @@ export default function Recommendations() {
   useDocumentTitle(t("web.recommendations.title"));
 
   const tasteProfileQuery = useTasteProfile();
-  const { data, isLoading, isError, refetch } = useDiscover();
+  const { data, dataUpdatedAt, isLoading, isError, isPaused, isFetching, error, refetch } =
+    useDiscover();
+  // useDiscover keeps rows on a transient error only when the response
+  // confirms the same viewer scope. A paused request has no such response.
+  const canKeepRows = captureProfileRequestContext() !== null && isTransientV2Error(error);
+  const rows = isPaused || (isError && !canKeepRows) ? [] : (data?.rows ?? []);
+  const loadFailed = (isError || isPaused) && rows.length === 0;
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();
   const posterWidthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
 
-  const rows = data?.rows ?? [];
-
   return (
     <div className="space-y-2 pb-10">
-      {/* Header */}
-      <div className="px-4 pt-6 pb-4 sm:px-6 lg:px-10 xl:px-12">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-              {t("web.recommendations.title")}
-            </h1>
-            {rows.length > 0 && (
-              <p className="text-muted-foreground mt-1 text-sm">{t(pageSubtitle(rows))}</p>
-            )}
+      <FullBleedPageHeader
+        title={t("web.recommendations.title")}
+        subtitle={rows.length > 0 ? t(pageSubtitle(rows)) : undefined}
+        actions={
+          <div className="max-w-md">
+            <TasteProfileCard
+              profile={tasteProfileQuery.data}
+              isLoading={tasteProfileQuery.isLoading}
+            />
           </div>
-          <TasteProfileCard
-            profile={tasteProfileQuery.data}
-            isLoading={tasteProfileQuery.isLoading}
-          />
-        </div>
-      </div>
+        }
+      />
+
+      {isError && rows.length > 0 && (
+        <RefreshFailedNotice
+          className="mx-4 sm:mx-6 lg:mx-10 xl:mx-12"
+          message={t("web.library.recommended.refreshFailed")}
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
 
       {/* Content */}
-      {isLoading ? (
+      {isLoading || (isFetching && dataUpdatedAt === 0) ? (
         <DiscoverSkeletons posterWidthClasses={posterWidthClasses} />
-      ) : isError ? (
+      ) : loadFailed ? (
         <DiscoverErrorState onRetry={() => refetch()} />
       ) : rows.length === 0 ? (
         <DiscoverEmptyState />
       ) : (
-        rows.map((row, i) => (
-          <MediaCarousel
-            key={`${row.type}-${i}`}
-            title={sectionTitle({ ...row, title: row.label })}
-            titleHref={buildSectionHref(row)}
-          >
-            {row.items.map((item) => (
-              <div key={item.content_id} className={posterWidthClasses} role="listitem">
-                <SectionItemCard
-                  item={item}
-                  overlayPrefs={overlayPrefs}
-                  quickActionMode={quickActionMode}
-                />
-              </div>
-            ))}
-          </MediaCarousel>
-        ))
+        <div className="space-y-10">
+          {rows.map((row, i) => (
+            <MediaCarousel
+              key={`${row.type}-${i}`}
+              title={sectionTitle({ ...row, title: row.label })}
+              titleHref={buildSectionHref(row)}
+            >
+              {row.items.map((item) => (
+                <div key={item.content_id} className={posterWidthClasses} role="listitem">
+                  <SectionItemCard
+                    item={item}
+                    overlayPrefs={overlayPrefs}
+                    quickActionMode={quickActionMode}
+                  />
+                </div>
+              ))}
+            </MediaCarousel>
+          ))}
+        </div>
       )}
     </div>
   );

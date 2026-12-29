@@ -103,7 +103,7 @@ jobs:
               await close([
                 "Thanks for the pull request. Silo takes pull requests from people who have had one merged in a Silo repository, or whom a maintainer has asked for one, so this one is closed without review. That isn't a judgment of the work. If a maintainer asked you for it, they will reopen it.",
                 "",
-                `If the problem still matters, open an issue for it and link this pull request; a maintainer may reopen it or use the code as a reference. Feature ideas go in [Discussions → Ideas](${ideas}). [The contributing guide](${contributing}) explains why.`,
+                `A bug fix does not require a new issue. Opening one does not change who can submit a pull request. Feature ideas go in [Discussions → Ideas](${ideas}). See [the contributing guide](${contributing}) for eligibility.`,
               ].join("\n"));
               return;
             }

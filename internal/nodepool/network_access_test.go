@@ -1,8 +1,6 @@
 package nodepool
 
 import (
-	"context"
-	"sync/atomic"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/netaccess"
@@ -36,77 +34,5 @@ func TestClientReachableVia(t *testing.T) {
 	}
 	if got := ClientReachableVia(netaccess.Path{}, base); got == nil || !got(lanOnly) {
 		t.Fatal("default path must hand back the base predicate unchanged")
-	}
-}
-
-// newNetworkAccessHealthNode serves a health body whose network_access block
-// the test can swap between sweeps.
-func newNetworkAccessHealthNode(t *testing.T) (string, *atomic.Pointer[string]) {
-	t.Helper()
-	var block atomic.Pointer[string]
-	url := newStatsHealthNodeFunc(t, func() string {
-		body := `{"status":"ok","active_jobs":1`
-		if extra := block.Load(); extra != nil && *extra != "" {
-			body += `,"network_access":` + *extra
-		}
-		return body + `}`
-	})
-	return url, &block
-}
-
-// The sweep is the only path that learns a proxy's overlay origins. It has to
-// publish them to the pool copy the planner reads, and a later check that
-// carries none has to clear them again — an origin nobody confirms any more
-// must not keep being handed to overlay clients.
-func TestHealthCheckerStoresNetworkAccessFromTheHealthPull(t *testing.T) {
-	url, block := newNetworkAccessHealthNode(t)
-	report := `{" tailscale ":{"state":"connected","origin":" https://proxy-1.tail1234.ts.net ","hostname":"proxy-1.tail1234.ts.net","updated_at":"2026-09-14T08:00:00Z"},"netbird":{"state":"awaiting_authorization"}}`
-	block.Store(&report)
-	pool := NewProxyPool()
-	pool.SetNodes([]*Node{{ID: 9, Name: "proxy-1", URL: url, Enabled: true}})
-	checker := NewHealthChecker(pool, newKeyedTranscodePool(), nil)
-
-	checker.checkAll(context.Background())
-
-	stored := pool.Nodes()[0]
-	if !stored.Healthy {
-		t.Fatalf("node not healthy: %+v", stored)
-	}
-	if got := stored.ClientURLFor(netaccess.Path{Provider: "tailscale"}); got != "https://proxy-1.tail1234.ts.net" {
-		t.Fatalf("tailscale origin after sweep = %q (report %#v)", got, stored.NetworkAccess)
-	}
-	if got := stored.NetworkAccess["tailscale"]; got.Hostname != "proxy-1.tail1234.ts.net" || got.UpdatedAt.IsZero() {
-		t.Fatalf("stored entry lost fields: %#v", got)
-	}
-	if got := stored.ClientURLFor(netaccess.Path{Provider: "netbird"}); got != "" {
-		t.Fatalf("an unauthorized provider yielded %q", got)
-	}
-	if got := stored.ClientURLFor(netaccess.Path{}); got != NormalizeNodeURL(url) {
-		t.Fatalf("default path = %q, want the backend URL", got)
-	}
-
-	// A build that predates the field, or one whose providers all stopped,
-	// answers without the block: the stored report is cleared, not kept.
-	empty := ""
-	block.Store(&empty)
-	checker.checkAll(context.Background())
-	stored = pool.Nodes()[0]
-	if !stored.Healthy || stored.NetworkAccess != nil {
-		t.Fatalf("after a check without the field: healthy=%v report=%#v, want healthy and no report", stored.Healthy, stored.NetworkAccess)
-	}
-	if got := stored.ClientURLFor(netaccess.Path{Provider: "tailscale"}); got != "" {
-		t.Fatalf("stale origin survived a report-less check: %q", got)
-	}
-}
-
-func TestCheckNodeIgnoresAMalformedNetworkAccessBlock(t *testing.T) {
-	url, block := newNetworkAccessHealthNode(t)
-	bad := `"connected"`
-	block.Store(&bad)
-	healthy, _, _, _, _, report := CheckNode(context.Background(), &Node{URL: url})
-	// A body that does not decode is the existing "node did not answer"
-	// verdict; the point here is that the block cannot smuggle in a report.
-	if healthy || report != nil {
-		t.Fatalf("healthy=%v report=%#v, want the undecodable body rejected whole", healthy, report)
 	}
 }

@@ -13,9 +13,9 @@ import (
 var audioExtensions = mediacontainer.AudioExtensions()
 
 // SupportsAudioFile reports whether the given path uses a recognized audio
-// file extension.
+// file extension and is not hidden (SkippedFileName).
 func SupportsAudioFile(filePath string) bool {
-	if filePath == "" {
+	if filePath == "" || SkippedFileName(filePath) {
 		return false
 	}
 	return audioExtensions[strings.ToLower(filepath.Ext(filePath))]

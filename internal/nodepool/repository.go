@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 const (
@@ -61,9 +62,10 @@ type Node struct {
 	CapabilitiesRefreshedAt *time.Time `json:"capabilities_refreshed_at,omitempty"`
 	// LastStats is the node's resource sample from the last health check —
 	// {"system":…,"gpu":…} — kept opaque for the same reason as Capabilities.
-	// It is written by the same 30s health update that writes ActiveJobs, so it
-	// is exactly as fresh as LastHealthCheck and never fresher. Absent for a
-	// node that reports no sample.
+	// It is written by the same 30s health update that writes ActiveJobs, from
+	// the answer to the check LastHealthCheck records. LastHealthCheck is when
+	// that check was sent, so the sample can be up to the check's five-second
+	// timeout newer than it. Absent for a node that reports no sample.
 	LastStats json.RawMessage `json:"last_stats,omitempty"`
 	// HWAccelOverride and HWDeviceOverride are this node's own acceleration
 	// policy. nil means the node inherits the cluster-wide playback.hw_accel /
@@ -84,6 +86,10 @@ type Node struct {
 	// HTTP from the API servers. A proxy always holds SourceAccessLocal. Off
 	// the v1 wire, which is frozen; v2 maps it explicitly.
 	SourceAccess string `json:"-"`
+	// PathMappings place folders of the catalog's paths elsewhere on a
+	// transcode node with local source access (nodesource.MapPath); nil maps
+	// nothing. A proxy holds none. Off the v1 wire, like SourceAccess.
+	PathMappings []nodesource.PathMapping `json:"-"`
 	// CapabilityDrift is an operator-facing note describing how this node's
 	// hardware got worse at the last capability refetch: a backend that used to
 	// pass its probe and now fails, or a render device that is gone. nil means
@@ -101,8 +107,8 @@ type Node struct {
 	CapabilityDriftBaseline json.RawMessage `json:"capability_drift_baseline,omitempty"`
 	// NetworkAccess is the node's last report about the network access
 	// provider plugins running beside it, keyed by provider slug. It is
-	// written by the same health update that writes LastStats, so it is exactly
-	// as fresh as LastHealthCheck: a check that carries no report — a node that
+	// written by the same health update that writes LastStats, so it comes from
+	// the same check as LastHealthCheck: a check that carries no report — a node that
 	// predates the field, runs no providers, or did not answer — clears it, for
 	// the same reason a check clears LastStats. A stale connected origin is
 	// worse than none: it would hand an overlay client a URL nobody serves,
@@ -133,7 +139,8 @@ type Node struct {
 	// DrainStateDrained once nothing is left. Rewritten by every check, like
 	// Healthy. Off the v1 wire for the same reason as DrainRequested.
 	DrainState DrainState `json:"-"`
-	// KeyIssued reports that this transcode node has a node key stored. The
+	// KeyIssued reports that this node has a node key stored: a transcode
+	// node, which takes no work without one, or a proxy that was issued one. The
 	// key itself never leaves the credential registry, so no reader of a Node
 	// can serialize it. Off the v1 wire, which is frozen; v2 maps it
 	// explicitly.
@@ -235,6 +242,40 @@ func ClientReachableVia(path netaccess.Path, base func(*Node) bool) func(*Node) 
 	}
 }
 
+// DirectMedia is one device's direct-transport state for a playback request.
+// The zero value is a device with no direct enrollment, which treats every
+// proxy as it always has.
+type DirectMedia struct {
+	// Requested is set when the request asked for media_transport=direct.
+	Requested bool
+	// DirectOnly is set when the device's connection path is direct_only. A
+	// proxy origin is a regular transport and no proxy offers a direct one, so
+	// such a device takes no proxy: the API host relays its media.
+	DirectOnly bool
+}
+
+// MediaURLFor is the base URL to hand a streaming client for this proxy's
+// media, given the client's access path and direct-transport state: the
+// ClientURLFor answer, or empty when the device takes no regular origin. Empty
+// has ClientURLFor's meaning: the caller falls back to an API-relative URL.
+func (n *Node) MediaURLFor(path netaccess.Path, direct DirectMedia) string {
+	if direct.DirectOnly {
+		return ""
+	}
+	return n.ClientURLFor(path)
+}
+
+// MediaReachableVia is ClientReachableVia narrowed by the device's
+// direct-transport state: a direct_only device reaches no proxy. Like
+// ClientReachableVia, the returned predicate runs under the planner lock and
+// does a map lookup at most.
+func MediaReachableVia(path netaccess.Path, direct DirectMedia, base func(*Node) bool) func(*Node) bool {
+	if direct.DirectOnly {
+		return func(*Node) bool { return false }
+	}
+	return ClientReachableVia(path, base)
+}
+
 // StoredCapabilities returns this node's last stored capability report, nil-safe
 // like the Effective* accessors so a caller whose lookup came up empty prices a
 // missing node and a missing report through one path.
@@ -309,6 +350,9 @@ type CreateNodeInput struct {
 	// SourceAccess is a transcode node's source access mode; empty means
 	// SourceAccessLocal. A proxy accepts only empty or SourceAccessLocal.
 	SourceAccess string `json:"source_access,omitempty"`
+	// PathMappings are a transcode node's path mappings; a proxy accepts
+	// none.
+	PathMappings []nodesource.PathMapping `json:"path_mappings,omitempty"`
 }
 
 // sourceAccessOrDefault is the stored value of an input's source access.
@@ -334,7 +378,7 @@ func (i CreateNodeInput) Validate() error {
 		return fmt.Errorf("%w: source_access must be %q or %q, and a proxy can only be %q", ErrInvalidNodeInput,
 			SourceAccessLocal, SourceAccessCore, SourceAccessLocal)
 	}
-	return nil
+	return validatePathMappings(i.Type, i.PathMappings)
 }
 
 // UpdateNodeInput holds the fields for updating a node.
@@ -363,6 +407,9 @@ type UpdateNodeInput struct {
 	// SourceAccess sets a transcode node's source access mode; nil leaves it.
 	// A proxy can only be set to SourceAccessLocal.
 	SourceAccess *string `json:"source_access,omitempty"`
+	// PathMappings replaces a transcode node's path mappings; nil leaves
+	// them, and an empty list (or JSON null) removes them all.
+	PathMappings *[]nodesource.PathMapping `json:"path_mappings,omitempty"`
 }
 
 // UnmarshalJSON decodes an update body, mapping an explicit JSON null on the
@@ -396,6 +443,9 @@ func (i *UpdateNodeInput) UnmarshalJSON(data []byte) error {
 	if isJSONNull(raw["download_artifact_max_bytes_override"]) {
 		i.DownloadArtifactMaxBytesOverride = new(int64(-1))
 	}
+	if isJSONNull(raw["path_mappings"]) {
+		i.PathMappings = &[]nodesource.PathMapping{}
+	}
 	return nil
 }
 
@@ -420,6 +470,12 @@ func (i UpdateNodeInput) Validate() error {
 			return fmt.Errorf("%w: download_artifact_dir_override must be an absolute path", ErrInvalidNodeInput)
 		}
 	}
+	if i.PathMappings != nil {
+		// The node's type is checked against the row (ValidateFor).
+		if err := validatePathMappings(NodeTypeTranscode, *i.PathMappings); err != nil {
+			return err
+		}
+	}
 	if i.HWAccelOverride == nil {
 		return nil
 	}
@@ -440,6 +496,9 @@ func (i UpdateNodeInput) Validate() error {
 func (i UpdateNodeInput) ValidateFor(node *Node) error {
 	if i.SourceAccess != nil && node != nil && !validSourceAccess(node.Type, *i.SourceAccess) {
 		return fmt.Errorf("%w: source_access %q is for transcode nodes only", ErrInvalidNodeInput, SourceAccessCore)
+	}
+	if i.PathMappings != nil && node != nil {
+		return validatePathMappings(node.Type, *i.PathMappings)
 	}
 	return nil
 }
@@ -526,13 +585,13 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-const nodeColumns = `id, name, type, url, public_url, enabled, healthy, active_jobs, node_group, max_jobs, max_bandwidth_kbps, egress_kbps, last_health_check, created_at, capabilities, capabilities_hash, capabilities_refreshed_at, last_stats, hw_accel_override, hw_device_override, capability_drift, capability_drift_baseline, network_access, download_artifact_dir_override, download_artifact_max_bytes_override, drain_requested, drain_state, node_key_ciphertext IS NOT NULL, source_access, env_managed, deployment_managed`
+const nodeColumns = `id, name, type, url, public_url, enabled, healthy, active_jobs, node_group, max_jobs, max_bandwidth_kbps, egress_kbps, last_health_check, created_at, capabilities, capabilities_hash, capabilities_refreshed_at, last_stats, hw_accel_override, hw_device_override, capability_drift, capability_drift_baseline, network_access, download_artifact_dir_override, download_artifact_max_bytes_override, drain_requested, drain_state, node_key_ciphertext IS NOT NULL, source_access, env_managed, deployment_managed, path_mappings`
 
 func scanNode(row pgx.Row) (*Node, error) {
 	var n Node
 	// jsonb is scanned as raw bytes rather than into json.RawMessage directly so
 	// a NULL column stays nil instead of decoding through the JSON codec.
-	var capabilities, lastStats, driftBaselineBytes, networkAccessBytes []byte
+	var capabilities, lastStats, driftBaselineBytes, networkAccessBytes, pathMappingsBytes []byte
 	err := row.Scan(
 		&n.ID, &n.Name, &n.Type, &n.URL, &n.PublicURL,
 		&n.Enabled, &n.Healthy, &n.ActiveJobs,
@@ -550,8 +609,12 @@ func scanNode(row pgx.Row) (*Node, error) {
 		&n.SourceAccess,
 		&n.EnvManaged,
 		&n.DeploymentManaged,
+		&pathMappingsBytes,
 	)
 	if err != nil {
+		return nil, err
+	}
+	if n.PathMappings, err = decodePathMappings(n.ID, pathMappingsBytes); err != nil {
 		return nil, err
 	}
 	if len(networkAccessBytes) > 0 {
@@ -633,11 +696,12 @@ func (r *Repository) Create(ctx context.Context, input CreateNodeInput) (*Node, 
 		return nil, err
 	}
 	row := r.pool.QueryRow(ctx,
-		`INSERT INTO stream_nodes (name, type, url, public_url, node_group, max_jobs, max_bandwidth_kbps, source_access)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`INSERT INTO stream_nodes (name, type, url, public_url, node_group, max_jobs, max_bandwidth_kbps, source_access, path_mappings)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		 RETURNING `+nodeColumns,
 		input.Name, input.Type, input.URL, normalizeOverride(input.PublicURL), normalizeGroup(input.Group),
-		normalizeCap(input.MaxJobs), normalizeCap(input.MaxBandwidthKbps), sourceAccessOrDefault(input.SourceAccess))
+		normalizeCap(input.MaxJobs), normalizeCap(input.MaxBandwidthKbps), sourceAccessOrDefault(input.SourceAccess),
+		pathMappingsColumn(input.PathMappings))
 	return scanNode(row)
 }
 
@@ -647,6 +711,11 @@ func (r *Repository) Create(ctx context.Context, input CreateNodeInput) (*Node, 
 func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) (*Node, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
+	}
+	if input.Enabled != nil && *input.Enabled {
+		if err := r.refuseEnablingPlaceholder(ctx, id, input.URL); err != nil {
+			return nil, err
+		}
 	}
 	var group *string
 	if input.Group != nil {
@@ -682,6 +751,10 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 	if input.SourceAccess != nil {
 		sourceAccess = new(sourceAccessOrDefault(*input.SourceAccess))
 	}
+	var pathMappings []byte
+	if input.PathMappings != nil {
+		pathMappings = pathMappingsColumn(*input.PathMappings)
+	}
 	row := r.pool.QueryRow(ctx,
 		`UPDATE stream_nodes SET
 			name = COALESCE($2, name),
@@ -696,6 +769,7 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 			download_artifact_dir_override = CASE WHEN $17::boolean THEN $18::text ELSE download_artifact_dir_override END,
 			download_artifact_max_bytes_override = CASE WHEN $19::boolean THEN $20::bigint ELSE download_artifact_max_bytes_override END,
 			source_access = COALESCE($21::text, source_access),
+			path_mappings = COALESCE($22::jsonb, path_mappings),
 			-- Everything below describes the worker the old URL addressed, so
 			-- repointing the row at a different machine has to drop it. The
 			-- caller publishes the returned row to the pools immediately, and
@@ -708,7 +782,11 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 			capabilities = CASE WHEN `+sameURL+` THEN capabilities END,
 			capabilities_hash = CASE WHEN `+sameURL+` THEN capabilities_hash END,
 			capabilities_refreshed_at = CASE WHEN `+sameURL+` THEN capabilities_refreshed_at END,
-			last_stats = CASE WHEN `+sameURL+` THEN last_stats END,
+			-- The node's last look at its mapped folders lists them by
+			-- position, so it describes the old mappings, not new ones.
+			last_stats = CASE WHEN NOT (`+sameURL+`) THEN NULL
+				WHEN $22::jsonb IS DISTINCT FROM path_mappings AND $22::jsonb IS NOT NULL THEN last_stats - 'path_mappings'
+				ELSE last_stats END,
 			capability_drift = CASE WHEN `+sameURL+` THEN capability_drift END,
 			capability_drift_baseline = CASE WHEN `+sameURL+` THEN capability_drift_baseline END,
 			network_access = CASE WHEN `+sameURL+` THEN network_access ELSE '{}'::jsonb END,
@@ -724,7 +802,7 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 		input.PublicURL != nil, publicURL,
 		input.DownloadArtifactDirOverride != nil, artifactDir,
 		input.DownloadArtifactMaxBytesOverride != nil, artifactMaxBytes,
-		sourceAccess)
+		sourceAccess, pathMappings)
 	n, err := scanNode(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNodeNotFound
@@ -747,6 +825,26 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
+// refuseEnablingPlaceholder refuses to enable a Mac's node while it holds a
+// pairing placeholder URL: the server enables it once it has reached the Mac
+// and read its capabilities, and the pairing's sweep or revoke deletes only
+// disabled nodes. An update that also gives it a real URL takes it over.
+func (r *Repository) refuseEnablingPlaceholder(ctx context.Context, id int, newURL *string) error {
+	nodeURL := ""
+	if newURL != nil {
+		nodeURL = *newURL
+	} else if err := r.pool.QueryRow(ctx, `SELECT url FROM stream_nodes WHERE id = $1`, id).Scan(&nodeURL); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // the update reports the missing node
+		}
+		return err
+	}
+	if IsPlaceholderURL(nodeURL) {
+		return fmt.Errorf("%w: this Mac's pairing is not confirmed yet; the server enables the node once it reaches the Mac", ErrInvalidNodeInput)
+	}
+	return nil
+}
+
 // UpdateHealth updates a node's health status, active job count, reported
 // egress bandwidth, last resource sample, and last network access report.
 //
@@ -762,28 +860,34 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 // admission reads, so one worker's disk reading landing on a row that now
 // addresses another can exclude a healthy node or admit a full one.
 func (r *Repository) UpdateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, networkAccess netaccess.NodeNetworkAccess) error {
-	return r.updateHealth(ctx, id, checkedURL, healthy, activeJobs, egressKbps, lastStats, networkAccess, nil)
+	return r.updateHealth(ctx, id, checkedURL, healthy, activeJobs, egressKbps, lastStats, nil, networkAccess, nil, nil)
 }
 
 // UpdateHealthReport persists one health check's full result, the node's drain
 // state included. It is UpdateHealth for callers that read the whole report.
 func (r *Repository) UpdateHealthReport(ctx context.Context, id int, checkedURL string, report HealthReport) error {
 	drainState := string(report.DrainState.normalized())
-	return r.updateHealth(ctx, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.LastStats, report.NetworkAccess, &drainState)
+	// Stored as the time the check was asked, as the pools hold it, so a pool
+	// reload keeps the same reservation boundary (#5626 review).
+	checkedAt := report.CheckedAt()
+	return r.updateHealth(ctx, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.LastStats, report.PathMappingsFor, report.NetworkAccess, &drainState, &checkedAt)
 }
 
-// updateHealth writes a health result. A nil drainState leaves the stored
-// drain state as it is.
-func (r *Repository) updateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, drainState *string) error {
+// updateHealth writes a health result. lastStats keeps its report of the
+// mapped folders only while the row holds mappingsFor, the list it describes
+// by position. A nil drainState leaves the stored drain state as it is; a nil
+// checkedAt stores now as the check time.
+func (r *Repository) updateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, mappingsFor []nodesource.PathMapping, networkAccess netaccess.NodeNetworkAccess, drainState *string, checkedAt *time.Time) error {
 	networkAccessJSON, err := marshalNetworkAccess(networkAccess)
 	if err != nil {
 		return fmt.Errorf("update node health: %w", err)
 	}
 	tag, err := r.pool.Exec(ctx,
-		`UPDATE stream_nodes SET healthy = $2, active_jobs = $3, egress_kbps = $4, last_stats = $5, network_access = $7,
-		        drain_state = COALESCE($8, drain_state), last_health_check = NOW()
+		`UPDATE stream_nodes SET healthy = $2, active_jobs = $3, egress_kbps = $4, network_access = $7,
+		        last_stats = CASE WHEN path_mappings = $10::jsonb THEN $5::jsonb ELSE $5::jsonb - 'path_mappings' END,
+		        drain_state = COALESCE($8, drain_state), last_health_check = COALESCE($9::timestamptz, NOW())
 		 WHERE id = $1 AND rtrim(url, '/') = rtrim($6, '/')`,
-		id, healthy, activeJobs, egressKbps, lastStats, checkedURL, networkAccessJSON, drainState)
+		id, healthy, activeJobs, egressKbps, lastStats, checkedURL, networkAccessJSON, drainState, checkedAt, pathMappingsColumn(mappingsFor))
 	if err != nil {
 		return fmt.Errorf("update node health: %w", err)
 	}

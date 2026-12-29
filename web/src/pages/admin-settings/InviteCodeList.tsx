@@ -39,7 +39,7 @@ export interface InviteCodeListProps {
   onDelete: (code: InviteCode) => void;
 }
 
-/** The invite codes: a table from `lg` up, cards below it. */
+/** The invite codes: a table from `lg` up (later at a larger text size), cards below it. */
 export function InviteCodeList(props: InviteCodeListProps) {
   const t = useT();
   const showTable = useLibrariesTableLayout();

@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,15 +11,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// ReadAdminDevices retains the existing bounded fanout across account stores.
-// It enumerates all device metadata; it does not send device or playback commands.
+// ReadAdminDevices lists every account's devices, in no particular order.
+//
+// When the user store keeps every account in this handler's database (the
+// Postgres provider), the read is a fixed number of statements however many
+// accounts there are: one over users and one batch of four over the inventory
+// tables. The device list reads it once per page. Otherwise, which is the
+// SQLite provider (one database per account), it reads each account's store,
+// eight at a time.
 func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSummaryView, error) {
 	if h.userRepo == nil || h.storeProv == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
@@ -30,7 +39,52 @@ func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSumma
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
 	}
 
-	perUser := make([][]adminDeviceSummaryResponse, len(users))
+	read := h.readDevicesPerAccount
+	if h.accountsShareDatabase() {
+		read = h.readSharedDevices
+	}
+	devices, err := read(ctx, users)
+	if err != nil {
+		slog.ErrorContext(ctx, "admin list devices failed", "component", "api", "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
+	}
+
+	return devices, nil
+}
+
+// accountsShareDatabase reports whether every account's device rows live in
+// this handler's own database, so one statement can read them all.
+func (h *AdminHandler) accountsShareDatabase() bool {
+	if h.pool == nil {
+		return false
+	}
+	shared, ok := h.storeProv.(interface{ StoresAccountsIn(*pgxpool.Pool) bool })
+	return ok && shared.StoresAccountsIn(h.pool)
+}
+
+// readSharedDevices is ReadAdminDevices over the shared tables.
+func (h *AdminHandler) readSharedDevices(ctx context.Context, users []*models.User) ([]AdminDeviceSummaryView, error) {
+	ids := make([]int, len(users))
+	for i, user := range users {
+		ids[i] = user.ID
+	}
+	inventories, err := pgstore.NewAccountDevices(h.pool).ReadInventories(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	devices := make([]AdminDeviceSummaryView, 0, len(users))
+	for _, user := range users {
+		if inventory := inventories[user.ID]; inventory != nil {
+			devices = append(devices, buildAdminDeviceSummaries(user.ID, user.Username, user.Email, inventory.Settings, inventory.Values, inventory.Devices, inventory.ProfileNames)...)
+		}
+	}
+	return devices, nil
+}
+
+// readDevicesPerAccount is ReadAdminDevices with a bounded fanout across the
+// account stores.
+func (h *AdminHandler) readDevicesPerAccount(ctx context.Context, users []*models.User) ([]AdminDeviceSummaryView, error) {
+	perUser := make([][]AdminDeviceSummaryView, len(users))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(8)
 	for i, user := range users {
@@ -72,20 +126,9 @@ func (h *AdminHandler) ReadAdminDevices(ctx context.Context) ([]AdminDeviceSumma
 		})
 	}
 	if err := g.Wait(); err != nil {
-		slog.ErrorContext(ctx, "admin list devices failed", "component", "api", "error", err)
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list devices")
+		return nil, err
 	}
-
-	devices := make([]adminDeviceSummaryResponse, 0)
-	for _, batch := range perUser {
-		devices = append(devices, batch...)
-	}
-
-	slices.SortFunc(devices, func(a, b AdminDeviceSummaryView) int {
-		return cmp.Or(cmp.Compare(b.LastUpdated, a.LastUpdated), cmp.Compare(a.Username, b.Username), cmp.Compare(a.DeviceName, b.DeviceName), cmp.Compare(a.DeviceID, b.DeviceID))
-	})
-
-	return devices, nil
+	return slices.Concat(perUser...), nil
 }
 
 // ReadAdminDevice includes the legacy settings array for bridge compatibility.
@@ -172,6 +215,8 @@ func (h *AdminHandler) ReadAdminDevice(ctx context.Context, userIDRawInput, devi
 		DeviceID:       summary.DeviceID,
 		DeviceName:     summary.DeviceName,
 		DevicePlatform: summary.DevicePlatform,
+		ClientVersion:  summary.ClientVersion,
+		ClientBuild:    summary.ClientBuild,
 		OverrideCount:  summary.OverrideCount,
 		ProfileCount:   summary.ProfileCount,
 		Profiles:       summary.Profiles,
@@ -204,6 +249,12 @@ func (h *AdminHandler) ReadAdminUserDevices(ctx context.Context, userID int) ([]
 	if user == nil {
 		return nil, auth.ErrNotFound
 	}
+	return h.readAdminUserDevicesOf(ctx, user)
+}
+
+// readAdminUserDevicesOf is ReadAdminUserDevices for an account already read.
+func (h *AdminHandler) readAdminUserDevicesOf(ctx context.Context, user *models.User) ([]AdminUserDeviceView, error) {
+	userID := user.ID
 	store, err := h.storeProv.ForUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("user store: %w", err)
@@ -265,6 +316,115 @@ func (h *AdminHandler) ReadAdminUserDevices(ctx context.Context, userID int) ([]
 		out = append(out, view)
 	}
 	return out, nil
+}
+
+// AdminAccountPeerNames is what a peer row of the direct-connection list shows
+// of one account: its username and the name of each of its devices by device ID.
+// A device with no name is absent from DeviceNames or holds an empty name.
+type AdminAccountPeerNames struct {
+	Username    string
+	DeviceNames map[string]string
+}
+
+// ErrPeerNamesIncomplete is returned with the names ReadAdminPeerNames did read
+// when, on the per-account read, an account or its devices could not be read.
+var ErrPeerNamesIncomplete = errors.New("peer names are incomplete")
+
+// ReadAdminPeerNames reads the names of several accounts for the peer list,
+// each equal to what ReadAdminUserDevices and the account's username give. An
+// account that does not exist has no entry. On the per-account read, an account
+// whose devices cannot be read has an entry with its username and no device
+// names, and an account whose read fails has none; either way the call returns
+// the names it read together with ErrPeerNamesIncomplete.
+//
+// When the user store keeps every account in this handler's database (the
+// Postgres provider), the read is a fixed number of statements however many
+// accounts there are: one over users and one batch of four over the inventory
+// tables. Otherwise, which is the SQLite provider (one database per account),
+// it reads each account with ReadAdminUserDevices' own reads; the count then
+// grows with the accounts, an accepted exception.
+func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (map[int]AdminAccountPeerNames, error) {
+	if h.userRepo == nil || h.storeProv == nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
+	}
+	if h.accountsShareDatabase() {
+		return h.readSharedPeerNames(ctx, userIDs)
+	}
+	names := make(map[int]AdminAccountPeerNames, len(userIDs))
+	incomplete := false
+	for _, userID := range userIDs {
+		user, err := h.userRepo.GetByID(ctx, userID)
+		if err != nil || user == nil {
+			if err != nil && !errors.Is(err, auth.ErrNotFound) {
+				slog.WarnContext(ctx, "peer name account read failed", "component", "api", "user_id", userID, "error", err)
+				incomplete = true
+			}
+			continue
+		}
+		views, err := h.readAdminUserDevicesOf(ctx, user)
+		if err != nil {
+			// The account was read, so its row keeps the username; only its device
+			// names are missing.
+			slog.WarnContext(ctx, "peer name device read failed", "component", "api", "user_id", userID, "error", err)
+			names[userID] = AdminAccountPeerNames{Username: user.Username}
+			incomplete = true
+			continue
+		}
+		entry := AdminAccountPeerNames{Username: user.Username, DeviceNames: make(map[string]string, len(views))}
+		for _, view := range views {
+			entry.DeviceNames[view.DeviceID] = view.DeviceName
+		}
+		names[userID] = entry
+	}
+	if incomplete {
+		return names, ErrPeerNamesIncomplete
+	}
+	return names, nil
+}
+
+// readSharedPeerNames is ReadAdminPeerNames over the shared tables.
+func (h *AdminHandler) readSharedPeerNames(ctx context.Context, userIDs []int) (map[int]AdminAccountPeerNames, error) {
+	names := make(map[int]AdminAccountPeerNames, len(userIDs))
+	if len(userIDs) == 0 {
+		return names, nil
+	}
+	rows, err := h.pool.Query(ctx, `
+		SELECT id, COALESCE(username, ''), COALESCE(email, '')
+		FROM users
+		WHERE id = ANY($1::bigint[])`, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("loading peer accounts: %w", err)
+	}
+	defer rows.Close()
+	type account struct{ username, email string }
+	accounts := make(map[int]account, len(userIDs))
+	for rows.Next() {
+		var id int
+		var found account
+		if err := rows.Scan(&id, &found.username, &found.email); err != nil {
+			return nil, fmt.Errorf("scanning peer account: %w", err)
+		}
+		accounts[id] = found
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("loading peer accounts: %w", err)
+	}
+	rows.Close()
+	inventories, err := pgstore.NewAccountDevices(h.pool).ReadInventories(ctx, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("loading peer device inventory: %w", err)
+	}
+	for id, found := range accounts {
+		entry := AdminAccountPeerNames{Username: found.username, DeviceNames: map[string]string{}}
+		if inventory := inventories[id]; inventory != nil {
+			summaries := buildAdminDeviceSummaries(id, found.username, found.email, inventory.Settings, inventory.Values, inventory.Devices, inventory.ProfileNames)
+			for _, summary := range summaries {
+				entry.DeviceNames[summary.DeviceID] = summary.DeviceName
+			}
+		}
+		names[id] = entry
+	}
+	return names, nil
 }
 
 func (h *AdminHandler) AdminDevicesAvailable() bool {

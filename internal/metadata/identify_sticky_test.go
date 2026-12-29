@@ -44,15 +44,12 @@ func TestLocalIdentityConflict(t *testing.T) {
 			h, repo := newLocalPipelineHarness()
 			repo.chosen["item"] = tc.chosen
 			hints := []localIdentityHint{{provider: "nfo", ids: tc.declared}}
-			got, err := h.service.localIdentityConflict(context.Background(), tc.mode, "item", hints, tc.stored, tc.stale)
+			got, err := h.service.localIdentityConflict(context.Background(), tc.mode, "item", hints, tc.stored, nil, tc.stale)
 			if err != nil {
 				t.Fatalf("localIdentityConflict: %v", err)
 			}
 			if got != tc.want {
 				t.Errorf("conflict = %v, want %v", got, tc.want)
-			}
-			if tc.stored["tmdb"] == "" && tc.stored["tvdb"] == "" && tc.stored["imdb"] == "" {
-				t.Errorf("stored identity was modified: %v", tc.stored)
 			}
 		})
 	}

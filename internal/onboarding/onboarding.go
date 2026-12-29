@@ -38,6 +38,7 @@ const (
 const (
 	gateRequests        = "requests"
 	gateWatchTogether   = "watch_together"
+	gateAudiobooks      = "audiobooks"
 	gateRecommendations = "recommendations"
 	gateNotifications   = "notifications"
 	gateCalendar        = "calendar"
@@ -117,6 +118,7 @@ type Flow struct {
 type Gates struct {
 	Requests        func(ctx context.Context) bool
 	WatchTogether   func(ctx context.Context) bool
+	Audiobooks      func(ctx context.Context) bool
 	Recommendations func(ctx context.Context) bool
 	Notifications   func(ctx context.Context) bool
 	Calendar        func(ctx context.Context) bool
@@ -127,6 +129,7 @@ func (g Gates) enabled(ctx context.Context, gate string) bool {
 	check := map[string]func(context.Context) bool{
 		gateRequests:        g.Requests,
 		gateWatchTogether:   g.WatchTogether,
+		gateAudiobooks:      g.Audiobooks,
 		gateRecommendations: g.Recommendations,
 		gateNotifications:   g.Notifications,
 		gateCalendar:        g.Calendar,
@@ -143,10 +146,17 @@ func (g Gates) enabled(ctx context.Context, gate string) bool {
 // that may not request: a child profile, or one the household manager
 // blocked from requests.
 func FlowFor(ctx context.Context, gates Gates, surface string, noRequests bool) Flow {
+	// Steps behind the same gate must see the same setting for this flow.
+	enabled := make(map[string]bool)
 	steps := make([]Step, 0, len(tourSteps))
 	for _, step := range tourSteps {
-		if step.gate != "" && !gates.enabled(ctx, step.gate) {
-			continue
+		if step.gate != "" {
+			if _, checked := enabled[step.gate]; !checked {
+				enabled[step.gate] = gates.enabled(ctx, step.gate)
+			}
+			if !enabled[step.gate] {
+				continue
+			}
 		}
 		if surface == SurfaceTV && step.needsInput {
 			continue

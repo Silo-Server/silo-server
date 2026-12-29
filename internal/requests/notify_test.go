@@ -4,29 +4,6 @@ import (
 	"context"
 )
 
-type recordedApproval struct {
-	requestID string
-	origin    ApprovalOrigin
-}
-
-type recordingLifecycleNotifier struct {
-	submitted []string
-	approved  []recordedApproval
-	declined  []string
-}
-
-func (n *recordingLifecycleNotifier) RequestSubmitted(_ context.Context, req Request) {
-	n.submitted = append(n.submitted, req.ID)
-}
-
-func (n *recordingLifecycleNotifier) RequestApproved(_ context.Context, req Request, origin ApprovalOrigin) {
-	n.approved = append(n.approved, recordedApproval{requestID: req.ID, origin: origin})
-}
-
-func (n *recordingLifecycleNotifier) RequestDeclined(_ context.Context, req Request) {
-	n.declined = append(n.declined, req.ID)
-}
-
 type fakeNotifier struct {
 	requestIDs []string
 	contentIDs []string

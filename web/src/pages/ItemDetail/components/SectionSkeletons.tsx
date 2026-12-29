@@ -37,33 +37,6 @@ export function CrewSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** Skeleton for the season poster carousel (portrait cards + title) */
-export function SeasonCarouselSkeleton({ count = 6 }: { count?: number }) {
-  return (
-    <section>
-      <div className="mb-5 flex items-end justify-between gap-4">
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="h-4 w-14" />
-      </div>
-      <div className="relative">
-        <div className="overflow-hidden pb-5">
-          <div className="flex gap-4">
-            {Array.from({ length: count }, (_, i) => (
-              <div key={i} className="w-[160px] shrink-0 sm:w-[170px]">
-                <Skeleton className="aspect-[2/3] w-full rounded-xl" />
-                <div className="px-0.5 pt-2.5">
-                  <Skeleton className="h-3.5 w-[70%]" />
-                  <Skeleton className="mt-1 h-3 w-[50%]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /** Skeleton for the "More Like This" poster carousel. */
 export function RecommendationGridSkeleton({ count = 6 }: { count?: number }) {
   const { cardPresentation } = useUICustomization();
@@ -86,7 +59,7 @@ export function RecommendationGridSkeleton({ count = 6 }: { count?: number }) {
 /** The episode card caption: title line, date and runtime, three description lines. */
 function EpisodeCaptionSkeleton() {
   return (
-    <div className="mt-2 space-y-1.5">
+    <div className="mt-2 min-h-[6.5rem] space-y-1.5">
       <Skeleton className="h-4 w-32" />
       <Skeleton className="h-3 w-24" />
       <Skeleton className="h-3 w-full" />
@@ -96,28 +69,20 @@ function EpisodeCaptionSkeleton() {
   );
 }
 
-/** Skeleton for the episode grid on a season page (landscape cards + text) */
-export function EpisodeGridSkeleton({ count = 10 }: { count?: number }) {
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i}>
-          <Skeleton className="aspect-video w-full rounded-lg" />
-          <EpisodeCaptionSkeleton />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Skeleton for a horizontal episode carousel (landscape cards + text) */
-export function EpisodeCarouselSkeleton({ count = 5 }: { count?: number }) {
+export function EpisodeCarouselSkeleton({
+  count = 5,
+  showHeading = true,
+}: {
+  count?: number;
+  showHeading?: boolean;
+}) {
   return (
     <div>
-      <Skeleton className="mb-5 h-6 w-36" />
-      <div className="flex gap-3 overflow-hidden">
+      {showHeading && <Skeleton className="mb-5 h-6 w-36" />}
+      <div className="flex gap-4 overflow-hidden py-1">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="w-[240px] shrink-0">
+          <div key={i} className="w-[min(64vw,17rem)] shrink-0 lg:w-[clamp(14rem,20vw,22rem)]">
             <Skeleton className="aspect-video w-full rounded-[1.1rem]" />
             <EpisodeCaptionSkeleton />
           </div>

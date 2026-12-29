@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -18,69 +19,61 @@ import (
 )
 
 type memRSSFeedStore struct {
+	RSSFeedStore
+
 	mu   sync.Mutex
 	rows map[string]RSSFeed
 }
 
 func newMemRSSFeedStore() *memRSSFeedStore { return &memRSSFeedStore{rows: map[string]RSSFeed{}} }
 
-func (m *memRSSFeedStore) ListUserFeeds(_ context.Context, userID, profileID string) ([]RSSFeed, error) {
+func (m *memRSSFeedStore) ListFeeds(context.Context) ([]RSSFeed, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([]RSSFeed, 0)
+	out := make([]RSSFeed, 0, len(m.rows))
 	for _, f := range m.rows {
-		if f.UserID == userID && f.ProfileID == profileID && f.ClosedAt == nil {
-			out = append(out, f)
-		}
+		out = append(out, f)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
 	return out, nil
-}
-
-func (m *memRSSFeedStore) GetFeed(_ context.Context, id string) (RSSFeed, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f, ok := m.rows[id]
-	if !ok {
-		return RSSFeed{}, ErrNotFound
-	}
-	return f, nil
 }
 
 func (m *memRSSFeedStore) GetFeedBySlug(_ context.Context, slug string) (RSSFeed, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, f := range m.rows {
-		if f.Slug == slug && f.ClosedAt == nil {
+		if f.Slug == slug {
 			return f, nil
 		}
 	}
 	return RSSFeed{}, ErrNotFound
 }
 
+func (m *memRSSFeedStore) FeedsForEntities(_ context.Context, entityType string, ids []string) (map[string]RSSFeed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]RSSFeed{}
+	for _, f := range m.rows {
+		if f.EntityType == entityType && slices.Contains(ids, f.EntityID) {
+			if prev, ok := out[f.EntityID]; !ok || f.CreatedAt.Before(prev.CreatedAt) {
+				out[f.EntityID] = f
+			}
+		}
+	}
+	return out, nil
+}
+
 func (m *memRSSFeedStore) CreateFeed(_ context.Context, f RSSFeed) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, existing := range m.rows {
-		if existing.Slug == f.Slug && existing.ClosedAt == nil {
-			return errors.New("unique violation duplicate key")
+		if existing.Slug == f.Slug {
+			return ErrSlugInUse
 		}
 	}
 	f.CreatedAt = time.Now()
+	f.UpdatedAt = f.CreatedAt
 	m.rows[f.ID] = f
-	return nil
-}
-
-func (m *memRSSFeedStore) CloseFeed(_ context.Context, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f, ok := m.rows[id]
-	if !ok {
-		return nil
-	}
-	now := time.Now()
-	f.ClosedAt = &now
-	m.rows[id] = f
 	return nil
 }
 
@@ -168,13 +161,6 @@ func (s *accessMediaStore) GetAudiobookByID(_ context.Context, id string, filter
 	return s.item, nil
 }
 
-func (s *accessMediaStore) GetMediaFiles(_ context.Context, id string, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
-	if !s.visible(id, filter) {
-		return []*models.MediaFile{}, nil
-	}
-	return catalog.FilterMediaFilesByAccess(s.files, filter), nil
-}
-
 // ownerFeedFixture is one open feed owned by user 1, profile "kid", for a
 // PG-13 book with a version in library 1 and another in library 2. The owner
 // starts with access to library 1 only.
@@ -206,7 +192,7 @@ func newOwnerFeedFixture(t *testing.T) ownerFeedFixture {
 	resolver := newFakeOwnerResolver().set("1", "kid", owner)
 	feeds := newMemRSSFeedStore()
 	if err := feeds.CreateFeed(context.Background(), RSSFeed{
-		ID: "feed-1", UserID: "1", ProfileID: "kid", LibraryItemID: "book-1", Slug: "owner-feed",
+		ID: "feed-1", UserID: "1", ProfileID: "kid", EntityType: FeedEntityLibraryItem, EntityID: "book-1", Slug: "owner-feed",
 	}); err != nil {
 		t.Fatal(err)
 	}

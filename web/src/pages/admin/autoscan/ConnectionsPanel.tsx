@@ -556,7 +556,7 @@ export default function ConnectionsPanel() {
               )}
               <span
                 className={
-                  testResult.ok ? "text-green-600 dark:text-green-400" : "text-destructive"
+                  testResult.ok ? "text-green-600 dark:text-green-400" : "text-destructive-label"
                 }
               >
                 {testResult.ok

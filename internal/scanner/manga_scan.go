@@ -25,19 +25,33 @@ import (
 // chapter files are kept as readable type='ebook' items exactly as the ebook
 // pipeline does, while each file additionally find-or-creates a single
 // type='manga' series item per series folder and links the chapter to it.
-func (s *Scanner) ScanMangaFolder(ctx context.Context, folder *models.MediaFolder) error {
+// The returned ScanResult counts chapter files as ScanEbookFolder's does, and
+// the series it removed as deleted items.
+func (s *Scanner) ScanMangaFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
 	if s == nil || folder == nil {
-		return fmt.Errorf("ScanMangaFolder: nil scanner or folder")
+		return nil, errors.New("ScanMangaFolder: nil scanner or folder")
 	}
 	return s.scanMangaPaths(ctx, folder, folder.Paths, true)
 }
 
 // scanMangaPaths mirrors scanEbookPaths exactly (root collection, worker pool,
 // missing-file reconciliation) but dispatches each file to reconcileMangaFile.
-func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool) error {
+func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool) (*ScanResult, error) {
 	if s == nil || folder == nil {
-		return fmt.Errorf("scanMangaPaths: nil scanner or folder")
+		return nil, errors.New("scanMangaPaths: nil scanner or folder")
 	}
+	result := &ScanResult{}
+	if err := s.scanMangaPathsInto(ctx, folder, roots, fullScan, result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// scanMangaPathsInto runs the scan for scanMangaPaths, adding its counts to
+// result.
+//
+//nolint:funlen // scanMangaPaths' body, already over the limit, moved behind the function that returns the result
+func (s *Scanner) scanMangaPathsInto(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool, result *ScanResult) error {
 	ctx = withScopedScan(ctx, fullScan)
 	warning, err := s.scanWarningBeforeWalk(ctx, folder.ID, fullScan)
 	if err != nil {
@@ -60,7 +74,7 @@ func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder
 	}
 
 	if len(candidates) == 0 {
-		return s.reconcileMangaScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning)
+		return s.reconcileMangaScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
 	}
 
 	workers := ebookScanWorkers()
@@ -81,8 +95,10 @@ func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder
 		cancelMu  sync.Mutex
 		failures  scanFailures
 		cancelErr error
+		files     bookFileCounts
 	)
 	start := time.Now()
+	defer files.addTo(result, &skipped)
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -91,7 +107,7 @@ func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileMangaFile(ctx, folder, path, &skipped, groupLocks); err != nil {
+				if err := s.reconcileMangaFile(ctx, folder, path, &skipped, &files, groupLocks); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -163,30 +179,33 @@ func (s *Scanner) scanMangaPaths(ctx context.Context, folder *models.MediaFolder
 	for _, p := range candidates {
 		seenPaths[p] = true
 	}
-	return s.reconcileMangaScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning)
+	return s.reconcileMangaScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result)
 }
 
 // reconcileMangaScan runs the shared ebook missing-file reconciliation (which
 // removes vanished chapters) and then deletes any type='manga' series left with
 // no chapters. Series items are file-less parents reconciled by chapter count,
 // not file presence — catalog.ReconcileFolderMembership deliberately skips them.
-func (s *Scanner) reconcileMangaScan(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, inventoryAt time.Time, seenPaths map[string]bool, fullScan bool, warning catalog.ScanWarning) error {
-	if err := s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning); err != nil {
+func (s *Scanner) reconcileMangaScan(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, inventoryAt time.Time, seenPaths map[string]bool, fullScan bool, warning catalog.ScanWarning, result *ScanResult) error {
+	if err := s.reconcileEbookScan(ctx, folder, scans, inventoryAt, seenPaths, fullScan, warning, result); err != nil {
 		return err
 	}
-	return s.deleteOrphanedMangaSeries(ctx, folder.ID)
+	deleted, err := s.deleteOrphanedMangaSeries(ctx, folder.ID)
+	result.ItemsDeleted += deleted
+	return err
 }
 
 // deleteOrphanedMangaSeries removes type='manga' series items in the folder that
 // have no remaining linked chapters (e.g. once every chapter was deleted as
-// missing). The cascade clears the now-empty library membership.
-func (s *Scanner) deleteOrphanedMangaSeries(ctx context.Context, folderID int) error {
+// missing). The cascade clears the now-empty library membership. It returns
+// the number of series it deleted.
+func (s *Scanner) deleteOrphanedMangaSeries(ctx context.Context, folderID int) (int, error) {
 	if s == nil || s.fileRepo == nil {
-		return nil
+		return 0, nil
 	}
 	tx, err := s.fileRepo.Pool().Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin orphaned manga series delete tx: %w", err)
+		return 0, fmt.Errorf("begin orphaned manga series delete tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -203,37 +222,38 @@ func (s *Scanner) deleteOrphanedMangaSeries(ctx context.Context, folderID int) e
 		RETURNING mi.content_id
 	`, folderID)
 	if err != nil {
-		return fmt.Errorf("deleting orphaned manga series for folder %d: %w", folderID, err)
+		return 0, fmt.Errorf("deleting orphaned manga series for folder %d: %w", folderID, err)
 	}
 	defer rows.Close()
 	var deletedIDs []string
 	for rows.Next() {
 		var contentID string
 		if err := rows.Scan(&contentID); err != nil {
-			return fmt.Errorf("scanning deleted manga series id: %w", err)
+			return 0, fmt.Errorf("scanning deleted manga series id: %w", err)
 		}
 		deletedIDs = append(deletedIDs, contentID)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterating deleted manga series ids: %w", err)
+		return 0, fmt.Errorf("iterating deleted manga series ids: %w", err)
 	}
 	if err := catalog.EnqueueSearchIndexDeletes(ctx, tx, deletedIDs); err != nil {
-		return fmt.Errorf("enqueueing catalog search manga series delete: %w", err)
+		return 0, fmt.Errorf("enqueueing catalog search manga series delete: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit orphaned manga series delete tx: %w", err)
+		return 0, fmt.Errorf("commit orphaned manga series delete tx: %w", err)
 	}
 	if len(deletedIDs) > 0 {
 		slog.InfoContext(ctx, "manga scan: removed orphaned series", "component", "scanner", "folder_id", folderID, "deleted", len(deletedIDs))
 	}
-	return nil
+	return len(deletedIDs), nil
 }
 
 // reconcileMangaFile indexes one .cbz/.cbr chapter file: it keeps the file as a
 // readable type='ebook' chapter item (exactly as reconcileEbookFile does), then
 // find-or-creates the single type='manga' series item for the chapter's series
 // folder and links the chapter to it with its parsed index/volume.
-func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, groupLocks *ebookGroupLocks) error {
+// A non-nil files counts the chapter file when its row is written.
+func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -260,6 +280,28 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	if err != nil {
 		return fmt.Errorf("parse manga file %s: %w", filePath, err)
 	}
+	// A chapter reads only an OPF file named after it. Its folder holds a
+	// series, which metadata.opf and metadata.json do not describe.
+	own := filepath.Join(filepath.Dir(filePath), ebookTitleFromPath(filePath)+".opf")
+	ownInfo, err := readBookInfoFile(own)
+	ownRejected := errors.Is(err, errBookInfoRejected)
+	switch {
+	case isBookInfoUnreadable(err):
+		return fmt.Errorf("read info file %s: %w", own, err)
+	case ownRejected:
+		slog.WarnContext(ctx, "manga scan: info file ignored", "component", "scanner", "path", own, "error", err)
+		// A listed chapter may show what the file said before it broke, so it stays as
+		// it is until the file is repaired. A new one is listed without it.
+		var listed bool
+		if err := s.fileRepo.Pool().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND content_id <> '' AND missing_since IS NULL)`,
+			filePath).Scan(&listed); err != nil {
+			return fmt.Errorf("find manga chapter: %w", err)
+		}
+		if listed {
+			return nil
+		}
+	}
+	parsed.applyInfo(ownInfo)
 	if parsed.Title == "" {
 		parsed.Title = ebookDisplayTitleFromPath(filePath)
 	}
@@ -274,32 +316,56 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	// 1. Keep the file as a readable type='ebook' chapter item, exactly as the
 	//    ebook pipeline does (cover + page count + media file + membership).
 	chapterGroupKey := ebookContentGroupKey(&parsed, filePath)
+	authors, err := s.resolveBookPeople(ctx, parsed.credits())
+	if err != nil {
+		return fmt.Errorf("resolve manga chapter authors: %w", err)
+	}
 	chapterID, err := func() (string, error) {
 		unlock := groupLocks.lock(chapterGroupKey)
 		defer unlock()
 
-		contentID, curated, err := s.upsertEbookMediaItem(ctx, folder.ID, filePath, &parsed, chapterGroupKey)
-		if err != nil {
-			return "", fmt.Errorf("upsert manga chapter item: %w", err)
+		file := buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsed, chapterGroupKey)
+		if ownRejected {
+			// The skip check knows only the chapter's file, so without its time each
+			// scan reads the chapter again, until the info file is repaired.
+			file.FileModifiedAt = nil
 		}
-		if err := s.upsertEbookMediaFile(ctx, folder, contentID, filePath, size, modifiedAt, &parsed, chapterGroupKey); err != nil {
-			return "", fmt.Errorf("upsert manga chapter file: %w", err)
+		var added bool
+		if err := catalog.RetryOnDeadlock(ctx, func() error {
+			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
+				if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
+					return err
+				}
+				if err := tx.QueryRow(ctx, `
+					SELECT mf.content_id FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+					WHERE mf.file_path = $1 AND mi.type = 'ebook'
+				`, filePath).Scan(&file.ContentID); errors.Is(err, pgx.ErrNoRows) {
+					file.ContentID, err = findEbookByContentGroupKey(ctx, tx, &file, &parsed)
+					if err != nil {
+						return err
+					}
+				} else if err != nil {
+					return fmt.Errorf("find manga chapter: %w", err)
+				}
+				if err := lockBookFilesTx(ctx, tx, file.ContentID, filePath); err != nil {
+					return err
+				}
+				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, authors)
+				return err
+			})
+		}); err != nil {
+			return "", fmt.Errorf("write manga chapter: %w", err)
 		}
-		if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, contentID, filePath, &parsed); err != nil {
+		files.wrote(added)
+		if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, file.ContentID, filePath, &parsed); err != nil {
 			slog.WarnContext(ctx, "manga scan: local cover upload failed", "component", "scanner",
 				"folder_id", folder.ID,
-				"content_id", contentID,
+				"content_id", file.ContentID,
 				"path", filePath,
 				"error", err,
 			)
 		}
-		if err := s.upsertEbookPeople(ctx, contentID, &parsed, curated); err != nil {
-			return "", fmt.Errorf("upsert manga chapter people: %w", err)
-		}
-		if err := insertEbookLibraryMembership(ctx, s.fileRepo.Pool(), contentID, folder.ID); err != nil {
-			return "", fmt.Errorf("upsert manga chapter library membership: %w", err)
-		}
-		return contentID, nil
+		return file.ContentID, nil
 	}()
 	if err != nil {
 		return err
@@ -458,7 +524,7 @@ func (s *Scanner) mangaFileShouldSkip(ctx context.Context, folder *models.MediaF
 		return false, err
 	}
 	files := state[filePath]
-	if _, unchanged := unchangedEbookFile(files, filePath, size, modifiedAt); !unchanged {
+	if !unchangedEbookFile(files, filePath, size, modifiedAt) {
 		return false, nil
 	}
 	// unchangedEbookFile only reports unchanged for exactly one file row.

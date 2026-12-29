@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -15,6 +16,29 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
+
+const loginTestPassword = "correct horse battery"
+
+// The login tests exercise account and profile selection. Give each account
+// a real bcrypt hash at the same test cost used for profile PINs.
+func loginTestAccount(t *testing.T, pool *pgxpool.Pool, username, email string, local bool) *models.User {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(loginTestPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user models.User
+	err = pool.QueryRow(t.Context(), `INSERT INTO users
+		(username, email, password_hash, local_password_login_enabled, role, permissions, access_group_id)
+		VALUES ($1, $2, $3, $4, 'user', $5, (SELECT id FROM access_groups WHERE is_default))
+		RETURNING id, username, email`, username, email, string(hash), local, auth.DefaultUserPermissions()).
+		Scan(&user.ID, &user.Username, &user.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { jellyfin12Exec(t, pool, `DELETE FROM users WHERE id = $1`, user.ID) })
+	return &user
+}
 
 // countingDirectory stands in for an LDAP plugin: it records every password
 // it was asked to check and accepts none.
@@ -49,13 +73,7 @@ func TestLoginPINConventionStaysLocalDB(t *testing.T) {
 		Info:     auth.LoginProviderInfo{ID: "plugin:1:ldap", DisplayName: "Directory", Mode: auth.ProviderModeCredentials, InstallationID: 1},
 		Provider: directory,
 	}})
-	off := false
-	linked, err := users.Create(ctx, models.CreateUserInput{Username: fmt.Sprintf("jfdir-%d", suffix), Email: fmt.Sprintf("jfdir-%d@example.test", suffix),
-		Password: "correct horse battery", Role: models.RoleUser, LocalPasswordLoginEnabled: &off})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, linked.ID) })
+	linked := loginTestAccount(t, pool, fmt.Sprintf("jfdir-%d", suffix), fmt.Sprintf("jfdir-%d@example.test", suffix), false)
 
 	stores := pgstore.NewPostgresProvider(pool)
 	resolver := NewLoginResolver(svc, stores, NewSessionStore(time.Hour, nil), nil, nil)
@@ -69,12 +87,7 @@ func TestLoginPINConventionStaysLocalDB(t *testing.T) {
 		}
 	}
 
-	local, err := users.Create(ctx, models.CreateUserInput{Username: fmt.Sprintf("jflocal-%d", suffix), Email: fmt.Sprintf("jflocal-%d@example.test", suffix),
-		Password: "correct horse battery", Role: models.RoleUser})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, local.ID) })
+	local := loginTestAccount(t, pool, fmt.Sprintf("jflocal-%d", suffix), fmt.Sprintf("jflocal-%d@example.test", suffix), true)
 	store, err := stores.ForUser(ctx, local.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +101,7 @@ func TestLoginPINConventionStaysLocalDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	directory.passwords = nil
-	session, err := resolver.Resolve(ctx, local.Username+"#Kid", "correct horse battery#4321", "test", "")
+	session, err := resolver.Resolve(ctx, local.Username+"#Kid", loginTestPassword+"#4321", "test", "")
 	if err != nil {
 		t.Fatalf("password#PIN sign-in: %v", err)
 	}
@@ -104,7 +117,7 @@ func TestLoginPINConventionStaysLocalDB(t *testing.T) {
 
 	// Selecting the directory permits only the original password attempt,
 	// even when the caller supplied the account's old local password as fallback.
-	_, _, usedFallback, err := svc.CompatLoginWithLocalFallback(ctx, linked.Username, "directory-secret#4321", "correct horse battery", "test", "", "")
+	_, _, usedFallback, err := svc.CompatLoginWithLocalFallback(ctx, linked.Username, "directory-secret#4321", loginTestPassword, "test", "", "")
 	if !errors.Is(err, auth.ErrInvalidCredentials) || usedFallback {
 		t.Fatalf("directory fallback: used = %v, error = %v", usedFallback, err)
 	}

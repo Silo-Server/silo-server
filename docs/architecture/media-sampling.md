@@ -67,8 +67,8 @@ Supported:
 | Part | Values |
 |---|---|
 | Sampling mode | `Window` (start and duration; `KeyframesOnly` decodes only video keyframes and needs `Stats`), `Samples` (the keyframe at or before each of a list of times; `Stats` or `Sheets`), `At` (the frame at a time; `Images` only) |
-| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
-| Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Sheets`; see [Hardware decode](#hardware-decode) |
+| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals, on the source's channels or, with `Stereo`, on its stereo downmix), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
+| Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Images` and `Sheets`; see [Hardware decode](#hardware-decode) |
 
 Audio and `Stats` may share one run: ffmpeg reads the input once and writes
 the audio output first and the statistics of the first video stream
@@ -84,6 +84,11 @@ filter instance is told apart by its position in the chain
 pixels darker than each threshold (`PBlack`), and luma and saturation
 minimum, 10th percentile, average, 90th percentile, and maximum. A frame
 missing any value, such as one cut short when ffmpeg stopped, is dropped.
+`Result.VideoFrames` is ffmpeg's own count of the frames the `Stats` output
+received, from its last `frame=` progress line, and is absent when ffmpeg
+printed none. A caller tells a span with no frame (zero)
+from frames the log parsers could not read (a count with no `Frames`): the
+credits tail pass stores the first as `sparse` and retries the second.
 
 `Samples` reads only the stretches of the file it samples. The runner first
 opens the input on its own (`-t 0` stream copy) and reads the container and
@@ -116,6 +121,17 @@ statistics. Rules:
   relayed input (a transcode node reading through the core) uses another form
   of the list, which the capability check covers; see
   [relayed concat](transcode-nodes.md#relayed-concat).
+- Lists keep the concat demuxer's default conversion of H.264 packets with
+  avcC extradata (MP4, Matroska) to Annex B, which puts each entry's
+  parameter sets before its keyframes. Each entry reopens the input, and the
+  MP4 demuxer signals new parameter sets only for a sample description that
+  differs from the first, so without the conversion an MP4 track that
+  returns to an earlier description decodes the later stretch with the
+  wrong parameter sets: wrong pictures that still count as decoded. The
+  conversion has its own failure: one malformed packet that
+  `h264_mp4toannexb` refuses ends the whole list as a read error while
+  ffmpeg still exits 0, so every later sample goes unread. Only the repair
+  of missing Sheets cells (below) turns it off, with `-auto_convert 0`.
 - Inpoints are container timestamps, while sample times count from the
   start of the file like every other result time, hence the start-time
   offset. Files remuxed with their original timestamps (`copyts`) often
@@ -126,9 +142,19 @@ statistics. Rules:
   so a list would decode nothing. They are read as one `KeyframesOnly`
   window from 10 s before the first sample to the last, and each sample
   takes the last keyframe at or before its time: the same frames, at the
-  cost of reading the whole span. `Sheets` also fall back to that window
-  when the HEVC decoder drops listed keyframes as duplicates (see the
-  `Sheets` rules below).
+  cost of reading the whole span. `Sheets` also fall back to a window
+  when the decoder drops listed keyframes as duplicates or an H.264 list
+  comes back empty (see the `Sheets` rules below).
+- An MP4/MOV whose first video track has an `stss` (sync sample table) that
+  lists none of its samples is read as that window too. ffmpeg then indexes
+  only the first sample as a keyframe, so every list entry would seek to the
+  start of the file and decode every keyframe up to its sample, and a long
+  file's list times out. The runner reads the box headers and table counts
+  once per run, under the same slots and timeout as the Matroska Cues
+  lookup, before choosing. A missing `stss` (every sample is a sync sample),
+  a non-empty `stps`, a `rap ` sample group, a sample table of at most one
+  sample (as a fragmented file's `moov` holds), or a check that cannot
+  finish or read the file keeps the list, and the next attempt checks again.
 - The VP9 decoder ignores `-skip_frame nokey`, so a VP9 sample decodes every
   frame from its keyframe to the outpoint. The first frame is still the one
   kept, but the cost grows with the keyframe interval.
@@ -138,6 +164,17 @@ statistics. Rules:
   with "Invalid data found when processing input", which would otherwise
   read as a broken file. This works with FFmpeg 7.1 (jellyfin-ffmpeg 7.1.4)
   and later.
+
+Every software attempt of a sampling read that passes `-skip_frame:v` also
+passes `-max_error_rate 1`.
+FFmpeg 8.1 and later exit 69 when a decoder's errors exceed two thirds of
+its errors and returned frames together, and a skipped frame counts as
+neither. A keyframes-only read of a window whose non-keyframes are damaged
+would fail although its keyframes decode and a full decode of the same window
+stays far under the limit. The option is global, so audio errors in the same
+run no longer stop it either; its outputs hold only what decoded. Hardware
+attempts keep the limit: a GPU that fails frame after frame must fail its
+attempt so the software attempt runs, and a damaged file takes the same path.
 
 Outputs read from ffmpeg's log run at `-loglevel repeat+info`: without
 `repeat`, ffmpeg folds identical consecutive lines into "Last message
@@ -181,26 +218,30 @@ An attempt with `Hardware` set decodes the request's video on the runner's
 configured pair until the playback probe cache is invalidated, and asks again
 after `HardwareRetryInterval` when `auto` resolved to no hardware; credits
 detection uses one. QSV, VAAPI, and VideoToolbox decode
-every video output (`SupportsHardwareDecode`); NVENC decodes only `Sheets`
-(`SupportsHardwareSheets`), on CUDA, so the stats chains cached intro
-fingerprints come from and the chapter-thumbnail images stay as they were. A
+every video output (`SupportsHardwareDecode`); NVENC decodes `Images`
+(`SupportsHardwareImages`) and `Sheets` (`SupportsHardwareSheets`) on CUDA,
+leaving the stats chains cached intro fingerprints come from unchanged. A
 hardware attempt needs a video output (`Images`, `Stats`, or `Sheets`); one
 whose output its accelerator does not decode fails as `unsupported` without
 starting ffmpeg. Audio in the same run always decodes in software.
 
 - QSV and VAAPI decode into VAAPI surfaces on a render device. QSV
   initializes its VAAPI parent device the way playback does
-  (`tonemap.QSVInitDeviceArgs`) and decodes through it.
+  (`tonemap.QSVInitDeviceArgs`) and decodes through it. Intel OpenCL HDR image
+  tone mapping also derives an OpenCL device (`opencl=ocl@va` or
+  `opencl=ocl@hw`).
 - NVENC decodes into CUDA surfaces on the CUDA device `HWDevice` names (an
   index, or the default when empty), declared as the filters' device too:
   `-init_hw_device cuda=cu[:N] -filter_hw_device cu -hwaccel cuda
   -hwaccel_output_format cuda`.
-- VideoToolbox decodes `Images` into system-memory frames, so software
-  filters apply to them directly. `Stats` asks for VideoToolbox surfaces
-  (`-hwaccel_output_format videotoolbox_vld`) and downloads them, because
-  only surfaces prove the decode ran on hardware: given a stream VideoToolbox
-  cannot decode, such as VP8, plain `-hwaccel videotoolbox` quietly decodes
-  in software, while the download of a software frame fails the attempt.
+- VideoToolbox decodes plain SDR (`ToneMap == nil`) and software-converted HDR
+  `Images` into system-memory frames so software filters apply directly, and
+  asks for VideoToolbox surfaces (`-hwaccel_output_format videotoolbox_vld`)
+  when converting standard HDR or classified SDR base layers through `scale_vt`
+  (when `scale_vt` and `hwdownload` are available) or running `Stats`. For
+  `Stats`, surfaces also prove the decode ran on hardware: given a stream
+  VideoToolbox cannot decode, such as VP8, plain `-hwaccel videotoolbox` quietly
+  decodes in software, while the download of a software frame fails the attempt.
 - Each hardware attempt reserves one device through
   `playback.AcquireHWDevice`, falling back to `playback.PickRenderDevice` for
   QSV and VAAPI, before its timeout starts, and releases it when the attempt ends, before
@@ -267,40 +308,79 @@ non-square-pixel video, such as 1440x1080 HDV or a DVD rip, comes out at its
 display width instead of squeezed. A square-pixel source, or one without a
 sample aspect ratio, scales to its own size, which ffmpeg passes through
 unchanged; a ratio outside 1:4 to 4:1 is taken for bad metadata and ignored.
-`ImageOutput.Width` then scales the image to an even width, keeping the
-aspect ratio; zero keeps that display size.
+`ImageOutput.Width` then caps the image to at most that even width with area
+scaling, keeping the aspect ratio and leaving narrower sources at their own
+width; zero keeps that display size. Every image chain converts to full-range
+BT.601 4:2:0 (`out_range=full:out_color_matrix=bt601,format=yuvj420p`) so JFIF
+decoders render BT.709 and tone-mapped frames without matrix or range shift.
 
-A hardware image attempt downloads VAAPI surfaces as NV12
-(`hwdownload,format=nv12`) before any scaling; see
-[Hardware decode](#hardware-decode).
+Hardware image attempts convert GPU surfaces (VAAPI, QSV, CUDA) on the GPU
+before downloading — scaling down to `4 * Width` when `Width > 0`, into NV12
+for SDR (`scale_vaapi` / `scale_cuda` + `hwdownload,format=nv12`) or P010 when
+handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
 
-`ImageOutput.ToneMap` converts an HDR source to SDR with the tone-map chains
-chapter thumbnails have always used, kept byte for byte; they differ from the
-playback chains in `tonemap`. VAAPI and QSV tone map on the GPU
-(`procamp_vaapi` and `tonemap_vaapi` before the download). Software attempts
-and VideoToolbox attempts tone map in software, which only happens with
-`ToneMap.AllowSoftware`; otherwise the attempt fails as `unsupported` before
-ffmpeg starts. The software chain is `tonemapx` (BT.2390) when the binary
-lists it and the standard `tonemap` filter's Hable curve otherwise, and both
-need `zscale`. The runner loads the capabilities for that choice once per
-run, when the first attempt that needs them starts, so a hardware attempt
-that succeeds never loads them. A failed load fails the attempt as
-`capabilities`, a missing filter as `unsupported`.
+`ImageOutput.ToneMap` converts an HDR source to SDR using `ToneMap.Source`
+(`tonemap.SourceKind`), without legacy `procamp_vaapi` or `tonemap_vaapi`:
+
+- Classified sources (`ToneMap.Source != ""`) use verified GPU tone mapping
+  when the accelerator and FFmpeg binary support the signal: OpenCL
+  (`tonemap_opencl`, BT.2390 with `peak=100:desat=0` and `apply_dovi` for
+  Dolby Vision) on Intel QSV and Intel VAAPI; `tonemap_cuda` on NVENC; and
+  `scale_vt` on VideoToolbox for standard HDR/SDR-base signals. `LoadCapabilities`
+  probes `-h filter=tonemap_opencl` and `-h filter=tonemap_cuda` for `bt2390`
+  and `apply_dovi` so stock FFmpeg builds that ship upstream `tonemap_opencl`
+  without Jellyfin's options do not select the OpenCL plan. SDR base layers
+  (`SourceSDRBT709`, `SourceSDRBT2020`) on non-VideoToolbox backends normalize
+  gamut via `zscale` (`tonemap.SoftwareConversionFilter`), since `scale_vaapi`
+  leaves BT.2020 primaries unconverted on Intel.
+- When no verified GPU tone mapper can handle the signal (stock FFmpeg without
+  `tonemap_cuda` or `tonemap_opencl`, non-Intel VAAPI such as AMD, full-range
+  PQ, or Dolby Vision Profile 5 on VideoToolbox), hardware attempts still
+  decode on the GPU — with VAAPI, QSV, and CUDA prescaling GPU surfaces before
+  download, while VideoToolbox delivers system-memory frames directly — before
+  converting in software with `tonemap.SoftwareConversionFilter` (no HDR
+  side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
+  lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
+  An older core talking to a newer transcode node during a rolling upgrade
+  sends no `Source`, and the current core sends none for an HDR file whose
+  catalog facts `tonemap.SampledFrameSource` cannot classify. A node with a
+  verified GPU tone mapper keeps converting on the GPU. One without it
+  (non-Intel VAAPI, or an FFmpeg without Jellyfin's `tonemap_opencl` or
+  `tonemap_cuda` options) converts in software when that is allowed and
+  otherwise refuses, where the removed `tonemap_vaapi` chain converted on the
+  GPU. Software attempts with an empty `Source` keep the best-effort chain.
+- Software luminance tone mapping requires `ToneMap.AllowSoftware` (SDR base
+  layers only normalize gamut with `zscale`, so they remain allowed);
+  otherwise the attempt fails before ffmpeg starts as `unsupported` wrapping
+  `ErrToneMapUnsupported`.
+- When `ImageOutput.Width > 0` and tone mapping runs in software, frames are
+  scaled down to the display width before tone mapping so CPU conversion only
+  touches thumbnail-sized pixels.
+- The runner caches capabilities once per run so a hardware attempt falling
+  back to software does not reload them. A failed load fails the attempt as
+  `capabilities`, a missing filter (such as Dolby Vision Profile 5 without
+  `tonemapx`) as `unsupported`.
 
 Chapter thumbnails keep their own attempt plan and failure reasons on top of
-this: a hardware-capable backend tries hardware and then software (unless
-software tone mapping is needed but not allowed), another configured backend
-such as NVENC tries an SDR frame twice in software, and no backend tries once
-in software. `chapterthumbs` maps each failed attempt to the reasons it
-persists (`decode_invalid_data`, `tonemap_unsupported`, `ffmpeg_probe_failed`,
-`hw_killed`, `hw_timeout`, `cpu_timeout`, `chapter_extract_failed`) with its
-own log rules rather than `Classify`, because those reasons decide per-file
-backoff. Its `Runner.Fallback` ends the run only after a hardware attempt
-that found invalid data or whose VideoToolbox software tone mapping was
-refused; every other failure moves on to the next planned attempt. When a
-frame was extracted but encoding or storing its image fails, the chapter
-records `chapter_upload_failed` and backs off on its own; the file is not
-marked failed.
+this: a hardware-capable backend (QSV, VAAPI, VideoToolbox, or NVENC) tries
+hardware and then software (unless HDR luminance tone mapping is needed and
+software tone mapping is not allowed), another configured backend tries an SDR
+frame twice in software, and no backend tries once in software. Chapter and marker thumbnails
+pass the configured `playback.preview_image_width` as `Width`; `ExtractStill`
+keeps `Width == 0` for full-resolution extra stills and frame posters and
+returns `ErrHDRDisabled` when `playback.chapter_thumbnail_hdr_policy` is
+`disabled` on an HDR file. `chapterthumbs` maps each failed attempt to the
+reasons it persists (`decode_invalid_data`, `tonemap_unsupported`,
+`ffmpeg_probe_failed`, `hw_killed`, `hw_timeout`, `cpu_timeout`,
+`chapter_extract_failed`) with its own log rules rather than `Classify`,
+because those reasons decide per-file backoff. Its `Runner.Fallback` ends the
+run after a hardware attempt that found invalid data or whose tone mapping was
+refused before ffmpeg started (`ErrToneMapUnsupported` or `capabilities`);
+every other failure (including a missing render device or an unsupported codec)
+moves on to the next planned attempt. When a frame was extracted but encoding
+or storing its image fails, the chapter records `chapter_upload_failed` and
+backs off on its own; the file is not marked failed.
 
 One extracted frame is bounded twice. `-max_pixels` before `-i` stops the
 decoder on a picture over `MaxImagePixels` (100 megapixels), and the runner
@@ -357,6 +437,14 @@ must use the returned height and reject chunks whose geometry differs.
   4K frame straight to a 300-pixel tile aliases: SSIM 0.94 against the
   software area scale on four 4K frames, where the two-step scale gives 0.999
   and downloads a fraction of the frame.
+
+  On Intel (QSV and VAAPI) `scale_vaapi` also gets `out_chroma_location=left`.
+  A frame that already fits would otherwise pass through unscaled, and
+  downloading the decoder's own surface while the decoder closes crashes
+  Intel's driver (intel/media-driver#2091). The option makes the filter copy
+  every frame. It also has the GPU place chroma to the left when it scales, so
+  on an Intel Arc the color of center- and top-left-sited sources shifted by
+  less than a source pixel. Brightness and left-sited sources did not change.
 - HDR sources are tone mapped in software after scaling, so the tone map
   only handles thumbnail-sized frames, followed by
   `scale=out_range=full:out_color_matrix=bt601`.
@@ -375,10 +463,9 @@ must use the returned height and reject chunks whose geometry differs.
   (Profile 5, compatibility id 0) without `tonemapx`, or one that does not
   allow software tone mapping, fails as `unsupported` before ffmpeg starts,
   so it makes no sheets rather than green and magenta ones. A base that is
-  already SDR only changes gamut. Without `Source` the [Images](#images)
-  chains apply, as best effort for sources whose catalog facts cannot be
-  classified; CUDA has none of those, so its attempt is `unsupported`. Images
-  take no `Source`.
+  already SDR only changes gamut. Without `Source` the best-effort chains apply
+  for sources whose catalog facts cannot be classified; CUDA sheets require
+  `Source`.
 - `metadata=print` logs a frame only when it carries metadata, so
   `metadata=mode=add` gives every frame a `sample` entry of -1 unless its
   packet was tagged. The log then counts every frame on stdout, and the Nth
@@ -437,12 +524,12 @@ must use the returned height and reject chunks whose geometry differs.
   within the audio show the window's last decoded keyframe and count as
   decoded, as samples between keyframes do. That keyframe can come before
   the video's final frame. A window counts a cell as filled when it has no
-  frame of its own or, after a dropped keyframe (below), shows an earlier
-  keyframe than its own; a tail sample's own frame is the last keyframe at
-  or before its time, as for any other sample. A file's duration follows
-  its longest track, so without this the samples of such an audio tail
-  failed every run; counting them as filled would still fail a short last
-  chunk made mostly of tail samples.
+  frame of its own or, after a dropped keyframe or in a verified window
+  (both below), shows an earlier keyframe than its own; a tail sample's own
+  frame is the last keyframe at or before its time, as for any other sample.
+  A file's duration follows its longest track, so without this the samples
+  of such an audio tail failed every run; counting them as filled would
+  still fail a short last chunk made mostly of tail samples.
 - A window demuxes with `-fflags +genpts`. AVI packets carry a DTS but no
   PTS, and without one the decoder stamps each frame with the DTS of the
   packet that released it. A reordering decoder holds each keyframe of a
@@ -458,25 +545,52 @@ must use the returned height and reject chunks whose geometry differs.
   the first frame show the first, so the grid never shifts. A run that had
   to fill more than 10 % of its cells (and more than one) fails as `empty`,
   which sends a hardware attempt on to software.
-- A list run that fails as `empty` after the decoder logged a dropped
-  keyframe is read again, in the same attempt, as a window. Two messages
-  mark a dropped keyframe. One decoder serves every list entry and nothing
-  resets it between them, so an HEVC CRA keyframe (open GOP) after a jump
-  takes a picture order count derived from the previous sample's. When that
-  count matches a picture still in the decoder's buffer, the decoder drops
-  the keyframe ("Duplicate POC in a sequence", then "Skipping invalid
-  undecodable NALU: 21"). An H.264 keyframe whose reference marking names
-  pictures a keyframes-only read skipped is discarded too ("illegal short
-  term buffer state"). Either way such a file can lose nearly every sample
-  on every run. An HEVC list goes to the keyframes-only window that other
-  containers use, which decodes keyframes in order and keeps the counts
-  consistent, at the cost of reading the whole span. An H.264 list that
-  logged its message goes straight to the reference-picture window below,
-  since a keyframes-only window discards the same keyframes. A list that is
-  empty without either message, such as a truncated or damaged file's,
-  still fails without the extra read: damaged pictures log only "Skipping
-  invalid undecodable NALU", and a window would give their samples the last
-  good keyframe instead of failing.
+- A list run that fails as `empty` is read again as a window in the same
+  attempt if the video is H.264 or the decoder logged a dropped keyframe.
+  Two messages mark a dropped keyframe. One decoder serves every list entry
+  and nothing resets it between them, so an HEVC CRA keyframe (open GOP)
+  after a jump takes a picture order count derived from the previous
+  sample's. When that count matches a picture still in the decoder's buffer,
+  the decoder drops the keyframe ("Duplicate POC in a sequence", then
+  "Skipping invalid undecodable NALU: 21"). An H.264 keyframe whose
+  reference marking names pictures a keyframes-only read skipped is
+  discarded too ("illegal short term buffer state"). Either way such a file
+  can lose nearly every sample on every run. An HEVC list goes to the
+  keyframes-only window that other containers use, which decodes keyframes
+  in order and keeps the counts consistent, at the cost of reading the whole
+  span. An H.264 list with that message goes straight to the
+  reference-picture window below, since a keyframes-only window discards the
+  same keyframes. An H.264 list can also lose its keyframes without any
+  message: over the skipped pictures the picture order count can seem to run
+  backwards, and the decoder drops the keyframe as out of order. In
+  synthetic open-GOP encodes with 25-frame GOPs and 3 B-frames, interlaced
+  or not, a continuous `-skip_frame:v nokey` read decoded 3 of 200
+  keyframes, and `noref` with `select=key` decoded all of them. How many are
+  lost depends on the GOP length and the number of B-frames, and some
+  open-GOP encodes lose none; closed-GOP encodes decoded every keyframe
+  either way. So every H.264 list that fails as `empty` takes the
+  reference-picture window, whether or not the decoder logged a message.
+  Damage empties a list too, so after a silent loss that window checks its
+  own result against the normal 10 % limit. A sample counts as filled if no
+  keyframe decoded between its keyframe packet's time and the sample's time
+  (frames may come a little after their packets, as H.264 in AVI often
+  does). It also counts as filled if a stretch of more than 2 seconds
+  without video packets starts between those two times, because the demuxer
+  skipping a zeroed region of a damaged file may hide the sample's own
+  keyframe. The window fails if every sample is filled, or if a keyframe
+  packet has no time, since that leaves those samples unknown. It demuxes
+  with `+noparse`, because FFmpeg's parser clears the keyframe flag of a
+  packet it cannot read, and a lost keyframe would then not count. A list
+  that logged a dropped keyframe skips the check, damaged or not: the
+  message explains the loss, and the check would refuse a file that flags
+  ordinary pictures as keyframes. A damaged file that fails the list mostly
+  still fails, after one extra read of the failing chunk's span in each
+  attempt. It can publish within the fill limit, when a keyframe is damaged
+  but still decodes, when a gap of under 2 seconds swallows a Matroska
+  keyframe whole, or when an AVI loses a stretch of any length. AVI packets
+  are timed by count, so a lost stretch leaves no gap and later cells show
+  pictures from after their time. Direct window reads and other codecs still
+  need a dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists
@@ -485,7 +599,8 @@ must use the returned height and reject chunks whose geometry differs.
   file; a sample whose own keyframe was not decoded shows an earlier one and
   counts as filled. Such a window may fill up to 15 % of its cells instead
   of 10 %, since the file is whole and a preview a keyframe early is still
-  usable; a list keeps 10 %, so too many drops still send it to the window.
+  usable; a list keeps 10 %, so too many drops still send it to the window,
+  and so does a verified window, which skips no reference picture.
   A window that fills more, or that logged a drop and has a keyframe packet
   without a time, which leaves the stale samples unknown, is read once more
   with `-skip_frame:v noref` and `select=key` ahead of the sheets chain:
@@ -593,6 +708,11 @@ after the first run and before the sheets are encoded (`sheet_repair.go`):
   keyframes only (with the codec's options above), each entry lasting until the next sample (the shortest gap
   between the run's samples): the decoder starts afresh and finds the
   keyframe before the sample, or failing that the first one after it.
+  This list opens with `-auto_convert 0`, local or relayed, so a malformed
+  H.264 packet that ended the first run at its stretch fails the decoder on
+  that packet alone, and the repair reads every sample after it. The first
+  run reads a file with several sample descriptions correctly, so its
+  missing cells come only from such a stop or the causes above.
 - Repeated cells show the same moment as the cell before: their frames lie
   within a tenth of the time between the two samples, because no keyframe
   lies between them (a GOP longer than the interval, including every sample
@@ -724,6 +844,43 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   of items in it; `fingerprint_format` names the encoding. Each kind owns its
   payload encoding and lives with the feature that consumes it;
   `mediaartifact` stores the bytes without interpreting them.
+- **Packing.** Intro detection stores its payloads packed, at a little under
+  half their size, and adds `+packed:v1` to the format name. Reads through
+  `intromarkers.Repository` return the payload and format as they were before
+  packing. `internal/intromarkers/packed_payload.go` documents the encoding. It
+  is lossless, integer-only, and carries a checksum: a damaged payload reads as
+  a cache miss. Stored rows depend on every byte of it, so a change to the
+  encoding needs a new suffix.
+
+  The upgrade migration schedules one pass in `marker_packing_cursor` up to
+  the highest existing `media_file_id`. After startup,
+  `intromarkers.PackExistingAnalysis` runs on API and integrated servers
+  without reading media or changing markers. Each transaction locks the
+  cursor, pages 64 rows by primary key, and advances or deletes the cursor
+  before yielding. Only `complete` rows with supported intro or credits kinds
+  and formats are converted when the round-trip checked encoder shrinks them,
+  and each update matches the read bytes so a concurrent rewrite wins and
+  existing timestamps stay intact.
+
+  `marker_packing_cursor` persists `rows_scanned`, `rows_packed`, and
+  `payload_bytes_saved` across restarts. Operational logs record those totals
+  after the first committed batch, every minute of work, and on pause, resume,
+  and completion. The worker runs no automatic `VACUUM` and yields 100 ms
+  between batches. If a fingerprint row is busy, the batch rolls back
+  immediately and retries so packing avoids deadlocks with scanner cleanup.
+
+  Before each batch, Silo checks `/config/postgres` on bundled PostgreSQL.
+  `SILO_POSTGRES_STORAGE_PATH` overrides that path or enables proactive checks
+  for external PostgreSQL. When a nested mount sits inside private PGDATA,
+  mount the same filesystem at a separate path Silo can read and point
+  `SILO_POSTGRES_STORAGE_PATH` there. A reading below the smaller of 2 GiB and
+  10% of the volume records a shared pause across primaries with a one-minute
+  deadline on PostgreSQL's clock, and workers reject readings taken before
+  that deadline even after another server resumes. An unreadable path pauses
+  only that worker for a minute, and a PostgreSQL disk-full error rolls back
+  the batch and pauses only that worker for a minute. Once a successful
+  measurement is recorded, the remaining pass requires a monitored API or
+  integrated server.
 
 Status rules, applied by `Artifact.State`:
 
@@ -748,3 +905,7 @@ needs no maintenance window: those binaries keep inserting and upserting on
 the same primary key and get the `intro_fingerprint` and `complete` defaults.
 Their upserts do not reset `status`, so intro detection writes only `complete`
 `intro_fingerprint` rows until no such binary can still be running.
+
+Binaries that predate packing find a format name they do not know on a packed
+row and also read a cache miss, so they analyze the file again and store it
+unpacked. Any build reads unpacked rows.

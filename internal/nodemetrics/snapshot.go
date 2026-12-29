@@ -38,6 +38,11 @@ type Snapshot struct {
 	// there are none.
 	GPU         []GPUStats           `json:"gpu,omitempty"`
 	Attribution *ResourceAttribution `json:"attribution,omitempty"`
+
+	// resting marks a sample taken while nothing read them: the next one is up
+	// to idleInterval away, and its own rates can span as long. Fresh replaces
+	// it before it answers.
+	resting bool
 }
 
 // SystemStats is the host resource sample.

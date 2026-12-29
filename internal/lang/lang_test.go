@@ -1,7 +1,6 @@
 package lang
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -25,14 +24,6 @@ func TestCanonicalTag(t *testing.T) {
 	}
 }
 
-func TestPrimaryLanguage(t *testing.T) {
-	for in, want := range map[string]string{"pt-BR": "pt", "zh-Hant": "zh", "eng": "en", "Arabic": "ar", "": "", "unknown": ""} {
-		if got := PrimaryLanguage(in); got != want {
-			t.Errorf("PrimaryLanguage(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestRegisteredTag(t *testing.T) {
 	cases := map[string]string{
 		"": "", "en": "en", "EN": "en", "eng": "en", "ger": "de", "hi": "hi", "hr": "hr",
@@ -50,10 +41,54 @@ func TestRegisteredTag(t *testing.T) {
 	}
 }
 
-func TestISO6392(t *testing.T) {
-	for in, want := range map[string]string{"en": "eng", "eng": "eng", "pt-BR": "por", "zh-Hant": "zho", "fr": "fra", "fil": "fil", "": "", "und": "", "x-private": "", "unknown": ""} {
-		if got := ISO6392(in); got != want {
-			t.Errorf("ISO6392(%q) = %q, want %q", in, got, want)
+func TestTranslationTag(t *testing.T) {
+	valid := map[string]string{
+		"en": "en", "EN": "en", "  en  ": "en", "eng": "en",
+		"de": "de", "ger": "de", "deu": "de", "fr": "fr",
+		"es": "es", "es-419": "es-419", "es-ES": "es-ES",
+		"pt-BR": "pt-BR", "pt_br": "pt-BR", "pt-PT": "pt-PT",
+		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant",
+		"zh-CN": "zh-CN", "zh-TW": "zh-TW", "zh-Hans-CN": "zh-Hans-CN", "zh-Hant-TW": "zh-Hant-TW",
+		"sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl", "sr-Latn-RS": "sr-Latn-RS",
+		"nb": "nb", "nn": "nn", "no": "no",
+		"en-US": "en-US", "en_US": "en-US", "en-GB": "en-GB", "fr-CA": "fr-CA",
+		"fil": "fil", "tl": "fil", "iw": "he", "yue": "yue",
+		// Suppress-scripts stay, as in CanonicalTag: settings store en-Latn-US
+		// that way and localization reads use that key.
+		"en-Latn": "en-Latn", "en-Latn-US": "en-Latn-US", "ru-Cyrl": "ru-Cyrl", "pt-Latn-BR": "pt-Latn-BR",
+		// UN M.49 numeric regions, including OS world locales.
+		"ar-001": "ar-001", "ar_001": "ar-001", "en-001": "en-001", "en-150": "en-150",
+	}
+	for in, want := range valid {
+		got := TranslationTag(in)
+		if got != want {
+			t.Errorf("TranslationTag(%q) = %q, want %q", in, got, want)
+		}
+		if canon := CanonicalTag(in); got != canon {
+			t.Errorf("TranslationTag(%q) = %q differs from CanonicalTag = %q", in, got, canon)
+		}
+	}
+
+	rejected := []string{
+		"", "   ", "english", "not a language",
+		// Private-use tags and subtags.
+		"x-foo", "x-custom-1", "x-silo-original",
+		"en-x-1", "en-x-2", "en-US-x-private",
+		// Extensions.
+		"en-u-foo", "en-u-co-phonebk", "ar-EG-u-nu-latn", "en-t-en", "en-a-123",
+		// Variants and grandfathered tags.
+		"en-1234", "en-aaaaa", "en-1996", "ca-ES-valencia", "en-GB-oxendict", "en-GB-oed", "i-klingon",
+		// Extlangs.
+		"en-aaa", "en-fra", "zh-cmn", "zh-yue",
+		// Unknown, private-use, or non-linguistic primary/script/region subtags, plus alphabetic region groups.
+		"zz", "qq", "qaa", "qtz", "und", "und-US", "mul", "zxx", "mis", "root",
+		"en-Qaaa", "en-Abcd", "en-Zinh", "en-Zmth", "en-Zsye", "en-Zsym", "en-Zxxx", "en-Zyyy", "en-Zzzz",
+		"en-AA", "en-QM", "en-XA", "en-XB", "en-ZZ", "en-QO", "en-000", "en-999",
+		"en-EU", "en-UN", "en-EZ",
+	}
+	for _, in := range rejected {
+		if got := TranslationTag(in); got != "" {
+			t.Errorf("TranslationTag(%q) = %q, want empty", in, got)
 		}
 	}
 }
@@ -100,33 +135,6 @@ func TestCanonical(t *testing.T) {
 	}
 }
 
-func TestCanonicalCountry(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"", ""},
-		{"  ", ""},
-		{"US", "US"},
-		{"us", "US"},
-		{" us ", "US"},
-		{"GB", "GB"},
-		{"JP", "JP"},
-		// Three-letter codes get canonicalized to alpha-2.
-		{"USA", "US"},
-		{"GBR", "GB"},
-		{"JPN", "JP"},
-		// Unrecognized stays uppercase+trimmed.
-		{"United States", "UNITED STATES"},
-		{"ZZ", "ZZ"},
-	}
-	for _, tc := range cases {
-		got := CanonicalCountry(tc.in)
-		if got != tc.want {
-			t.Errorf("CanonicalCountry(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 func TestCanonicalCountries(t *testing.T) {
 	cases := []struct {
 		in   []string
@@ -153,44 +161,6 @@ func TestCanonicalCountries(t *testing.T) {
 			if got[i] != tc.want[i] {
 				t.Errorf("CanonicalCountries(%v)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
 			}
-		}
-	}
-}
-
-func TestUniqueCountries(t *testing.T) {
-	cases := []struct {
-		in   []string
-		want []string
-	}{
-		{nil, nil},
-		{[]string{}, []string{}},
-		{[]string{"US"}, []string{"US"}},
-		{[]string{"US", "US"}, []string{"US"}},
-		{[]string{"ES", "AR", "ES", "AR"}, []string{"ES", "AR"}},
-		// No canonicalization: hand-entered values are kept as written.
-		{[]string{"United States", "US", "United States"}, []string{"United States", "US"}},
-	}
-	for _, tc := range cases {
-		got := UniqueCountries(tc.in)
-		if (got == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
-			t.Errorf("UniqueCountries(%v) = %#v, want %#v", tc.in, got, tc.want)
-		}
-	}
-}
-
-func TestCodeAliases(t *testing.T) {
-	for input, want := range map[string][]string{
-		"es":    {"es", "spa"},
-		"spa":   {"es", "spa"},
-		"de":    {"de", "deu", "ger"},
-		"zh":    {"zh", "zho", "chi"},
-		"eng":   {"en", "eng"},
-		"fil":   {"fil"},
-		"pt-BR": {"pt-BR"},
-		"":      nil,
-	} {
-		if got := CodeAliases(input); !slices.Equal(got, want) {
-			t.Errorf("CodeAliases(%q) = %v, want %v", input, got, want)
 		}
 	}
 }

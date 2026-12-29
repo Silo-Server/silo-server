@@ -3,12 +3,12 @@ package watchtogether
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -16,21 +16,12 @@ import (
 
 func roomSocketRedis(t *testing.T) (*redis.Client, *redis.Client) {
 	t.Helper()
-	endpoint := os.Getenv("SILO_ROOM_SOCKET_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("requires isolated room socket Redis")
-	}
-	options, err := redis.ParseURL(endpoint)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, b := redis.NewClient(options), redis.NewClient(options)
+	server := miniredis.RunT(t)
+	a, b := redis.NewClient(&redis.Options{Addr: server.Addr()}), redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
-	if err = a.Ping(t.Context()).Err(); err != nil {
-		t.Fatal(err)
-	}
 	return a, b
 }
+
 func roomSocketCredential() RoomSocketCredential {
 	return RoomSocketCredential{RoomID: "synthetic-room", Session: events.SocketIdentity{UserID: 7, SessionID: "login-session", ProfileID: "profile", ProfileToken: "synthetic-pin-proof", Role: "user", EffectiveRole: "user", AccessFingerprint: "scope", AccessExpiresAt: time.Now().Add(time.Minute)}, RoomProofExpiresAt: time.Now().Add(time.Minute)}
 }
@@ -38,6 +29,7 @@ func TestRoomSocketCredentialRedisSingleUse(t *testing.T) {
 	a, b := roomSocketRedis(t)
 	mint, consume := NewRoomSocketCredentialStore(a), NewRoomSocketCredentialStore(b)
 	credential := roomSocketCredential()
+	credential.OtherApp = true
 	ticket, err := mint.Mint(t.Context(), credential)
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +46,7 @@ func TestRoomSocketCredentialRedisSingleUse(t *testing.T) {
 			got, err := consume.Consume(t.Context(), ticket, credential.RoomID)
 			if err == nil {
 				success.Add(1)
-				if got.RoomID != credential.RoomID || got.Session.SessionID != credential.Session.SessionID || got.Session.ProfileToken != credential.Session.ProfileToken || got.Session.AccessFingerprint != credential.Session.AccessFingerprint {
+				if got.RoomID != credential.RoomID || got.Session.SessionID != credential.Session.SessionID || got.Session.ProfileToken != credential.Session.ProfileToken || got.Session.AccessFingerprint != credential.Session.AccessFingerprint || !got.OtherApp {
 					t.Error("authority changed")
 				}
 			}

@@ -110,8 +110,10 @@ func (r *Repo) List(ctx context.Context, opts ListOptions) (ListResult, error) {
 		args = append(args, opts.ClientIP)
 		argIdx++
 	}
+	// Explicit nonempty predicates preserve partial-index eligibility even
+	// when PostgreSQL chooses a generic prepared plan for bound filter values.
 	if opts.RequestID != "" {
-		conditions = append(conditions, fmt.Sprintf("request_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("request_id = $%d AND request_id <> ''", argIdx))
 		args = append(args, opts.RequestID)
 		argIdx++
 	}
@@ -126,12 +128,10 @@ func (r *Repo) List(ctx context.Context, opts ListOptions) (ListResult, error) {
 		argIdx++
 	}
 	if opts.PlaybackSessionID != "" {
-		conditions = append(conditions, fmt.Sprintf("playback_session_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("playback_session_id = $%d AND playback_session_id <> ''", argIdx))
 		args = append(args, opts.PlaybackSessionID)
 		argIdx++
 	}
-	// Explicit nonempty predicates preserve partial-index eligibility even
-	// when PostgreSQL chooses a generic prepared plan for bound filter values.
 	if opts.Action != "" {
 		conditions = append(conditions, "action <> ''")
 	}

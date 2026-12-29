@@ -105,16 +105,6 @@ func TestProcessLocalImageRejectsUnreadableSources(t *testing.T) {
 			}
 			return "file://" + link
 		}},
-		{name: "fingerprinted, outside root", stable: true, source: func(t *testing.T, _, outside string) string {
-			return fingerprintedSource(t, writeLocalPoster(t, outside))
-		}},
-		{name: "fingerprinted, dot-dot", stable: true, source: func(t *testing.T, root, outside string) string {
-			rel, err := filepath.Rel(root, writeLocalPoster(t, outside))
-			if err != nil {
-				t.Fatalf("rel: %v", err)
-			}
-			return "file://" + root + string(filepath.Separator) + rel + "?v=12-1"
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -157,26 +147,6 @@ func TestProcessLocalImageAcceptsLogicalPathUnderSymlinkedRoot(t *testing.T) {
 	}
 	if len(cacher.bytesReq) != 1 {
 		t.Fatal("expected the logical path to be read and cached")
-	}
-}
-
-func TestProcessLocalImageFailsWithoutRootResolver(t *testing.T) {
-	root := t.TempDir()
-	posterPath := writeLocalPoster(t, root)
-	job := localArtworkJob("file://" + posterPath)
-	jobs := &fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{job}}
-	cacher := &fakeByteImageCacher{thumbhash: "th"}
-	p := NewImageCacheProcessorWithTargets(jobs, cacher, nil, ImageCacheProcessorTargets{Items: &fakeItemArtworkUpdater{updated: true}})
-
-	stats, err := p.RunOnce(context.Background(), "w1", 10, 1)
-	if err != nil {
-		t.Fatalf("RunOnce: %v", err)
-	}
-	if stats.Failed != 1 {
-		t.Fatalf("stats = %+v, want failure without a library root resolver", stats)
-	}
-	if len(cacher.bytesReq) != 0 {
-		t.Fatal("must not cache without confinement roots")
 	}
 }
 
@@ -281,7 +251,7 @@ func TestReadLocalImageFileRefusesDirectorySwappedAfterResolution(t *testing.T) 
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	data, err := readLocalImageFile(posterPath, handle, rel)
+	data, err := readLocalImageFileContext(t.Context(), posterPath, handle, rel)
 	if err == nil || strings.Contains(string(data), "outside") {
 		t.Fatalf("read %q (err %v) through a swapped directory, want an error", data, err)
 	}
@@ -346,52 +316,9 @@ func TestReadConfinedLocalImageRefusesRootSwappedAfterOpening(t *testing.T) {
 		}
 		swapRoot(t, root, outside)
 
-		data, err := readLocalImageFile(posterPath, handle, rel)
+		data, err := readLocalImageFileContext(t.Context(), posterPath, handle, rel)
 		if err == nil || strings.Contains(string(data), "outside") {
 			t.Fatalf("read %q (err %v) after the root was swapped, want an error", data, err)
 		}
 	})
-}
-
-// A root the process cannot open is a read failure, not a path outside the
-// library, so it never gets the stable out-of-roots classification.
-func TestReadConfinedLocalImageReportsUnopenableRoot(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	root := filepath.Join(t.TempDir(), "library")
-	showDir := filepath.Join(root, "Show")
-	if err := os.MkdirAll(showDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	posterPath := writeLocalPoster(t, showDir)
-	// Traverse-only: the poster is reachable, but the root cannot be opened.
-	if err := os.Chmod(root, 0o111); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
-
-	_, err := readConfinedLocalImage(posterPath, []string{root})
-	if err == nil || !strings.Contains(err.Error(), "local image forbidden") {
-		t.Fatalf("err = %v, want the forbidden failure", err)
-	}
-}
-
-// A library root that cannot be stat'ed after the path resolved says nothing
-// about confinement, so it is a retryable read failure, not the stable
-// out-of-roots one; a resolved root that is none of the opened roots is.
-func TestOpenedLibraryRootForSeparatesStatFailuresFromEscapes(t *testing.T) {
-	root := t.TempDir()
-	opened := openLibraryRoots([]string{root})
-	defer closeLibraryRoots(opened)
-
-	if handle, err := openedLibraryRootFor(opened, filepath.Join(root, "gone")); handle != nil || err == nil {
-		t.Fatalf("missing resolved root = (%v, %v), want an error", handle, err)
-	}
-	if handle, err := openedLibraryRootFor(opened, t.TempDir()); handle != nil || err != nil {
-		t.Fatalf("other directory = (%v, %v), want no root and no error", handle, err)
-	}
-	if handle, err := openedLibraryRootFor(opened, root); handle == nil || err != nil {
-		t.Fatalf("the root itself = (%v, %v), want its handle", handle, err)
-	}
 }

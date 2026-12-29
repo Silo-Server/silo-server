@@ -19,6 +19,7 @@ export type DraftField =
   | "rawSortConfig"
   | "showOnly"
   | "visibility"
+  | "hideWatched"
   | "shared"
   | "inLibraryTabs"
   | "list"
@@ -77,6 +78,10 @@ const FIELDS: Record<DraftField, FieldAccess> = {
     set: (d, v) =>
       d.server ? { ...d, server: { ...d.server, visibility: v as "visible" | "hidden" } } : d,
   },
+  hideWatched: {
+    get: (d) => d.server?.hideWatched ?? false,
+    set: (d, v) => (d.server ? { ...d, server: { ...d.server, hideWatched: v as boolean } } : d),
+  },
   shared: {
     get: (d) => d.personal?.shared,
     set: (d, v) => (d.personal ? { ...d, personal: { ...d.personal, shared: v as boolean } } : d),
@@ -92,6 +97,7 @@ const FIELDS: Record<DraftField, FieldAccess> = {
       d.list && {
         source: d.list.source,
         link: d.list.link,
+        mdblistOrder: d.list.mdblistOrder,
         chart: d.list.chart,
         franchiseId: d.list.franchiseId,
       },

@@ -66,23 +66,6 @@ func (f *itemEndRoom) reconcile(t *testing.T) {
 
 func (f *itemEndRoom) phase() RoomPhase { return f.repo.room.Phase }
 
-func TestHostPausedAtTheEndReturnsTheRoomToTheLobby(t *testing.T) {
-	f := newItemEndRoom(t, 100, 99.2, true)
-	f.reconcile(t)
-	if f.phase() != RoomPhaseLobby || f.repo.room.SelectedContentID == nil {
-		t.Fatalf("finished room = %+v, want the lobby with the item staged", f.repo.room)
-	}
-	var sawLobby bool
-	for _, payload := range f.host.payloads {
-		if snapshot, ok := payload["room"].(Snapshot); ok && snapshot.Phase == RoomPhaseLobby {
-			sawLobby = true
-		}
-	}
-	if !sawLobby {
-		t.Fatalf("host was not sent the lobby: %+v", f.host.payloads)
-	}
-}
-
 func TestPlayingRoomReturnsToTheLobbyOnceItsClockReachesTheEnd(t *testing.T) {
 	f := newItemEndRoom(t, 100, 90, false)
 	f.now = f.now.Add(5 * time.Second)
@@ -92,22 +75,13 @@ func TestPlayingRoomReturnsToTheLobbyOnceItsClockReachesTheEnd(t *testing.T) {
 	}
 	f.now = f.now.Add(4 * time.Second)
 	f.reconcile(t)
-	if f.phase() != RoomPhaseLobby {
-		t.Fatalf("room at 99s of 100s = %s, want lobby", f.phase())
+	if f.phase() != RoomPhasePlaying {
+		t.Fatal("the clock cut the last second off a playing episode")
 	}
-}
-
-func TestPinnedFileFinishesWithoutTheHostSession(t *testing.T) {
-	f := newItemEndRoom(t, 100, 99, true)
-	f.files[42] = nil
-	f.files[7] = &models.MediaFile{ID: 7, ContentID: "movie-1", Duration: 100}
-	pinned := 7
-	f.repo.room.SelectedFileID = &pinned
-	f.s.rooms[f.repo.room.ID].room.SelectedFileID = &pinned
-	f.sessions.session = nil
+	f.now = f.now.Add(2 * time.Second)
 	f.reconcile(t)
 	if f.phase() != RoomPhaseLobby {
-		t.Fatalf("pinned file at its end = %s, want lobby", f.phase())
+		t.Fatal("expected the lobby after the last frame")
 	}
 }
 
@@ -142,15 +116,4 @@ func TestAnotherServerFinishesTheItemForEveryonePG(t *testing.T) {
 			t.Fatalf("%s was not sent the lobby", name)
 		}
 	}
-}
-
-// deadlineFiles records whether a lookup could be abandoned.
-type deadlineFiles struct {
-	filesByID
-	hadDeadline *bool
-}
-
-func (f deadlineFiles) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
-	_, *f.hadDeadline = ctx.Deadline()
-	return f.filesByID.GetByID(ctx, id)
 }

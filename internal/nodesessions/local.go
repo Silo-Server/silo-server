@@ -57,13 +57,19 @@ func (tr *LocalTracker) Snapshot() []SessionInfo {
 		out = append(out, info)
 	}
 	tr.mu.Unlock()
-	slices.SortFunc(out, func(a, b SessionInfo) int {
+	sortNewestFirst(out)
+	return out
+}
+
+// sortNewestFirst orders session records by start time, newest first, then by
+// session id.
+func sortNewestFirst(sessions []SessionInfo) {
+	slices.SortFunc(sessions, func(a, b SessionInfo) int {
 		if c := startedAt(b).Compare(startedAt(a)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.SessionID, b.SessionID)
 	})
-	return out
 }
 
 // startedAt is when a record says its session started: the nanosecond field

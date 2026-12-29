@@ -60,6 +60,7 @@ const (
 	signatureInvalidMessage     = "Silo couldn't confirm that the Silo release pipeline built this plugin, so it didn't install it."
 	signatureIdentityMessage    = "The catalog entry for this plugin doesn't name its plugin ID and version, so Silo couldn't check its release signature and didn't install it."
 	signatureTrustRootMessage   = "Silo couldn't load the Sigstore trust data it needs to check this plugin's release signature. Check that this server can reach tuf-repo-cdn.sigstore.dev, then try again."
+	signatureTrustCacheMessage  = "Silo couldn't find a private folder to keep the Sigstore trust data it needs to check this plugin's release signature. The server log names the folders it tried and why."
 	signatureBundleSizeMessage  = "This plugin's release signature is larger than Silo accepts, so Silo didn't install it."
 	signatureBundleFetchSubject = "this plugin's release signature"
 )
@@ -185,6 +186,8 @@ func (c *SignatureChecker) checkBinary(
 
 	result, err := c.verifier.Verify(ctx, bundleJSON, digest, policy)
 	switch {
+	case errors.Is(err, pluginsig.ErrTrustCacheUnusable):
+		return c.outcome(ctx, req, refusing, SignatureStateUnknown, transientPackageError(err, signatureTrustCacheMessage))
 	case errors.Is(err, pluginsig.ErrTrustRootUnavailable):
 		return c.outcome(ctx, req, refusing, SignatureStateUnknown, transientPackageError(err, signatureTrustRootMessage))
 	case err != nil:

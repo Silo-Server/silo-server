@@ -225,3 +225,54 @@ func (r *RootClaimRepository) DeleteByFolderAndRoot(ctx context.Context, folderI
 	}
 	return nil
 }
+
+// ReconcileSkippedMediaRoots records a scan's skipped roots and removes roots
+// the scan cleared. Matching can also maintain these diagnostics independently
+// when it observes a single root.
+func (r *FolderRepository) ReconcileSkippedMediaRoots(
+	ctx context.Context,
+	folderID int,
+	fullFolder bool,
+	scopes, cleared []string,
+	roots []models.SkippedMediaRoot,
+) error {
+	paths := make([]string, 0, len(roots))
+	reasons := make([]string, 0, len(roots))
+	samples := make([]string, 0, len(roots))
+	counts := make([]int, 0, len(roots))
+	for _, root := range roots {
+		paths = append(paths, root.RootPath)
+		reasons = append(reasons, root.Reason)
+		samples = append(samples, root.SampleFilePath)
+		counts = append(counts, root.FileCount)
+	}
+	_, err := r.pool.Exec(ctx, `
+		WITH incoming AS (
+			SELECT * FROM unnest($5::text[], $6::text[], $7::text[], $8::integer[])
+			AS roots(root_path, reason, sample_file_path, file_count)
+		), removed AS (
+			DELETE FROM skipped_media_roots stale
+			WHERE stale.media_folder_id = $1
+			  AND (
+				$2 OR stale.root_path = ANY($3::text[]) OR EXISTS (
+					SELECT 1 FROM unnest($4::text[]) AS scope(path)
+					WHERE stale.root_path = scope.path OR strpos(stale.root_path, scope.path || '/') = 1
+				)
+			  )
+			  AND NOT EXISTS (SELECT 1 FROM incoming WHERE incoming.root_path = stale.root_path)
+		)
+		INSERT INTO skipped_media_roots AS stored (media_folder_id, root_path, reason, sample_file_path, file_count)
+		SELECT $1, root_path, reason, sample_file_path, file_count
+		FROM incoming
+		ORDER BY root_path
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE
+		SET reason = EXCLUDED.reason,
+		    sample_file_path = EXCLUDED.sample_file_path,
+		    file_count = EXCLUDED.file_count,
+		    last_seen_at = NOW()
+	`, folderID, fullFolder, cleared, scopes, paths, reasons, samples, counts)
+	if err != nil {
+		return fmt.Errorf("reconciling skipped media roots: %w", err)
+	}
+	return nil
+}

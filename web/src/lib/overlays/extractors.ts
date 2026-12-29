@@ -1,4 +1,10 @@
-import type { BrowseItem, EpisodeListItem, OverlaySummary, SectionItem } from "@/api/types";
+import type {
+  BrowseItem,
+  CustomOverlayCardEntry,
+  EpisodeListItem,
+  OverlaySummary,
+  SectionItem,
+} from "@/api/types";
 import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 import type { OverlayData } from "./types";
@@ -9,6 +15,7 @@ import type { OverlayData } from "./types";
 // only touches one place.
 interface OverlaySourceItem {
   overlay_summary?: OverlaySummary | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   rating_imdb?: number | null;
   rating_tmdb?: number | null;
   rating_rt_critic?: number | null;
@@ -61,6 +68,7 @@ function extract(item: OverlaySourceItem): OverlayData {
     show_status: item.show_status || undefined,
     availability_have: item.availability?.have ?? null,
     availability_total: item.availability?.total ?? null,
+    custom_overlays: item.custom_overlays,
     // imdb_top_250 / rt_certified_fresh are not yet on either API shape —
     // they stay null until backend data sources land.
     imdb_top_250: null,

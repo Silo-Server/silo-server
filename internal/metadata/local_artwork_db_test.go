@@ -97,7 +97,7 @@ func (r republishingItemTargets) UpdateArtworkIfSourceMatches(ctx context.Contex
 	}
 	return true, r.details.PublishArtworkSelection(ctx, catalog.ArtworkSelection{
 		TargetContentID: contentID, ImageType: imageType, StoredPath: r.republish,
-		SourcePath: sourcePath, LockField: int(FieldImages),
+		SourcePath: sourcePath,
 	})
 }
 

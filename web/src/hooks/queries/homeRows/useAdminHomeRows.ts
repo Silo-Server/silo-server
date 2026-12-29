@@ -199,15 +199,18 @@ export function useAdminHomeRows(): AdminHomeRows {
   const pending = pendingCount > 0 || otherWrites > 0 || refetching;
 
   const sections = useMemo(() => list.data?.sections ?? [], [list.data?.sections]);
-  const rows = useMemo(
-    () =>
-      orderRows(sections, draft).map((section) => {
-        const override = optimistic[section.id];
-        const mapped = toHomeRow(section);
-        return override ? { ...mapped, ...override } : mapped;
-      }),
-    [sections, draft, optimistic],
-  );
+  const rows = useMemo(() => {
+    // A page has one hero banner: the server takes it from the row that had
+    // it, so a row being made the hero takes it on screen as well.
+    const newHero = Object.entries(optimistic)
+      .filter(([, fields]) => fields.hero)
+      .at(-1)?.[0];
+    return orderRows(sections, draft).map((section) => {
+      const row = { ...toHomeRow(section), ...optimistic[section.id] };
+      if (newHero !== undefined && section.id !== newHero) row.hero = false;
+      return row;
+    });
+  }, [sections, draft, optimistic]);
 
   let status: HomeRowsAdapter["status"] = "ready";
   if (librariesFailed || (list.isError && !list.data)) status = "error";
@@ -264,7 +267,11 @@ export function useAdminHomeRows(): AdminHomeRows {
           return next;
         });
       };
-      setOptimistic((current) => ({ ...current, [id]: { ...current[id], [field]: value } }));
+      // The row goes last, so the newest pick is the last hero below.
+      setOptimistic(({ [id]: fields, ...rest }) => ({
+        ...rest,
+        [id]: { ...fields, [field]: value },
+      }));
       return enqueue(async () => {
         try {
           const onScreen = currentList().find((section) => section.id === id);

@@ -110,7 +110,10 @@ provider list, since the server cannot tell them apart. The handler marks the
 request with `netguard.WithPrivateAccess`, and the download uses the netguard
 transport, which still refuses Blocked addresses on every dial and redirect.
 Only acting admins reach that route, so this does not widen what any other
-account can make the server request.
+account can make the server request. A book cover or author photo set from a URL
+through the Audiobookshelf API follows the same rule: only acting admins can set
+one, and `ABSCatalogEditor.FetchImage` downloads it through a netguard transport,
+trusted with the local network.
 
 ## Subtitle downloads
 
@@ -149,8 +152,10 @@ the store is relied on not to redirect into the local network.
 The signed poster route (`getItemPoster`) serves links from admin reads and
 household session lists. A signature covers the item's content ID and expiry
 in a separate signing domain (`artworkurl.ItemPosters`). It authorizes the
-holder to read the item's current poster. Stored artwork keys redirect the
-client to the signed object.
+holder to read the item's current poster. Stored artwork keys are read through
+the artwork store's configured storage client by the same code as
+`/api/v2/artwork/...`, never through the provider fetcher and never by
+redirecting the client to the store.
 
 For provider URLs and URLs returned by a plugin, `imagecache.RemoteFetcher`
 downloads the poster through the image cache's guarded transport. Every dial

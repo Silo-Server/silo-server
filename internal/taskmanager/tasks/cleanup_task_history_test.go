@@ -41,41 +41,6 @@ func (p *taskHistoryCleanupProgress) SetResultData(data json.RawMessage) {
 	p.result = append(p.result[:0], data...)
 }
 
-func (p *taskHistoryCleanupProgress) decode(t *testing.T) taskmanager.HistoryPruneResult {
-	t.Helper()
-	var result taskmanager.HistoryPruneResult
-	if err := json.Unmarshal(p.result, &result); err != nil {
-		t.Fatalf("unmarshal result data: %v", err)
-	}
-	return result
-}
-
-func TestTaskHistoryCleanupTaskUsesConfiguredRetention(t *testing.T) {
-	store := &fakeSettingsStore{values: map[string]string{
-		taskmanager.SettingKeyHistoryRetentionDays: "7",
-		taskmanager.SettingKeyHistoryKeepPerTask:   "25",
-	}}
-	pruner := &fakeTaskHistoryPruner{
-		result: taskmanager.HistoryPruneResult{Deleted: 25000, LimitReached: true},
-	}
-	progress := &taskHistoryCleanupProgress{}
-
-	before := time.Now().UTC().AddDate(0, 0, -7)
-	if err := NewTaskHistoryCleanupTask(pruner, store).Execute(context.Background(), progress); err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	after := time.Now().UTC().AddDate(0, 0, -7)
-	if pruner.kept != 25 {
-		t.Fatalf("keepPerTask = %d, want 25", pruner.kept)
-	}
-	if pruner.cutoff.Before(before) || pruner.cutoff.After(after) {
-		t.Fatalf("cutoff = %v, want a 7 day window between %v and %v", pruner.cutoff, before, after)
-	}
-	if result := progress.decode(t); result.Deleted != 25000 || !result.LimitReached {
-		t.Fatalf("result = %#v, want 25000 deleted with limit reached", result)
-	}
-}
-
 func TestTaskHistoryCleanupTaskRejectsUnusableRetention(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

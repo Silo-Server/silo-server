@@ -17,6 +17,12 @@ const Mode = "transcode"
 // core.
 const EnvCoreURL = "SILO_CORE_URL"
 
+// EnvCoreSPKI pins the key the core's API listener presents over TLS
+// (lantls.Pin), for a node that reaches the core at a direct address. With it
+// the node uses TLS on the core URL's host and port whatever its scheme says,
+// and accepts only that key. Paired nodes get it from their pairing.
+const EnvCoreSPKI = "SILO_CORE_SPKI_SHA256"
+
 // EnvNodeKey is the transcode node's own key, issued by an administrator. The
 // node verifies every request the core signs to it with this key.
 const EnvNodeKey = "SILO_NODE_KEY"

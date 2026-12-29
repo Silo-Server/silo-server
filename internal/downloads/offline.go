@@ -236,7 +236,7 @@ func (s *Service) streamArtwork(ctx context.Context, w http.ResponseWriter, _ *h
 		w.Header().Set("Content-Length", image.contentLength)
 	}
 	// Artwork is immutable for a stored manifest; let the client cache it once.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", artworkkey.CacheWeek)
 	store := &storeReader{Reader: image.body, stall: time.AfterFunc(artworkStallTimeout, stopFetch)}
 	defer store.stall.Stop()
 	if written, err := io.Copy(w, store); err != nil {
@@ -540,12 +540,4 @@ func (s *Service) serveExternalSubtitle(ctx context.Context, w http.ResponseWrit
 	w.Header().Set("Content-Type", subtitles.SubtitleContentType(subFormat))
 	_, _ = w.Write(timed)
 	return nil
-}
-
-// writeSubtitle writes subtitle bytes with a format-appropriate content type
-// (the shared subtitles mapping — no local copy to drift).
-func writeSubtitle(w http.ResponseWriter, format string, data []byte) {
-	w.Header().Set("Content-Type", subtitles.SubtitleContentType(subtitles.SubtitleFormat(strings.ToLower(format))))
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	_, _ = w.Write(data)
 }

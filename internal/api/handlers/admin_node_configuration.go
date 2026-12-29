@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
@@ -44,6 +45,14 @@ func (h *NodeHandler) nodesChanged(ctx context.Context, nodeID int) {
 	h.publishPoolChanged(ctx)
 }
 
+// NodePaired does the post-commit work of a change the pairing service made
+// to node nodeID (a redeem, a confirmed or moved address, enabling it), the
+// same as an administrator's edit: reload this server's credentials and
+// pools, and tell the other servers.
+func (h *NodeHandler) NodePaired(ctx context.Context, nodeID int) {
+	h.nodesChanged(ctx, nodeID)
+}
+
 func (h *NodeHandler) CreateAdminNode(ctx context.Context, input nodepool.CreateNodeInput) (*nodepool.Node, error) {
 	if h.configuration == nil {
 		return nil, ErrAdminNodesUnavailable
@@ -68,11 +77,13 @@ func (h *NodeHandler) UpdateAdminNode(ctx context.Context, id int, input nodepoo
 	return node, nil
 }
 
-// DeclareNode applies the configuration a transcode node declares from its
-// environment (PUT /api/internal/nodes/self/registration), at startup and
-// again every minute while it runs, then does what an administrator update
-// does after a change. An unchanged declaration commits no configuration
-// revision, so it publishes nothing and reloads nothing. It does not ask the
+// DeclareNode applies the configuration a node declares from its environment
+// over its own key (PUT /api/internal/nodes/self/registration), at startup
+// and again every minute while it runs, then does what an administrator
+// update does after a change. A proxy's public_url and group are never
+// applied here and its locks are cleared (nodepool's
+// AdminConfigurationStore.Declare). An unchanged declaration commits no
+// configuration revision, so it publishes nothing and reloads nothing. It does not ask the
 // node to reload: the node runs with what it declares and reads the rest at
 // its next poll. changed reports a declaration that changed the row or its
 // locks.
@@ -135,20 +146,32 @@ func (h *NodeHandler) DeleteAdminNode(ctx context.Context, id int, guard func(in
 // read can otherwise replace a newer pool even when the generation is unchanged.
 // Worker policy watching remains the worker's responsibility; this loop makes no
 // worker requests and does not claim a worker has reloaded or stopped sessions.
-func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context) {
+// A server that has read no stream nodes twice in a row waits for the first one
+// instead. The second read comes after the usual interval and removes a node a
+// late event read put back.
+func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context, queues *workpoll.Poller) {
 	if ctx == nil || h.configuration == nil {
 		return
 	}
+	const interval = 5 * time.Second
+	registered := queues.Watch(workpoll.Queue{
+		Name:    "stream_nodes",
+		HasWork: `EXISTS (SELECT 1 FROM stream_nodes)`,
+		Every:   interval,
+	})
 	go func() {
 		var previous []*nodepool.Node
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
+		settled := false // the last read found no nodes
 		for {
+			wait := interval
 			attempt, cancel := context.WithTimeout(ctx, nodePostCommitTimeout)
 			nodes, _, err := h.configuration.Snapshot(attempt)
 			if err == nil {
 				h.applyConfigurationSnapshot(previous, nodes)
-				previous = nodes
+				if settled && len(nodes) == 0 {
+					wait = registered.Interval
+				}
+				previous, settled = nodes, len(nodes) == 0
 			} else if ctx.Err() == nil {
 				slog.WarnContext(ctx, "node configuration reconciliation will retry", "component", "api")
 			}
@@ -156,7 +179,8 @@ func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-registered.C:
+			case <-time.After(wait):
 			case <-h.configurationWake:
 			}
 		}

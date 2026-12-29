@@ -66,6 +66,7 @@ type AdminTaskJobStorageTransitionResult struct {
 	Phase                 string `json:"phase" enum:"queued,checking_target,copying,verifying,committing,restart_pending,completed,failed,canceled" doc:"Safe transition phase. Internal progress messages and storage locations are omitted."`
 	VerifiedObjects       int    `json:"verified_objects" minimum:"0" doc:"Objects whose destination content was verified during the current copy pass."`
 	FailureCategory       string `json:"failure_category,omitempty" enum:"preparation_failed,target_check_failed,copy_failed,verification_failed,commit_failed,unknown" doc:"Safe failure category; present only for failed transitions."`
+	FailureReason         string `json:"failure_reason,omitempty" enum:"not_writable,read_only,storage_full,unreachable,access_denied,bucket_not_found" doc:"Why the destination check failed; absent when the cause is not one of these. The first three concern a local folder, the others an S3 bucket. Fall back to failure_category."`
 	ManualRestartRequired bool   `json:"manual_restart_required"`
 }
 type AdminTaskJob struct {
@@ -74,7 +75,8 @@ type AdminTaskJob struct {
 	LibraryResult *AdminTaskJobLibraryResult `json:"library_result,omitempty"`
 	AdminJob
 	LibraryIDs              []ID                                 `json:"library_ids"`
-	SourceLabel             string                               `json:"source_label,omitempty"`
+	SourceLabel             string                               `json:"source_label,omitempty" doc:"An import's source as English text: the remote URL, the file name, or \"Export job <id>\". Prefer source_export_job_id when present."`
+	SourceExportJobID       string                               `json:"source_export_job_id,omitempty" doc:"The export job a catalog_import job reads from, when it was queued with export_job_id. Clients format their own label from it."`
 	CatalogResult           *AdminTaskJobCatalogResult           `json:"catalog_result,omitempty"`
 	ItemResult              *AdminTaskJobItemResult              `json:"item_result,omitempty"`
 	StorageTransitionResult *AdminTaskJobStorageTransitionResult `json:"storage_transition_result,omitempty"`
@@ -110,7 +112,7 @@ func registerAdminTaskJobs(reg *Registry) {
 	Register(reg, Operation{Operation: humaOp("GET", Prefix+"/admin/jobs", "listAdminJobs", "admin-tasks", "List retained administrator jobs with bounded cursor pagination."), Class: ClassActingAdmin, ServiceBacked: true}, func(ctx context.Context, in *AdminTaskJobsInput) (*AdminTaskJobsOutput, error) {
 		return reg.listAdminTaskJobs(ctx, cursors, in)
 	})
-	Register(reg, Operation{Operation: humaOp("GET", Prefix+"/admin/jobs/{id}", "getAdminJob", "admin-tasks", "Read a retained job. Administrators acting through the account's primary profile may read all jobs; item refresh owners may read their own safe result."), Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true}, reg.getAdminTaskJob)
+	Register(reg, Operation{Operation: humaOp("GET", Prefix+"/admin/jobs/{id}", "getAdminJob", "admin-tasks", "Read a retained job. Administrators acting through the account's primary profile may read all jobs; item refresh owners may read their own safe result."), Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Origins: grantedRefusedJobReads}, reg.getAdminTaskJob)
 	cancel := humaOp("POST", Prefix+"/admin/jobs/{id}/cancel", "cancelAdminJob", "admin-tasks", "Request cancellation of a job that reports cancelable: library refresh, storage transition, or image cache cleanup. Completed effects and verified storage-copy checkpoints are retained.")
 	cancel.DefaultStatus = 202
 	cancel.Errors = []int{409}
@@ -214,14 +216,16 @@ func (reg *Registry) adminTaskJobOf(ctx context.Context, job *models.AdminJob, a
 	}
 	if job.JobType == adminjob.JobTypeCatalogExport || job.JobType == adminjob.JobTypeCatalogImport {
 		var request struct {
-			LibraryIDs  []int64 `json:"library_ids"`
-			SourceLabel string  `json:"source_label"`
+			LibraryIDs        []int64 `json:"library_ids"`
+			SourceLabel       string  `json:"source_label"`
+			SourceExportJobID string  `json:"source_export_job_id"`
 		}
 		if json.Unmarshal(job.RequestPayload, &request) == nil {
 			for _, id := range request.LibraryIDs {
 				out.LibraryIDs = append(out.LibraryIDs, IDFromInt(id))
 			}
 			out.SourceLabel = request.SourceLabel
+			out.SourceExportJobID = request.SourceExportJobID
 		}
 		if job.Status == adminjob.StatusCompleted {
 			var result AdminTaskJobCatalogResult

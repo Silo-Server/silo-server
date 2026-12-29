@@ -27,7 +27,7 @@ func (h *PlaybackHandler) stopPlaybackSession(ctx context.Context, session *play
 
 // stopPlaybackSessionWithResult is stopPlaybackSession reporting the history
 // writer's result, which the v2 stop receipt carries.
-func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, reason PlaybackEndReason, accepted *playback.ProgressSampleV3) (watchstate.PlaybackStopResult, error) {
+func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, reason PlaybackEndReason, receipt *playback.StopReceiptV3) (watchstate.PlaybackStopResult, error) {
 	if h == nil || session == nil || session.ID == "" {
 		return watchstate.PlaybackStopResult{}, playback.ErrSessionNotFound
 	}
@@ -39,8 +39,12 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 	}
 	// The stopped attempt owns the final position. A heartbeat may have
 	// updated this replica's live snapshot after the stop reached PostgreSQL.
-	if accepted != nil {
-		current.Position, current.IsPaused = accepted.Position, accepted.IsPaused
+	if receipt != nil && receipt.StopID == stalledStopID(current.ID) {
+		// A replay can win finalization before the reaper records the end.
+		h.restoreStalledFacts(ctx, current, nil)
+	}
+	if receipt != nil && receipt.Accepted != nil {
+		current.Position, current.IsPaused = receipt.Accepted.Position, receipt.Accepted.IsPaused
 		observeEndSample(current, time.Now())
 	}
 	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", reason), nil
@@ -199,8 +203,14 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	// (nothing to record, or a failed write) is written from this snapshot.
 	// Whoever finalized a receipt wrote the admin log and told providers, so
 	// only this worker's own finalization leaves the notice to it.
+	if receipt.Unplayed {
+		if !receipt.Finalized {
+			h.finalizeRealtimeStop(parent, store, record, session.ID, receipt, stopFinalizationLease)
+		}
+		return realtimeStopOutcome{}
+	}
 	markerWithoutHistory := receipt.Finalized && receipt.HistoryID == "" && receipt.StopID == adminStopID(session.ID)
-	notify := false
+	var committed *watchstate.PlaybackStopResult
 	if !receipt.Finalized {
 		// recordRealtimeStoppedSession tells providers once the history is
 		// written, from the confirmed snapshot; the finalizer must not too.
@@ -210,7 +220,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		// from the attempt row; the copy's measurement goes with it.
 		finalizeCtx = withEndWatch(finalizeCtx, session)
 		receipt = h.finalizeRealtimeStop(finalizeCtx, store, record, session.ID, receipt, stopFinalizationLease)
-		notify = notice.left
+		committed = notice.result
 	}
 	// Finalization may have spent the first context's whole budget.
 	ctx, cancelResult := context.WithTimeout(parent, stopFinalizationLease)
@@ -219,8 +229,14 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		session.Position = receipt.Accepted.Position
 		session.IsPaused = receipt.Accepted.IsPaused
 	}
+	reason := endReasonForStop(session.ID, receipt.StopID)
+	if committed != nil {
+		// Use the exact position and completion that reached history, even
+		// if the catalog changes or is unavailable after the write.
+		return realtimeStopOutcome{result: *committed, reason: reason, notify: true}
+	}
 	if markerWithoutHistory {
-		receipt.HistoryID = h.persistStopAndHistory(ctx, session).HistoryID
+		receipt.HistoryID = h.persistStopAndHistory(h.withNativeStop(ctx, record, session.ID, receipt), session).HistoryID
 		if receipt.HistoryID != "" {
 			if err := store.RecordStopReceipt(ctx, session.ID, receipt); err != nil {
 				slog.WarnContext(ctx, "failed to record realtime stop history receipt", "session", session.ID, "error", err)
@@ -232,10 +248,27 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	if err == nil && file != nil {
 		result.MediaItemID = playbackProgressTarget(file)
 		result.DurationSeconds = float64(file.Duration)
-		result.Completed = result.HistoryID != "" && !session.DisableProgressPersistence &&
-			h.playbackThresholdsForFile(ctx, session, file, result.DurationSeconds).Watched(session.Position, result.DurationSeconds)
+		var frame progressFrame
+		ok := false
+		if result.HistoryID != "" && !session.DisableProgressPersistence {
+			var frameErr error
+			frame, frameErr = h.sessionProgressFrame(ctx, session, file, session.Position)
+			ok = frameErr == nil
+		}
+		switch {
+		case ok:
+			// A part of a multipart presentation reports its position on
+			// the item's whole timeline, as its progress was saved.
+			result.FinalPositionSeconds, result.DurationSeconds = frame.position, frame.duration
+		case file.PresentationPartTotal > 1:
+			// Without its place on the timeline a part's position is local
+			// to it; leaving the item out makes the watch-provider event
+			// place it again, or skip it, instead of sending that.
+			result.MediaItemID = ""
+		}
+		result.Completed = ok && frame.thresholds.Watched(frame.position, frame.duration)
 	}
-	return realtimeStopOutcome{result: result, reason: endReasonForStop(session.ID, receipt.StopID), notify: notify}
+	return realtimeStopOutcome{result: result, reason: reason}
 }
 
 // finalizeRealtimeStop runs stop finalization for the one queued realtime
@@ -312,6 +345,48 @@ func (h *PlaybackHandler) forgetRealtimeCommand(commandID string) {
 	h.realtimeCommandMu.Unlock()
 }
 
+// realtimeResultKey names one command on one session. Command ids are chosen
+// by administrators and are only unique within a session's ledger, so a
+// waiter never matches another session's result.
+type realtimeResultKey struct {
+	sessionID string
+	commandID string
+}
+
+// awaitRealtimeResult registers interest in the player's result for one
+// command. The returned channel receives that result's status; release
+// removes the registration. Register before the command is written, so a
+// result that arrives before the caller starts waiting is not missed.
+func (h *PlaybackHandler) awaitRealtimeResult(sessionID, commandID string) (<-chan playback.RealtimeResultStatus, func()) {
+	key := realtimeResultKey{sessionID: sessionID, commandID: commandID}
+	answered := make(chan playback.RealtimeResultStatus, 1)
+	h.realtimeCommandMu.Lock()
+	if h.realtimeResultWaiters == nil {
+		h.realtimeResultWaiters = map[realtimeResultKey]chan playback.RealtimeResultStatus{}
+	}
+	h.realtimeResultWaiters[key] = answered
+	h.realtimeCommandMu.Unlock()
+	return answered, func() {
+		h.realtimeCommandMu.Lock()
+		if h.realtimeResultWaiters[key] == answered {
+			delete(h.realtimeResultWaiters, key)
+		}
+		h.realtimeCommandMu.Unlock()
+	}
+}
+
+// signalRealtimeResult hands the result's status to the waiter for this
+// session's command, if any. The first result wins.
+func (h *PlaybackHandler) signalRealtimeResult(sessionID, commandID string, status playback.RealtimeResultStatus) {
+	key := realtimeResultKey{sessionID: sessionID, commandID: commandID}
+	h.realtimeCommandMu.Lock()
+	if answered, ok := h.realtimeResultWaiters[key]; ok {
+		answered <- status // buffered for one, and removed before a second
+		delete(h.realtimeResultWaiters, key)
+	}
+	h.realtimeCommandMu.Unlock()
+}
+
 func (h *PlaybackHandler) getRealtimeCommand(commandID string) (playbackCommandRecord, bool) {
 	if h == nil || commandID == "" {
 		return playbackCommandRecord{}, false
@@ -337,7 +412,7 @@ func (h *PlaybackHandler) setRealtimeConnectionState(sessionID string, connected
 		return false
 	}
 
-	session, err := h.sessionMgr.GetSession(sessionID)
+	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
 	if err == nil && session != nil && session.HasRealtimeConnection == connected {
 		return false
 	}
@@ -421,9 +496,8 @@ func (h *PlaybackHandler) runRealtimeResult(sessionID string, background bool, a
 }
 
 // setConfirmedPauseState applies a pause or resume the player confirmed over
-// its control lane. When the state changed it syncs the admin session views
-// and sends the watch-provider pause or resume scrobble, which the next
-// progress report would otherwise skip because it sees no transition.
+// its control lane. When the state changed it syncs the admin session views. The
+// watch provider learns of it from the player's own report (scrobblePauseChange).
 func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, receivedSequence int64) {
 	type pauseSetter interface {
 		SetPaused(sessionID string, paused bool, acceptedSequence int64, latest *playback.ProgressSampleV3) (bool, error)
@@ -433,7 +507,7 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		return
 	}
 	// Progress side effects hold this lock while they compare the old and new
-	// pause state, so a report racing this change scrobbles it at most once.
+	// pause state, so a report racing this change syncs it at most once.
 	unlock := h.progressSideEffectLock(sessionID)
 	defer unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -443,14 +517,16 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		slog.WarnContext(ctx, "failed to read progress sequence for confirmed pause", "session", sessionID, "error", err)
 		return
 	}
+	if attempt != nil && (attempt.PartyPreparationRevision != 0 || attempt.StoppedAt != nil) {
+		return // A play that ended, possibly on another server, stays ended.
+	}
 	var acceptedSequence int64
 	if attempt != nil {
 		acceptedSequence = attempt.LastSequence
 	}
 	// Another replica may have accepted progress without holding this live
 	// session, so offer the latest accepted sample even at the receipt
-	// sequence; otherwise the snapshot and scrobble below use a stale
-	// position. Progress accepted after receipt is a newer player
+	// sequence; otherwise the snapshot below uses a stale position. Progress accepted after receipt is a newer player
 	// observation, so its pause state also supersedes the command's.
 	var latest *playback.ProgressSampleV3
 	if attempt != nil {
@@ -469,21 +545,19 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		}
 		return
 	}
-	if !changed {
+	// The admin list reads the pause state from the lifecycle row, so it
+	// moves before the sync that cues monitors to re-read the list. It moves
+	// even when this copy already had the state: progress another replica
+	// accepted can have moved the row without reaching this copy. A moved
+	// row is synced too: SetPaused adopted that sample's position above, and
+	// the sync announces sessions.replaced when the snapshot it writes changed.
+	rowChanged := h.sessionPauseConfirmed(context.Background(), sessionID, paused, receivedSequence)
+	if !changed && !rowChanged {
 		return
 	}
 	syncCtx, cancelSync := context.WithTimeout(context.Background(), 10*time.Second)
 	h.syncSessionsNow(syncCtx, "realtime_pause")
 	cancelSync()
-	// A start scrobble still queued behind busy start workers must reach the
-	// provider first, or it would land after this pause and leave the
-	// provider playing. The admin views above are already up to date.
-	h.waitForPlaybackStartSideEffectsV3(context.Background(), sessionID)
-	if current, err := h.sessionMgr.GetSession(sessionID); err == nil && current != nil {
-		providerCtx, cancelProvider := context.WithTimeout(context.Background(), 10*time.Second)
-		h.scrobblePauseTransitionV2(providerCtx, current, !paused)
-		cancelProvider()
-	}
 }
 
 func (h *PlaybackHandler) realtimeProgressAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {

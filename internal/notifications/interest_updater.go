@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -427,162 +428,50 @@ func (u *InterestUpdater) RecomputeSeries(ctx context.Context, userID int, profi
 		return fmt.Errorf("open user store: %w", err)
 	}
 
-	episodeKeys, err := u.loadSeriesEpisodeKeys(ctx, seriesID)
+	keys, err := u.loadEpisodeKeys(ctx, []string{seriesID})
 	if err != nil {
 		return err
 	}
-	episodeIDs := make([]string, 0, len(episodeKeys))
-	for id := range episodeKeys {
-		episodeIDs = append(episodeIDs, id)
-	}
+	episodeKeys := keys[seriesID]
+	episodeIDs := slices.Collect(maps.Keys(episodeKeys))
 
-	var inProgress []userstore.WatchProgress
-	started := make([]string, 0, 16)
-	// Home anchors Next Up on the most recently completed episode, ties going
-	// to the later episode. A special anchor moves to the most recent regular
-	// one; see below.
-	anchorKey, hasAnchor := 0, false
-	var anchorAt time.Time
-	regularAnchorKey, hasRegularAnchor := 0, false
-	var regularAnchorAt time.Time
-	hasProgression := false
-	lastCompletedKey := 0
-	hasCompleted := false
-	markCompleted := func(episodeID string) {
-		hasProgression = true
-		if key, ok := episodeKeys[episodeID]; ok && (!hasCompleted || key > lastCompletedKey) {
-			lastCompletedKey = key
-			hasCompleted = true
-		}
-	}
-	for start := 0; start < len(episodeIDs); start += interestQueryChunk {
-		end := min(start+interestQueryChunk, len(episodeIDs))
-		progress, err := store.ListProgressByMediaItems(ctx, profileID, episodeIDs[start:end])
+	progress := make(map[string]userstore.WatchProgress, len(episodeIDs))
+	var completedHistory []string
+	for chunk := range slices.Chunk(episodeIDs, interestQueryChunk) {
+		rows, err := store.ListProgressByMediaItems(ctx, profileID, chunk)
 		if err != nil {
 			return fmt.Errorf("load progress: %w", err)
 		}
-		for episodeID, entry := range progress {
-			hasProgression = true
-			if entry.Completed || entry.PositionSeconds > 0 {
-				started = append(started, episodeID)
-			}
-			if !entry.Completed && entry.PositionSeconds > 0 {
-				entry.MediaItemID = episodeID
-				inProgress = append(inProgress, entry)
-			}
-			if entry.Completed {
-				markCompleted(episodeID)
-				if key, ok := episodeKeys[episodeID]; ok {
-					// Next Up orders completions by the full timestamp, so two
-					// within one second keep their order for the anchor (#2878).
-					at := progressTime(entry)
-					if !hasAnchor || completedLater(at, key, anchorAt, anchorKey) {
-						anchorKey, anchorAt, hasAnchor = key, at, true
-					}
-					if key >= firstRegularEpisodeKey && (!hasRegularAnchor || completedLater(at, key, regularAnchorAt, regularAnchorKey)) {
-						regularAnchorKey, regularAnchorAt, hasRegularAnchor = key, at, true
-					}
-				}
-			}
-		}
-	}
-	// Specials carry no airing position, so Home doesn't let one anchor a
-	// series that has regular seasons: it resumes after the most recent
-	// regular episode, or at the first one (catalog's nextUpAnchorsCTE).
-	var anchor *nextUpAnchor
-	if hasAnchor {
-		anchor = &nextUpAnchor{key: anchorKey, at: anchorAt}
-		if anchorKey < firstRegularEpisodeKey && hasRegularEpisodes(episodeKeys) {
-			anchor.moved = true
-			anchor.key = firstRegularEpisodeKey - 1
-			if hasRegularAnchor {
-				anchor.key, anchor.regularAt, anchor.hasRegularAt = regularAnchorKey, regularAnchorAt, true
-			}
-		}
-	}
-	// Home keeps a partly watched series off Next Up while that progress is
-	// newer than the anchor; so do notifications.
-	partlyWatched := partlyWatchedSinceAnchor(anchor, inProgress, episodeKeys)
-
-	// Completed watch history counts too: history imports and watch-provider
-	// syncs may record a watched-at fact without ever writing a progress row,
-	// and those episodes must still advance the progression cursor. A
-	// completed history entry also counts as started for the cursor walk.
-	for start := 0; start < len(episodeIDs); start += interestQueryChunk {
-		end := min(start+interestQueryChunk, len(episodeIDs))
+		maps.Copy(progress, rows)
 		items, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{
 			ProfileID:    profileID,
-			MediaItemIDs: episodeIDs[start:end],
+			MediaItemIDs: chunk,
 		})
 		if err != nil {
 			return fmt.Errorf("load completed history: %w", err)
 		}
 		for _, item := range items {
-			markCompleted(item.MediaItemID)
-			started = append(started, item.MediaItemID)
+			completedHistory = append(completedHistory, item.MediaItemID)
 		}
 	}
+	progression := newSeriesProgression(episodeKeys, progress, completedHistory)
 
-	// The Next Up cursor (next_expected_episode_key) starts after Home's
-	// anchor. A profile with completed history but no completed progress row
-	// (an import, a watch-provider sync) has no Home anchor; it anchors on
-	// the highest completed episode instead, so notifications still follow
-	// it although Home shows no Next Up card. From there the cursor walks past
-	// the listed episodes the profile has started (nextUpCursor).
-	var lastCompleted, nextExpected *int
-	cursorAnchor := lastCompletedKey
-	if anchor != nil {
-		cursorAnchor = anchor.key
-	}
-	if hasCompleted {
-		completed := lastCompletedKey
-		lastCompleted = &completed
+	var postgresStarted []string
+	if progression.hasCompleted {
 		// Home counts a progress row a history hide covers as started; the
 		// store's listing above leaves those out.
-		postgresStarted, err := u.postgresStartedEpisodes(ctx, userID, profileID, seriesID)
-		if err != nil {
+		if postgresStarted, err = u.postgresStartedEpisodes(ctx, userID, profileID, episodeIDs); err != nil {
 			return err
 		}
-		cursor := nextUpCursor(cursorAnchor, episodeKeys, slices.Concat(started, postgresStarted))
-		nextExpected = &cursor
 	}
 
-	// Notifications follow Home: a series the profile dropped, whose Next Up
-	// card it removed, or that it is partway through stops notifying. The
-	// progression cursor is kept, so next_up resumes from the right episode
-	// once the removal lapses or the episode is finished.
-	nextUpCandidate := false
-	if hasProgression {
-		var nextUpItems []string
-		if hasAnchor {
-			nextUpItems = episodeIDs
-		}
-		hides, err := u.loadHomeHides(ctx, store, userID, profileID, seriesID, nextUpItems)
-		if err != nil {
-			return err
-		}
-		nextUpCandidate = !hides.dropped && !partlyWatched
-		if nextUpCandidate && len(hides.nextUp) > 0 {
-			// A dismissal hides the card only while its episode is the one
-			// Home shows, so read Home's Next Up card for the series.
-			card, err := u.nextUpEpisode(ctx, userID, profileID, seriesID, cursorAnchor+1, started)
-			if err != nil {
-				return err
-			}
-			nextUpCandidate = hides.nextUpVisible(card)
-		}
+	nextUpCandidate, err := u.followsNextUp(ctx, store, userID, profileID, seriesID, episodeIDs, progression)
+	if err != nil {
+		return err
 	}
-
-	flags := SeriesInterest{
-		UserID:                  userID,
-		ProfileID:               profileID,
-		SeriesID:                seriesID,
-		NextUpCandidate:         nextUpCandidate,
-		LastCompletedEpisodeKey: lastCompleted,
-		NextExpectedEpisodeKey:  nextExpected,
-	}
-
-	if !nextUpCandidate && lastCompleted == nil {
+	interest := progression.interest(nextUpCandidate, postgresStarted)
+	interest.UserID, interest.ProfileID, interest.SeriesID = userID, profileID, seriesID
+	if interest.inert() {
 		// Nothing can ever notify: drop all rows for the pair.
 		return u.interests.DeleteStaleForProfileSeries(ctx, userID, profileID, seriesID, []int{})
 	}
@@ -597,7 +486,7 @@ func (u *InterestUpdater) RecomputeSeries(ctx context.Context, userID int, profi
 
 	rows := make([]SeriesInterest, 0, len(libraryIDs))
 	for _, libraryID := range libraryIDs {
-		row := flags
+		row := interest
 		row.LibraryID = libraryID
 		rows = append(rows, row)
 	}
@@ -607,72 +496,74 @@ func (u *InterestUpdater) RecomputeSeries(ctx context.Context, userID int, profi
 	return u.interests.DeleteStaleForProfileSeries(ctx, userID, profileID, seriesID, libraryIDs)
 }
 
+// followsNextUp reports whether Home would show the series in Next Up.
+// Notifications follow Home: a series the profile dropped, whose Next Up card
+// it removed, or that it is partway through stops notifying. The progression
+// cursor is kept, so next_up resumes from the right episode once the removal
+// lapses or the episode is finished.
+func (u *InterestUpdater) followsNextUp(ctx context.Context, store userstore.UserStore, userID int, profileID, seriesID string, episodeIDs []string, progression seriesProgression) (bool, error) {
+	if !progression.watched {
+		return false, nil
+	}
+	var nextUpItems []string
+	if progression.anchor != nil {
+		nextUpItems = episodeIDs
+	}
+	hides, err := u.loadHomeHides(ctx, store, userID, profileID, seriesID, nextUpItems)
+	if err != nil {
+		return false, err
+	}
+	if hides.dropped || progression.partlyWatched {
+		return false, nil
+	}
+	if len(hides.nextUp) == 0 {
+		return true, nil
+	}
+	// A dismissal hides the card only while its episode is the one Home
+	// shows, so read Home's Next Up card for the series.
+	card, err := u.nextUpEpisode(ctx, userID, profileID, seriesID, progression.cursorAnchor()+1, progression.started)
+	if err != nil {
+		return false, err
+	}
+	return hides.nextUpVisible(card), nil
+}
+
 // completedLater reports whether a completion at (at, key) anchors Next Up
 // over the current one: it is newer, or as new and a later episode.
 func completedLater(at time.Time, key int, currentAt time.Time, currentKey int) bool {
 	return at.After(currentAt) || (at.Equal(currentAt) && key > currentKey)
 }
 
-// loadSeriesEpisodeKeys returns the series' episode keys (content_id ->
-// episode_key).
-func (u *InterestUpdater) loadSeriesEpisodeKeys(ctx context.Context, seriesID string) (map[string]int, error) {
-	rows, err := u.pool.Query(ctx,
-		`SELECT content_id, season_number, episode_number FROM episodes WHERE series_id = $1`,
-		seriesID)
-	if err != nil {
-		return nil, fmt.Errorf("load series episodes: %w", err)
-	}
-	defer rows.Close()
-	episodeKeys := make(map[string]int, 64)
-	for rows.Next() {
-		var contentID string
-		var seasonNumber, episodeNumber int
-		if err := rows.Scan(&contentID, &seasonNumber, &episodeNumber); err != nil {
-			return nil, fmt.Errorf("scan series episode: %w", err)
-		}
-		if !ValidEpisodeOrdinals(seasonNumber, episodeNumber) {
-			continue
-		}
-		episodeKeys[contentID] = EpisodeKey(seasonNumber, episodeNumber)
-	}
-	return episodeKeys, rows.Err()
-}
-
 // visibleSeriesLibraries intersects the series' library memberships with the
 // profile's effective library visibility. The interest index must never
 // assume global library visibility.
 func (u *InterestUpdater) visibleSeriesLibraries(ctx context.Context, userID int, profileID, seriesID string) ([]int, error) {
-	rows, err := u.pool.Query(ctx,
-		`SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, seriesID)
-	if err != nil {
-		return nil, fmt.Errorf("load series library memberships: %w", err)
-	}
-	memberships := make([]int, 0, 4)
-	for rows.Next() {
-		var libraryID int
-		if err := rows.Scan(&libraryID); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("scan series library membership: %w", err)
-		}
-		memberships = append(memberships, libraryID)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	libraries, err := u.loadSeriesLibraries(ctx, []string{seriesID})
+	if err != nil || len(libraries[seriesID]) == 0 {
 		return nil, err
 	}
-	if len(memberships) == 0 {
-		return nil, nil
+	scope, err := u.profileScope(ctx, userID, profileID)
+	if err != nil {
+		return nil, err
 	}
+	return visibleLibraries(scope, libraries[seriesID]), nil
+}
 
+// profileScope resolves the libraries the profile may see.
+func (u *InterestUpdater) profileScope(ctx context.Context, userID int, profileID string) (access.Scope, error) {
 	scope, err := u.scopes.Resolve(ctx, access.ResolveInput{
 		UserID:              userID,
 		ProfileID:           profileID,
 		SkipPINVerification: true,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("resolve profile scope: %w", err)
+		return access.Scope{}, fmt.Errorf("resolve profile scope: %w", err)
 	}
+	return scope, nil
+}
 
+// visibleLibraries returns the libraries among memberships that scope admits.
+func visibleLibraries(scope access.Scope, memberships []int) []int {
 	allowed := make(map[int]bool)
 	if scope.AllowedLibraryIDs != nil {
 		for _, id := range scope.AllowedLibraryIDs {
@@ -694,5 +585,5 @@ func (u *InterestUpdater) visibleSeriesLibraries(ctx context.Context, userID int
 		}
 		visible = append(visible, libraryID)
 	}
-	return visible, nil
+	return visible
 }

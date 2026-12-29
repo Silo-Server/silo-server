@@ -115,7 +115,8 @@ func needsProviderArtworkSQL(pathCol, sourceCol string) string {
 }
 
 // releaseSet returns SET assignments that release each slot of the row
-// aliased alias that qualifies. The slot keeps its thumbhash: clients show it
+// aliased alias that qualifies and is not locked on the base row aliased t,
+// where an admin pick locks it (a localization row has no locks of its own). The slot keeps its thumbhash: clients show it
 // as a placeholder, and the provider image it now serves is the one the copy
 // was made from, or, when a refresh moved the source on, a newer pick that
 // replaces the placeholder as soon as it loads.
@@ -131,7 +132,8 @@ func releaseSet(alias string, slots []artworkReleaseSlot, clearSourceless bool) 
 		if clearSourceless {
 			clear = fmt.Sprintf(" WHEN %s THEN ''", sourcelessCopySQL(path, source))
 		}
-		parts = append(parts, fmt.Sprintf("%s = CASE WHEN %s THEN %s%s ELSE %s END", slot.path, releasableSQL(path, source), source, clear, path))
+		parts = append(parts, fmt.Sprintf("%s = CASE WHEN %s THEN %s WHEN %s THEN %s%s ELSE %s END",
+			slot.path, slot.lockedSQL(), path, releasableSQL(path, source), source, clear, path))
 	}
 	parts = append(parts, "updated_at = NOW()")
 	return strings.Join(parts, ", ")
@@ -141,19 +143,42 @@ func anyReleasable(alias string, slots []artworkReleaseSlot, clearSourceless boo
 	conds := make([]string, 0, 2*len(slots))
 	for _, slot := range slots {
 		path, source := alias+"."+slot.path, alias+"."+slot.source
-		conds = append(conds, releasableSQL(path, source))
+		cond := releasableSQL(path, source)
 		if clearSourceless {
-			conds = append(conds, sourcelessCopySQL(path, source))
+			cond = "(" + cond + " OR " + sourcelessCopySQL(path, source) + ")"
 		}
+		conds = append(conds, "(NOT "+slot.lockedSQL()+" AND "+cond+")")
 	}
 	return "(" + strings.Join(conds, " OR ") + ")"
 }
 
-type artworkReleaseSlot struct{ path, source string }
+// artworkReleaseSlot is one slot's columns and, when the slot has one, its
+// own lock (hasLock), read from the base row aliased t.
+type artworkReleaseSlot struct {
+	path, source string
+	lock         MetadataField
+	hasLock      bool
+}
 
-// releaseSlot names a slot's columns from their base name.
+// releaseSlot names a slot's columns from their base name, the slot's image
+// type. Banners, thumbs, clear art and disc art have no lock of their own.
 func releaseSlot(base string) artworkReleaseSlot {
-	return artworkReleaseSlot{path: base + "_path", source: base + "_source_path"}
+	var lock MetadataField
+	var hasLock bool
+	// ImageTypeFromString reads an unknown name as a poster.
+	if imageType := ImageTypeFromString(base); ImageTypeToString(imageType) == base {
+		lock, hasLock = imageSlotLock(imageType)
+	}
+	return artworkReleaseSlot{path: base + "_path", source: base + "_source_path", lock: lock, hasLock: hasLock}
+}
+
+// lockedSQL holds when the base row aliased t has the slot's own lock. The
+// owner's FieldImages lock is ownerScopeSQL's.
+func (s artworkReleaseSlot) lockedSQL() string {
+	if !s.hasLock {
+		return "false"
+	}
+	return fmt.Sprintf("%d = ANY(t.locked_fields)", int(s.lock))
 }
 
 var (
@@ -215,7 +240,7 @@ func storedArtworkReleaseTables() []artworkReleaseTable {
 	needs := func(slots ...artworkReleaseSlot) string {
 		conds := make([]string, len(slots))
 		for i, slot := range slots {
-			conds[i] = needsProviderArtworkSQL("t."+slot.path, "t."+slot.source)
+			conds[i] = "(NOT " + slot.lockedSQL() + " AND " + needsProviderArtworkSQL("t."+slot.path, "t."+slot.source) + ")"
 		}
 		return strings.Join(conds, " OR ")
 	}
@@ -356,11 +381,11 @@ func ownerScopeSQL(table artworkReleaseTable) string {
 }
 
 // releasePage releases a page's slots. An Edit Metadata selection writes the
-// artwork and locks it in one transaction, and an UPDATE that waited on that
-// row would judge the lock from the snapshot it started with and release the
-// selection. So the page's rows are locked first, in the order a selection
-// takes them (the target row, then the item it locks), each in a statement of
-// its own, and the UPDATE then reads the committed lock. A deadlock with
+// artwork and its slot lock on the target row in one statement, and an UPDATE
+// that waited on that row would judge the lock from the snapshot it started
+// with and release the selection. So the page's rows are locked first, then
+// their items (whose Images lock an admin may set), each in a statement of its
+// own, and the UPDATE then reads the committed locks. A deadlock with
 // another writer retries the page.
 func (r *StoredArtworkReleaser) releasePage(ctx context.Context, table artworkReleaseTable, keys []string) (released int, err error) {
 	var query string

@@ -113,6 +113,10 @@ func (m trustedMaterial) PublicKeyVerifier(keyID string) (root.TimeConstrainedVe
 	return m.s.virtual.PublicKeyVerifier(keyID)
 }
 
+func (m trustedMaterial) PublicKeyVerifiers() []root.TimeConstrainedVerifier {
+	return m.s.virtual.PublicKeyVerifiers()
+}
+
 func (m trustedMaterial) FulcioCertificateAuthorities() []root.CertificateAuthority {
 	return []root.CertificateAuthority{&root.FulcioCertificateAuthority{
 		Root:                m.s.fulcioRoot,

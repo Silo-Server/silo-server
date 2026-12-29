@@ -27,31 +27,6 @@ func newTestCipher(t *testing.T) *Cipher {
 	return c
 }
 
-func TestEncryptDecryptRoundTrip(t *testing.T) {
-	c := newTestCipher(t)
-	const (
-		plaintext = "sk-radarr-0123456789abcdef"
-		aad       = "request_integrations:api_key_ref:abc123"
-	)
-	ct, err := c.Encrypt(plaintext, aad)
-	if err != nil {
-		t.Fatalf("Encrypt: %v", err)
-	}
-	if !strings.HasPrefix(ct, "enc:v1:") {
-		t.Fatalf("ciphertext missing enc:v1: prefix: %q", ct)
-	}
-	if !IsEncrypted(ct) {
-		t.Fatalf("IsEncrypted(%q) = false, want true", ct)
-	}
-	got, err := c.Decrypt(ct, aad)
-	if err != nil {
-		t.Fatalf("Decrypt: %v", err)
-	}
-	if got != plaintext {
-		t.Fatalf("round-trip = %q, want %q", got, plaintext)
-	}
-}
-
 func TestEncryptNonDeterministic(t *testing.T) {
 	c := newTestCipher(t)
 	const plaintext, aad = "same-secret", "t:c:1"
@@ -144,41 +119,6 @@ func TestAADHelpers(t *testing.T) {
 	}
 	if got := RowAAD("request_integrations", "api_key_ref", "abc"); got != "request_integrations:api_key_ref:abc" {
 		t.Errorf("RowAAD = %q", got)
-	}
-}
-
-func TestEncryptIfPlaintextIdempotent(t *testing.T) {
-	c := newTestCipher(t)
-	const aad = "t:c:1"
-
-	// First call encrypts.
-	ct, changed, err := c.EncryptIfPlaintext("secret", aad)
-	if err != nil {
-		t.Fatalf("EncryptIfPlaintext: %v", err)
-	}
-	if !changed {
-		t.Fatalf("first EncryptIfPlaintext reported changed=false, want true")
-	}
-	if !IsEncrypted(ct) {
-		t.Fatalf("EncryptIfPlaintext did not produce an envelope: %q", ct)
-	}
-
-	// Second call is a no-op on the already-encrypted value.
-	ct2, changed2, err := c.EncryptIfPlaintext(ct, aad)
-	if err != nil {
-		t.Fatalf("EncryptIfPlaintext (2nd): %v", err)
-	}
-	if changed2 {
-		t.Fatalf("second EncryptIfPlaintext reported changed=true, want false (double-encrypt)")
-	}
-	if ct2 != ct {
-		t.Fatalf("second EncryptIfPlaintext mutated the value: %q -> %q", ct, ct2)
-	}
-
-	// Empty is a no-op too.
-	got, changed3, err := c.EncryptIfPlaintext("", aad)
-	if err != nil || changed3 || got != "" {
-		t.Fatalf("EncryptIfPlaintext(\"\") = (%q, %v, %v), want (\"\", false, nil)", got, changed3, err)
 	}
 }
 

@@ -17,9 +17,6 @@ func (f *fakeAdminTrickplay) ItemStatus(_ context.Context, itemID string) ([]tri
 	if f.err != nil {
 		return nil, f.err
 	}
-	if itemID != "movie:heat-1995" {
-		return nil, trickplay.ErrItemNotFound
-	}
 	generated := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	return []trickplay.FileStatus{
 		{FileID: 42, State: "ready", Servable: true, GeneratedAt: &generated, ThumbnailCount: 720, Width: 300, IntervalMS: 10000, SheetBytes: 2_100_000},

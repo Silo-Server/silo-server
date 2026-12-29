@@ -161,14 +161,73 @@ export function formatDate(
       case "MM/DD/YYYY":
         return `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())}/${date.getFullYear()}`;
       default:
-        return date.toLocaleDateString(formatLocale());
+        return cachedFormat(formatLocale()).format(date);
     }
   }
-  return date.toLocaleDateString(preferredDateLocale(), {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return cachedFormat(preferredDateLocale(), MEDIUM_DATE_OPTIONS).format(date);
+}
+
+const MEDIUM_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+};
+
+/** Whether this browser can show times in `zone`. */
+export function isUsableTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const ZONE_READ_MS = 1_000;
+let deviceZone: { name?: string; readAtMs: number } = { readAtMs: -Infinity };
+
+/**
+ * The IANA zone this device is set to. Undefined when the browser reports
+ * none, or a name it does not take back ("Etc/Unknown"). It can change while
+ * the app is open. Asking builds a formatter, so it is asked at most once a
+ * second.
+ */
+function reportedTimeZone(): string | undefined {
+  const nowMs = Date.now();
+  if (Math.abs(nowMs - deviceZone.readAtMs) >= ZONE_READ_MS) {
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const name = timeZone && isUsableTimeZone(timeZone) ? timeZone : undefined;
+    deviceZone = { name, readAtMs: nowMs };
+  }
+  return deviceZone.name;
+}
+
+/** The IANA zone this device is set to, `UTC` when the browser names none. */
+export function deviceTimeZone(): string {
+  return reportedTimeZone() ?? "UTC";
+}
+
+const MAX_FORMATTERS = 128;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A formatter for these options, kept for the next call: building one costs
+ * far more than using it. A formatter keeps the zone it was built in, so one
+ * whose options name none is built in, and kept for, the zone the device is in.
+ */
+export function cachedFormat(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions = {},
+): Intl.DateTimeFormat {
+  const zoned = { ...options, timeZone: options.timeZone ?? reportedTimeZone() };
+  const key = `${locale ?? ""}\0${JSON.stringify(zoned)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, zoned);
+    if (formatters.size >= MAX_FORMATTERS) formatters.delete(formatters.keys().next().value!);
+    formatters.set(key, formatter);
+  }
+  return formatter;
 }
 
 /**
@@ -189,17 +248,43 @@ export function formatTime(
     ...options,
   };
   const { timeFormat } = preferences;
+  const locale = formatLocale();
   if (timeFormat === "12h") {
     merged.hourCycle = "h12";
   } else if (timeFormat === "24h") {
     merged.hourCycle = "h23";
-    // h23 alone doesn't guarantee zero-padding in every locale; 24h convention
-    // is "09:04". Callers may still override with an explicit hour option.
-    if (!options?.hour) {
-      merged.hour = "2-digit";
-    }
   }
-  return date.toLocaleTimeString(formatLocale(), merged);
+  // h23 alone doesn't guarantee zero-padding in every locale; 24h convention
+  // is "09:04". The automatic clock pads where the locale's own short time
+  // does (#5169). Callers may still override with an explicit hour option.
+  if (
+    !options?.hour &&
+    (timeFormat === "24h" || (timeFormat === "auto" && localePadsHour(locale)))
+  ) {
+    merged.hour = "2-digit";
+  }
+  return cachedFormat(locale, merged).format(date);
+}
+
+const localePadsHourCache = new Map<string, boolean>();
+
+/**
+ * Whether the locale writes its own short clock time with a two-digit hour:
+ * "01:30" in en-GB and de, "1:30" in ja and en-US. Intl's `hour: "numeric"`
+ * drops the zero even where the locale's own pattern keeps it.
+ */
+function localePadsHour(locale: string | undefined): boolean {
+  const key = locale ?? "";
+  let pads = localePadsHourCache.get(key);
+  if (pads === undefined) {
+    const hour = new Intl.DateTimeFormat(locale, { timeStyle: "short" })
+      .formatToParts(new Date(2000, 0, 1, 1, 30))
+      .find((part) => part.type === "hour")?.value;
+    // Count code points: digits outside the BMP (e.g. "-u-nu-mathbold") are two UTF-16 units.
+    pads = hour !== undefined && [...hour].length === 2;
+    localePadsHourCache.set(key, pads);
+  }
+  return pads;
 }
 
 /**

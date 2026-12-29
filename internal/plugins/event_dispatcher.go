@@ -46,8 +46,11 @@ const (
 	eventIntakeSize = 1024
 	// eventDeliveryPoll is how often every server looks for due deliveries
 	// it was not woken for: retries, rows another server produced but could
-	// not deliver yet, and rows whose claimer died.
-	eventDeliveryPoll = 10 * time.Second
+	// not deliver yet, and rows whose claimer died. When idle, the poller
+	// backs off up to eventDeliveryMaxIdlePoll and wakes immediately on
+	// local enqueues.
+	eventDeliveryPoll        = 10 * time.Second
+	eventDeliveryMaxIdlePoll = time.Minute
 	// eventResolveTimeout bounds resolving the plugin client, which may
 	// start the plugin. The HandleEvent call has the host's
 	// pluginhost.DefaultEventTimeout.
@@ -96,9 +99,9 @@ var eventRetryDelays = []time.Duration{
 // hub keeps on this server). Each payload is rewritten into its catalog
 // shape, with string IDs, before it is stored.
 //
-// Dispatch is fan-out only: every subscriber to event_name receives the event.
-// Plugins wanting to address a single peer should embed a target identifier
-// in the payload and have subscribers filter on it.
+// Every subscriber to an event's name receives it, unless its publisher
+// addressed it to one plugin (PublishEventTo) or one installation
+// (PublishEventToInstallation).
 type EventDispatcher struct {
 	bus           cache.EventBus
 	hub           *events.Hub
@@ -113,6 +116,14 @@ type EventDispatcher struct {
 	intake chan producedEvent
 	// wake asks the delivery loop to claim now rather than at its next poll.
 	wake chan struct{}
+	// retryMu guards retryDeadlines (delivery ID -> 1s wakeup bucket Unix sec)
+	// and retryBuckets (bucket Unix sec -> pending delivery count) so locally
+	// scheduled retries are not delayed past their backoff when the idle poll
+	// has backed off, claimed deliveries clear their pending wake in O(1), and
+	// failure bursts coalesce into one poll per second with O(1) insertion.
+	retryMu        sync.Mutex
+	retryDeadlines map[int64]int64
+	retryBuckets   map[int64]int
 
 	hubUnsubscribe func()
 	// cancel ends the goroutines Start runs, and loops waits for them.
@@ -155,6 +166,8 @@ type producedEvent struct {
 	// targetPluginID, when set, limits the event to that plugin's
 	// installations.
 	targetPluginID string
+	// targetInstallationID, when set, limits the event to that installation.
+	targetInstallationID int64
 	// payload decodes the event's payload. It runs on the intake goroutine,
 	// off the publisher's. An error means the event is not delivered.
 	payload func() (*structpb.Struct, error)
@@ -274,10 +287,11 @@ func (d *EventDispatcher) offer(produced producedEvent) {
 
 func hubEvent(env events.Envelope) producedEvent {
 	return producedEvent{
-		id:             env.EventID,
-		name:           env.Event,
-		targetPluginID: env.TargetPluginID,
-		payload:        func() (*structpb.Struct, error) { return publicPayload(env) },
+		id:                   env.EventID,
+		name:                 env.Event,
+		targetPluginID:       env.TargetPluginID,
+		targetInstallationID: env.TargetInstallationID,
+		payload:              func() (*structpb.Struct, error) { return publicPayload(env) },
 	}
 }
 
@@ -423,7 +437,7 @@ func (d *EventDispatcher) storeEvents(ctx context.Context) {
 // store writes one outbox row per installation subscribed to the event and
 // wakes the delivery loop.
 func (d *EventDispatcher) store(ctx context.Context, produced producedEvent) {
-	subscribers := d.subscribersFor(ctx, produced.name, produced.targetPluginID)
+	subscribers := d.subscribersFor(ctx, produced)
 	if len(subscribers) == 0 {
 		return
 	}
@@ -471,21 +485,25 @@ func decodeRawJSON(raw json.RawMessage) *structpb.Struct {
 }
 
 // subscribersFor returns the subscribers an event is delivered to: the
-// indexed subscribers of eventName, narrowed to targetPluginID when it is set.
-func (d *EventDispatcher) subscribersFor(ctx context.Context, eventName, targetPluginID string) []eventSubscriber {
-	subscribers, err := d.subscribers(ctx, eventName)
+// indexed subscribers of its name, narrowed to its target when it has one.
+func (d *EventDispatcher) subscribersFor(ctx context.Context, produced producedEvent) []eventSubscriber {
+	subscribers, err := d.subscribers(ctx, produced.name)
 	if err != nil {
 		slog.WarnContext(ctx, "plugin event dispatcher: list installations failed", "component", "plugins", "error", err)
 		return nil
 	}
-	if targetPluginID == "" {
+	if produced.targetPluginID == "" && produced.targetInstallationID == 0 {
 		return subscribers
 	}
 	var targeted []eventSubscriber
 	for _, subscriber := range subscribers {
-		if subscriber.pluginID == targetPluginID {
-			targeted = append(targeted, subscriber)
+		if produced.targetPluginID != "" && subscriber.pluginID != produced.targetPluginID {
+			continue
 		}
+		if produced.targetInstallationID != 0 && int64(subscriber.installationID) != produced.targetInstallationID {
+			continue
+		}
+		targeted = append(targeted, subscriber)
 	}
 	return targeted
 }
@@ -601,18 +619,150 @@ func (d *EventDispatcher) wakeDeliveries() {
 	}
 }
 
+// retryWakeGranularity coalesces nearby local retry deadlines onto one-second
+// wakeup boundaries so a burst of N failures within a second triggers one
+// claim pass rather than N separate polls.
+const retryWakeGranularity = time.Second
+
+func alignRetryWake(due time.Time) time.Time {
+	// Round up to the next whole second so the timer never fires before
+	// PostgreSQL's next_attempt_at <= NOW() holds.
+	if ns := due.Nanosecond(); ns > 0 {
+		return due.Add(retryWakeGranularity - time.Duration(ns))
+	}
+	return due
+}
+
+func (d *EventDispatcher) noteRetryDue(deliveryID int64, due time.Time) {
+	now := d.now()
+	due = alignRetryWake(due)
+	if !due.After(now) {
+		return
+	}
+	bucket := due.Unix()
+
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
+	if d.retryDeadlines == nil {
+		d.retryDeadlines = make(map[int64]int64)
+		d.retryBuckets = make(map[int64]int)
+	}
+	if prev, ok := d.retryDeadlines[deliveryID]; ok {
+		if prev == bucket {
+			return
+		}
+		if d.retryBuckets[prev] <= 1 {
+			delete(d.retryBuckets, prev)
+		} else {
+			d.retryBuckets[prev]--
+		}
+	}
+	d.retryDeadlines[deliveryID] = bucket
+	d.retryBuckets[bucket]++
+}
+
+func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
+	if len(claimed) == 0 {
+		return
+	}
+	d.retryMu.Lock()
+	for _, delivery := range claimed {
+		bucket, ok := d.retryDeadlines[delivery.ID]
+		if !ok {
+			continue
+		}
+		delete(d.retryDeadlines, delivery.ID)
+		if d.retryBuckets[bucket] <= 1 {
+			delete(d.retryBuckets, bucket)
+		} else {
+			d.retryBuckets[bucket]--
+		}
+	}
+	d.retryMu.Unlock()
+}
+
+// nextRetryWait prunes retry buckets that were already due by claimedBefore
+// (so the claim pass that started at claimedBefore already covered them) and
+// returns the remaining wait until the earliest still-pending bucket as of now.
+// A bucket that crossed its due time after claimedBefore returns (0, true) so
+// the loop claims it immediately rather than sleeping the idle interval.
+func (d *EventDispatcher) nextRetryWait(claimedBefore, now time.Time) (time.Duration, bool) {
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
+	if len(d.retryBuckets) == 0 {
+		return 0, false
+	}
+	var (
+		earliest time.Time
+		expired  bool
+	)
+	for bucket := range d.retryBuckets {
+		due := time.Unix(bucket, 0)
+		if !due.After(claimedBefore) {
+			delete(d.retryBuckets, bucket)
+			expired = true
+			continue
+		}
+		if earliest.IsZero() || due.Before(earliest) {
+			earliest = due
+		}
+	}
+	if expired {
+		for id, bucket := range d.retryDeadlines {
+			if _, ok := d.retryBuckets[bucket]; !ok {
+				delete(d.retryDeadlines, id)
+			}
+		}
+	}
+	if earliest.IsZero() {
+		return 0, false
+	}
+	if !earliest.After(now) {
+		return 0, true
+	}
+	return earliest.Sub(now), true
+}
+
 // deliverEvents claims and delivers due events until ctx ends: when woken by
-// a stored event or a finished delivery, and every eventDeliveryPoll.
+// a stored event or a finished delivery, when a local retry comes due, and on
+// a backed-off idle poll.
 func (d *EventDispatcher) deliverEvents(ctx context.Context) {
-	ticker := time.NewTicker(eventDeliveryPoll)
-	defer ticker.Stop()
-	for {
-		d.claimAndDeliver(ctx)
+	interval := eventDeliveryPoll
+	woken := true
+	timer := time.NewTimer(interval)
+	timer.Stop()
+	defer timer.Stop()
+
+	for ctx.Err() == nil {
+		claimStartedAt := d.now()
+		claimed, claimErr := d.claimAndDeliver(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		wait := eventDeliveryPoll
+		if claimErr || claimed || woken || len(d.sem) > 0 {
+			interval = eventDeliveryPoll
+		} else {
+			interval = min(interval*2, eventDeliveryMaxIdlePoll)
+		}
+		woken = false
+		if !claimErr {
+			// Preserve pending retry buckets when a claim fails; otherwise
+			// prune buckets covered by claimStartedAt and clamp to the next due.
+			wait = interval
+			if retryWait, ok := d.nextRetryWait(claimStartedAt, d.now()); ok && retryWait < wait {
+				wait = retryWait
+			}
+		}
+		timer.Reset(wait)
 		select {
 		case <-ctx.Done():
 			return
 		case <-d.wake:
-		case <-ticker.C:
+			timer.Stop()
+			interval = eventDeliveryPoll
+			woken = true
+		case <-timer.C:
 		}
 	}
 }
@@ -620,19 +770,23 @@ func (d *EventDispatcher) deliverEvents(ctx context.Context) {
 // claimAndDeliver claims as many due deliveries as this server has free
 // slots and starts each one. A finished delivery frees its slot and wakes
 // the loop to claim again.
-func (d *EventDispatcher) claimAndDeliver(ctx context.Context) {
+func (d *EventDispatcher) claimAndDeliver(ctx context.Context) (claimedAny bool, hadErr bool) {
 	for ctx.Err() == nil {
 		// Only this loop takes slots, so free can only grow before it does.
 		free := cap(d.sem) - len(d.sem)
 		if free == 0 {
-			return
+			return claimedAny, false
 		}
 		claimed, err := d.deliveries.Claim(ctx, free, eventDeliveryLease)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "plugin event dispatcher: claim deliveries failed", "component", "plugins", "error", err)
 			}
-			return
+			return claimedAny, true
+		}
+		if len(claimed) > 0 {
+			claimedAny = true
+			d.clearRetryDue(claimed)
 		}
 		for _, delivery := range claimed {
 			d.sem <- struct{}{}
@@ -647,9 +801,10 @@ func (d *EventDispatcher) claimAndDeliver(ctx context.Context) {
 			}()
 		}
 		if len(claimed) < free {
-			return
+			return claimedAny, false
 		}
 	}
+	return claimedAny, false
 }
 
 // deliver makes one attempt at a claimed delivery and records the outcome.
@@ -697,6 +852,11 @@ func (d *EventDispatcher) deliver(ctx context.Context, delivery EventDelivery) {
 		}
 		slog.Log(ctx, level, "plugin event dispatcher: delivery failed, will retry", append(logArgs, "retry_in", delay, "error", message)...)
 		recordErr = d.deliveries.Retry(ctx, delivery.ID, delivery.Attempts, delay, message)
+		if recordErr == nil {
+			// Cushion slightly past delay so Postgres's next_attempt_at <= NOW()
+			// holds when the timer fires.
+			d.noteRetryDue(delivery.ID, d.now().Add(delay+100*time.Millisecond))
+		}
 	}
 	if recordErr != nil {
 		// The lease runs out and the delivery is attempted again.

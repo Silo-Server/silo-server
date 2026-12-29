@@ -1,0 +1,20 @@
+# Creating a partition, or draining the default one into it, gives up on a busy table and succeeds on retry.
+./internal/partman TestEnsureFuturePartitionsGivesUpOnABusyTableDB
+
+# Servers creating the same partitions together all succeed, including when rows must leave the default partition.
+./internal/partman TestEnsureFuturePartitionsOnTwoServersDB
+
+# A row written while the default partition is drained lands in the new partition instead of failing.
+./internal/partman TestHealDefaultConflictKeepsConcurrentWritesDB
+
+# Cleanup racing a rollback must leave the original log index in place.
+./internal/partman TestReplaceIndexesKeepsOldIndexAfterRollbackDB
+
+# A long index build leaves the only application connection available.
+./internal/partman TestReplaceIndexesLeavesOneConnectionPoolAvailableDB
+
+# A reader of the new index cannot stall log writers during attachment.
+./internal/partman TestReplaceIndexesDefersBusyAttachmentDB
+
+# Creating or dropping a partition waits for a vacuum or index build without stalling log writes.
+./internal/partman TestPartitionChangesWaitForMaintenanceWithoutBlockingWritesDB

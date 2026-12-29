@@ -25,7 +25,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useAdminUpdateDownloadedSubtitle } from "@/hooks/queries/admin/subtitles";
 import { useT } from "@/i18n";
-import { languageOptions, getLanguageName } from "@/player/utils/languageNames";
+import { getLanguageName, subtitleLanguageOptions } from "@/player/utils/languageNames";
 import { cn } from "@/lib/utils";
 import { languageChipClass, providerBadgeClass, providerLabel } from "./subtitleAdminStyles";
 
@@ -201,7 +201,7 @@ function AdminSubtitleEditForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <SelectItem key={lang.code} value={lang.code}>
                   {t("web.admin.common.subtitles.languageCode", {
                     code: lang.code.toUpperCase(),

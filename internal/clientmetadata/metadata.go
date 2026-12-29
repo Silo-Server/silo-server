@@ -16,6 +16,25 @@ const (
 	UserAgent = 512
 )
 
+// GrantedAppPrefix is server controlled. The following name is the one
+// approved by the account holder, which can occupy all 128 characters.
+const GrantedAppPrefix = "Third-party · "
+
+func GrantedAppLabel(name string) string {
+	if name = Normalize(name, Name); name != "" {
+		return GrantedAppPrefix + name
+	}
+	return "Third-party"
+}
+
+// NormalizeName allows the attribution prefix in addition to a full name.
+func NormalizeName(name string) string {
+	if strings.HasPrefix(name, GrantedAppPrefix) {
+		return Normalize(name, Name+utf8.RuneCountInString(GrantedAppPrefix))
+	}
+	return Normalize(name, Name)
+}
+
 // Normalize scrubs invalid UTF-8 and controls, trims whitespace and caps runes.
 func Normalize(value string, maxLen int) string {
 	// A text column takes neither invalid UTF-8 nor a NUL, and Postgres refuses

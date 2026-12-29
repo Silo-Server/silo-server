@@ -12,6 +12,11 @@ var languageTagPattern = regexp.MustCompile(
 		`(-[xX](-[0-9a-zA-Z]{1,8})+)?` +
 		`|[xX](-[0-9a-zA-Z]{1,8})+)$`)
 
+// translationTagPattern matches only standard BCP 47 language[-script][-region]
+// tags, excluding private-use tags/subtags, extensions, variants, and extlangs.
+var translationTagPattern = regexp.MustCompile(
+	`^[a-zA-Z]{2,3}(?:-[a-zA-Z]{4})?(?:-(?:[a-zA-Z]{2}|[0-9]{3}))?$`)
+
 func canonicalTagCase(tag string) string {
 	parts := strings.Split(tag, "-")
 	// Case is not significant in BCP 47, but the conventional casing is what

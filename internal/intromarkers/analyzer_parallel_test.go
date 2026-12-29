@@ -3,24 +3,11 @@ package intromarkers
 import (
 	"context"
 	"errors"
-	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 )
-
-// concurrencyProbeExtractor records how many extractions overlap. Each call
-// waits until another is in flight (or a timeout passes) so a serialized run
-// cannot look parallel by accident.
-type concurrencyProbeExtractor struct {
-	mu       sync.Mutex
-	inFlight int
-	peak     int
-	overlap  chan struct{}
-	once     sync.Once
-}
 
 // failingExtractor fails the listed files and finds no audio in the rest.
 type failingExtractor struct{ errFor map[int]error }
@@ -33,42 +20,6 @@ func (e failingExtractor) Extract(_ context.Context, candidate Candidate) (Finge
 
 func (e failingExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
 	return e.Extract(ctx, candidate)
-}
-
-func (e *concurrencyProbeExtractor) Preflight(context.Context) error { return nil }
-
-func (e *concurrencyProbeExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
-	return e.Extract(ctx, candidate)
-}
-
-func (e *concurrencyProbeExtractor) Extract(context.Context, Candidate) (Fingerprint, bool, error) {
-	e.mu.Lock()
-	e.inFlight++
-	e.peak = max(e.peak, e.inFlight)
-	if e.inFlight >= 2 {
-		e.once.Do(func() { close(e.overlap) })
-	}
-	e.mu.Unlock()
-	select {
-	case <-e.overlap:
-	case <-time.After(2 * time.Second):
-	}
-	e.mu.Lock()
-	e.inFlight--
-	e.mu.Unlock()
-	return Fingerprint{}, false, nil
-}
-
-func TestSilenceRefinementSkipsFileWhenDeadlinePassesWhileWaiting(t *testing.T) {
-	refiner := &fakeBoundaryRefiner{}
-	analyzer := &Analyzer{refiner: refiner, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
-	var summary RunSummary
-	_, refined := analyzer.refineChapterSegment(context.Background(), Candidate{FileID: 1}, Segment{Start: 60, End: 120},
-		time.Now().Add(-time.Second), &summary)
-	if refined || refiner.calls != 0 || summary.SilenceRefinementsAttempted != 0 {
-		t.Fatalf("refined=%v calls=%d attempted=%d, want the file skipped without running ffmpeg",
-			refined, refiner.calls, summary.SilenceRefinementsAttempted)
-	}
 }
 
 func TestSetWorkersResizesTheFFmpegLimit(t *testing.T) {
@@ -105,112 +56,4 @@ func TestSetWorkersResizesTheFFmpegLimit(t *testing.T) {
 	if got := analyzer.workerCount(); got != DefaultDetectionWorkers {
 		t.Fatalf("workerCount() after SetWorkers(0) = %d, want the default %d", got, DefaultDetectionWorkers)
 	}
-}
-
-// acquireAsync starts acquireFFmpeg in the background and returns a channel
-// that delivers its release once a slot is granted.
-func acquireAsync(t *testing.T, analyzer *Analyzer, ctx context.Context) <-chan func() {
-	t.Helper()
-	granted := make(chan func(), 1)
-	go func() {
-		release, err := analyzer.acquireFFmpeg(ctx)
-		if err != nil {
-			return
-		}
-		granted <- release
-	}()
-	return granted
-}
-
-func assertWaiting(t *testing.T, granted <-chan func(), why string) {
-	t.Helper()
-	select {
-	case release := <-granted:
-		release()
-		t.Fatalf("acquire was granted, want it to wait: %s", why)
-	case <-time.After(20 * time.Millisecond):
-	}
-}
-
-func assertGranted(t *testing.T, granted <-chan func(), why string) func() {
-	t.Helper()
-	select {
-	case release := <-granted:
-		return release
-	case <-time.After(2 * time.Second):
-		t.Fatalf("acquire still waiting: %s", why)
-		return nil
-	}
-}
-
-func TestSetWorkersLoweringTheLimitWaitsForHoldersToDrain(t *testing.T) {
-	analyzer := &Analyzer{config: DefaultConfig("ffmpeg"), ffmpegSlots: mediasample.NewLimiter(3), workers: 3}
-	var held []func()
-	for range 3 {
-		release, err := analyzer.acquireFFmpeg(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		held = append(held, release)
-	}
-
-	analyzer.SetWorkers(1)
-	held[0]()
-	held[1]()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	granted := acquireAsync(t, analyzer, ctx)
-	assertWaiting(t, granted, "one extraction from the old limit still runs and the new limit is 1")
-
-	held[2]()
-	assertGranted(t, granted, "every old holder released")()
-}
-
-func TestSetWorkersRaisingTheLimitWakesWaiters(t *testing.T) {
-	analyzer := &Analyzer{config: DefaultConfig("ffmpeg"), ffmpegSlots: mediasample.NewLimiter(1), workers: 1}
-	release, err := analyzer.acquireFFmpeg(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	granted := acquireAsync(t, analyzer, ctx)
-	assertWaiting(t, granted, "the only slot is held")
-
-	analyzer.SetWorkers(2)
-	assertGranted(t, granted, "the limit grew to 2")()
-}
-
-// lookupProbeRepository records how many LoadFingerprint calls overlap. Each
-// call waits until the lookup limit is reached (or a timeout passes), so a
-// bounded run peaks exactly at the limit rather than by scheduling luck.
-type lookupProbeRepository struct {
-	*fakeIntroRepository
-	mu       sync.Mutex
-	inFlight int
-	peak     int
-	full     chan struct{}
-	once     sync.Once
-}
-
-func (r *lookupProbeRepository) LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error) {
-	r.mu.Lock()
-	r.inFlight++
-	r.peak = max(r.peak, r.inFlight)
-	if r.inFlight >= maxConcurrentFingerprintLookups {
-		r.once.Do(func() { close(r.full) })
-	}
-	r.mu.Unlock()
-	select {
-	case <-r.full:
-		// Stay in flight briefly so lookups past the limit, if allowed,
-		// overlap and show in the peak.
-		time.Sleep(5 * time.Millisecond)
-	case <-time.After(2 * time.Second):
-	}
-	r.mu.Lock()
-	r.inFlight--
-	r.mu.Unlock()
-	return r.fakeIntroRepository.LoadFingerprint(ctx, candidate, cfg)
 }

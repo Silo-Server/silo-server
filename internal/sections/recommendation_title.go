@@ -19,7 +19,7 @@ import (
 func (f *Fetcher) fetchRecommendationRowWithTitle(ctx context.Context, section ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter, reader recommendationReader) (SectionWithItems, error) {
 	result := SectionWithItems{ResolvedSection: section, Items: []*models.MediaItem{}}
 	// The main row and its fill share one read of the watched set.
-	ctx = recommendations.WithWatchedSetMemo(ctx)
+	ctx = recommendations.WithSignalMemo(ctx)
 	var row *recommendations.ForYouRow
 	var err error
 	switch section.SectionType {

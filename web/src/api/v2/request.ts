@@ -24,7 +24,7 @@ import {
 } from "../client";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
 import { serverText } from "@/i18n";
-import { v2Operations } from "./operations";
+import type { v2Operations } from "./operations";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
 
@@ -32,8 +32,9 @@ import type { components, paths } from "./schema";
 // Operation selection: `METHOD /path` literal -> generated operation type.
 // The generated `operations` interface carries no method or path, so the
 // path-keyed `paths` type is the only one that lets a single string literal
-// pin down every part of the request; the operation id is looked up at
-// runtime from the generated ./operations.ts map to label errors.
+// pin down every part of the request. Errors carry that key as their
+// `operationId`, so the generated ./operations.ts map is used only for types
+// and stays out of the bundle.
 // ---------------------------------------------------------------------------
 
 /** Every `METHOD /path` the committed v2 OpenAPI document declares. */
@@ -51,11 +52,12 @@ const authExchangeOperations = new Set<V2OperationKey>([
   "POST /api/v2/auth/device/poll",
 ]);
 
-// Reads sent as POST because their input is a JSON document. They wait for
-// the server only as long as a GET does.
+// Read operations sent as POST use the same deadline as GET.
 const readOnlyPostOperations = new Set<V2OperationKey>([
   "POST /api/v2/catalog/query",
+  "POST /api/v2/tv/channels/{channel_id}/tune",
   "POST /api/v2/admin/sections/preview",
+  "POST /api/v2/admin/tv/sources/{source_id}/groups/lookup",
   "POST /api/v2/direct-download/links",
   // The link's token goes in the body to stay out of the URL.
   "POST /api/v2/password-resets/lookup",
@@ -74,9 +76,6 @@ function defaultTimeoutMs(method: string, key: V2OperationKey): number | false {
   }
   return false;
 }
-
-/** The operation id the spec assigns to a `METHOD /path`. */
-export type V2OperationId<K extends V2OperationKey> = (typeof v2Operations)[K];
 
 type SplitKey<K extends string> = K extends `${infer M} ${infer P}` ? [Lowercase<M>, P] : never;
 
@@ -211,6 +210,8 @@ interface CommonOptions {
    * the account or server has changed underneath it.
    */
   profileContext?: ProfileRequestContextSnapshot;
+  /** For a captured profile, defer deselection until its inline PIN prompt closes. */
+  pinPrompt?: AbortSignal;
   /** Let the browser finish the request after navigation or tab close. */
   keepalive?: boolean;
   /** Disable refresh-and-replay for a mutation that must be sent only once. */
@@ -273,6 +274,7 @@ export function problemFieldDetail(error: ProblemError): string {
  * clones and logs like any other.
  */
 export class V2ProblemError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly problem: Problem;
   readonly status: number;
@@ -351,13 +353,16 @@ export function v2ErrorText(error: unknown, fallback: string): string {
  * Like `v2ErrorText`, for actions whose own code also throws translated
  * `Error`s (a value that doesn't parse, a batch that stopped part-way): any
  * `Error`'s message, except the ones written in developer English: a failed
- * fetch (`TypeError`), a `V2TimeoutError`, a `V2TransportError`, or a
+ * fetch (`TypeError`), an unparseable body (`SyntaxError`), a browser API's
+ * refusal (`DOMException`), a `V2TimeoutError`, a `V2TransportError`, or a
  * `StaleApiRequestContextError`. Those, and anything that isn't an `Error`,
  * get `fallback`.
  */
 export function readableErrorText(error: unknown, fallback: string): string {
   const developerText =
     error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof DOMException ||
     error instanceof V2TimeoutError ||
     error instanceof V2TransportError ||
     error instanceof StaleApiRequestContextError;
@@ -404,6 +409,7 @@ function retryAfterSecondsOf(res: Response): number | null {
  * page as a contract answer.
  */
 export class V2TransportError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly status: number;
   /** The `Retry-After` delay in seconds when the response carried one (a proxy's 429 or 503). */
@@ -430,6 +436,7 @@ export class V2TransportError extends Error {
  * caller's reason.
  */
 export class V2TimeoutError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly timeoutMs: number;
 
@@ -498,12 +505,12 @@ function buildUrl(
   return encoded ? `${url}?${encoded}` : url;
 }
 
-async function readBody(res: Response, operationId: string): Promise<unknown> {
+async function readBody(res: Response, key: V2OperationKey): Promise<unknown> {
   const text = await res.text();
   if (text.trim() === "") return undefined;
   if (!isJsonMediaType(res.headers.get("Content-Type"))) {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the response body is not JSON",
       retryAfterSecondsOf(res),
@@ -513,7 +520,7 @@ async function readBody(res: Response, operationId: string): Promise<unknown> {
     return JSON.parse(text) as unknown;
   } catch {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the response body is not valid JSON",
       retryAfterSecondsOf(res),
@@ -599,7 +606,7 @@ export async function withV2Deadline<T>(
 ): Promise<T> {
   const deadline = startRequestDeadline(
     timeoutMs,
-    () => new V2TimeoutError(v2Operations[key], timeoutMs),
+    () => new V2TimeoutError(key, timeoutMs),
     callerSignal,
   );
   try {
@@ -650,7 +657,7 @@ async function sendV2<K extends V2OperationKey>(
       err.status === 403 &&
       err.problemType === "profile_verification_required"
     ) {
-      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot);
+      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot, options.pinPrompt);
     }
     throw err;
   }
@@ -666,23 +673,22 @@ export async function decodeV2Response<K extends V2OperationKey>(
   key: K,
   res: Response,
 ): Promise<V2Result<K>> {
-  const operationId: string = v2Operations[key];
   if (res.ok) {
-    const decoded = await readBody(res, operationId);
+    const decoded = await readBody(res, key);
     return brand(decoded as SuccessOf<OperationOf<K>>);
   }
 
-  const body = await readBody(res, operationId);
+  const body = await readBody(res, key);
   if (!isProblem(body)) {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the error response is not a problem document",
       retryAfterSecondsOf(res),
     );
   }
   throw new V2ProblemError(
-    operationId,
+    key,
     body,
     retryAfterSecondsOf(res),
     res.headers.get("ETag"),

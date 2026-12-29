@@ -238,37 +238,39 @@ func (seasonalRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("seasonal_themed: enabled_themes, custom_holidays or theme is required")
 	}
 	var p SeasonalThemedParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("seasonal_themed", raw, &p); err != nil {
 		return err
 	}
 	if !validSeasonalModes[p.Mode] {
-		return fmt.Errorf("seasonal_themed: invalid mode %q (want auto|pinned)", p.Mode)
+		return errors.New("seasonal_themed: invalid mode (want auto|pinned)")
 	}
 	if !validSeasonalSources[p.Source] {
-		return fmt.Errorf("seasonal_themed: invalid source %q (want recommendations|lists)", p.Source)
+		return errors.New("seasonal_themed: invalid source (want recommendations|lists)")
 	}
+	// The messages below print a theme key only after SeasonalThemeByKey
+	// matched it exactly, so it is a catalog constant and not the admin's text.
 	for theme, vibe := range p.Vibes {
 		entry, ok := SeasonalThemeByKey(theme)
 		if !ok {
-			return fmt.Errorf("seasonal_themed: unknown theme %q in vibes", theme)
+			return errors.New("seasonal_themed: vibes names an unknown theme")
 		}
 		if !entry.hasVibe(vibe) {
-			return fmt.Errorf("seasonal_themed: unknown vibe %q for theme %q", vibe, theme)
+			return fmt.Errorf("seasonal_themed: vibes for theme %q names an unknown vibe", theme)
 		}
 	}
 	for theme, dates := range p.ThemeDates {
 		entry, ok := SeasonalThemeByKey(theme)
 		if !ok {
-			return fmt.Errorf("seasonal_themed: unknown theme %q in theme_dates", theme)
+			return errors.New("seasonal_themed: theme_dates names an unknown theme")
 		}
 		if entry.Weekly {
 			return fmt.Errorf("seasonal_themed: theme %q recurs weekly; its dates cannot change", theme)
 		}
 		if _, _, ok := parseMonthDay(dates.Start); !ok {
-			return fmt.Errorf("seasonal_themed: theme %q: start %q is not MM-DD", theme, dates.Start)
+			return fmt.Errorf("seasonal_themed: theme %q: start is not MM-DD", theme)
 		}
 		if _, _, ok := parseMonthDay(dates.End); !ok {
-			return fmt.Errorf("seasonal_themed: theme %q: end %q is not MM-DD", theme, dates.End)
+			return fmt.Errorf("seasonal_themed: theme %q: end is not MM-DD", theme)
 		}
 	}
 	if err := validateCustomHolidays(p.CustomHolidays); err != nil {
@@ -276,9 +278,9 @@ func (seasonalRecipe) Validate(raw json.RawMessage) error {
 	}
 	// Multi-theme mode wins when populated.
 	if len(p.EnabledThemes) > 0 || len(p.CustomHolidays) > 0 {
-		for _, t := range p.EnabledThemes {
+		for i, t := range p.EnabledThemes {
 			if _, ok := SeasonalPredicates[t]; !ok {
-				return fmt.Errorf("seasonal_themed: unknown theme %q in enabled_themes", t)
+				return fmt.Errorf("seasonal_themed: enabled_themes entry %d is not a known theme", i+1)
 			}
 		}
 		return nil
@@ -288,7 +290,7 @@ func (seasonalRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("seasonal_themed: enabled_themes, custom_holidays or theme is required")
 	}
 	if _, ok := SeasonalPredicates[p.Theme]; !ok {
-		return fmt.Errorf("seasonal_themed: unknown theme %q", p.Theme)
+		return errors.New("seasonal_themed: theme is not a known theme")
 	}
 	return nil
 }
@@ -302,16 +304,16 @@ func validateCustomHolidays(holidays []SeasonalCustomHoliday) error {
 			return fmt.Errorf("seasonal_themed: custom holiday %d needs a name", i+1)
 		}
 		if utf8.RuneCountInString(h.Name) > 80 || utf8.RuneCountInString(h.Title) > 80 {
-			return fmt.Errorf("seasonal_themed: custom holiday %q: name and title are at most 80 characters", h.Name)
+			return fmt.Errorf("seasonal_themed: custom holiday %d: name and title are at most 80 characters", i+1)
 		}
 		if _, _, ok := parseMonthDay(h.Start); !ok {
-			return fmt.Errorf("seasonal_themed: custom holiday %q: start %q is not MM-DD", h.Name, h.Start)
+			return fmt.Errorf("seasonal_themed: custom holiday %d: start is not MM-DD", i+1)
 		}
 		if _, _, ok := parseMonthDay(h.End); !ok {
-			return fmt.Errorf("seasonal_themed: custom holiday %q: end %q is not MM-DD", h.Name, h.End)
+			return fmt.Errorf("seasonal_themed: custom holiday %d: end is not MM-DD", i+1)
 		}
 		if _, err := collectionutil.CanonicalMDBListURL(h.ListURL); err != nil {
-			return fmt.Errorf("seasonal_themed: custom holiday %q: list_url must be an MDBList list (https://mdblist.com/lists/...)", h.Name)
+			return fmt.Errorf("seasonal_themed: custom holiday %d: list_url must be an MDBList list (https://mdblist.com/lists/...)", i+1)
 		}
 	}
 	return nil

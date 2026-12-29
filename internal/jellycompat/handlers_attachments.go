@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -37,7 +38,7 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 	if writeIfPlaySessionUnreadable(w, r, err) {
 		return
 	}
-	if err != nil || source == nil || negotiated == nil || !mediaSourceIDsEqual(negotiated.RouteItemID, routeID) || !mediaSourceIDsEqual(source.ID, mediaSourceID) {
+	if err != nil || source == nil || negotiated == nil || !playbackRouteMatches(negotiated, routeID, mediaSourceID) || !mediaSourceIDsEqual(source.ID, mediaSourceID) {
 		writeError(w, 404, "NotFound", "Playback source not found")
 		return
 	}
@@ -45,13 +46,13 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 		writeError(w, 503, "Unavailable", "Catalog unavailable")
 		return
 	}
-	detail, err := h.content.GetItemDetail(r.Context(), session, negotiated.ItemID, nil)
+	versions, err := h.content.GetItemVersions(r.Context(), session, negotiated.ItemID)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
 	}
 	authorized := false
-	for _, version := range detail.Versions {
+	for _, version := range versions {
 		if version.FileID == source.FileID {
 			authorized = true
 			break
@@ -101,6 +102,10 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", playback.SubtitleFontMIMEType(font.Name))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": font.Name}))
+		// The URL is per play session, so a long max-age would only fill the
+		// client's cache; the tag lets a repeat request in the session get 304.
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("ETag", httpetag.WeakContentTag(font.Data).String())
 		http.ServeContent(w, r, font.Name, time.Time{}, bytes.NewReader(font.Data))
 		return
 	}

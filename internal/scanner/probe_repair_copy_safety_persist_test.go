@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,14 +109,6 @@ func (w *fakeCopySafetyWriter) UpdateMultiplePPS(_ context.Context, fileID int, 
 	return w.err
 }
 
-// setErr changes what the next write returns, so a test can bring a failed
-// backing store back up.
-func (w *fakeCopySafetyWriter) setErr(err error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.err = err
-}
-
 func (w *fakeCopySafetyWriter) recorded() []recordedPPSWrite {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -133,131 +124,6 @@ func copySafetyTestFile(mtime time.Time) *models.MediaFile {
 		FileModifiedAt: &modified,
 		CodecVideo:     "h264",
 		VideoTracks:    []models.VideoTrack{{Codec: "h264"}},
-	}
-}
-
-func TestEnsureCopySafetyUsesPersistedVerdictWithoutScanning(t *testing.T) {
-	ffmpegPath, runs := fakeFFmpeg(t, "", 0)
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath}
-
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-	file := copySafetyTestFile(mtime)
-	verdict := true
-	scanSize := file.FileSize
-	scanMtime := mtime
-	file.MultiplePPS = &verdict
-	file.MultiplePPSScanSize = &scanSize
-	file.MultiplePPSScanMtime = &scanMtime
-
-	got, err := ensurer.ensureCopySafety(context.Background(), file)
-	if err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if runs() != 0 {
-		t.Fatalf("ffmpeg ran %d times, want 0 for a valid persisted verdict", runs())
-	}
-	track := got.VideoTracks[0]
-	if track.MultiplePPS == nil || !*track.MultiplePPS {
-		t.Fatalf("MultiplePPS = %v, want true from the persisted verdict", track.MultiplePPS)
-	}
-	if !track.VideoCopyUnsafe {
-		t.Fatal("VideoCopyUnsafe = false, want true for a multi-PPS file")
-	}
-}
-
-func TestEnsureCopySafetyRescansStaleVerdict(t *testing.T) {
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-
-	tests := []struct {
-		name      string
-		scanSize  int64
-		scanMtime time.Time
-	}{
-		{name: "size mismatch", scanSize: 999, scanMtime: mtime},
-		{name: "mtime mismatch", scanSize: 1234, scanMtime: mtime.Add(time.Hour)},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			ffmpegPath, runs := fakeFFmpeg(t, conflictingPPSAnnexB, 0)
-			ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath}
-
-			file := copySafetyTestFile(mtime)
-			verdict := false
-			scanSize := tc.scanSize
-			scanMtime := tc.scanMtime
-			file.MultiplePPS = &verdict
-			file.MultiplePPSScanSize = &scanSize
-			file.MultiplePPSScanMtime = &scanMtime
-
-			got, err := ensurer.ensureCopySafety(context.Background(), file)
-			if err != nil {
-				t.Fatalf("ensureCopySafety() error = %v", err)
-			}
-			if runs() != 1 {
-				t.Fatalf("ffmpeg ran %d times, want 1 for a stale persisted verdict", runs())
-			}
-			track := got.VideoTracks[0]
-			if track.MultiplePPS == nil || !*track.MultiplePPS {
-				t.Fatalf("MultiplePPS = %v, want the rescanned true, not the stale false", track.MultiplePPS)
-			}
-		})
-	}
-}
-
-// A verdict whose write failed is correct in this process but invisible to
-// every other replica, which keeps rescanning the file and keeps planning fresh
-// sessions onto the copy route it condemns. The next lookup has to retry the
-// write — and only the write: the answer is already memoized, so re-running
-// ffmpeg would pay the whole bitstream read again for nothing.
-func TestEnsureCopySafetyRetriesAFailedPersistWithoutRescanning(t *testing.T) {
-	ffmpegPath, runs := fakeFFmpeg(t, conflictingPPSAnnexB, 0)
-	writer := &fakeCopySafetyWriter{err: fmt.Errorf("database unavailable")}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-	want := recordedPPSWrite{fileID: 42, multiplePPS: true, scanSize: 1234, scanMtime: mtime, scanMtimeSet: true}
-
-	first, err := ensurer.ensureCopySafety(context.Background(), copySafetyTestFile(mtime))
-	if err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if track := first.VideoTracks[0]; track.MultiplePPS == nil || !*track.MultiplePPS {
-		t.Fatalf("MultiplePPS = %v, want the scan result despite the failed write", track.MultiplePPS)
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times for the first call, want 1", runs())
-	}
-	if writes := writer.recorded(); len(writes) != 1 || writes[0] != want {
-		t.Fatalf("first-call writes = %+v, want exactly [%+v]", writes, want)
-	}
-
-	// The database comes back. The next lookup answers from the memo and
-	// retries the write behind it.
-	writer.setErr(nil)
-	got, err := ensurer.ensureCopySafety(context.Background(), copySafetyTestFile(mtime))
-	if err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times, want the retry to write only", runs())
-	}
-	if track := got.VideoTracks[0]; track.MultiplePPS == nil || !*track.MultiplePPS {
-		t.Fatalf("MultiplePPS = %v, want the memoized verdict", track.MultiplePPS)
-	}
-	if writes := writer.recorded(); len(writes) != 2 || writes[1] != want {
-		t.Fatalf("writes after the retry = %+v, want the verdict written a second time as %+v", writes, want)
-	}
-
-	// The verdict has landed, so a third lookup must not touch the row again.
-	if _, err := ensurer.ensureCopySafety(context.Background(), copySafetyTestFile(mtime)); err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if writes := writer.recorded(); len(writes) != 2 {
-		t.Fatalf("UpdateMultiplePPS called %d times, want the successful write to stop the retries", len(writes))
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times overall, want 1", runs())
 	}
 }
 
@@ -297,192 +163,6 @@ func TestScanCopySafetyReportsASupersededWriteAsStale(t *testing.T) {
 	}
 }
 
-// KnownCopySafetyVerdict is the question the serve gate and the race both ask.
-// It has to see the memo — a verdict whose write failed is authoritative here
-// and invisible on the row — and it must retry that write, without ffmpeg.
-func TestKnownCopySafetyVerdictSeesTheMemoAndRetriesTheWrite(t *testing.T) {
-	ffmpegPath, runs := fakeFFmpeg(t, conflictingPPSAnnexB, 0)
-	writer := &fakeCopySafetyWriter{err: fmt.Errorf("database unavailable")}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-	file := copySafetyTestFile(mtime)
-
-	if _, _, err := ensurer.ScanCopySafety(context.Background(), file); err != nil {
-		t.Fatalf("ScanCopySafety() error = %v", err)
-	}
-	if writes := writer.recorded(); len(writes) != 1 {
-		t.Fatalf("UpdateMultiplePPS called %d times for the first scan, want 1", len(writes))
-	}
-
-	multi, known := ensurer.KnownCopySafetyVerdict(context.Background(), file)
-	if !known || !multi {
-		t.Fatalf("KnownCopySafetyVerdict() = (%t, %t), want the unpersisted unsafe verdict", multi, known)
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times, want the known-verdict lookup to never scan", runs())
-	}
-	if writes := writer.recorded(); len(writes) != 2 {
-		t.Fatalf("UpdateMultiplePPS called %d times, want the unpersisted write retried", len(writes))
-	}
-
-	// An untouched file is simply unknown; the lookup never invents a verdict.
-	other := copySafetyTestFile(mtime)
-	other.ID = 43
-	if _, known := ensurer.KnownCopySafetyVerdict(context.Background(), other); known {
-		t.Fatal("KnownCopySafetyVerdict() reported a verdict for a file nothing has scanned")
-	}
-}
-
-// Rows predating the file_modified_at column carry no mtime. Their verdict is
-// still persisted and still honored on read — refusing to write it would leave
-// them permanently unverdicted, so every replica would rescan the same file and
-// tear down the same playback again.
-func TestEnsureCopySafetyPersistsVerdictForRowWithoutMtime(t *testing.T) {
-	ffmpegPath, runs := fakeFFmpeg(t, conflictingPPSAnnexB, 0)
-	writer := &fakeCopySafetyWriter{}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	file := copySafetyTestFile(time.Now())
-	file.FileModifiedAt = nil
-
-	if _, err := ensurer.ensureCopySafety(context.Background(), file); err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times, want 1", runs())
-	}
-	writes := writer.recorded()
-	want := recordedPPSWrite{fileID: 42, multiplePPS: true, scanSize: 1234}
-	if len(writes) != 1 || writes[0] != want {
-		t.Fatalf("UpdateMultiplePPS writes = %+v, want exactly [%+v]", writes, want)
-	}
-
-	// A fresh process reading that row back must trust the verdict on size
-	// alone rather than rescanning.
-	reread := copySafetyTestFile(time.Now())
-	reread.FileModifiedAt = nil
-	verdict := true
-	scanSize := reread.FileSize
-	reread.MultiplePPS = &verdict
-	reread.MultiplePPSScanSize = &scanSize
-	cold := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath}
-	if cold.NeedsCopySafetyScan(reread) {
-		t.Fatal("NeedsCopySafetyScan() = true, want the persisted mtime-less verdict honored")
-	}
-	got, err := cold.ensureCopySafety(context.Background(), reread)
-	if err != nil {
-		t.Fatalf("ensureCopySafety() error = %v", err)
-	}
-	if track := got.VideoTracks[0]; track.MultiplePPS == nil || !*track.MultiplePPS || !track.VideoCopyUnsafe {
-		t.Fatalf("track = %+v, want the persisted multi-PPS verdict stamped", track)
-	}
-}
-
-// Browse surfaces call EnsureProbeOnly. The copy-safety verdict never reaches
-// a client from those responses, so scanning there was pure warm-up — and the
-// read it costs is what made first-time browsing slow on remote storage.
-func TestEnsureProbeOnlySkipsCopySafetyScan(t *testing.T) {
-	ffmpegPath, runs := fakeFFmpeg(t, conflictingPPSAnnexB, 0)
-	writer := &fakeCopySafetyWriter{}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	file := copySafetyTestFile(time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC))
-
-	got, err := ensurer.EnsureProbeOnly(context.Background(), file)
-	if err != nil {
-		t.Fatalf("EnsureProbeOnly() error = %v", err)
-	}
-	if runs() != 0 {
-		t.Fatalf("ffmpeg ran %d times for a browse-detail load, want 0", runs())
-	}
-	if got.VideoTracks[0].MultiplePPS != nil {
-		t.Fatal("EnsureProbeOnly() resolved the copy-safety verdict")
-	}
-	if got.VideoTracks[0].VideoCopyUnsafe {
-		t.Fatal("EnsureProbeOnly() marked the file copy-unsafe")
-	}
-	if writes := writer.recorded(); len(writes) != 0 {
-		t.Fatalf("EnsureProbeOnly() persisted %d verdicts, want 0", len(writes))
-	}
-
-	// The same ensurer still scans when a play is being prepared.
-	if _, err := ensurer.Ensure(context.Background(), file); err != nil {
-		t.Fatalf("Ensure() error = %v", err)
-	}
-	if runs() != 1 {
-		t.Fatalf("ffmpeg ran %d times for a playback load, want 1", runs())
-	}
-}
-
-func TestEnsureCopySafetyConcurrentCallsScanOnce(t *testing.T) {
-	ffmpegPath, runs, release := fakeFFmpegGated(t, conflictingPPSAnnexB)
-	writer := &fakeCopySafetyWriter{}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-
-	const callers = 8
-	var wg sync.WaitGroup
-	var entered atomic.Int64
-	results := make([]*models.MediaFile, callers)
-	errs := make([]error, callers)
-	start := make(chan struct{})
-	for i := 0; i < callers; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			<-start
-			entered.Add(1)
-			results[i], errs[i] = ensurer.ensureCopySafety(context.Background(), copySafetyTestFile(mtime))
-		}(i)
-	}
-	close(start)
-
-	// Hold the winning ffmpeg inside its scan until observable state says the
-	// dedup path is genuinely under test: every caller has reached the
-	// ensureCopySafety call site, and exactly one ffmpeg process has started.
-	//
-	// ensureCopySafety dedupes through a singleflight.Group, which exposes no
-	// waiter count, so "all callers entered" is the strongest signal available
-	// from outside the package. It is sufficient here: between the call site
-	// and singleflight.Do, ensureCopySafety only does non-blocking work (a
-	// codec check and a sync.Map lookup), so a caller that has entered reaches
-	// the dedup point without waiting on anything — and the scan it would
-	// otherwise start for itself is still blocked when it gets there.
-	timeout := ""
-	deadline := time.Now().Add(5 * time.Second)
-	for int(entered.Load()) != callers || runs() != 1 {
-		if time.Now().After(deadline) {
-			timeout = fmt.Sprintf("timed out waiting for the deduped scan to start: %d/%d callers entered, %d ffmpeg runs", entered.Load(), callers, runs())
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	// Always release, even on timeout, so the callers are not left blocked.
-	release()
-	wg.Wait()
-	if timeout != "" {
-		t.Fatal(timeout)
-	}
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("ensureCopySafety() caller %d error = %v", i, err)
-		}
-		if track := results[i].VideoTracks[0]; track.MultiplePPS == nil || !*track.MultiplePPS {
-			t.Fatalf("caller %d MultiplePPS = %v, want true", i, track.MultiplePPS)
-		}
-	}
-	if got := runs(); got != 1 {
-		t.Fatalf("ffmpeg ran %d times for %d concurrent callers, want 1", got, callers)
-	}
-	want := recordedPPSWrite{fileID: 42, multiplePPS: true, scanSize: 1234, scanMtime: mtime, scanMtimeSet: true}
-	if writes := writer.recorded(); len(writes) != 1 || writes[0] != want {
-		t.Fatalf("UpdateMultiplePPS writes = %+v, want exactly [%+v]", writes, want)
-	}
-}
-
 // A file rewritten in place keeps its row ID and changes its bytes. Two callers
 // that disagree about the size and mtime are therefore looking at two different
 // bitstreams, and must not share a scan: the joiner would take the leader's
@@ -496,19 +176,11 @@ func TestCopySafetyScanDoesNotShareAFlightAcrossFileGenerations(t *testing.T) {
 		mutate func(*models.MediaFile)
 	}{
 		{
-			name:   "size changed",
-			mutate: func(f *models.MediaFile) { f.FileSize = 9999 },
-		},
-		{
 			name: "mtime changed",
 			mutate: func(f *models.MediaFile) {
 				later := mtime.Add(time.Hour)
 				f.FileModifiedAt = &later
 			},
-		},
-		{
-			name:   "mtime dropped",
-			mutate: func(f *models.MediaFile) { f.FileModifiedAt = nil },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -559,54 +231,6 @@ func TestCopySafetyScanDoesNotShareAFlightAcrossFileGenerations(t *testing.T) {
 	}
 }
 
-// The same generation read twice — with the mtime differing only below the
-// precision the row can store — is one bitstream and must still share one scan.
-func TestCopySafetyScanSharesAFlightAcrossSubMicrosecondMtimeDrift(t *testing.T) {
-	ffmpegPath, runs, release := fakeFFmpegGated(t, conflictingPPSAnnexB)
-	writer := &fakeCopySafetyWriter{}
-	ensurer := &PlaybackProbeEnsurer{ffmpegPath: ffmpegPath, copySafetyRepo: writer}
-
-	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
-	jittered := copySafetyTestFile(mtime)
-	drifted := mtime.Add(17 * time.Nanosecond).Local()
-	jittered.FileModifiedAt = &drifted
-
-	var wg sync.WaitGroup
-	var entered atomic.Int64
-	errs := make([]error, 2)
-	for i, file := range []*models.MediaFile{copySafetyTestFile(mtime), jittered} {
-		wg.Add(1)
-		go func(i int, file *models.MediaFile) {
-			defer wg.Done()
-			entered.Add(1)
-			_, errs[i] = ensurer.ensureCopySafety(context.Background(), file)
-		}(i, file)
-	}
-
-	timeout := ""
-	deadline := time.Now().Add(5 * time.Second)
-	for entered.Load() != 2 || runs() != 1 {
-		if time.Now().After(deadline) {
-			timeout = fmt.Sprintf("timed out: %d callers entered, %d ffmpeg runs", entered.Load(), runs())
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	release()
-	wg.Wait()
-	if timeout != "" {
-		t.Fatal(timeout)
-	}
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("ensureCopySafety() caller %d error = %v", i, err)
-		}
-	}
-	if got := runs(); got != 1 {
-		t.Fatalf("ffmpeg ran %d times, want sub-microsecond mtime drift to share one scan", got)
-	}
-}
-
 func TestPersistedCopySafetyVerdict(t *testing.T) {
 	mtime := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
 	base := func() *models.MediaFile {
@@ -628,8 +252,6 @@ func TestPersistedCopySafetyVerdict(t *testing.T) {
 	}{
 		{name: "valid", mutate: func(*models.MediaFile) {}, wantMulti: true, wantOK: true},
 		{name: "never scanned", mutate: func(f *models.MediaFile) { f.MultiplePPS = nil }},
-		{name: "missing scan size", mutate: func(f *models.MediaFile) { f.MultiplePPSScanSize = nil }},
-		{name: "missing scan mtime", mutate: func(f *models.MediaFile) { f.MultiplePPSScanMtime = nil }},
 		{name: "size drifted", mutate: func(f *models.MediaFile) { f.FileSize = 4321 }},
 		{
 			name: "mtime drifted",

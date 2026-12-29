@@ -1,12 +1,14 @@
 import { useMemo, useRef } from "react";
-import type { WatchTogetherRoomSnapshot, WatchTogetherSuggestion } from "@/lib/watchTogether";
+import type {
+  PartyActivity,
+  WatchTogetherRoomSnapshot,
+  WatchTogetherSuggestion,
+} from "@/lib/watchTogether";
 import type { WatchTogetherConnectionState } from "@/components/watchtogether/ConnectionStatusDot";
 import { memberKey } from "../room/members";
 
 /**
- * A client-side activity feed derived by diffing room snapshots. The server
- * has no event log; every entry here is something this client observed
- * change. The first snapshot after the socket connects is a baseline and
+ * Combine explicit playback events with observed lobby changes. The first snapshot after the socket connects is a baseline and
  * produces no entries, so a reload does not announce everyone "joining".
  */
 export type ActivityKind =
@@ -20,6 +22,7 @@ export type ActivityKind =
   | "stopped"
   | "mode"
   | "policy"
+  | "room_action"
   | "playback"
   | "suggested"
   | "unsuggested";
@@ -28,6 +31,7 @@ export interface ActivityEntry {
   id: string;
   at: number;
   kind: ActivityKind;
+  activity?: PartyActivity;
   /**
    * Display name of the member the entry is about, when there is one. A
    * suggestion whose suggester has left has none; the feed names them at
@@ -57,18 +61,20 @@ export function diffSnapshots(
   prev: WatchTogetherRoomSnapshot,
   next: WatchTogetherRoomSnapshot,
   at: number,
+  partyUpgrades = false,
 ): ActivityEntry[] {
   const out: ActivityEntry[] = [];
   let seq = 0;
   const push = (entry: Omit<ActivityEntry, "id" | "at">) =>
     out.push({ ...entry, id: `${at}-${seq++}`, at });
 
+  const namedActions = partyUpgrades && next.phase === "playing";
   const prevMembers = new Map((prev.members ?? []).map((m) => [memberKey(m), m]));
   const nextMembers = new Map((next.members ?? []).map((m) => [memberKey(m), m]));
   for (const [key, member] of nextMembers) {
     const before = prevMembers.get(key);
     if (!before) {
-      push({ kind: "joined", who: member.display_name });
+      if (!namedActions) push({ kind: "joined", who: member.display_name });
       continue;
     }
     if (!before.lobby_ready && member.lobby_ready)
@@ -77,15 +83,22 @@ export function diffSnapshots(
       push({ kind: "unready", who: member.display_name });
   }
   for (const [key, member] of prevMembers) {
-    if (!nextMembers.has(key)) push({ kind: "left", who: member.display_name });
+    if (!namedActions && !nextMembers.has(key)) push({ kind: "left", who: member.display_name });
   }
 
   const host = next.members?.find((m) => m.is_host)?.display_name;
   if (prev.selection_mode !== next.selection_mode) {
     push({ kind: "mode", who: host, detail: next.selection_mode });
   }
-  if (prev.guest_control_policy !== next.guest_control_policy) {
-    push({ kind: "policy", who: host, detail: next.guest_control_policy });
+  if (
+    prev.guest_control_policy !== next.guest_control_policy ||
+    !!prev.guests_can_seek !== !!next.guests_can_seek
+  ) {
+    push({
+      kind: "policy",
+      who: host,
+      detail: next.guests_can_seek ? "everyone" : next.guest_control_policy,
+    });
   }
   if (prev.phase === "lobby" && next.phase === "playing") {
     push({ kind: "started", who: host, contentId: next.selected_content_id });
@@ -99,6 +112,7 @@ export function diffSnapshots(
     }
   }
   if (
+    !namedActions &&
     next.phase === "playing" &&
     prev.phase === "playing" &&
     prev.playback_state !== next.playback_state &&
@@ -165,6 +179,7 @@ export function foldActivity(
   suggestions: WatchTogetherSuggestion[],
   connectionState: WatchTogetherConnectionState,
   at: number,
+  partyUpgrades = false,
 ): FeedLog {
   if (!room) return log;
   let next = log;
@@ -179,7 +194,7 @@ export function foldActivity(
   }
   let entries = next.entries;
   if (next.room && next.room !== room) {
-    const added = diffSnapshots(next.room, room, at);
+    const added = diffSnapshots(next.room, room, at, partyUpgrades);
     if (added.length > 0) entries = [...added.reverse(), ...entries].slice(0, MAX_ENTRIES);
   }
   if (next.suggestions && next.suggestions !== suggestions) {
@@ -202,16 +217,29 @@ export function useActivityFeed(
   suggestions: WatchTogetherSuggestion[],
   connectionState: WatchTogetherConnectionState,
   now: () => number = Date.now,
+  partyUpgrades = false,
+  activities?: PartyActivity[],
 ): ActivityEntry[] {
   // The log is a fold over every observation this component has rendered
   // with. The ref carries the previous fold; the memo reruns only when an
   // input changes, so the clock is read once per change, never per render.
   const logRef = useRef<FeedLog>(emptyLog);
   const log = useMemo(
-    () => foldActivity(logRef.current, room, suggestions, connectionState, now()),
+    () => foldActivity(logRef.current, room, suggestions, connectionState, now(), partyUpgrades),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the clock and the previous fold are read per input change, not tracked
-    [room, suggestions, connectionState],
+    [room, suggestions, connectionState, partyUpgrades],
   );
   logRef.current = log;
-  return log.entries;
+  return useMemo(() => {
+    if (!activities?.length) return log.entries;
+    const named = activities.map(
+      (activity): ActivityEntry => ({
+        id: activity.event_id,
+        at: activity.receivedAt,
+        kind: "room_action",
+        activity,
+      }),
+    );
+    return [...named, ...log.entries].sort((a, b) => b.at - a.at).slice(0, MAX_ENTRIES);
+  }, [activities, log.entries]);
 }

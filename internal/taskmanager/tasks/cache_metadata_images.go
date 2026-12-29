@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -23,12 +24,15 @@ const (
 
 // imageCacheWorkerMemoryBudget is the memory reserved per concurrent image
 // job when sizing the pool against a detected memory bound. A job can hold
-// the compressed download (capped at 25 MiB in imagecache), the libvips
-// working set for the variant ladder, and — today — a full Go-heap decode of
-// the original for thumbhash, which for a large provider poster reaches the
-// low hundreds of MiB. 512 MiB per worker keeps even a burst of worst-case
-// originals from consuming the whole budget, since the baseline server also
-// lives inside it.
+// the compressed download (capped at 25 MiB in imagecache; the processor
+// holds up to about five more downloads per worker, typically a few hundred
+// kilobytes each, waiting for an encoder) and the libvips
+// working set for the variant ladder: the source decoded once, the rung being
+// made, and libwebp's copy of the picture it encodes, about 5 bytes per
+// source pixel, or some 40 MiB for a 4K backdrop. A source can be far larger
+// than provider art (imageutil accepts up to 100 megapixels), so 512 MiB per
+// worker keeps even a burst of worst-case originals from consuming the whole
+// budget, since the baseline server also lives inside it.
 const imageCacheWorkerMemoryBudget = 512 << 20
 
 // imageCacheWorkerCount sizes the image-cache worker pool for the host. Each
@@ -91,20 +95,21 @@ func cacheMetadataImagesWorkers() int {
 }
 
 // cacheMetadataImagesClaimPerWorker sizes the queue page stamped with one
-// lease up front. processClaimedJobs dispatches the page through a semaphore,
-// so a page larger than the worker count keeps the pool saturated instead of
-// waiting on every straggler in a worker-sized batch before the next page can
-// be claimed.
+// lease up front. The processor downloads a page's sources ahead of its
+// encoders, up to four per worker, and claims the next page once every job
+// of the current one has started, so a page of four jobs per worker keeps the
+// encoders fed through the stragglers at its end.
 //
 // The page must drain inside metadata.ImageCacheLeaseDuration (15 minutes) or
 // another worker reclaims the unstarted tail and duplicates it. Every job runs
 // under metadata.ImageCacheJobTimeout (2 minutes), but that context cannot
-// preempt the synchronous decode/encode segment (imageutil.Thumbhash,
-// GenerateVariants take no context) — it only stops the job at the next
-// context-aware step. That segment operates on inputs capped at 25 MiB
-// (imagecache's download limit), so its overshoot is bounded by CPU speed
-// and by two waits of imageutil's decode budget (30 seconds each), not by
-// the network; 4 jobs per worker budgets the worst chain at
+// preempt the synchronous decode/encode segment
+// (imageutil.GenerateVariantsWithThumbhash takes no context) — it only stops
+// the job at the next context-aware step. That segment operates on inputs
+// capped at 25 MiB (imagecache's download limit), so its overshoot is bounded
+// by CPU speed and by at most two waits of imageutil's decode budget (30
+// seconds each: one to rasterize an SVG, HEIF or AVIF source, one for the
+// ladder), not by the network; 4 jobs per worker budgets the worst chain at
 // 4 × (timeout + overshoot), which stays inside the lease with a generous
 // overshoot allowance of nearly two minutes per job.
 // TestImageCacheWorkerCount asserts the timeout part of this arithmetic
@@ -116,6 +121,8 @@ func cacheMetadataImagesClaimLimit(workers int) int {
 }
 
 type MetadataImageCacheRunner interface {
+	// HasDrainWork reports whether DrainUntilIdle has anything to do.
+	HasDrainWork(ctx context.Context) (bool, error)
 	DrainUntilIdle(ctx context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress metadata.ImageCacheRunProgressReporter) (metadata.ImageCacheRunStats, error)
 }
 
@@ -137,10 +144,19 @@ type MetadataImageLadderBackfillState interface {
 
 // ladderBackfillScanInterval paces the sweep. It cannot simply run on every
 // scheduler tick: completion is measured against the artwork itself, so a
-// deployment holding an image that can never be regenerated — a provider that
-// 404s for good, a sidecar deleted off disk — never reaches "done", and its
-// remainder check would otherwise scan the catalog once a minute forever.
+// deployment holding an image that keeps failing is not "done" while its job may
+// still recover, and its remainder check would otherwise scan the catalog once a
+// minute until then.
 const ladderBackfillScanInterval = 15 * time.Minute
+
+// ladderBackfillMaxScanInterval is the longest wait between sweeps. The wait
+// doubles with each sweep that finds artwork left but none it can queue: each
+// such sweep reads the whole catalog, and all of that artwork already has a job
+// queued, running or parked after failing. The sweep queues a parked job again
+// once its cooldown, a week, is over, so that retry comes up to this much later.
+// So does artwork an older server caches without the new size while the ladder
+// is unfinished.
+const ladderBackfillMaxScanInterval = 8 * time.Hour
 
 type MetadataImageBackfillRunner interface {
 	RunUntilIdle(ctx context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress metadata.ImageCacheRunProgressReporter) (metadata.ImageCacheRunStats, error)
@@ -150,6 +166,10 @@ type CacheMetadataImagesTask struct {
 	runner       MetadataImageCacheRunner
 	ladderState  MetadataImageLadderBackfillState
 	ladderTarget int
+	// ladderScanInterval is this server's current wait between sweeps in
+	// nanoseconds, zero for ladderBackfillScanInterval. The scheduler's
+	// ShouldRun reads it while a run an administrator started may change it.
+	ladderScanInterval atomic.Int64
 }
 
 // SetLadderBackfill arms the one-shot artwork ladder backfill. Without it the
@@ -217,6 +237,23 @@ func (t *BackfillMetadataImagesTask) ShouldRun(context.Context) (bool, error) {
 // 100 and restarting.
 const drainPhaseCeiling = 50.0
 
+// ShouldRun keeps an empty queue from recording a run every minute. A ladder
+// pass that is due runs even when the queue can't be checked.
+func (t *CacheMetadataImagesTask) ShouldRun(ctx context.Context) (bool, error) {
+	if t.runner == nil {
+		return false, nil
+	}
+	work, err := t.runner.HasDrainWork(ctx)
+	if work && err == nil {
+		return true, nil
+	}
+	backfiller, _, ladderErr := t.dueLadderBackfill(ctx)
+	if backfiller != nil {
+		return true, nil
+	}
+	return false, errors.Join(err, ladderErr)
+}
+
 func (t *CacheMetadataImagesTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	if t.runner == nil {
 		progress.Report(100, "Metadata image cache is not configured")
@@ -244,20 +281,16 @@ func (t *CacheMetadataImagesTask) Execute(ctx context.Context, progress taskmana
 // nil when there is none: a runner without ladder support, no recorded state, or
 // the current ladder version already backfilled.
 func (t *CacheMetadataImagesTask) pendingLadderBackfill(ctx context.Context, progress taskmanager.ProgressReporter) MetadataImageLadderBackfillRunner {
-	backfiller, ok := t.runner.(MetadataImageLadderBackfillRunner)
-	if !ok || t.ladderState == nil || t.ladderTarget <= 0 {
-		return nil
-	}
-	state, err := t.ladderState.Get(ctx)
+	backfiller, first, err := t.dueLadderBackfill(ctx)
 	if err != nil {
 		progress.Report(0, fmt.Sprintf("Artwork ladder backfill state unavailable: %v", err))
 		return nil
 	}
-	if state.BackfilledVersion >= t.ladderTarget {
+	if backfiller == nil {
 		return nil
 	}
-	if !state.LastAttemptAt.IsZero() && time.Since(state.LastAttemptAt) < ladderBackfillScanInterval {
-		return nil
+	if first {
+		t.ladderScanInterval.Store(0)
 	}
 	// Written before the pass, not after, so a crash mid-sweep still paces the
 	// next one instead of letting every restart re-scan immediately.
@@ -266,6 +299,29 @@ func (t *CacheMetadataImagesTask) pendingLadderBackfill(ctx context.Context, pro
 		return nil
 	}
 	return backfiller
+}
+
+// dueLadderBackfill returns the runner of a ladder pass that is due, or nil.
+// first is true when the ladder was never swept, or was reopened after it had
+// finished, which clears the time of the last pass. It changes nothing: the
+// scheduler's ShouldRun calls it beside a run an administrator started.
+func (t *CacheMetadataImagesTask) dueLadderBackfill(ctx context.Context) (runner MetadataImageLadderBackfillRunner, first bool, err error) {
+	backfiller, ok := t.runner.(MetadataImageLadderBackfillRunner)
+	if !ok || t.ladderState == nil || t.ladderTarget <= 0 {
+		return nil, false, nil
+	}
+	state, err := t.ladderState.Get(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if state.BackfilledVersion >= t.ladderTarget {
+		return nil, false, nil
+	}
+	first = state.LastAttemptAt.IsZero()
+	if !first && time.Since(state.LastAttemptAt) < max(time.Duration(t.ladderScanInterval.Load()), ladderBackfillScanInterval) {
+		return nil, false, nil
+	}
+	return backfiller, first, nil
 }
 
 // phaseProgress maps one phase's own 0-100 reporting onto a stretch of the
@@ -321,6 +377,12 @@ func (t *CacheMetadataImagesTask) runLadderBackfill(
 			progress.Report(percent, formatCacheMetadataImagesProgress(update))
 		},
 	)
+	if stats.LadderBlocked {
+		wait := max(time.Duration(t.ladderScanInterval.Load()), ladderBackfillScanInterval) * 2
+		t.ladderScanInterval.Store(int64(min(wait, ladderBackfillMaxScanInterval)))
+	} else {
+		t.ladderScanInterval.Store(0)
+	}
 	if err != nil {
 		progress.Report(100, fmt.Sprintf("Artwork ladder backfill interrupted after %d images: %v", stats.Succeeded, err))
 		return

@@ -43,8 +43,8 @@ func (collectionPostersRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("collection_posters: collections is required")
 	}
 	var p CollectionPostersParams
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return fmt.Errorf("collection_posters: %w", err)
+	if err := decodeParams("collection_posters", raw, &p); err != nil {
+		return err
 	}
 	return ValidateCollectionRefs(p.Collections)
 }

@@ -102,21 +102,36 @@ func (s *Server) HandleResolve(w http.ResponseWriter, r *http.Request) {
 }
 
 // denied reports whether the deny marker revokes the transport or, when it
-// differs, the playback session it serves: the marker names the playback
-// session, while the URL a node serves names the transport.
+// differs, the playback session it serves (see transportDenied).
 func (s *Server) denied(ctx context.Context, transportID, playbackSessionID string) bool {
-	if s.opts.Deny == nil {
-		return false
-	}
-	if s.opts.Deny.Denied(ctx, transportID) {
-		return true
-	}
-	return playbackSessionID != "" && playbackSessionID != transportID && s.opts.Deny.Denied(ctx, playbackSessionID)
+	return transportDenied(ctx, s.opts.Deny, transportID, playbackSessionID)
 }
 
-// verifyToken verifies a stream token a node passed through. A core without a
-// stream secret verifies nothing: an HMAC key of "" is one anyone can sign
-// with.
+// transportDenied reports whether a deny marker of deny revokes the transport
+// or, when it differs, the playback session it serves: the marker names the
+// playback session, while the URL a node serves names the transport. A nil
+// deny denies nothing. Resolve and relay-permits both ask it.
+func transportDenied(ctx context.Context, deny DenySource, transportID, playbackSessionID string) bool {
+	if deny == nil {
+		return false
+	}
+	if deny.Denied(ctx, transportID) {
+		return true
+	}
+	return playbackSessionID != "" && playbackSessionID != transportID && deny.Denied(ctx, playbackSessionID)
+}
+
+// verifyToken verifies a stream token a node passed through, in the
+// shared-secret format or, with Options.StreamTokens, the Ed25519 format a
+// proxy relayed. A core without a stream secret verifies nothing: an HMAC key
+// of "" is one anyone can sign with.
+//
+// The caller is the transcode node the transport runs on, not the proxy an
+// Ed25519 token names, so the token's renid is not compared with the caller;
+// servesNode binds the recipe to the calling node instead.
+//
+// A forward token, which the core minted for a proxy's grant relay
+// (relay_forward.go), is verified here and nowhere else.
 func (s *Server) verifyToken(token string) (*streamtoken.Claims, *resolveRefusal) {
 	secret := ""
 	if s.opts.StreamSecret != nil {
@@ -125,7 +140,18 @@ func (s *Server) verifyToken(token string) (*streamtoken.Claims, *resolveRefusal
 	if strings.TrimSpace(secret) == "" {
 		return nil, refuseUnavailable
 	}
-	claims, err := streamtoken.Verify(token, secret)
+	var (
+		claims *streamtoken.Claims
+		err    error
+	)
+	switch {
+	case IsForwardToken(token):
+		claims, err = VerifyForwardToken(token, secret)
+	case s.opts.StreamTokens != nil:
+		claims, err = s.opts.StreamTokens.Verify(token)
+	default:
+		claims, err = streamtoken.Verify(token, secret)
+	}
 	if err != nil {
 		return nil, refuseInvalidToken
 	}
@@ -249,15 +275,32 @@ func keepTokenRenditionSelection(stored *playback.RecipeCard, token playback.Rec
 // unavailable rather than a miss: the stored card may be the only one bound
 // to the calling node.
 func (s *Server) storedHLSRecipe(ctx context.Context, transportID string) (*playback.RecipeCard, *resolveRefusal) {
-	if s.opts.Recipes == nil {
-		return nil, nil
-	}
-	stored, ok, err := s.opts.Recipes.Lookup(ctx, transportID)
+	stored, err := storedTransportRecipe(ctx, s.opts.Recipes, transportID)
 	if err != nil {
 		slog.WarnContext(ctx, "resolve: cannot read the recipe store", "component", "nodecontrol", "session", transportID, "error", err)
 		return nil, refuseUnavailable
 	}
-	if !ok || stored == nil || !recipeServesTransport(*stored, transportID) || !recipeIsComplete(*stored) {
+	if stored == nil || !recipeIsComplete(*stored) {
+		return nil, nil
+	}
+	return stored, nil
+}
+
+// storedTransportRecipe reads the recipe the store holds for the HLS
+// transport transportID, complete or not, or nil when it holds none that
+// describes the transport. It is the record that names the node the
+// transport runs on now: resolve rebuilds from it, and relay-permits relays
+// a store-backed transport where it says. An error is a store that could not
+// be read, never a miss.
+func storedTransportRecipe(ctx context.Context, recipes RecipeSource, transportID string) (*playback.RecipeCard, error) {
+	if recipes == nil {
+		return nil, nil
+	}
+	stored, ok, err := recipes.Lookup(ctx, transportID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // The caller answers it as unavailable.
+	}
+	if !ok || stored == nil || !recipeServesTransport(*stored, transportID) {
 		return nil, nil
 	}
 	return stored, nil
@@ -415,24 +458,29 @@ func newResolution(card playback.RecipeCard, transportID string) *Resolution {
 // recipeServesTransport reports whether a recipe card describes the transcode
 // a node serves under transportID, the id in the node-facing URL.
 //
-// The two writers key that id differently and both shapes are accepted. A
+// The writers key that id differently and both shapes are accepted. A
 // native remote transcode runs under a plan-scoped transport id, recorded on
-// the card as TranscodeTransportID; jellycompat runs under the upstream
-// playback session id and leaves the field empty, so SessionID is the
-// transport id there. A card that matches neither is a forged, stale, or
+// the card as TranscodeTransportID; jellycompat and Audiobookshelf-compatible
+// transcoded playback run under the playback session id and leave the field
+// empty, so SessionID is the transport id there. A card that matches neither is a forged, stale, or
 // misrouted request. An empty PlayMethod counts as a transcode card.
 func recipeServesTransport(card playback.RecipeCard, transportID string) bool {
 	expected := card.SessionID
 	if card.TranscodeTransportID != "" {
 		expected = card.TranscodeTransportID
 	}
-	return expected == transportID && card.IsTranscodeRecipe() && playback.ValidateCopyFMP4RecipeCard(card) == nil
+	return expected == transportID && (card.IsTranscodeRecipe() || card.IsAudiobookHLSRecipe()) &&
+		playback.ValidateCopyFMP4RecipeCard(card) == nil
 }
 
 // recipeIsComplete reports whether a recipe carries the encode parameters
 // FFmpeg needs. An identity-only card (the jellycompat node-hop token) is not
-// complete and has to be resolved against the recipe store.
+// complete and has to be resolved against the recipe store. An audiobook
+// recipe has no video and is complete with its files.
 func recipeIsComplete(card playback.RecipeCard) bool {
+	if card.IsAudiobookHLSRecipe() {
+		return card.SegmentDuration > 0 && card.TargetCodecAudio != ""
+	}
 	return card.SegmentDuration > 0 && card.TargetCodecVideo != ""
 }
 

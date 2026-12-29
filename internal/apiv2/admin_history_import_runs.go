@@ -1,6 +1,7 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 type AdminHistoryImportRun struct {
@@ -23,23 +25,49 @@ type AdminHistoryImportRun struct {
 // adminHistoryMaxLookbackHours is the maximum tag on AdminHistoryImportRunCreate.
 const adminHistoryMaxLookbackHours = 8760
 
+// An omitted list permits legacy starts. Reject explicit null instead of
+// silently queuing a run without checking the reviewed destination.
+type adminHistoryMappingTags []string
+
+func (tags *adminHistoryMappingTags) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(data, jsonNull) {
+		return errors.New("mapping_etags must be an array")
+	}
+	return json.Unmarshal(data, (*[]string)(tags))
+}
+
 // AdminHistoryImportRunCreate is the optional body of run and bulk-run.
 type AdminHistoryImportRunCreate struct {
-	LookbackHours *int `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
+	MappingETags  adminHistoryMappingTags `json:"mapping_etags,omitempty" nullable:"false" minItems:"1" maxItems:"200" doc:"Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings."`
+	LookbackHours *int                    `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions, favorites, and liked items (rated 6.5 or more) are still read in full, and every item read brings its rating. Only the read that finds the other movies and shows rated below 6.5 is skipped; a full import brings those in. Silo keeps movie and show ratings only. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
 }
 type AdminHistoryImportRunCreateInput struct {
 	AdminHistoryImportIDInput
 	Body *AdminHistoryImportRunCreate `required:"false" doc:"Absent, empty, or whitespace-only runs a full import, whatever the Content-Type; any other body must be application/json."`
 }
 
-// adminHistoryRunOptions turns a run body into run options, taking the
-// lookback cutoff from now.
-func adminHistoryRunOptions(body *AdminHistoryImportRunCreate, now time.Time) historyimport.AdminRunOptions {
-	if body == nil || body.LookbackHours == nil {
-		return historyimport.AdminRunOptions{}
+func adminHistoryRunOptions(ctx context.Context, body *AdminHistoryImportRunCreate, now time.Time) historyimport.AdminRunOptions {
+	var opts historyimport.AdminRunOptions
+	if body == nil {
+		return opts
 	}
-	since := now.Add(-time.Duration(*body.LookbackHours) * time.Hour)
-	return historyimport.AdminRunOptions{PlayedSince: &since}
+	if body.LookbackHours != nil {
+		since := now.Add(-time.Duration(*body.LookbackHours) * time.Hour)
+		opts.PlayedSince = &since
+	}
+	if body.MappingETags != nil {
+		tags := make(map[string]bool, len(body.MappingETags))
+		for _, tag := range body.MappingETags {
+			tags[tag] = true
+		}
+		opts.Guard = func(m *historyimport.UserMapping) error {
+			if !tags[adminHistoryMappingTag(ctx, m).String()] {
+				return historyimport.ErrRunConfigurationChanged
+			}
+			return nil
+		}
+	}
+	return opts
 }
 
 type AdminHistoryImportRunOutput struct {
@@ -109,7 +137,7 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 		if p != nil {
 			return nil, p
 		}
-		run, err := s.CreateAdminRun(ctx, id, adminHistoryRunOptions(in.Body, time.Now()))
+		run, err := s.CreateAdminRun(ctx, id, adminHistoryRunOptions(ctx, in.Body, time.Now()))
 		if err != nil {
 			return nil, adminHistoryProblem(err)
 		}
@@ -130,7 +158,7 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 			return nil, adminHistoryProblem(err)
 		}
 		out := adminHistoryRunOutput(run)
-		tag, _ := ParseEntityTag(out.ETag)
+		tag, _ := httpetag.Parse(out.ETag)
 		if matched, p := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag); p != nil {
 			return nil, p
 		} else if matched {
@@ -177,7 +205,7 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 		if p != nil {
 			return nil, p
 		}
-		result, err := s.BulkCreateAdminRuns(ctx, id, adminHistoryRunOptions(in.Body, time.Now()))
+		result, err := s.BulkCreateAdminRuns(ctx, id, adminHistoryRunOptions(ctx, in.Body, time.Now()))
 		if err != nil {
 			if errors.Is(err, historyimport.ErrBulkRunTooLarge) {
 				return nil, NewProblem(TypeValidationFailed, "This source has more than 200 mappings; start individual mapping runs.")
@@ -210,13 +238,9 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 		if p != nil {
 			return nil, p
 		}
-		var source *int
-		if in.SourceID != "" {
-			id, p := adminHistoryID(in.SourceID)
-			if p != nil {
-				return nil, p
-			}
-			source = &id
+		source, p := adminHistoryOptionalID(in.SourceID)
+		if p != nil {
+			return nil, p
 		}
 		scope := adminHistoryCursorScope(ctx, "listAdminHistoryImportRuns", string(in.SourceID))
 		scope.Sort = "-created_at,-id"

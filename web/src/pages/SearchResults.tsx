@@ -5,6 +5,7 @@ import type { BrowseItem } from "@/api/types";
 import CastCarousel from "@/components/CastCarousel";
 import ItemCard from "@/components/ItemCard";
 import ItemGrid from "@/components/ItemGrid";
+import { CatalogPageNotice } from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { RequestToAddSection } from "@/components/RequestToAddSection";
@@ -137,8 +138,9 @@ export default function SearchResults({
   const firstPage = catalogQuery.data?.pages.get(0) ?? [];
   const knownItems = catalogQuery.data?.knownItems ?? 0;
   const totalItems = catalogQuery.data?.totalItems ?? 0;
+  const libraryFailed = catalogQuery.isError || catalogQuery.isPaused;
   const libraryResultsKnown =
-    !catalogQuery.isLoading && !catalogQuery.isPlaceholderData && !catalogQuery.isError;
+    !catalogQuery.isLoading && !catalogQuery.isPlaceholderData && !libraryFailed;
   const libraryEmpty = libraryResultsKnown && knownItems === 0;
   // Meilisearch reports no exact total, so past the loaded pages it is "60+".
   const countLabel = (count: number, more: boolean) =>
@@ -352,7 +354,7 @@ export default function SearchResults({
 
   // The library's first rows: the error, a skeleton, or two rows of titles. A
   // failed search shows no titles, since what is cached is an earlier query's.
-  const firstRows = catalogQuery.isError ? (
+  const firstRows = libraryFailed ? (
     errorCard
   ) : catalogQuery.isLoading ? (
     skeletonGrid
@@ -384,7 +386,7 @@ export default function SearchResults({
   // Without library titles (none, or the search failed) the request results
   // are the answer; otherwise they are one row between the library's rows.
   const requestRow =
-    libraryEmpty || catalogQuery.isError ? (
+    libraryEmpty || libraryFailed ? (
       nothingFound ? (
         <p className="text-muted-foreground py-12 text-center">{t("web.catalog.grid.noItems")}</p>
       ) : (
@@ -412,7 +414,7 @@ export default function SearchResults({
 
   // Under relevance the rest are "More results"; under another sort they
   // continue the same list without a heading of their own.
-  const moreRows = catalogQuery.isError ? null : split.more.length > 0 ? (
+  const moreRows = libraryFailed ? null : split.more.length > 0 ? (
     // Under another sort these rows continue the first section's list, so they
     // don't get a second region with the same name.
     <section aria-labelledby={byRelevance ? "search-more" : undefined} className="space-y-3">
@@ -437,11 +439,14 @@ export default function SearchResults({
     // Until discovery answers, the grid has nothing to draw.
     body = requestsDeciding ? skeletonGrid : requestGrid;
   } else if (shownView === "library") {
-    body = catalogQuery.isError ? (
+    body = libraryFailed ? (
       errorCard
     ) : (
       <section aria-label={t("web.search.results.allInLibrary")} className="space-y-4">
         <SectionHeader title={t("web.search.results.allInLibrary")} />
+        {catalogQuery.isPagePaused ? (
+          <CatalogPageNotice onRetry={() => void catalogQuery.refetch()} />
+        ) : null}
         <ItemGrid
           totalItems={totalItems}
           knownItems={catalogQuery.data?.knownItems}

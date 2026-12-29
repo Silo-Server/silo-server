@@ -25,6 +25,7 @@ func newSubtitleSyncService(
 	node, _ := os.Hostname()
 	d := subsync.Deps{
 		AppContext: deps.AppContext,
+		WorkQueues: deps.WorkQueues,
 		Jobs:       subsync.NewStore(deps.DB),
 		Subtitles:  manager,
 		Rows:       repo,

@@ -163,6 +163,13 @@ function AdminLogsPage() {
   const activeHistory = tab === "app" ? appHistory : auditHistory;
   const appRows = browsingHistory ? (appHistory.data?.entries ?? []) : appLogs.rows;
   const auditRows = browsingHistory ? (auditHistory.data?.entries ?? []) : auditLogs.rows;
+  // A history cursor belongs to the selected tab. The other query can still have cached data.
+  const appLoaded = browsingHistory
+    ? tab === "app" && appHistory.data !== undefined
+    : appLogs.hasSnapshot;
+  const auditLoaded = browsingHistory
+    ? tab === "audit" && auditHistory.data !== undefined
+    : auditLogs.hasSnapshot;
 
   return (
     <div className="space-y-6">
@@ -215,8 +222,8 @@ function AdminLogsPage() {
       {playbackSessionID && (
         <PlaybackSessionSummary
           playbackSessionID={playbackSessionID}
-          appRows={appRows}
-          auditRows={auditRows}
+          appRows={appLoaded ? appRows : undefined}
+          auditRows={auditLoaded ? auditRows : undefined}
           component={component}
           onFilterFFmpeg={() =>
             updateSearchParam("component", component === "ffmpeg" ? "" : "ffmpeg")
@@ -505,6 +512,7 @@ function AdminLogsPage() {
                     label={t("web.admin.logs.detail.clientIp")}
                     value={selectedEntry.client_ip || stringAttr(selectedEntry, "client_ip")}
                     mono
+                    ltr
                   />
                   <DetailField
                     label={t("web.admin.logs.detail.userId")}
@@ -739,7 +747,9 @@ const AuditLogRow = memo(function AuditLogRow({ entry }: { entry: AuditLogEntry 
         </div>
       </TableCell>
       <TableCell>{entry.status_code}</TableCell>
-      <TableCell className="font-mono text-xs">{formatClientIP(entry.client_ip)}</TableCell>
+      <TableCell className="font-mono text-xs">
+        <span dir="ltr">{formatClientIP(entry.client_ip)}</span>
+      </TableCell>
       <TableCell>
         {entry.impersonator_user_id
           ? t("web.admin.logs.audit.impersonatedActor", {
@@ -770,15 +780,20 @@ function DetailField({
   label,
   value,
   mono = false,
+  ltr = false,
 }: {
   label: string;
   value: string;
   mono?: boolean;
+  /** The value is a network address, which reads left to right in any language. */
+  ltr?: boolean;
 }) {
   return (
     <div>
       <div className="text-muted-foreground mb-1 text-xs">{label}</div>
-      <div className={mono ? "font-mono text-xs break-all" : "text-sm"}>{value}</div>
+      <div className={mono ? "font-mono text-xs break-all" : "text-sm"}>
+        {ltr ? <span dir="ltr">{value}</span> : value}
+      </div>
     </div>
   );
 }

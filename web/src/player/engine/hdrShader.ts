@@ -22,7 +22,8 @@ struct Params {
   // x: transfer (1 = PQ, 2 = HLG); y: bit depth of uploaded planes;
   // z: clockwise quarter turns that put the picture upright; w: 1 to mirror it after.
   mode: vec4u,
-  // x: source peak nits, y: target (SDR white) nits.
+  // x: source peak nits, y: reference white nits, z: output (0 SDR,
+  // 1 extended Display P3, 2 linear Display P3), w: full-range planes.
   tone: vec4f,
   // Luma width/height, chroma width/height of uploaded planes.
   sizes: vec4f,
@@ -33,7 +34,7 @@ struct Params {
   yuv: vec4f,
   // Luminance weights of the source gamut.
   luma: vec4f,
-  // Rows of the linear source-gamut to BT.709 matrix.
+  // Rows of the linear source-to-canvas gamut matrix.
   gamut0: vec4f,
   gamut1: vec4f,
   gamut2: vec4f,
@@ -92,7 +93,9 @@ const HLG_B: f32 = 0.28466892;
 const HLG_C: f32 = 0.55991073;
 
 fn pqToNits(signal: vec3f) -> vec3f {
-  let e = pow(max(signal, vec3f(0.0)), vec3f(1.0 / PQ_M2));
+  // Matrix conversion can overshoot. Beyond the PQ domain the denominator
+  // can go negative and turn an entire pixel into NaNs.
+  let e = pow(saturate(signal), vec3f(1.0 / PQ_M2));
   let n = max(e - PQ_C1, vec3f(0.0)) / (PQ_C2 - PQ_C3 * e);
   return 10000.0 * pow(n, vec3f(1.0 / PQ_M1));
 }
@@ -120,7 +123,7 @@ fn bt2390(nits: f32, sourcePeak: f32, targetPeak: f32) -> f32 {
     return min(nits, targetPeak);
   }
   let sourcePQ = nitsToPQ(sourcePeak);
-  let e1 = nitsToPQ(nits) / sourcePQ;
+  let e1 = min(1.0, nitsToPQ(nits) / sourcePQ);
   let maxLum = nitsToPQ(targetPeak) / sourcePQ;
   let knee = 1.5 * maxLum - 0.5;
   var e2 = e1;
@@ -134,11 +137,13 @@ fn bt2390(nits: f32, sourcePeak: f32, targetPeak: f32) -> f32 {
   return pqScalarToNits(min(e2, 1.0) * sourcePQ);
 }
 
+// Display P3 uses the extended sRGB transfer. Keep both negative primaries
+// (colours outside P3) and highlights above reference white.
 fn linearToSRGB(value: vec3f) -> vec3f {
-  let v = clamp(value, vec3f(0.0), vec3f(1.0));
+  let v = abs(value);
   let low = 12.92 * v;
   let high = 1.055 * pow(v, vec3f(1.0 / 2.4)) - 0.055;
-  return select(high, low, v <= vec3f(0.0031308));
+  return sign(value) * select(high, low, v <= vec3f(0.0031308));
 }
 
 fn toneMap(encoded: vec3f) -> vec4f {
@@ -151,19 +156,23 @@ fn toneMap(encoded: vec3f) -> vec4f {
   } else {
     linear = pqToNits(encoded);
   }
-  let sourcePeak = params.tone.x;
-  let targetPeak = params.tone.y;
-  let luma = dot(linear, weights);
-  var scale = 0.0;
-  if (luma > 0.0) {
-    scale = bt2390(luma, sourcePeak, targetPeak) / luma;
-  }
-  let bt709 = vec3f(
+  let rgb = vec3f(
     dot(params.gamut0.xyz, linear),
     dot(params.gamut1.xyz, linear),
     dot(params.gamut2.xyz, linear),
-  );
-  return vec4f(linearToSRGB(bt709 * scale / targetPeak), 1.0);
+  ) / params.tone.y;
+  if (params.tone.z > 0.0) {
+    if (params.tone.z == 2.0) {
+      return vec4f(rgb, 1.0);
+    }
+    return vec4f(linearToSRGB(rgb), 1.0);
+  }
+  let luma = dot(linear, weights);
+  var scale = 0.0;
+  if (luma > 0.0) {
+    scale = bt2390(luma, params.tone.x, params.tone.y) / luma;
+  }
+  return vec4f(linearToSRGB(saturate(rgb * scale)), 1.0);
 }
 
 // How many samples per axis cover a pixel spanning these texel steps. The
@@ -274,9 +283,12 @@ fn fragmentPlanes(in: VertexOut) -> @location(0) vec4f {
   cbcr /= f32(nc * nc);
 
   let scale = exp2(f32(params.mode.y) - 8.0);
-  let luma = (y / scale - 16.0) / 219.0;
-  let blue = (cbcr.x / scale - 128.0) / 224.0;
-  let red = (cbcr.y / scale - 128.0) / 224.0;
+  let full = params.tone.w == 1.0;
+  let maxCode = 256.0 * scale - 1.0;
+  let luma = select((y / scale - 16.0) / 219.0, y / maxCode, full);
+  let chroma = (cbcr - 128.0 * scale) / select(224.0 * scale, maxCode, full);
+  let blue = chroma.x;
+  let red = chroma.y;
   let encoded = vec3f(
     luma + params.yuv.x * red,
     luma - params.yuv.y * blue - params.yuv.z * red,

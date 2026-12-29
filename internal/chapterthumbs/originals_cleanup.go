@@ -10,12 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
 
 // chapterImagesPrefix is the storage namespace chapter thumbnails live under.
-const chapterImagesPrefix = "chapter-images/"
+const chapterImagesPrefix = artworkkey.ChapterImagePrefix
 
 // Earlier builds stored every chapter thumbnail twice: a full-size
 // original.webp next to the w300.webp clients were actually served. A

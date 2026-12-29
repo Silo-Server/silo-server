@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"strings"
-	"time"
 )
 
 const imageTagSignatureDomain = "silo:jellycompat:image-tag:v1"
@@ -22,9 +21,12 @@ func newImageTagSigner(secret string) *imageTagSigner {
 	return &imageTagSigner{secret: []byte(secret)}
 }
 
-func (s *imageTagSigner) Tag(seed, fallbackURL string) string {
+// Tag signs seed into a 16-hex image tag. An empty seed gives no tag. A nil
+// signer (no secret configured) hashes the seed without a key; such a tag
+// authorizes nothing, because Equal refuses every tag then.
+func (s *imageTagSigner) Tag(seed string) string {
 	if strings.TrimSpace(seed) == "" {
-		return tagValue(fallbackURL)
+		return ""
 	}
 	if s == nil {
 		return tagValue(seed)
@@ -37,16 +39,33 @@ func (s *imageTagSigner) Tag(seed, fallbackURL string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (s *imageTagSigner) Equal(seed, fallbackURL, actual string) bool {
+func (s *imageTagSigner) Equal(seed, actual string) bool {
 	if s == nil {
 		return false
 	}
 	actual = canonicalCompatImageTag(actual)
-	expected := s.Tag(seed, fallbackURL)
+	expected := s.Tag(seed)
 	if expected == "" || actual == "" || len(expected) != len(actual) {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(actual)) == 1
+}
+
+// itemImageTag is the tag of one image of a catalog item: it names the item,
+// the image type (Backdrop/<n> for backdrop index n > 0, as compatImageCacheType
+// builds it) and the stored path of the image the slot shows. The path names
+// the bytes, so the tag changes only when the image does, and every response
+// that offers the image carries the same tag. An empty path gives no tag.
+func itemImageTag(signer *imageTagSigner, contentID, imageType, path string) string {
+	return signer.Tag(itemImageTagSeed(contentID, imageType, path))
+}
+
+// itemImageTagSeed is the seed itemImageTag signs, "" for an empty path.
+func itemImageTagSeed(contentID, imageType, path string) string {
+	if strings.TrimSpace(path) == "" {
+		return ""
+	}
+	return strings.Join([]string{"item-image", contentID, strings.ToLower(imageType), path}, "\x00")
 }
 
 // A collection collage's image tag is the collage key (16 hex digits) followed
@@ -57,11 +76,11 @@ func (s *imageTagSigner) Equal(seed, fallbackURL, actual string) bool {
 const collageTagKeyLength = 16
 
 func collageImageTagSeed(routeID, key string) string {
-	return imageTagSeed(routeID, "Primary", compatCardImageSize, "collage:"+key, "", time.Time{})
+	return imageTagSeed(routeID, "Primary", "collage:"+key)
 }
 
 func collageImageTag(signer *imageTagSigner, routeID, key string) string {
-	return key + signer.Tag(collageImageTagSeed(routeID, key), "")
+	return key + signer.Tag(collageImageTagSeed(routeID, key))
 }
 
 // verifiedCollageImageTag returns the collage key a signed collage tag names.
@@ -71,7 +90,7 @@ func verifiedCollageImageTag(signer *imageTagSigner, routeID, tag string) (strin
 		return "", false
 	}
 	key := tag[:collageTagKeyLength]
-	if !signer.Equal(collageImageTagSeed(routeID, key), "", tag[collageTagKeyLength:]) {
+	if !signer.Equal(collageImageTagSeed(routeID, key), tag[collageTagKeyLength:]) {
 		return "", false
 	}
 	return key, true

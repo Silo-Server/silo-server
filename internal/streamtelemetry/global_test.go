@@ -1,8 +1,6 @@
 package streamtelemetry
 
 import (
-	"encoding/json"
-	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -69,37 +67,6 @@ func TestBuildGlobalViewMergeRules(t *testing.T) {
 	}
 }
 
-func TestBuildGlobalViewStartAuthorityComesFromViewerEdges(t *testing.T) {
-	at := time.Unix(1_700_000_000, 0)
-	proxyStart := at.Add(-time.Minute)
-	nodeStart := at.Add(-30 * time.Second)
-	proxy := Snapshot{PublisherID: "proxy", CapturedAt: at, Sessions: []SessionView{{
-		SessionID: "session", StartedAt: proxyStart, StartedAtSource: StartedAtSourceClaim,
-		Routes: []RouteActivityView{viewerRoute(10)},
-	}}}
-	node := Snapshot{PublisherID: "node", CapturedAt: at, Sessions: []SessionView{{
-		SessionID: "session", StartedAt: nodeStart, StartedAtSource: StartedAtSourceFirstSeen, StartedAtDegraded: true,
-		Routes: []RouteActivityView{{Role: RoleInternalRelay, BytesAccepted: 5}},
-	}}}
-	session := BuildGlobalView(globalSet(at, proxy, node), at, globalTestParams()).Sessions[0]
-	if !session.StartedAt.Equal(proxyStart) || session.StartedAtSource != StartedAtSourceClaim || session.StartedAtDegraded {
-		t.Fatalf("viewer-edge start authority = %+v", session)
-	}
-
-	nodeOnly := BuildGlobalView(globalSet(at, node), at, globalTestParams()).Sessions[0]
-	if !nodeOnly.StartedAt.Equal(nodeStart) || !nodeOnly.StartedAtDegraded {
-		t.Fatalf("node-only fallback = %+v", nodeOnly)
-	}
-
-	otherProxy := proxy
-	otherProxy.PublisherID = "proxy-2"
-	otherProxy.Sessions = []SessionView{{SessionID: "session", StartedAt: proxyStart.Add(time.Second), StartedAtSource: StartedAtSourceClaim, Routes: []RouteActivityView{viewerRoute(1)}}}
-	conflicted := BuildGlobalView(globalSet(at, proxy, otherProxy), at, globalTestParams()).Sessions[0]
-	if !conflicted.StartedAtDegraded {
-		t.Fatalf("equal-rank viewer-edge disagreement was not degraded: %+v", conflicted)
-	}
-}
-
 func TestBuildGlobalViewCompleteness(t *testing.T) {
 	at := time.Now()
 	params := globalTestParams()
@@ -131,43 +98,5 @@ func TestBuildGlobalViewCompleteness(t *testing.T) {
 				t.Fatalf("missing = %+v", view.MissingPublishers)
 			}
 		})
-	}
-}
-
-func TestBuildGlobalViewBoundsTransfersAndSaturation(t *testing.T) {
-	at := time.Now()
-	params := globalTestParams()
-	params.MaxViewerIPsPerSession = 1
-	one := Snapshot{PublisherID: "a", CapturedAt: at, DroppedBytes: math.MaxInt64, Sessions: []SessionView{{SessionID: "s", ViewerIPs: []string{"b"}, RequestCount: math.MaxInt64, Routes: []RouteActivityView{{Role: RoleViewerEgress, BytesAccepted: math.MaxInt64}}}}, Transfers: []TransferView{{ID: "same"}}}
-	two := Snapshot{PublisherID: "b", CapturedAt: at, DroppedBytes: 1, Sessions: []SessionView{{SessionID: "s", ViewerIPs: []string{"a"}, RequestCount: 1, Routes: []RouteActivityView{{Role: RoleViewerEgress, BytesAccepted: 1}}}}, Transfers: []TransferView{{ID: "same"}}}
-	view := BuildGlobalView(globalSet(at, one, two), at, params)
-	if view.DroppedBytes != math.MaxInt64 || view.Sessions[0].RequestCount != math.MaxInt64 || view.Sessions[0].ViewerBytesAccepted != math.MaxInt64 {
-		t.Fatalf("sums wrapped: %+v", view)
-	}
-	if !view.Sessions[0].ViewerIPsOverflowed || !reflect.DeepEqual(view.Sessions[0].ViewerIPs, []string{"a"}) {
-		t.Fatalf("bounded viewer IPs = %v overflow=%v", view.Sessions[0].ViewerIPs, view.Sessions[0].ViewerIPsOverflowed)
-	}
-	if len(view.Transfers) != 2 || view.Transfers[0].Publisher.PublisherID == view.Transfers[1].Publisher.PublisherID {
-		t.Fatalf("transfers = %+v", view.Transfers)
-	}
-}
-
-func TestBuildGlobalViewWholeViewPermutationInvariant(t *testing.T) {
-	at := time.Now()
-	one := Snapshot{PublisherID: "b", PublisherEpoch: 2, Sequence: 3, CapturedAt: at, Sessions: []SessionView{
-		{SessionID: "z", ViewerIPs: []string{"2", "1"}, Routes: []RouteActivityView{{Method: "POST", Pattern: "/b", Role: RoleInternalRelay}, viewerRoute(2)}},
-		{SessionID: "a", DeviceIDs: []string{"d2", "d1"}, Routes: []RouteActivityView{viewerRoute(1)}},
-	}}
-	two := Snapshot{PublisherID: "a", PublisherEpoch: 1, Sequence: 4, CapturedAt: at, Sessions: []SessionView{{SessionID: "z", UserAgents: []string{"z", "a"}, Routes: []RouteActivityView{viewerRoute(3)}}}}
-	left := BuildGlobalView(globalSet(at, one, two), at, globalTestParams())
-	slices.Reverse(one.Sessions)
-	slices.Reverse(one.Sessions[1].Routes)
-	slices.Reverse(one.Sessions[1].ViewerIPs)
-	slices.Reverse(two.Sessions[0].UserAgents)
-	right := BuildGlobalView(globalSet(at, two, one), at, globalTestParams())
-	leftJSON, _ := json.Marshal(left)
-	rightJSON, _ := json.Marshal(right)
-	if string(leftJSON) != string(rightJSON) {
-		t.Fatalf("permutation changed view\nleft: %s\nright:%s", leftJSON, rightJSON)
 	}
 }

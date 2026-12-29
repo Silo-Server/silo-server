@@ -6,6 +6,7 @@ import eslintConfigPrettier from "eslint-config-prettier";
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import formatjs from "eslint-plugin-formatjs";
 import noAdminMessage from "./eslint-rules/no-admin-message-outside-admin.js";
+import noMediabunnyInternals from "./eslint-rules/no-mediabunny-internals.js";
 import noPhysicalDirection from "./eslint-rules/no-physical-direction.js";
 import textSizeInRem from "./eslint-rules/text-size-in-rem.js";
 
@@ -38,6 +39,13 @@ const PLAIN_TEXT_IMPORT = {
   importNames: ["t", "serverText"],
   message:
     "Components use useT()/useServerText(), which re-render on a language change; t() and serverText() are for plain code.",
+};
+
+// The engine reads Mediabunny only through its public API; the no-mediabunny-internals
+// rule below covers private members and casts.
+const MEDIABUNNY_SUBPATH_IMPORT = {
+  group: ["mediabunny/*"],
+  message: "Import from mediabunny itself; its subpaths are internal.",
 };
 
 const I18N_TEXT_PROPS =
@@ -191,13 +199,22 @@ export default tseslint.config(
     files: ["**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": ["error", ...CONTRACT_SYNTAX],
-      "no-restricted-imports": ["error", { paths: [REACT_INTL_IMPORT] }],
+      "no-restricted-imports": [
+        "error",
+        { paths: [REACT_INTL_IMPORT], patterns: [MEDIABUNNY_SUBPATH_IMPORT] },
+      ],
     },
   },
   {
     files: ["**/*.tsx"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [REACT_INTL_IMPORT, PLAIN_TEXT_IMPORT] }],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [REACT_INTL_IMPORT, PLAIN_TEXT_IMPORT],
+          patterns: [MEDIABUNNY_SUBPATH_IMPORT],
+        },
+      ],
     },
   },
   {
@@ -219,6 +236,11 @@ export default tseslint.config(
     ignores: [...ADMIN_TEXT_PATHS, "src/i18n/**", "**/*.test.*", "**/*.test-support.*"],
     plugins: { "silo-admin-text": { rules: { "no-admin-message": noAdminMessage } } },
     rules: { "silo-admin-text/no-admin-message": "error" },
+  },
+  {
+    files: ["src/player/engine/**/*.{ts,tsx}"],
+    plugins: { "silo-mediabunny": { rules: { "no-mediabunny-internals": noMediabunnyInternals } } },
+    rules: { "silo-mediabunny/no-mediabunny-internals": "error" },
   },
   {
     files: ["src/i18n/**"],

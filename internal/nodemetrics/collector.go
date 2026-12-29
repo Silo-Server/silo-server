@@ -1,6 +1,7 @@
 package nodemetrics
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 
@@ -99,9 +100,10 @@ type collector struct{ sampler *Sampler }
 func (collector) Describe(chan<- *prometheus.Desc) {}
 
 // Collect reads the latest snapshot. It performs no I/O and takes no lock the
-// sampler holds while doing I/O, so it cannot block a scrape.
+// sampler holds while doing I/O, so it cannot block a scrape. The first scrape
+// after minutes without a reader waits for a new sample, at most freshTimeout.
 func (c collector) Collect(ch chan<- prometheus.Metric) {
-	snapshot := c.sampler.Snapshot()
+	snapshot := c.sampler.Fresh(context.Background())
 	collectAttribution(ch, snapshot)
 	if !snapshot.Available {
 		return

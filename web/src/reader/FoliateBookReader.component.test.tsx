@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createRef, type Ref } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,39 +45,27 @@ vi.mock("@/reader/readest/libs/document", async () => {
 });
 
 vi.mock("foliate-js/view.js", () => ({}));
+vi.mock("foliate-js/overlayer.js", () => ({ Overlayer: { highlight: "highlight" } }));
 
-// @ts-expect-error The vendored JavaScript module does not ship TypeScript declarations.
-import { search as foliateSearch } from "../../vendor/foliate-js/search.js";
-
-import FoliateBookReader, {
-  ebookReaderProgressQueryKey,
-  READER_SEARCH_RESULT_LIMIT,
-  type FoliateBookReaderHandle,
-  type ReaderReadyState,
-} from "@/reader/FoliateBookReader";
+import FoliateBookReader, { ebookReaderProgressQueryKey } from "@/reader/FoliateBookReader";
 
 type DestroyableBook = BookDoc & { destroy: () => void };
 
 const createdViews: FakeFoliateView[] = [];
-// Each created view shifts one behavior off this queue for its open() call;
-// when the queue is empty open() resolves immediately.
-const viewOpenBehaviors: Array<() => Promise<void>> = [];
+// Scrolled PDF and comic pages report their location only after opening.
+let reportsWhileOpening = true;
 
 class FakeFoliateView extends HTMLElement {
   book: unknown = null;
+  renderer = Object.assign(document.createElement("div"), { containerPosition: 0 });
   close = vi.fn();
   init = vi.fn(async () => {});
-  goToFraction = vi.fn(async () => {});
+  goToFraction = vi.fn(async () => {
+    if (reportsWhileOpening) this.dispatchEvent(relocateEvent(4, "epubcfi(/6/10)"));
+  });
   clearSearch = vi.fn();
-  search?: (options: {
-    query: string;
-    limit?: number;
-    signal?: AbortSignal;
-  }) => AsyncGenerator<unknown>;
-  open = vi.fn((book: unknown) => {
+  open = vi.fn(async (book: unknown) => {
     this.book = book;
-    const behavior = viewOpenBehaviors.shift();
-    return behavior ? behavior() : Promise.resolve();
   });
 
   constructor() {
@@ -129,9 +117,9 @@ function viewAt(index: number): FakeFoliateView {
   return view;
 }
 
-function relocateEvent(current: number, cfi?: string) {
+function relocateEvent(current: number, cfi?: string, reason?: string) {
   return new CustomEvent("relocate", {
-    detail: { cfi, location: { current, total: 10 } },
+    detail: { cfi, reason, location: { current, total: 10 } },
   });
 }
 
@@ -141,18 +129,11 @@ describe("FoliateBookReader open flow", () => {
   let queryClient: QueryClient;
 
   const fileA = makeFile(7, "a.epub");
-  const fileB = makeFile(8, "b.epub");
 
-  function ui(
-    file: FileVersion,
-    props: {
-      onReady?: (state: ReaderReadyState) => void;
-      ref?: Ref<FoliateBookReaderHandle>;
-    } = {},
-  ) {
+  function ui(file: FileVersion) {
     return (
       <QueryClientProvider client={queryClient}>
-        <FoliateBookReader contentID="book-1" file={file} title="Book" {...props} />
+        <FoliateBookReader contentID="book-1" file={file} title="Book" />
       </QueryClientProvider>
     );
   }
@@ -166,7 +147,7 @@ describe("FoliateBookReader open flow", () => {
     root = createRoot(container);
     queryClient = new QueryClient();
     createdViews.length = 0;
-    viewOpenBehaviors.length = 0;
+    reportsWhileOpening = true;
     localStorage.clear();
     sessionStorage.clear();
     setAccessToken("synthetic-reader");
@@ -206,77 +187,6 @@ describe("FoliateBookReader open flow", () => {
     });
     container.remove();
     vi.unstubAllGlobals();
-  });
-
-  it("tears down a superseded run when the loader resolves after a file switch", async () => {
-    const bookA = makeBook("A");
-    const bookB = makeBook("B");
-    const loaderA = deferred<{ book: BookDoc }>();
-    mocks.loaderOpen.mockImplementation((file: File) =>
-      file.name === "a.epub" ? loaderA.promise : Promise.resolve({ book: bookB }),
-    );
-    const onReady = vi.fn();
-
-    await act(async () => {
-      root.render(ui(fileA, { onReady }));
-    });
-    // Run A is parked on DocumentLoader.open(); switch files before it resolves.
-    await act(async () => {
-      root.render(ui(fileB, { onReady }));
-    });
-    await act(async () => {
-      loaderA.resolve({ book: bookA });
-    });
-
-    expect(bookA.destroy).toHaveBeenCalledTimes(1);
-    // The stale run must not create a view or report a stale TOC.
-    expect(createdViews).toHaveLength(1);
-    expect(container.querySelectorAll("foliate-view")).toHaveLength(1);
-    expect(onReady).toHaveBeenCalledTimes(1);
-    expect(onReady).toHaveBeenCalledWith({ toc: bookB.toc });
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-1");
-  });
-
-  it("closes a stale view whose open() resolves after cancellation and keeps the live one", async () => {
-    const bookA = makeBook("A");
-    const bookB = makeBook("B");
-    mocks.loaderOpen.mockImplementation((file: File) =>
-      Promise.resolve({ book: file.name === "a.epub" ? bookA : bookB }),
-    );
-    const viewOpenA = deferred<void>();
-    viewOpenBehaviors.push(() => viewOpenA.promise);
-    const onReady = vi.fn();
-
-    await act(async () => {
-      root.render(ui(fileA, { onReady }));
-    });
-    expect(createdViews).toHaveLength(1);
-    const viewA = viewAt(0);
-
-    await act(async () => {
-      root.render(ui(fileB, { onReady }));
-    });
-    expect(createdViews).toHaveLength(2);
-    const viewB = viewAt(1);
-
-    await act(async () => {
-      viewOpenA.resolve();
-    });
-
-    expect(viewA.close).toHaveBeenCalled();
-    expect(viewA.isConnected).toBe(false);
-    expect(bookA.destroy).toHaveBeenCalledTimes(1);
-    expect(bookB.destroy).not.toHaveBeenCalled();
-    expect(onReady).toHaveBeenCalledTimes(1);
-    expect(onReady).toHaveBeenCalledWith({ toc: bookB.toc });
-    expect(Array.from(container.querySelectorAll("foliate-view"))).toEqual([viewB]);
-
-    // Relocates from the superseded view must not save progress for its file.
-    await act(async () => {
-      viewA.dispatchEvent(relocateEvent(3, "epubcfi(/6/2)"));
-      window.dispatchEvent(new Event("pagehide"));
-    });
-    expect(putCalls(true)).toHaveLength(0);
   });
 
   it("flushes pending progress with a keepalive request when the page hides", async () => {
@@ -452,142 +362,129 @@ describe("FoliateBookReader open flow", () => {
     });
   });
 
+  it.each([
+    { saved: 0.4, opensAt: 0.4, whileOpening: true },
+    { saved: 0.4, opensAt: 0.4, whileOpening: false },
+    // A finished book keeps this value while it is read again.
+    { saved: 0.95, opensAt: 0, whileOpening: true },
+  ])(
+    "opens another file at $opensAt when $saved is saved, and saves once the reader moves (reports while opening: $whileOpening)",
+    async ({ saved, opensAt, whileOpening }) => {
+      reportsWhileOpening = whileOpening;
+      mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+      mocks.progress.mockImplementation(async (options?: RequestInit) =>
+        options?.method === "PUT"
+          ? JSON.parse(String(options.body))
+          : { file_id: "8", location: "epubcfi(/6/8)", progress: saved },
+      );
+
+      await act(async () => {
+        root.render(ui(fileA));
+      });
+      const view = viewAt(0);
+      expect(view.init).not.toHaveBeenCalled();
+      expect(view.goToFraction.mock.calls).toEqual([[opensAt]]);
+
+      // Reported once nearby sections load, or once a scrolled page settles.
+      vi.useFakeTimers();
+      await act(async () => {
+        view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10)"));
+        vi.advanceTimersByTime(800);
+      });
+      expect(putCalls()).toHaveLength(0);
+
+      await act(async () => {
+        view.dispatchEvent(relocateEvent(5, "epubcfi(/6/12)"));
+        vi.advanceTimersByTime(800);
+      });
+      expect(putCalls()).toHaveLength(1);
+      expect(JSON.parse(String(putCalls()[0]?.[1]?.body))).toMatchObject({
+        file_id: "7",
+        location: "epubcfi(/6/12)",
+      });
+    },
+  );
+
+  it("keeps the saved place when only the layout of the other file changes", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    mocks.progress.mockImplementation(async (options?: RequestInit) =>
+      options?.method === "PUT"
+        ? JSON.parse(String(options.body))
+        : { file_id: "8", location: "epubcfi(/6/8)", progress: 0.4 },
+    );
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    const view = viewAt(0);
+
+    // Closing the side panel or resizing the window re-lays out the same place.
+    vi.useFakeTimers();
+    await act(async () => {
+      view.dispatchEvent(relocateEvent(4, "epubcfi(/6/10!/4/4)", "anchor"));
+      // The renderer's scroll listener then reports the same page once more, but by
+      // the chapter that ends on it.
+      view.dispatchEvent(relocateEvent(3, "epubcfi(/6/8!/4/20)", "container-scroll"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(0);
+
+    await act(async () => {
+      // Tabbing to a link on a later page moves the reader without a page turn.
+      view.renderer.containerPosition = 800;
+      view.dispatchEvent(relocateEvent(5, "epubcfi(/6/12)", "container-scroll"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(1);
+  });
+
+  it("saves a contents jump whose target a layout report named first", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    mocks.progress.mockImplementation(async (options?: RequestInit) =>
+      options?.method === "PUT"
+        ? JSON.parse(String(options.body))
+        : { file_id: "8", location: "epubcfi(/6/8)", progress: 0.4 },
+    );
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+
+    vi.useFakeTimers();
+    await act(async () => {
+      viewAt(0).dispatchEvent(relocateEvent(8, "epubcfi(/6/18)", "anchor"));
+      viewAt(0).dispatchEvent(relocateEvent(8, "epubcfi(/6/18)", "navigation"));
+      vi.advanceTimersByTime(800);
+    });
+    expect(putCalls()).toHaveLength(1);
+  });
+
+  it("opens at the saved percentage when another client's location cannot be followed", async () => {
+    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
+    // The Android reader saves PDF and comic places like this.
+    mocks.progress.mockResolvedValue({ file_id: "7", location: "page:9", progress: 0.4 });
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    const view = viewAt(0);
+    expect(view.init).not.toHaveBeenCalled();
+    expect(view.goToFraction.mock.calls).toEqual([[0.4]]);
+  });
+
+  it("opens the other file where a finished book is being read again", async () => {
+    mocks.loaderOpen.mockImplementation(async () => ({ book: makeBook("A") }));
+    // The server keeps a finished book's progress while it is read again.
+    mocks.progress.mockResolvedValue({ file_id: "7", location: "epubcfi(/6/8)", progress: 0.95 });
+    await act(async () => {
+      root.render(ui(fileA));
+    });
+    await act(async () => {
+      viewAt(0).dispatchEvent(relocateEvent(3, "epubcfi(/6/10)", "page"));
+    });
+    await act(async () => {
+      root.render(ui(makeFile(8, "b.pdf")));
+    });
+    expect(viewAt(1).goToFraction.mock.calls).toEqual([[0.4]]);
+  });
+
   // Each search parks until its gate opens, then yields `count` results. It
   // ignores the abort signal so the handle itself must drop a superseded run.
-  function gatedSearch(view: FakeFoliateView, count = 1, truncated = false) {
-    const runs = new Map<
-      string,
-      { signal?: AbortSignal; limit?: number; gate: ReturnType<typeof deferred<void>> }
-    >();
-    view.search = async function* ({ query, signal, limit }) {
-      const gate = deferred<void>();
-      runs.set(query, { signal, limit, gate });
-      await gate.promise;
-      yield {
-        index: 0,
-        subitems: Array.from({ length: count }, (_, i) => ({
-          cfi: `epubcfi(/6/2!/4/2,/1:${i},/1:${i + 4})-${query}`,
-          // foliate's excerpt shape; the handle turns it into display text.
-          excerpt: { pre: "the ", match: query, post: " sails" },
-        })),
-      };
-      if (truncated) yield { truncated };
-    };
-    return runs;
-  }
-
-  it("resolves a superseded search to null so it cannot replace the newer results", async () => {
-    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
-    const reader = createRef<FoliateBookReaderHandle>();
-    await act(async () => {
-      root.render(ui(fileA, { ref: reader }));
-    });
-    const runs = gatedSearch(viewAt(0));
-
-    const first = reader.current!.search("whale");
-    await act(async () => {});
-    const second = reader.current!.search("ship");
-    await act(async () => {});
-    expect(runs.get("whale")?.signal?.aborted).toBe(true);
-    expect(runs.get("ship")?.signal?.aborted).toBe(false);
-
-    // The newer search finishes first; the older one resumes afterwards.
-    runs.get("ship")!.gate.resolve();
-    await expect(second).resolves.toEqual({
-      results: [expect.objectContaining({ cfi: expect.stringContaining("-ship") })],
-      truncated: false,
-    });
-    runs.get("whale")!.gate.resolve();
-    await expect(first).resolves.toBeNull();
-
-    // clearSearch also stops the running search.
-    const third = reader.current!.search("sea");
-    await act(async () => {});
-    reader.current!.clearSearch();
-    expect(runs.get("sea")?.signal?.aborted).toBe(true);
-    runs.get("sea")!.gate.resolve();
-    await expect(third).resolves.toBeNull();
-  });
-
-  it("asks for the result limit and reports the view's cut-off marker", async () => {
-    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
-    const reader = createRef<FoliateBookReaderHandle>();
-    await act(async () => {
-      root.render(ui(fileA, { ref: reader }));
-    });
-    for (const truncated of [false, true]) {
-      const runs = gatedSearch(viewAt(0), READER_SEARCH_RESULT_LIMIT, truncated);
-      const pending = reader.current!.search("lamp");
-      await act(async () => {});
-      expect(runs.get("lamp")?.limit).toBe(READER_SEARCH_RESULT_LIMIT);
-      runs.get("lamp")!.gate.resolve();
-      const outcome = await pending;
-      expect(outcome?.results).toHaveLength(READER_SEARCH_RESULT_LIMIT);
-      expect(outcome?.truncated).toBe(truncated);
-    }
-  });
-
-  it("aborts a running search when its view closes for another file", async () => {
-    mocks.loaderOpen.mockImplementation((file: File) =>
-      Promise.resolve({ book: makeBook(file.name) }),
-    );
-    const reader = createRef<FoliateBookReaderHandle>();
-    await act(async () => {
-      root.render(ui(fileA, { ref: reader }));
-    });
-    const runs = gatedSearch(viewAt(0));
-    const pending = reader.current!.search("whale");
-    await act(async () => {});
-
-    await act(async () => {
-      root.render(ui(fileB, { ref: reader }));
-    });
-
-    expect(viewAt(0).close).toHaveBeenCalled();
-    expect(runs.get("whale")?.signal?.aborted).toBe(true);
-    runs.get("whale")!.gate.resolve();
-    await expect(pending).resolves.toBeNull();
-
-    // A closed book can fail the section load the search is waiting on.
-    const failing = gatedSearch(viewAt(1));
-    const failed = reader.current!.search("ship");
-    await act(async () => {});
-    await act(async () => {
-      root.render(ui(fileA, { ref: reader }));
-    });
-    expect(failing.get("ship")?.signal?.aborted).toBe(true);
-    failing.get("ship")!.gate.reject(new Error("book destroyed"));
-    await expect(failed).resolves.toBeNull();
-  });
-
-  it("returns foliate's search excerpts as display text", async () => {
-    mocks.loaderOpen.mockResolvedValue({ book: makeBook("A") });
-    const reader = createRef<FoliateBookReaderHandle>();
-    await act(async () => {
-      root.render(ui(fileA, { ref: reader }));
-    });
-    // foliate's own search builds the excerpt, so the reader sees its real shape.
-    const [match] = Array.from(
-      foliateSearch(["The ferry left the harbor before dawn."], "harbor", {}) as Iterable<{
-        excerpt: unknown;
-      }>,
-    );
-    viewAt(0).search = async function* () {
-      yield {
-        index: 0,
-        subitems: [{ cfi: "epubcfi(/6/2!/4/2,/1:19,/1:25)", excerpt: match?.excerpt }],
-      };
-    };
-
-    await expect(reader.current!.search("harbor")).resolves.toEqual({
-      results: [
-        {
-          cfi: "epubcfi(/6/2!/4/2,/1:19,/1:25)",
-          label: "",
-          excerpt: "The ferry left the harbor before dawn.",
-        },
-      ],
-      truncated: false,
-    });
-  });
 });

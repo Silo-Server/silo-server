@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
@@ -59,6 +59,18 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 	})
+	var folderID int
+	if err := pool.QueryRow(t.Context(), `
+		WITH folder AS (
+			INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id
+		)
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT $1, id FROM folder RETURNING media_folder_id`, contentID).Scan(&folderID); err != nil {
+		t.Fatalf("seed movie library: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
 
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -85,12 +97,18 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 	files := compatDetailFiles{{
 		ID:             1,
 		ContentID:      contentID,
+		MediaFolderID:  folderID,
 		FilePath:       "/media/movie.mkv",
 		SubtitleTracks: []models.SubtitleTrack{{Index: 2, Language: "en", Codec: "subrip"}},
 	}}
-	svc := newCompatDetailService(&api.Dependencies{DB: pool},
-		catalog.NewItemRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool), catalog.NewPersonRepository(pool),
-		files, compatDetailUserStores{store: store})
+	svc := newCompatDetailService(&jellycompat.Dependencies{
+		DB:                pool,
+		ItemRepo:          catalog.NewItemRepository(pool),
+		EpisodeRepo:       catalog.NewEpisodeRepository(pool),
+		SeasonRepo:        catalog.NewSeasonRepository(pool),
+		PersonRepo:        catalog.NewPersonRepository(pool),
+		UserStoreProvider: compatDetailUserStores{store: store},
+	}, files, nil, nil, nil, nil)
 
 	detail, err := svc.GetItemDetail(t.Context(), contentID, catalog.AccessFilter{UserID: 1, ProfileID: "profile-1"})
 	if err != nil {

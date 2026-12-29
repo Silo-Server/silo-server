@@ -1,4 +1,5 @@
 import { joinList } from "@/lib/appLocale";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import {
   lazy,
@@ -27,6 +28,7 @@ import {
   type RequestMediaResult,
 } from "@/api/types";
 import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/catalog";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { usePersonSearch } from "@/hooks/queries/personSearch";
 import { useBoxSetSearch } from "@/hooks/queries/boxSets";
 import { buildBoxSetHref } from "@/lib/mediaNavigation";
@@ -113,6 +115,7 @@ function GlobalSearchResultRow({
   const { loaded, onLoad, onError } = useImageLoaded(item.poster_url);
   const thumbhashUrl = item.poster_thumbhash ? decodeThumbhash(item.poster_thumbhash) : "";
   const typeLabel = itemTypeLabel(t, item.type);
+  const title = episodeName(t, item.episode_number, item.title);
 
   // Virtual focus: keyboard focus stays in the search input and the option is
   // pointed at by aria-activedescendant, so the row is not a tab stop.
@@ -134,7 +137,7 @@ function GlobalSearchResultRow({
         role="option"
         aria-selected={isSelected}
         aria-label={joinList(
-          [item.title, item.year > 0 ? numberText(item.year) : null, typeLabel].filter(
+          [title, item.year > 0 ? numberText(item.year) : null, typeLabel].filter(
             (part): part is string => Boolean(part),
           ),
         )}
@@ -164,13 +167,13 @@ function GlobalSearchResultRow({
             />
           ) : (
             <div className="text-muted-foreground flex h-full items-center justify-center px-1 text-center text-[0.625rem] leading-tight">
-              {item.title.slice(0, 24)}
+              {title.slice(0, 24)}
             </div>
           )}
         </div>
         <div className="min-w-0 flex-1">
           <div dir="auto" className="bidi-text truncate text-sm font-medium">
-            {item.title}
+            {title}
           </div>
           <div className="text-muted-foreground text-xs">
             {item.year > 0
@@ -185,7 +188,7 @@ function GlobalSearchResultRow({
           <div className={ROW_POSTER_CLASSES}>
             <CardPlayOverlay
               contentId={item.play_content_id}
-              title={item.title}
+              title={title}
               type={item.type === "movie" ? "movie" : "episode"}
               size="compact"
               onPlaybackStart={onPlay}
@@ -358,7 +361,14 @@ export function GlobalSearch({
       limit: PREVIEW_LIMIT,
       offset: 0,
     }),
-    queryFn: ({ signal }) => fetchCatalogPage(searchState, PREVIEW_LIMIT, 0, { signal }, false),
+    queryFn: ({ signal }) =>
+      fetchCatalogPage(
+        searchState,
+        PREVIEW_LIMIT,
+        0,
+        { signal, artwork: artworkQuery("searchThumb") },
+        false,
+      ),
     enabled: open && debouncedQuery.length > 0,
     staleTime: 60 * 1000,
     gcTime: INTERACTIVE_SEARCH_GC_TIME_MS,

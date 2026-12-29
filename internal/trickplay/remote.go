@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -45,7 +44,8 @@ const (
 )
 
 // ExtractError is a node's failure to make sheets. Permanent names a cause in
-// the file itself (invalid data, no video stream), which marks it unusable.
+// the file itself (invalid data, no video stream), which counts toward
+// marking it unusable.
 type ExtractError struct {
 	Reason    string `json:"reason"`
 	Permanent bool   `json:"permanent,omitempty"`
@@ -83,7 +83,7 @@ func (e *NodeExtractor) SetSourceGrants(grants nodesource.FileGranter) {
 // TranscodeNodeWith also counts nodes at their job cap, which
 // ReserveTranscodeWorkWith skips.
 type NodeWorkPlanner interface {
-	ReserveTranscodeWorkWith(string, func(*nodepool.Node) bool) (*nodepool.Node, func())
+	ReserveTranscodeWorkWith(string, nodepool.JobKind, func(*nodepool.Node) bool) (*nodepool.Node, func())
 	TranscodeNodeWith(func(*nodepool.Node) bool) bool
 }
 
@@ -125,7 +125,7 @@ func (e *NodeExtractor) Extract(ctx context.Context, job *Job, req mediasample.R
 	var lacking error
 	busy := false
 	for e.keys != nil && e.planner != nil {
-		node, release := e.planner.ReserveTranscodeWorkWith("trickplay", func(candidate *nodepool.Node) bool {
+		node, release := e.planner.ReserveTranscodeWorkWith("trickplay", nodepool.JobKindTrickplay, func(candidate *nodepool.Node) bool {
 			return trickplayNodeEligible(candidate) && !tried[candidate.URL]
 		})
 		if node == nil {
@@ -194,28 +194,14 @@ func nodeFault(err error) bool {
 	return false
 }
 
-// trickplayNodeEligible checks the node's current capability report. The
-// planner applies the capacity and provisional reservation checks.
+// trickplayNodeEligible checks the node's current capability report: it must
+// advertise the trickplay endpoint at the version this server's requests
+// need, one that reads the tone-map source signal, which an older node would
+// ignore and convert with the best-effort chains. The planner applies the
+// capacity and provisional reservation checks.
 func trickplayNodeEligible(node *nodepool.Node) bool {
-	if node == nil || !node.Enabled || !node.Healthy || !makesTrickplay(node.Capabilities) {
-		return false
-	}
-	advertised := node.AdvertisedCapabilitiesHash
-	return advertised == nil || (*advertised != "" && node.CapabilitiesHash != nil && *advertised == *node.CapabilitiesHash)
-}
-
-// makesTrickplay reports whether a node's capability report advertises the
-// trickplay endpoint at the version this server's requests need: one that
-// reads the tone-map source signal, which an older node would ignore and
-// convert with the best-effort chains.
-func makesTrickplay(report []byte) bool {
-	var capabilities struct {
-		TransportFeatures []string `json:"transport_features"`
-	}
-	if len(report) == 0 || json.Unmarshal(report, &capabilities) != nil {
-		return false
-	}
-	return slices.Contains(capabilities.TransportFeatures, playback.TransportFeatureTrickplayExtractV2)
+	return node != nil && node.Enabled && node.Healthy &&
+		playback.NodeAdvertisesTransportFeature(node, playback.TransportFeatureTrickplayExtractV2)
 }
 
 // remote runs req on node. The node decides whether its hardware can decode,

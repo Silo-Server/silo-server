@@ -104,17 +104,32 @@ func sourceRefused(err error) bool {
 	return ok && statusErr.Fatal()
 }
 
+// errSourceMountMismatch answers a job whose approved source this node's
+// mount does not show or cannot open.
+const errSourceMountMismatch = "this node cannot open the source the core approved; its log says why"
+
+// errSourceMountUnresponsive answers a job whose approved source this node
+// could not check because its mount is not answering.
+const errSourceMountUnresponsive = "this node's mount is not answering; its log says why"
+
 // sourceFailure is how a job route answers a source it could not open: 400
 // when the job carries no grant or the core refused it, 409 when this node's
 // mount does not show the approved source (the node's fault: the caller
-// runs the job elsewhere), 503 when the core could not be asked.
+// runs the job elsewhere), 503 when the core could not be asked or this
+// node's mount is not answering. A mount that is not answering is a fact
+// about now, not about the file, so it is not a 409: chapter thumbnails keep
+// a file's frames off a node for an hour after its 409.
 func sourceFailure(ctx context.Context, err error) (status int, message string) {
 	switch {
 	case errors.Is(err, nodesource.ErrNoGrant):
 		return http.StatusBadRequest, sourceGrantRequired
 	case errors.Is(err, nodesource.ErrMountMismatch):
-		// The opener logged what each side saw.
-		return http.StatusConflict, err.Error()
+		// The opener logged what each side saw. The answer names no path: a
+		// progressive remux relays it to the player.
+		return http.StatusConflict, errSourceMountMismatch
+	case errors.Is(err, nodesource.ErrMountUnresponsive):
+		// The opener logged it, and the answer names no path either.
+		return http.StatusServiceUnavailable, errSourceMountUnresponsive
 	case sourceRefused(err):
 		slog.WarnContext(ctx, "core refused a job's source", "component", "transcodenode", "error", err)
 		return http.StatusBadRequest, "source_grant must name an approved media file"
@@ -195,13 +210,14 @@ func (s *Server) watchSessionSource(sessionID string, session *playback.Transcod
 		}
 		s.forgetSessionLocked(sessionID)
 		s.mu.Unlock()
+		playbackSessionID := session.Opts().LogSessionID()
 		slog.Warn("transcode session's source was withdrawn; ending it", "component", "transcodenode",
-			"session", sessionID, "source", source.Identity(), "error", source.Err())
+			"session", sessionID, "playback_session_id", playbackSessionID, "source", source.Identity(), "error", source.Err())
 		if err := s.closeSessionOffGPU(session); err != nil {
-			slog.Error("close transcode session", "component", "transcodenode", "error", err, "session", sessionID)
+			slog.Error("close transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", playbackSessionID)
 		}
 		if err := os.RemoveAll(s.sessionOutputDir(sessionID)); err != nil {
-			slog.Warn("remove transcode session directory", "component", "transcodenode", "session", sessionID, "error", err)
+			slog.Warn("remove transcode session directory", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
 		}
 		if s.tracker != nil {
 			s.tracker.Remove(context.Background(), sessionID)

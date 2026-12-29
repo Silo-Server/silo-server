@@ -169,6 +169,39 @@ The event payload names the announcing process. The bus delivers an API server's
 own announcement back to it, and the server ignores it: it already marked the node,
 and its recheck is the newer evidence. A peer's report is always applied.
 
+### Each server's own verdict
+
+Every API server sweeps every proxy and transcode node and writes the result to
+the same `stream_nodes` row, so the row holds the verdict of whichever server
+checked last. Placement does not follow it. Each pool keeps the verdict of this
+process's own last check across rebuilds (`internal/nodepool/own_health.go`),
+until the node leaves the pool or its URL changes. The row's verdict counts only
+for a node this process has not checked yet, such as after a restart. A server
+with a broken route to a node, or a `SECRET_KEY` that cannot read a proxy's key,
+therefore loses that node for itself only.
+
+A row that contradicts the pool's own verdict starts one check of the node from
+this process, once per stored result. Results stored while that check still waits
+for another one to finish share it, so checks of a node that never answers here
+cannot queue up and hold back the sweep:
+
+- The row says unhealthy: the node stays placed until the check answers. The check
+  itself takes at most 5 seconds, but first waits for any other check of the node
+  still running in this process, including storing that result. A dead node
+  usually leaves placement on the other servers within one reconciliation and one
+  check of the first server's sweep finding it. Until the check answers, the pool
+  also keeps the load, drain state and check time from the node's last answer,
+  because a failed check stores zeros over them.
+- The row says healthy: the node stays out unless the check answers. A failed
+  check is not stored, or the two servers would keep contradicting each other.
+
+The admin node list shows the row. While one server cannot reach a node, the
+list can show it as unhealthy for a few seconds after each of that server's
+sweeps, and as healthy the rest of the time. The server that cannot reach it logs
+a `stream node unhealthy` warning with the reason when a check takes the node out,
+and `stream node unhealthy for this server while its stored result is healthy` once
+per outage, so look for either rather than for a warning on every sweep.
+
 ## Known gaps
 
 - The Jellyfin-compatible transcode start and other node calls (capability

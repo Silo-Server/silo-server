@@ -12,14 +12,18 @@ import type { Profile, UserLibrary } from "@/api/types";
 import { ProfileEditorDialog } from "@/components/profiles/ProfileEditorDialog";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
 import { pinLockoutMessage } from "@/components/profiles/pinLockout";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { listUserLibraries, useAvailableUserLibraries } from "@/hooks/queries/libraries";
+import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
+import { personId, returnPage } from "@/lib/pageOwner";
 import { canAddProfile } from "@/lib/profile-management";
 import { useT, type MessageKey } from "@/i18n";
 import { getInitial } from "@/lib/text";
@@ -44,10 +48,17 @@ export default function Profiles() {
   const {
     data: profiles = [],
     isLoading: profilesLoading,
+    dataUpdatedAt: profilesLoadedAt,
+    isFetchedAfterMount: profilesSettledHere,
+    error: profilesError,
+    isFetching: profilesFetching,
+    refetch: refetchProfiles,
     avatarUploadEnabled,
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
+    farmAvatarsSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries();
@@ -57,20 +68,37 @@ export default function Profiles() {
   );
   const [addSession, setAddSession] = useState<AddProfileSession | null>(null);
   const [preparingAdd, setPreparingAdd] = useState(false);
-  const { selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
+  const { user, selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeAuthRedirect(searchParams.get("redirect"));
 
   useDocumentTitle(t("web.profiles.picker.documentTitle"));
 
-  const isLoading = profilesLoading || librariesLoading;
+  // Until one read succeeds (it failed, it is retrying after a failure, or an
+  // offline browser is holding it) an empty list is not an account with no
+  // profiles: offer a retry, not the first profile. A failed refresh after a
+  // successful read keeps the list it has. The skeleton covers the picker's
+  // own first read, even when the list failed on another screen before it
+  // opened; once a read fails here, Try again keeps the retry screen up.
+  const profilesUnread = profilesLoadedAt === 0;
+  const isLoading =
+    (profilesLoading && !profilesSettledHere) || (librariesLoading && !profilesUnread);
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
 
-  function enterApp() {
-    navigate(redirectTarget ?? "/");
+  function enterApp(profile: Profile) {
+    if (redirectTarget) {
+      // Used once: left in the history, it would send the next person who
+      // comes Back to this picker to the same page.
+      navigate(redirectTarget, { replace: true });
+      return;
+    }
+    const target = returnPage(personId(user, profile)) ?? "/";
+    // Home is next: ask for its layout now rather than once it has mounted.
+    if (target === "/") void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+    navigate(target);
   }
 
   function handleSelect(profile: Profile) {
@@ -81,7 +109,7 @@ export default function Profiles() {
     }
 
     selectProfile(profile);
-    enterApp();
+    enterApp(profile);
   }
 
   // Adding and managing profiles verify the household's primary profile
@@ -138,7 +166,7 @@ export default function Profiles() {
     setPinRequest(null);
     if (purpose === "select") {
       selectProfile(profile, profileToken);
-      enterApp();
+      enterApp(profile);
       return;
     }
     void continueManaging(purpose, profile, profileToken);
@@ -152,7 +180,7 @@ export default function Profiles() {
   ) {
     if (context.pin === "") {
       selectProfile(profile);
-      enterApp();
+      enterApp(profile);
       return;
     }
 
@@ -160,7 +188,7 @@ export default function Profiles() {
       const response = await verifyProfilePin(profile.id, context.pin);
       if (response.valid && response.profile_token) {
         selectProfile(profile, response.profile_token);
-        enterApp();
+        enterApp(profile);
         return;
       }
     } catch (err) {
@@ -186,6 +214,29 @@ export default function Profiles() {
               <Skeleton className="h-4 w-16 rounded" />
             </div>
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (profilesUnread) {
+    return (
+      <div className="auth-shell flex-col gap-6">
+        <div className="relative z-10 flex flex-col items-center gap-6">
+          <div className="w-full max-w-md space-y-3 text-center">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              {t("web.auth.quickConnect.loadFailed")}
+            </h1>
+            <p className="text-muted-foreground text-sm">{loadErrorDescription(profilesError)}</p>
+          </div>
+
+          <Button onClick={() => void refetchProfiles()} disabled={profilesFetching}>
+            {t("common.tryAgain")}
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={logout}>
+            {t("common.signOut")}
+          </Button>
         </div>
       </div>
     );
@@ -219,7 +270,9 @@ export default function Profiles() {
           avatarUploadEnabled={avatarUploadEnabled}
           advisoryAgeSupported={maxAdvisoryAgeSupported}
           requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+          farmAvatarsSupported={farmAvatarsSupported}
           requestsAllowedSupported={requestsAllowedSupported}
+          excludedTagsSupported={excludedTagsSupported}
           onOpenChange={setEditorOpen}
           onSaveSuccess={(profile, context) => void handleCreateSuccess(profile, context)}
         />
@@ -309,7 +362,9 @@ export default function Profiles() {
         avatarUploadEnabled={avatarUploadEnabled}
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+        farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         profileContext={addSession?.profileContext}
         onOpenChange={(open) => {
           if (!open) {

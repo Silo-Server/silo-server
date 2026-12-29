@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { ActionMenu, type ActionMenuItem } from "@/components/calm/ActionMenu";
+import { POSTER_CHIP_SIZE } from "@/components/collections/posterChip";
 import {
   addToHome,
   addToHomeHelp,
@@ -201,7 +202,7 @@ export function CollectionActionsMenu({
       triggerClassName={
         placement === "poster"
           ? // Over a poster: a dark chip that stays readable on any artwork.
-            "size-8 max-lg:size-9 bg-black/55 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white"
+            `${POSTER_CHIP_SIZE} bg-black/55 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white`
           : undefined
       }
     />

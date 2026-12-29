@@ -24,12 +24,19 @@ func NormalizePlexItem(item PlexItem, series *PlexItem) Record {
 		record.LastPlayedAt = &t
 		record.UpdatedAt = t
 	}
+	record.Rating = sourceRatingScore(item.UserRating)
+	if record.Rating > 0 && item.LastRatedAt > 0 {
+		t := time.Unix(item.LastRatedAt, 0).UTC()
+		record.RatedAt = &t
+	}
 
 	ParsePlexGuids(item.Guid, &record.IMDbID, &record.TMDBID, &record.TVDBID)
 
 	switch item.Type {
 	case "movie":
 		record.Kind = KindMovie
+	case "show":
+		record.Kind = KindSeries
 	case "episode":
 		record.Kind = KindEpisode
 		record.SeriesTitle = item.GrandparentTitle
@@ -47,6 +54,26 @@ func NormalizePlexItem(item PlexItem, series *PlexItem) Record {
 	}
 
 	return record
+}
+
+// plexRatingRecord is a rated movie or show as a record that carries only its
+// rating. A movie the watch listings already delivered is a repeat, so it
+// counts once in the run's totals; its watch record carried the rating too.
+// watchedRead and inProgressRead say whether the section's watched and
+// in-progress listings were read: a movie only a failed one holds was never
+// delivered, so it is not a repeat.
+func plexRatingRecord(item PlexItem, watchedRead, inProgressRead bool) (Record, bool) {
+	record := NormalizePlexItem(item, nil)
+	if record.Rating == 0 {
+		return Record{}, false
+	}
+	record.NoWatchState = true
+	var position int64
+	if inProgressRead {
+		position = item.ViewOffset
+	}
+	record.RepeatOfWatch = repeatsWatch(record, record.Played && watchedRead, position)
+	return record, true
 }
 
 // NormalizePlexWatchlistItem maps an account-watchlist entry to an import

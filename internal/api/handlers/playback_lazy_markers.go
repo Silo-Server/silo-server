@@ -53,7 +53,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	lazy, err := h.SettingsRepo.Get(ctx, markers.SettingLazyPlayback)
 	if err != nil {
 		slog.WarnContext(ctx, "playback lazy markers: load lazy setting failed", "component", "api",
-			"session_id", session.ID,
+			"playback_session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
 			"error", err)
@@ -63,7 +63,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	rawMode, err := h.SettingsRepo.Get(ctx, markers.SettingMode)
 	if err != nil {
 		slog.WarnContext(ctx, "playback lazy markers: load marker mode failed", "component", "api",
-			"session_id", session.ID,
+			"playback_session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
 			"error", err)
@@ -78,7 +78,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	}
 	if mode == markers.ModeOff {
 		slog.DebugContext(ctx, "playback lazy markers: skipped; marker mode is off", "component", "api",
-			"session_id", session.ID,
+			"playback_session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID)
 		return
@@ -93,7 +93,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 		ok, err := h.IntroRepository.IsFileInEnabledLibrary(ctx, file.ID)
 		if err != nil {
 			slog.WarnContext(ctx, "playback lazy markers: online eligibility check failed", "component", "api",
-				"session_id", session.ID,
+				"playback_session_id", session.ID,
 				"file_id", file.ID,
 				"error", err)
 			shouldRunOnline = false
@@ -111,7 +111,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 		enabled, err := intromarkers.EnabledMarkerKinds(ctx, h.SettingsRepo)
 		if err != nil {
 			slog.WarnContext(ctx, "playback lazy markers: load detection kinds failed", "component", "api",
-				"session_id", session.ID,
+				"playback_session_id", session.ID,
 				"file_id", file.ID,
 				"episode_id", file.EpisodeID,
 				"error", err)
@@ -126,7 +126,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 		ok, err := h.IntroRepository.IntroDetectionEligibleForPlayback(ctx, file.ID)
 		if err != nil {
 			slog.WarnContext(ctx, "playback lazy markers: local eligibility check failed", "component", "api",
-				"session_id", session.ID,
+				"playback_session_id", session.ID,
 				"file_id", file.ID,
 				"episode_id", file.EpisodeID,
 				"mode", mode,
@@ -143,7 +143,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	}
 	if !shouldRunOnline && !shouldRunLocal {
 		slog.DebugContext(ctx, "playback lazy markers: skipped; no eligible detection path", "component", "api",
-			"session_id", session.ID,
+			"playback_session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
 			"mode", mode)
@@ -157,7 +157,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	sessionID := session.ID
 	fileSnapshot := *file
 	slog.InfoContext(ctx, "playback lazy markers: queued", "component", "api",
-		"session_id", sessionID,
+		"playback_session_id", sessionID,
 		"file_id", file.ID,
 		"episode_id", file.EpisodeID,
 		"mode", mode,
@@ -195,7 +195,7 @@ func (h *PlaybackHandler) runLazyPlaybackMarkers(
 	}
 
 	slog.Info("playback lazy markers: started",
-		"session_id", sessionID,
+		"playback_session_id", sessionID,
 		"file_id", file.ID,
 		"episode_id", file.EpisodeID,
 		"mode", mode)
@@ -241,7 +241,7 @@ func (h *PlaybackHandler) runLazyPlaybackMarkers(
 
 	if kinds := localMissing(file); kinds.Any() {
 		slog.Info("playback lazy markers: local analyzer started",
-			"session_id", sessionID,
+			"playback_session_id", sessionID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
 			"mode", mode,
@@ -257,7 +257,7 @@ func (h *PlaybackHandler) runLazyPlaybackMarkers(
 		}
 		if err != nil {
 			slog.Warn("playback lazy markers: local analyzer failed",
-				"session_id", sessionID,
+				"playback_session_id", sessionID,
 				"file_id", file.ID,
 				"episode_id", file.EpisodeID,
 				"mode", mode,
@@ -265,7 +265,7 @@ func (h *PlaybackHandler) runLazyPlaybackMarkers(
 			return
 		}
 		slog.Info("playback lazy markers: local analyzer finished",
-			"session_id", sessionID,
+			"playback_session_id", sessionID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
 			"mode", mode,
@@ -332,7 +332,7 @@ func (h *PlaybackHandler) notifyPlaybackMarkers(
 	}
 	h.MarkerUpdateNotifier.MarkersUpdated(ctx, file)
 	slog.InfoContext(ctx, "playback lazy markers: emitted marker update", "component", "api",
-		"session_id", sessionID,
+		"playback_session_id", sessionID,
 		"file_id", file.ID,
 		"episode_id", file.EpisodeID,
 		"mode", mode)

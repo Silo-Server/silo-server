@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -41,6 +42,20 @@ type AccountResolver struct {
 	onSessionsRevoked func(context.Context, int)
 	// cipher encrypts the plugins' refresh_state at rest; nil stores none.
 	cipher *secret.Cipher
+	// demo reads demo.enabled (the shared demomode.Setting in production);
+	// nil means demo mode cannot be on.
+	demo demomode.Reader
+	// onScopeChanged runs after commit for accounts a provider's group rules
+	// moved to another access group; nil skips it.
+	onScopeChanged func(context.Context, []int)
+}
+
+// WithScopeChangedNotifier makes the resolver, and the re-checks that use
+// it, report accounts that provider group rules moved to another access
+// group, so per-account caches such as recommendations drop their scope.
+func (r *AccountResolver) WithScopeChangedNotifier(notify func(context.Context, []int)) *AccountResolver {
+	r.onScopeChanged = notify
+	return r
 }
 
 // NewAccountResolver builds the resolver. accounts provisions new accounts
@@ -54,6 +69,35 @@ func NewAccountResolver(pool *pgxpool.Pool, accounts *AccountProvisioner, onSess
 func (r *AccountResolver) WithSecretCipher(c *secret.Cipher) *AccountResolver {
 	r.cipher = c
 	return r
+}
+
+// WithDemoSettings makes the resolver enforce demo mode as read through
+// demo: no identity is attached to an account that is not an administrator
+// while it is on.
+func (r *AccountResolver) WithDemoSettings(demo demomode.Reader) *AccountResolver {
+	r.demo = demo
+	return r
+}
+
+// demoState is demo mode as read before a resolution's transaction, so a
+// failed read cannot abort it.
+type demoState struct {
+	on  bool
+	err error
+}
+
+// knownOff reports that demo mode is known to be off. A setting this process
+// has never read (err) is not known off.
+func (d demoState) knownOff() bool {
+	return d.err == nil && !d.on
+}
+
+func (r *AccountResolver) readDemo(ctx context.Context) demoState {
+	if r.demo == nil {
+		return demoState{}
+	}
+	value, err := r.demo.Get(ctx, demomode.SettingKey)
+	return demoState{on: value == demomode.OnValue, err: err}
 }
 
 // ResolveInput is one sign-in to resolve.
@@ -103,7 +147,17 @@ type resolution struct {
 	// identityID is the identity the sign-in resolved through.
 	identityID     int64
 	sessionsRevoke bool
-	audit          []auditEvent
+	// scopeChanged: a provider rule moved the account to another access
+	// group, which changes the libraries it can see.
+	scopeChanged bool
+	// created: the sign-in created the account (createAccount).
+	created bool
+	// createdInFallback: the sign-in created the account in the group
+	// mapping's fallback group.
+	createdInFallback bool
+	audit             []auditEvent
+	// demo is demo mode as read before the transaction.
+	demo demoState
 }
 
 type auditEvent struct {
@@ -120,13 +174,17 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 		return nil, 0, ErrProviderUnavailable
 	}
 	var result resolution
+	demo := r.readDemo(ctx)
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		result = resolution{}
+		result = resolution{demo: demo}
 		if err := r.resolve(ctx, tx, in, &result); err != nil {
 			return err
 		}
 		if result.identityID == 0 {
 			return nil
+		}
+		if err := recordGroupMembership(ctx, tx, result.identityID, in.Identity.GroupMembership, in.AnswerFence); err != nil {
+			return err
 		}
 		return r.storeRefreshState(ctx, tx, result.identityID, in.Identity.RefreshState)
 	})
@@ -136,8 +194,11 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 	for _, event := range result.audit {
 		auditAuthEvent(ctx, event.event, event.attrs...)
 	}
-	if result.sessionsRevoke && r.onSessionsRevoked != nil {
-		r.onSessionsRevoked(ctx, result.user.ID)
+	if result.sessionsRevoke {
+		RunSessionCleanup(ctx, result.user.ID, r.onSessionsRevoked)
+	}
+	if result.scopeChanged && r.onScopeChanged != nil {
+		r.onScopeChanged(ctx, []int{result.user.ID})
 	}
 	return result.user, result.identityID, nil
 }
@@ -145,6 +206,11 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInput, out *resolution) error {
 	identity := in.Identity
 	if err := lockExternalSubject(ctx, tx, in.InstallationID, identity.Subject); err != nil {
+		return err
+	}
+	// Before any account row, as every account-group writer does: the
+	// provider's group rules may move the account (syncProviderAccessGroup).
+	if err := lockAccessGroups(ctx, tx); err != nil {
 		return err
 	}
 	linked, err := identityBySubject(ctx, tx, in.InstallationID, identity.Subject)
@@ -201,6 +267,18 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 		if !user.Enabled {
 			return ErrUserDisabled
 		}
+		// Demo visitors share one account that is not an administrator, so
+		// none may change how it signs in, even through a flow started
+		// before demo mode was turned on. A setting this process has never
+		// read fails the link.
+		if user.Role != models.RoleAdmin {
+			if out.demo.err != nil {
+				return out.demo.err
+			}
+			if out.demo.on {
+				return ErrDemoRestricted
+			}
+		}
 		linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, true)
 		if err != nil {
 			return err
@@ -227,9 +305,14 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 		if err != nil {
 			return err
 		}
+		// Every account matching could reach is not an administrator, and
+		// on a demo server visitors share one of them: there matching
+		// applies to no account, as when it is off. A setting this process
+		// has never read matches nothing.
+		autoMatch = autoMatch && out.demo.knownOff()
 		if autoMatch {
 			user, err := scanUser(tx.QueryRow(ctx, `SELECT `+allColumns+` FROM users
-				WHERE email = $1 AND role = 'user' AND NOT is_owner AND NOT break_glass FOR UPDATE`, NormalizeEmail(identity.Email)))
+				WHERE email = $1 AND `+emailMatchCandidateSQL("users")+` FOR UPDATE`, NormalizeEmail(identity.Email)))
 			if err != nil && !IsNotFound(err) {
 				return err
 			}
@@ -244,6 +327,12 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 					}
 					linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, false)
 					if err != nil {
+						return err
+					}
+					// Whoever held the account before the match may hold its
+					// app keys too. Keys before sessions, the order every
+					// sweep takes (revokeAccountKeysTx).
+					if _, err := revokeAccountKeysTx(ctx, tx, user.ID); err != nil {
 						return err
 					}
 					if err := RevokeSignInsInTransaction(ctx, tx, user.ID); err != nil {
@@ -268,14 +357,19 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 	if !in.AutoProvision {
 		return ErrAccountRequired
 	}
-	user, identityID, err := r.createAccount(ctx, tx, in)
+	user, identityID, err := r.createAccount(ctx, tx, in, out)
 	if err != nil {
 		return err
 	}
 	out.identityID = identityID
 	out.audit = append(out.audit, auditEvent{"account_created", []any{
 		auditInstallationID, in.InstallationID, auditUserID, user.ID, auditUsername, user.Username, auditRole, user.Role}})
-	out.user = user
+	// The provider created the account, so its rules own the access group
+	// until an administrator pins it.
+	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = false WHERE id = $1`, user.ID); err != nil {
+		return fmt.Errorf("handing the access group to the provider: %w", err)
+	}
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
 }
 
@@ -309,8 +403,33 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 		out.sessionsRevoke = true
 		user = synced
 	}
-	out.user = user
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
+}
+
+// syncAccessGroup applies the provider's group rules after the role sync,
+// so a provider demotion to user is placed in the same transaction. It
+// returns the account as it now stands.
+func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
+	synced, event, _ := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
+		InstallationID: in.InstallationID, IdentityID: out.identityID,
+		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in",
+		Created: out.created, CreatedInFallback: out.createdInFallback})
+	if event != nil {
+		out.audit = append(out.audit, *event)
+	}
+	if synced == nil {
+		return user
+	}
+	out.scopeChanged = true
+	return synced
+}
+
+// emailMatchCandidateSQL is the SQL test that the users row named by alias
+// is an account email auto-match may link: an ordinary account, never the
+// Owner, an admin or a break-glass account.
+func emailMatchCandidateSQL(alias string) string {
+	return alias + `.role = 'user' AND NOT ` + alias + `.is_owner AND NOT ` + alias + `.break_glass`
 }
 
 func lockUser(ctx context.Context, tx rowQuerier, id int) (*models.User, error) {
@@ -363,15 +482,27 @@ func linkIdentityTx(ctx context.Context, tx pgx.Tx, user *models.User, installat
 		user.LocalPasswordLoginEnabled = false
 	}
 	if attachSessions && !keepsPassword {
-		// The provider now answers for the account, so its open sessions are
-		// re-checked with the provider like sessions opened through it.
-		if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET identity_id = $1, provider_since = COALESCE(provider_since, created_at)
-			WHERE user_id = $2 AND identity_id IS NULL AND impersonator_user_id IS NULL
-				AND revoked_at IS NULL AND expires_at > NOW()`, linked.ID, user.ID); err != nil {
-			return nil, fmt.Errorf("attaching sessions to the identity: %w", err)
+		if err := attachLocalSessions(ctx, tx, user.ID, linked.ID); err != nil {
+			return nil, err
+		}
+		// Its app keys too: a key enrolled from a password session would
+		// otherwise keep opening sessions the provider never re-checks.
+		if err := bindAccountKeysToIdentity(ctx, tx, user.ID, linked.ID); err != nil {
+			return nil, err
 		}
 	}
 	return linked, nil
+}
+
+// When the provider takes over password sign-in, its rechecks also cover
+// open local sessions. Preserve the age of any prior provider chain.
+func attachLocalSessions(ctx context.Context, tx pgx.Tx, userID int, identityID int64) error {
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET identity_id = $1, provider_since = COALESCE(provider_since, created_at)
+		WHERE user_id = $2 AND identity_id IS NULL AND impersonator_user_id IS NULL
+			AND revoked_at IS NULL AND expires_at > NOW()`, identityID, userID); err != nil {
+		return fmt.Errorf("attaching sessions to the identity: %w", err)
+	}
+	return nil
 }
 
 // Audit record keys and demotion refusal reasons.
@@ -391,10 +522,30 @@ const (
 	fallbackUsername = "user"
 )
 
+// newAccountGroup is the access group a provider creates an account with,
+// nil for the server default. While the provider's rules place accounts, a
+// new user account starts in their fallback group, the floor every rule
+// grants upward from, so a first group sync that fails or waits for a source
+// change leaves it there and not in the server default. The read takes no
+// share lock: two first sign-ins holding one would deadlock when each binds
+// the rules' source (applyProviderAccessGroup). That sync re-reads the
+// mapping under the lock and moves the account to the current fallback
+// group if the rules stopped assigning meanwhile.
+func newAccountGroup(ctx context.Context, tx pgx.Tx, installationID int, role string) (*int64, error) {
+	if role != models.RoleUser {
+		return nil, nil
+	}
+	m, err := loadGroupMapping(ctx, tx, installationID, false)
+	if err != nil || !m.assigns() {
+		return nil, err
+	}
+	return &m.FallbackGroupID, nil
+}
+
 // maxUsernameAttempts bounds the suffixes tried for a new username.
 const maxUsernameAttempts = 50
 
-func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput) (*models.User, int64, error) {
+func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput, out *resolution) (*models.User, int64, error) {
 	pending, err := claimSetupBoundary(ctx, tx)
 	if err != nil {
 		return nil, 0, err
@@ -417,6 +568,11 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 	if identity.ManagedRole == pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN {
 		role = models.RoleAdmin
 	}
+	accessGroupID, err := newAccountGroup(ctx, tx, in.InstallationID, role)
+	if err != nil {
+		return nil, 0, err
+	}
+	out.created, out.createdInFallback = true, accessGroupID != nil
 	password, err := randomPluginOnlyPassword()
 	if err != nil {
 		return nil, 0, fmt.Errorf("generate plugin-only password: %w", err)
@@ -455,6 +611,7 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 				Password:                  password,
 				LocalPasswordLoginEnabled: &localPasswordLogin,
 				Role:                      role,
+				AccessGroupID:             accessGroupID,
 			},
 			DefaultProfile: DefaultProfileOptions{Enabled: withProfile, Name: profileName},
 		}
@@ -568,7 +725,7 @@ const adminRoleLock = "silo:auth:admin-role"
 
 // syncManagedRole applies the provider's managed role to user in tx. It
 // returns the updated account when the role changed (its login sessions are
-// revoked in tx, as an administrator role change does) and the audit event
+// revoked in tx, as an administrator's promotion does) and the audit event
 // for any change or skipped demotion. ADMIN promotes, USER demotes, anything
 // else leaves the role alone. The Owner, break-glass accounts and the last
 // enabled admin are never demoted.
@@ -614,7 +771,7 @@ func demotionBlocked(ctx context.Context, tx pgx.Tx, user *models.User) (string,
 	switch {
 	case user.IsOwner:
 		return demotionReasonOwner, nil
-	case user.BreakGlass && user.LocalPasswordLoginEnabled:
+	case user.BreakGlass && user.HasLocalPassword():
 		// Break-glass exists for local recovery; an account that cannot use
 		// its password gets no immunity from it.
 		return demotionReasonBreakGlass, nil

@@ -18,16 +18,63 @@ import (
 // Watch history import expands a multi-episode play over the same bound.
 const MaxEpisodeSpan = 10
 
+// EpisodeFileSeasonSQL and EpisodeFileEpisodeSQL are episode alias e's
+// numbers in the order the series' files are named in: its file numbers when
+// it records them (-1 when that order lacks it), else its own. A file's range
+// (S01E01-E02) is in that order, so spans compare these.
+func EpisodeFileSeasonSQL(e string) string {
+	return "COALESCE(" + e + ".file_season_number, " + e + ".season_number)"
+}
+
+// EpisodeFileEpisodeSQL is EpisodeFileSeasonSQL's episode number.
+func EpisodeFileEpisodeSQL(e string) string {
+	return "COALESCE(" + e + ".file_episode_number, " + e + ".episode_number)"
+}
+
 // spannedEpisodeJoinSQL joins episodes "covered" to the present multi-episode
-// files "mf" spanning it, linked to an earlier episode "first" of its season.
-var spannedEpisodeJoinSQL = fmt.Sprintf(`
+// files "mf" spanning it, linked to an earlier episode "first" of its season,
+// all in the numbers the files are named with: a series shown in another
+// order keeps a file on the episodes its name spans. -1 file numbers fall
+// outside every range. A parked (unlisted) episode that kept file numbers a
+// listed episode now holds is not covered, the same rule a direct link
+// follows (EpisodeNamedByFileSQL), so it gets no membership, playback or
+// completion from the listed episode's file.
+var spannedEpisodeJoinSQL = spannedEpisodeJoin("AND mf.missing_since IS NULL")
+
+// spannedEpisodeJoin is spannedEpisodeJoinSQL with fileCondition, an SQL
+// condition on media_files mf starting with AND, in place of its presence
+// check.
+func spannedEpisodeJoin(fileCondition string) string {
+	return fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
-	     AND first.season_number = covered.season_number
-	     AND first.episode_number BETWEEN covered.episode_number - %d AND covered.episode_number - 1
+	     AND %[2]s = %[3]s
+	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
 	JOIN media_files mf ON mf.episode_id = first.content_id
-	     AND mf.missing_since IS NULL
+	     %[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
-	     AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end`, MaxEpisodeSpan)
+	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+	     AND (NOT covered.unlisted OR covered.metadata_source = 'scanner_fallback'
+	          OR NOT EXISTS (
+	              SELECT 1 FROM episodes listed
+	              WHERE listed.series_id = covered.series_id
+	                AND listed.content_id <> covered.content_id
+	                AND NOT listed.unlisted
+	                AND %[7]s = %[3]s
+	                AND %[8]s = %[5]s))`, MaxEpisodeSpan,
+		EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
+		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileCondition,
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"))
+}
+
+// SpanningFilesSQL selects the ids of the multi-episode files linked to an
+// earlier episode that span the episode whose content ID is episodeExpr, by
+// the same numbers as every other span reader, present or missing: trickplay
+// admin lists a missing file so it can say why it has no previews.
+func SpanningFilesSQL(episodeExpr string) string {
+	return `SELECT mf.id
+		FROM episodes covered` + spannedEpisodeJoin("") + `
+		WHERE covered.content_id = ` + episodeExpr
+}
 
 // ServedEpisodeFilesSQL selects (episode_id, media_file_id) for every present
 // file serving an episode in $1::text[]: a file linked to it, or a
@@ -81,11 +128,15 @@ func SpanningEpisodeFileExistsSQL(episodeExpr, fileCondition string) string {
 	)`
 }
 
-// SpannedEpisodesSQL selects (content_id, season_number, episode_number) of
-// the later episodes that the present multi-episode files matching
-// filePredicate, an SQL condition on media_files mf, serve.
+// SpannedEpisodesSQL selects (content_id, file_season_number,
+// file_episode_number) of the later episodes that the present multi-episode
+// files matching filePredicate, an SQL condition on media_files mf, serve.
+// The numbers are the ones the files are named with (EpisodeFileSeasonSQL),
+// which a series shown in another order does not show.
 func SpannedEpisodesSQL(filePredicate string) string {
-	return `SELECT DISTINCT covered.content_id, covered.season_number, covered.episode_number
+	return `SELECT DISTINCT covered.content_id,
+		       ` + EpisodeFileSeasonSQL("covered") + ` AS file_season_number,
+		       ` + EpisodeFileEpisodeSQL("covered") + ` AS file_episode_number
 		FROM episodes covered` + spannedEpisodeJoinSQL + `
 		WHERE ` + filePredicate
 }
@@ -98,12 +149,31 @@ func SpanReachSQL(param string) string {
 		SELECT later.content_id
 		FROM episodes listed
 		JOIN episodes later ON later.series_id = listed.series_id
-		     AND later.season_number = listed.season_number
-		     AND later.episode_number BETWEEN listed.episode_number AND listed.episode_number + %d
-		WHERE listed.content_id = ANY(%s)
+		     AND %[3]s = %[4]s
+		     AND %[5]s BETWEEN %[6]s AND %[6]s + %[1]d
+		WHERE listed.content_id = ANY(%[2]s)
 		UNION
-		SELECT unnest(%s)
-	)`, MaxEpisodeSpan, param, param)
+		SELECT unnest(%[2]s)
+	)`, MaxEpisodeSpan, param,
+		EpisodeFileSeasonSQL("later"), EpisodeFileSeasonSQL("listed"),
+		EpisodeFileEpisodeSQL("later"), EpisodeFileEpisodeSQL("listed"))
+}
+
+// SpannedEpisodeIDs lists the later episodes the present multi-episode file
+// fileID serves (SpannedEpisodesSQL), in the order the file's range names
+// them.
+func (r *EpisodeRepository) SpannedEpisodeIDs(ctx context.Context, fileID int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id FROM (`+SpannedEpisodesSQL("mf.id = $1")+`) spanned
+		ORDER BY file_season_number, file_episode_number`, fileID)
+	if err != nil {
+		return nil, fmt.Errorf("episodes spanned by file %d: %w", fileID, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("episodes spanned by file %d: %w", fileID, err)
+	}
+	return ids, nil
 }
 
 // InsertSpannedEpisodeMemberships adds the missing memberships of episodes

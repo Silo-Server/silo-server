@@ -1,5 +1,5 @@
 import { ArrowLeft, Plus } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import type { PolicyDocument } from "@/api/adminPolicy";
@@ -9,9 +9,13 @@ import { useT } from "@/i18n";
 import { PolicyEnabledControl } from "./PolicyRevisionReview";
 import { useCreatePolicyDocument, usePolicyDocuments } from "@/hooks/queries/admin/policy";
 
-import { PolicyEditorPanel } from "./PolicyEditorPanel";
 import { formatPolicyDate, messageFromError } from "./policyPageUtils";
 import { PolicyStatusPill, policyDocumentStatus, policyDomainMeta } from "./policyPresentation";
+
+// Loads CodeMirror and the Rego editor only when an override document is opened.
+const PolicyEditorPanel = lazy(() =>
+  import("./PolicyEditorPanel").then((module) => ({ default: module.PolicyEditorPanel })),
+);
 
 interface PolicyDocumentListProps {
   domains: readonly string[];
@@ -51,7 +55,15 @@ export function PolicyDocumentList({ domains }: PolicyDocumentListProps) {
           <ArrowLeft className="size-4" />
           {t("web.admin.access.policy.allOverrides")}
         </Button>
-        <PolicyEditorPanel documentId={selectedDocumentId} domains={domains} />
+        <Suspense
+          fallback={
+            <p className="text-muted-foreground text-sm">
+              {t("web.admin.access.policy.editor.loading")}
+            </p>
+          }
+        >
+          <PolicyEditorPanel documentId={selectedDocumentId} domains={domains} />
+        </Suspense>
       </div>
     );
   }

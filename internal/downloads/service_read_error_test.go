@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,87 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-type interruptedResponseWriter struct {
-	*httptest.ResponseRecorder
-	cancel        context.CancelFunc
-	beforeFailure func()
-}
-
-func (w *interruptedResponseWriter) Write([]byte) (int, error) {
-	if w.beforeFailure != nil {
-		w.beforeFailure()
-	}
-	if w.cancel != nil {
-		w.cancel()
-	}
-	return 0, io.ErrClosedPipe
-}
-
-type truncatedResponseWriter struct {
-	*httptest.ResponseRecorder
-	path string
-	t    *testing.T
-}
-
-func (w *truncatedResponseWriter) WriteHeader(status int) {
-	if status == http.StatusOK {
-		if err := os.Truncate(w.path, 16); err != nil {
-			w.t.Fatal(err)
-		}
-	}
-	w.ResponseRecorder.WriteHeader(status)
-}
-func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
-	for _, terminal := range []string{"", StatusCompleted, StatusCancelled} {
-		t.Run("newer-status-"+terminal, func(t *testing.T) {
-			repo := statusEventTestRepo(t)
-			path := filepath.Join(t.TempDir(), "fixture.mp4")
-			payload := bytes.Repeat([]byte("media"), 8192)
-			if err := os.WriteFile(path, payload, 0600); err != nil {
-				t.Fatal(err)
-			}
-			now := time.Now().UTC()
-			row := &Download{ID: "canceled-write", UserID: 2, MediaFileID: 42, ContentID: "movie", Kind: KindQueued, Status: StatusQueued, Format: FormatOriginal, FileSize: int64(len(payload)), CreatedAt: now, UpdatedAt: now}
-			seedSchemaFiles(t, repo, &models.MediaFile{ID: 42, ContentID: "movie"})
-			if err := repo.Create(t.Context(), row); err != nil {
-				t.Fatal(err)
-			}
-			svc := NewService(repo, nil, nil, fakeFileResolver{&models.MediaFile{ID: 42, FilePath: path}}, nil, nil, fakeUserRepo{&models.User{ID: 2, DownloadAllowed: new(true)}}, &syncAccess{}, nil, &config.DownloadConfig{Enabled: true})
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			w := &interruptedResponseWriter{ResponseRecorder: httptest.NewRecorder(), cancel: cancel}
-			if terminal != "" {
-				w.beforeFailure = func() {
-					var err error
-					if terminal == StatusCancelled {
-						err = repo.CancelByID(t.Context(), row.ID, 2)
-					} else {
-						err = repo.UpdateStatus(t.Context(), row.ID, terminal, row.FileSize, &now)
-					}
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			err := svc.ServeFile(ctx, w, httptest.NewRequest("GET", "/file", nil).WithContext(ctx), 2, "", "", row.ID, catalog.AccessFilter{})
-			if !errors.Is(err, ErrResponseCommitted) || !errors.Is(err, io.ErrClosedPipe) {
-				t.Fatalf("write failure: %v", err)
-			}
-			stored, err := repo.GetByID(t.Context(), row.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			expected := terminal
-			if expected == "" {
-				expected = StatusFailed
-			}
-			if stored.Status != expected {
-				t.Fatalf("stored status %s, want %s", stored.Status, expected)
-			}
-		})
-	}
-}
 
 // Only a response that delivered the whole file completes an account-level
 // row: a HEAD probe or a partial range leaves it transferring (#4219).

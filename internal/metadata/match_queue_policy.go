@@ -15,8 +15,8 @@ var (
 )
 
 const (
-	movieMatcherRevision       = 12
-	seriesMatcherRevision      = 12
+	movieMatcherRevision       = 14
+	seriesMatcherRevision      = 14
 	movieQueueRetryDelay       = 15 * time.Second
 	seriesRootQueueQuietWindow = 10 * time.Second
 	seriesRootQueueRetryDelay  = 30 * time.Second
@@ -50,8 +50,11 @@ func matchQueueBackoffExpr(basePlaceholder, maxPlaceholder string) string {
 
 // movieMatchQueueFileIdentitySQL includes the scanned group key: a rescan that
 // changes a file's parsed identity must wake a row backed off on the old one.
-// It also includes the group's operator override, for the same reason.
-var movieMatchQueueFileIdentitySQL = "mf.file_path || '|' || mf.content_group_key || " + matchQueueGroupOverrideSQL("mf")
+// A replacement at the same path may now have a useful duration. A movie
+// split into parts cannot use that evidence. Mirror movieFileDuration.
+var movieMatchQueueFileIdentitySQL = `mf.file_path || '|' || mf.content_group_key ||
+	CASE WHEN mf.duration > 0 AND mf.presentation_kind IS DISTINCT FROM 'multipart_movie'
+		THEN '|duration:' || mf.duration::text ELSE '' END || ` + matchQueueGroupOverrideSQL("mf")
 
 // matchQueueGroupOverrideHashSQL hashes the forced values of the operator
 // override aliased group_override. The matcher reads those values, so saving,
@@ -78,8 +81,14 @@ func matchQueueGroupOverrideSQL(fileAlias string) string {
 // matchQueueInputFingerprintSQL returns a deterministic SQL expression for
 // inputs that can change a result without changing the queue key. Arguments
 // are internal SQL expressions selected by repository code, never user input.
+//
+// The english-titles mark wakes the rows rejected before matching fell back to
+// English titles. It is limited to the libraries that fallback applies to, so
+// an English library's rows keep their backoff. The next revision bump wakes
+// every row anyway and can drop it.
 func matchQueueInputFingerprintSQL(pathExpression, typeExpression, folderIDExpression, languageExpression string, matcherRevision int) string {
-	return fmt.Sprintf(`md5(%s || '|' || COALESCE(%s, '') || '|' || COALESCE(%s, '') || '|%d|' || COALESCE((
+	return fmt.Sprintf(`md5(%s || '|' || COALESCE(%s, '') || '|' || COALESCE(%s, '') ||
+		CASE WHEN COALESCE(%[3]s, '') NOT IN ('', 'en') THEN '|english-titles' ELSE '' END || '|%[4]d|' || COALESCE((
 		SELECT string_agg(
 			chain.priority::text || ':' || installation.id::text || ':' || installation.plugin_id || ':' ||
 			chain.capability_id || ':' || chain.content_level || ':' ||

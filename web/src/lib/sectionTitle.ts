@@ -30,11 +30,19 @@ export function useSectionTitle(): (section: { title: string } & SectionTitleKey
   );
 }
 
+/**
+ * The catalog key of a home row's title while the row still has the server's
+ * own title; undefined for a name someone typed.
+ */
+export function homeRowTitleKey(row: Pick<HomeRow, "title" | "titleKey">): HomeRow["titleKey"] {
+  return row.titleKey?.title === row.title ? row.titleKey : undefined;
+}
+
 function homeRowTitleWith(
   sectionTitle: (section: { title: string } & SectionTitleKey) => string,
   row: Pick<HomeRow, "title" | "titleKey">,
 ): string {
-  const keyed = row.titleKey?.title === row.title ? row.titleKey : undefined;
+  const keyed = homeRowTitleKey(row);
   return sectionTitle({ title: row.title, title_key: keyed?.key, title_args: keyed?.args });
 }
 

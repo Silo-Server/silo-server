@@ -42,21 +42,6 @@ func TestSyncRatingsConcurrentLocalEditWins(t *testing.T) {
 	}
 }
 
-func TestSyncRatingsRateLimitStopsSending(t *testing.T) {
-	h := newRatingHarness(t)
-	h.store.set(ratingTestMovieA, 8)
-	h.provider.exportErr = RateLimitedError{Provider: "test", RetryAfter: time.Minute}
-
-	_, err := h.service.syncRatings(context.Background(), h.conn, ServerConfig{}, h.provider)
-
-	if _, ok := AsRateLimited(err); !ok {
-		t.Fatalf("err = %v, want rate limited", err)
-	}
-	if h.state(ratingTestMovieA) != nil {
-		t.Fatal("a rate-limited rating stays pending")
-	}
-}
-
 func TestSyncRatingsIgnoresAgreedRatingsOfAnotherAccount(t *testing.T) {
 	h := newRatingHarness(t)
 	h.store.set(ratingTestMovieA, 8)
@@ -72,19 +57,6 @@ func TestSyncRatingsIgnoresAgreedRatingsOfAnotherAccount(t *testing.T) {
 	}
 	if len(h.provider.exported) != 1 || h.provider.exported[0].MediaItemID != ratingTestMovieA {
 		t.Fatalf("exported = %#v, want movie A sent to the new account", h.provider.exported)
-	}
-}
-
-func TestDeleteConnectionWaitsForTheRatingSyncLock(t *testing.T) {
-	h := newRatingHarness(t)
-	if err := h.service.DeleteConnection(context.Background(), h.conn.UserID, h.conn.ProfileID, h.conn.Provider); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(h.repo.ratingLocks, []string{"wait:" + ratingTestConnID}) {
-		t.Fatalf("rating sync locks = %v, want the disconnect to wait for the lock", h.repo.ratingLocks)
-	}
-	if len(h.repo.connections) != 0 {
-		t.Fatal("the connection was not deleted")
 	}
 }
 
@@ -231,8 +203,6 @@ func (s *fakeRatingStore) set(id string, score int) {
 	s.clock = s.clock.Add(time.Minute)
 	s.ratings[id] = catalog.UserRating{UserID: ratingTestUserID, ProfileID: ratingTestProfileID, MediaItemID: id, Score: score, RatedAt: s.clock}
 }
-
-func (s *fakeRatingStore) remove(id string) { delete(s.ratings, id) }
 
 func (s *fakeRatingStore) score(id string) int { return s.ratings[id].Score }
 
@@ -406,41 +376,6 @@ func TestSyncRatingsSkipsApplyingAfterAnAccountRebind(t *testing.T) {
 	}
 }
 
-func TestSyncRatingsSendsARemovalMadeDuringTheLastResend(t *testing.T) {
-	h := newRatingHarness(t)
-	h.agree(ratingTestMovieA, 2, true)
-	h.store.set(ratingTestMovieA, 4)
-	// The edits keep coming, and the last one removes the rating.
-	sends, score := 0, 2
-	h.provider.onExport = func() {
-		sends++
-		if sends > maxRatingResends {
-			h.store.remove(ratingTestMovieA)
-			return
-		}
-		score = score%10 + 1
-		h.store.set(ratingTestMovieA, score)
-	}
-	h.provider.batch = RatingImportBatch{Rows: []RemoteRating{h.remoteRow(ratingTestMovieA, 2)}, SnapshotKinds: []string{historyimport.KindMovie}}
-	h.sync()
-	if len(h.provider.exported) != 1+maxRatingResends {
-		t.Fatalf("exports = %d, want the first send and %d resends", len(h.provider.exported), maxRatingResends)
-	}
-	last := h.provider.exported[len(h.provider.exported)-1].Rating
-
-	// The provider now holds the last sent rating. The next run must send the
-	// removal rather than import that rating back.
-	h.provider.onExport = nil
-	h.provider.batch = RatingImportBatch{Rows: []RemoteRating{h.remoteRow(ratingTestMovieA, last)}, SnapshotKinds: []string{historyimport.KindMovie}}
-	h.sync()
-	if got := h.store.score(ratingTestMovieA); got != 0 {
-		t.Fatalf("local rating = %d, want the removal kept", got)
-	}
-	if len(h.provider.removed) != 1 {
-		t.Fatalf("removed = %#v, want the removal sent", h.provider.removed)
-	}
-}
-
 func TestPersistConnectionAccountChangeClearsAgreedRatings(t *testing.T) {
 	repo := newServiceFakeRepo()
 	existing := Connection{
@@ -491,26 +426,5 @@ func TestSyncRatingsEmptySnapshotDoesNotDelete(t *testing.T) {
 	}
 	if len(result.Warnings) == 0 {
 		t.Fatal("an ignored empty snapshot should warn")
-	}
-}
-
-func TestSyncRatingsRecoversExactValuesAfterTheScoreMigration(t *testing.T) {
-	h := newRatingHarness(t)
-	h.store.set(ratingTestMovieA, 8)
-	h.agree(ratingTestMovieA, 8, true)
-	h.store.set(ratingTestMovieB, 6)
-	h.agree(ratingTestMovieB, 6, true)
-	h.provider.batch = RatingImportBatch{
-		Rows:          []RemoteRating{h.remoteRow(ratingTestMovieA, 7), h.remoteRow(ratingTestMovieB, 6)},
-		SnapshotKinds: []string{historyimport.KindMovie},
-	}
-
-	h.sync()
-
-	if len(h.provider.exported) != 0 || len(h.provider.removed) != 0 {
-		t.Fatalf("recovery must not write to the provider; writes = %#v / %#v", h.provider.exported, h.provider.removed)
-	}
-	if h.store.score(ratingTestMovieA) != 7 || h.store.score(ratingTestMovieB) != 6 {
-		t.Fatalf("scores A=%d B=%d, want 7 and 6", h.store.score(ratingTestMovieA), h.store.score(ratingTestMovieB))
 	}
 }

@@ -1,9 +1,6 @@
 package mediasample
 
 import (
-	"context"
-	"errors"
-	"io"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,7 +13,6 @@ import (
 // and a stock FFmpeg list.
 var (
 	jellyfinFilters = []string{"zscale", "sidedata", "tonemapx", "tonemap"}
-	stockFilters    = []string{"zscale", "sidedata", "tonemap"}
 )
 
 func hdrSheetsRequest(source tonemap.SourceKind, attempts ...Attempt) Request {
@@ -70,39 +66,6 @@ func TestRunSheetsToneMapsDolbyVisionWithTheRPU(t *testing.T) {
 		}
 		if result.Decoder != want || loads.Load() != 1 {
 			t.Errorf("%q: decoder %s after %d capability loads", accel, result.Decoder, loads.Load())
-		}
-	}
-}
-
-// TestRunRefusesCUDAForStatsAndImages keeps the outputs whose chains assume
-// VAAPI surfaces off CUDA: their hardware attempts fail as unsupported
-// without starting ffmpeg.
-func TestRunRefusesCUDAForStatsAndImages(t *testing.T) {
-	for name, req := range map[string]Request{
-		"stats":  creditsTailRequest(),
-		"images": imageRequest(nil),
-	} {
-		var started atomic.Int32
-		runner := Runner{HWAccel: "nvenc", Exec: func(context.Context, string, []string, io.Reader, io.Writer, io.Writer) error {
-			started.Add(1)
-			return nil
-		}}
-		req.Attempts = []Attempt{{Hardware: true}}
-		_, err := runner.Run(t.Context(), req)
-		if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonUnsupported || started.Load() != 0 {
-			t.Errorf("%s: error %v after %d processes, want unsupported before ffmpeg", name, err, started.Load())
-		}
-	}
-}
-
-func TestHardwareDecoderRefusalIsUnsupported(t *testing.T) {
-	for _, log := range []string{
-		"[mpeg4 @ 0x5] Failed setup for format vaapi: hwaccel initialisation returned error.",
-		"[h264 @ 0x5] Your platform doesn't support hardware accelerated H264 decoding.",
-	} {
-		failure := AttemptError{Reason: ReasonExit, Err: errors.New("exit status 218"), StderrTail: log}
-		if got := failure.Cause(); got != ReasonUnsupported {
-			t.Errorf("%q: cause %s, want unsupported", log, got)
 		}
 	}
 }

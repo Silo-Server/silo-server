@@ -1,0 +1,292 @@
+package scanner
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+func TestProbeContainerParity(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	dir := t.TempDir()
+	base := filepath.Join(dir, "clip.mkv")
+	encodeProbeFixture(t, ffmpeg, base, "libx264", "aac", nil)
+
+	t.Run("H264 AAC Matroska", func(t *testing.T) {
+		assertContainerProbeParity(t, ffprobe, base, true)
+	})
+	t.Run("H264 AAC MP4 remux", func(t *testing.T) {
+		path := filepath.Join(dir, "remux.mp4")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c", "copy", "-movflags", "+faststart", path)
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
+
+	subtitle, chapter := filepath.Join(dir, "captions.srt"), filepath.Join(dir, "chapters.ffmeta")
+	if err := os.WriteFile(subtitle, []byte("1\n00:00:00,500 --> 00:00:02,000\nTest caption\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(chapter, []byte(";FFMETADATA1\ntitle=Probe fixture\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2200\ntitle=Opening\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2200\nEND=5000\ntitle=End\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".mkv", ".mp4"} {
+		t.Run("subtitles and chapters "+ext, func(t *testing.T) {
+			path := filepath.Join(dir, "chapters"+ext)
+			subCodec := "srt"
+			if ext == ".mp4" {
+				subCodec = "mov_text"
+			}
+			runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-i", subtitle, "-f", "ffmetadata", "-i", chapter,
+				"-map", "0", "-map", "1", "-map_metadata", "2", "-map_chapters", "2",
+				"-c", "copy", "-c:s", subCodec, "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=Captions",
+				"-disposition:s:0", "default+forced+hearing_impaired", path)
+			got := assertContainerProbeParity(t, ffprobe, path, true)
+			if len(got.SubtitleTracks) != 1 || len(got.Chapters) != 2 {
+				t.Fatalf("fixture produced %+v, want one subtitle and two chapters", got)
+			}
+		})
+	}
+	t.Run("HEVC EAC3 Matroska and MP4", func(t *testing.T) {
+		requireProbeEncoder(t, ffmpeg, "libx265")
+		path := filepath.Join(dir, "eac3.mkv")
+		encodeProbeFixture(t, ffmpeg, path, "libx265", "eac3", []string{"-x265-params", "pools=1:bframes=0:log-level=error", "-b:a", "192k"})
+		assertContainerProbeParity(t, ffprobe, path, true)
+		mp4 := filepath.Join(dir, "eac3.mp4")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)
+		assertContainerProbeParity(t, ffprobe, mp4, true)
+
+		// A dependent substream in dec3 needs FFprobe even when the
+		// first syncframe looks like an ordinary independent stream.
+		data, err := os.ReadFile(mp4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := bytes.Index(data, []byte("dec3"))
+		if at < 0 || at+9 > len(data) {
+			t.Fatal("missing EAC3 configuration")
+		}
+		data[at+8] |= 2 // num_dep_sub = 1
+		if err := os.WriteFile(mp4, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		assertContainerProbeParity(t, ffprobe, mp4, false)
+		assertProbeProcesses(t, ffprobe, mp4, 1)
+		if got := tryContainerProbe(t.Context(), ffprobe, mp4, true); got != nil {
+			t.Fatal("the container probe returned metadata for an MP4 declaring a dependent EAC3 substream")
+		}
+		assertContainerTail(t, mp4, true)
+	})
+}
+
+func probeCapability(t *testing.T, ffprobe, field string) bool {
+	t.Helper()
+	capability, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error",
+		"-show_entries", "program_version="+field, "-of", "default=nw=1:nk=1").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(capability)) == "1"
+}
+
+func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	want := 2
+	if probeCapability(t, ffprobe, "silo_tail_packet") {
+		want = 1
+	}
+	path := filepath.Join(t.TempDir(), "large.mkv")
+	// PCM takes the indexed tail over the native read budget without a large encode.
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "pcm_s32le", []string{
+		"-t", "8", "-ac", "2", "-ar", "192000",
+	})
+	assertContainerTail(t, path, false)
+	assertContainerProbeParity(t, ffprobe, path, false)
+	assertProbeProcesses(t, ffprobe, path, want)
+
+	// Playback repair must be able to keep stream metadata even when
+	// the tail read runs out of time.
+	before := completedProbeProcesses(t)
+	if _, err := probeFileStreamsOnly(t.Context(), ffprobe, path); err != nil {
+		t.Fatal(err)
+	}
+	if calls := completedProbeProcesses(t) - before; calls != 2 {
+		t.Fatalf("playback repair made %d calls, want separate metadata and tail reads", calls)
+	}
+}
+
+func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	requireProbeEncoder(t, ffmpeg, "libx265")
+	path := filepath.Join(t.TempDir(), "pq.mp4")
+	encodeProbeFixture(t, ffmpeg, path, "libx265", "aac", []string{
+		"-t", "8", "-x265-params", "pools=1:bframes=3:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
+		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
+	})
+	if streamOnly := tryContainerProbe(t.Context(), ffprobe, path, false); streamOnly == nil ||
+		!streamOnly.VideoTracks[0].HDR10PlusUnchecked {
+		t.Fatal("fixture must have PQ stream metadata and require a frame probe")
+	}
+	got := assertContainerProbeParity(t, ffprobe, path, false)
+	if got.VideoTracks[0].HDR10PlusUnchecked {
+		t.Fatal("PQ scan skipped FFprobe's first-frame check")
+	}
+	assertProbeProcesses(t, ffprobe, path, 1) // Only the first frame needs FFprobe.
+}
+
+func assertProbeProcesses(t *testing.T, ffprobe, path string, want int) {
+	t.Helper()
+	before := completedProbeProcesses(t)
+	if _, err := ProbeFile(t.Context(), ffprobe, path); err != nil {
+		t.Fatal(err)
+	}
+	if got := completedProbeProcesses(t) - before; got != want {
+		t.Fatalf("ProbeFile completed %d subprocesses, want %d", got, want)
+	}
+}
+
+func completedProbeProcesses(t *testing.T) int {
+	t.Helper()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	for _, f := range families {
+		if f.GetName() != "silo_subprocess_exits_total" {
+			continue
+		}
+		for _, sample := range f.GetMetric() {
+			for _, label := range sample.GetLabel() {
+				if label.GetName() == "workload" && label.GetValue() == "probe" {
+					count += int(sample.GetCounter().GetValue())
+				}
+			}
+		}
+	}
+	return count
+}
+
+func TestProbeContainerTruncatedParity(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	dir := t.TempDir()
+	for _, ext := range []string{".mkv", ".mp4"} {
+		t.Run(ext, func(t *testing.T) {
+			path := filepath.Join(dir, "truncated"+ext)
+			options := []string{"-t", "16"}
+			if ext == ".mp4" {
+				options = append(options, "-movflags", "+faststart")
+			}
+			encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", options)
+			assertContainerTail(t, path, true)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(path, info.Size()/4); err != nil {
+				t.Fatal(err)
+			}
+			assertContainerTail(t, path, false)
+			if got := tryContainerProbe(t.Context(), ffprobe, path, true); got != nil {
+				t.Fatal("the container probe returned metadata for a truncated file")
+			}
+			_, err = ProbeFile(t.Context(), ffprobe, path)
+			if !errors.Is(err, errTruncatedMedia) || !IsProbeRejection(t.Context(), path, err) {
+				t.Fatalf("ProbeFile error = %v, want a truncation rejection", err)
+			}
+		})
+	}
+}
+
+func assertContainerTail(t *testing.T, path string, want bool) {
+	t.Helper()
+	result, _, err := readProbeContainer(t.Context(), path, containerProbeFormat(path))
+	if err != nil || result.Whole != want {
+		t.Fatalf("readProbeContainer(%s) confirmed the tail = %v, err = %v, want %v", filepath.Ext(path), result.Whole, err, want)
+	}
+}
+
+func tryContainerProbe(ctx context.Context, ffprobePath, path string, readFrameSideData bool) *ProbeData {
+	probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, path, defaultProbeLimits, readFrameSideData)
+	if err != nil || !tail.whole {
+		return nil
+	}
+	return probe
+}
+
+func assertContainerProbeParity(t *testing.T, ffprobe, path string, requireContainer bool) *ProbeData {
+	t.Helper()
+	limits := defaultProbeLimits
+	// A caller with extra input options uses FFprobe, including the tail
+	// packet check. This option affects console output only.
+	limits.inputOptions = []string{"-hide_banner"}
+	want, err := probeFileWithin(t.Context(), ffprobe, path, limits)
+	if err != nil {
+		t.Fatalf("FFprobe reference: %v", err)
+	}
+	if requireContainer {
+		if direct := tryContainerProbe(t.Context(), ffprobe, path, true); direct == nil {
+			t.Fatal("healthy fixture missed the container path")
+		}
+	}
+	got, err := ProbeFile(t.Context(), ffprobe, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("scanner probe differs from FFprobe\nwant: %+v\n got: %+v", want, got)
+	}
+	if requireContainer {
+		assertProbeProcesses(t, ffprobe, path, 0)
+	}
+	return got
+}
+
+func containerProbeTools(t *testing.T) (string, string) {
+	t.Helper()
+	ffmpeg, ffmpegErr := exec.LookPath("ffmpeg")
+	ffprobe, ffprobeErr := exec.LookPath("ffprobe")
+	if ffmpegErr != nil || ffprobeErr != nil {
+		t.Skip("FFmpeg and FFprobe are required")
+	}
+	requireProbeEncoder(t, ffmpeg, "libx264")
+	if _, ok := readFFprobeRevision(t.Context(), ffprobe); !ok {
+		t.Skip("FFprobe binary version is outside the supported container probe versions")
+	}
+	return ffmpeg, ffprobe
+}
+
+func requireProbeEncoder(t *testing.T, ffmpeg, name string) {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), ffmpeg, "-hide_banner", "-encoders").Output()
+	if err != nil {
+		t.Fatalf("list FFmpeg encoders: %v", err)
+	}
+	if !strings.Contains(string(out), " "+name+" ") {
+		t.Skip("FFmpeg encoder unavailable: " + name)
+	}
+}
+
+func encodeProbeFixture(t *testing.T, ffmpeg, path, video, audio string, extra []string) {
+	t.Helper()
+	args := []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24000/1001",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+		"-t", "5", "-c:v", video, "-preset", "ultrafast", "-threads:v", "2", "-g", "24",
+		"-c:a", audio, "-metadata", "comment=Parity fixture"}
+	args = append(args, extra...)
+	runProbeFixtureFFmpeg(t, ffmpeg, append(args, path)...)
+}
+
+func runProbeFixtureFFmpeg(t *testing.T, ffmpeg string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), ffmpeg, append([]string{"-y", "-nostdin", "-hide_banner", "-loglevel", "error"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generate media fixture: %v: %s", err, out)
+	}
+}

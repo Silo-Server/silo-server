@@ -3,29 +3,21 @@ package scanner
 import (
 	"path/filepath"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
 // scanRootInference infers content roots for the files of one scan scope a
 // batch at a time. add returns the assignments of the files it is given, which
-// the caller keeps only while it processes that batch; the root snapshots and
-// observations in result cover every file added, and equal the ones a single
-// inferRootAssignments call over all of them returns. Files must be added in
-// walk order.
+// the caller keeps only while it processes that batch; the observations cover
+// every file added, and equal the ones adding them all at once returns. Files must be added in walk order.
 type scanRootInference struct {
 	inference       *naming.RootInference
 	fileTaggedRoots map[string]bool
 }
 
-func newScanRootInference(
-	libraryType string,
-	folderID int,
-	overrides map[string]models.MediaRootOverride,
-	libraryRoots ...string,
-) *scanRootInference {
+func newScanRootInference(libraryType string, libraryRoots ...string) *scanRootInference {
 	return &scanRootInference{
-		inference:       naming.NewRootInference(libraryType, folderID, overrides, libraryRoots...),
+		inference:       naming.NewRootInference(libraryType, libraryRoots...),
 		fileTaggedRoots: make(map[string]bool),
 	}
 }
@@ -42,16 +34,12 @@ func (a *scanRootInference) add(filePaths []string) map[string]fileRootAssignmen
 	return assignments
 }
 
-// result returns the snapshots and observations of the roots seen so far. Its
-// Assignments are nil: add already handed each batch's out.
-func (a *scanRootInference) result() rootInferenceResult {
-	snapshots := a.inference.Snapshots()
-	observations := make([]RootObservation, 0, len(snapshots))
-	for _, snapshot := range snapshots {
-		observations = append(observations, observationFromSnapshot(snapshot, a.fileTaggedRoots[snapshot.RootPath]))
+// observations returns the roots seen so far, ordered by root path.
+func (a *scanRootInference) observations() []RootObservation {
+	roots := a.inference.Roots()
+	observations := make([]RootObservation, 0, len(roots))
+	for _, root := range roots {
+		observations = append(observations, observationFromRoot(root, a.fileTaggedRoots[root.RootPath]))
 	}
-	return rootInferenceResult{
-		Observations: observations,
-		Snapshots:    snapshots,
-	}
+	return observations
 }

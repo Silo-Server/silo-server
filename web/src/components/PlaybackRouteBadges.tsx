@@ -1,7 +1,12 @@
 import { useT } from "@/i18n";
 import { useNetworkAccessCapabilities } from "@/hooks/queries/admin/networkAccess";
 import type { AdminSession } from "@/api/types";
-import { getSessionRouteNodes, type ActivityRouteNode } from "@/pages/adminActivityPresentation";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
+import {
+  getSessionRouteNodes,
+  isSiloDirectSession,
+  type ActivityRouteNode,
+} from "@/pages/adminActivityPresentation";
 
 /** Decorative separator between values; not text, so not translated. */
 const SEPARATOR = "·";
@@ -47,15 +52,21 @@ function NetworkBadge({ name, title }: { name: string; title: string }) {
 
 /**
  * The selected access network and serving nodes, shared by all activity views.
+ * A Silo Direct session shows that in place of the access network, which only
+ * carried its playback request.
  * showLocation={false} leaves out the Local/Remote badge for a view that shows
  * the location next to the client address instead.
+ * showNetwork={false} leaves out the access-network provider badge when the
+ * record does not carry a network provider (such as playback history).
  */
 export function PlaybackRouteBadges({
   session,
   showLocation = true,
+  showNetwork = true,
 }: {
   session: AdminSession;
   showLocation?: boolean;
+  showNetwork?: boolean;
 }) {
   const t = useT();
   const provider = session.routing_network_provider;
@@ -74,22 +85,26 @@ export function PlaybackRouteBadges({
             : t("web.player.routeBadge.remote")}
         </span>
       )}
-      {provider ? (
-        <OverlayNetworkBadge provider={provider} />
-      ) : (
-        <NetworkBadge
-          name={
-            provider === ""
-              ? t("web.player.routeBadge.defaultNetwork")
-              : t("web.player.routeBadge.unknownNetwork")
-          }
-          title={
-            provider === ""
-              ? t("web.player.routeBadge.defaultNetworkTitle")
-              : t("web.player.routeBadge.unknownNetworkTitle")
-          }
-        />
-      )}
+      {showNetwork ? (
+        isSiloDirectSession(session) ? (
+          <SiloDirectBadge session={session} />
+        ) : provider ? (
+          <OverlayNetworkBadge provider={provider} />
+        ) : (
+          <NetworkBadge
+            name={
+              provider === ""
+                ? t("web.player.routeBadge.defaultNetwork")
+                : t("web.player.routeBadge.unknownNetwork")
+            }
+            title={
+              provider === ""
+                ? t("web.player.routeBadge.defaultNetworkTitle")
+                : t("web.player.routeBadge.unknownNetworkTitle")
+            }
+          />
+        )
+      ) : null}
       {getSessionRouteNodes(session).map((node) => {
         const serves = session.routing_egress === "api" ? "yes" : "no";
         const title =

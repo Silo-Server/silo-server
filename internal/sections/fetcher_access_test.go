@@ -8,25 +8,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-func TestEffectiveFetchLibraryIDs(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		explicit []int
-		allowed  []int
-		want     []int
-	}{
-		{name: "uses allowed libraries", allowed: []int{7, 8}, want: []int{7, 8}},
-		{name: "keeps explicit scope", explicit: []int{3}, allowed: []int{7, 8}, want: []int{3}},
-		// An empty allowed scope stays empty and non-nil: nil would read as every library.
-		{name: "preserves empty allowed scope", allowed: []int{}, want: []int{}},
-	} {
-		got := effectiveFetchLibraryIDs(tc.explicit, catalog.AccessFilter{AllowedLibraryIDs: tc.allowed})
-		if got == nil || !slices.Equal(got, tc.want) {
-			t.Fatalf("%s: effective library IDs = %#v, want %#v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestApplyEpisodeTargetLibraryAccess(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

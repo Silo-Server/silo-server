@@ -66,7 +66,11 @@ func (t postgresTracer) start(ctx context.Context, slot, operation string, op qu
 	return node
 }
 func endPostgres(ctx context.Context, slot string, err error) {
-	node, ok := ctx.Value(postgresTraceKey{slot}).(*postgresTraceNode)
+	// pgx hands back the context start returned, unless its caller wrapped it.
+	node, ok := ctx.(*postgresTraceNode)
+	if !ok || node.slot != slot {
+		node, ok = ctx.Value(postgresTraceKey{slot}).(*postgresTraceNode)
+	}
 	if !ok || !node.done.CompareAndSwap(false, true) {
 		return
 	}

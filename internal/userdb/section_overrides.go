@@ -9,6 +9,12 @@ import (
 
 // ListSectionOverrides returns all section overrides for a profile+scope+library.
 func ListSectionOverrides(db *sql.DB, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
+	return listSectionOverrides(context.Background(), db, profileID, scope, libraryID)
+}
+
+// listSectionOverrides is ListSectionOverrides on a database or on the
+// connection of an open transaction.
+func listSectionOverrides(ctx context.Context, db sqlQueryer, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
 	query := `SELECT id, profile_id, scope, COALESCE(library_id,''), COALESCE(section_id,''),
 		position, hidden, removed, COALESCE(section_type,''), COALESCE(title,''),
 		featured, item_limit, COALESCE(config,''),
@@ -19,7 +25,7 @@ func ListSectionOverrides(db *sql.DB, profileID, scope, libraryID string) ([]use
 		WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?
 		ORDER BY COALESCE(position, 999999)`
 
-	rows, err := db.Query(query, profileID, scope, libraryID)
+	rows, err := db.QueryContext(ctx, query, profileID, scope, libraryID)
 	if err != nil {
 		return nil, err
 	}
@@ -98,33 +104,81 @@ func SaveSectionOverrides(db *sql.DB, profileID, scope, libraryID string, overri
 	}
 
 	for _, o := range overrides {
-		id := o.ID
-		if id == "" {
-			id = generateUUID()
-		}
 		now := nowUTC()
-		_, err := tx.Exec(
-			`INSERT INTO profile_section_overrides
-				(id, profile_id, scope, library_id, section_id, position, hidden, removed,
-				 section_type, title, featured, item_limit, config,
-				 is_user_added, user_section_type, user_config, user_title,
-				 created_at, updated_at)
-			VALUES (?, ?, ?, NULLIF(?,''), NULLIF(?,''), ?, ?, ?,
-				NULLIF(?,''), NULLIF(?,''), ?, ?, NULLIF(?,''),
-				?, NULLIF(?,''), NULLIF(?,''), NULLIF(?,''),
-				?, ?)`,
-			id, profileID, scope, libraryID, o.SectionID,
-			o.Position, o.Hidden, o.Removed,
-			o.SectionType, o.Title, o.Featured, o.ItemLimit, o.Config,
-			o.IsUserAdded, o.UserSectionType, o.UserConfig, o.UserTitle,
-			now, now,
-		)
-		if err != nil {
+		if err := insertSectionOverride(context.Background(), tx, profileID, scope, libraryID, o, now, now); err != nil {
 			return err
 		}
 	}
 
 	return tx.Commit()
+}
+
+// saveScopedSectionOverrides replaces only the entries listed or named by
+// writes (see userstore.MergeSectionOverrides) and keeps the rest with the
+// fields and stamps they were stored with. It reads the page before it writes,
+// so it runs on a BEGIN IMMEDIATE transaction: a deferred one cannot upgrade
+// to a writer once another writer changed what it read. A refused merge rolls
+// back with nothing written.
+func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, writes []userstore.SectionOverride) error {
+	return s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		stored, err := listSectionOverrides(ctx, exec, profileID, scope, libraryID)
+		if err != nil {
+			return err
+		}
+		result, err := userstore.MergeSectionOverrides(stored, listed, writes)
+		if err != nil {
+			return err
+		}
+		if _, err := exec.ExecContext(ctx,
+			`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
+			profileID, scope, libraryID,
+		); err != nil {
+			return err
+		}
+		// The merge returns the kept entries first, then the writes.
+		keptCount := len(result) - len(writes)
+		now := nowUTC()
+		for i, o := range result {
+			createdAt, updatedAt := now, now
+			if i < keptCount {
+				createdAt, updatedAt = o.CreatedAt, o.UpdatedAt
+			}
+			if err := insertSectionOverride(ctx, exec, profileID, scope, libraryID, o, createdAt, updatedAt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// sqlExecer is a database, a transaction, or a pinned connection.
+type sqlExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// insertSectionOverride stores one entry; an empty ID gets a new UUID.
+func insertSectionOverride(ctx context.Context, db sqlExecer, profileID, scope, libraryID string, o userstore.SectionOverride, createdAt, updatedAt string) error {
+	id := o.ID
+	if id == "" {
+		id = generateUUID()
+	}
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO profile_section_overrides
+			(id, profile_id, scope, library_id, section_id, position, hidden, removed,
+			 section_type, title, featured, item_limit, config,
+			 is_user_added, user_section_type, user_config, user_title,
+			 created_at, updated_at)
+		VALUES (?, ?, ?, NULLIF(?,''), NULLIF(?,''), ?, ?, ?,
+			NULLIF(?,''), NULLIF(?,''), ?, ?, NULLIF(?,''),
+			?, NULLIF(?,''), NULLIF(?,''), NULLIF(?,''),
+			?, ?)`,
+		id, profileID, scope, libraryID, o.SectionID,
+		o.Position, o.Hidden, o.Removed,
+		o.SectionType, o.Title, o.Featured, o.ItemLimit, o.Config,
+		o.IsUserAdded, o.UserSectionType, o.UserConfig, o.UserTitle,
+		createdAt, updatedAt,
+	)
+	return err
 }
 
 // ResetSectionOverrides deletes all overrides for a profile+scope+library.

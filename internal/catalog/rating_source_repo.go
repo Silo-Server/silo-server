@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -27,6 +28,7 @@ func NewRatingSourceRepository(pool *pgxpool.Pool) *RatingSourceRepository {
 // Upsert stores the item's rating sources. With replace false, a source that
 // already has a row keeps it (the fill-empty merge); with replace true, the
 // incoming row overwrites it. Sources absent from the input are never removed.
+// An item that locks its ratings keeps its sources as stored.
 // A trigger copies the 'tmdb' row's vote count and average onto media_items.
 func (r *RatingSourceRepository) Upsert(ctx context.Context, contentID string, sources []models.ItemRatingSource, replace bool) error {
 	contentID = strings.TrimSpace(contentID)
@@ -44,7 +46,7 @@ func (r *RatingSourceRepository) Upsert(ctx context.Context, contentID string, s
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if err := lockRatingSourceItem(ctx, tx, contentID); err != nil {
+	if locked, err := lockRatingSourceItem(ctx, tx, contentID); err != nil || locked {
 		return err
 	}
 	if err := upsertRatingSources(ctx, tx, contentID, columns, replace); err != nil {
@@ -55,7 +57,8 @@ func (r *RatingSourceRepository) Upsert(ctx context.Context, contentID string, s
 
 // Replace makes sources the item's complete set of rating sources: it writes
 // each one as Upsert with replace does, and deletes every other source the item
-// has. An empty set deletes them all.
+// has. An empty set deletes them all. Like Upsert, it leaves an item that locks
+// its ratings alone.
 func (r *RatingSourceRepository) Replace(ctx context.Context, contentID string, sources []models.ItemRatingSource) error {
 	contentID = strings.TrimSpace(contentID)
 	if contentID == "" {
@@ -69,7 +72,7 @@ func (r *RatingSourceRepository) Replace(ctx context.Context, contentID string, 
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if err := lockRatingSourceItem(ctx, tx, contentID); err != nil {
+	if locked, err := lockRatingSourceItem(ctx, tx, contentID); err != nil || locked {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -85,15 +88,23 @@ func (r *RatingSourceRepository) Replace(ctx context.Context, contentID string, 
 }
 
 // lockRatingSourceItem locks the item's row before its rating sources are
-// written. The trigger that copies the TMDB vote pair updates the item after the
-// source row, while a catalog import or a content-ID rename locks the item
-// first; taking the item first here puts every writer in that order, so they
-// wait for one another instead of deadlocking.
-func lockRatingSourceItem(ctx context.Context, tx pgx.Tx, contentID string) error {
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, contentID); err != nil {
-		return fmt.Errorf("lock item for rating sources: %w", err)
+// written and reports whether the item locks its ratings. The trigger that
+// copies the TMDB vote pair updates the item after the source row, while a
+// catalog import or a content-ID rename locks the item first; taking the item
+// first here puts every writer in that order, so they wait for one another
+// instead of deadlocking.
+//
+// Sources come from a refresh, which read the item's locks before this
+// write. An admin may have cleared a rating and locked it since, which deleted
+// its source row, so the locks are read again here.
+func lockRatingSourceItem(ctx context.Context, tx pgx.Tx, contentID string) (ratingsLocked bool, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT `+itemFieldLockedSQL(fieldRatingLocked)+`
+		FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, contentID).Scan(&ratingsLocked)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("lock item for rating sources: %w", err)
 	}
-	return nil
+	return ratingsLocked, nil
 }
 
 // ratingSourceColumns holds rating sources as the parallel arrays the upsert

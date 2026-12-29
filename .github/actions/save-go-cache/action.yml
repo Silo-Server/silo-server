@@ -20,35 +20,73 @@ inputs:
     required: false
     default: 'true'
 
+  toolchain-cache-key:
+    description: The primary key for the Go toolchain cache; only one job passes it.
+    required: false
+    default: ''
+
+  toolchain-cache-hit:
+    description: Whether setup-go restored the matching Go toolchain cache key.
+    required: false
+    default: 'true'
+
+  go-semver:
+    description: Resolved Go semantic version to stage when saving the toolchain cache.
+    required: false
+    default: ''
+
 runs:
   using: composite
   steps:
     # if: !cancelled() && inputs.job-status != 'cancelled'
     # Declined for compiled-cache saving: failed main runs keep the success-only policy.
     - name: Prune unused Go build cache entries
-      if: success() && inputs.job-status == 'success' && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+      if: success() && inputs.job-status == 'success' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
       shell: bash
       run: |
         cache_dir="$(go env GOCACHE)"
         find "$cache_dir" -mindepth 2 -maxdepth 2 \( -name '*-a' -o -name '*-d' \) ! -newermt '@0' -exec rm -rf -- {} +
 
     - name: Save the Go build cache
-      if: success() && inputs.job-status == 'success' && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+      if: success() && inputs.job-status == 'success' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/go-build
         key: ${{ inputs.cache-key }}
 
     - name: Download and trim the shared Go module cache
-      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.module-cache-key != '' && inputs.module-cache-hit != 'true' }}
+      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.module-cache-key != '' && inputs.module-cache-hit != 'true' }}
       shell: bash
       run: |
         go mod download
         find "$(go env GOMODCACHE)/cache/download" -name '*.zip' -type f -delete
 
     - name: Save the shared Go module cache
-      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.module-cache-key != '' && inputs.module-cache-hit != 'true' }}
+      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.module-cache-key != '' && inputs.module-cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/go/pkg/mod
         key: ${{ inputs.module-cache-key }}
+
+    - name: Stage the Go toolchain for caching
+      id: stage-toolchain
+      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.toolchain-cache-key != '' && inputs.toolchain-cache-hit != 'true' && inputs.go-semver != '' }}
+      shell: bash
+      env:
+        GO_SEMVER: ${{ inputs.go-semver }}
+      run: |
+        rm -rf "$RUNNER_TEMP/go-toolchain-cache"
+        mkdir -p "$RUNNER_TEMP/go-toolchain-cache"
+        if [ -d "$RUNNER_TOOL_CACHE/go/$GO_SEMVER" ]; then
+          cp -a "$RUNNER_TOOL_CACHE/go/$GO_SEMVER" "$RUNNER_TEMP/go-toolchain-cache/$GO_SEMVER"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save the cached Go toolchain
+      if: ${{ !cancelled() && inputs.job-status != 'cancelled' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && inputs.toolchain-cache-key != '' && inputs.toolchain-cache-hit != 'true' && inputs.go-semver != '' && steps.stage-toolchain.outputs.ready == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/go-toolchain-cache
+        key: ${{ inputs.toolchain-cache-key }}

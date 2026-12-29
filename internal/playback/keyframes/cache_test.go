@@ -7,60 +7,44 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
 )
 
-func TestLoadCachesUntilTheFileChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "a.mkv")
+// A library replacement can preserve both size and modification time.
+// Reusing the old Cues could make the playlist point at the wrong packets.
+func TestLoadIgnoresPreviousIndexAfterReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "movie.mkv")
+	stamp := time.Unix(1770000000, 0)
+	replace := func(data []byte) {
+		t.Helper()
+		next := path + ".next"
+		if err := os.WriteFile(next, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
 	contents := file(layout{})
-	if err := os.WriteFile(path, contents, 0o644); err != nil {
-		t.Fatal(err)
+	replace(contents)
+	idx, err := Load(t.Context(), path)
+	wantIndex(t, idx, err)
+	if idx.File.Revision == "" {
+		t.Skip("filesystem exposes no revision for same-size replacements")
 	}
-	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if err := os.Chtimes(path, stamp, stamp); err != nil {
-		t.Fatal(err)
-	}
-	got, err := Load(t.Context(), path)
-	wantIndex(t, got, err)
-
-	// Same size and time with different bytes: still the cached index.
-	damaged := slices.Clone(contents)
-	for i := range damaged[:8] {
-		damaged[i] = 0
-	}
-	if err := os.WriteFile(path, damaged, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(path, stamp, stamp); err != nil {
-		t.Fatal(err)
-	}
-	got, err = Load(t.Context(), path)
-	wantIndex(t, got, err)
-
-	// A new modification time reads the file again.
-	later := stamp.Add(time.Hour)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
-	}
+	replace(make([]byte, len(contents)))
 	if _, err := Load(t.Context(), path); !errors.Is(err, ErrNoIndex) {
-		t.Fatalf("err = %v, want ErrNoIndex for the changed file", err)
+		t.Fatalf("replaced file reused old cues: %v", err)
 	}
-}
-
-func TestLoadReportsOtherFilesAsUnindexed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "a.mp4")
-	if err := os.WriteFile(path, []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(t.Context(), path); !errors.Is(err, ErrNoIndex) {
-		t.Fatalf("err = %v, want ErrNoIndex", err)
-	}
-	if _, err := Load(t.Context(), filepath.Join(t.TempDir(), "missing.mkv")); err == nil || errors.Is(err, ErrNoIndex) {
-		t.Fatalf("missing file err = %v, want a read error", err)
-	}
+	Reject(idx.File)
+	replace(contents)
+	idx, err = Load(t.Context(), path)
+	wantIndex(t, idx, err)
 }
 
 type readerAtFunc func(p []byte, off int64) (int, error)
@@ -74,14 +58,14 @@ func TestACutReadIsNotAShortFile(t *testing.T) {
 	cut := readerAtFunc(func([]byte, int64) (int, error) {
 		return 0, &fs.PathError{Op: "read", Path: "source", Err: io.ErrUnexpectedEOF}
 	})
-	if _, err := readPlanIndex(cut, 1<<20); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), cut, 1<<20); err == nil || !transient(err) {
 		t.Fatalf("err = %v, want the read error", err)
 	}
 	// The same for a read that delivered part of a header before it failed.
 	partial := readerAtFunc(func(p []byte, _ int64) (int, error) {
 		return copy(p, []byte{0x1A, 0x45}), &fs.PathError{Op: "read", Path: "source", Err: io.EOF}
 	})
-	if _, err := readPlanIndex(partial, 1<<20); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), partial, 1<<20); err == nil || !transient(err) {
 		t.Fatalf("partial read err = %v, want the read error", err)
 	}
 	// And for a read that fails inside the segment, after both headers.
@@ -93,22 +77,8 @@ func TestACutReadIsNotAShortFile(t *testing.T) {
 		}
 		return bytes.NewReader(data).ReadAt(p, off)
 	})
-	if _, err := readPlanIndex(inSegment, int64(len(data))); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), inSegment, int64(len(data))); err == nil || !transient(err) {
 		t.Fatalf("segment read err = %v, want the read error", err)
-	}
-}
-
-// The first Load returns the index, video end included, so the first
-// playback of a file can plan from it (#2453).
-func TestLoadReturnsTheIndexTheFirstTime(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "b.mkv")
-	if err := os.WriteFile(path, file(layout{}), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got, err := Load(t.Context(), path)
-	wantIndex(t, got, err)
-	if got.VideoEnd <= got.Keyframes[len(got.Keyframes)-1] {
-		t.Fatalf("VideoEnd = %v, want it after the last keyframe", got.VideoEnd)
 	}
 }
 
@@ -132,12 +102,7 @@ func TestRejectHoldsUntilTheFileChanges(t *testing.T) {
 
 	// A Load that read the file before the Reject and stores after it
 	// doesn't undo it.
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := Version{Path: path, Size: info.Size(), ModTime: info.ModTime()}
-	if _, err := storeFirst(key, got, nil); !errors.Is(err, ErrIncompleteIndex) {
+	if _, err := storeFirst(got.File, got, nil); !errors.Is(err, ErrIncompleteIndex) {
 		t.Fatalf("a late load's store err = %v, want the rejection kept", err)
 	}
 

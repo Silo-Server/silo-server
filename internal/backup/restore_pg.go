@@ -2,6 +2,8 @@ package backup
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -49,7 +51,7 @@ func (l PGLoader) Load(ctx context.Context, dbURL, dumpPath string) error {
 		return err
 	}
 	defer conn.Close()
-	list, err := l.restoreList(ctx, dumpPath)
+	list, err := l.restoreList(ctx, dbURL, dumpPath)
 	if err != nil {
 		return err
 	}
@@ -64,15 +66,28 @@ func (l PGLoader) Load(ctx context.Context, dbURL, dumpPath string) error {
 	return nil
 }
 
+// The optional query statistics extension stores no Silo data. As in
+// migration 20261031032133, leave its installation to the operator when
+// the restoring role cannot create it.
+const queryStatsExtension = "pg_stat_statements"
+
 // restoreList writes the dump's table of contents, less the comments on
 // extensions, to a new file for pg_restore --use-list, and returns its
 // path. Only an extension's owner may comment on it, so a role that is not
 // a superuser loads a dump into a database where a superuser created the
 // extensions only without them; nothing reads them.
-func (l PGLoader) restoreList(ctx context.Context, dumpPath string) (string, error) {
+func (l PGLoader) restoreList(ctx context.Context, dbURL, dumpPath string) (string, error) {
 	toc, err := l.toc(ctx, dumpPath)
 	if err != nil {
 		return "", err
+	}
+	skipStats := false
+	if strings.Contains(toc, " EXTENSION - "+queryStatsExtension) {
+		super, err := l.Superuser(ctx, dbURL)
+		if err != nil {
+			return "", err
+		}
+		skipStats = !super
 	}
 	f, err := os.CreateTemp("", "silo-restore-list-*")
 	if err != nil {
@@ -80,9 +95,10 @@ func (l PGLoader) restoreList(ctx context.Context, dumpPath string) (string, err
 	}
 	var kept strings.Builder
 	for line := range strings.Lines(toc) {
-		if !strings.Contains(line, " COMMENT - EXTENSION ") {
-			kept.WriteString(line)
+		if strings.Contains(line, " COMMENT - EXTENSION ") || (skipStats && extensionName(line) == queryStatsExtension) {
+			continue
 		}
+		kept.WriteString(line)
 	}
 	_, err = f.WriteString(kept.String())
 	if cerr := f.Close(); err == nil {
@@ -107,6 +123,15 @@ func (l PGLoader) toc(ctx context.Context, dumpPath string) (string, error) {
 	return string(out), nil
 }
 
+// extensionName reads an EXTENSION entry from pg_restore --list.
+func extensionName(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) >= 6 && fields[3] == "EXTENSION" && fields[4] == "-" && strings.HasSuffix(fields[0], ";") {
+		return fields[5]
+	}
+	return ""
+}
+
 // Extensions lists the extensions the dump creates: its "EXTENSION - <name>"
 // entries.
 func (l PGLoader) Extensions(ctx context.Context, dumpPath string) ([]string, error) {
@@ -116,10 +141,8 @@ func (l PGLoader) Extensions(ctx context.Context, dumpPath string) ([]string, er
 	}
 	var names []string
 	for line := range strings.Lines(toc) {
-		if _, rest, ok := strings.Cut(line, " EXTENSION - "); ok && !strings.HasPrefix(strings.TrimSpace(line), ";") {
-			if fields := strings.Fields(rest); len(fields) > 0 {
-				names = append(names, fields[0])
-			}
+		if name := extensionName(line); name != "" {
+			names = append(names, name)
 		}
 	}
 	return names, nil
@@ -160,6 +183,8 @@ func (c *PGControl) CheckExtensions(ctx context.Context, names []string) error {
 	var missing, untrusted []string
 	for _, e := range found {
 		switch {
+		case !super && e.name == queryStatsExtension:
+			continue
 		case !e.available:
 			missing = append(missing, e.name)
 		case !e.trust && !super:
@@ -194,6 +219,21 @@ func (l PGLoader) ServerID(ctx context.Context, dbURL string) (string, error) {
 		return "", err
 	}
 	return rows[serveridentity.Key], nil
+}
+
+func (l PGLoader) HasAccounts(ctx context.Context, dbURL string) (bool, error) {
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	var table bool
+	if err := conn.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&table); err != nil || !table {
+		return false, err
+	}
+	var has bool
+	err = conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.users)`).Scan(&has)
+	return has, err
 }
 
 func (l PGLoader) Inspect(ctx context.Context, dbURL string) (Inspection, error) {
@@ -308,6 +348,9 @@ type PGControl struct {
 	// Like is the database whose encoding and locale a created
 	// database copies, so the restored catalog sorts as the live one did.
 	Like string
+	// own is the application name of the restore's own connections, which
+	// OtherConnections does not count.
+	own string
 }
 
 // maintenanceDatabases are the databases the control connection may use,
@@ -345,10 +388,25 @@ func ConnectControl(ctx context.Context, databaseURL string) (*PGControl, error)
 			_ = conn.Close(context.WithoutCancel(ctx))
 			return nil, fmt.Errorf("the control connection reached %q, the live database: %w", on, err)
 		}
-		return &PGControl{Conn: conn, Like: live}, nil
+		own, err := ownApplicationName()
+		if err != nil {
+			_ = conn.Close(context.WithoutCancel(ctx))
+			return nil, err
+		}
+		return &PGControl{Conn: conn, Like: live, own: own}, nil
 	}
 	return nil, fmt.Errorf("a replace needs a maintenance database other than the live one (%s) that the role can connect to; "+
 		"grant it CONNECT on one, or use separate mode (--into): %w", strings.Join(maintenanceDatabases, " or "), errors.Join(failures...))
+}
+
+// ownApplicationName names one restore's connections. The random part keeps
+// another command's connections, a second restore's included, counted.
+func ownApplicationName() (string, error) {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("naming the restore's connections: %w", err)
+	}
+	return "silo-restore-" + hex.EncodeToString(b[:]), nil
 }
 
 func ident(name string) string { return pgx.Identifier{name}.Sanitize() }
@@ -371,11 +429,41 @@ func (c *PGControl) NameOf(ctx context.Context, oid uint32) (string, bool, error
 	return name, err == nil, err
 }
 
+// OtherConnections counts the sessions on name that are neither this
+// command's control session, nor a connection the restore opened itself, nor
+// an autovacuum worker.
+//
+// The restore reads and writes the live database over short connections of
+// its own, and the server lists a closed connection's backend in
+// pg_stat_activity until that backend has exited. Counted, one of those
+// refused a restore of a database nothing else was using. They carry the
+// restore's application name (OwnApplicationName), as do the parallel
+// workers of their queries, so they are left out by name, without waiting
+// for them to go: every other session is counted the moment it is seen.
+//
+// Every other backend on the database can write to it, or belongs to a
+// client that can: a client, a parallel worker, a logical replication
+// worker, an extension's background worker, a walsender in database mode.
+// An autovacuum worker connects on its own and writes only what vacuuming
+// and analyzing keep, which the restored database rebuilds.
+//
+// A role without pg_read_all_stats sees another role's session with its
+// backend type NULL, and a restore may run as such a role (CheckPrivileges
+// asks only for CREATEDB and ownership), so a NULL type is counted. Postgres
+// 18 shows such a role the application name; the query still treats a NULL
+// name as another client's.
 func (c *PGControl) OtherConnections(ctx context.Context, name string) (int, error) {
 	var n int
-	err := c.Conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, name).Scan(&n)
+	err := c.Conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+		WHERE datname = $1 AND pid <> pg_backend_pid()
+			AND backend_type IS DISTINCT FROM 'autovacuum worker'
+			AND ($2 = '' OR application_name IS DISTINCT FROM $2)`, name, c.own).Scan(&n)
 	return n, err
 }
+
+// OwnApplicationName is the application name the restore gives its own
+// connections to the live database, unique to this control connection.
+func (c *PGControl) OwnApplicationName() string { return c.own }
 
 // CheckPrivileges: renaming needs CREATEDB and ownership, and ALLOW_CONNECTIONS
 // needs ownership; a superuser has both.

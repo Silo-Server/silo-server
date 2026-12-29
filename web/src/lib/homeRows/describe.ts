@@ -3,6 +3,8 @@ import { serverText, t, type MessageKey } from "@/i18n";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { formatDecimal } from "@/lib/numberFormat";
 import { homeRowTitle } from "@/lib/sectionTitle";
+import { ON_NOW_MOST_SHOWN } from "@/lib/homeRows/onNowSource";
+import { fillsItself } from "@/lib/sectionTypes";
 import { joinNameParts } from "@/lib/collections/nameList";
 import { rowKindLabel } from "./catalog";
 import { collectionRefsOf } from "./collectionList";
@@ -255,6 +257,7 @@ const PROFILE_SENTENCES: Record<string, MessageKey> = {
   next_in_series: "web.home.rows.describe.ownNextInSeries",
   watchlist: "web.home.rows.describe.ownWatchlist",
   favorites: "web.home.rows.describe.ownFavorites",
+  requested_by_you: "web.home.rows.describe.ownRequestedByYou",
   returning_shows: "web.home.rows.describe.ownReturningShows",
   recommended_for_you: "web.home.rows.describe.ownRecommended",
   because_you_watched: "web.home.rows.describe.ownBecauseYouWatched",
@@ -275,6 +278,7 @@ const ADMIN_SENTENCES: Record<string, MessageKey> = {
   next_in_series: "web.home.rows.describe.nextInSeries",
   watchlist: "web.home.rows.describe.watchlist",
   favorites: "web.home.rows.describe.favorites",
+  requested_by_you: "web.home.rows.describe.requestedByYou",
   returning_shows: "web.home.rows.describe.returningShows",
   recommended_for_you: "web.home.rows.describe.recommended",
   because_you_watched: "web.home.rows.describe.becauseYouWatched",
@@ -284,6 +288,7 @@ const ADMIN_SENTENCES: Record<string, MessageKey> = {
 /** Rows whose description never depends on their config, keyed by kind. */
 const FIXED_SENTENCES: Record<string, MessageKey> = {
   recently_released: "web.home.rows.describe.recentlyReleased",
+  recently_requested: "web.home.rows.describe.recentlyRequested",
   profile_activity_feed: "web.home.rows.describe.activityFeed",
   similar_users_liked: "web.home.rows.describe.similarUsersLiked",
   mood_collection: "web.home.rows.describe.moodPick",
@@ -449,6 +454,18 @@ function describeKind(row: HomeRow, context: DescribeContext): DescriptionPart[]
 
 export function titleCount(count: number): string {
   return t("web.home.rows.describe.titleCount", { count, count_text: count });
+}
+
+/** "12 channels". */
+export function channelCount(count: number): string {
+  return t("web.home.rows.describe.channelCount", { count, count_text: count });
+}
+
+/** How many cards a row of this type shows: channels for an On Now row, else titles. */
+export function rowItemCount(sectionType: string, count: number): string {
+  return fillsItself(sectionType)
+    ? channelCount(Math.min(count, ON_NOW_MOST_SHOWN))
+    : titleCount(count);
 }
 
 /** "12 collections". */

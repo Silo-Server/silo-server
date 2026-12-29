@@ -24,15 +24,6 @@ func (q *recordingPersonRefreshQueue) Enqueue(id int64, _ *time.Time) {
 	q.ids = append(q.ids, id)
 }
 
-type singlePersonRepo struct {
-	peopleRepository
-	person models.Person
-}
-
-func (r singlePersonRepo) GetVisible(context.Context, int64, catalog.AccessFilter) (*models.Person, error) {
-	return &r.person, nil
-}
-
 // matureOnlyPersonRepo stands in for PersonRepository.GetVisible: person 1's
 // only credit is a TV-MA title, so a viewer under a rating ceiling cannot see
 // them, and every other ID is unknown. Get is left unimplemented so a viewer
@@ -87,10 +78,4 @@ func TestHiddenPersonAnswersLikeAnUnknownOne(t *testing.T) {
 	if err := h.RefreshPerson(t.Context(), 5, 1, adult); err != nil || !slices.Equal(queue.ids, []int64{1}) {
 		t.Fatalf("visible refresh: %v, queued %v", err, queue.ids)
 	}
-}
-
-type failingPersonRepo struct{ peopleRepository }
-
-func (failingPersonRepo) GetVisible(context.Context, int64, catalog.AccessFilter) (*models.Person, error) {
-	return nil, errors.New("connection refused")
 }

@@ -64,7 +64,9 @@ type EmbeddedSubtitleSource interface {
 	// Window returns the packets that show at any time in [from, to) on
 	// the playback timeline, which starts at the source's start time:
 	// from the kept copy, or read through the source's index.
-	// embeddedsub.WholeFrom and WholeTo leave a side open.
+	// embeddedsub.WholeFrom and WholeTo leave a side open. A PGS window can
+	// start with earlier packets its first screen needs
+	// (embeddedsub.ReadPackets).
 	Window(ctx context.Context, path string, ref EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error)
 	// DemuxCopy says how a demux of the whole source copies the track for
 	// KeepDemuxed: the FFmpeg muxer, and the source's start time, which the
@@ -141,7 +143,7 @@ type DemuxCopy struct {
 
 // subtitleIndexCacheBytes bounds the embedded subtitle indexes the process
 // keeps. An index is a few kilobytes to a few hundred.
-const subtitleIndexCacheBytes = 64 << 20
+const subtitleIndexCacheBytes = 24 << 20
 
 // subtitleIndexes is the process's one cache of embedded subtitle indexes,
 // of sources and of kept tracks alike: sidecar serving through kept tracks
@@ -404,7 +406,8 @@ func (s *spillWriter) finish() error {
 // keep the track, FFmpeg also copies it into a file, which is kept once the
 // demux has served its viewers. A demux that fails with the copy runs again
 // without it, skipping what it already wrote: the copy must never cost a
-// viewer the track.
+// viewer the track. One that could not read the whole source does not: the
+// copy had no part in that, and another run reads the whole file again.
 func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts, extract SUPExtractFunc) error {
 	ref := *opts.Embedded
 	dir := c.dir()
@@ -431,10 +434,12 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	keeping := opts
 	keeping.Writer = counter
 	keeping.KeepPath, keeping.KeepFormat, keeping.KeepOffset = copyPath, demuxCopy.Format, demuxCopy.StartTime
+	var incomplete bool
+	keeping.KeepIncomplete = &incomplete
 	err = extract(ctx, keeping)
 	if err != nil {
 		_ = os.Remove(copyPath)
-		if ctx.Err() != nil || errors.Is(err, errSubtitleWriter) {
+		if ctx.Err() != nil || errors.Is(err, errSubtitleWriter) || errors.Is(err, errSourceCutOff) {
 			return err
 		}
 		slog.WarnContext(ctx, "subtitle demux with a kept copy failed; demuxing again without it", "component", "playback",
@@ -445,11 +450,12 @@ func (c *SubtitleCache) demuxAndKeep(ctx context.Context, opts StreamExtractOpts
 	// -fs stops only the kept output; the viewer still gets the whole
 	// conversion. Its muxer buffer or trailer can cross the cutoff, so
 	// a copy at or above it must never be recorded as a complete track.
-	if info, err := os.Stat(copyPath); err != nil || info.Size() >= keeping.demuxCopyLimit() {
+	// Nor can one of a damaged source that FFmpeg stopped in.
+	if info, err := os.Stat(copyPath); incomplete || err != nil || info.Size() >= keeping.demuxCopyLimit() {
 		_ = os.Remove(copyPath)
 		slog.DebugContext(ctx, "demuxed subtitle copy not kept", "component", "playback",
 			"file_id", ref.MediaFileID, "stream_index", ref.StreamIndex,
-			"size_limit", keeping.demuxCopyLimit(), "error", err)
+			"size_limit", keeping.demuxCopyLimit(), "source_damaged", incomplete, "error", err)
 		return nil
 	}
 	go func() {

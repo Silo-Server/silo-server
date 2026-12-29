@@ -185,7 +185,7 @@ type Effects interface {
 // TitleCatalog is the slice of the catalog titles need.
 type TitleCatalog interface {
 	ResolveProviderAliases(ctx context.Context, aliases []catalog.ProviderAlias) (map[int64][]string, error)
-	ItemProviderAliases(ctx context.Context, contentID string) (string, []catalog.ProviderAlias, error)
+	ItemProviderAliasesForIDs(ctx context.Context, contentIDs []string) ([]catalog.ProviderAlias, error)
 	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
 
@@ -199,7 +199,7 @@ type TitleTMDB interface {
 // Pass the notification-wrapped provider so a promoted series queues an
 // interest recompute.
 type promotionStore interface {
-	AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
 	GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error)
 	ListWatchlistByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error)
 }
@@ -210,7 +210,7 @@ const (
 	// maxConcurrentChecks bounds the checks running on this node.
 	maxConcurrentChecks = 4
 	// maxConcurrentPromotions bounds the promotions on this node that hold a
-	// title lock while the library add takes a second pool connection.
+	// title lock while writing to the library watchlist.
 	maxConcurrentPromotions = 4
 	checkTimeout            = 30 * time.Second
 	// claimLease is how long a claimed check is reserved for its node; a node
@@ -247,15 +247,9 @@ type Titles struct {
 	effects  Effects
 	now      func() time.Time
 
-	checkSlots chan struct{}
-	checks     sync.WaitGroup
-	// addUnderLock runs the library watchlist write while the title lock is
-	// held. A one-connection pool can't, so it writes first and then locks;
-	// a remove racing that promotion can leave the item on the library
-	// watchlist.
-	addUnderLock bool
-	// promoteSlots bounds the promotions holding a transaction while they
-	// wait for a second connection, so they can never take the whole pool.
+	checkSlots   chan struct{}
+	checks       sync.WaitGroup
+	binder       userstore.SessionBinder
 	promoteSlots chan struct{}
 }
 
@@ -263,25 +257,15 @@ type Titles struct {
 // provider. tmdbClient may be nil, which disables repair; effects may be nil.
 func NewTitles(pool *pgxpool.Pool, items TitleCatalog, stores userstore.UserStoreProvider, tmdbClient TitleTMDB, effects Effects) *Titles {
 	t := &Titles{
-		repo:       &titlesRepo{pool: pool},
-		catalog:    items,
-		tmdb:       tmdbClient,
-		effects:    effects,
-		now:        func() time.Time { return time.Now().UTC() },
-		checkSlots: make(chan struct{}, maxConcurrentChecks),
+		repo:         &titlesRepo{pool: pool},
+		catalog:      items,
+		tmdb:         tmdbClient,
+		effects:      effects,
+		now:          func() time.Time { return time.Now().UTC() },
+		checkSlots:   make(chan struct{}, maxConcurrentChecks),
+		promoteSlots: make(chan struct{}, maxConcurrentPromotions),
 	}
-	promotions := maxConcurrentPromotions
-	t.addUnderLock = true
-	if pool != nil {
-		// Each promotion holds up to two connections; half the pool leaves the
-		// rest for everything else.
-		maxConns := int(pool.Config().MaxConns)
-		promotions = min(maxConcurrentPromotions, max(1, maxConns/2))
-		// With one connection the library write could never get the second
-		// connection it needs while the lock's transaction holds the first.
-		t.addUnderLock = maxConns >= 2
-	}
-	t.promoteSlots = make(chan struct{}, promotions)
+	t.binder, _ = stores.(userstore.SessionBinder)
 	if stores != nil {
 		t.storeFor = func(ctx context.Context, userID int) (promotionStore, error) {
 			return stores.ForUser(ctx, userID)
@@ -323,7 +307,44 @@ func (s *Titles) AddSnapshot(ctx context.Context, v Viewer, snap Snapshot, added
 // viewer's watchlist. It returns the title (nil when no title holds the ID)
 // and whether an entry was removed.
 func (s *Titles) Remove(ctx context.Context, v Viewer, mediaType string, tmdbID int) (*Title, bool, error) {
-	return s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, mediaType, tmdbID)
+	return s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, mediaType, tmdbID, nil)
+}
+
+// Observation holds a shared title and the version of the viewer's entry.
+// EntryVersion is empty when only other profiles have the title. It is
+// valid only for the duration of the current removal request.
+type Observation struct {
+	Title          Title
+	EntryVersion   string
+	LibraryItemID  string
+	LibraryVersion string
+}
+
+// PromotionSource identifies the library entry created from this exact title
+// entry, even if a replacement import preserves the same added_at.
+func (o *Observation) PromotionSource() string {
+	return promotionSource(o.Title.ID, o.EntryVersion)
+}
+
+const promotionSourcePrefix = "title:"
+
+func promotionSource(titleID int64, version string) string {
+	return fmt.Sprintf(promotionSourcePrefix+"%d:%s", titleID, version)
+}
+
+// Observe returns nil when no watchlist tracks this title.
+func (s *Titles) Observe(ctx context.Context, v Viewer, mediaType string, tmdbID int) (*Observation, error) {
+	return s.repo.observe(ctx, v, mediaType, tmdbID)
+}
+
+// RemoveObserved removes only the entry the caller saw before any requests
+// were withdrawn. It leaves a subsequent add in place.
+func (s *Titles) RemoveObserved(ctx context.Context, v Viewer, observed *Observation) (bool, error) {
+	if observed == nil || observed.EntryVersion == "" {
+		return false, nil
+	}
+	_, removed, err := s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, observed.Title.MediaType, observed.Title.TMDBID, observed)
+	return removed, err
 }
 
 // Find returns the title holding the TMDB ID, current or former, or nil.
@@ -420,31 +441,56 @@ func (s *Titles) libraryMatchesIDs(ctx context.Context, mediaType string, ids []
 // side effects for. A profile with no entries costs one index
 // probe.
 func (s *Titles) PromoteProfile(ctx context.Context, v Viewer) ([]string, error) {
-	addedAt, aliases, err := s.repo.profileEntries(ctx, v.UserID, v.ProfileID)
-	if err != nil || len(addedAt) == 0 {
+	versions, aliases, err := s.repo.profileEntries(ctx, v.UserID, v.ProfileID)
+	if err != nil || len(versions) == 0 {
 		return nil, err
 	}
-	return s.promote(ctx, v, addedAt, aliases)
+	return s.promote(ctx, v, versions, aliases, nil)
 }
 
 // PromoteItem promotes the viewer's entries whose title carries any of the
 // catalog item's current or former provider IDs. Item detail calls it before
 // reporting in_watchlist.
 func (s *Titles) PromoteItem(ctx context.Context, v Viewer, contentID string) ([]string, error) {
-	mediaType, itemAliases, err := s.catalog.ItemProviderAliases(ctx, contentID)
-	if err != nil || len(itemAliases) == 0 {
+	versions, aliases, err := s.matchingEntries(ctx, v, []string{contentID})
+	if err != nil || len(versions) == 0 {
 		return nil, err
 	}
-	providers := make([]string, len(itemAliases))
-	providerIDs := make([]string, len(itemAliases))
-	for i, a := range itemAliases {
-		providers[i], providerIDs[i] = a.Provider, a.ProviderID
+	return s.promote(ctx, v, versions, aliases, nil)
+}
+
+func (s *Titles) matchingEntries(ctx context.Context, v Viewer, contentIDs []string) (map[int64]string, []titleAlias, error) {
+	items, err := s.catalog.ItemProviderAliasesForIDs(ctx, contentIDs)
+	if err != nil || len(items) == 0 {
+		return nil, nil, err
 	}
-	addedAt, aliases, err := s.repo.profileEntriesMatching(ctx, v.UserID, v.ProfileID, mediaType, providers, providerIDs)
-	if err != nil || len(addedAt) == 0 {
-		return nil, err
+	return s.repo.profileEntriesMatching(ctx, v.UserID, v.ProfileID, items)
+}
+
+// PromoteWatchlistItems reconciles a batch of visible cards before the
+// caller reads membership. Profiles with no pending titles cost one probe.
+func (s *Titles) PromoteWatchlistItems(ctx context.Context, access catalog.AccessFilter, contentIDs []string) {
+	v, ok := viewerFromAccess(access)
+	if s == nil || !ok || len(contentIDs) == 0 {
+		return
 	}
-	return s.promote(ctx, v, addedAt, aliases)
+	if err := s.promoteCards(ctx, v, contentIDs); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "watchlist promotion failed; the read continues without it",
+			"component", "watchlist", "user_id", v.UserID, "profile_id", v.ProfileID, "error", err)
+	}
+}
+
+func (s *Titles) promoteCards(ctx context.Context, v Viewer, contentIDs []string) error {
+	var pending bool
+	if err := s.repo.pool.QueryRow(ctx, profileHasEntriesSQL, v.UserID, v.ProfileID).Scan(&pending); err != nil || !pending {
+		return err
+	}
+	versions, aliases, err := s.matchingEntries(ctx, v, contentIDs)
+	if err != nil || len(versions) == 0 {
+		return err
+	}
+	_, err = s.promote(ctx, v, versions, aliases, contentIDs)
+	return err
 }
 
 // promote moves each resolved entry onto the library watchlist. Under the
@@ -452,10 +498,9 @@ func (s *Titles) PromoteItem(ctx context.Context, v Viewer, contentID string) ([
 // library watchlist and then deletes the entry, so a concurrent remove either
 // runs first (and nothing is added) or finds the library entry to remove. Only
 // the caller whose delete removed the entry runs the side effects, and only
-// when the library entry is new to the user: its add inserted it, or it
-// carries the entry's added_at because a node died between the add and the
-// delete. An item that was already on the library watchlist fires nothing.
-func (s *Titles) promote(ctx context.Context, v Viewer, addedAt map[int64]time.Time, aliases []titleAlias) ([]string, error) {
+// when it inserted the library entry or finished a prior attempt for this
+// exact source. An independent add can have the same added_at.
+func (s *Titles) promote(ctx context.Context, v Viewer, versions map[int64]string, aliases []titleAlias, onlyIDs []string) ([]string, error) {
 	if s.catalog == nil || s.storeFor == nil {
 		return nil, nil
 	}
@@ -511,7 +556,12 @@ func (s *Titles) promote(ctx context.Context, v Viewer, addedAt map[int64]time.T
 			continue
 		}
 		contentID := contentIDs[0]
-		moved, newToUser, err := s.promoteOne(ctx, store, v, titleID, contentID, addedAt[titleID])
+		// Resolve ambiguity across all visible copies before restricting a
+		// batch to its requested cards. A shared alias can resolve elsewhere.
+		if onlyIDs != nil && !slices.Contains(onlyIDs, contentID) {
+			continue
+		}
+		moved, newToUser, err := s.promoteOne(ctx, store, v, titleID, contentID, versions[titleID])
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -530,52 +580,55 @@ func (s *Titles) promote(ctx context.Context, v Viewer, addedAt map[int64]time.T
 // promoteOne moves one entry under its title lock. moved reports that this
 // call deleted the entry; newToUser that the library entry is the promotion's
 // own rather than one the profile already had.
-func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer, titleID int64, contentID string, entryAddedAt time.Time) (moved, newToUser bool, err error) {
+func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer, titleID int64, contentID, version string) (moved, newToUser bool, err error) {
 	select {
 	case s.promoteSlots <- struct{}{}:
 	case <-ctx.Done():
 		return false, false, ctx.Err()
 	}
 	defer func() { <-s.promoteSlots }()
-	// addedAt is the moved entry's time: the caller's read before the title
-	// lock, or the entry as it is under the lock.
-	addToLibrary := func(ctx context.Context, addedAt time.Time) (bool, error) {
-		inserted, err := store.AddToWatchlistAt(ctx, v.ProfileID, contentID, addedAt)
+	source := promotionSource(titleID, version)
+	addToLibrary := func(conn *pgx.Conn, addedAt time.Time) (bool, error) {
+		// Reuse the title transaction for stores on this pool. Acquiring a
+		// second connection here would block forever on a pool of one.
+		shared := false
+		if s.binder != nil {
+			if bound, ok := s.binder.BindSession(s.repo.pool, conn, v.UserID); ok {
+				store = bound
+				shared = true
+			}
+		}
+		if !shared {
+			// Different pending titles can resolve to the same item. Order
+			// their promotions even if a SQLite removal separates the inserts.
+			if _, err := conn.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer,
+				hashtext('watchlist-promotion:' || $2 || ':' || $3))`, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, fmt.Errorf("locking watchlist promotion: %w", err)
+			}
+		}
+		inserted, err := store.AddPromotedWatchlistEntry(ctx, v.ProfileID, contentID, addedAt, source)
 		if err != nil {
 			return false, fmt.Errorf("adding promoted watchlist item: %w", err)
 		}
-		if inserted {
-			return true, nil
+		if !inserted {
+			existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
+			if err != nil {
+				return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+			}
+			if existing == nil || existing.Version != source {
+				return false, nil
+			}
 		}
-		existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
-		if err != nil {
-			return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+		if !shared {
+			// A SQLite batch may have removed an earlier entry. Replace its
+			// date and aliases in this promotion's transaction, also on retry.
+			if err := ForgetPromotion(ctx, conn, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, err
+			}
 		}
-		return existing != nil && sameStoredTime(existing.AddedAt, addedAt), nil
+		return true, nil
 	}
-	if !s.addUnderLock {
-		// Skip an entry a remove already took, so the window in which a
-		// remove can race the write shrinks to the moments before the lock.
-		if present, err := s.repo.entryExists(ctx, v.UserID, v.ProfileID, titleID); err != nil || !present {
-			return false, false, err
-		}
-		added, err := addToLibrary(ctx, entryAddedAt)
-		if err != nil {
-			return false, false, err
-		}
-		return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, func(context.Context, time.Time) (bool, error) { return added, nil })
-	}
-	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, addToLibrary)
-}
-
-// sameStoredTime reports whether a user store timestamp is t. Stores keep
-// whole seconds, so both sides are compared at that precision.
-func sameStoredTime(stored string, t time.Time) bool {
-	parsed, err := time.Parse(time.RFC3339Nano, stored)
-	if err != nil {
-		return false
-	}
-	return parsed.Truncate(time.Second).Equal(t.Truncate(time.Second))
+	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, version, addToLibrary)
 }
 
 // PromoteWatchlist runs PromoteProfile ahead of a library watchlist read for

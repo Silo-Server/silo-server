@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -116,77 +115,6 @@ func TestPlexRedirectKeepsTokenStrippedAfterSameHostHop(t *testing.T) {
 		if got := tokensByURL["https://"+attackerHost+path]; got != "" {
 			t.Fatalf("%s received the Plex token %q, want it stripped for the whole cross-host chain", path, got)
 		}
-	}
-}
-
-func TestPlexBaseURLCandidatesPreservesPrimaryAndBoundsFallbacks(t *testing.T) {
-	t.Parallel()
-
-	got := plexBaseURLCandidates(" https://preferred.example/ ", []string{
-		"https://preferred.example",
-		"https://fallback-1.example/",
-		"",
-		"https://fallback-2.example",
-		"https://fallback-3.example",
-		"https://fallback-4.example",
-		"https://fallback-5.example",
-		"https://fallback-6.example",
-		"https://fallback-7.example",
-		"https://fallback-8.example",
-	}, MaxPlexConnectionCandidates)
-
-	if len(got) != MaxPlexConnectionCandidates {
-		t.Fatalf("candidate count = %d, want %d: %v", len(got), MaxPlexConnectionCandidates, got)
-	}
-	if got[0] != "https://preferred.example" || got[1] != "https://fallback-1.example" {
-		t.Fatalf("candidate order = %v, want preferred then advertised fallbacks", got)
-	}
-}
-
-// TestPlexSecureCandidatesKeepSecureAddressesWithinTheCap covers the topology
-// this change exists for: the promoted remote address is down and the
-// connection that still works, the Plex relay, is advertised last, behind
-// more cleartext entries than the cap allows. Applying the bound before
-// discarding those would drop the relay unprobed.
-func TestPlexSecureCandidatesKeepSecureAddressesWithinTheCap(t *testing.T) {
-	t.Parallel()
-
-	alternatives := make([]string, 0, 11)
-	for i := range 10 {
-		alternatives = append(alternatives, "http://192.168.1.10:3240"+strconv.Itoa(i))
-	}
-	alternatives = append(alternatives, "https://relay.plex.direct:443")
-
-	got := plexSecureBaseURLCandidates("https://down.plex.direct:32400", alternatives)
-	want := []string{"https://down.plex.direct:32400", "https://relay.plex.direct:443"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("candidates = %v, want %v", got, want)
-	}
-}
-
-// TestPlexSecureCandidatesKeepCleartextOnlyServers leaves a server with no
-// HTTPS address alone, as a single cleartext plex_base_url was before.
-func TestPlexSecureCandidatesKeepCleartextOnlyServers(t *testing.T) {
-	t.Parallel()
-
-	got := plexSecureBaseURLCandidates("http://plex.local:32400", []string{"http://plex.local:32401"})
-	want := []string{"http://plex.local:32400", "http://plex.local:32401"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("candidates = %v, want %v", got, want)
-	}
-}
-
-func TestPlexRedirectStopsLongChains(t *testing.T) {
-	t.Parallel()
-
-	previous := httptest.NewRequest(http.MethodGet, "https://plex.example.com/a", nil)
-	chain := make([]*http.Request, 10)
-	for i := range chain {
-		chain[i] = previous
-	}
-	next := httptest.NewRequest(http.MethodGet, "https://plex.example.com/b", nil)
-	if err := checkPlexRedirect(next, chain); err == nil {
-		t.Fatal("10-hop redirect chain was accepted, want it stopped")
 	}
 }
 

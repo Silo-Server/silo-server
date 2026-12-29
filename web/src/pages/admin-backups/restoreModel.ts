@@ -13,7 +13,6 @@ import type {
   RestoreSectionId,
   RestoreSelection,
   RestoreSet,
-  RestoreSetting,
 } from "@/api/v2/adminBackupRestore";
 
 /**
@@ -104,7 +103,7 @@ export function neverRestoredSettings(entries: readonly string[]): string[] {
 }
 
 /** A message whose plural selects on `count`, which it prints as `count_text`. */
-function counted(key: MessageKey, count: number, values: TextValues = {}): string {
+export function counted(key: MessageKey, count: number, values: TextValues = {}): string {
   return t(key, { ...values, count, count_text: count });
 }
 
@@ -659,123 +658,6 @@ export function restorePlan(
       };
     })
     .filter((group) => group.sentences.length > 0);
-}
-
-export interface Caveat {
-  key: string;
-  /** The item's name, or for a profile its account's and its own joined as one label. */
-  label: string;
-  /** For a profile's caveat, the two names `label` joins, so each can be isolated. */
-  profile?: { account: string; profile: string };
-  text: string;
-}
-
-function libraryAccessDropped(count: number): string {
-  return counted("web.admin.backups.restore.caveat.librariesDropped", count);
-}
-
-/** What a chosen item leaves out or needs afterwards, for review's "Left out" list. */
-export function restoreCaveats(set: RestoreSet, selection: SelectionKeys): Caveat[] {
-  const caveats: Caveat[] = [];
-  for (const entry of chosenItems(set, selection)) {
-    const { item } = entry;
-    const add = (suffix: string, text: string, profile?: Caveat["profile"]) =>
-      caveats.push({
-        key: `${entry.key}:${suffix}`,
-        label: profile
-          ? t("web.admin.backups.restore.caveat.profileLabel", profile)
-          : displayLabel(item),
-        ...(profile && { profile }),
-        text,
-      });
-    if (item.reason === "other_version" || item.reason === "config_needs_another_key") {
-      add("reason", t(REASON_SENTENCES[item.reason]));
-    }
-    if (item.missing_blobs.length > 0) {
-      add(
-        "files",
-        counted("web.admin.backups.restore.caveat.filesMissing", item.missing_blobs.length),
-      );
-    }
-    const settings = item.settings ?? [];
-    const countStatus = (status: RestoreSetting["status"]) =>
-      settings.filter((setting) => setting.status === status).length;
-    const otherKey = countStatus("needs_another_key");
-    if (otherKey > 0) {
-      add("key", counted("web.admin.backups.restore.caveat.otherKeySettings", otherKey));
-    }
-    const cleared = countStatus("cleared");
-    if (cleared > 0) {
-      add("cleared", t("web.admin.backups.restore.caveat.credentialsCleared"));
-    }
-    const unverified = countStatus("unverified_backup");
-    if (unverified > 0) {
-      add("unverified", counted("web.admin.backups.restore.caveat.unverifiedSettings", unverified));
-    }
-    const stricter = countStatus("kept_stricter");
-    if (stricter > 0) {
-      add("stricter", counted("web.admin.backups.restore.caveat.stricterSettings", stricter));
-    }
-    const environment = countStatus("managed_by_environment");
-    if (environment > 0) {
-      add(
-        "environment",
-        counted("web.admin.backups.restore.caveat.environmentSettings", environment),
-      );
-    }
-    const unknown = item.collection?.unknown_items ?? 0;
-    if (unknown > 0) {
-      add("unknown", counted("web.admin.backups.restore.caveat.unknownItems", unknown));
-    }
-    if (item.restart_required) {
-      const keys = differingSettings(item)
-        .filter((setting) => setting.restart_required)
-        .map((setting) => setting.key);
-      add(
-        "restart",
-        keys.length > 0
-          ? t("web.admin.backups.restore.caveat.restartKeys", { keys: keys.join(", ") })
-          : t("web.admin.backups.restore.caveat.restart"),
-      );
-    }
-    const account = item.account;
-    if (account) {
-      if (account.admin && account.target === "new") {
-        add("admin", t("web.admin.backups.restore.caveat.administrator"));
-      }
-      if (account.libraries_left_out > 0) {
-        add("account-libraries", libraryAccessDropped(account.libraries_left_out));
-      }
-      const profiles = chosenProfiles(item, selection);
-      const extra =
-        profiles.filter((profile) => profile.target === "new").length - account.profile_room;
-      if (extra > 0) {
-        add(
-          "room",
-          counted("web.admin.backups.restore.caveat.noRoom", extra, {
-            room: counted("web.admin.backups.restore.caveat.roomCount", account.profile_room),
-          }),
-        );
-      }
-      for (const profile of profiles) {
-        const names = { account: item.label, profile: profile.name };
-        if (profile.no_library_access) {
-          add(
-            `profile:${profile.id}:access`,
-            t("web.admin.backups.restore.caveat.noLibraryAccess"),
-            names,
-          );
-        } else if (profile.libraries_left_out > 0) {
-          add(
-            `profile:${profile.id}:libraries`,
-            libraryAccessDropped(profile.libraries_left_out),
-            names,
-          );
-        }
-      }
-    }
-  }
-  return caveats;
 }
 
 /** The report's one-line result: "Restored 2 items, 1 left out, nothing failed." */

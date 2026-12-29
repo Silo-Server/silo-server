@@ -18,7 +18,7 @@ import type { components } from "@/api/v2/schema";
 
 type CollectionV2 = components["schemas"]["PersonalCollection"];
 
-export function collectionFromV2(value: CollectionV2): Collection {
+function collectionFromV2(value: CollectionV2): Collection {
   return {
     ...value,
     collection_type: value.collection_type as Collection["collection_type"],

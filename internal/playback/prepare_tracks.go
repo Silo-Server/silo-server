@@ -136,7 +136,9 @@ func PlanPreparedTracks(file *models.MediaFile, targetCodecAudio string, audioTr
 	return plan
 }
 
-func (p *PreparedTracks) allAudioCopied() bool {
+// AllAudioCopied reports whether the layout copies every audio track it keeps,
+// so preparing it encodes no audio.
+func (p *PreparedTracks) AllAudioCopied() bool {
 	for _, track := range p.Audio {
 		if track.Codec != PreparedAudioCopy {
 			return false
@@ -268,7 +270,7 @@ func appendPreparedVideoMap(args []string, opts TranscodeOpts) []string {
 	if opts.AudioOnly {
 		return args
 	}
-	return append(args, "-map", "0:v:0")
+	return append(args, "-map", "0:V:0")
 }
 
 // appendPreparedStreamMetadata writes an MP4-compatible language (ISO 639-2)

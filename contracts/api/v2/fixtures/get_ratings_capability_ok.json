@@ -1,5 +1,5 @@
 {
-  "revision": "ceec5974e65c42cee26364f14f4e283c6306987bb40493431474cb573bb5cebe",
+  "revision": "9efb77056ec3f1be5beb25b70dc606de512fe2cd7bb391c421dc3f51b8a2b884",
   "state": "available",
   "allowed": true,
   "sources": [
@@ -11,5 +11,6 @@
       "source": "tmdb",
       "name": "TMDB"
     }
-  ]
+  ],
+  "batch_ratings": true
 }

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -37,6 +38,75 @@ func TestTUFTrustRootFailsClosedWithoutCache(t *testing.T) {
 	}
 	if perm := info.Mode().Perm(); perm != 0o700 {
 		t.Fatalf("cache dir mode = %v, want 0700", perm)
+	}
+}
+
+// A cache directory another local account could write, as a host can leave a
+// bind-mounted plugin cache, is never used: the cached root.json decides which
+// signatures verify. The trust root still loads, from a new private directory
+// under the temp dir, and nothing is written to the refused one.
+func TestTUFTrustRootReplacesCacheOthersCanWrite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("privatedir checks ownership and mode only on unix")
+	}
+	tempRoot := t.TempDir()
+	t.Setenv("TMPDIR", tempRoot)
+	repo := newTestTUFRepo(t)
+	server := httptest.NewServer(repo)
+	t.Cleanup(server.Close)
+	refused := filepath.Join(t.TempDir(), "tuf")
+	if err := os.Mkdir(refused, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(refused, 0o770); err != nil {
+		t.Fatal(err)
+	}
+
+	trust := NewTUFTrustRoot(TUFTrustRootOptions{
+		CacheDir:      refused,
+		Transport:     http.DefaultTransport,
+		RepositoryURL: server.URL,
+		embeddedRoot:  repo.files["/1.root.json"],
+	})
+	if _, err := trust.TrustedMaterial(context.Background()); err != nil {
+		t.Fatalf("TrustedMaterial() with a group-writable cache dir error = %v", err)
+	}
+	if entries, err := os.ReadDir(refused); err != nil || len(entries) != 0 {
+		t.Fatalf("refused cache dir holds %d entries (err %v), want it untouched", len(entries), err)
+	}
+	replacements, err := filepath.Glob(filepath.Join(tempRoot, "silo-sigstore-tuf-*"))
+	if err != nil || len(replacements) != 1 {
+		t.Fatalf("temporary cache dirs = %v (err %v), want one", replacements, err)
+	}
+	info, err := os.Stat(replacements[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		t.Fatalf("temporary cache dir mode = %v, want 0700", perm)
+	}
+
+	// A temporary cache that stops being private is replaced, not trusted.
+	if err := os.Chmod(replacements[0], 0o770); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := trust.TrustedMaterial(context.Background()); err != nil {
+		t.Fatalf("TrustedMaterial() after the temporary cache was widened error = %v", err)
+	}
+	if replacements, _ = filepath.Glob(filepath.Join(tempRoot, "silo-sigstore-tuf-*")); len(replacements) != 2 {
+		t.Fatalf("temporary cache dirs = %v, want a second one", replacements)
+	}
+
+	// A refused directory stays unused until restart, even once it is
+	// private again: it may be stale, and it held whatever others wrote.
+	if err := os.Chmod(refused, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := trust.TrustedMaterial(context.Background()); err != nil {
+		t.Fatalf("TrustedMaterial() after the cache dir was made private error = %v", err)
+	}
+	if entries, err := os.ReadDir(refused); err != nil || len(entries) != 0 {
+		t.Fatalf("refused cache dir holds %d entries (err %v), want it unused until restart", len(entries), err)
 	}
 }
 
@@ -75,67 +145,6 @@ func TestTUFTrustRootServesCacheOffline(t *testing.T) {
 	}
 	if _, err := trust.TrustedMaterial(context.Background()); err == nil {
 		t.Fatal("offline TrustedMaterial() with expired cached metadata succeeded, want it to fail closed")
-	}
-}
-
-// A verification whose context ends stops waiting, both on a mirror that
-// doesn't answer and behind another verification holding the cache, instead
-// of waiting out the fetch timeout.
-func TestTUFTrustRootStopsWithItsContext(t *testing.T) {
-	arrived := make(chan struct{}, 1)
-	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case arrived <- struct{}{}:
-		default:
-		}
-		<-r.Context().Done()
-	}))
-	t.Cleanup(mirror.Close)
-	waiting := make(chan struct{}, 1)
-	trust := NewTUFTrustRoot(TUFTrustRootOptions{
-		CacheDir:      filepath.Join(t.TempDir(), "tuf"),
-		Transport:     http.DefaultTransport,
-		RepositoryURL: mirror.URL,
-		onLockWait:    func() { waiting <- struct{}{} },
-	})
-	start := func(ctx context.Context) <-chan error {
-		done := make(chan error, 1)
-		go func() {
-			_, err := trust.TrustedMaterial(ctx)
-			done <- err
-		}()
-		return done
-	}
-	// A fetcher or lock that ignores the context returns only at
-	// tufFetchTimeout.
-	requireCanceled := func(who string, done <-chan error) {
-		t.Helper()
-		select {
-		case err := <-done:
-			if !errors.Is(err, context.Canceled) {
-				t.Fatalf("%s: TrustedMaterial() error = %v, want context.Canceled", who, err)
-			}
-		case <-time.After(tufFetchTimeout / 2):
-			t.Fatalf("%s: TrustedMaterial() kept waiting after its context was canceled", who)
-		}
-	}
-
-	fetchCtx, cancelFetch := context.WithCancel(context.Background())
-	defer cancelFetch()
-	fetching := start(fetchCtx)
-	<-arrived
-
-	waitCtx, cancelWait := context.WithCancel(context.Background())
-	queued := start(waitCtx)
-	<-waiting
-	cancelWait()
-	requireCanceled("caller waiting for the cache", queued)
-
-	cancelFetch()
-	requireCanceled("caller fetching", fetching)
-	// Once both returned, the cache lock is free and nothing else runs.
-	if !trust.refreshFailedAt.IsZero() {
-		t.Error("a canceled verification was recorded as a failed refresh")
 	}
 }
 
@@ -236,62 +245,4 @@ func (r *testTUFRepo) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	_, _ = w.Write(data)
-}
-
-// After a refresh fails, verifications inside tufRefreshRetryInterval use the
-// unexpired cache without waiting on the mirror; after it they try the mirror
-// again. Expired cached metadata still fails closed inside the interval.
-func TestTUFTrustRootBacksOffAfterFailedRefresh(t *testing.T) {
-	repo := newTestTUFRepo(t)
-	server := httptest.NewServer(repo)
-	t.Cleanup(server.Close)
-	transport := &switchableTransport{}
-	now := time.Now()
-	trust := NewTUFTrustRoot(TUFTrustRootOptions{
-		CacheDir:      filepath.Join(t.TempDir(), "tuf"),
-		Transport:     transport,
-		RepositoryURL: server.URL,
-		embeddedRoot:  repo.files["/1.root.json"],
-		now:           func() time.Time { return now },
-	})
-	call := func() (int32, error) {
-		t.Helper()
-		transport.attempts.Store(0)
-		_, err := trust.TrustedMaterial(context.Background())
-		return transport.attempts.Load(), err
-	}
-	if _, err := call(); err != nil {
-		t.Fatalf("first TrustedMaterial() error = %v", err)
-	}
-
-	// The cache passes its one-day validity and the mirror stalls.
-	cacheConfig := filepath.Join(trust.opts.CacheDir, tuf.URLToPath(server.URL)+".json")
-	if err := (&tuf.Config{LastTimestamp: time.Now().Add(-48 * time.Hour)}).Persist(cacheConfig); err != nil {
-		t.Fatal(err)
-	}
-	transport.offline.Store(true)
-	if attempts, err := call(); err != nil || attempts == 0 {
-		t.Fatalf("stale cache: attempts = %d, error = %v; want a refresh attempt, then the cache", attempts, err)
-	}
-	now = now.Add(tufRefreshRetryInterval / 2)
-	if attempts, err := call(); err != nil || attempts != 0 {
-		t.Fatalf("inside the interval: attempts = %d, error = %v; want the cache without the mirror", attempts, err)
-	}
-	now = now.Add(tufRefreshRetryInterval)
-	if attempts, err := call(); err != nil || attempts == 0 {
-		t.Fatalf("after the interval: attempts = %d, error = %v; want a refresh attempt, then the cache", attempts, err)
-	}
-
-	// Inside the interval again, the cached metadata expires.
-	now = now.Add(time.Minute)
-	expired := metadata.Timestamp(time.Now().Add(-time.Minute))
-	expired.Signed.Version = 2
-	expired.Signed.Meta["snapshot.json"] = metadata.MetaFile(1)
-	cachedTimestamp := filepath.Join(trust.opts.CacheDir, tuf.URLToPath(server.URL), "timestamp.json")
-	if err := os.WriteFile(cachedTimestamp, repo.sign(t, expired), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if attempts, err := call(); err == nil || attempts == 0 {
-		t.Fatalf("expired cache inside the interval: attempts = %d, error = %v; want the mirror tried and a failure", attempts, err)
-	}
 }

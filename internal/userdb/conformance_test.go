@@ -3,6 +3,7 @@ package userdb
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
@@ -26,8 +27,11 @@ func TestSQLiteUnmarkKeepsHistory(t *testing.T) {
 	storetest.RunPlayFinishedAfterUnmark(t, newConformanceStore)
 }
 
-func TestSQLiteDatedMarkWatchedBatchAtomic(t *testing.T) {
-	storetest.RunDatedMarkWatchedBatch(t, newConformanceStore(t))
+// TestSQLiteImportedCompletionAfterSameSecondPartial runs the same-second
+// import conformance test against the SQLite backend; the Postgres backend
+// runs it in internal/userstore/pgstore.
+func TestSQLiteImportedCompletionAfterSameSecondPartial(t *testing.T) {
+	storetest.RunImportedCompletionAfterSameSecondPartial(t, newConformanceStore)
 }
 
 func TestSQLiteAtomicJellycompatProgressHistoryRollback(t *testing.T) {
@@ -50,14 +54,35 @@ func TestSQLiteProfilePINRevision(t *testing.T) {
 	storetest.RunProfilePINRevision(t, newConformanceStore)
 }
 
-func TestSQLiteProfilePINRevisionTransactions(t *testing.T) {
-	storetest.RunProfilePINRevisionTransactions(t, newConformanceStore)
+func TestSQLiteProfileExcludedTags(t *testing.T) {
+	storetest.RunProfileExcludedTags(t, newConformanceStore)
 }
 
 func TestSQLiteDeleteProfileRemovesProfileState(t *testing.T) {
 	storetest.RunDeleteProfileRemovesProfileState(t, newConformanceStore, false)
 }
 
-func TestSQLiteCollectionsHolding(t *testing.T) {
-	storetest.RunCollectionsHolding(t, newConformanceStore(t))
+func TestSQLiteExpiryOrder(t *testing.T) {
+	storetest.RunExpiryOrder(t, newConformanceStore(t))
+}
+
+func TestSQLiteStopOrder(t *testing.T) {
+	storetest.RunStopOrder(t, newConformanceStore(t))
+}
+
+func TestSQLiteFilePosition(t *testing.T) {
+	storetest.RunFilePosition(t, newConformanceStore(t))
+}
+
+func TestSQLitePlaybackReports(t *testing.T) {
+	store, ok := newConformanceStore(t).(*SQLiteUserStore)
+	if !ok {
+		t.Fatal("SQLite fixture unavailable")
+	}
+	storetest.RunPlaybackReports(t, store, func(t *testing.T, item string, updatedAt time.Time) {
+		t.Helper()
+		if _, err := store.db.Exec(`UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL, updated_at = ? WHERE media_item_id = ?`, updatedAt.Format(time.RFC3339), item); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

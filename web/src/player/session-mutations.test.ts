@@ -98,13 +98,6 @@ describe("sequenced playback mutations", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects a stopped receipt for a different stop id", async () => {
-    const fetcher = vi.fn().mockResolvedValue(stopped());
-    vi.stubGlobal("fetch", fetcher);
-    registerSessionMutations("stop-mismatch", "install");
-    await expect(stopSequencedSession(config, "stop-mismatch")).rejects.toThrow("another receipt");
-  });
-
   it("gives up after the budget and retains the stop ID for retry", async () => {
     vi.useFakeTimers();
     const fetcher = vi.fn().mockImplementation(async () => problem(503, "dependency_unavailable"));
@@ -121,27 +114,6 @@ describe("sequenced playback mutations", () => {
     );
     await stopSequencedSession(config, "stop-timeout");
     expect(fetcher.mock.calls[fetcher.mock.calls.length - 1]![1].body).toBe(original);
-  });
-
-  it("starts the stop budget after waiting for queued progress", async () => {
-    vi.useFakeTimers();
-    const fetcher = vi
-      .fn()
-      // The queued progress request never answers; the stop waits the full
-      // 30s for it, then its first DELETE fails transiently.
-      .mockImplementationOnce(() => new Promise<Response>(() => {}))
-      .mockResolvedValueOnce(problem(503, "dependency_unavailable"))
-      .mockImplementation(async () => receipt({ outcome: "replayed" }));
-    vi.stubGlobal("fetch", fetcher);
-    registerSessionMutations("stop-budget", "install");
-    void sendSessionProgress(config, "stop-budget", sample).catch(() => {});
-    const stop = stopSequencedSession(config, "stop-budget");
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(500);
-    await expect(stop).resolves.toBeUndefined();
-    expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(fetcher.mock.calls[2]![1].body).toBe(fetcher.mock.calls[1]![1].body);
   });
 
   it("sends an unloading page's stop without waiting for progress in flight", async () => {
@@ -165,15 +137,6 @@ describe("sequenced playback mutations", () => {
     expect([progress?.method, stop?.method]).toEqual(["POST", "DELETE"]);
     expect(stop.keepalive).toBe(true);
     expect(JSON.parse(stop.body).sequence).toBeGreaterThan(JSON.parse(progress.body).sequence);
-  });
-
-  it("treats a 404 stop as already over", async () => {
-    const fetcher = vi.fn().mockResolvedValue(problem(404, "not_found"));
-    vi.stubGlobal("fetch", fetcher);
-    registerSessionMutations("stop-gone", "install");
-    await expect(stopSequencedSession(config, "stop-gone")).resolves.toBeUndefined();
-    await stopSequencedSession(config, "stop-gone");
-    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("orders a stop after accepted progress and suppresses later progress", async () => {

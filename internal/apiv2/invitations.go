@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
@@ -31,6 +32,9 @@ type InvitationService interface {
 	Send(context.Context, invitations.SendInput) (*invitations.SendResult, error)
 	Resend(context.Context, int64, int64, invitations.Delivery) (*invitations.SendResult, error)
 	Revoke(context.Context, int64) error
+	// IssueAppCode starts a join through the Silo app
+	// (createInvitationAppCode).
+	IssueAppCode(context.Context, invitations.AppCodeRequest) (auth.IssuedAppCode, error)
 }
 
 type InvitationCapabilities struct {
@@ -94,6 +98,8 @@ type InvitationLookup struct {
 	ExpiresAt           Instant `json:"expires_at"`
 	ShowTour            bool    `json:"show_tour"`
 	AcceptanceAvailable bool    `json:"acceptance_available"`
+	PasswordJoin        bool    `json:"password_join" doc:"Whether the invitation can be claimed with a password here (acceptInvitationLink): false while the server has local password sign-in off."`
+	AppJoin             bool    `json:"app_join" doc:"Whether the invitation can be claimed through the Silo app here (createInvitationAppCode). Requires new enrollment, app key sign-in, local password sign-in and acceptance_available."`
 }
 type InvitationLookupOutput struct{ Body InvitationLookup }
 
@@ -183,6 +189,9 @@ func invitationOf(inv *models.Invitation) AdminInvitation {
 	return out
 }
 func invitationProblem(err error, public bool) *Problem {
+	if p, ok := passwordRuleProblem(err, "password"); ok && public {
+		return p
+	}
 	switch {
 	case errors.Is(err, invitations.ErrNotFound):
 		return NewProblem(TypeNotFound, "Invitation not found or no longer available.")
@@ -199,6 +208,9 @@ func invitationProblem(err error, public bool) *Problem {
 			WithErrors(ProblemError{Location: locationBody + ".email", Code: codeInvalid, Detail: "Enter a valid email address, like name@example.com."})
 	case errors.Is(err, invitations.ErrInvalidEmail), errors.Is(err, invitations.ErrAdminGrouped):
 		return NewProblem(TypeValidationFailed, "Invalid invitation configuration.")
+	case errors.Is(err, access.ErrGroupNotFound):
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody + ".access_group_id", Code: codeInvalid, Detail: "Access group does not exist."})
 	case errors.Is(err, invitations.ErrRoleNotAllowed):
 		return NewProblem(TypePermissionDenied, "The requested role is not allowed.")
 	case errors.Is(err, auth.ErrLocalLoginDisabled):
@@ -294,11 +306,22 @@ func registerInvitations(reg *Registry) {
 		if err != nil {
 			return nil, invitationProblem(err, true)
 		}
-		return &InvitationLookupOutput{Body: InvitationLookup{Email: view.Email, EmailRequired: view.EmailRequired, Note: view.Note, InviterName: view.InviterName, ServerName: view.ServerName, ExpiresAt: NewInstant(view.ExpiresAt), ShowTour: view.ShowTour, AcceptanceAvailable: !view.CreateProfile || svc.SupportsDefaultProfile()}}, nil
+		acceptance := !view.CreateProfile || svc.SupportsDefaultProfile()
+		appJoin := false
+		if keys := reg.deps.AppKeys; keys != nil && keys.AppKeyEnrollmentEnabled() && view.LocalPasswords && acceptance {
+			if appJoin, err = reg.appKeySwitch(ctx, keys); err != nil {
+				return nil, serviceProblem(err)
+			}
+		}
+		return &InvitationLookupOutput{Body: InvitationLookup{Email: view.Email, EmailRequired: view.EmailRequired, Note: view.Note, InviterName: view.InviterName, ServerName: view.ServerName, ExpiresAt: NewInstant(view.ExpiresAt), ShowTour: view.ShowTour, AcceptanceAvailable: acceptance,
+			PasswordJoin: view.LocalPasswords, AppJoin: appJoin}}, nil
 	}
 	accept := func(ctx context.Context, token, email, password, userAgent string) (*InvitationAcceptOutput, error) {
-		if len([]byte(password)) > 72 {
-			return nil, NewProblem(TypeValidationFailed, "Password must not exceed 72 bytes.")
+		// The byte limit holds under every policy; the schema's maxLength
+		// counts characters. Refused at the member, in the policy's words.
+		if err := (auth.PasswordPolicy{}).Check(password); errors.Is(err, auth.ErrPasswordTooLong) {
+			p, _ := passwordRuleProblem(err, "password")
+			return nil, p
 		}
 		svc, p := reg.invitationService()
 		if p != nil {

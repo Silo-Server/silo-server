@@ -5,13 +5,6 @@ import (
 	"testing"
 )
 
-// watchlistPrefFunc stands in for the profile's requests.watchlist_auto_request.
-type watchlistPrefFunc func(userID int, profileID string) bool
-
-func (f watchlistPrefFunc) WatchlistAutoRequest(_ context.Context, userID int, profileID string) bool {
-	return f(userID, profileID)
-}
-
 func newWatchlistTestService(store *fakeStore) *Service {
 	store.settings.WatchlistRequests = true
 	store.trackActive = true

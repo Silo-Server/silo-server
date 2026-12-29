@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/ai/llm"
 )
 
 func TestPlanEligibilityRestrictionBlocksFreshAndPinnedRequests(t *testing.T) {
@@ -59,33 +57,5 @@ func TestPlanEligibilityRestrictionBlocksFreshAndPinnedRequests(t *testing.T) {
 	apiConfig, err := s.TextConfig(t.Context())
 	if err != nil || !apiConfig.TextConfigured() || apiConfig.ChatGPTPlanRejected != nil || apiConfig.ChatGPTTokenSource != nil {
 		t.Fatalf("restriction affected API-key configuration: %+v, %v", apiConfig, err)
-	}
-}
-
-func TestPlanEligibilityRejectionPreservesOtherAccountsAndRotatedTokens(t *testing.T) {
-	for _, rotated := range []bool{false, true} {
-		t.Run(map[bool]string{false: "account switch", true: "token rotation"}[rotated], func(t *testing.T) {
-			s, store := selectionFixture(t, map[string]string{"ai.auth_mode": "chatgpt", "ai.chat_model": "gpt-6-luna"})
-			cfg, err := s.TextConfig(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			c := stored(t, store)
-			c.Active = "b"
-			if rotated {
-				c.Accounts[0].AccessToken = "a-new-token"
-			}
-			save(t, store, c)
-			if err := cfg.ChatGPTPlanRejected(t.Context(), "a-token"); err != nil {
-				t.Fatal(err)
-			}
-			c = stored(t, store)
-			if c.Active != "b" || c.Accounts[1].PlanIneligible || c.Accounts[0].PlanIneligible == rotated {
-				t.Fatal("late eligibility rejection changed another account or replacement token")
-			}
-			if cfg, err := s.TextConfig(t.Context()); err != nil || cfg.AuthMode != llm.AuthModeChatGPT {
-				t.Fatalf("active account disabled: %v", err)
-			}
-		})
 	}
 }

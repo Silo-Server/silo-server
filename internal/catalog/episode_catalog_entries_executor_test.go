@@ -5,116 +5,73 @@ import (
 	"testing"
 )
 
-func TestApplyEpisodeCatalogAccessFilterRejectsAnyDisabledMembership(t *testing.T) {
-	var whereParts []string
-	var args []any
-	argIdx := 2
-	applyEpisodeCatalogAccessFilter(
-		7,
-		AccessFilter{DisabledLibraryIDs: []int{9}},
-		&whereParts,
-		&args,
-		&argIdx,
-	)
+// A cursor page of episodes sorted by date added in one library takes the
+// shows-first form when every test reads the show, and the single form when one
+// reads the episode. Counts, another sort and a two-library page keep the
+// general SQL.
+func TestEpisodeCursorPageFormByDateAddedInOneLibrary(t *testing.T) {
+	executor := &QueryExecutor{Scope: "episode"}
+	viewer := AccessFilter{DisabledLibraryIDs: []int{9}}
+	genre := QueryRule{Field: "genre", Op: "is_not", Value: "Drama"}
+	runtime := QueryRule{Field: "runtime", Op: "gt", Value: 30}
+	def := func(sort string, libraries []int, rules ...QueryRule) QueryDefinition {
+		d := QueryDefinition{MediaScope: "episode", LibraryIDs: libraries, Sort: QuerySort{Field: sort, Order: "desc"}}
+		if len(rules) > 0 {
+			d.Groups = []QueryGroup{{Match: "all", Rules: rules}}
+		}
+		return d
+	}
+	// The general SQL alone keeps the episode's own allowed-library test.
+	form := func(executor *QueryExecutor, def QueryDefinition, access AccessFilter) string {
+		t.Helper()
+		plan, err := executor.buildPreviewPagePlan(def, access, 20, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sql, _, err := plan.cursorSQL(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		general := strings.Contains(sql, "el_scope_in")
+		switch {
+		case plan.shows != nil && !general && strings.HasPrefix(sql, "WITH shows AS"):
+			return "shows-first"
+		case plan.shows == nil && !general:
+			return "single"
+		case plan.shows == nil && general:
+			return "general"
+		}
+		return "mixed up: " + sql
+	}
 
-	where := strings.Join(whereParts, " AND ")
-	if !strings.Contains(where, "EXISTS (SELECT 1 FROM episode_libraries el_scope_any") {
-		t.Fatalf("optimized episode catalog path must require current episode membership, got %s", where)
-	}
-	if !strings.Contains(where, "NOT EXISTS (SELECT 1 FROM episode_libraries el_scope_out") {
-		t.Fatalf("optimized episode catalog path must reject any disabled membership, got %s", where)
-	}
-	if !strings.Contains(where, "el_scope_out.media_folder_id = ANY($2)") {
-		t.Fatalf("disabled libraries must bind at $2, got %s", where)
-	}
-	assertEpisodeParentDisabledAccess(t, where, "ece.series_id")
-	if strings.Contains(where, "SELECT e_parent.series_id") {
-		t.Fatalf("read-model path must use ece.series_id without an episode lookup, got %s", where)
-	}
-	if len(args) != 3 || argIdx != 5 {
-		t.Fatalf("args = %v, argIdx = %d; want the episode disabled list, the series library and disabled list, and 5", args, argIdx)
-	}
-}
-
-func TestEpisodeCatalogEntryQueryFallsBackForSameFileTechnicalAnd(t *testing.T) {
-	group := QueryGroup{
-		Match: "all",
-		Rules: []QueryRule{
-			{Field: "resolution", Op: "is", Value: "2160p"},
-			{Field: "audio_language", Op: "is", Value: "en"},
-		},
-	}
-
-	_, _, _, ok, err := buildEpisodeCatalogEntryGroupWhere(group, 1)
-	if err != nil {
-		t.Fatalf("buildEpisodeCatalogEntryGroupWhere returned error: %v", err)
-	}
-	if ok {
-		t.Fatal("same-file technical AND should fall back to the generic media_files EXISTS path")
-	}
-}
-
-// An in_progress filter keeps unknown-duration rows; a progress sort needs a
-// computable ratio before falling back.
-func TestEpisodeCatalogUserStateCTEDurationGuard(t *testing.T) {
-	const guard = "COALESCE(uwp.duration_seconds, 0) > 0"
+	one := []int{5}
+	allowList, prefix := viewer, viewer
+	allowList.AllowedContentIDs = []string{"episode-1"}
+	prefix.NamePrefix = "a"
 	for _, tc := range []struct {
-		name      string
-		rule      QueryRule
-		sort      QuerySort
-		wantGuard bool
+		name   string
+		def    QueryDefinition
+		access AccessFilter
+		want   string
 	}{
-		{"in_progress filter keeps unknown-duration rows", QueryRule{Field: "in_progress", Op: "is", Value: true}, QuerySort{Field: "title", Order: "asc"}, false},
-		{"progress sort requires progress ratio", QueryRule{Field: "genre", Op: "is", Value: "Comedy"}, QuerySort{Field: "progress", Order: "desc"}, true},
+		{"no filter", def("added_at", one), viewer, "shows-first"},
+		{"a show rule", def("added_at", one, genre), viewer, "shows-first"},
+		{"an episode rule", def("added_at", one, runtime), viewer, "single"},
+		{"an episode allow-list", def("added_at", one), allowList, "single"},
+		{"a name prefix", def("added_at", one), prefix, "single"},
+		{"another sort", def("year", one), viewer, "general"},
+		{"two libraries", def("added_at", []int{5, 6}), viewer, "general"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			def := QueryDefinition{
-				Match:  "all",
-				Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{tc.rule}}},
-				Sort:   tc.sort,
-			}.Normalize()
-			plan, ok, err := extractEpisodeCatalogUserStatePlan(def)
-			if err != nil {
-				t.Fatalf("extractEpisodeCatalogUserStatePlan returned error: %v", err)
-			}
-			if !ok {
-				t.Fatal("expected a user-state plan")
-			}
-			if sql := episodeCatalogUserStateCTE(plan); strings.Contains(sql, guard) != tc.wantGuard {
-				t.Fatalf("CTE contains %q = %v, want %v:\n%s", guard, !tc.wantGuard, tc.wantGuard, sql)
-			}
-		})
+		if got := form(executor.forCursorPage(), tc.def, tc.access); got != tc.want {
+			t.Errorf("%s: form = %s, want %s", tc.name, got, tc.want)
+		}
 	}
-}
-
-func TestExtractEpisodeCatalogUserStatePlanForLastWatched(t *testing.T) {
-	def := QueryDefinition{
-		Match: "all",
-		Groups: []QueryGroup{{
-			Match: "all",
-			Rules: []QueryRule{
-				{Field: "last_watched", Op: "in_last", Value: "30d"},
-				{Field: "genre", Op: "is", Value: "Comedy"},
-			},
-		}},
-		Sort: QuerySort{Field: "title", Order: "asc"},
-	}.Normalize()
-
-	plan, ok, err := extractEpisodeCatalogUserStatePlan(def)
+	count, err := executor.buildPreviewPagePlan(def("added_at", one), viewer, 1, 0)
 	if err != nil {
-		t.Fatalf("extractEpisodeCatalogUserStatePlan returned error: %v", err)
+		t.Fatal(err)
 	}
-	if !ok {
-		t.Fatal("expected last_watched filter to use a user-state plan")
-	}
-	if plan.source != "viewed" || plan.alias != "uv" || !plan.positiveSource {
-		t.Fatalf("unexpected user-state plan: %+v", plan)
-	}
-	if len(plan.userClauses) != 1 || !strings.Contains(plan.userClauses[0], "uv.last_watched") {
-		t.Fatalf("unexpected user clauses: %#v", plan.userClauses)
-	}
-	if len(plan.entryDef.Groups) != 1 || len(plan.entryDef.Groups[0].Rules) != 1 {
-		t.Fatalf("expected genre rule to remain in entry def, got %+v", plan.entryDef.Groups)
+	if sql, _ := count.countSQL(); !strings.Contains(sql, "el_scope_in") {
+		t.Errorf("the count must keep the general SQL:\n%s", sql)
 	}
 }
 

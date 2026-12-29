@@ -18,8 +18,21 @@ address is a legal, unambiguous username). To make that natural on the apps,
 lookup misses and the input parses as an email address
 (`internal/auth/provider.go`).
 
+**Joining through the Silo app.** Where app key sign-in and local password
+sign-in are both on, the invite page also offers "Join with the Silo app"
+(`docs/architecture/app-keys.md`, "App codes"). The page asks for a username
+when the invitation has no address (an email is then optional), and
+`POST /invitations/app-code` checks the invitation as accept does, reserves the
+name and returns a ten-minute app code. Nothing else changes until the app
+redeems the code: then one transaction claims the invitation through the same
+claim accept uses, creates the account with no password and the invitation's
+access, and enrolls the app's keys. An emailed invitation's account takes its
+address as name and email, as with a password. The lookup's `password_join` and
+`app_join` say which paths work, and the invitation email's wording fits both.
+
 **No user row exists until accept.** A typo'd address cannot squat a username
-or linger as a ghost account. `Send` refuses addresses that already have an
+or linger as a ghost account. An app code's reservation lasts ten minutes and
+creates nothing; the account insert at redeem decides who gets a name. `Send` refuses addresses that already have an
 account, checking both the email and username columns (the address is the
 future username).
 
@@ -54,6 +67,15 @@ line and `Referer` header; [Link tokens](password-resets.md#link-tokens) has the
   Admin accounts are never grouped, so an `admin` invitation with an
   `access_group_id` is rejected at send (`422`) rather than stored and then
   silently dropped at accept.
+- **A group outlives its pending invitations.** Deleting an access group is
+  refused (`409`) while a pending invitation uses it. Otherwise, the delete
+  revokes the group's expired invitations in the same transaction, so resending
+  one cannot fall back to the default group. Accepted and already revoked
+  invitations do not block the delete; they only lose their group reference.
+  Create and resend lock the libraries they name, then the group, then any
+  invitation row. A library delete locks the library before writing access
+  groups, and a group delete locks the group before its invitations. Following
+  the same order keeps create and resend from deadlocking with either.
 
 ## Lifecycle invariants
 
@@ -155,7 +177,16 @@ Postgres (the default, `user_profile_onboarding`) and the per-user SQLite
 store (`internal/userdb`, `profile_onboarding`).
 Completion and skips are monotonic (upserts `COALESCE`-keep existing
 timestamps) and sync across devices: finishing the tour on the web means the
-phone does not ask again. The tour is not invite-only — any profile without a
-completion record for the current `TourID` gets it; the invitation's
-`show_tour` flag only suppresses it deliberately. A materially different
-future tour mints a new `TourID` rather than resetting anyone's state.
+phone does not ask again. A materially different future
+tour gets a new `TourID` so earlier completions do not hide it.
+
+An invitation with `show_tour=false` records the current tour ID on the account
+in the claim transaction. A profile may not exist yet. On the first state read
+for the primary profile, the server saves a skip only if that tour has no
+progress. An existing revision wins, including a concurrent first read.
+Other profiles on the account start their own tours.
+
+Web resumes the saved step if the current manifest still offers it.
+An explicit replay starts at the beginning. The recommendations step and
+the favorites picker share the recommendations gate. An empty favorites
+list never reopens the picker on Home.

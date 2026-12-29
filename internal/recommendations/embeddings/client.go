@@ -16,23 +16,28 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 // ClientConfig holds embedding client configuration.
 type ClientConfig struct {
-	BaseURL string
-	Model   string
-	APIKey  string // empty for Ollama
+	// ProviderID is the AI provider registry entry; usage is filed under it.
+	ProviderID string
+	BaseURL    string
+	Model      string
+	APIKey     string // empty for Ollama
 }
 
 // Client calls an embeddings API (OpenAI-compatible or Gemini).
 type Client struct {
 	cfg ClientConfig
-	// apiKey replaces cfg.APIKey so a rotated provider key reaches later
-	// requests without rebuilding the client.
-	apiKey     atomic.Pointer[string]
+	// cred replaces cfg.ProviderID and cfg.APIKey so a rotated provider key
+	// reaches later requests without rebuilding the client, and usage is
+	// filed under the provider whose key served the request.
+	cred       atomic.Pointer[credential]
 	httpClient *http.Client
+	usage      usage.Recorder
 }
 
 // NewClient creates a new embedding client.
@@ -46,14 +51,38 @@ func NewClient(cfg ClientConfig) *Client {
 			return http.ErrUseLastResponse
 		}},
 	}
-	c.SetAPIKey(cfg.APIKey)
+	c.SetCredential(cfg.ProviderID, cfg.APIKey)
 	return c
 }
 
-// SetAPIKey replaces the key later Embed calls send. A call in flight keeps
-// the key it started with.
-func (c *Client) SetAPIKey(key string) {
-	c.apiKey.Store(&key)
+type credential struct {
+	providerID string
+	apiKey     string
+}
+
+// SetCredential replaces the provider and key later Embed calls use. A call
+// in flight keeps the ones it started with.
+func (c *Client) SetCredential(providerID, key string) {
+	c.cred.Store(&credential{providerID: providerID, apiKey: key})
+}
+
+// SetUsageRecorder installs the recorder every answered request reports to.
+// Call it before the client serves requests; nil records nothing.
+func (c *Client) SetUsageRecorder(r usage.Recorder) {
+	c.usage = r
+}
+
+// recordUsage files one 200 reply. Embedding models bill input only. Like
+// the chat client, a reply counts when Silo could use it (usable: its vectors
+// passed every check) or the provider reported usage for it; a refusal or
+// rejected reply without usage bills nothing.
+func (c *Client) recordUsage(ctx context.Context, providerID string, inputTokens int64, usable bool) {
+	if c.usage == nil || (!usable && inputTokens == 0) {
+		return
+	}
+	c.usage.Record(ctx, usage.Usage{
+		ProviderID: providerID, Model: c.cfg.Model, Feature: usage.FeatureEmbeddings, InputTokens: inputTokens,
+	})
 }
 
 // isGemini returns true if the base URL points to the Google Generative AI API.
@@ -75,6 +104,12 @@ type embeddingResponse struct {
 		// used instead.
 		Index *int `json:"index"`
 	} `json:"data"`
+	// Usage is decoded on its own by read, leniently.
+	Usage embeddingUsage `json:"-"`
+}
+
+type embeddingUsage struct {
+	PromptTokens usage.Count `json:"prompt_tokens"`
 }
 
 // --- Gemini types ---
@@ -100,6 +135,12 @@ type geminiEmbedResponse struct {
 	Embeddings []struct {
 		Values []float32 `json:"values"`
 	} `json:"embeddings"`
+	// UsageMetadata is decoded on its own by read, leniently.
+	UsageMetadata geminiUsage `json:"-"`
+}
+
+type geminiUsage struct {
+	PromptTokenCount usage.Count `json:"promptTokenCount"`
 }
 
 // maxRetryDelay caps how long one retry waits after a 429. A provider that
@@ -224,7 +265,8 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 	if llm.HasAPIVersion(c.cfg.BaseURL) {
 		url = strings.TrimRight(c.cfg.BaseURL, "/") + "/embeddings"
 	}
-	apiKey := *c.apiKey.Load()
+	cred := *c.cred.Load()
+	apiKey := cred.apiKey
 
 	maxAttempts := 6
 	var resp *http.Response
@@ -296,22 +338,42 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var embResp embeddingResponse
-	if err := json.NewDecoder(resp.Body).Decode(&embResp); err != nil {
+	results, err := embResp.read(resp.Body, len(texts))
+	c.recordUsage(ctx, cred.providerID, int64(embResp.Usage.PromptTokens), err == nil)
+	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// read decodes an OpenAI-compatible reply into r and returns one checked
+// vector per input. r keeps the reported usage when the vectors are rejected.
+func (r *embeddingResponse) read(body io.Reader, inputs int) ([][]float32, error) {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read embedding response: %w", err)
+	}
+	// A malformed usage object reads as no usage and never rejects the vectors.
+	var meta struct {
+		Usage embeddingUsage `json:"usage"`
+	}
+	_ = json.Unmarshal(raw, &meta)
+	r.Usage = meta.Usage
+	if err := json.Unmarshal(raw, r); err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
-
-	if len(embResp.Data) != len(texts) {
-		return nil, fmt.Errorf("embedding API returned %d vectors for %d inputs", len(embResp.Data), len(texts))
+	if len(r.Data) != inputs {
+		return nil, fmt.Errorf("embedding API returned %d vectors for %d inputs", len(r.Data), inputs)
 	}
-	results := make([][]float32, len(texts))
-	filled := make([]bool, len(texts))
-	for i, d := range embResp.Data {
+	results := make([][]float32, inputs)
+	filled := make([]bool, inputs)
+	for i, d := range r.Data {
 		index := i
 		if d.Index != nil {
 			index = *d.Index
 		}
 		if index < 0 || index >= len(results) || filled[index] {
-			return nil, fmt.Errorf("embedding API returned an invalid or repeated index %d for %d inputs", index, len(texts))
+			return nil, fmt.Errorf("embedding API returned an invalid or repeated index %d for %d inputs", index, inputs)
 		}
 		results[index] = d.Embedding
 		filled[index] = true
@@ -342,7 +404,8 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	// The key travels in a header: a URL query parameter would surface in
 	// transport errors, which quote the request URL.
 	url := fmt.Sprintf("%s/v1beta/%s:batchEmbedContents", c.cfg.BaseURL, modelRef)
-	apiKey := *c.apiKey.Load()
+	cred := *c.cred.Load()
+	apiKey := cred.apiKey
 
 	maxAttempts := 6
 	var resp *http.Response
@@ -408,15 +471,36 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var gresp geminiEmbedResponse
-	if err := json.NewDecoder(resp.Body).Decode(&gresp); err != nil {
+	results, err := gresp.read(resp.Body, len(texts))
+	// Older batchEmbedContents responses carry no usageMetadata and record 0.
+	c.recordUsage(ctx, cred.providerID, int64(gresp.UsageMetadata.PromptTokenCount), err == nil)
+	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// read decodes a batchEmbedContents reply into r and returns one checked
+// vector per input. r keeps the reported usage when the vectors are rejected.
+func (r *geminiEmbedResponse) read(body io.Reader, inputs int) ([][]float32, error) {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read gemini embedding response: %w", err)
+	}
+	// Malformed usage metadata reads as no usage and never rejects the vectors.
+	var meta struct {
+		UsageMetadata geminiUsage `json:"usageMetadata"`
+	}
+	_ = json.Unmarshal(raw, &meta)
+	r.UsageMetadata = meta.UsageMetadata
+	if err := json.Unmarshal(raw, r); err != nil {
 		return nil, fmt.Errorf("decode gemini embedding response: %w", err)
 	}
-
-	if len(gresp.Embeddings) != len(texts) {
-		return nil, fmt.Errorf("gemini embedding API returned %d vectors for %d inputs", len(gresp.Embeddings), len(texts))
+	if len(r.Embeddings) != inputs {
+		return nil, fmt.Errorf("gemini embedding API returned %d vectors for %d inputs", len(r.Embeddings), inputs)
 	}
-	results := make([][]float32, len(texts))
-	for i, emb := range gresp.Embeddings {
+	results := make([][]float32, inputs)
+	for i, emb := range r.Embeddings {
 		results[i] = emb.Values
 	}
 	if err := checkVectors(results); err != nil {

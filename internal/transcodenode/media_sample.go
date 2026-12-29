@@ -129,7 +129,7 @@ func ProtocolMediaSample(schemas huma.Registry) workerprotocol.Operation {
 	return workerprotocol.Operation{
 		Listener: listener, Method: http.MethodPost, Path: mediasample.RemotePath,
 		Handler: "(*internal/transcodenode.Server).handleMediaSample", AuthClass: bearerClass,
-		Description: "Run one software media sampling request on the granted source with the node's ffmpeg and return its result. Read-only analysis; a repeated request decodes the file again. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503.",
+		Description: "Run one software media sampling request on the granted source with the node's ffmpeg and return its result. Read-only analysis; a repeated request decodes the file again. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503.",
 		RetrySafety: "natural_idempotent",
 		RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{jsonMedia: {Schema: request}}},
 		Responses: map[string]*huma.Response{
@@ -138,7 +138,7 @@ func ProtocolMediaSample(schemas huma.Registry) workerprotocol.Operation {
 			"409": {Description: mountMismatchDescription, Content: map[string]*huma.MediaType{jsonMedia: failure}},
 			"401": {Description: "Unauthorized", Content: map[string]*huma.MediaType{textMedia: text}},
 			"422": {Description: "Sampling failed; reason is the run's classified cause", Content: map[string]*huma.MediaType{jsonMedia: failure}},
-			"503": {Description: "Node or the core's source authority unavailable", Content: map[string]*huma.MediaType{jsonMedia: failure, textMedia: text}},
+			"503": {Description: "Node, the core's source authority or the node's mount unavailable", Content: map[string]*huma.MediaType{jsonMedia: failure, textMedia: text}},
 		},
 	}
 }

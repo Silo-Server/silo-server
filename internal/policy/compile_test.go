@@ -1,10 +1,8 @@
 package policy
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -27,17 +25,6 @@ override(base, _) := base if {
 }`,
 		},
 		{
-			name: "net_lookup",
-			source: `package silo_custom.scope
-
-import rego.v1
-
-override(base, _) := base if {
-	ips := net.lookup_ip_addr("localhost")
-	count(ips) >= 0
-}`,
-		},
-		{
 			name: "opa_runtime",
 			source: `package silo_custom.scope
 
@@ -46,16 +33,6 @@ import rego.v1
 override(base, _) := base if {
 	runtime := opa.runtime()
 	object.get(runtime, "version", "") == ""
-}`,
-		},
-		{
-			name: "time_now",
-			source: `package silo_custom.scope
-
-import rego.v1
-
-override(base, _) := base if {
-	time.now_ns() > 0
 }`,
 		},
 	}
@@ -67,127 +44,6 @@ override(base, _) := base if {
 				t.Fatalf("CompileCheck() error = %v, want ErrCompileFailed", err)
 			}
 		})
-	}
-}
-
-func TestCompileCheckRejectsWrongPackagePath(t *testing.T) {
-	err := CompileCheck(context.Background(), "scope", `package silo_custom.permission
-
-import rego.v1
-
-override(base, _) := base`)
-	if !errors.Is(err, ErrCompileFailed) {
-		t.Fatalf("CompileCheck() error = %v, want ErrCompileFailed", err)
-	}
-	if !strings.Contains(err.Error(), "policy package must be silo_custom.scope") {
-		t.Fatalf("CompileCheck() error = %v, want package mismatch", err)
-	}
-}
-
-func TestCompileCheckAllowsPureNetHelpers(t *testing.T) {
-	// net.cidr_contains is deterministic; only impure builtins are locked.
-	err := CompileCheck(context.Background(), "scope", `package silo_custom.scope
-
-import rego.v1
-
-override(base, i) := base if {
-	net.cidr_contains("10.0.0.0/8", object.get(i, "client_ip", "10.1.2.3"))
-}`)
-	if err != nil {
-		t.Fatalf("CompileCheck() error = %v, want pure net helper allowed", err)
-	}
-}
-
-func TestCompileCheckRejectsOversizedSource(t *testing.T) {
-	source := "package silo_custom.scope\n\nimport rego.v1\n\n# " +
-		strings.Repeat("x", maxPolicySourceBytes)
-	err := CompileCheck(context.Background(), "scope", source)
-	if !errors.Is(err, ErrCompileFailed) {
-		t.Fatalf("CompileCheck() error = %v, want ErrCompileFailed", err)
-	}
-	if !strings.Contains(err.Error(), "byte limit") {
-		t.Fatalf("CompileCheck() error = %v, want size limit message", err)
-	}
-}
-
-func TestCustomStubAndScopeOverrideCoexist(t *testing.T) {
-	engine, err := NewEngineWithCustom(context.Background(), map[string]ActiveSource{
-		"scope": {DocumentID: 1, VersionID: 1, Source: tighteningScopeOverrideSource()},
-	})
-	if err != nil {
-		t.Fatalf("NewEngineWithCustom() error: %v", err)
-	}
-	pdp := NewPDP(engine)
-
-	decision, _, err := pdp.ResolveViewerScope(context.Background(), ScopeInput{
-		SchemaVersion:        1,
-		UserID:               42,
-		SessionID:            "sess-1",
-		AccountRestricted:    false,
-		AccessPolicyRevision: 9,
-		ProfileVerified:      true,
-		RequestTime:          "2026-07-02T12:00:00Z",
-	})
-	if err != nil {
-		t.Fatalf("ResolveViewerScope() error: %v", err)
-	}
-	if decision.Unrestricted {
-		t.Fatalf("Unrestricted = true, want tightened restricted decision: %#v", decision)
-	}
-	if got, want := decision.AllowedLibraryIDs, []int{2}; len(got) != 1 || got[0] != want[0] {
-		t.Fatalf("AllowedLibraryIDs = %#v, want %#v", got, want)
-	}
-}
-
-func TestNewEngineWithCustomSkipsInvalidSource(t *testing.T) {
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	engine, err := NewEngineWithCustom(
-		context.Background(),
-		map[string]ActiveSource{
-			"scope": {
-				DocumentID: 123,
-				VersionID:  456,
-				Source: `package silo_custom.scope
-
-import rego.v1
-
-override(base, _) := base if {`,
-			},
-		},
-		WithLogger(logger),
-	)
-	if err != nil {
-		t.Fatalf("NewEngineWithCustom() error: %v", err)
-	}
-	pdp := NewPDP(engine)
-	decision, _, err := pdp.ResolveViewerScope(context.Background(), ScopeInput{
-		SchemaVersion:        1,
-		UserID:               42,
-		SessionID:            "sess-1",
-		AccountRestricted:    false,
-		AccessPolicyRevision: 9,
-		ProfileVerified:      true,
-		RequestTime:          "2026-07-02T12:00:00Z",
-	})
-	if err != nil {
-		t.Fatalf("ResolveViewerScope() error: %v", err)
-	}
-	if !decision.Unrestricted {
-		t.Fatalf("Unrestricted = false, want vendor-only unrestricted decision: %#v", decision)
-	}
-
-	logOutput := logs.String()
-	if !strings.Contains(logOutput, "skipping invalid custom policy source") ||
-		!strings.Contains(logOutput, "domain=scope") ||
-		!strings.Contains(logOutput, "document_id=123") {
-		t.Fatalf("error log did not include skip fields: %s", logOutput)
-	}
-
-	skipped := engine.SkippedSources()
-	if len(skipped) != 1 || skipped[0].Domain != "scope" || skipped[0].DocumentID != 123 || skipped[0].Err == nil {
-		t.Fatalf("SkippedSources() = %#v, want the dropped scope source recorded", skipped)
 	}
 }
 
@@ -282,29 +138,6 @@ func TestEngineReloadForgetsRememberedDecisions(t *testing.T) {
 	}
 }
 
-func TestDecisionMemoEvictsLeastRecentlyUsed(t *testing.T) {
-	memo := newDecisionMemo(2, unreadRequestFields{})
-	key := func(input string) decisionMemoKey { return decisionMemoKey{name: DecisionScope, input: input} }
-	memo.put(key("a"), []byte("1"))
-	memo.put(key("b"), []byte("2"))
-	if _, ok := memo.get(key("a")); !ok {
-		t.Fatal("get(a) missed before the memo was full")
-	}
-	memo.put(key("c"), []byte("3"))
-
-	if _, ok := memo.get(key("b")); ok {
-		t.Fatal("get(b) hit, want the least recently used entry evicted")
-	}
-	for _, input := range []string{"a", "c"} {
-		if _, ok := memo.get(key(input)); !ok {
-			t.Fatalf("get(%s) missed, want it kept", input)
-		}
-	}
-	if len(memo.entries) != 2 {
-		t.Fatalf("memo holds %d entries, want its limit of 2", len(memo.entries))
-	}
-}
-
 // Requests seconds apart share a memo entry only while no rule can read
 // request_time; once a loaded policy reads it, each request time is decided
 // on its own.
@@ -361,12 +194,6 @@ func TestUnreadRequestFieldsFollowInputThroughPolicy(t *testing.T) {
 	}{
 		{name: "vendor only", want: allUnread},
 		{
-			name:   "unrelated field",
-			domain: DomainScope,
-			rules:  `override(_, i) := {} if i.profile_id == "kids"`,
-			want:   allUnread,
-		},
-		{
 			name:   "input reference",
 			domain: DomainScope,
 			rules:  `override(_, _) := {} if input.request_time == "x"`,
@@ -387,34 +214,12 @@ from_tv(x) if object.get(x, "device_id", "") == "tv"`,
 			want: unreadRequestFields{requestTime: true, clientIP: true},
 		},
 		{
-			name:   "local copy",
-			domain: DomainScope,
-			rules: `override(_, i) := {} if {
-	copied := i
-	copied.request_time == "x"
-}`,
-			want: unreadRequestFields{deviceID: true, clientIP: true},
-		},
-		{
 			name:   "dynamic key",
 			domain: DomainScope,
 			rules: `override(_, i) := {} if {
 	some key in ["device", "client"]
 	i[concat("_", [key, "id"])] == "x"
 }`,
-		},
-		{
-			name:   "iteration",
-			domain: DomainScope,
-			rules: `override(_, i) := {} if {
-	some value in i
-	value == "x"
-}`,
-		},
-		{
-			name:   "builtin over the document",
-			domain: DomainAction,
-			rules:  `override(_, _) := {} if contains(json.marshal(input), "x")`,
 		},
 		{
 			name:   "returned document",

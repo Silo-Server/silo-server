@@ -16,8 +16,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type ArtifactStore interface {
@@ -49,6 +51,7 @@ const (
 	templateBundleApplyTimeout = 2 * time.Hour
 	storageTransitionTimeout   = 7 * 24 * time.Hour
 	jobTimeoutLong             = 2 * time.Hour // catalog_export, catalog_import
+	exportUploadTimeout        = 30 * time.Minute
 )
 
 type Runner struct {
@@ -116,11 +119,23 @@ type StorageTransitionProgress struct {
 
 const storageTransitionPhaseRestartPending = "restart_pending"
 
+// Reasons a storage transition's destination check failed. They name no path,
+// bucket or endpoint, so API responses may carry them.
+const (
+	StorageTargetNotWritable    = "not_writable"
+	StorageTargetReadOnly       = "read_only"
+	StorageTargetFull           = "storage_full"
+	StorageTargetUnreachable    = "unreachable"
+	StorageTargetAccessDenied   = "access_denied"
+	StorageTargetBucketNotFound = "bucket_not_found"
+)
+
 type StorageTransitionReceipt struct {
 	Phase                 string `json:"phase"`
 	VerifiedObjects       int    `json:"verified_objects"`
 	ClaimGeneration       int64  `json:"claim_generation,omitzero"`
 	FailureCategory       string `json:"failure_category,omitempty"`
+	FailureReason         string `json:"failure_reason,omitempty"`
 	RestartRequired       bool   `json:"restart_required,omitzero"`
 	ManualRestartRequired bool   `json:"manual_restart_required,omitzero"`
 }
@@ -135,6 +150,11 @@ type storageTransitionCancellationRecorder interface {
 
 type storageTransitionCommitResult interface {
 	StorageTransitionCommitUnknown() bool
+}
+
+type storageTransitionFailure interface {
+	error
+	StorageTransitionFailureReason() string
 }
 
 type storageTransitionRestartResult interface {
@@ -187,26 +207,49 @@ func (r *Runner) SetStorageTransitionCommitted(callback func(context.Context) er
 	r.storageTransitionCommitted = callback
 }
 
-func (r *Runner) Start() {
+// Start runs queued jobs until Stop. A job counts as work while it runs too:
+// this server recovers it if the one running it dies.
+func (r *Runner) Start(queues *workpoll.Poller) {
+	queued := queues.Watch(workpoll.Queue{
+		Name:    "admin_jobs",
+		HasWork: `EXISTS (SELECT 1 FROM admin_jobs WHERE status IN ('queued', 'running'))`,
+		Every:   r.pollInterval,
+	})
 	go func() {
 		r.requeueStaleJobs()
 
-		pollTicker := time.NewTicker(r.pollInterval)
+		poll := time.NewTimer(r.pollInterval)
 		cleanupTicker := time.NewTicker(r.cleanupInterval)
-		defer pollTicker.Stop()
+		defer poll.Stop()
 		defer cleanupTicker.Stop()
 
 		for {
 			select {
 			case <-r.stop:
 				return
-			case <-pollTicker.C:
+			case <-queued.C:
 				r.runNext()
+				poll.Reset(queued.Interval)
+			case <-poll.C:
+				r.runNext()
+				poll.Reset(queued.Interval)
 			case <-cleanupTicker.C:
 				r.cleanupExpired()
 			}
 		}
 	}()
+}
+
+// catalogJobTypes run before queued image cache cleanups.
+var catalogJobTypes = []string{
+	JobTypeCatalogImport,
+	JobTypeCatalogExport,
+	JobTypeItemRefresh,
+	JobTypeLibraryRefresh,
+	JobTypeDeleteLibrary,
+	JobTypeTemplateBundleApply,
+	JobTypeStorageTransition,
+	JobTypeBackupRestore,
 }
 
 func (r *Runner) Stop() {
@@ -219,16 +262,7 @@ func (r *Runner) runNext() {
 	r.requeueStaleJobs()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	job, err := r.repo.ClaimNextQueuedByTypes(ctx, []string{
-		JobTypeCatalogImport,
-		JobTypeCatalogExport,
-		JobTypeItemRefresh,
-		JobTypeLibraryRefresh,
-		JobTypeDeleteLibrary,
-		JobTypeTemplateBundleApply,
-		JobTypeStorageTransition,
-		JobTypeBackupRestore,
-	})
+	job, err := r.repo.ClaimNextQueuedByTypes(ctx, catalogJobTypes)
 	cancel()
 	if err != nil {
 		slog.Warn("admin jobs: failed to claim next catalog job", "error", err)
@@ -379,9 +413,15 @@ func (r *Runner) executeStorageTransition(job *models.AdminJob) {
 			r.cancelJob(job.ID, current, total, "Storage transition canceled; verified copy checkpoints retained")
 			return
 		}
-		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), StorageTransitionReceipt{
+		slog.ErrorContext(ctx, "admin jobs: storage transition failed", "component", "adminjob",
+			"job_id", job.ID, "phase", phase, "policy", req.Policy, "error", s3client.LogText(err))
+		receipt := StorageTransitionReceipt{
 			Phase: "failed", VerifiedObjects: max(current, 0), ClaimGeneration: job.ClaimGeneration, FailureCategory: storageTransitionFailureCategory(phase),
-		})
+		}
+		if failure, ok := errors.AsType[storageTransitionFailure](err); ok {
+			receipt.FailureReason = failure.StorageTransitionFailureReason()
+		}
+		r.failJobWithResult(job.ID, current, total, "Storage transition failed", err.Error(), receipt)
 		return
 	}
 	if total == 0 {
@@ -829,7 +869,8 @@ func (r *Runner) executeLibraryRefresh(job *models.AdminJob) {
 				return
 			case <-ticker.C:
 				current, err := r.repo.GetByID(ctx, job.ID)
-				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration) {
+				// Recovery can also fail the job for good, without a later claim.
+				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration || current.Status == StatusFailed) {
 					cancel()
 					return
 				}
@@ -962,7 +1003,17 @@ func (r *Runner) requeueStaleJobs() {
 	ctx, cancel := context.WithTimeout(r.executionContext(), 30*time.Second)
 	defer cancel()
 
-	if requeued, err := r.repo.RequeueStaleRunning(ctx, time.Now().UTC().Add(-r.staleAfter)); err != nil {
+	failed, err := r.repo.FailStaleAtClaimLimit(ctx, r.staleAfter, time.Now().UTC().Add(r.retention))
+	if err != nil {
+		// Other jobs can still be recovered: requeueing leaves a job at its limit alone.
+		slog.Warn("admin jobs: failed to stop repeatedly interrupted jobs", "error", err)
+	}
+	for _, job := range failed {
+		slog.Error("admin jobs: job failed after repeated interruptions", "job_id", job.ID, "job_type", job.JobType, "claims", job.ClaimGeneration)
+		r.publishJob(ctx, notifications.TypeJobFailed, job)
+	}
+
+	if requeued, err := r.repo.RequeueStaleRunning(ctx, r.staleAfter); err != nil {
 		slog.Warn("admin jobs: failed to requeue stale jobs", "error", err)
 	} else if requeued > 0 {
 		slog.Info("admin jobs: requeued stale jobs", "count", requeued)
@@ -986,8 +1037,10 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 	ctx, cancel := context.WithTimeout(r.executionContext(), jobTimeoutLong)
 	defer cancel()
 
-	heartbeatStop := make(chan struct{})
-	go r.heartbeatLoop(ctx, job.ID, heartbeatStop)
+	// The heartbeat outlives ctx: recovery must not count a slow upload as a lost worker.
+	heartbeatCtx, stopHeartbeat := context.WithTimeout(r.executionContext(), jobTimeoutLong+exportUploadTimeout)
+	defer stopHeartbeat()
+	go r.heartbeatLoop(heartbeatCtx, job.ID, nil)
 
 	if err := r.repo.UpdateProgress(ctx, job.ID, 0, 0, "Exporting catalog"); err != nil {
 		slog.Warn("admin jobs: failed to update initial export progress", "job_id", job.ID, "error", err)
@@ -1019,7 +1072,6 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		}
 		r.publishJobByID(ctx, notifications.TypeJobProgress, job.ID)
 	})
-	close(heartbeatStop)
 	if err := tempFile.Close(); err != nil && exportErr == nil {
 		exportErr = fmt.Errorf("closing temp export file: %w", err)
 	}
@@ -1036,7 +1088,7 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		job.ID+".json.gz",
 	))
 
-	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), 30*time.Minute)
+	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), exportUploadTimeout)
 	defer uploadCancel()
 	if err := r.repo.UpdateProgress(uploadCtx, job.ID, lastProgress.Total, lastProgress.Total, "Uploading catalog export"); err != nil {
 		slog.Warn("admin jobs: failed to mark upload phase", "job_id", job.ID, "error", err)
@@ -1206,6 +1258,7 @@ func (r *Runner) executeItemRefresh(job *models.AdminJob) {
 	// fourth), so the failure and completion totals track what it published
 	// rather than a hard-coded 3 that would make progress jump backwards.
 	progressTotal := 3
+	req.JobID = job.ID
 	result, err := r.itemRefresh.Execute(ctx, req, func(current, total int, message string) {
 		if total > 0 {
 			progressTotal = total

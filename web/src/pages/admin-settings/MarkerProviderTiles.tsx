@@ -284,17 +284,22 @@ function MarkerProviderTile({
 
   const test = result?.test;
   const stats = result?.stats;
-  // "Connected" has to mean the server can actually look markers up here: the
-  // plugin has its configuration and the provider is on for lookup.
-  const connected = credentialsReady !== false && provider.fetch_enabled;
+  const sharing = provider.is_submitter && provider.contribute_enabled;
+  // Lookup can work without a key. Only mark sharing as connected once setup is known.
+  const connected = provider.fetch_enabled
+    ? credentialsReady !== false
+    : sharing && credentialsReady === true;
   const state = resolveProviderTileState({ expanded, test, connected });
-  const statePill = expanded
-    ? undefined
-    : credentialsReady === false
-      ? t("web.admin.settings.markers.provider.needsSetup")
-      : provider.fetch_enabled
-        ? undefined
+  let statePill: string | undefined;
+  if (state !== "editing" && state !== "error") {
+    if (credentialsReady === false) {
+      statePill = t("web.admin.settings.markers.provider.needsSetup");
+    } else if (!provider.fetch_enabled) {
+      statePill = sharing
+        ? t("web.admin.settings.markers.provider.sharingOnly")
         : t("web.admin.settings.markers.provider.connectedOff");
+    }
+  }
   // Only a failure earns the extra line: the state word already says the rest.
   const meta = !expanded && test && !test.ok ? test.message : undefined;
   // The plugin's own page holds its API key and account settings.

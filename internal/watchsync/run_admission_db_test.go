@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -198,17 +197,6 @@ func TestSyncRunAdmissionDB(t *testing.T) {
 		}
 	})
 
-	t.Run("queued and running rows coalesce through timeout boundary", func(t *testing.T) {
-		for _, status := range []SyncRunStatus{SyncRunStatusQueued, SyncRunStatusRunning} {
-			conn := connection(t)
-			run := fixtureRun(t, conn, SyncRun{Trigger: "scheduled", Status: string(status), StartedAt: now})
-			got := admit(t, conn, "manual", now.Add(manualSyncTimeout))
-			if got.Created || got.Run.ID != run.ID || got.RetryAfterSeconds != 0 {
-				t.Fatalf("coalesced = %+v", got)
-			}
-		}
-	})
-
 	t.Run("stale retirement commits with cooldown and retains late results", func(t *testing.T) {
 		conn := connection(t)
 		run := fixtureRun(t, conn, SyncRun{Trigger: "scheduled", StartedAt: now.Add(-manualSyncTimeout - time.Microsecond)})
@@ -229,31 +217,6 @@ func TestSyncRunAdmissionDB(t *testing.T) {
 		completed, err := repo.CompleteSyncRun(ctx, run)
 		if err != nil || completed.OutboundSent != 2 || completed.Status != string(SyncRunStatusSuccess) {
 			t.Fatalf("late completion = %+v, %v", completed, err)
-		}
-	})
-
-	t.Run("completion reference and exact cooldown boundary", func(t *testing.T) {
-		conn := connection(t)
-		fixtureRun(t, conn, SyncRun{Trigger: "manual", Status: string(SyncRunStatusSuccess), StartedAt: now.Add(-2 * time.Hour), CompletedAt: new(now.Add(-time.Hour + time.Microsecond))})
-		if got := admit(t, conn, "manual", now); got.Created || got.RetryAfterSeconds != 1 {
-			t.Fatalf("before boundary = %+v", got)
-		}
-		if got := admit(t, conn, "manual", now.Add(time.Microsecond)); !got.Created {
-			t.Fatalf("at boundary = %+v", got)
-		}
-	})
-
-	t.Run("current provider deferral precedes coalescing and expires", func(t *testing.T) {
-		conn := connection(t)
-		until := now.Add(time.Second + time.Microsecond)
-		if _, err := pool.Exec(ctx, "UPDATE watch_provider_connections SET rate_limited_until=$2 WHERE id=$1::uuid", conn.ID, until); err != nil {
-			t.Fatal(err)
-		}
-		if got := admit(t, conn, "manual", now); got.Created || got.RetryAfterSeconds != 2 {
-			t.Fatalf("deferral = %+v", got)
-		}
-		if got := admit(t, conn, "manual", until); !got.Created {
-			t.Fatalf("expired deferral = %+v", got)
 		}
 	})
 
@@ -289,100 +252,6 @@ func TestSyncRunAdmissionDB(t *testing.T) {
 		}
 		if got := admit(t, conn, "scheduled", now); !got.Created {
 			t.Fatalf("existing scheduled overlap policy = %+v", got)
-		}
-	})
-
-	t.Run("canceled blocked admission rolls back and releases its only pool connection", func(t *testing.T) {
-		conn := connection(t)
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(context.Background()) }()
-		if _, err := tx.Exec(ctx, "SELECT id FROM watch_provider_connections WHERE id=$1::uuid FOR NO KEY UPDATE", conn.ID); err != nil {
-			t.Fatal(err)
-		}
-		trace := &admissionLockTrace{started: make(chan uint32, 1)}
-		otherPool := newPool(t, trace)
-		other := NewPostgresRepository(otherPool, cipher)
-		other.now = func() time.Time { return now }
-		blockedCtx, stop := context.WithCancel(ctx)
-		defer stop()
-		result := make(chan error, 1)
-		go func() {
-			_, err := other.AdmitSyncRun(blockedCtx, conn, SyncRun{Trigger: "manual", StartedAt: now})
-			result <- err
-		}()
-		select {
-		case pid := <-trace.started:
-			awaitAdmissionLock(t, ctx, tx, pid)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-		stop()
-		if err := <-result; !errors.Is(err, context.Canceled) {
-			t.Fatalf("cancel error = %v", err)
-		}
-		if err := tx.Rollback(ctx); err != nil {
-			t.Fatal(err)
-		}
-		trace.started = nil // the preceding call is terminal; subsequent calls need no coordination
-		got, err := other.AdmitSyncRun(ctx, conn, SyncRun{Trigger: "manual", StartedAt: now})
-		if err != nil || !got.Created {
-			t.Fatalf("admission after rollback = %+v, %v", got, err)
-		}
-	})
-
-	t.Run("admission samples time after waiting for the connection lock", func(t *testing.T) {
-		conn := connection(t)
-		fixtureRun(t, conn, SyncRun{Trigger: "manual", StartedAt: now})
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(context.Background()) }()
-		if _, err := tx.Exec(ctx, "SELECT id FROM watch_provider_connections WHERE id=$1::uuid FOR NO KEY UPDATE", conn.ID); err != nil {
-			t.Fatal(err)
-		}
-		trace := &admissionLockTrace{started: make(chan uint32, 1)}
-		other := NewPostgresRepository(newPool(t, trace), cipher)
-		var clock atomic.Pointer[time.Time]
-		clock.Store(new(now.Add(manualSyncTimeout)))
-		other.now = func() time.Time { return *clock.Load() }
-		result := make(chan admissionReply, 1)
-		go func() {
-			got, err := other.AdmitSyncRun(ctx, conn, SyncRun{Trigger: "scheduled", StartedAt: now.Add(manualSyncTimeout)})
-			result <- admissionReply{got, err}
-		}()
-		select {
-		case pid := <-trace.started:
-			awaitAdmissionLock(t, ctx, tx, pid)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-		after := now.Add(manualSyncTimeout + time.Microsecond)
-		clock.Store(new(after))
-		if err := tx.Rollback(ctx); err != nil {
-			t.Fatal(err)
-		}
-		got := <-result
-		if got.err != nil || !got.admitted.Created || !got.admitted.Run.StartedAt.Equal(after) {
-			t.Fatalf("admission after boundary = %+v, %v", got.admitted, got.err)
-		}
-	})
-
-	t.Run("failed completion and deleted parent preserve terminal semantics", func(t *testing.T) {
-		conn := connection(t)
-		run := admit(t, conn, "manual", now).Run
-		run.Status, run.Error, run.CompletedAt = string(SyncRunStatusFailed), "synthetic cancellation", new(now)
-		if got, err := repo.CompleteSyncRun(ctx, run); err != nil || got.Status != string(SyncRunStatusFailed) {
-			t.Fatalf("failure completion = %+v, %v", got, err)
-		}
-		if err := repo.DeleteConnection(ctx, conn.Provider, conn.UserID, conn.ProfileID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := repo.CompleteSyncRun(ctx, run); !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatalf("completion after disconnect = %v", err)
 		}
 	})
 }

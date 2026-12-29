@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"net"
 	"net/netip"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/miekg/dns"
@@ -121,55 +121,109 @@ func responseMsg() *dns.Msg {
 	return m
 }
 
+type answerPlan struct {
+	ptr, enum, srv, txt, ipv4, ipv6 bool
+	extraService, extraAddrs        bool
+}
+
+func (s service) planAnswer(query *dns.Msg) answerPlan {
+	instanceName, hostName := s.instanceName(), s.hostName()
+	var (
+		plan         answerPlan
+		checkedKnown bool
+		ptrKnown     bool
+	)
+	for _, q := range query.Question {
+		switch {
+		case strings.EqualFold(q.Name, serviceDomain) && (q.Qtype == dns.TypePTR || q.Qtype == dns.TypeANY):
+			if !checkedKnown {
+				checkedKnown = true
+				ptrKnown = knownAnswer(query, instanceName)
+			}
+			if !ptrKnown {
+				plan.ptr = true
+				plan.extraService = true
+			}
+		case strings.EqualFold(q.Name, servicesEnumerate) && (q.Qtype == dns.TypePTR || q.Qtype == dns.TypeANY):
+			plan.enum = true
+		case strings.EqualFold(q.Name, instanceName):
+			if q.Qtype == dns.TypeSRV || q.Qtype == dns.TypeANY {
+				plan.srv = true
+				plan.extraAddrs = true
+			}
+			if q.Qtype == dns.TypeTXT || q.Qtype == dns.TypeANY {
+				plan.txt = true
+				plan.extraAddrs = true
+			}
+		case strings.EqualFold(q.Name, hostName):
+			if q.Qtype == dns.TypeA || q.Qtype == dns.TypeANY {
+				plan.ipv4 = true
+			}
+			if q.Qtype == dns.TypeAAAA || q.Qtype == dns.TypeANY {
+				plan.ipv6 = true
+			}
+		}
+	}
+	return plan
+}
+
 // answer builds the multicast response to a query received on an interface
 // with the given addresses, or nil when none of its questions are ours.
 func (s service) answer(query *dns.Msg, ips []net.IP) *dns.Msg {
+	plan := s.planAnswer(query)
 	m := responseMsg()
-	var extra []dns.RR
-	addExtraService := func() {
-		extra = append(extra, s.srv(serviceTTL), s.txt(serviceTTL))
-		extra = append(extra, s.addresses(ips, hostTTL)...)
+	if plan.ptr {
+		m.Answer = append(m.Answer, s.ptr(serviceTTL))
 	}
-	for _, q := range query.Question {
-		name := strings.ToLower(q.Name)
-		switch {
-		case name == serviceDomain && (q.Qtype == dns.TypePTR || q.Qtype == dns.TypeANY):
-			if knownAnswer(query, s.instanceName()) {
-				continue
-			}
-			m.Answer = append(m.Answer, s.ptr(serviceTTL))
-			addExtraService()
-		case name == servicesEnumerate && (q.Qtype == dns.TypePTR || q.Qtype == dns.TypeANY):
-			m.Answer = append(m.Answer, s.enumeration(serviceTTL))
-		case name == strings.ToLower(s.instanceName()):
-			if q.Qtype == dns.TypeSRV || q.Qtype == dns.TypeANY {
-				m.Answer = append(m.Answer, s.srv(serviceTTL))
-			}
-			if q.Qtype == dns.TypeTXT || q.Qtype == dns.TypeANY {
-				m.Answer = append(m.Answer, s.txt(serviceTTL))
-			}
-			extra = append(extra, s.addresses(ips, hostTTL)...)
-		case name == strings.ToLower(s.hostName()):
-			for _, rr := range s.addresses(ips, hostTTL) {
-				t := rr.Header().Rrtype
-				if q.Qtype == dns.TypeANY || q.Qtype == t {
-					m.Answer = append(m.Answer, rr)
-				}
-			}
+	if plan.enum {
+		m.Answer = append(m.Answer, s.enumeration(serviceTTL))
+	}
+	if plan.srv {
+		m.Answer = append(m.Answer, s.srv(serviceTTL))
+	}
+	if plan.txt {
+		m.Answer = append(m.Answer, s.txt(serviceTTL))
+	}
+	var addrs []dns.RR
+	if plan.ipv4 || plan.ipv6 || plan.extraService || plan.extraAddrs {
+		addrs = s.addresses(ips, hostTTL)
+	}
+	for _, rr := range addrs {
+		t := rr.Header().Rrtype
+		if (plan.ipv4 && t == dns.TypeA) || (plan.ipv6 && t == dns.TypeAAAA) {
+			m.Answer = append(m.Answer, rr)
 		}
 	}
 	if len(m.Answer) == 0 {
 		return nil
 	}
-	m.Extra = dedupe(m.Answer, extra)
+	if plan.extraService {
+		if !plan.srv {
+			m.Extra = append(m.Extra, s.srv(serviceTTL))
+		}
+		if !plan.txt {
+			m.Extra = append(m.Extra, s.txt(serviceTTL))
+		}
+	}
+	if plan.extraService || plan.extraAddrs {
+		for _, rr := range addrs {
+			t := rr.Header().Rrtype
+			if (!plan.ipv4 && t == dns.TypeA) || (!plan.ipv6 && t == dns.TypeAAAA) {
+				m.Extra = append(m.Extra, rr)
+			}
+		}
+	}
 	return m
 }
 
 // asksAbout reports whether a query has a question this service answers.
 func (s service) asksAbout(query *dns.Msg) bool {
+	instance, host := s.instanceName(), s.hostName()
 	for _, q := range query.Question {
-		switch strings.ToLower(q.Name) {
-		case serviceDomain, servicesEnumerate, strings.ToLower(s.instanceName()), strings.ToLower(s.hostName()):
+		if strings.EqualFold(q.Name, serviceDomain) ||
+			strings.EqualFold(q.Name, servicesEnumerate) ||
+			strings.EqualFold(q.Name, instance) ||
+			strings.EqualFold(q.Name, host) {
 			return true
 		}
 	}
@@ -187,29 +241,14 @@ func knownAnswer(query *dns.Msg, target string) bool {
 	return false
 }
 
-// dedupe drops extra records that already appear in the answer.
-func dedupe(answer, extra []dns.RR) []dns.RR {
-	seen := map[string]bool{}
-	for _, rr := range answer {
-		seen[rr.String()] = true
-	}
-	var out []dns.RR
-	for _, rr := range extra {
-		if !seen[rr.String()] {
-			seen[rr.String()] = true
-			out = append(out, rr)
-		}
-	}
-	return out
-}
-
 // mentions reports whether a message carries a record for one of the
 // service's own names; nothing else can conflict with it.
 func (s service) mentions(msg *dns.Msg) bool {
-	instance, host := strings.ToLower(s.instanceName()), strings.ToLower(s.hostName())
+	instance, host := s.instanceName(), s.hostName()
 	for _, section := range [][]dns.RR{msg.Answer, msg.Ns, msg.Extra} {
 		for _, rr := range section {
-			if name := strings.ToLower(rr.Header().Name); name == instance || name == host {
+			name := rr.Header().Name
+			if strings.EqualFold(name, instance) || strings.EqualFold(name, host) {
 				return true
 			}
 		}
@@ -224,18 +263,19 @@ func (s service) mentions(msg *dns.Msg) bool {
 // addresses takes the host name. Our own records, looped back or seen on a
 // second interface, match and are not conflicts.
 func (s service) conflicts(msg *dns.Msg, isLocal func(net.IP) bool) (instance, host bool) {
-	instanceName, hostName := strings.ToLower(s.instanceName()), strings.ToLower(s.hostName())
+	instanceName, hostName := s.instanceName(), s.hostName()
 	for _, section := range [][]dns.RR{msg.Answer, msg.Ns, msg.Extra} {
 		for _, rr := range section {
-			if rr.Header().Ttl == 0 {
+			hdr := rr.Header()
+			if hdr.Ttl == 0 {
 				continue // a goodbye withdraws a record; it claims nothing
 			}
-			switch strings.ToLower(rr.Header().Name) {
-			case instanceName:
-				if srv, ok := rr.(*dns.SRV); ok && (!strings.EqualFold(srv.Target, s.hostName()) || int(srv.Port) != s.port) {
+			switch {
+			case strings.EqualFold(hdr.Name, instanceName):
+				if srv, ok := rr.(*dns.SRV); ok && (!strings.EqualFold(srv.Target, hostName) || int(srv.Port) != s.port) {
 					instance = true
 				}
-			case hostName:
+			case strings.EqualFold(hdr.Name, hostName):
 				switch r := rr.(type) {
 				case *dns.A:
 					host = host || !isLocal(r.A)
@@ -254,10 +294,10 @@ func (s service) conflicts(msg *dns.Msg, isLocal func(net.IP) bool) (instance, h
 // lexicographically later keeps the name. Identical records, such as our own
 // probe looped back, are no contest.
 func (s service) losesTiebreak(query *dns.Msg) bool {
-	name := strings.ToLower(s.instanceName())
+	name := s.instanceName()
 	var theirs []dns.RR
 	for _, rr := range query.Ns {
-		if strings.ToLower(rr.Header().Name) == name {
+		if strings.EqualFold(rr.Header().Name, name) {
 			theirs = append(theirs, rr)
 		}
 	}
@@ -267,45 +307,63 @@ func (s service) losesTiebreak(query *dns.Msg) bool {
 	return compareRecordSets(theirs, []dns.RR{s.srv(serviceTTL), s.txt(serviceTTL)}) > 0
 }
 
+type comparableRecord struct {
+	class  uint16
+	rrtype uint16
+	rdata  []byte
+}
+
 // compareRecordSets orders two proposed record sets as RFC 6762 §8.2 does:
 // each sorted by class, type and raw rdata, compared pairwise, and a set
 // that is a prefix of the other sorts first.
 func compareRecordSets(a, b []dns.RR) int {
-	a, b = sortedRecords(a), sortedRecords(b)
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if c := compareRecords(a[i], b[i]); c != 0 {
+	ka, kb := sortedRecordKeys(a), sortedRecordKeys(b)
+	for i := 0; i < len(ka) && i < len(kb); i++ {
+		if c := compareRecordKeys(ka[i], kb[i]); c != 0 {
 			return c
 		}
 	}
-	return len(a) - len(b)
+	return len(ka) - len(kb)
 }
 
-func sortedRecords(rrs []dns.RR) []dns.RR {
-	out := append([]dns.RR(nil), rrs...)
-	sort.Slice(out, func(i, j int) bool { return compareRecords(out[i], out[j]) < 0 })
+func sortedRecordKeys(rrs []dns.RR) []comparableRecord {
+	out := make([]comparableRecord, len(rrs))
+	for i, rr := range rrs {
+		hdr := rr.Header()
+		out[i] = comparableRecord{
+			class:  hdr.Class &^ cacheFlush,
+			rrtype: hdr.Rrtype,
+			rdata:  rdata(rr),
+		}
+	}
+	slices.SortFunc(out, compareRecordKeys)
 	return out
 }
 
-func compareRecords(a, b dns.RR) int {
-	ca, cb := a.Header().Class&^cacheFlush, b.Header().Class&^cacheFlush
+func compareRecordKeys(a, b comparableRecord) int {
 	switch {
-	case ca != cb:
-		return int(ca) - int(cb)
-	case a.Header().Rrtype != b.Header().Rrtype:
-		return int(a.Header().Rrtype) - int(b.Header().Rrtype)
+	case a.class != b.class:
+		return int(a.class) - int(b.class)
+	case a.rrtype != b.rrtype:
+		return int(a.rrtype) - int(b.rrtype)
 	}
-	return bytes.Compare(rdata(a), rdata(b))
+	return bytes.Compare(a.rdata, b.rdata)
 }
 
 // rdata returns a record's uncompressed wire-format data.
 func rdata(rr dns.RR) []byte {
-	buf := make([]byte, 1024)
+	n := dns.Len(rr)
+	if n == 0 {
+		return nil
+	}
+	buf := make([]byte, n)
 	end, err := dns.PackRR(rr, buf, 0, nil, false)
 	if err != nil {
 		return nil
 	}
-	nameEnd, err := dns.PackDomainName(rr.Header().Name, make([]byte, 256), 0, nil, false)
-	if err != nil {
+	var nameBuf [256]byte
+	nameEnd, err := dns.PackDomainName(rr.Header().Name, nameBuf[:], 0, nil, false)
+	if err != nil || nameEnd+10 > end {
 		return nil
 	}
 	return buf[nameEnd+10 : end] // type, class, TTL and rdlength take 10 bytes

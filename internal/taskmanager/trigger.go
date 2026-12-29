@@ -2,6 +2,7 @@ package taskmanager
 
 import (
 	"math"
+	"slices"
 	"time"
 )
 
@@ -23,6 +24,11 @@ type TriggerConfig struct {
 	TimeOfDay    string      `json:"time_of_day,omitempty"`
 	DayOfWeek    int         `json:"day_of_week,omitempty"`
 	MaxRuntimeMs int64       `json:"max_runtime_ms,omitempty"`
+}
+
+// Only intervals need a reliable run or registration time to start.
+func hasInterval(configs []TriggerConfig) bool {
+	return slices.ContainsFunc(configs, func(c TriggerConfig) bool { return c.Type == TriggerTypeInterval })
 }
 
 // Normalized keeps the fields Type reads, and MaxRuntimeMs: IntervalMs for

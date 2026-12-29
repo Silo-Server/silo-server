@@ -1,0 +1,52 @@
+{
+  "items": [
+    {
+      "user_id": "1",
+      "username": "same",
+      "email": "",
+      "device_count": 1,
+      "profile_count": 0,
+      "override_count": 0,
+      "flagged_count": 0
+    },
+    {
+      "user_id": "2",
+      "username": "same",
+      "email": "",
+      "device_count": 1,
+      "profile_count": 0,
+      "override_count": 0,
+      "flagged_count": 0
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "summary": {
+    "accounts": 2,
+    "devices": 2,
+    "profiles": 0,
+    "flagged_devices": 0,
+    "hdr_capable": 0,
+    "override_counts": [
+      {
+        "overrides": 0,
+        "devices": 2
+      }
+    ],
+    "platform_kinds": [
+      {
+        "kind": "unknown",
+        "devices": 2,
+        "median_overrides": 0
+      }
+    ],
+    "activity": {
+      "day": 0,
+      "week": 0,
+      "month": 0,
+      "older": 2,
+      "unknown": 0
+    }
+  }
+}

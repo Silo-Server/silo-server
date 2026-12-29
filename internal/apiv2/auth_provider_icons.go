@@ -58,7 +58,9 @@ func (reg *Registry) authProviderIcon(ctx context.Context, provider auth.LoginPr
 	}
 	if prefix == legacyPluginAssets {
 		u.Path = pluginAssets + rest
-		return u.String()
 	}
-	return provider.IconURL
+	// Re-encode the checked path: the proxy refuses an escaped dot, slash, or
+	// backslash (icon%2Esvg), so the spelling it was given could 404.
+	u.RawPath = ""
+	return u.String()
 }

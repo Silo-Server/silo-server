@@ -90,6 +90,15 @@ func (r *Repository) EnqueueAdminRun(ctx context.Context, mappingID int, opts Ad
 	if sourceID != lockedSourceID {
 		return nil, ErrRunConfigurationChanged
 	}
+	if opts.Guard != nil {
+		mapping := UserMapping{ID: mappingID, SourceID: sourceID, SiloUserID: userID, SiloProfileID: profileID, ExternalUserID: externalID, Revision: mappingRevision}
+		if err := checkMappingGuard(ctx, tx, &mapping, opts.Guard); err != nil {
+			return nil, err
+		}
+	} else if err := lockMappingTarget(ctx, tx, userID, profileID, true); err != nil {
+		// The run insert would otherwise wait on these foreign keys.
+		return nil, err
+	}
 	var active bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM history_import_runs WHERE mapping_id=$1 AND status IN ('queued','running'))`, mappingID).Scan(&active); err != nil {
 		return nil, err
@@ -300,7 +309,7 @@ func (r *Repository) ListAdminRunsPage(ctx context.Context, sourceID *int, after
 		id = after.ID
 	}
 	rows, err := r.pool.Query(ctx, `SELECT r.id,r.user_id,r.profile_id,r.source_type,r.connection_mode,r.status,r.mapping_id,
- r.fetched,r.matched,r.unmatched,r.progress_updated,r.history_created,r.watchlist_added,r.favorites_imported,r.skipped,
+ r.fetched,r.matched,r.unmatched,r.progress_updated,r.history_created,r.watchlist_added,r.favorites_imported,r.ratings_imported,r.skipped,
  r.warnings,r.unmatched_samples,COALESCE(r.error_message,''),r.created_at,r.started_at,r.completed_at,r.cancel_requested_at IS NOT NULL,r.played_since
  FROM history_import_runs r LEFT JOIN history_import_user_mappings m ON m.id=r.mapping_id
  WHERE ($1::integer IS NULL OR COALESCE(r.dispatch_source_id,m.source_id)=$1)

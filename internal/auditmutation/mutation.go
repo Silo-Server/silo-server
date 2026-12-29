@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
@@ -73,7 +76,8 @@ func UserValues(user *models.User) map[string]any {
 		"username": user.Username, "email": user.Email, "role": user.Role,
 		"permissions": user.Permissions, "enabled": user.Enabled, "access_group_id": user.AccessGroupID,
 		auditFieldLibraryIDs: user.LibraryIDs, "max_playback_quality": user.MaxPlaybackQuality,
-		"max_streams": user.MaxStreams, "max_transcodes": user.MaxTranscodes,
+		"max_streams": user.MaxStreams, "reserved_live_streams": user.ReservedLiveStreams,
+		"conditional_live_streams": user.ConditionalLiveStreams, "live_stream_priority": user.LiveStreamPriority, "max_transcodes": user.MaxTranscodes,
 		"max_remote_stream_bitrate_kbps": user.MaxRemoteStreamBitrateKbps,
 		"max_local_stream_bitrate_kbps":  user.MaxLocalStreamBitrateKbps,
 		"transcode_allowed":              user.TranscodeAllowed, "audio_transcode_allowed": user.AudioTranscodeAllowed,
@@ -154,10 +158,24 @@ func WithDomainAudit(ctx context.Context) context.Context {
 	return context.WithValue(ctx, domainAuditKey{}, true)
 }
 
+type adminAuditKey struct{}
+
+// WithAdminAudit opts an administration request outside /api/v2 into domain
+// audit rows: the Audiobookshelf-compatible admin routes, which change
+// accounts and API keys through the same services as /api/v2/admin, so the
+// actions are recorded whichever API an administrator uses.
+func WithAdminAudit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, adminAuditKey{}, true)
+}
+
 // recordsDomainActions reports whether the request may write domain rows:
-// every v2 administration operation, and v2 operations that opted in.
+// every v2 administration operation, v2 operations that opted in, and
+// compatibility admin requests (WithAdminAudit).
 func recordsDomainActions(ctx context.Context, path string) bool {
 	if strings.HasPrefix(path, "/api/v2/admin/") {
+		return true
+	}
+	if admin, _ := ctx.Value(adminAuditKey{}).(bool); admin {
 		return true
 	}
 	optedIn, _ := ctx.Value(domainAuditKey{}).(bool)
@@ -206,19 +224,63 @@ func LockActors(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// AccountLock is the row lock LockAccountWithActors takes on the account.
+type AccountLock string
+
+const (
+	// AccountKeyShare only keeps the account from being deleted or rekeyed.
+	// A later UPDATE of the row upgrades the lock without queueing behind
+	// other waiters, and library deletion's NO KEY UPDATE does not conflict
+	// with it.
+	AccountKeyShare AccountLock = "FOR KEY SHARE"
+	// AccountNoKeyUpdate serializes the transaction with other writers of the
+	// account row from the start.
+	AccountNoKeyUpdate AccountLock = "FOR NO KEY UPDATE"
+)
+
+// LockAccountWithActors locks accountID in mode and the other ActorIDs
+// accounts FOR KEY SHARE, one row at a time in ascending id order. Use it
+// instead of LockActors when the transaction locks or writes an account that
+// need not be an actor (an administrator changing another account):
+// LockActors would take a higher-id actor before that account and deadlock
+// with an ownership transfer, which locks both in id order.
+func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode AccountLock) error {
+	ids := append([]int{accountID}, ActorIDs(ctx)...)
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		lock := AccountKeyShare
+		if id == accountID {
+			lock = mode
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 `+string(lock), id); err != nil {
+			return fmt.Errorf("locking account %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // RedactSecretPath strips bearer credentials from a request path before it
 // reaches any log sink. Public endpoints that authenticate through a secret
 // path segment name it with a chi route parameter "token" or "secret"
-// (password reset links, autoscan webhook intake, webhook-sync); logging the
-// raw path would persist the credential. Chi routes on URL.RawPath when a
-// client percent-encodes the segment, so a parameter can hold the escaped
-// spelling while path is the decoded URL.Path; both spellings are redacted.
+// (password reset links, autoscan webhook intake, webhook-sync), and the
+// path-reference HLS delivery routes carry a playback's signed stream
+// reference as "st"; logging the raw path would persist the credential. Chi
+// routes on URL.RawPath when a client percent-encodes the segment, so a
+// parameter can hold the escaped spelling while path is the decoded URL.Path;
+// both spellings are redacted. The stream reference is also redacted by the
+// path's shape (streamtoken.RedactHLSReferencePath), because a request that
+// matched no route, such as a 404 under a reference path, has no parameter
+// to name it.
 func RedactSecretPath(route *chi.Context, path string) string {
+	path = streamtoken.RedactHLSReferencePath(path, "[redacted]")
+	for _, scrub := range *pathScrubbers.Load() {
+		path = scrub(path)
+	}
 	if route == nil {
 		return path
 	}
 	for i, key := range route.URLParams.Keys {
-		if key != "token" && key != "secret" {
+		if key != "token" && key != "secret" && key != "st" {
 			continue
 		}
 		if i >= len(route.URLParams.Values) {
@@ -234,6 +296,27 @@ func RedactSecretPath(route *chi.Context, path string) string {
 		path = strings.Replace(path, "/"+value, "/[redacted]", 1)
 	}
 	return path
+}
+
+var pathScrubbers = func() *atomic.Pointer[[]func(string) string] {
+	var p atomic.Pointer[[]func(string) string]
+	p.Store(&[]func(string) string{})
+	return &p
+}()
+
+// AddPathScrubber adds a function that RedactSecretPath passes every path
+// through before anything else: the request log, the panic log, the
+// activity log and the audit log all go through RedactSecretPath, so one
+// scrubber covers all four. A package whose routes carry a credential in a
+// path of a fixed shape adds one from its init function.
+func AddPathScrubber(scrub func(path string) string) {
+	for {
+		old := pathScrubbers.Load()
+		next := append(append([]func(string) string{}, *old...), scrub)
+		if pathScrubbers.CompareAndSwap(old, &next) {
+			return
+		}
+	}
 }
 
 func RecordUserMutation(ctx context.Context, tx pgx.Tx, before, after *models.User, passwordChanged bool) (*Entry, error) {
@@ -275,14 +358,62 @@ const (
 	ActionPasswordResetLinkCreated = "user.password_reset_link_created"
 	ActionPasswordResetCompleted   = "user.password_reset_completed"
 	ActionPasswordChanged          = "user.password_changed"
+	ActionPasswordAdded            = "user.password_added"
 	ActionLoginSessionRevoked      = "user.login_session_revoked"
 	ActionLoginSessionsRevoked     = "user.login_sessions_revoked"
+	ActionDeviceKeyApproved        = "user.device_key_approved"
+	ActionApprovalBindingChanged   = "user.passkey_approval_changed"
+	ActionDeviceKeyDenied          = "user.device_key_denied"
+	ActionDeviceKeyRevoked         = "user.device_key_revoked"
+	ActionPersonKeyRevoked         = "user.person_key_revoked"
+	// The ways a key or an approval in advance comes to exist on an account.
+	ActionAppKeysEnrolled          = "user.app_keys_enrolled"
+	ActionPersonKeyReplaced        = "user.person_key_replaced"
+	ActionAppCodeIssued            = "user.app_code_issued"
+	ActionDeviceSignInPreapproved  = "user.device_sign_in_preapproved"
+	ActionDeviceKeyIntroduced      = "user.device_key_introduced"
+	ActionAppCodeRedeemed          = "user.app_code_redeemed"
+	ActionAppGrantRedeemed         = "user.app_grant_redeemed"
+	ActionSignInLinkCreated        = "user.sign_in_link_created"
+	ActionSignInLinkRedeemed       = "user.sign_in_link_redeemed"
+	ActionSignInLinkPasswordSet    = "user.sign_in_link_password_set" //nolint:gosec // an audit action name, not a credential
 	ActionAPIKeyCreated            = "api_key.created"
 	ActionAPIKeyUpdated            = "api_key.updated"
 	ActionAPIKeyDeleted            = "api_key.deleted"
 	ActionProfileCreated           = "profile.created"
 	ActionProfileUpdated           = "profile.updated"
 	ActionProfileDeleted           = "profile.deleted"
+	ActionProfileOverrideCleared   = "profile.override_cleared"
+	ActionProfileHiddenCleared     = "profile.hidden_cleared"
+	ActionProfileEditDismissed     = "profile.edit_dismissed"
+	ActionDirectConnectionEnrolled = "direct_connection.enrolled"
+	ActionTVChannelCreated         = "tv_channel.created"
+	ActionTVChannelUpdated         = "tv_channel.updated"
+	ActionTVChannelDeleted         = "tv_channel.deleted"
+	// ActionTVChannelsSwitched is one switch of every channel a filter
+	// keeps, on or off: its row says what the run did and left undone.
+	ActionTVChannelsSwitched = "tv_channel.switched"
+	// ActionTVChannelsNumbered is one numbering of many channels at once.
+	ActionTVChannelsNumbered   = "tv_channel.numbered"
+	ActionTVCollectionCreated  = "tv_collection.created"
+	ActionTVCollectionUpdated  = "tv_collection.updated"
+	ActionTVCollectionDeleted  = "tv_collection.deleted"
+	ActionTVSourceCreated      = "tv_source.created"
+	ActionTVSourceUpdated      = "tv_source.updated"
+	ActionTVSourceDeleted      = "tv_source.deleted"
+	ActionTVGuideSourceCreated = "tv_guide_source.created"
+	ActionTVGuideSourceUpdated = "tv_guide_source.updated"
+	ActionTVGuideSourceDeleted = "tv_guide_source.deleted"
+	// An administrator's word that a source's next refresh is applied past
+	// the shrink gate.
+	ActionTVSourceRefreshForced      = "tv_source.refresh_forced"
+	ActionTVGuideSourceRefreshForced = "tv_guide_source.refresh_forced"
+	// An administrator stopped a live stream: the target is its channel.
+	ActionTVStreamStopped = "tv_stream.stopped"
+	// A subject's Live TV allowances were replaced, or the access mode
+	// changed (target ID TVAccessModeTarget).
+	ActionTVAccessReplaced    = "tv_access.replaced"
+	ActionTVAccessModeChanged = "tv_access.mode_changed"
 )
 
 // Target types of domain actions.
@@ -290,6 +421,23 @@ const (
 	TargetUser    = "user"
 	TargetAPIKey  = "api_key"
 	TargetProfile = "profile"
+	// TargetDirectConnection is a device enrolled for direct connections; its
+	// target ID is the device ID.
+	TargetDirectConnection = "direct_connection"
+	// TargetTVChannel and TargetTVCollection are a TV channel and a TV
+	// collection; the target ID is the row's id.
+	TargetTVChannel    = "tv_channel"
+	TargetTVCollection = "tv_collection"
+	// TargetTVSource and TargetTVGuideSource are a live TV source (a tuner
+	// or a playlist) and a guide source; the target ID is the row's id. Their
+	// rows never hold an address or a header: see livetv.RecordSource.
+	TargetTVSource      = "tv_source"
+	TargetTVGuideSource = "tv_guide_source"
+	// TargetTVAccess is Live TV access: the target ID is the subject whose
+	// allowances changed (group/<id>, user/<id>, profile/<user id>/<profile
+	// id>), or TVAccessModeTarget for the mode.
+	TargetTVAccess     = "tv_access"
+	TVAccessModeTarget = "mode"
 )
 
 // FieldPassword marks a password replacement. It never carries a value.
@@ -315,8 +463,20 @@ func SecretChanged(field string) []Change {
 func Actions() []string {
 	return []string{"user.created", "user.updated", "user.deleted", "access_group.created", "access_group.updated", "access_group.deleted",
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
-		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged,
-		ActionLoginSessionRevoked, ActionLoginSessionsRevoked,
+		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
+		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
+		ActionDeviceKeyRevoked, ActionPersonKeyRevoked, ActionApprovalBindingChanged,
+		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,
+		ActionDeviceKeyIntroduced, ActionAppCodeRedeemed, ActionAppGrantRedeemed,
+		ActionSignInLinkCreated, ActionSignInLinkRedeemed, ActionSignInLinkPasswordSet,
 		ActionAPIKeyCreated, ActionAPIKeyUpdated, ActionAPIKeyDeleted,
-		ActionProfileCreated, ActionProfileUpdated, ActionProfileDeleted}
+		ActionProfileCreated, ActionProfileUpdated, ActionProfileDeleted,
+		ActionProfileOverrideCleared, ActionProfileHiddenCleared, ActionProfileEditDismissed,
+		ActionDirectConnectionEnrolled,
+		ActionTVChannelCreated, ActionTVChannelUpdated, ActionTVChannelDeleted, ActionTVChannelsSwitched, ActionTVChannelsNumbered,
+		ActionTVCollectionCreated, ActionTVCollectionUpdated, ActionTVCollectionDeleted,
+		ActionTVSourceCreated, ActionTVSourceUpdated, ActionTVSourceDeleted,
+		ActionTVGuideSourceCreated, ActionTVGuideSourceUpdated, ActionTVGuideSourceDeleted,
+		ActionTVSourceRefreshForced, ActionTVGuideSourceRefreshForced, ActionTVStreamStopped,
+		ActionTVAccessReplaced, ActionTVAccessModeChanged}
 }

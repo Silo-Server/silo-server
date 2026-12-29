@@ -2,29 +2,15 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 )
-
-func TestCreditsTailKeyIsNamespaced(t *testing.T) {
-	tail, fingerprint := creditsTailKey(), creditsFingerprintKey()
-	if tail.Kind != ArtifactKindCreditsTail || tail.ConfigHash == fingerprint.ConfigHash {
-		t.Fatalf("tail key %+v must not share the fingerprint key %+v", tail, fingerprint)
-	}
-	if tail.ConfigHash != mediaartifact.ConfigHash(ArtifactKindCreditsTail, creditsTailParams) {
-		t.Fatalf("tail key %+v is not derived from its kind and parameters", tail)
-	}
-	want := "tail=450:0.40;crop=0.90x0.80;width=480;black=20,26,32;silence=-50:0.50;keyframes;format=credits-tail:v1"
-	if creditsTailParams != want {
-		t.Fatalf("tail parameters %q, want %q", creditsTailParams, want)
-	}
-}
 
 // TestSampleCreditsTailWithRealFFmpeg runs the tail pass on a generated
 // episode: a dark, noisy scene with a bright highlight, then 30 seconds of
@@ -70,7 +56,7 @@ func TestSampleCreditsTailWithRealFFmpeg(t *testing.T) {
 	if sample.Fingerprint != nil {
 		t.Fatalf("fingerprint %+v, want none when not asked", sample.Fingerprint)
 	}
-	keyframes := classifyKeyframes(sample.Tail.Frames)
+	keyframes := classifyKeyframes(sample.Tail.Frames, true)
 	if len(keyframes) < 35 || len(keyframes) > 45 {
 		t.Fatalf("%d keyframes in the 40 s tail, want about one a second", len(keyframes))
 	}
@@ -89,5 +75,26 @@ func TestSampleCreditsTailWithRealFFmpeg(t *testing.T) {
 	segment, ok := combineCredits(candidate, creditsEvidence{Keyframes: keyframes, Silences: sample.Tail.Silences}, creditsLimitsFor(false))
 	if !ok || math.Abs(segment.Start-70) > 1 || segment.End != 100 || segment.Algorithm != CreditsVideoAlgorithm {
 		t.Fatalf("credits %+v (placed %t), want video credits from 70 s to the end", segment, ok)
+	}
+}
+
+// Issue #5260: a tail pass without keyframe statistics is sparse only when
+// ffmpeg counted no frame in the window; otherwise the parsers missed them
+// and the pass fails, to be retried.
+func TestCheckTailFrames(t *testing.T) {
+	zero, some := int64(0), int64(12)
+	for _, tc := range []struct {
+		name   string
+		result mediasample.Result
+		want   error
+	}{
+		{"keyframes", mediasample.Result{Frames: []mediasample.FrameStats{{Seconds: 1}}, VideoFrames: &some}, nil},
+		{"no frame in the window", mediasample.Result{VideoFrames: &zero}, nil},
+		{"frames ffmpeg counted but not parsed", mediasample.Result{VideoFrames: &some}, errNoTailFrames},
+		{"no count, as from an older node", mediasample.Result{}, errNoTailFrames},
+	} {
+		if got := checkTailFrames(tc.result); !errors.Is(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

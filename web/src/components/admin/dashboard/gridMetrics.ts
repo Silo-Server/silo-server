@@ -14,8 +14,10 @@ export const GRID_COLUMNS = 12;
  *
  * The row gap holds the pill (1.75rem + its 2px border), the 0.375rem the
  * resize handle of the widget above hangs below that widget, and 0.625rem - 2px
- * of clearance between them. Change it with the pill or the handle. Each
- * widget's drop area over the gap takes its height from the same variable.
+ * of clearance between them. The handle's 24px hit area hangs 0.375rem lower,
+ * which leaves it 2px clear of the pill, as is the size badge's -bottom-3.
+ * Change it with the pill, the handle, or the badge.
+ * Each widget's drop area over the gap takes its height from the same variable.
  * For the first row, the top padding adds to the page's spacing above the grid.
  *
  * Only rows widen, so column spans keep their width. A widget spanning several
@@ -24,6 +26,15 @@ export const GRID_COLUMNS = 12;
  */
 export const CUSTOMIZE_GRID_CLASS =
   "[--customize-row-gap:2.75rem] gap-y-(--customize-row-gap) pt-3";
+
+/**
+ * Keyboard focus on a widget's resize handle (`data-resize-handle`) shows the
+ * outline and size badge a drag shows, on a widget marked `group/widget`. CSS
+ * follows :focus-visible as it changes, and no state can outlive the handle.
+ */
+export const FOCUSED_HANDLE_OUTLINE =
+  "group-has-[[data-resize-handle]:focus-visible]/widget:border-primary/80 group-has-[[data-resize-handle]:focus-visible]/widget:border-solid";
+export const FOCUSED_HANDLE_BADGE = "group-has-[[data-resize-handle]:focus-visible]/widget:block";
 
 /** The column gap of `.admin-widget-grid` in app.css (0.875rem). */
 const GRID_COLUMN_GAP_PX = 14;

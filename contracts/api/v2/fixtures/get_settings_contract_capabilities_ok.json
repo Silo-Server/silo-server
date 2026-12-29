@@ -1,5 +1,5 @@
 {
-  "revision": "2ae47628f1bda281a544bd62b02b0a5c228c690960b6514b45fba98390837198",
+  "revision": "693f0522c9a03551f5148510f606f93694990ded468ae5e87b4bf08e0aa479ba",
   "state": "available",
   "allowed": true,
   "api_version": 1,
@@ -18,5 +18,7 @@
   "supports_idempotent_writes": true,
   "supports_atomic_shortcuts": true,
   "supports_device_rename": true,
-  "supports_overlay_images": false
+  "supports_overlay_images": false,
+  "supports_custom_overlays": false,
+  "supports_batched_writes": true
 }

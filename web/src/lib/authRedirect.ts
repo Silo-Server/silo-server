@@ -1,3 +1,7 @@
+import type { MouseEvent } from "react";
+
+import { leaveForProvider } from "@/lib/externalSignIn";
+
 // eslint-disable-next-line no-control-regex -- the pattern matches control characters on purpose
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
@@ -38,4 +42,30 @@ export function guardRedirectTarget(
     return base;
   }
   return `${base}?redirect=${encodeURIComponent(destination)}`;
+}
+
+/**
+ * Takes the redirect out of a sign-in or sign-up page's address as the person
+ * goes on to a provider or to the other of the two pages, which carries it
+ * from there. The page left stays in the history: the next person to go Back
+ * to it would be sent on to the redirect. Returns false when the browser
+ * refused, by throwing or silently, as it does after a burst of history
+ * writes; then leave in place of this page.
+ */
+export function dropRedirectFromAddress(): boolean {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("redirect");
+  try {
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    // The address below tells.
+  }
+  return !new URLSearchParams(window.location.search).has("redirect");
+}
+
+/** For a link that leaves such a page. The person gets there either way. */
+export function dropRedirectOnClick(event: MouseEvent<HTMLAnchorElement>): void {
+  if (dropRedirectFromAddress()) return;
+  event.preventDefault();
+  leaveForProvider(event.currentTarget.href, { replace: true });
 }

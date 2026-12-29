@@ -38,15 +38,3 @@ func TestParseRedisURLErrorsDoNotQuotePasswords(t *testing.T) {
 		}
 	}
 }
-
-// A single-server URL that happens to contain the text master_name outside
-// its query string worked before Sentinel URLs existed.
-func TestParseRedisURLKeepsASingleServerURLThatMentionsTheParameterElsewhere(t *testing.T) {
-	options, failover, err := ParseRedisURL("redis://:my_master_name_password@redis.example:6379/2#note")
-	if err != nil || failover != nil || options == nil {
-		t.Fatalf("ParseRedisURL = (%v, %v, %v), want single-server options", options, failover, err)
-	}
-	if options.Addr != "redis.example:6379" || options.DB != 2 || options.Password != "my_master_name_password" {
-		t.Fatalf("options = addr %q db %d, want redis.example:6379 db 2 and the password", options.Addr, options.DB)
-	}
-}

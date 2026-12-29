@@ -19,8 +19,8 @@ Capability state is `available` only for the selected account's PostgreSQL store
 on the central authority database with the production policy service configured.
 SQLite reports `unsupported`, with `allowed=false` and no installation/generation
 identity. Missing configuration or schema reports `not_configured`; dependency
-outages return a safe 503 Problem. Capability availability does not enable the
-SQLite importer, switch a provider, or claim native clients have adopted bootstrap.
+outages return a safe 503 Problem. Capability availability does not switch a
+provider or claim native clients have adopted bootstrap.
 The document includes `mode="full_replace"`, `incremental=false`, installation
 and generation identifiers when available, and the admission limits below.
 
@@ -48,13 +48,20 @@ A terminal page has `complete=true`, `page.has_more=false`, no next cursor, and 
 acknowledgement, continuation cursor, or incremental checkpoint. An empty terminal
 snapshot is a valid instruction to clear the matching server-derived cache.
 
-Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and
-64 MiB of retained normalized JSON payload. There are at most two active snapshots
-per account. Snapshots expire after 15 minutes. Expired payloads are removed by
-bounded startup/minute cleanup; metadata remains for 24 more hours to distinguish
-expired retries from new requests. Retry safety is finite: after that metadata
-horizon the server may admit a reused request ID anew. Clients must start a fresh
-intent and staging cache after expiry rather than relying on indefinite replay.
+After the final authority check, the service rechecks that the snapshot is
+still active before returning any page, including terminal pages.
+
+Admission is synchronous and bounded to 30 seconds, 100,000 visible rows, and 64
+MiB of retained normalized JSON payload. There are at most two active snapshots
+per account. Snapshots expire after 15 minutes. Authorized page rechecks also
+expire a snapshot early when a captured item loses visibility, including removed
+titles. Captured payloads stay immutable, and racing readers both receive a
+reset. Early expiry releases the active slot, allowing replacement with a fresh
+request ID. Expired payloads are removed by bounded startup/minute cleanup;
+metadata remains for 24 more hours to distinguish expired retries from new
+requests. Retry safety is finite: after that metadata horizon the server may
+admit a reused request ID anew. Clients must start a fresh intent and staging
+cache after expiry rather than relying on indefinite replay.
 
 ## Failures and client obligations
 
@@ -79,7 +86,8 @@ Apple and Android adoption remains coordinated follow-up: persisted staging and
 request ID, atomic replacement, completed-to-incomplete handling, empty replacement,
 interruption/restart recovery, identity-switch cancellation, and offline-queue
 preservation must be verified before backend conversion can be activated.
-Jellyfin-compatible browsing and existing progress uploads retain their behavior.
+See [Playback-origin uploads](#playback-origin-uploads) below for progress
+upload access rules.
 
 Storage and transaction invariants are described in
 [progress bootstrap storage](architecture/progress-bootstrap.md).
@@ -138,12 +146,37 @@ first request.
 
 Clients detect the operation with `getProgressCapabilities`
 (GET `/api/v2/progress/capabilities`), a profile-scoped capability document
-whose `clear_resume_position` is true when it is served, and whose
+whose `clear_resume_position` is true when it is served, whose
 `mark_watched_records_rewatch` is true when `markWatched` records a rewatch in
-progress. An older server answers that mark with a 204 that records nothing, so
-a client checks the flag before offering Mark Watched on a rewatch. Jellyfin clients
+progress, and whose `batch_watched` is true when `patchWatched` is served. An
+older server answers that mark with a 204 that records nothing, so a client
+checks the flag before offering Mark Watched on a rewatch. Jellyfin clients
 already have the equivalent: `PlaybackPositionTicks` 0 without `Played` on
 `/UserItems/{itemId}/UserData` ([Jellyfin compatibility](jellycompat-api.md)).
+
+## Batch watched and unwatched updates
+
+`patchWatched` (`PATCH /api/v2/watched`) atomically marks up to 100 targets
+watched and/or unwatched for the acting profile in a single transaction and
+answers `204 No Content`. Request bodies supply `watched` and/or `unwatched`
+arrays of catalog IDs (combined count 1..100, unique, non-overlapping).
+
+The seasons and series in `unwatched` may cover up to 10,000 distinct episodes,
+including episodes without files. A series and a season of that series count
+their shared episodes once. The server checks this limit before locking the
+profile. For larger requests, split the series or send individual seasons.
+
+A clear includes episodes with files and episodes without files that still
+have visible history or progress. The server checks that history and progress
+under the profile write lock before changing any titles. The two lists together
+may target at most 5,000 distinct items after expansion. An episode named
+directly and through its parent on the same side counts once. Direct movie, episode, and
+audiobook targets in `watched` preserve rewatch recording semantics, whereas
+episodes expanded from a season or series leave active rewatch positions alone.
+Any unknown or inaccessible target fails atomically with `404`; ebooks,
+exceeding either limit, or any overlap between expanded `watched` and
+`unwatched` leaves fails atomically with `422` before any write occurs. The
+operation is `non_retryable` and is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 
@@ -153,9 +186,87 @@ including client-owned audiobook timelines and offline queues. Neither
 watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
 
+V2 progress uploads, including offline and forced writes, require access to open
+the item. When both library membership and file rows are gone, a profile with
+unrestricted library access can update a movie or show only if its own History
+still shows that title. Episodes follow their show. Another profile's history or
+progress alone does not qualify. Rejected entries return "Catalog item not
+found." and others proceed.
+
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the
 timeline and reports the global book position through
 `POST /api/v2/sync/progress`. Session progress and stop
 ([playback API](playback-api.md)) still sequence the session itself; they do not
 carry the book position for these attempts.
+
+## Which session keeps the resume point
+
+One item has one resume point for each profile. When two devices play it, the
+session that played most recently keeps the point, whichever report arrives last.
+
+- A heartbeat counts from when the server accepted it. A paused client that
+  repeats its position has not played since it paused.
+- A stop counts from the session's last play before the stop, or from its start
+  when it never reported. If another session has saved since, that session keeps
+  the point. The stop still adds its history entry, and a stop that finishes the
+  item still marks it watched.
+- Marking an item watched or unwatched and setting a position apply when they
+  arrive. A sync upload with `updated_at` applies when it is newer than the stored
+  progress ([offline sync](downloads-api.md)). None of them holds a later stop back.
+
+This covers single files, multipart items and Jellyfin apps.
+
+## Multipart video
+
+A multipart movie (CD1/CD2) or split episode (part1/part2) keeps one progress row
+for the whole item. `position_seconds` and `duration_seconds` are on the item's
+whole timeline: the durations of the earlier parts plus the position inside the
+part playing. Clients can draw a progress bar from them and need no other
+arithmetic. Each part lasts as long as its longest present copy in the requested
+file's library. Only the last part can mark the item watched, and its end credits
+count from where it starts.
+
+The server saves a part's progress, stop and history for an attempt that listed the
+client feature `multipart_item_timeline_v1` on start
+([playback protocol](architecture/playback-protocol-v3.md#21-get-playbackcapabilities)).
+Such a client reports positions inside the playing file and does the following:
+
+| To | Send |
+| --- | --- |
+| Resume | No `start_position`. The server opens the right part, which can be a different file from the one named. |
+| Start over | `start_position: 0` with a file of the first part. |
+| Play the next part | `start_position: 0` with a file of that part. |
+
+The server remembers the file that played and the position inside it, so a rescan that
+changes an earlier part's duration does not move the point. If that file is gone,
+another copy of the same part plays, then the whole-item position decides.
+
+With `allow_alternate_versions: false`, the server opens another part only as the same
+version: same library, resolution, dynamic range and video codec.
+
+When the server can't open the saved point, it starts the named file from the
+beginning and saves no position until the viewer passes that point. This happens
+when the part is missing, the pinned version doesn't have it, or no copy the viewer
+may play reaches that far. An explicit `start_position: 0` saves right away.
+
+When a scan finds only one part left, or one file has replaced the parts, that file counts
+as the whole item. It resumes the saved point if the point is inside that file. Otherwise it
+starts over the same way. A `start_position` that is the saved whole-item position, or past the
+file's end, is read as the saved point.
+
+An attempt without the feature saves nothing for a part. If its `start_position` is
+the saved whole-item position, or up to 30 seconds before it, the server opens the
+part that position falls in. So does a position past the end of the named file. With
+`allow_alternate_versions: false` it stays on the named file and starts over when the
+point is in another part.
+
+Nothing is saved while any part is missing or has no known duration.
+
+`syncProgress` doesn't name a file, so it can't say which part an offline play was in.
+The newest event applies as it is: finishing any part offline marks the whole item
+watched. A finish that arrives after newer online progress in a part changes nothing.
+
+Jellyfin apps list each part as a version and report the position inside it. The server
+converts both ways. It saves the whole item, returns the position inside the part, and
+lists that part first. The played percentage is the share of the whole item.

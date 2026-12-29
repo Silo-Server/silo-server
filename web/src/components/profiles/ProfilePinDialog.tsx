@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import type { Profile } from "@/api/types";
@@ -29,7 +29,12 @@ interface ProfilePinDialogProps {
   ) => Promise<{ valid: boolean; profile_token?: string }>;
 }
 
-export function ProfilePinDialog({
+export function ProfilePinDialog(props: ProfilePinDialogProps) {
+  // The next profile gets its own PIN field, error and verification state.
+  return <ProfilePinAttempt key={props.profile?.id} {...props} />;
+}
+
+function ProfilePinAttempt({
   profile,
   description,
   onClose,
@@ -45,8 +50,16 @@ export function ProfilePinDialog({
   // ignored: cancelling must not switch profiles or open what the PIN unlocks.
   const attemptRef = useRef(0);
 
+  // A capability change or navigation can remove the prompt without a close event.
+  useLayoutEffect(() => {
+    return () => {
+      attemptRef.current += 1;
+    };
+  }, []);
+
   function handleClose() {
     attemptRef.current += 1;
+    setVerifying(false);
     setPin("");
     setError("");
     onClose();
@@ -54,7 +67,7 @@ export function ProfilePinDialog({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!profile || pin.length === 0) {
+    if (!profile || verifying || pin.length === 0) {
       return;
     }
 
@@ -84,7 +97,7 @@ export function ProfilePinDialog({
       }
       setError(lockout ?? t("web.profiles.pin.verifyFailed"));
     } finally {
-      setVerifying(false);
+      if (attemptRef.current === attempt) setVerifying(false);
     }
   }
 

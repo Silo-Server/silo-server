@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
@@ -82,7 +83,7 @@ func (w *serverChannelWorker) Nudge() {
 
 // Run sweeps eligible channels until ctx is canceled.
 func (w *serverChannelWorker) Run(ctx context.Context) {
-	ticker := time.NewTicker(channelPollInterval)
+	ticker := pace.NewTicker(channelPollInterval)
 	defer ticker.Stop()
 	for {
 		select {

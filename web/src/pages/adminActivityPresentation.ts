@@ -1,7 +1,10 @@
 import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
-import { formatCodecLabel } from "@/lib/mediaFormat";
+import { formatClientVersion } from "@/lib/appVersion";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
+import { formatLanguage } from "@/lib/languageNames";
+import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
 import { formatClock } from "@/pages/adminDownloadPreparationPresentation";
 
@@ -196,26 +199,8 @@ export function decisionBadgeClass(decision: string): string {
  * emits is_jellyfin_client; sessions from servers without the field simply get
  * no pill.
  */
-export function isJellyfinSession(session: AdminSession): boolean {
+export function isJellyfinSession(session: Pick<AdminSession, "is_jellyfin_client">): boolean {
   return session.is_jellyfin_client === true;
-}
-
-export function formatPlaybackDecisionSummary(session: AdminSession): string {
-  const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
-  const audioDecision = normalizeStreamDecision(
-    session.audio_decision || (session.transcode_audio ? "transcode" : session.play_method),
-  );
-
-  if (videoDecision && videoDecision === audioDecision) {
-    return videoDecision;
-  }
-  if (videoDecision === "transcode" || audioDecision === "transcode") {
-    return "transcode";
-  }
-  if (videoDecision === "copy" || audioDecision === "copy") {
-    return "copy";
-  }
-  return videoDecision || audioDecision || session.play_method || "";
 }
 
 export function formatTranscodeModeSummary(session: AdminSession): string | null {
@@ -288,16 +273,17 @@ export function formatToneMapSummary(session: AdminSession): ToneMapSummary | nu
   }
 }
 
-// Bitrate units (Mbps, kbps) are written the same way in every language. A
-// no-break space keeps the unit on its number's line when a narrow cell wraps.
+// The catalog spells the unit per language ("12,2 Mbit/s" in French). Its
+// spaces and slashes can wrap in narrow cells. Keep each rate together.
 export function formatSessionBitrate(kbps?: number | null): string | null {
   if (!kbps || kbps <= 0) {
     return null;
   }
-  if (kbps >= 1000) {
-    return `${formatDecimal(kbps / 1000, 1)}\u00a0Mbps`;
-  }
-  return `${Math.round(kbps)}\u00a0kbps`;
+  const label =
+    kbps >= 1000
+      ? t("web.common.format.bitrate.mbps", { rate: formatDecimal(kbps / 1000, 1) })
+      : t("web.common.format.bitrate.kbps", { rate: String(Math.round(kbps)) });
+  return label.replace(/ /g, "\u00a0").replace(/\//g, "/\u2060");
 }
 
 export interface SessionBitrate {
@@ -323,17 +309,10 @@ export function getSessionBitrate(session: AdminSession): SessionBitrate {
 }
 
 export function getSessionClientLabel(session: AdminSession): string {
-  const explicitLabel = session.client_label?.trim();
-  if (explicitLabel) {
-    return explicitLabel;
-  }
-
-  const clientName = session.client_name?.trim();
-  const clientVersion = session.client_version?.trim();
-  if (clientName && clientVersion) {
-    return `${clientName} ${clientVersion}`;
-  }
-  return clientName || "";
+  // A client that names itself gets its build too. The server's label covers
+  // the rest, which it names from the user agent.
+  if (session.client_name?.trim()) return formatClientVersion(session);
+  return session.client_label?.trim() || "";
 }
 
 /**
@@ -526,7 +505,12 @@ export function formatDeliveredVideoSummary(session: AdminSession): string {
 }
 
 export function formatAudioSummary(session: AdminSession): string {
-  const lead = session.source_audio_title?.trim() || session.source_audio_language?.trim();
+  const title = session.source_audio_title?.trim();
+  // A title that only names the format (FFprobe's codec name, stored when the
+  // stream has no title tag) repeats the format below; the language leads then.
+  const lead =
+    (title && !titleOnlyNamesAudioFormat(title) ? title : "") ||
+    formatLanguage(session.source_audio_language ?? "");
   const format = [
     formatCodec(session.source_audio_codec),
     formatChannelLayout(session.source_audio_channels),
@@ -613,12 +597,19 @@ export function getAudioConversion(session: AdminSession): StreamConversion {
   };
 }
 
-/** How far through the title playback is, 0 to 1; null when the length is unknown. */
-export function getPlaybackProgress(session: AdminSession): number | null {
+/**
+ * How far through the title playback is, 0 to 1; null when the length is
+ * unknown. `position` defaults to the last observed one; live views pass the
+ * estimate from useLivePlaybackPosition.
+ */
+export function getPlaybackProgress(
+  session: AdminSession,
+  position: number = session.position_seconds,
+): number | null {
   if (session.file_duration == null || session.file_duration <= 0) {
     return null;
   }
-  return Math.min(1, Math.max(0, session.position_seconds / session.file_duration));
+  return Math.min(1, Math.max(0, position / session.file_duration));
 }
 
 export interface ActivityTotals {
@@ -644,22 +635,29 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
   return totals;
 }
 
+/** True when the session's media travels over Silo Direct, which is not direct play. */
+export function isSiloDirectSession(session: { media_transport?: string | null }): boolean {
+  return session.media_transport === "direct";
+}
+
 /**
  * Whether the route column says anything a row's location doesn't: some
- * session uses a non-default network, or the sessions take different routes.
- * On a single server every row's route is the same, so the column is hidden.
+ * session runs on or streams through a proxy or transcode node, uses a
+ * non-default network, or the sessions take different routes. When the API
+ * server serves every stream itself, every row's route is the same, so the
+ * column is hidden.
  */
-export function sessionRoutesVary(sessions: AdminSession[]): boolean {
+export function showsSessionRoutes(sessions: AdminSession[]): boolean {
   const routes = new Set<string>();
   for (const session of sessions) {
     if (session.routing_network_provider) {
       return true;
     }
-    routes.add(
-      getSessionRouteNodes(session, englishText)
-        .map((node) => node.key)
-        .join(","),
-    );
+    const nodes = getSessionRouteNodes(session, englishText);
+    if (nodes.some((node) => node.kind === "proxy" || node.kind === "transcode")) {
+      return true;
+    }
+    routes.add(nodes.map((node) => node.key).join(","));
   }
   return routes.size > 1;
 }
@@ -730,9 +728,8 @@ export function getPlaybackSessionSubtitle(session: AdminSession): string | null
       season: codeNumber(session.season_number),
       episode: codeNumber(session.episode_number),
     });
-    return session.media_title
-      ? t("web.common.activity.subtitle.episodeTitle", { code, title: session.media_title })
-      : code;
+    const title = episodeOwnTitle(session.episode_number, session.media_title);
+    return title ? t("web.common.activity.subtitle.episodeTitle", { code, title }) : code;
   }
   if (session.media_type === "series" || session.media_type === "episode") {
     return t("web.common.activity.subtitle.series");
@@ -759,9 +756,15 @@ function formatChannelLayout(channels?: number | null): string | null {
   return `${channels}ch`;
 }
 
-/** Playback position as "47:12 / 2:29:40", or the position alone when the duration is unknown. */
-export function formatPlaybackPosition(session: AdminSession): string {
-  const position = formatClock(session.position_seconds);
+/**
+ * Playback position as "47:12 / 2:29:40", or the position alone when the
+ * duration is unknown. `seconds` defaults to the last observed position.
+ */
+export function formatPlaybackPosition(
+  session: AdminSession,
+  seconds: number = session.position_seconds,
+): string {
+  const position = formatClock(seconds);
   if (session.file_duration == null || session.file_duration <= 0) {
     return position;
   }

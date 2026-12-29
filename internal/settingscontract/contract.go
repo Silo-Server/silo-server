@@ -158,7 +158,12 @@ type Definition struct {
 	// built with settingsresolve's WithAdminDefaults read it, so every server
 	// path that resolves such a key must build its resolver that way.
 	AdminDefault bool `json:"admin_default,omitempty"`
-	Deprecated   bool `json:"deprecated,omitempty"`
+	// ServerLocal marks a value that names something on one server (a
+	// library, section, collection or uploaded image). It only means
+	// something there, so a client never carries it from one server to
+	// another. Remote, profile-scope settings only.
+	ServerLocal bool `json:"server_local,omitempty"`
+	Deprecated  bool `json:"deprecated,omitempty"`
 	// Notes is maintainer commentary. It is stripped from the public manifest.
 	Notes string `json:"notes,omitempty"`
 }
@@ -256,6 +261,11 @@ type ValueSchema struct {
 
 	// Object.
 	SchemaRef string `json:"schema_ref,omitempty"`
+
+	// timeZone marks the string of a definition whose value is an IANA time
+	// zone name (timeZoneKeys). Definition.validate sets it when the manifest
+	// loads, so the one validation path checks the name as well as the shape.
+	timeZone bool
 
 	// compiledPattern is Pattern, compiled once when the manifest loads.
 	// ValidateValue runs per request, so it must not compile a regex per call.

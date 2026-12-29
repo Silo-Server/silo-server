@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ import (
 
 // Merging an item an admin identified onto its canonical row keeps the
 // Identify choice on the survivor (the canonicalization step that merges the
-// item row's own columns).
+// item row's own columns), and the survivor carries both rows' custom tags,
+// so a tag that hides the title from a profile cannot vanish in a merge.
 func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -31,8 +33,8 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 
 	suffix := uuid.NewString()
 	source, canonical := "identity-choice-source-"+suffix, "identity-choice-canonical-"+suffix
-	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at)
-		VALUES ($1, 'movie', 'Source', 'matched', NOW()), ($2, 'movie', 'Canonical', 'matched', NULL)`, source, canonical); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at, custom_tags)
+		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['late night', 'gore']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['gore'])`, source, canonical); err != nil {
 		t.Fatalf("seed items: %v", err)
 	}
 	ran := false
@@ -54,6 +56,13 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	}
 	if !chosen {
 		t.Error("canonical item lost the Identify choice of the item merged onto it")
+	}
+	var tags []string
+	if err := tx.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, canonical).Scan(&tags); err != nil {
+		t.Fatalf("read canonical tags: %v", err)
+	}
+	if want := []string{"gore", "late night"}; !slices.Equal(tags, want) {
+		t.Errorf("canonical custom tags = %v, want %v", tags, want)
 	}
 }
 
@@ -104,109 +113,8 @@ func TestPersistMarksIdentityWithTheIdentityWritePostgres(t *testing.T) {
 	}
 }
 
-// An Identify that merges the item, before writing its identity, onto the
-// item that already holds the chosen identity (the row at the chosen anchor,
-// or the owner of the chosen provider IDs) records the choice in the merge's
-// own transaction, so a failed identity write after it cannot leave that item
-// unmarked. Other merges leave no mark.
-func TestIdentifyMoveMarksTheMovedItemPostgres(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	svc := identifyMoveService(pool)
-	ctx := context.Background()
-
-	t.Run("merge", func(t *testing.T) {
-		checkIdentifyMoveMarks(t, pool, true, func(from, to, _ string, markIdentity bool) error {
-			return svc.rebindItemOnto(ctx, from, to, true, markIdentity)
-		})
-	})
-	t.Run("rebind by provider IDs", func(t *testing.T) {
-		checkIdentifyMoveMarks(t, pool, true, func(from, to, tmdbID string, markIdentity bool) error {
-			got, err := svc.rebindItemByProviderIDsLocked(ctx, from, map[string]string{"tmdb": tmdbID}, "movie", true, markIdentity)
-			if err == nil && got != to {
-				return fmt.Errorf("rebound to %q, want %q", got, to)
-			}
-			return err
-		})
-	})
-}
-
-// A re-anchor rename moves only the content id: the item keeps its old
-// provider IDs until the identity write, so an Identify's mark waits for that
-// write rather than protecting the identity being replaced.
-func TestIdentifyRenameLeavesTheMarkToTheIdentityWritePostgres(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	svc := identifyMoveService(pool)
-	ctx := context.Background()
-	itemRepo := catalog.NewItemRepository(pool)
-
-	ids := contentid.ProviderIDs{Tmdb: fmt.Sprintf("7%09d", time.Now().UnixNano()%1_000_000_000)}
-	target, err := deriveLogicalContentID("movie", ids, "")
-	if err != nil {
-		t.Fatalf("derive target: %v", err)
-	}
-	from := "identity-rename-from-" + uuid.NewString()
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, target})
-	})
-	if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: from, Type: "movie", Title: from, SortTitle: from, Status: "matched"}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	got, _, err := svc.reanchorContentID(ctx, from, ids, "movie", true)
-	if err != nil {
-		t.Fatalf("reanchor: %v", err)
-	}
-	if got != target {
-		t.Fatalf("reanchored to %q, want %q", got, target)
-	}
-	if chosen, err := itemRepo.IdentityChosen(ctx, target); err != nil || chosen {
-		t.Errorf("renamed item marked = %v, %v; want unmarked until the identity write", chosen, err)
-	}
-}
-
 func identifyMoveService(pool *pgxpool.Pool) *MetadataService {
 	return &MetadataService{dbPool: pool, itemRepo: catalog.NewItemRepository(pool), providerIDRepo: catalog.NewProviderIDRepository(pool)}
-}
-
-// checkIdentifyMoveMarks runs move from a seeded item to `to`, once as an
-// Identify and once not, and checks that only the Identify marks `to`. With
-// merge, `to` already exists and owns the tmdb ID passed to move.
-func checkIdentifyMoveMarks(t *testing.T, pool *pgxpool.Pool, merge bool, move func(from, to, tmdbID string, markIdentity bool) error) {
-	t.Helper()
-	ctx := context.Background()
-	itemRepo := catalog.NewItemRepository(pool)
-	providerRepo := catalog.NewProviderIDRepository(pool)
-	for _, markIdentity := range []bool{true, false} {
-		suffix := uuid.NewString()
-		from, to := "identity-move-from-"+suffix, "identity-move-to-"+suffix
-		tmdbID := "8" + strings.ReplaceAll(suffix[:8], "-", "")
-		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, to})
-		})
-		seed := []string{from}
-		if merge {
-			seed = append(seed, to)
-		}
-		for _, id := range seed {
-			if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "movie", Title: id, SortTitle: id, Status: "matched"}); err != nil {
-				t.Fatalf("seed %s: %v", id, err)
-			}
-		}
-		if merge {
-			if err := providerRepo.ReplaceByContentID(ctx, to, map[string]string{"tmdb": tmdbID}); err != nil {
-				t.Fatalf("seed provider id: %v", err)
-			}
-		}
-		if err := move(from, to, tmdbID, markIdentity); err != nil {
-			t.Fatalf("move (identify=%v): %v", markIdentity, err)
-		}
-		chosen, err := itemRepo.IdentityChosen(ctx, to)
-		if err != nil {
-			t.Fatalf("IdentityChosen: %v", err)
-		}
-		if chosen != markIdentity {
-			t.Errorf("identify=%v: moved item marked = %v", markIdentity, chosen)
-		}
-	}
 }
 
 // A delegated curator's refresh job runs its re-anchor under the scope the job

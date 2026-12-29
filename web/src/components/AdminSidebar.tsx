@@ -13,6 +13,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
   buildAdminNavSections,
   buildAdminPluginNavItems,
+  isAdminNavItemActive,
   isAdminNavTopic,
   type AdminNavItem,
 } from "@/lib/adminNavigation";
@@ -20,13 +21,17 @@ import { adminSettingsHref } from "@/lib/adminSettingsSearch";
 import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { useSettingsAttention } from "@/hooks/admin/useSettingsHealth";
+import { useLiveTvAttention } from "@/hooks/admin/useLiveTvAttention";
+import { counted, SOURCES_HREF } from "@/pages/admin-tv/live/liveText";
+import { useStreamCount } from "@/pages/admin-insights/liveTvViewers";
 import { useAdminNavTopics } from "@/hooks/useAdminNavTopics";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
-import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
+import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { preloadAdminSettingsPage } from "@/pages/admin-settings/adminSettingsRoutes";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 
@@ -43,13 +48,11 @@ interface AdminSidebarProps {
 
 const SETTINGS_PREFIX = "/admin/settings/";
 
-function preloadSettingsPages() {
-  void import("@/pages/admin-settings/AdminSettingsLayout");
-}
-
-function useSessionCount() {
-  const { data: sessions = [] } = useAdminSessions();
-  return sessions.length;
+function preloadSettingsPage(href: string): Promise<unknown> {
+  return Promise.all([
+    import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined),
+    preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length)),
+  ]);
 }
 
 /**
@@ -62,7 +65,7 @@ function useBrokenSettingsBadges(): Record<string, ReactNode> {
   const t = useT();
   const badges: Record<string, ReactNode> = {};
   for (const item of useSettingsAttention()) {
-    if (item.state !== "warn" || !item.action) continue;
+    if (item.state !== "warn" || !item.action || !("page" in item.action)) continue;
     badges[adminSettingsHref(item.action.page)] = (
       <SideNavAttentionDot
         label={t("web.admin.shell.sidebar.settingAttention", {
@@ -83,7 +86,7 @@ export default function AdminSidebar({
   const t = useT();
   const location = useLocation();
   const prefetchSettings = usePrefetchAdminServerSettings();
-  const sessionCount = useSessionCount();
+  const streamCount = useStreamCount();
   const buildInfo = useBuildInfo();
   const policyCapability = usePolicyCapability();
   // Falls back to "dev build" when the binary carries no VCS/ldflags revision
@@ -101,11 +104,11 @@ export default function AdminSidebar({
   }
 
   const activityBadge =
-    sessionCount > 0 ? (
+    streamCount > 0 ? (
       <span className="live-badge">
         {t("web.admin.shell.sidebar.liveSessions", {
-          count: sessionCount,
-          count_text: sessionCount,
+          count: streamCount,
+          count_text: streamCount,
         })}
       </span>
     ) : undefined;
@@ -122,10 +125,28 @@ export default function AdminSidebar({
         </span>
       </span>
     ) : undefined;
+  const openIssues = useAdminIssueCounts().data?.open ?? 0;
+  const issuesBadge =
+    openIssues > 0 ? (
+      <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-px text-[0.625rem] font-semibold tabular-nums">
+        <span aria-hidden="true">{numberText(openIssues)}</span>
+        <span className="sr-only">
+          {t("web.admin.issues.nav.openBadge", { count: openIssues, count_text: openIssues })}
+        </span>
+      </span>
+    ) : undefined;
+  const liveTv = useLiveTvAttention();
   const badges: Record<string, ReactNode> = {
     ...useBrokenSettingsBadges(),
-    "/admin/activity": activityBadge,
+    [SOURCES_HREF]:
+      liveTv.length > 0 ? (
+        <SideNavAttentionDot
+          label={t("web.admin.tv.live.attention.menu", counted(liveTv.length))}
+        />
+      ) : undefined,
+    "/admin/insights": activityBadge,
     "/admin/requests": requestsBadge,
+    "/admin/issues": issuesBadge,
   };
   const sections = buildAdminNavSections({
     policyEditorAvailable: policyCapability.data?.editor_available === true,
@@ -139,10 +160,7 @@ export default function AdminSidebar({
   const { data: adminInstallations } = useAdminPluginInstallations();
   const adminPluginItems = buildAdminPluginNavItems(adminInstallations);
 
-  function isActive(item: AdminNavItem) {
-    if (item.exact) return location.pathname === item.href;
-    return location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
-  }
+  const isActive = (item: AdminNavItem) => isAdminNavItemActive(item, location.pathname);
 
   const activeTopic = sections
     .flatMap((section) => section.entries)
@@ -178,13 +196,10 @@ export default function AdminSidebar({
   }
 
   // A settings page draws from the settings form: fetch its code and values
-  // while the pointer is on the link, so the click lands on a filled page.
+  // once the pointer settles on the link, so the click lands on a filled page.
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
-    return () => {
-      preloadSettingsPages();
-      prefetchSettings();
-    };
+    return () => Promise.all([prefetchSettings(), preloadSettingsPage(item.href)]);
   }
 
   return (

@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -7,19 +7,49 @@ import {
   episodeKeys,
   libraryKeys,
   profileKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
+  watchCompanionKeys,
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
-import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
+import { noteAccessChange } from "@/lib/accessChanges";
+import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
   itemId?: string;
+  /** Every item a coalesced batch named, even when the sweep itself widens. */
+  itemIds?: Iterable<string>;
   libraryId?: number;
   allowDashboardRefetch: boolean;
+  /** Off for the event stream, whose stats refreshes are spaced further apart. */
+  includeAdminStats?: boolean;
   includeLibraryLists?: boolean;
   /** Refresh catalog lists even while a list page is on its first read. */
   skipFirstReadHold?: boolean;
+  /**
+   * The change comes from the catalog event stream, so Home and the library
+   * pages may finish loading before they refresh (refreshSectionsForCatalogEvent).
+   */
+  fromEventStream?: boolean;
+}
+
+/**
+ * Reads the season request states of the named series and seasons again (a
+ * season's key holds both ids). A read still in flight started before the
+ * change: one off screen, or a season's first read (an invalidation restarts
+ * only a read that already has an answer), is cancelled so its answer cannot
+ * settle the state.
+ */
+export async function rereadSeasonStates(queryClient: QueryClient, itemIds?: ReadonlySet<string>) {
+  const named = (query: Query) =>
+    !itemIds || itemIds.has(String(query.queryKey[2])) || itemIds.has(String(query.queryKey[3]));
+  const queryKey = requestKeys.seasonStateAll();
+  await queryClient.cancelQueries({
+    queryKey,
+    predicate: (query) => named(query) && (!query.isActive() || query.state.data === undefined),
+  });
+  return queryClient.invalidateQueries({ queryKey, predicate: named });
 }
 
 export function invalidateCatalogState(
@@ -28,17 +58,20 @@ export function invalidateCatalogState(
 ) {
   const {
     itemId,
+    itemIds,
     libraryId,
     allowDashboardRefetch,
+    includeAdminStats = true,
     includeLibraryLists = true,
     skipFirstReadHold,
+    fromEventStream,
   } = options;
   // Library-scoped sweeps leave home section queries out (see
   // activeSectionQueryMatchesLibrary) so a scan cannot storm them — but the
   // refresh-signal bump below still reloads Home's rows through fetchQuery,
   // which would happily serve the fresh-but-outdated cache. Mark home data
-  // stale without refetching, so only the (already throttled) queue reset
-  // fetches, and it fetches real data.
+  // stale without refetching, so only the queue reset fetches, and it
+  // fetches real data.
   if (libraryId !== undefined) {
     void queryClient.invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" });
   }
@@ -48,8 +81,15 @@ export function invalidateCatalogState(
     itemMayBeNew: true,
     skipFirstReadHold,
   }).then(() => {
-    bumpHomeRefreshSignal(queryClient);
+    if (fromEventStream) refreshSectionsForCatalogEvent(queryClient, libraryId);
+    else bumpHomeRefreshSignal(queryClient);
   });
+  // A corrected match can give a series another TMDB ID, and a season edit
+  // another number, which the request its season page offers names: read the
+  // request states of the series and seasons named again.
+  const named = new Set(itemIds);
+  if (itemId) named.add(itemId);
+  if (named.size > 0) void rereadSeasonStates(queryClient, named);
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),
@@ -58,10 +98,27 @@ export function invalidateCatalogState(
     void queryClient.invalidateQueries({ queryKey: adminKeys.libraryMatchQueueStatuses() });
     void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
   }
-  void queryClient.invalidateQueries({
-    queryKey: adminKeys.stats(),
-    refetchType: allowDashboardRefetch ? "active" : "none",
-  });
+  if (includeAdminStats) {
+    void queryClient.invalidateQueries({
+      queryKey: adminKeys.stats(),
+      refetchType: allowDashboardRefetch ? "active" : "none",
+    });
+  }
+}
+
+/**
+ * Drops the Watch Companion's text and reads it again: recaps, earlier episodes and Just said
+ * lines quote episodes the viewer may no longer see, and a failed read then leaves none of it.
+ * The capability read stays, so an open panel stays open.
+ */
+export function resetWatchCompanionText(queryClient: QueryClient) {
+  for (const queryKey of [
+    watchCompanionKeys.reads(),
+    watchCompanionKeys.earlier(),
+    watchCompanionKeys.justSaid(),
+  ]) {
+    void queryClient.resetQueries({ queryKey });
+  }
 }
 
 /**
@@ -76,6 +133,14 @@ export function invalidateAccessDependentState(
   queryClient: QueryClient,
   options: Pick<CatalogInvalidationOptions, "allowDashboardRefetch">,
 ) {
+  // A failed refresh may otherwise keep rows from the previous access rules.
+  void queryClient.resetQueries({ queryKey: recKeys.discover() });
+  // A prefetched picker can still be off screen when access changes.
+  void queryClient.resetQueries({ queryKey: recKeys.tasteSeedItems() });
+  resetWatchCompanionText(queryClient);
+  // Ask's answer lives in the player, not in a query. Not part of the reset above: a gap alone
+  // does not drop an answer the viewer has paid for.
+  noteAccessChange();
   // Lists showing titles the viewer may no longer see refresh now, without
   // waiting for a page still on its first read.
   invalidateCatalogState(queryClient, {
@@ -128,6 +193,9 @@ export interface CatalogInvalidationScheduler {
  * event with no library at all, flushes unscoped, and a window that saw several
  * items drops the per-item keys — the broad `items`/`catalog` invalidations
  * inside `invalidateMediaSurfaceQueries` already cover every item detail.
+ *
+ * The sweeps leave the admin stats to the caller: reading them recounts the
+ * whole library, which can take longer than a window.
  */
 export function createCatalogInvalidationScheduler(
   queryClient: QueryClient,
@@ -193,10 +261,13 @@ function resolveBatch(batch: PendingCatalogInvalidation): CatalogInvalidationOpt
   const [onlyItemId] = batch.itemIds;
   const [onlyLibraryId] = batch.libraryIds;
   return {
+    includeAdminStats: false,
     itemId: !batch.hasItemUnscopedEvent && batch.itemIds.size === 1 ? onlyItemId : undefined,
+    itemIds: batch.itemIds,
     libraryId: !batch.hasUnscopedEvent && batch.libraryIds.size === 1 ? onlyLibraryId : undefined,
     allowDashboardRefetch: batch.allowDashboardRefetch,
     includeLibraryLists: batch.includeLibraryLists,
+    fromEventStream: true,
   };
 }
 

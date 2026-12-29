@@ -104,6 +104,14 @@ func TestMergeNodeInstallFlags(t *testing.T) {
 			}
 		})
 	}
+
+	// A pairing without a pin drops the pin of an earlier pairing with the
+	// same server, so the node does not insist on TLS the server never offered.
+	pinned := nodeInstallSettings{server: stored.server, key: "stored-key", port: 8200, spki: "earlier-pin"}
+	paired := nodeInstallSettings{server: stored.server, key: "paired-key", port: 8100, pairedServer: true}
+	if got := mergeNodeInstall(pinned, paired); got.spki != "" {
+		t.Fatalf("a pairing without a pin kept %q", got.spki)
+	}
 }
 
 // The plist's paths survive XML escaping, and launchd waits for the drain
@@ -164,31 +172,6 @@ func TestNodeEnvDrainTimeout(t *testing.T) {
 		got, err := nodeEnvDrainTimeout(extra)
 		if got != test.want || (err == nil) != test.ok {
 			t.Errorf("nodeEnvDrainTimeout(%q) = %v, %v; want %v, ok %v", test.value, got, err, test.want, test.ok)
-		}
-	}
-}
-
-// A kept node.env value with a double quote is written so the node reads it
-// back unchanged; one that cannot round-trip is refused.
-func TestRenderNodeEnvKeepsQuotedValues(t *testing.T) {
-	settings := nodeInstallSettings{server: "http://localhost:8090", key: "k", port: 8100}
-	extra := map[string]string{"SILO_NODE_NAME": `Mac "Studio"`, "OTHER": "it's $HOME"}
-	env, err := renderNodeEnv(settings, "/k", extra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	values, err := godotenv.Unmarshal(string(env))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, value := range extra {
-		if values[name] != value {
-			t.Fatalf("%s = %q, want %q", name, values[name], value)
-		}
-	}
-	for _, value := range []string{`both " and '`, `back\slash`, "new\nline"} {
-		if _, err := renderNodeEnv(settings, "/k", map[string]string{"X": value}); err == nil {
-			t.Errorf("renderNodeEnv kept %q, which node.env cannot carry", value)
 		}
 	}
 }

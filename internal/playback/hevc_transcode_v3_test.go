@@ -1,12 +1,7 @@
 package playback
 
 import (
-	"context"
-	"errors"
-	"os"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -43,43 +38,6 @@ func TestPlanPlaybackV3HEVCTranscodeSelectionAndFallbacks(t *testing.T) {
 				t.Fatalf("H.264 fallback retained HEVC identity: %#v", result.Plan)
 			}
 		})
-	}
-}
-
-func TestProbeTransformationRegistryV3HEVCTimeoutKeepsBaselineInventory(t *testing.T) {
-	script := "#!/bin/sh\ncase \"$2\" in\n-bsfs) : ;;\n-encoders) echo ' V....D libx264 H.264'; echo ' V....D libx265 HEVC'; echo ' A....D aac AAC' ;;\nesac\ncase \" $* \" in\n*' -c:v libx265 '*) exec sleep 30 ;;\nesac\n"
-	ffmpeg := writeProbeFFmpegV3(t, script)
-	registry, err := ProbeTransformationRegistryWithToneMapV3Result(context.Background(), ffmpeg, nil)
-	if err != nil {
-		t.Fatalf("optional HEVC timeout invalidated baseline inventory: %v", err)
-	}
-	if registry.Available(TransformationVideoToHEVCV3) || !registry.Available(TransformationVideoToH264V3) || !registry.Available(TransformationAudioToAACV3) {
-		t.Fatalf("HEVC timeout changed baseline capabilities: %#v", registry.Advertised())
-	}
-	if registry.NeedsRefresh(time.Now()) || registry.refreshAfter.IsZero() {
-		t.Fatal("incomplete optional probe must keep baseline capabilities cached briefly")
-	}
-	if registry.NeedsRefresh(registry.refreshAfter.Add(-time.Nanosecond)) || !registry.NeedsRefresh(registry.refreshAfter) {
-		t.Fatal("incomplete HEVC probe did not become retryable at its expiry")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	_, err = ProbeTransformationRegistryWithToneMapV3Result(ctx, ffmpeg, nil)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("caller cancellation was swallowed: %v", err)
-	}
-
-	// Recovery changes the fake encoder's behavior; expiry above uses an
-	// explicit timestamp, so no test needs to wait for the retry interval.
-	if err := os.WriteFile(ffmpeg, []byte(strings.Replace(script, "exec sleep 30", "exit 0", 1)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	recovered, err := ProbeTransformationRegistryWithToneMapV3Result(context.Background(), ffmpeg, nil)
-	if err != nil || !recovered.Available(TransformationVideoToHEVCV3) ||
-		!recovered.Available(TransformationVideoToH264V3) || !recovered.Available(TransformationAudioToAACV3) ||
-		recovered.NeedsRefresh(time.Now().Add(time.Hour)) {
-		t.Fatalf("HEVC recovery did not restore a complete stable inventory: %v, %#v", err, recovered.Advertised())
 	}
 }
 

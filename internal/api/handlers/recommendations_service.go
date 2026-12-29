@@ -175,7 +175,7 @@ func (h *RecommendationsHandler) Discover(ctx context.Context, userID int, profi
 	}
 	// The rows and the airings blend both leave out what the profile watched;
 	// read that once.
-	ctx = recommendations.WithWatchedSetMemo(ctx)
+	ctx = recommendations.WithSignalMemo(ctx)
 	rows, err := h.reader.GetDiscoverRows(ctx, userID, profileID, recommendationsDefaultLimit, filter)
 	if err != nil {
 		slog.ErrorContext(ctx, "Discover failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
@@ -422,11 +422,11 @@ func (h *RecommendationsHandler) SimilarUsersCards(ctx context.Context, userID i
 // TasteProfile answers the profile's taste summary; an unavailable engine,
 // a failed read, or a profile without a summary all answer the empty
 // summary, as v1 does.
-func (h *RecommendationsHandler) TasteProfile(ctx context.Context, userID int, profileID string) recommendations.TasteProfileSummary {
+func (h *RecommendationsHandler) TasteProfile(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) recommendations.TasteProfileSummary {
 	if h.engineUnavailable() {
 		return emptyTasteProfileSummary()
 	}
-	summary, err := h.engine.GetTasteProfileSummary(ctx, userID, profileID)
+	summary, err := h.engine.GetTasteProfileSummary(ctx, userID, profileID, filter)
 	if err != nil {
 		slog.WarnContext(ctx, "TasteProfile failed; answering an empty summary", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
 		return emptyTasteProfileSummary()
@@ -510,9 +510,13 @@ func (h *RecommendationsHandler) TasteSeedItems(ctx context.Context, userID int,
 		slog.ErrorContext(ctx, "TasteSeedItems: hydrate failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
 		return nil, 0, recommendationsUnavailable("Failed to hydrate taste seed items")
 	}
+	// Hydration checks current access. A cached title can also have lost
+	// its match or poster since it was ranked.
 	itemMap := make(map[string]*models.MediaItem, len(mediaItems))
 	for _, mi := range mediaItems {
-		itemMap[mi.ContentID] = mi
+		if mi.Status == "matched" && mi.PosterPath != "" {
+			itemMap[mi.ContentID] = mi
+		}
 	}
 	stateMap := h.resolveTasteSeedUserStates(ctx, userID, profileID, mediaItems)
 	posters := h.tasteSeedPosterURLs(ctx, mediaItems, filter.Artwork())

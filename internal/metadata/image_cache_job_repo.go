@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,11 +82,53 @@ type EnqueueImageCacheJobInput struct {
 	// same source succeeded. Callers set it when the target holds no cached
 	// copy, for example after an item was rebuilt under the same content ID.
 	RequeueSucceeded bool
+	// Reread is an explicit request to read the source again, as an admin's
+	// refresh makes for local artwork. It implies RequeueSucceeded, and a job
+	// already running for the same source reads again after it finishes: the
+	// running copy may have read the file before the request.
+	Reread bool
+}
+
+type explicitRereadKey struct{}
+
+// WithExplicitReread marks ctx as serving an admin's explicit request to read a
+// title's local artwork again (item Refresh, Reset or Complete Refresh). The
+// artwork jobs the refresh enqueues for local sources then carry Reread. A
+// scan, the scheduled refresh and the library refresh job never set it.
+func WithExplicitReread(ctx context.Context) context.Context {
+	return context.WithValue(ctx, explicitRereadKey{}, true)
+}
+
+// ExplicitRereadRequested reports whether ctx was marked by WithExplicitReread.
+func ExplicitRereadRequested(ctx context.Context) bool {
+	requested, _ := ctx.Value(explicitRereadKey{}).(bool)
+	return requested
+}
+
+// withReread returns inputs with Reread set on every local source. An image an
+// NFO names by URL can change without its source changing, so only a reread
+// notices. It copies the slice, so the caller's inputs stay as built.
+func withReread(inputs []EnqueueImageCacheJobInput) []EnqueueImageCacheJobInput {
+	out := slices.Clone(inputs)
+	for i := range out {
+		if isLocalImageSourcePath(out[i].SourcePath) {
+			out[i].Reread = true
+		}
+	}
+	return out
 }
 
 type ImageCacheJobRepository struct {
 	pool *pgxpool.Pool
 }
+
+// The processor asks its store for the replay through an optional interface, so
+// a drifted method would quietly skip it: the compiler holds the two together.
+var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
+
+// Likewise, a drifted DiscardClaimed would quietly record a superseded job as
+// succeeded.
+var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
 
 // ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
 // queued and running. It deliberately carries no succeeded/failed/total
@@ -202,6 +245,55 @@ func isStableProviderImageFailure(errText string) bool {
 		strings.Contains(errText, "local image exceeds")
 }
 
+// pendingCachedEpisodeStills checks the unique target key without locking
+// jobs. A queued or running copy still needs the current destination. For a
+// completed copy the cached path already works, even after renumbering.
+func (r *ImageCacheJobRepository) pendingCachedEpisodeStills(ctx context.Context, cached []EnqueueImageCacheJobInput) ([]EnqueueImageCacheJobInput, error) {
+	if r == nil || r.pool == nil {
+		return cached, nil
+	}
+	var pending []EnqueueImageCacheJobInput
+	for batch := range slices.Chunk(cached, 500) {
+		ids, sources := make([]string, len(batch)), make([]string, len(batch))
+		series, types := make([]string, len(batch)), make([]string, len(batch))
+		providers, providerIDs := make([]string, len(batch)), make([]string, len(batch))
+		seasons, episodes := make([]*int, len(batch)), make([]*int, len(batch))
+		for i, input := range batch {
+			job, _ := normalizeImageCacheJobInput(input)
+			ids[i], sources[i] = job.TargetContentID, job.SourcePath
+			series[i], types[i] = job.SeriesID, job.ContentType
+			providers[i], providerIDs[i] = job.ProviderID, job.ProviderContentID
+			seasons[i], episodes[i] = job.SeasonNumber, job.EpisodeNumber
+		}
+		rows, err := r.pool.Query(ctx, `
+			SELECT input.ord
+			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[])
+				WITH ORDINALITY AS input(content_id, source_path, series_id, content_type,
+					provider_id, provider_content_id, season_number, episode_number, ord)
+			WHERE input.source_path IS DISTINCT FROM (
+				SELECT job.source_path FROM metadata_image_cache_jobs job
+				WHERE job.target_type = 'episode' AND job.target_content_id = input.content_id
+				  AND job.image_type = 'still' AND job.target_language = ''
+				  AND (job.status <> 'failed' OR job.next_attempt_at > NOW())
+				  AND (job.status NOT IN ('queued', 'running') OR
+					(job.series_id, job.content_type, job.provider_id, job.provider_content_id, job.season_number, job.episode_number)
+					IS NOT DISTINCT FROM
+					(input.series_id, input.content_type, input.provider_id, input.provider_content_id, input.season_number, input.episode_number))
+			)`, ids, sources, series, types, providers, providerIDs, seasons, episodes)
+		if err != nil {
+			return nil, fmt.Errorf("checking cached episode stills: %w", err)
+		}
+		positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return nil, fmt.Errorf("reading cached episode stills: %w", err)
+		}
+		for _, position := range positions {
+			pending = append(pending, batch[position-1])
+		}
+	}
+	return pending, nil
+}
+
 func (r *ImageCacheJobRepository) Enqueue(ctx context.Context, in EnqueueImageCacheJobInput) error {
 	_, err := r.EnqueueBatch(ctx, []EnqueueImageCacheJobInput{in})
 	return err
@@ -236,13 +328,16 @@ func (r *ImageCacheJobRepository) upsertImageCacheJobs(ctx context.Context, inpu
 		return 0, nil
 	}
 
-	// The requeue flag is one statement parameter, so inputs that ask for it
-	// go in their own statements.
-	var plain, requeue []EnqueueImageCacheJobInput
+	// The requeue and reread flags are statement parameters, so inputs that
+	// ask for either go in their own statements.
+	var plain, requeue, reread []EnqueueImageCacheJobInput
 	for _, in := range valid {
-		if requeueSucceeded || in.RequeueSucceeded {
+		switch {
+		case in.Reread:
+			reread = append(reread, in)
+		case requeueSucceeded || in.RequeueSucceeded:
 			requeue = append(requeue, in)
-		} else {
+		default:
 			plain = append(plain, in)
 		}
 	}
@@ -250,10 +345,11 @@ func (r *ImageCacheJobRepository) upsertImageCacheJobs(ctx context.Context, inpu
 	for _, group := range []struct {
 		inputs  []EnqueueImageCacheJobInput
 		requeue bool
-	}{{plain, false}, {requeue, true}} {
+		reread  bool
+	}{{plain, false, false}, {requeue, true, false}, {reread, true, true}} {
 		for start := 0; start < len(group.inputs); start += 250 {
 			end := min(start+250, len(group.inputs))
-			affected, err := r.enqueueBatchChunk(ctx, group.inputs[start:end], group.requeue, hold, queued)
+			affected, err := r.enqueueBatchChunk(ctx, group.inputs[start:end], group.requeue, group.reread, hold, queued)
 			if err != nil {
 				return total, err
 			}
@@ -281,37 +377,11 @@ func normalizeImageCacheJobInput(in EnqueueImageCacheJobInput) (EnqueueImageCach
 	return in, true
 }
 
-func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs []EnqueueImageCacheJobInput, requeueSucceeded bool, hold time.Duration, queued *[]EnqueueImageCacheJobInput) (int, error) {
-	var sql strings.Builder
-	args := make([]any, 0, len(inputs)*11+2)
-	// Arg 1 is the hold. Rows re-queued by the conflict branch below take the
-	// inserted row's next_attempt_at, so both paths honor it.
-	args = append(args, intervalLiteral(max(hold, 0)))
-	sql.WriteString(`
-		INSERT INTO metadata_image_cache_jobs (
-			target_type, target_content_id, target_language, series_id, source_path,
-			provider_id, provider_content_id, content_type, image_type,
-			season_number, episode_number, status, attempt_count,
-			next_attempt_at, locked_at, locked_by, last_error,
-			created_at, updated_at, completed_at
-		) VALUES `)
-	for i, in := range inputs {
-		if i > 0 {
-			sql.WriteString(", ")
-		}
-		base := len(args)
-		fmt.Fprintf(&sql, `($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, 'queued', 0, NOW() + $1::interval, NULL, '', '', NOW(), NOW(), NULL)`,
-			base+1, base+2, base+3, base+4, base+5,
-			base+6, base+7, base+8, base+9, base+10, base+11)
-		args = append(args,
-			in.TargetType, in.TargetContentID, strings.TrimSpace(in.TargetLanguage), in.SeriesID, in.SourcePath,
-			in.ProviderID, in.ProviderContentID, in.ContentType, in.ImageType,
-			in.SeasonNumber, in.EpisodeNumber,
-		)
-	}
-	requeueSucceededArg := len(args) + 1
-	args = append(args, requeueSucceeded)
-	fmt.Fprintf(&sql, `
+// imageCacheEnqueueConflictSQL is the conflict clause of the enqueue upsert, a
+// constant so enqueueBatchChunk stays short. Its placeholders are, in order, the
+// requeue-succeeded flag seven times, the explicit re-read flag, and the
+// requeue-succeeded flag again.
+const imageCacheEnqueueConflictSQL = `
 	ON CONFLICT (target_type, target_content_id, image_type, target_language) DO UPDATE SET
 		series_id = EXCLUDED.series_id,
 			source_path = EXCLUDED.source_path,
@@ -407,6 +477,23 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 					THEN NULL
 				ELSE metadata_image_cache_jobs.completed_at
 			END,
+			-- A running copy already holds its destination. Let it finish
+			-- before publishing a still at new coordinates, just as an
+			-- explicit re-read must publish after the current copy.
+			rerun_requested = CASE
+				WHEN metadata_image_cache_jobs.source_path IS DISTINCT FROM EXCLUDED.source_path
+					THEN false
+				WHEN metadata_image_cache_jobs.status = 'running' AND (
+					$%d::boolean OR (EXCLUDED.target_type = 'episode' AND
+						(metadata_image_cache_jobs.series_id, metadata_image_cache_jobs.content_type,
+						 metadata_image_cache_jobs.provider_id, metadata_image_cache_jobs.provider_content_id,
+						 metadata_image_cache_jobs.season_number, metadata_image_cache_jobs.episode_number)
+						IS DISTINCT FROM
+						(EXCLUDED.series_id, EXCLUDED.content_type, EXCLUDED.provider_id,
+						 EXCLUDED.provider_content_id, EXCLUDED.season_number, EXCLUDED.episode_number))
+				) THEN true
+				ELSE metadata_image_cache_jobs.rerun_requested
+			END,
 			updated_at = NOW()
 		WHERE metadata_image_cache_jobs.source_path IS DISTINCT FROM EXCLUDED.source_path
 		   OR metadata_image_cache_jobs.status IN ('queued', 'running')
@@ -417,7 +504,41 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 		   OR (
 			   $%d::boolean
 			   AND metadata_image_cache_jobs.status = 'succeeded'
-		   )`,
+		   )`
+
+func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs []EnqueueImageCacheJobInput, requeueSucceeded, reread bool, hold time.Duration, queued *[]EnqueueImageCacheJobInput) (int, error) {
+	var sql strings.Builder
+	args := make([]any, 0, len(inputs)*11+2)
+	// Arg 1 is the hold. Rows re-queued by the conflict branch below take the
+	// inserted row's next_attempt_at, so both paths honor it.
+	args = append(args, intervalLiteral(max(hold, 0)))
+	sql.WriteString(`
+		INSERT INTO metadata_image_cache_jobs (
+			target_type, target_content_id, target_language, series_id, source_path,
+			provider_id, provider_content_id, content_type, image_type,
+			season_number, episode_number, status, attempt_count,
+			next_attempt_at, locked_at, locked_by, last_error,
+			created_at, updated_at, completed_at
+		) VALUES `)
+	for i, in := range inputs {
+		if i > 0 {
+			sql.WriteString(", ")
+		}
+		base := len(args)
+		fmt.Fprintf(&sql, `($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, 'queued', 0, NOW() + $1::interval, NULL, '', '', NOW(), NOW(), NULL)`,
+			base+1, base+2, base+3, base+4, base+5,
+			base+6, base+7, base+8, base+9, base+10, base+11)
+		args = append(args,
+			in.TargetType, in.TargetContentID, strings.TrimSpace(in.TargetLanguage), in.SeriesID, in.SourcePath,
+			in.ProviderID, in.ProviderContentID, in.ContentType, in.ImageType,
+			in.SeasonNumber, in.EpisodeNumber,
+		)
+	}
+	requeueSucceededArg := len(args) + 1
+	args = append(args, requeueSucceeded)
+	rereadArg := len(args) + 1
+	args = append(args, reread)
+	fmt.Fprintf(&sql, imageCacheEnqueueConflictSQL,
 		requeueSucceededArg,
 		requeueSucceededArg,
 		requeueSucceededArg,
@@ -425,6 +546,7 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 		requeueSucceededArg,
 		requeueSucceededArg,
 		requeueSucceededArg,
+		rereadArg,
 		requeueSucceededArg)
 
 	if queued == nil {
@@ -539,26 +661,26 @@ func (r *ImageCacheJobRepository) retryTargetNow(ctx context.Context, targetCont
 	// immediate retry, it does not reset the retry budget a background worker
 	// already spent on artwork that keeps failing. Failed rows are requeued
 	// regardless of their timer; queued rows are only pulled forward while
-	// they are still deferred, or carry a missing-storage deferral to start
-	// over, so the reset stays a small, one-off write. CacheTargetArtwork runs
-	// this once per refresh, not once per poll.
+	// they are still deferred, or carry a missing-storage or full-store
+	// deferral to start over, so the reset stays a small, one-off write.
+	// CacheTargetArtwork runs this once per refresh, not once per poll.
 	query := `
 		UPDATE metadata_image_cache_jobs
 		SET status = 'queued',
 			next_attempt_at = NOW(),
 			locked_at = NULL,
 			locked_by = '',
-			-- A deferral for missing storage starts over, so a refresh on a
-			-- server without the mount does not push it to the long repeat
+			-- A deferral for missing storage, or for a full artwork store,
+			-- starts over, so a refresh does not push it to the long repeat
 			-- delay.
-			last_error = CASE WHEN starts_with(last_error, $2) THEN '' ELSE last_error END,
+			last_error = CASE WHEN starts_with(last_error, $2) OR last_error = $3 THEN '' ELSE last_error END,
 			completed_at = NULL,
 			updated_at = NOW()
 		WHERE ` + imageCacheTargetScope("$1") + `
 		  AND status IN ('queued', 'failed')
-		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2))
+		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2) OR last_error = $3)
 		  AND NOT ` + heldLocalDiscoverySQL
-	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable)
+	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable, imageCacheStorageFullError)
 	if err != nil {
 		return fmt.Errorf("retrying target metadata image cache jobs: %w", err)
 	}
@@ -637,6 +759,9 @@ func claimDueQuery(targeted bool) string {
 		SET status = 'running',
 			locked_at = NOW(),
 			locked_by = $2,
+			-- A copy claimed now reads the file after any re-read asked
+			-- for while an earlier copy ran, so it answers that request.
+			rerun_requested = false,
 			updated_at = NOW()
 		FROM due
 		WHERE j.id = due.id
@@ -678,11 +803,20 @@ func scanClaimedImageCacheJobs(rows pgx.Rows, sizeHint int) ([]*models.MetadataI
 // row with a new source and a cleared lease; the ownership guard stops a
 // stale worker from marking that replacement job complete and dropping the
 // new artwork.
+//
+// A row with rerun_requested set (an explicit re-read arrived while this copy
+// ran, so it may have read the file before the request) goes back to the queue
+// instead, as a fresh job: attempts reset, due now, lease and flag cleared. A
+// worker claims the successor only after this update, so the successor's bytes
+// publish last.
 func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, lockedBy string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_image_cache_jobs
-		SET status = 'succeeded',
-			completed_at = NOW(),
+		SET status = CASE WHEN rerun_requested THEN 'queued' ELSE 'succeeded' END,
+			attempt_count = CASE WHEN rerun_requested THEN 0 ELSE attempt_count END,
+			next_attempt_at = CASE WHEN rerun_requested THEN NOW() ELSE next_attempt_at END,
+			completed_at = CASE WHEN rerun_requested THEN NULL ELSE NOW() END,
+			rerun_requested = false,
 			locked_at = NULL,
 			locked_by = '',
 			last_error = '',
@@ -697,20 +831,47 @@ func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, l
 	return nil
 }
 
+// DiscardClaimed deletes a claimed job that ended without its source reaching
+// the target, because the target shows another source by now. Recording it as
+// succeeded would make a later enqueue of its source a no-op, although the
+// target never got that source's copy. The lease guard matches MarkSucceeded,
+// and so does a row with rerun_requested: it goes back to the queue.
+func (r *ImageCacheJobRepository) DiscardClaimed(ctx context.Context, id int64, lockedBy string) error {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM metadata_image_cache_jobs
+		WHERE id = $1
+		  AND status = 'running'
+		  AND locked_by = $2
+		  AND NOT rerun_requested
+	`, id, lockedBy)
+	if err != nil {
+		return fmt.Errorf("discarding superseded metadata image cache job: %w", err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// The lease is lost, which MarkSucceeded ignores, or a re-read is
+	// requested, which it queues.
+	return r.MarkSucceeded(ctx, id, lockedBy)
+}
+
 // MarkFailed records a failed attempt, parking known-terminal failures and
 // applying backoff to retryable failures. Lease ownership is guarded for the
-// same reason as MarkSucceeded.
+// same reason as MarkSucceeded, and a row with rerun_requested returns to the
+// queue as a fresh job in the same way: the failure belongs to a copy the
+// explicit re-read has already outdated.
 func (r *ImageCacheJobRepository) MarkFailed(ctx context.Context, id int64, attemptCount int, lockedBy string, errText string) error {
 	disposition := classifyImageCacheFailure(attemptCount, errText)
 
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_image_cache_jobs
-		SET status = $2,
-			attempt_count = $3,
-			next_attempt_at = NOW() + $4::interval,
+		SET status = CASE WHEN rerun_requested THEN 'queued' ELSE $2::text END,
+			attempt_count = CASE WHEN rerun_requested THEN 0 ELSE $3::integer END,
+			next_attempt_at = CASE WHEN rerun_requested THEN NOW() ELSE NOW() + $4::interval END,
+			rerun_requested = false,
 			locked_at = NULL,
 			locked_by = '',
-			last_error = left($5, 2000),
+			last_error = CASE WHEN rerun_requested THEN '' ELSE left($5, 2000) END,
 			updated_at = NOW()
 		WHERE id = $1
 		  AND status = 'running'
@@ -720,6 +881,82 @@ func (r *ImageCacheJobRepository) MarkFailed(ctx context.Context, id int64, atte
 		return fmt.Errorf("marking metadata image cache job failed: %w", err)
 	}
 	return nil
+}
+
+// localArtworkReplayHeartbeatWindow is how recent a heartbeat must be to count
+// as a live node. A node beats every 15 s and only logs a failed beat, so an
+// older node whose beats fail for a while (pool contention during a rollout)
+// may still be draining; the window is far past that, and a later replay costs
+// only the wait.
+const localArtworkReplayHeartbeatWindow = "15 minutes"
+
+// ReplayRefusedLocalArtwork requeues, once, the local artwork jobs that
+// builds before the leaf and folder checks compared sizes and times refused
+// for an inode change a network file system made on its own. Those builds
+// parked the job for good under one of two texts (see
+// isStableProviderImageFailure), and an older worker that is still running
+// would park a requeued job again, so the replay waits until no node that
+// heartbeated within localArtworkReplayHeartbeatWindow left build_revision
+// empty, as every build before it did.
+//
+// It reports done once the one-time requeue has run, here or on another node;
+// false means an older build is still live and the caller asks again later.
+// The state row is locked, so two nodes cannot both requeue. Both clocks are
+// the database's, so no clock of a replica is compared.
+func (r *ImageCacheJobRepository) ReplayRefusedLocalArtwork(ctx context.Context) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("beginning local artwork replay: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var done bool
+	if err := tx.QueryRow(ctx, `
+		SELECT done_at IS NOT NULL FROM local_artwork_replay_state WHERE id = 1 FOR UPDATE
+	`).Scan(&done); err != nil {
+		return false, fmt.Errorf("reading local artwork replay state: %w", err)
+	}
+	if done {
+		return true, nil
+	}
+	var olderBuildLive bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM node_heartbeats
+			WHERE updated_at > now() - interval '`+localArtworkReplayHeartbeatWindow+`'
+			  AND build_revision IS NULL
+		)
+	`).Scan(&olderBuildLive); err != nil {
+		return false, fmt.Errorf("checking for live older builds: %w", err)
+	}
+	if olderBuildLive {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE metadata_image_cache_jobs
+		SET status = 'queued',
+			attempt_count = 0,
+			next_attempt_at = now(),
+			locked_at = NULL,
+			locked_by = '',
+			last_error = '',
+			updated_at = now()
+		WHERE status IN ('queued', 'failed', 'running')
+		  AND `+localImageCacheSourceSQL+`
+		  AND (starts_with(last_error, $1) OR starts_with(last_error, $2))
+	`, "local image is not a regular file", "local image path outside library roots"); err != nil {
+		return false, fmt.Errorf("requeueing refused local artwork jobs: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE local_artwork_replay_state SET done_at = now() WHERE id = 1`); err != nil {
+		return false, fmt.Errorf("recording local artwork replay: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("committing local artwork replay: %w", err)
+	}
+	return true, nil
 }
 
 // RequeueClaimed returns claimed-but-unprocessed jobs to the queue without
@@ -877,30 +1114,129 @@ func itemOnlyArtworkRepairBranches() string {
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.%[2]s LIKE '%%://%%'
-			  AND lower(mi.%[2]s) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.%[2]s) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.%[3]s LIKE '%%://%%' OR mi.%[3]s = '')) OR (mi.%[3]s = ANY($2) AND mi.%[3]s <> ''))`,
 			slot.imageType, slot.sourceColumn, slot.pathColumn)
 	}
 	return b.String()
 }
 
+// Walk the retention index in completion order. Once a retention period has
+// passed, revisit earlier jobs whose targets may have changed or disappeared.
+// Even a slow pass must reach every job already finished when it started,
+// except one an enqueue holds locked, which waits for the next pass. New
+// completions cannot keep that pass open forever.
+const imageCacheRetentionCursorSQL = `
+	SELECT c.*,
+	       c.cycle_started_at < $1 AND NOT EXISTS (
+	           SELECT 1 FROM metadata_image_cache_jobs
+	           WHERE status = 'succeeded' AND completed_at < c.cycle_started_at
+	             AND (completed_at, id) > (c.after_completed_at, c.after_id)
+	       ) AS restart
+	FROM metadata_image_cache_retention_cursor c`
+
+const imageCacheRetentionPageSQL = `
+	SELECT id, completed_at, target_type, target_content_id COLLATE "C" AS target_content_id,
+	       image_type, target_language, source_path
+	FROM metadata_image_cache_jobs
+	WHERE status = 'succeeded' AND completed_at < $1
+	  AND (completed_at, id) > (
+	      SELECT CASE WHEN restart THEN '-infinity' ELSE after_completed_at END, after_id
+	      FROM sweep
+	  )`
+
+// HasDrainWork reports whether any job is due, running (its lease may need
+// recovery) or due for a retention check. Only the drain checks the targets.
+func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		WITH sweep AS (`+imageCacheRetentionCursorSQL+`)
+		SELECT EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW())
+			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'running')
+			OR EXISTS (`+imageCacheRetentionPageSQL+`)`,
+		succeededBefore).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for metadata image cache work: %w", err)
+	}
+	return found, nil
+}
+
+// A slot can already name a new source while still serving the previous
+// image. Only a succeeded job for that source proves that its copy landed.
+// Use reconciliation's key columns and stored-path checks. CASE probes just
+// the job's slot, and OFFSET 0 keeps each lookup on the target's primary key
+// instead of letting PostgreSQL hash the catalog for a small batch.
+func imageCacheJobStillStoredSQL() string {
+	var b strings.Builder
+	b.WriteString("CASE")
+	for _, slot := range artworkSweepSurfaces() {
+		var target string
+		image := strings.TrimSuffix(slot.pathCol, "_path")
+		switch slot.table {
+		case "media_items":
+			target = ImageCacheTargetItem
+		case "media_item_localizations":
+			target = ImageCacheTargetItemLocalization
+		case "media_item_backdrops":
+			// Reconciliation clears local-only backdrops instead of
+			// resetting them to a provider URL, so it omits the source.
+			target, image, slot.sourceCol = ImageCacheTargetItemBackdrop, ImageCacheImageBackdrop, "source_path"
+		case "seasons":
+			target = ImageCacheTargetSeason
+		case "season_localizations":
+			target = ImageCacheTargetSeasonLocalization
+		case "episodes":
+			target = ImageCacheTargetEpisode
+		case "people":
+			target, image = ImageCacheTargetPerson, ImageCacheImageProfile
+		default:
+			continue
+		}
+		key := "d.target_content_id"
+		if slot.keyCols[0].kind == artworkSweepKeyInt64 {
+			key += "::bigint"
+		}
+		match := slot.keyCols[0].column + " = " + key
+		if len(slot.keyCols) == 2 {
+			match += " AND " + slot.keyCols[1].column + " = d.target_language"
+		}
+		fmt.Fprintf(&b, `
+			WHEN d.target_type = '%s' AND d.image_type = '%s' THEN EXISTS (
+				SELECT 1 FROM %s WHERE %s AND %s = d.source_path AND %s OFFSET 0
+			)`, target, image, slot.table, match, slot.sourceCol, slot.cachedPredicate())
+	}
+	b.WriteString(" ELSE false END")
+	return b.String()
+}
+
+// Locking the cursor serializes drains. Locking the page prevents deletion
+// of a job a refresh has just requeued. Advance past the whole page, including
+// retained jobs, without rewriting their completion times.
+var pruneSucceededJobsSQL = `
+	WITH sweep AS (` + imageCacheRetentionCursorSQL + `
+		FOR UPDATE OF c SKIP LOCKED
+	), due AS (` + imageCacheRetentionPageSQL + `
+		ORDER BY completed_at, id
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED
+	), advanced AS (
+		UPDATE metadata_image_cache_retention_cursor c
+		SET after_completed_at = tail.completed_at, after_id = tail.id,
+		    cycle_started_at = CASE WHEN sweep.restart THEN $3 ELSE sweep.cycle_started_at END
+		FROM sweep, (SELECT completed_at, id FROM due ORDER BY completed_at DESC, id DESC LIMIT 1) tail
+		WHERE c.singleton = sweep.singleton
+	)
+	DELETE FROM metadata_image_cache_jobs j
+	USING due d
+	WHERE j.id = d.id AND NOT (` + imageCacheJobStillStoredSQL() + `)`
+
+// DeleteSucceededBefore checks at most limit old jobs and returns the number
+// deleted. Use the same clock as the cutoff for the next retention check.
 func (r *ImageCacheJobRepository) DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error) {
 	if r == nil || r.pool == nil || limit <= 0 {
 		return 0, nil
 	}
-	tag, err := r.pool.Exec(ctx, `
-		WITH doomed AS (
-			SELECT id
-			FROM metadata_image_cache_jobs
-			WHERE status = 'succeeded'
-			  AND completed_at < $1
-			ORDER BY completed_at ASC, id ASC
-			LIMIT $2
-		)
-		DELETE FROM metadata_image_cache_jobs j
-		USING doomed
-		WHERE j.id = doomed.id
-	`, before, limit)
+	tag, err := r.pool.Exec(ctx, pruneSucceededJobsSQL, before, limit, before.Add(imageCacheSucceededRetention))
 	if err != nil {
 		return 0, fmt.Errorf("deleting old succeeded metadata image cache jobs: %w", err)
 	}
@@ -1204,12 +1540,12 @@ func imageCacheDiscoverySourceQuery(cursor imageCacheDiscoveryCursor, limit int)
 	}
 }
 
-// ladderRecachableSchemesSQL lists the source schemes the ladder backfill
-// cannot re-download, for use as a NOT LIKE ALL guard. It deliberately differs
-// from nonProviderImageSchemesSQL by omitting file://: a local sidecar IS
-// re-cacheable (the processor's processLocalOne reads it back, confined to the
-// owning library's roots), so excluding sidecars would leave that artwork stuck
-// on the old ladder forever.
+// ladderRecachableSchemesSQL lists the source schemes that the ladder backfill
+// and the repair of missing images cannot re-download, for use as a NOT LIKE
+// ALL guard. It deliberately differs from nonProviderImageSchemesSQL by
+// omitting file:// and nfo+: local artwork IS re-cacheable (the processor's
+// fetchLocalSource reads a sidecar back, confined to the owning library's
+// roots), so excluding it would leave it on the old ladder forever, or missing.
 const ladderRecachableSchemesSQL = `ARRAY['s3://%', 'local://%', 'upload://%', 'generated://%']`
 
 // ladderRungLiteral renders the SQL LIKE pattern matching an object key at the
@@ -1245,7 +1581,7 @@ func ladderMissingRungSQL(pathColumn, rungPattern string) string {
 					FROM artwork_revision_gc_candidates m
 					WHERE m.original_path = %s
 					  AND EXISTS (
-						  SELECT 1 FROM unnest(m.object_keys) k WHERE k LIKE %s
+						  SELECT 1 FROM unnest(m.object_keys || m.published_keys) k WHERE k LIKE %s
 					  )
 				)`, pathColumn, rungPattern)
 }
@@ -1258,6 +1594,14 @@ func ladderMissingRungSQL(pathColumn, rungPattern string) string {
 // would spend the same bandwidth to produce byte-identical rungs. Revisit this
 // list together with artworkkey.VariantWidths and ladderTypesWithAddedRung.
 func ladderCandidateRowsSQL() string {
+	return ladderCandidateRowsWhereSQL(ladderMissingRungSQL)
+}
+
+// ladderCandidateRowsWhereSQL is ladderCandidateRowsSQL with missing deciding,
+// for a path column and rung pattern, which cached artwork is a candidate.
+//
+//nolint:funlen // one statement with a UNION arm per surface, moved from ladderCandidateRowsSQL
+func ladderCandidateRowsWhereSQL(missing func(pathColumn, rungPattern string) string) string {
 	return strings.NewReplacer(
 		"@recachableSchemes", ladderRecachableSchemesSQL,
 		"@posterRung", ladderRungLiteral(ImageCacheImagePoster),
@@ -1283,7 +1627,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.poster_path, '') <> ''
 			  AND mi.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.poster_path", "@posterRung") + `
+			  AND ` + missing("mi.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'logo'::text,
@@ -1303,7 +1647,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.logo_path, '') <> ''
 			  AND mi.logo_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.logo_path", "@logoRung") + `
+			  AND ` + missing("mi.logo_path", "@logoRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1324,7 +1668,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.poster_path, '') <> ''
 			  AND loc.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.poster_path", "@posterRung") + `
+			  AND ` + missing("loc.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'logo'::text,
@@ -1345,7 +1689,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.logo_path, '') <> ''
 			  AND loc.logo_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.logo_path", "@logoRung") + `
+			  AND ` + missing("loc.logo_path", "@logoRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1366,7 +1710,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(s.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(s.poster_path, '') <> ''
 			  AND s.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("s.poster_path", "@posterRung") + `
+			  AND ` + missing("s.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1387,7 +1731,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(s.backdrop_path, '') <> ''
 			  AND s.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("s.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("s.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'poster'::text,
@@ -1409,7 +1753,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.poster_path, '') <> ''
 			  AND loc.poster_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.poster_path", "@posterRung") + `
+			  AND ` + missing("loc.poster_path", "@posterRung") + `
 			UNION ALL
 			SELECT
 				'still'::text,
@@ -1430,7 +1774,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(e.still_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(e.still_path, '') <> ''
 			  AND e.still_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("e.still_path", "@stillRung") + `
+			  AND ` + missing("e.still_path", "@stillRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1450,7 +1794,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(mi.backdrop_path, '') <> ''
 			  AND mi.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("mi.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("mi.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1471,7 +1815,7 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(loc.backdrop_path, '') <> ''
 			  AND loc.backdrop_path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("loc.backdrop_path", "@backdropRung") + `
+			  AND ` + missing("loc.backdrop_path", "@backdropRung") + `
 			UNION ALL
 			SELECT
 				'backdrop'::text,
@@ -1492,8 +1836,31 @@ func ladderCandidateRowsSQL() string {
 			  AND lower(b.source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND coalesce(b.path, '') <> ''
 			  AND b.path NOT LIKE '%://%'
-			  AND ` + ladderMissingRungSQL("b.path", "@backdropRung") + `
+			  AND ` + missing("b.path", "@backdropRung") + `
 `)
+}
+
+// ladderCandidateRowsSinceSQL is ladderCandidateRowsSQL for catalog rows written
+// by a transaction that ladderWriteHorizon, passed as $1, had not yet seen end.
+//
+// Those are few, but PostgreSQL cannot tell and would read every manifest to
+// join them. OFFSET 0 keeps the manifest check a lookup for each row.
+func ladderCandidateRowsSinceSQL() string {
+	return ladderCandidateRowsWhereSQL(func(pathColumn, rungPattern string) string {
+		table, _, _ := strings.Cut(pathColumn, ".")
+		missing := strings.TrimSuffix(ladderMissingRungSQL(pathColumn, rungPattern), ")") + "OFFSET 0)"
+		return "age(" + table + ".xmin) <= age($1::text::xid) AND " + missing
+	})
+}
+
+// ladderWriteHorizon returns the oldest transaction still running. Whatever an
+// older one wrote is visible to every later statement.
+func ladderWriteHorizon(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	var horizon string
+	if err := pool.QueryRow(ctx, `SELECT pg_snapshot_xmin(pg_current_snapshot())::xid::text`).Scan(&horizon); err != nil {
+		return "", fmt.Errorf("reading the oldest running transaction: %w", err)
+	}
+	return horizon, nil
 }
 
 // ladderCandidateHeldSQL is true when ladder candidate ac already has a job for
@@ -1521,6 +1888,33 @@ const ladderCandidateHeldSQL = `EXISTS (
 					  OR (j.status = 'failed' AND j.next_attempt_at > NOW())
 				  )
 			)`
+
+// ladderRemainingRowsSQL is candidates, ladder candidate rows, without the
+// artwork whose job failed for good (imageCachePermanentPark): no sweep can help
+// it. Nothing else may be left out. Once the version is recorded no sweep queues
+// an image again after its job runs out of tries, and what one server cannot
+// read, such as a file on storage it has not mounted, another may.
+//
+// The collation is the job table's own, not the one content IDs carry. Without
+// it the unique index cannot look the target up, and with many images left out
+// PostgreSQL compares every one of them with every such job.
+func ladderRemainingRowsSQL(candidates string) string {
+	return `
+		SELECT ac.*
+		FROM (` + candidates + `
+		) ac
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM metadata_image_cache_jobs j
+			WHERE j.target_type = ac.target_type
+			  AND j.target_content_id = ac.target_content_id COLLATE "default"
+			  AND j.image_type = ac.image_type
+			  AND j.target_language = ac.target_language
+			  AND j.source_path = ac.source_path
+			  AND j.status = 'failed'
+			  AND j.next_attempt_at > NOW() + '` + intervalLiteral(imageCachePermanentPark/2) + `'::interval
+		)`
+}
 
 // ladderBackfillBatchSQL selects the next EnqueueLadderBackfill batch: at most
 // $1 ladder candidates that no job holds, in a stable order.
@@ -1603,19 +1997,17 @@ func (r *ImageCacheJobRepository) EnqueueLadderBackfill(ctx context.Context, lim
 //
 // This is the completion signal, and it counts rows regardless of any job that
 // may be queued, running, or parked against them: only artwork that actually
-// carries the new rung is done. It answers existence rather than a count so
-// Postgres can stop at the first match instead of scanning the whole catalog.
+// carries the new rung is done. The one exception is artwork whose job failed for
+// good (ladderRemainingRowsSQL): a single image whose source is gone would
+// otherwise keep the backfill from ever finishing. It answers existence rather
+// than a count so Postgres can stop at the first match instead of scanning the
+// whole catalog.
 func (r *ImageCacheJobRepository) HasLadderBackfillRemaining(ctx context.Context) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, nil
 	}
-	query := `
-		WITH all_candidates AS (` + ladderCandidateRowsSQL() + `
-		)
-		SELECT EXISTS (SELECT 1 FROM all_candidates)
-	`
 	var remaining bool
-	if err := r.pool.QueryRow(ctx, query).Scan(&remaining); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (`+ladderRemainingRowsSQL(ladderCandidateRowsSQL())+`)`).Scan(&remaining); err != nil {
 		return false, fmt.Errorf("checking artwork ladder backfill remainder: %w", err)
 	}
 	return remaining, nil
@@ -1629,11 +2021,10 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 	if r == nil || r.pool == nil || limit <= 0 {
 		return 0, nil
 	}
-	// Each branch is restricted to provider-origin sources (LIKE '%://%' minus
-	// cached/system schemes). Local file:// sidecar sources are deliberately
-	// excluded from this sweep: their recovery is refresh-driven (a metadata
-	// refresh re-discovers the sidecar and enqueues a fresh job), so a stable
-	// local failure cannot be resurrected here every cycle.
+	// Each branch is restricted to sources a job can copy again. That includes
+	// local artwork: an ordinary refresh skips it while its finished job is
+	// kept, whether or not the stored copy still exists. A failed job is not
+	// queued again before its next attempt is due (candidates below).
 	// Each branch is also restricted to targets whose stored *_path is not already a
 	// cached relative path. The destination check makes the cached row itself the
 	// durable dedup marker, so pruning succeeded job rows does not cause the whole
@@ -1655,7 +2046,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.poster_source_path LIKE '%://%'
-			  AND lower(mi.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.poster_path LIKE '%://%' OR coalesce(mi.poster_path, '') = '')) OR mi.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1673,7 +2064,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.backdrop_source_path LIKE '%://%'
-			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.backdrop_path LIKE '%://%' OR coalesce(mi.backdrop_path, '') = '')) OR mi.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1691,7 +2082,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				mi.imdb_id
 			FROM media_items mi
 			WHERE mi.logo_source_path LIKE '%://%'
-			  AND lower(mi.logo_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(mi.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (mi.logo_path LIKE '%://%' OR coalesce(mi.logo_path, '') = '')) OR mi.logo_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1710,7 +2101,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.poster_source_path LIKE '%://%'
-			  AND lower(loc.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.poster_path LIKE '%://%' OR coalesce(loc.poster_path, '') = '')) OR loc.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1729,7 +2120,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.backdrop_source_path LIKE '%://%'
-			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.backdrop_path LIKE '%://%' OR coalesce(loc.backdrop_path, '') = '')) OR loc.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1748,7 +2139,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM media_item_localizations loc
 			JOIN media_items mi ON mi.content_id = loc.content_id
 			WHERE loc.logo_source_path LIKE '%://%'
-			  AND lower(loc.logo_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.logo_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.logo_path LIKE '%://%' OR coalesce(loc.logo_path, '') = '')) OR loc.logo_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1767,7 +2158,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM seasons s
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE s.poster_source_path LIKE '%://%'
-			  AND lower(s.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(s.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (s.poster_path LIKE '%://%' OR coalesce(s.poster_path, '') = '')) OR s.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1786,7 +2177,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM seasons s
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE s.backdrop_source_path LIKE '%://%'
-			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(s.backdrop_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (s.backdrop_path LIKE '%://%' OR coalesce(s.backdrop_path, '') = '')) OR s.backdrop_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1806,7 +2197,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			JOIN seasons s ON s.content_id = loc.season_content_id
 			JOIN media_items mi ON mi.content_id = s.series_id
 			WHERE loc.poster_source_path LIKE '%://%'
-			  AND lower(loc.poster_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(loc.poster_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (loc.poster_path LIKE '%://%' OR coalesce(loc.poster_path, '') = '')) OR loc.poster_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1825,7 +2216,7 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			FROM episodes e
 			JOIN media_items mi ON mi.content_id = e.series_id
 			WHERE e.still_source_path LIKE '%://%'
-			  AND lower(e.still_source_path) NOT LIKE ALL (@nonProviderSchemes)
+			  AND lower(e.still_source_path) NOT LIKE ALL (@recachableSchemes)
 			  AND ((cardinality($2::text[]) = 0 AND (e.still_path LIKE '%://%' OR coalesce(e.still_path, '') = '')) OR e.still_path = ANY($2))
 			UNION ALL
 			SELECT
@@ -1843,11 +2234,29 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 				p.imdb_id
 			FROM people p
 			WHERE p.photo_source_path LIKE '%://%'
-			  AND lower(p.photo_source_path) NOT LIKE ALL (@nonProviderSchemes)
-			  AND ((cardinality($2::text[]) = 0 AND (p.photo_path LIKE '%://%' OR coalesce(p.photo_path, '') = '')) OR p.photo_path = ANY($2))@itemOnlyArtworkBranches
+			  AND lower(p.photo_source_path) NOT LIKE ALL (@recachableSchemes)
+			  AND ((cardinality($2::text[]) = 0 AND (p.photo_path LIKE '%://%' OR coalesce(p.photo_path, '') = '')) OR p.photo_path = ANY($2))
+			UNION ALL
+			SELECT
+				'backdrop'::text,
+				'item_backdrop'::text,
+				b.id::text,
+				''::text,
+				b.content_id,
+				b.source_path,
+				mi.type,
+				NULL::integer,
+				NULL::integer,
+				mi.tmdb_id,
+				mi.tvdb_id,
+				mi.imdb_id
+			FROM media_item_backdrops b
+			JOIN media_items mi ON mi.content_id = b.content_id
+			WHERE lower(b.source_path) NOT LIKE ALL (@recachableSchemes)
+			  AND b.path = ANY($2) AND b.path <> ''@itemOnlyArtworkBranches
 		),
 		candidates AS (
-			SELECT ac.*
+			SELECT ac.*, COALESCE(j.series_id, '') AS job_series_id
 			FROM all_candidates ac
 			LEFT JOIN metadata_image_cache_jobs j
 			  ON j.target_type = ac.target_type
@@ -1864,14 +2273,15 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 			ORDER BY ac.target_type, ac.target_content_id, ac.target_language, ac.image_type
 			LIMIT $1
 		)
-		SELECT image_type, target_type, target_content_id, target_language, series_id, source_path,
+		SELECT image_type, target_type, target_content_id, target_language,
+		       COALESCE(NULLIF(series_id, ''), job_series_id) AS series_id, source_path,
 		       content_type, season_number, episode_number,
 		       COALESCE(tmdb_id, '') AS tmdb_id,
 		       COALESCE(tvdb_id, '') AS tvdb_id,
 		       COALESCE(imdb_id, '') AS imdb_id
 		FROM candidates
 	`, "@itemOnlyArtworkBranches", itemOnlyArtworkRepairBranches())
-	query = strings.ReplaceAll(query, "@nonProviderSchemes", nonProviderImageSchemesSQL)
+	query = strings.ReplaceAll(query, "@recachableSchemes", ladderRecachableSchemesSQL)
 	rows, err := r.pool.Query(ctx, query, limit, repairPaths)
 	if err != nil {
 		return 0, fmt.Errorf("enqueueing existing provider artwork: %w", err)
@@ -1901,6 +2311,19 @@ func (r *ImageCacheJobRepository) enqueueArtworkRepair(ctx context.Context, limi
 		fallbackProvider := imageCachePrimaryProvider(tmdbID, tvdbID, imdbID)
 		in.ProviderID = imageCacheProviderIDFromSource(in.SourcePath, fallbackProvider)
 		in.ProviderContentID = imageCacheProviderContentID(in.ProviderID, tmdbID, tvdbID, imdbID, firstNonEmpty(in.SeriesID, in.TargetContentID))
+		if isLocalImageSourcePath(in.SourcePath) {
+			// Keep the copy in the folder a refresh stores it in.
+			in.ProviderContentID = in.SeriesID
+			if in.TargetType == ImageCacheTargetPerson {
+				in.ProviderContentID = in.TargetContentID
+				// The crediting title's library roots confine the read, and only
+				// the photo's job names that title. Without it the copy would
+				// fail; the title's next refresh queues the photo again.
+				if in.SeriesID == "" && isLocalSidecarSource(in.SourcePath) {
+					continue
+				}
+			}
+		}
 		in.ContentType = imageCacheContentType(in.ContentType)
 		inputs = append(inputs, in)
 	}

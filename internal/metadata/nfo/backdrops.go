@@ -25,44 +25,59 @@ const (
 	maxBackdropGap      = 3
 )
 
-// findBackdrops returns the item's backdrop sources in display order, at most
-// metadata.MaxItemBackdrops. The first is the primary backdrop, found by the
-// same precedence findItemArtwork uses: the media file's "-fanart" sidecar,
-// then fanart, backdrop, background and art. The numbered families follow,
-// then the images in extrafanart/, sorted by name, while room remains; images
-// past the cap are never checked.
-func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles []string) []string {
-	var sources []string
+// findBackdropHits returns the item's backdrops in display order, at most
+// metadata.MaxItemBackdrops, each with its name tier. The first is the primary
+// backdrop, found by the same precedence findItemArtworkHit uses: the media
+// file's "-fanart" sidecar, then fanart, backdrop, background and art, each at
+// the index of the suffix or name that matched. The numbered families follow,
+// then the images in extrafanart/, sorted by name, while room remains, one tier
+// past every name; images past the cap are never checked.
+func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFiles []string) []artworkHit {
+	var hits []artworkHit
 	seen := make(map[string]bool)
-	add := func(source string) bool {
+	add := func(source string, tier int) bool {
 		if source == "" {
 			return false
 		}
-		if !seen[source] && len(sources) < metadata.MaxItemBackdrops {
+		if !seen[source] && len(hits) < metadata.MaxItemBackdrops {
 			seen[source] = true
-			sources = append(sources, source)
+			hits = append(hits, artworkHit{source: source, tier: tier})
 		}
 		return true
 	}
 
+	// A full list takes no more names: a file that could not join it could
+	// only add a fault that leaves the slot unknown.
+	full := func() bool { return len(hits) >= metadata.MaxItemBackdrops }
+
 	suffixes, names := itemArtworkNames(contentType, metadata.ImageBackdrop)
-	for _, suffix := range suffixes {
+	extraTier := len(suffixes) + len(names)
+	for tier, suffix := range suffixes {
 		for _, mediaFile := range mediaFiles {
-			add(f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix))
+			if full() {
+				return hits
+			}
+			add(f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix), tier)
 		}
 	}
-	for _, name := range names {
+	for index, name := range names {
 		for _, dir := range searchDirs {
-			add(f.find(dir, name))
+			if full() {
+				return hits
+			}
+			add(f.find(dir, name), len(suffixes)+index)
 		}
 	}
 	for _, dir := range searchDirs {
 		for _, family := range numberedBackdropFamilies {
 			missing := 0
 			for n := 1; n <= maxNumberedBackdrop && missing < maxBackdropGap; n++ {
+				if full() {
+					return hits
+				}
 				found := false
 				for _, pattern := range family {
-					if add(f.find(dir, fmt.Sprintf(pattern, n))) {
+					if add(f.find(dir, fmt.Sprintf(pattern, n)), extraTier) {
 						found = true
 						break
 					}
@@ -74,16 +89,16 @@ func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles
 				}
 			}
 		}
-		if room := metadata.MaxItemBackdrops - len(sources); room > 0 {
+		if room := metadata.MaxItemBackdrops - len(hits); room > 0 {
 			for _, source := range f.extraFanart(dir, room) {
-				add(source)
+				add(source, extraTier)
 			}
 		}
 	}
-	return sources
+	return hits
 }
 
-// extraFanart returns up to limit usable images in dir's extrafanart folder,
+// extraFanart returns up to limit visible, usable images in dir's extrafanart folder,
 // sorted by name ignoring case. It stops checking files once it has limit, so a
 // large folder on a network share is not checked file by file.
 func (f *sidecarFinder) extraFanart(dir string, limit int) []string {
@@ -99,6 +114,9 @@ func (f *sidecarFinder) extraFanart(dir string, limit int) []string {
 		entries := f.listing(filepath.Join(dir, folder))
 		names := make([]string, 0, len(entries))
 		for lower := range entries {
+			if strings.HasPrefix(lower, ".") {
+				continue
+			}
 			if slices.Contains(localArtworkExtensions, strings.ToLower(filepath.Ext(lower))) {
 				names = append(names, lower)
 			}

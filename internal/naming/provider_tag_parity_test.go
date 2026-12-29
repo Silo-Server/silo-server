@@ -8,7 +8,7 @@ func TestJellyfinProviderAttributesAnchorIdentity(t *testing.T) {
 		"Example Movie (2020) {TMDB=12345} (IMDB=tt1234567)",
 	} {
 		path := "/movies/" + folder + "/title00.mkv"
-		_, assignments := InferRootAssignments([]string{path}, "movies", 1, nil)
+		assignments := inferTestRoots([]string{path}, "movies")
 		group := InferGroupIdentity(path, "movies", assignments[path])
 		if group.TmdbID != "12345" || group.ImdbID != "tt1234567" || group.BaseTitle != "Example Movie" || group.BaseYear != 2020 || group.State != "resolved" {
 			t.Fatalf("identity for %q = %+v", folder, group)

@@ -45,7 +45,7 @@ func (becauseRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p BecauseYouWatchedParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("because_you_watched", raw, &p)
 }
 func (becauseRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -99,7 +99,7 @@ func (tasteMatchRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p TasteMatchParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("taste_match", raw, &p)
 }
 func (tasteMatchRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -131,7 +131,7 @@ func (returningShowsRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p ReturningShowsParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("returning_shows", raw, &p); err != nil {
 		return err
 	}
 	if p.LookbackDays < 0 {

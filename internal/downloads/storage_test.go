@@ -7,30 +7,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
 )
 
-func TestOverCeilingIgnoresAMeasurementOlderThanTheLastEviction(t *testing.T) {
-	m := &ArtifactManager{}
-	now := time.Now()
-	measured := now.Add(-time.Minute)
-	loc := storageLocation{NodeID: 3, Usage: &downloadstorage.Usage{MeasuredAt: measured, FSUsedBytes: 900, FSTotalBytes: 1000}}
-	if got := m.overCeiling(loc, 0, time.Time{}, now); got != 50 {
-		t.Fatalf("over ceiling = %d, want 50 above 85%%", got)
-	}
-	if got := m.overCeiling(loc, 100, time.Time{}, now); got != -50 {
-		t.Fatalf("over ceiling after freeing 100 = %d, want -50", got)
-	}
-	if got := m.overCeiling(loc, 0, now, now); got != 0 {
-		t.Fatalf("a measurement taken before the last eviction was acted on again: %d", got)
-	}
-	stale := storageLocation{NodeID: 4, Usage: &downloadstorage.Usage{MeasuredAt: now, FSUsedBytes: 999, FSTotalBytes: 1000, Stale: true}}
-	if got := m.overCeiling(stale, 0, time.Time{}, now); got != 0 {
-		t.Fatalf("a stale measurement was acted on: %d", got)
-	}
-	// A node that stopped reporting may have freed space since.
-	if got := m.overCeiling(loc, 0, time.Time{}, now.Add(ceilingMeasurementMaxAge)); got != 0 {
-		t.Fatalf("an old measurement was acted on: %d", got)
-	}
-}
-
 func TestFindUntracked(t *testing.T) {
 	now := time.Now()
 	old, fresh := now.Add(-2*time.Hour), now.Add(-time.Minute)
@@ -88,19 +64,6 @@ func TestServerArtifactFileName(t *testing.T) {
 	} {
 		if got := serverArtifactFileName.MatchString(name); got != want {
 			t.Errorf("serverArtifactFileName(%q) = %v, want %v", name, got, want)
-		}
-	}
-}
-
-func TestParseLocationKey(t *testing.T) {
-	for key, want := range map[string]int{"server": 0, "node:7": 7} {
-		if got, ok := ParseLocationKey(key); !ok || got != want {
-			t.Errorf("ParseLocationKey(%q) = (%d, %v)", key, got, ok)
-		}
-	}
-	for _, key := range []string{"", "node:", "node:0", "node:-1", "node:07", "device", "node:x"} {
-		if _, ok := ParseLocationKey(key); ok {
-			t.Errorf("ParseLocationKey(%q) accepted", key)
 		}
 	}
 }

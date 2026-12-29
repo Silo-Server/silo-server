@@ -29,6 +29,8 @@ const APPEND_FLUSH_MS = 75;
 
 export interface AdminLogStreamResult<TEntry> {
   rows: TEntry[];
+  /** True once a snapshot for the current selection has arrived, even an empty one. */
+  hasSnapshot: boolean;
   nextCursor?: string;
   isConnecting: boolean;
   isLive: boolean;
@@ -38,7 +40,7 @@ export interface AdminLogStreamResult<TEntry> {
   reconnect: () => void;
 }
 
-export function applyAdminLogAppend<T extends { id: number }>(rows: T[], entry: T, limit: number) {
+function applyAdminLogAppend<T extends { id: number }>(rows: T[], entry: T, limit: number) {
   const next = [entry, ...rows.filter((row) => row.id !== entry.id)];
   return next.slice(0, limit);
 }
@@ -203,6 +205,7 @@ export function useAdminLogStream<TStream extends AdminLogStream>(
   return {
     // A failed handshake for new filters must not display the old matches.
     rows: rowsMatchSelection ? rows : [],
+    hasSnapshot: rowsMatchSelection,
     nextCursor: rowsMatchSelection ? nextCursor : undefined,
     isConnecting: connectionState === "connecting" || awaitingSnapshot,
     isLive: connectionState === "live",

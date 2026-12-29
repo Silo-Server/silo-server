@@ -1,0 +1,8 @@
+# A download whose worker died on its last attempt runs past the retry limit,
+# or shows as preparing for as long as the queue stays busy.
+./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
+# An app plays any number of files at once through download URLs.
+./internal/downloads TestTransferAdmissionHoldsTheAccountToItsLimitsDB
+# A download refused for the account's limits still sends the file, or a
+# finished one keeps its slot and blocks the next.
+./internal/downloads TestSendingAFileHoldsASlotUntilItIsDeliveredDB

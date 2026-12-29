@@ -11,3 +11,6 @@ import * as React from "react";
  * When null (no provider), Popovers fall back to document.body as normal.
  */
 export const PortalContainerContext = React.createContext<HTMLElement | null>(null);
+
+/** Suspend modal portals during page recovery. Outside that boundary, render as usual. */
+export const DialogPortalsSuspended = React.createContext<boolean | null>(null);

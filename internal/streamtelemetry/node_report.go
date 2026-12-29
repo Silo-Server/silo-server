@@ -111,42 +111,9 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 	if s == nil || s.client == nil {
 		return errors.New("stream telemetry redis client is nil")
 	}
-	if wire.DroppedObservations < 0 || wire.DroppedBytes < 0 || wire.UnattributedObservations < 0 || wire.UnattributedBytes < 0 {
-		return fmt.Errorf("%w: negative counter", ErrInvalidNodeSnapshot)
-	}
-	snapshot := Snapshot{PublisherID: publisherID, NodeID: nodeName, PublisherEpoch: epoch, Sequence: sequence, CapturedAt: now,
-		Truncated: wire.Truncated, DroppedObservations: wire.DroppedObservations, DroppedBytes: wire.DroppedBytes,
-		UnattributedObservations: wire.UnattributedObservations, UnattributedBytes: wire.UnattributedBytes}
-	seenSessions := make(map[string]bool, len(wire.Sessions))
-	for _, raw := range wire.Sessions {
-		session, err := decodeSession(raw)
-		if err != nil {
-			return fmt.Errorf("%w: session: %w", ErrInvalidNodeSnapshot, err)
-		}
-		if seenSessions[session.SessionID] {
-			return fmt.Errorf("%w: duplicate session %q", ErrInvalidNodeSnapshot, session.SessionID)
-		}
-		seenSessions[session.SessionID] = true
-		clampSession(&session, latest)
-		snapshot.Sessions = append(snapshot.Sessions, session)
-	}
-	seenTransfers := make(map[string]bool, len(wire.Transfers))
-	for _, raw := range wire.Transfers {
-		transfer, err := decodeTransfer(raw)
-		if err != nil {
-			return fmt.Errorf("%w: transfer: %w", ErrInvalidNodeSnapshot, err)
-		}
-		if seenTransfers[transfer.ID] {
-			return fmt.Errorf("%w: duplicate transfer %q", ErrInvalidNodeSnapshot, transfer.ID)
-		}
-		seenTransfers[transfer.ID] = true
-		transfer.LastByteAccepted = clampTime(transfer.LastByteAccepted, latest)
-		transfer.LastObservationEnd = clampTime(transfer.LastObservationEnd, latest)
-		snapshot.Transfers = append(snapshot.Transfers, transfer)
-	}
-	fields, err := snapshotHashFields(snapshot)
+	fields, err := nodeSnapshotFields(publisherID, nodeName, epoch, sequence, wire, now, latest)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidNodeSnapshot, err)
+		return err
 	}
 	names := make([]string, 0, len(fields))
 	for field := range fields {
@@ -175,6 +142,49 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 		return nil
 	})
 	return err
+}
+
+// nodeSnapshotFields checks reported telemetry and builds the hash fields
+// IngestNodeSnapshot stores, with the caller's identity and time.
+func nodeSnapshotFields(publisherID, nodeName string, epoch int64, sequence uint64, wire NodeSnapshot, now, latest time.Time) (map[string][]byte, error) {
+	if wire.DroppedObservations < 0 || wire.DroppedBytes < 0 || wire.UnattributedObservations < 0 || wire.UnattributedBytes < 0 {
+		return nil, fmt.Errorf("%w: negative counter", ErrInvalidNodeSnapshot)
+	}
+	snapshot := Snapshot{PublisherID: publisherID, NodeID: nodeName, PublisherEpoch: epoch, Sequence: sequence, CapturedAt: now,
+		Truncated: wire.Truncated, DroppedObservations: wire.DroppedObservations, DroppedBytes: wire.DroppedBytes,
+		UnattributedObservations: wire.UnattributedObservations, UnattributedBytes: wire.UnattributedBytes}
+	seenSessions := make(map[string]bool, len(wire.Sessions))
+	for _, raw := range wire.Sessions {
+		session, err := decodeSession(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: session: %w", ErrInvalidNodeSnapshot, err)
+		}
+		if seenSessions[session.SessionID] {
+			return nil, fmt.Errorf("%w: duplicate session %q", ErrInvalidNodeSnapshot, session.SessionID)
+		}
+		seenSessions[session.SessionID] = true
+		clampSession(&session, latest)
+		snapshot.Sessions = append(snapshot.Sessions, session)
+	}
+	seenTransfers := make(map[string]bool, len(wire.Transfers))
+	for _, raw := range wire.Transfers {
+		transfer, err := decodeTransfer(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: transfer: %w", ErrInvalidNodeSnapshot, err)
+		}
+		if seenTransfers[transfer.ID] {
+			return nil, fmt.Errorf("%w: duplicate transfer %q", ErrInvalidNodeSnapshot, transfer.ID)
+		}
+		seenTransfers[transfer.ID] = true
+		transfer.LastByteAccepted = clampTime(transfer.LastByteAccepted, latest)
+		transfer.LastObservationEnd = clampTime(transfer.LastObservationEnd, latest)
+		snapshot.Transfers = append(snapshot.Transfers, transfer)
+	}
+	fields, err := snapshotHashFields(snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidNodeSnapshot, err)
+	}
+	return fields, nil
 }
 
 func clampSession(session *SessionView, latest time.Time) {

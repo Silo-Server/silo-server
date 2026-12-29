@@ -16,7 +16,21 @@ type fingerprintWindow struct {
 
 // headWindow is the opening of the file intro detection fingerprints.
 func headWindow(candidate Candidate, cfg Config) fingerprintWindow {
-	return fingerprintWindow{Start: 0, End: analysisWindowEnd(candidate.DurationSeconds, cfg)}
+	end := analysisWindowEnd(candidate.DurationSeconds, cfg)
+	// Keep the cached opening if it covers the intro without the recap.
+	// Otherwise sample both possible positions within the same budget.
+	r := candidate.recap
+	if r.prefix > 0 && r.chapter.End-r.prefix > end && r.chapter.End <= candidate.DurationSeconds {
+		const pad = 12
+		window := fingerprintWindow{
+			Start: math.Max(0, r.chapter.Start-r.prefix-pad),
+			End:   math.Min(candidate.DurationSeconds, r.chapter.End+pad),
+		}
+		if window.duration() <= end {
+			return window
+		}
+	}
+	return fingerprintWindow{End: end}
 }
 
 func (w fingerprintWindow) duration() float64 {

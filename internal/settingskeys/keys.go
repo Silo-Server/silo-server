@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 30
+const Revision = 39
 
 // Setting keys, one constant per definition.
 const (
@@ -55,10 +55,14 @@ const (
 	PlaybackCellularMaxBitrateKbps = "playback.cellular_max_bitrate_kbps"
 	// Cellular quality
 	PlaybackCellularPreferredQuality = "playback.cellular_preferred_quality"
+	// Connection path
+	PlaybackConnectionPath = "playback.connection_path"
 	// Skip intros
 	PlaybackIntroSkipMode = "playback.intro_skip_mode"
 	// Maximum bitrate
 	PlaybackMaxBitrateKbps = "playback.max_bitrate_kbps"
+	// Show Next Up
+	PlaybackNextUpEnabled = "playback.next_up_enabled"
 	// Next up prompt
 	PlaybackNextUpPromptSeconds = "playback.next_up_prompt_seconds"
 	// Preferred quality
@@ -71,6 +75,8 @@ const (
 	PlaybackShowMarkerSource = "playback.show_marker_source"
 	// Subtitle appearance
 	PlaybackSubtitleAppearance = "playback.subtitle_appearance"
+	// Subtitle brightness
+	PlaybackSubtitleBrightness = "playback.subtitle_brightness"
 	// Preferred subtitle language
 	PlaybackSubtitleLanguage = "playback.subtitle_language"
 	// Subtitles
@@ -117,6 +123,14 @@ const (
 	SearchMediaScope = "search.media_scope"
 	// Match device caption settings
 	SubtitleMatchesDevice = "subtitle.matches_device"
+	// Last channel
+	TvLastChannel = "tv.last_channel"
+	// Live TV buffer
+	TvLiveBufferSeconds = "tv.live_buffer_seconds"
+	// Channel logos on screen
+	TvOnScreenLogos = "tv.on_screen_logos"
+	// TV time zone
+	TvTimezone = "tv.timezone"
 	// App language
 	UiAppLanguage = "ui.app_language"
 	// Poster badges
@@ -129,6 +143,10 @@ const (
 	UiCardQuickActions = "ui.card_quick_actions"
 	// Card quick actions enabled
 	UiCardQuickActionsEnabled = "ui.card_quick_actions_enabled"
+	// Episode counts on unstarted shows
+	UiCardUnstartedEpisodeCounts = "ui.card_unstarted_episode_counts"
+	// Custom poster badges
+	UiCustomCardOverlays = "ui.custom_card_overlays"
 	// Custom CSS
 	UiCustomCss = "ui.custom_css"
 	// Custom theme variables
@@ -190,12 +208,14 @@ var Remote = []string{
 	PlaybackCellularPreferredQuality,
 	PlaybackIntroSkipMode,
 	PlaybackMaxBitrateKbps,
+	PlaybackNextUpEnabled,
 	PlaybackNextUpPromptSeconds,
 	PlaybackPreferredQuality,
 	PlaybackShowForcedSubtitles,
 	PlaybackShowMarkerConfidence,
 	PlaybackShowMarkerSource,
 	PlaybackSubtitleAppearance,
+	PlaybackSubtitleBrightness,
 	PlaybackSubtitleLanguage,
 	PlaybackSubtitleMode,
 	PlayerAudioSyncMs,
@@ -215,12 +235,18 @@ var Remote = []string{
 	PlayerVideoSkipForwardSeconds,
 	RequestsWatchlistAutoRequest,
 	SearchMediaScope,
+	TvLastChannel,
+	TvLiveBufferSeconds,
+	TvOnScreenLogos,
+	TvTimezone,
 	UiAppLanguage,
 	UiCardOverlays,
 	UiCardOverlaysEnabled,
 	UiCardPresentation,
 	UiCardQuickActions,
 	UiCardQuickActionsEnabled,
+	UiCardUnstartedEpisodeCounts,
+	UiCustomCardOverlays,
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
@@ -248,6 +274,7 @@ var ClientLocal = []string{
 	DownloadsKeepWatched,
 	DownloadsWifiOnly,
 	NavShowAudiobooks,
+	PlaybackConnectionPath,
 	PlayerPassoutThreshold,
 	PlayerPictureInPictureEnabled,
 	PlayerResumeRewindSeconds,
@@ -264,4 +291,16 @@ var Deprecated = []string{
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiTheme,
+}
+
+// ServerLocal lists keys whose value names something on one server: a
+// library, section, collection or uploaded image. A client must not carry such
+// a value from one server to another.
+var ServerLocal = []string{
+	NavShortcuts,
+	UiCardOverlays,
+	UiCustomCardOverlays,
+	UiDisabledLibraryIds,
+	UiLibraryOrder,
+	UiSidebarPins,
 }

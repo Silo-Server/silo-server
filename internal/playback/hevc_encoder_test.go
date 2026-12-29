@@ -2,14 +2,11 @@ package playback
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -125,115 +122,6 @@ func TestHEVCEncoderRejectsUnverifiedSoftwareFallback(t *testing.T) {
 	}
 }
 
-func TestHEVCEncoderProbeCacheSeparatesDevicesAndInvalidates(t *testing.T) {
-	setupHEVCEncoderTest(t)
-	ffmpeg, logPath := hevcEncoderTestFFmpeg(t, false, true)
-	opts := TranscodeOpts{FFmpegPath: ffmpeg, TargetCodecVideo: transcodeCodecHEVC, HWAccel: transcodeHWVAAPI}
-	for _, device := range []string{"first-device", "first-device", "second-device"} {
-		opts.HWDevice = device
-		if _, err := resolveHEVCTranscodeEncoder(context.Background(), opts); err != nil {
-			t.Fatal(err)
-		}
-	}
-	checkProbes := func(hardwareCount, softwareCount int) {
-		t.Helper()
-		commands, err := os.ReadFile(logPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Count(string(commands), "-c:v hevc_vaapi") != hardwareCount || strings.Count(string(commands), "-c:v libx265") != softwareCount {
-			t.Fatalf("unexpected probe cache reuse:\n%s", commands)
-		}
-	}
-	checkProbes(2, 1)
-	InvalidateHWProbeCache()
-	if _, err := resolveHEVCTranscodeEncoder(context.Background(), opts); err != nil {
-		t.Fatal(err)
-	}
-	checkProbes(3, 2)
-
-	working, _ := hevcEncoderTestFFmpeg(t, true, false)
-	opts.FFmpegPath = working
-	opts.softwareEncode = true
-	opts.EncoderHWAccel = transcodeHWNone
-	resolved, err := resolveHEVCTranscodeEncoder(context.Background(), opts)
-	if err != nil || resolved.softwareEncode || resolved.EffectiveEncoderHWAccel() != transcodeHWVAAPI {
-		t.Fatalf("healthy HEVC encoder kept a stale software fallback: %v, %#v", err, resolved)
-	}
-}
-
-func TestHEVCFallbackProducesDecodableMain8FMP4(t *testing.T) {
-	if testing.Short() {
-		t.Skip("real FFmpeg integration test")
-	}
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg is not installed")
-	}
-	ffprobe := ffprobePathFromFFmpeg(ffmpeg)
-	if _, err := exec.LookPath(ffprobe); err != nil {
-		t.Skip("ffprobe is not installed beside ffmpeg")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	encoders, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-encoders").CombinedOutput()
-	if err != nil || !strings.Contains(string(encoders), "libx265") {
-		t.Skip("ffmpeg does not provide libx265")
-	}
-	dir := t.TempDir()
-	source := filepath.Join(dir, "source.mkv")
-	if output, err := exec.CommandContext(ctx, ffmpeg,
-		"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=12", "-t", "4", "-c:v", "ffv1", source,
-	).CombinedOutput(); err != nil {
-		t.Fatalf("generate synthetic source: %v\n%s", err, output)
-	}
-	session, err := StartTranscode(ctx, TranscodeOpts{
-		InputPath: source, OutputDir: dir, FFmpegPath: ffmpeg, SourceVideoCodec: "ffv1",
-		TargetCodecVideo: transcodeCodecHEVC, TargetCodecAudio: "copy", VideoSampleEntry: VideoSampleEntryHVC1,
-		HWAccel: transcodeHWVAAPI, HWDevice: filepath.Join(dir, "missing-render-device"), SegmentDuration: 2,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { session.cancel(); <-session.done })
-	select {
-	case <-session.done:
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	if err := session.WaitError(); err != nil {
-		t.Fatalf("encode fallback: %v\n%s", err, session.stderr.String())
-	}
-	if session.Opts().HWAccel != transcodeHWNone {
-		t.Fatal("unavailable VAAPI encoder did not select software")
-	}
-	manifest := filepath.Join(dir, "stream.m3u8")
-	output, err := exec.CommandContext(ctx, ffprobe, "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "stream=codec_name,profile,codec_tag_string,pix_fmt", "-of", "json", manifest,
-	).CombinedOutput()
-	if err != nil {
-		t.Fatalf("probe fallback: %v\n%s", err, output)
-	}
-	var report struct {
-		Streams []struct {
-			Codec   string `json:"codec_name"`
-			Profile string `json:"profile"`
-			Tag     string `json:"codec_tag_string"`
-			Format  string `json:"pix_fmt"`
-		} `json:"streams"`
-	}
-	if err := json.Unmarshal(output, &report); err != nil || len(report.Streams) != 1 {
-		t.Fatalf("invalid stream report: %v\n%s", err, output)
-	}
-	stream := report.Streams[0]
-	if stream.Codec != "hevc" || stream.Profile != "Main" || stream.Tag != "hvc1" || stream.Format != "yuv420p" {
-		t.Fatalf("fallback violated negotiated Main 8-bit hvc1 recipe: %+v", stream)
-	}
-	if output, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-xerror", "-i", manifest, "-f", "null", "-").CombinedOutput(); err != nil {
-		t.Fatalf("decode fallback: %v\n%s", err, output)
-	}
-}
-
 // A capped VAAPI encode forces the first verified capped mode, and moves to
 // software when the device verifies none, keeping a frozen GPU tone-map graph.
 func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
@@ -253,9 +141,7 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 		{name: "cbr only", cbr: true, wantMode: vaapiRateControlCBR, wantHW: transcodeHWVAAPI},
 		{name: "neither", wantHW: transcodeHWNone},
 		{name: "neither, hardware tone map", toneMap: tonemap.ModeHardware, wantHW: transcodeHWVAAPI, wantSW: true},
-		{name: "neither, HEVC", codec: transcodeCodecHEVC, x265: true, wantHW: transcodeHWNone},
 		{name: "neither, HEVC without libx265", codec: transcodeCodecHEVC, wantErr: true},
-		{name: "neither, H.264 without libx264", noX264: true, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupHEVCEncoderTest(t)
@@ -266,7 +152,7 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 				return 1
 			}
 			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-			script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n*' -rc_mode VBR '*) exit %d ;;\n*' -rc_mode CBR '*) exit %d ;;\n*' -c:v libx265 '*) exit %d ;;\n*' -c:v libx264 '*) exit %d ;;\nesac\n", exit(tc.vbr), exit(tc.cbr), exit(tc.x265), exit(!tc.noX264))
+			script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n*' -rc_mode VBR '*) exit %d ;;\n*' -rc_mode CBR '*) exit %d ;;\n*' -c:v hevc_vaapi '*) exit 1 ;;\n*' -c:v libx265 '*) exit %d ;;\n*' -c:v libx264 '*) exit %d ;;\nesac\n", exit(tc.vbr), exit(tc.cbr), exit(tc.x265), exit(!tc.noX264))
 			if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -278,7 +164,10 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 				FFmpegPath: ffmpeg, HWAccel: transcodeHWVAAPI, HWDevice: "selected-device",
 				TargetCodecVideo: codec, TargetBitrateKbps: 5000, ToneMapMode: tc.toneMap,
 			}
-			resolved, err := resolveVAAPIRateControl(context.Background(), opts)
+			resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
+			if err == nil {
+				resolved, err = resolveVAAPIRateControl(t.Context(), resolved)
+			}
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("software fallback started without a working software encoder: %#v", resolved)

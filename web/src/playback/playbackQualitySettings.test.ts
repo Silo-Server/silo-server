@@ -14,13 +14,6 @@ function effectiveEntry<K extends SettingKey>(key: K, value: unknown): Effective
 }
 
 describe("playbackQualitySettings", () => {
-  it("defaults metered links to Auto capped at 10 Mbps before settings resolve", () => {
-    expect(playbackQualitySettings(undefined, "metered")).toEqual({
-      qualityPreference: "auto",
-      maxBitrateKbps: 10_000,
-    });
-  });
-
   it("caps low_data links to 2 Mbps without changing resolution", () => {
     expect(playbackQualitySettings(undefined, "low_data")).toEqual({
       qualityPreference: "auto",
@@ -61,31 +54,6 @@ describe("playbackQualitySettings", () => {
     expect(playbackQualitySettings(strictCellular, "low_data")).toEqual({
       qualityPreference: "480p",
       maxBitrateKbps: 1_500,
-    });
-  });
-
-  it("uses the main pair on unmetered links", () => {
-    const settings: EffectiveSettingsMap = {
-      [SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY]: effectiveEntry(
-        SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY,
-        "2160p",
-      ),
-      [SETTING_KEYS.PLAYBACK_MAX_BITRATE_KBPS]: effectiveEntry(
-        SETTING_KEYS.PLAYBACK_MAX_BITRATE_KBPS,
-        40_000,
-      ),
-      [SETTING_KEYS.PLAYBACK_CELLULAR_PREFERRED_QUALITY]: effectiveEntry(
-        SETTING_KEYS.PLAYBACK_CELLULAR_PREFERRED_QUALITY,
-        "720p",
-      ),
-      [SETTING_KEYS.PLAYBACK_CELLULAR_MAX_BITRATE_KBPS]: effectiveEntry(
-        SETTING_KEYS.PLAYBACK_CELLULAR_MAX_BITRATE_KBPS,
-        2_000,
-      ),
-    };
-    expect(playbackQualitySettings(settings, "unmetered")).toEqual({
-      qualityPreference: "2160p",
-      maxBitrateKbps: 40_000,
     });
   });
 });

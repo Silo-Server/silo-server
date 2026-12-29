@@ -10,17 +10,45 @@ var routingDecisions = promauto.NewCounterVec(prometheus.CounterOpts{
 	Help: "Playback route decisions by workload, selected topology, and outcome.",
 }, []string{"workload", "execution", "egress", "outcome", "reason"})
 
+// InitDecisionMetrics exports every decision label set at 0. A series
+// created by its first observation starts at 1, so rate() and increase()
+// would miss that decision after every restart. Only the API process
+// resolves routes, so only it calls this; nodes never export the zeros.
+func InitDecisionMetrics() {
+	failures := []Decision{
+		{Outcome: OutcomePolicyUnsatisfied},
+		{Outcome: OutcomeCapacityUnavailable},
+		{Outcome: OutcomeCapacityUnavailable, Rejected: []Rejection{{Reason: RejectionClientUnsupported}}},
+	}
+	for _, workload := range []Workload{WorkloadDirectPlay, WorkloadRemux, WorkloadVideoTranscode} {
+		for _, delivery := range []Delivery{DeliveryDirect, DeliveryProgressiveRemux, DeliveryHLSRemux, DeliveryHLSVideo} {
+			if validateRequest(Request{Workload: workload, Delivery: delivery}) != nil {
+				continue
+			}
+			for _, shape := range legalShapes(workload, delivery) {
+				routingDecisions.WithLabelValues(decisionLabels(workload, Decision{Shape: shape, Outcome: OutcomeSelected})...)
+			}
+		}
+		for _, failure := range failures {
+			routingDecisions.WithLabelValues(decisionLabels(workload, failure)...)
+		}
+	}
+}
+
 func observeDecision(workload Workload, decision Decision) {
+	routingDecisions.WithLabelValues(decisionLabels(workload, decision)...).Inc()
+}
+
+// decisionLabels returns the workload, execution, egress, outcome, and reason
+// label values for a decision.
+func decisionLabels(workload Workload, decision Decision) []string {
 	execution := "none"
 	egress := "none"
-	reason := decisionReason(decision)
 	if decision.Selected() {
 		execution = string(decision.Shape.Execution)
 		egress = string(decision.Shape.Egress)
 	}
-	routingDecisions.WithLabelValues(
-		string(workload), execution, egress, string(decision.Outcome), reason,
-	).Inc()
+	return []string{string(workload), execution, egress, string(decision.Outcome), decisionReason(decision)}
 }
 
 func decisionReason(decision Decision) string {

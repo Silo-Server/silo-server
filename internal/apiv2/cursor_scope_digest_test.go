@@ -20,6 +20,7 @@ func TestViewerScopeDigestCoversMaturityLimits(t *testing.T) {
 		"content rating": {MaxContentRating: "PG"},
 		"unrated":        {AllowUnratedContent: true},
 		"advisory age":   {MaxAdvisoryAge: 10},
+		"excluded tag":   {ExcludedTags: []string{"gore"}},
 	} {
 		if digest(limits) == base {
 			t.Errorf("setting the %s limit does not change the cursor scope digest", name)
@@ -35,5 +36,9 @@ func TestViewerScopeDigestCoversMaturityLimits(t *testing.T) {
 	// Without a limit the flag renders no SQL, so it must not strand cursors.
 	if digest(access.MaturityLimits{RequireAdvisoryAge: true}) != base {
 		t.Error("a require flag with no limit changed the cursor scope digest")
+	}
+	// Tags are free text, so a separator inside one must not collide with two.
+	if digest(access.MaturityLimits{ExcludedTags: []string{"a,b"}}) == digest(access.MaturityLimits{ExcludedTags: []string{"a", "b"}}) {
+		t.Error("excluding \"a,b\" and excluding \"a\" and \"b\" must digest differently")
 	}
 }

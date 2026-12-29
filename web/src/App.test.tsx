@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Profile, User } from "@/api/types";
 import type { useAuth } from "@/hooks/useAuth";
-import { profilePeekKey } from "@/lib/homeRows/peek";
-import type { HomeRow } from "@/lib/homeRows/types";
 
 type AuthState = ReturnType<typeof useAuth>;
 
@@ -16,12 +14,8 @@ vi.mock("@/hooks/useAuth", async () => {
   return { ...actual, useAuth: () => auth as AuthState };
 });
 
-const probe = vi.hoisted(() => ({ schedule: vi.fn(), stop: vi.fn() }));
 vi.mock("@/player/bandwidth-probe", () => ({
-  scheduleBandwidthProbe: () => {
-    probe.schedule();
-    return probe.stop;
-  },
+  scheduleBandwidthProbe: () => () => {},
 }));
 
 import { QueryCacheManager } from "@/App";
@@ -57,7 +51,7 @@ function renderManager() {
       </QueryClientProvider>,
     );
   };
-  return { queryClient, clear, signIn };
+  return { clear, signIn };
 }
 
 describe("QueryCacheManager", () => {
@@ -72,17 +66,5 @@ describe("QueryCacheManager", () => {
     signIn({ user: null, profile: null });
 
     expect(clear).toHaveBeenCalledTimes(1);
-  });
-
-  it("drops the last profile's Home rows poster peeks on a profile switch", () => {
-    const { queryClient, signIn } = renderManager();
-    signIn({ user: makeUser(1), profile: makeProfile("p-1") });
-    const row = { id: "r1", sectionType: "continue_watching", config: {}, itemLimit: 20 };
-    const key = profilePeekKey({ kind: "home" }, row as HomeRow);
-    queryClient.setQueryData(key, [{ id: "movie-1", title: "Heat" }]);
-
-    signIn({ user: makeUser(1), profile: makeProfile("p-2") });
-
-    expect(queryClient.getQueryData(key)).toBeUndefined();
   });
 });

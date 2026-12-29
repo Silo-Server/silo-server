@@ -1,81 +1,22 @@
 package playback
 
 import (
+	"bytes"
 	"context"
-	"errors"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/gofont/gomono"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/gofont/gosmallcaps"
 )
-
-// Fansub releases can attach more font data than the bundle limit. The bundle
-// must skip a font that does not fit and fill its place with later fonts,
-// rather than fail and leave none.
-func TestExtractAttachedSubtitleFontsSkipsFontsOverByteLimit(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script test helper is unix-only")
-	}
-	dir := t.TempDir()
-	ffmpeg := filepath.Join(dir, "ffmpeg")
-	streams := []string{fmt.Sprintf(`{"index":2,"extradata_size":%d,"codec_name":"ttf","codec_type":"attachment","tags":{"filename":"huge.ttf"}}`, maxSubtitleFontBytes+1)}
-	want := make([]string, 0, maxSubtitleFontAttachments)
-	for i := 3; i < 3+maxSubtitleFontAttachments; i++ {
-		streams = append(streams, fmt.Sprintf(`{"index":%d,"extradata_size":1,"codec_name":"ttf","codec_type":"attachment","tags":{"filename":"f%d.ttf"}}`, i, i))
-		want = append(want, fmt.Sprintf("f%d.ttf:1", i))
-	}
-	writeExecutable(t, filepath.Join(dir, "ffprobe"), "#!/bin/sh\nprintf '%s' '{\"streams\":["+strings.Join(streams, ",")+"]}'\n")
-	writeExecutable(t, ffmpeg, `#!/bin/sh
-for arg do
- case "$arg" in
-  -dump_attachment:2) exit 42 ;;
-  -dump_attachment:*) printf f ;;
- esac
-done
-`)
-	fonts, err := ExtractAttachedSubtitleFonts(t.Context(), "input.mkv", ffmpeg)
-	if err != nil {
-		t.Fatalf("ExtractAttachedSubtitleFonts returned error: %v", err)
-	}
-	got := make([]string, 0, len(fonts))
-	for _, font := range fonts {
-		got = append(got, fmt.Sprintf("%s:%d", font.Name, len(font.Data)))
-	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("fonts = %v, want %v", got, want)
-	}
-}
-
-// Missing bytes cannot be assigned to the next font in a concatenated bundle.
-func TestDumpFontAttachmentsRejectsMissingData(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script test helper is unix-only")
-	}
-
-	dir := t.TempDir()
-	ffmpegPath := filepath.Join(dir, "ffmpeg")
-	// Only emits the first attachment, making the probed framing inconsistent.
-	writeExecutable(t, ffmpegPath, `#!/bin/sh
-prev=""
-first=1
-for a in "$@"; do
-  case "$prev" in
-    -dump_attachment:*)
-      if [ "$first" = "1" ]; then printf 'fontdata'; first=0; fi ;;
-  esac
-  prev="$a"
-done
-`)
-
-	fonts, err := dumpFontAttachments(context.Background(), "input.mkv", ffmpegPath,
-		[]attachmentProbeStream{{Index: 2, ExtraDataSize: 8}, {Index: 3, ExtraDataSize: 8}}, 0, maxSubtitleFontBytes)
-	if err == nil || len(fonts) != 0 {
-		t.Fatalf("missing attachment data accepted: %d fonts, %v", len(fonts), err)
-	}
-}
 
 func writeExecutable(t *testing.T, path string, content string) {
 	t.Helper()
@@ -84,29 +25,110 @@ func writeExecutable(t *testing.T, path string, content string) {
 	}
 }
 
-func TestFontExtractionHonorsDeadline(t *testing.T) {
+// Fansub releases attach far more fonts than the bundle holds, often in
+// alphabetical order, so the fonts a script names can come after the limit.
+// The bundle must hold the attachments whose family the script names first,
+// found by the names inside each font rather than its file name, then fill
+// the rest in container order.
+func TestExtractSubtitleFontBundleKeepsScriptFontsFirst(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("shell fixture requires Unix")
+		t.Skip("shell script test helper is unix-only")
 	}
 	dir := t.TempDir()
+	total := maxSubtitleFontAttachments + 8
+	fontData := func(i int) []byte {
+		switch i {
+		case total - 3:
+			return gomono.TTF
+		case total - 1:
+			return gosmallcaps.TTF
+		default:
+			return goregular.TTF
+		}
+	}
+	streams := make([]string, 0, total)
+	for i := range total {
+		stream := i + 2
+		data := fontData(i)
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("font-%d", stream)), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		streams = append(streams, fmt.Sprintf(`{"index":%d,"extradata_size":%d,"codec_name":"ttf","codec_type":"attachment","tags":{"filename":"f%02d.ttf"}}`, stream, len(data), i))
+	}
+	writeExecutable(t, filepath.Join(dir, "ffprobe"), "#!/bin/sh\nprintf '%s' '{\"streams\":["+strings.Join(streams, ",")+"]}'\n")
 	ffmpeg := filepath.Join(dir, "ffmpeg")
-	ffprobe := filepath.Join(dir, "ffprobe")
-	if err := os.WriteFile(ffprobe, []byte(`#!/bin/sh
-printf '%s' '{"streams":[{"index":1,"extradata_size":1,"codec_name":"ttf","codec_type":"attachment","tags":{"filename":"font.ttf"}}]}'
-`), 0700); err != nil {
-		t.Fatal(err)
+	writeExecutable(t, ffmpeg, `#!/bin/sh
+for arg do
+ case "$arg" in
+  -dump_attachment:*) cat "`+dir+`/font-${arg#-dump_attachment:}" ;;
+ esac
+done
+`)
+	scriptFonts := func(context.Context) []string { return []string{"go mono", "Go Smallcaps"} }
+	fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, scriptFonts)
+	if err != nil {
+		t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
 	}
-	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nexec sleep 60\n"), 0700); err != nil {
-		t.Fatal(err)
+	if len(fonts) != maxSubtitleFontAttachments {
+		t.Fatalf("bundle holds %d fonts, want %d", len(fonts), maxSubtitleFontAttachments)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
-	started := time.Now()
-	_, err := ExtractAttachedSubtitleFonts(ctx, "fixture.mkv", ffmpeg)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("error %v", err)
+	var names []string
+	for i, font := range fonts {
+		names = append(names, font.Name)
+		if i > 0 && font.StreamIndex < fonts[i-1].StreamIndex {
+			t.Fatalf("bundle is not in container order: %v", names)
+		}
+		if !bytes.Equal(font.Data, fontData(font.StreamIndex-2)) {
+			t.Fatalf("font %s carries another attachment's data", font.Name)
+		}
 	}
-	if time.Since(started) > 5*time.Second {
-		t.Fatal("extraction did not stop at deadline")
+	for _, want := range []string{fmt.Sprintf("f%02d.ttf", total-3), fmt.Sprintf("f%02d.ttf", total-1), "f00.ttf", "f29.ttf"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("bundle %v leaves out %s", names, want)
+		}
+	}
+}
+
+// A crafted collection gives each directory its own header over one shared
+// name table, each seeing a slightly different slice of it so no two look
+// alike, and fills the table with records that repeat one name. Without a
+// budget on the records examined it decodes the table 256 times, about 11 s
+// of CPU per attachment, past the extraction deadline.
+func TestFontNamesBoundsCraftedCollection(t *testing.T) {
+	const records = 65535
+	table := binary.BigEndian.AppendUint16(nil, 0)
+	table = binary.BigEndian.AppendUint16(table, records)
+	// Storage at 0: every record names the same 256 bytes.
+	table = binary.BigEndian.AppendUint16(table, 0)
+	for range records {
+		for _, v := range []uint16{1, 0, 0, fontNameIDFamily, maxFontNameBytes, 0} {
+			table = binary.BigEndian.AppendUint16(table, v)
+		}
+	}
+
+	const dirs = 256
+	headersAt := 12 + 4*dirs
+	tableAt := headersAt + 28*dirs
+	data := append([]byte("ttcf"), 0, 1, 0, 0)
+	data = binary.BigEndian.AppendUint32(data, dirs)
+	for i := range dirs {
+		data = binary.BigEndian.AppendUint32(data, uint32(headersAt+28*i))
+	}
+	for i := range dirs {
+		data = append(data, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0)
+		data = append(data, "name"...)
+		data = binary.BigEndian.AppendUint32(data, 0)
+		data = binary.BigEndian.AppendUint32(data, uint32(tableAt))
+		data = binary.BigEndian.AppendUint32(data, uint32(len(table)-i))
+	}
+	data = append(data, table...)
+
+	start := time.Now()
+	names := fontNames(data)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("fontNames took %s on a crafted collection", elapsed)
+	}
+	if len(names) != 1 {
+		t.Fatalf("fontNames kept %d names, want the one repeated name", len(names))
 	}
 }

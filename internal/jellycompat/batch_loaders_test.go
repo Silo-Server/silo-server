@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -58,16 +57,16 @@ func TestApplyCompatLibraryAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T)
 
 // countingItemRepo is an in-memory itemRepoForBatchLoader fake. It records
 // invocation counts so tests can assert that the compatPool() == nil fallback
-// uses the batched GetByIDsWithAccess instead of a per-item EnsureAccessible
+// uses the batched GetListedByIDsWithAccess instead of a per-item EnsureAccessible
 // loop (audit 2026-05-01 §3.3).
 type countingItemRepo struct {
-	itemsByID                map[string]*models.MediaItem
-	getByIDsCalls            int
-	getByIDsWithAccessCalls  int
-	getItemsInLibraryCalls   int
-	libraryMembership        map[int]map[string]bool
-	getByIDsWithAccessAccess catalog.AccessFilter
-	getByIDsWithAccessIDs    []string
+	itemsByID              map[string]*models.MediaItem
+	getByIDsCalls          int
+	listedCalls            int
+	getItemsInLibraryCalls int
+	libraryMembership      map[int]map[string]bool
+	listedAccess           catalog.AccessFilter
+	listedIDs              []string
 }
 
 func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.MediaItem, error) {
@@ -81,10 +80,10 @@ func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*
 	return out, nil
 }
 
-func (r *countingItemRepo) GetByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	r.getByIDsWithAccessCalls++
-	r.getByIDsWithAccessAccess = access
-	r.getByIDsWithAccessIDs = append([]string(nil), contentIDs...)
+func (r *countingItemRepo) GetListedByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
+	r.listedCalls++
+	r.listedAccess = access
+	r.listedIDs = append([]string(nil), contentIDs...)
 	out := make([]*models.MediaItem, 0, len(contentIDs))
 	for _, id := range contentIDs {
 		if it, ok := r.itemsByID[id]; ok {
@@ -107,58 +106,6 @@ func (r *countingItemRepo) GetItemsInLibrary(_ context.Context, contentIDs []str
 		}
 	}
 	return result, nil
-}
-
-// countingEpisodeRepo is an in-memory episodeRepoForBatchLoader fake.
-type countingEpisodeRepo struct {
-	episodesByID  map[string]*models.Episode
-	hasFilesByID  map[string]bool
-	getByIDsCalls int
-}
-
-func (r *countingEpisodeRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.Episode, error) {
-	r.getByIDsCalls++
-	out := make([]*models.Episode, 0, len(contentIDs))
-	for _, id := range contentIDs {
-		if ep, ok := r.episodesByID[id]; ok {
-			out = append(out, ep)
-		}
-	}
-	return out, nil
-}
-
-func (r *countingEpisodeRepo) HasFilesByIDs(_ context.Context, contentIDs []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(contentIDs))
-	for _, id := range contentIDs {
-		if r.hasFilesByID[id] {
-			out[id] = true
-		}
-	}
-	return out, nil
-}
-
-func (r *countingEpisodeRepo) ListBySeason(context.Context, string, int) ([]*models.Episode, error) {
-	return nil, errors.New("ListBySeason not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListBySeries(context.Context, string) ([]*models.Episode, error) {
-	return nil, errors.New("ListBySeries not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListBySeriesIDs(context.Context, []string) (map[string][]*models.Episode, error) {
-	return nil, errors.New("ListBySeriesIDs not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListIDsBySeriesIDs(context.Context, []string) (map[string][]string, error) {
-	return nil, nil
-}
-
-func (r *countingEpisodeRepo) ListIDsBySeasonIDs(context.Context, []string) (map[string][]string, error) {
-	return nil, nil
-}
-
-func (r *countingEpisodeRepo) ListAdjacentInSeriesFor(context.Context, string, int, int, catalog.AccessFilter) ([]*models.Episode, error) {
-	return nil, errors.New("ListAdjacentInSeries not used in fallback test")
 }
 
 // TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircuits
@@ -187,7 +134,7 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	if len(got) != 0 {
 		t.Errorf("expected empty result when libraryID is outside the access allowlist; got %v", got)
 	}
-	if repo.getByIDsWithAccessCalls != 0 {
-		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
+	if repo.listedCalls != 0 {
+		t.Errorf("expected zero GetListedByIDsWithAccess calls; got %d", repo.listedCalls)
 	}
 }

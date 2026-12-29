@@ -86,8 +86,8 @@ func localPersonPhotoJobs(ctx context.Context, repo localPersonPhotoRepo, conten
 			ContentType:       personImageContentType,
 			ImageType:         ImageCacheImageProfile,
 			// A photo still waiting for its copy may have an older job for the
-			// same source marked done (one skipped while the source briefly
-			// moved), so it runs again.
+			// same source marked done (its copy has since been cleared, or an
+			// earlier release skipped it), so it runs again.
 			RequeueSucceeded: !isCachedImagePath(stored[id].Path),
 		})
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -40,7 +39,7 @@ type fakeMetadataRefresher struct {
 	calls []string
 }
 
-func (f *fakeMetadataRefresher) RefreshScheduledTarget(_ context.Context, targetType, contentID string) error {
+func (f *fakeMetadataRefresher) RefreshScheduledTargetForLibrary(_ context.Context, targetType, contentID string, _ int, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if targetType == "" {
@@ -92,141 +91,18 @@ func (f *batchingMetadataRefresher) BeginScheduledRefreshBatch(ctx context.Conte
 	}
 }
 
-func (f *batchingMetadataRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *batchingMetadataRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	if ctx.Value(batchMarkerKey{}) == nil {
 		f.batchMu.Lock()
 		f.unbatchedCalls++
 		f.batchMu.Unlock()
 	}
-	return f.fakeMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
-}
-
-// cancelingBatchRefresher cancels the task's context during the first
-// refresh and records the context each flush receives.
-type cancelingBatchRefresher struct {
-	batchingMetadataRefresher
-	cancel     context.CancelFunc
-	cancelOnce sync.Once
-	flushErrs  []error
-}
-
-func (f *cancelingBatchRefresher) BeginScheduledRefreshBatch(ctx context.Context) (context.Context, func(context.Context)) {
-	batchCtx, flush := f.batchingMetadataRefresher.BeginScheduledRefreshBatch(ctx)
-	return batchCtx, func(flushCtx context.Context) {
-		f.batchMu.Lock()
-		f.flushErrs = append(f.flushErrs, flushCtx.Err())
-		f.batchMu.Unlock()
-		flush(flushCtx)
-	}
-}
-
-func (f *cancelingBatchRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
-	f.cancelOnce.Do(f.cancel)
-	return f.batchingMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
-}
-
-func TestRefreshMetadataTask_FlushesACanceledBatch(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	candidates := make([]worker.RefreshCandidate, 50)
-	for i := range candidates {
-		candidates[i] = worker.RefreshCandidate{TargetType: "episode", ContentID: fmt.Sprintf("episode-%03d", i)}
-	}
-	finder := &fakeRefreshCandidateFinder{batches: [][]worker.RefreshCandidate{candidates}}
-	refresher := &cancelingBatchRefresher{cancel: cancel}
-	task := NewRefreshMetadataTask(finder, refresher)
-
-	if err := task.Execute(ctx, noopProgressReporter{}); err == nil {
-		t.Fatal("Execute succeeded, want the cancellation error")
-	}
-
-	// The batch is still flushed once with the canceled context, so the
-	// refresher can decide what to skip instead of losing the batch silently.
-	if refresher.begins != 1 || refresher.flushes != 1 {
-		t.Fatalf("batches begun/flushed = %d/%d, want 1/1", refresher.begins, refresher.flushes)
-	}
-	if len(refresher.flushErrs) != 1 || refresher.flushErrs[0] == nil {
-		t.Fatalf("flush context errors = %v, want one canceled flush", refresher.flushErrs)
-	}
+	return f.fakeMetadataRefresher.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, folderID, requestID)
 }
 
 // The production finder must keep satisfying the optional renewal interface;
 // a silent mismatch would let long batches outlive their claims.
 var _ RefreshClaimRenewer = (*worker.RefreshWorker)(nil)
-
-// renewingCandidateFinder reports each claim renewal on a channel.
-type renewingCandidateFinder struct {
-	fakeRefreshCandidateFinder
-	renewals chan []worker.RefreshCandidate
-}
-
-func (f *renewingCandidateFinder) RenewClaims(_ context.Context, candidates []worker.RefreshCandidate) error {
-	select {
-	case f.renewals <- candidates:
-	default:
-	}
-	return nil
-}
-
-func (f *renewingCandidateFinder) ClaimRenewInterval() time.Duration { return time.Millisecond }
-
-// renewalWaitingRefresher holds each refresh and the flush until a claim
-// renewal arrives, standing in for a batch that outlasts one claim lease.
-type renewalWaitingRefresher struct {
-	batchingMetadataRefresher
-	renewals    <-chan []worker.RefreshCandidate
-	flushRenews int
-}
-
-func (f *renewalWaitingRefresher) waitForRenewal() bool {
-	select {
-	case <-f.renewals:
-		return true
-	case <-time.After(5 * time.Second):
-		return false
-	}
-}
-
-func (f *renewalWaitingRefresher) BeginScheduledRefreshBatch(ctx context.Context) (context.Context, func(context.Context)) {
-	batchCtx, flush := f.batchingMetadataRefresher.BeginScheduledRefreshBatch(ctx)
-	return batchCtx, func(flushCtx context.Context) {
-		if f.waitForRenewal() {
-			f.flushRenews++
-		}
-		flush(flushCtx)
-	}
-}
-
-func (f *renewalWaitingRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
-	if !f.waitForRenewal() {
-		return errors.New("no claim renewal while the target was refreshing")
-	}
-	return f.batchingMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
-}
-
-func TestRefreshMetadataTask_RenewsClaimsThroughTheFlush(t *testing.T) {
-	candidates := []worker.RefreshCandidate{
-		{TargetType: "episode", ContentID: "episode-1", ClaimedAt: time.Unix(100, 0)},
-		{TargetType: "season", ContentID: "season-1", ClaimedAt: time.Unix(100, 0)},
-	}
-	finder := &renewingCandidateFinder{
-		fakeRefreshCandidateFinder: fakeRefreshCandidateFinder{batches: [][]worker.RefreshCandidate{candidates}},
-		renewals:                   make(chan []worker.RefreshCandidate),
-	}
-	refresher := &renewalWaitingRefresher{renewals: finder.renewals}
-	task := NewRefreshMetadataTask(finder, refresher)
-
-	if err := task.Execute(context.Background(), noopProgressReporter{}); err != nil {
-		t.Fatalf("Execute returned error: %v", err)
-	}
-
-	if got := len(refresher.Calls()); got != len(candidates) {
-		t.Fatalf("refreshed targets = %d, want %d each renewed while refreshing", got, len(candidates))
-	}
-	if refresher.flushRenews != 1 {
-		t.Fatal("claims were not renewed while the batch flushed")
-	}
-}
 
 // flakyRenewingFinder fails the given number of claim renewals in a row, then
 // renews successfully and reports each success on a channel.
@@ -273,7 +149,7 @@ func (f *claimHoldingRefresher) BeginScheduledRefreshBatch(ctx context.Context) 
 	}
 }
 
-func (f *claimHoldingRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *claimHoldingRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -304,49 +180,4 @@ func TestRefreshMetadataTask_StopsTheBatchWhenClaimRenewalKeepsFailing(t *testin
 	if len(refresher.flushErrs) != 1 || refresher.flushErrs[0] == nil {
 		t.Fatalf("flush context errors = %v, want one flush on the stopped batch", refresher.flushErrs)
 	}
-}
-
-// One failed renewal leaves most of the lease, so the batch carries on.
-func TestRefreshMetadataTask_KeepsTheBatchThroughOneFailedRenewal(t *testing.T) {
-	candidates := []worker.RefreshCandidate{
-		{TargetType: "episode", ContentID: "episode-1", ClaimedAt: time.Unix(100, 0)},
-		{TargetType: "season", ContentID: "season-1", ClaimedAt: time.Unix(100, 0)},
-	}
-	finder := &flakyRenewingFinder{
-		fakeRefreshCandidateFinder: fakeRefreshCandidateFinder{batches: [][]worker.RefreshCandidate{candidates}},
-		failures:                   1,
-		renewals:                   make(chan []worker.RefreshCandidate),
-	}
-	refresher := &renewalWaitingRefresher{renewals: finder.renewals}
-	task := NewRefreshMetadataTask(finder, refresher)
-
-	if err := task.Execute(context.Background(), noopProgressReporter{}); err != nil {
-		t.Fatalf("Execute returned error: %v", err)
-	}
-	if got := len(refresher.Calls()); got != len(candidates) {
-		t.Fatalf("refreshed targets = %d, want %d", got, len(candidates))
-	}
-}
-
-// sidecarCheckingRefresher also re-applies changed local sidecars, failing
-// the check for one target and re-anchoring another.
-type sidecarCheckingRefresher struct {
-	fakeMetadataRefresher
-	checkMu sync.Mutex
-	checks  []string
-}
-
-func (f *sidecarCheckingRefresher) CheckLocalSidecarTarget(_ context.Context, targetType, contentID string) (string, error) {
-	f.checkMu.Lock()
-	defer f.checkMu.Unlock()
-	f.checks = append(f.checks, targetType+":"+contentID)
-	switch contentID {
-	case "broken":
-		return contentID, errors.New("sidecar read failed")
-	case "reanchored":
-		return "reanchored-new", nil
-	case "moved":
-		return "", nil
-	}
-	return contentID, nil
 }

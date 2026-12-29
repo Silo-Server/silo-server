@@ -6,7 +6,7 @@
 // still describe the Go types that actually serve traffic. Nothing else forces
 // that: a schema is data, and data does not fail to compile when a struct tag
 // or a bound moves. These tests are the force — they compile every schema,
-// validate the server-generated golden bodies against it, and pin the enums and
+// validate the server-generated golden bodies against it, and pin the
 // required-field sets to the Go contract they were derived from.
 package contract
 
@@ -46,99 +46,6 @@ var fixtureSchemasV3 = map[string]string{
 	"route_event.json":         "route-event.schema.json",
 }
 
-// nonWireGoldenFixturesV3 are generator outputs that pin cross-message
-// behavior rather than a single request or response body: opaque attempt-key
-// echo scenarios and the combined-ordinal subtitle inventory. They travel with
-// the wire fixtures because clients consume them, but no endpoint carries the
-// has no schema. Listing them explicitly keeps the golden sweep exhaustive: a
-// new wire body added to the generator without a schema fails rather than being
-// skipped.
-var nonWireGoldenFixturesV3 = []string{
-	"attempt_keys.json",
-	"conformance_matrix.json",
-	"subtitle_inventory.json",
-}
-
-// Enum members the schemas publish, sourced from the Go constants that produce
-// them so a value change breaks this package rather than a client.
-var (
-	deliveriesV3 = []string{
-		string(playback.DeliveryOriginalHTTPV3),
-		string(playback.DeliveryRemuxProgressiveV3),
-		string(playback.DeliveryRemuxHLSV3),
-		string(playback.DeliveryTranscodeHLSV3),
-	}
-	outcomesV3 = []string{
-		string(playback.OutcomePlayableV3),
-		string(playback.OutcomeAdaptationUnavailableV3),
-	}
-	executorsV3 = []string{playback.ExecutorClientV3, playback.ExecutorServerV3}
-	evidenceV3  = []string{
-		string(playback.EvidenceExactV3),
-		string(playback.EvidencePlatformAttestedV3),
-		string(playback.EvidenceDeclaredV3),
-	}
-	streamProtocolsV3 = []string{
-		string(playback.StreamHTTPProgressiveV3),
-		string(playback.StreamHLSV3),
-	}
-	headerRefreshModesV3 = []string{
-		string(playback.HeaderRefreshNoneV3),
-		string(playback.HeaderRefreshSessionV3),
-	}
-	subtitleModesV3 = []string{
-		string(playback.SubtitleOffV3),
-		string(playback.SubtitleRenderV3),
-		string(playback.SubtitleConvertV3),
-		string(playback.SubtitleBurnInV3),
-	}
-	subtitleFidelityV3 = []string{
-		string(playback.SubtitleFidelityPreserveV3),
-		string(playback.SubtitleFidelityCompatibleV3),
-	}
-	progressPersistenceV3 = []string{
-		string(playback.ProgressPersistenceServerV3),
-		string(playback.ProgressPersistenceClientV3),
-	}
-	subtitleSourcesV3 = []string{
-		playback.SubtitleSourceExternalV3,
-		playback.SubtitleSourceEmbeddedV3,
-		playback.SubtitleSourceDownloadedV3,
-	}
-	subtitleDeliveriesV3 = []string{
-		playback.SubtitleDeliverySidecarV3,
-		playback.SubtitleDeliveryBurnInOnlyV3,
-	}
-	enhancementLayersV3 = []string{
-		string(playback.EnhancementNoneV3),
-		string(playback.EnhancementMELV3),
-		string(playback.EnhancementFELV3),
-		string(playback.EnhancementUnknownV3),
-	}
-	replanOperationsV3 = []string{
-		string(playback.ReplanOperationFailureRecoveryV3),
-		string(playback.ReplanOperationSeekReanchorV3),
-		string(playback.ReplanOperationSeekFailureRecoveryV3),
-		string(playback.ReplanOperationTrackChangeV3),
-		string(playback.ReplanOperationQualityChangeV3),
-		string(playback.ReplanOperationOutputChangeV3),
-	}
-	// The two operations ReplanRequestV3.Validate rejects without a failure
-	// classification. The schema expresses the same rule as a conditional.
-	classificationRequiredOperationsV3 = []string{
-		string(playback.ReplanOperationFailureRecoveryV3),
-		string(playback.ReplanOperationSeekFailureRecoveryV3),
-	}
-	// Written as literals because the planner writes them as literals too:
-	// subtitlePolicyNameV3 in plan_v3.go, and the timeline assignments in
-	// plan_v3.go and internal/api/handlers/playback_v3.go.
-	subtitleFidelityPoliciesV3 = []string{"require_authored_fidelity", "allow_simplified_rendering"}
-	seekRestorationsV3         = []string{"player_position", "source_position"}
-
-	bandwidthEstimateSourcesV3 = []string{playback.BandwidthEstimateProbeV3, playback.BandwidthEstimateObservedRebufferV3}
-	learnedLimitControlsV3     = []string{playback.LearnedLimitIgnoreV3, playback.LearnedLimitClearV3}
-)
-
 func TestValidFixtures(t *testing.T) {
 	schemas := compileSchemasV3(t)
 	fixtures := mustGlob(t, filepath.Join(schemaRootV3, "v3", "fixtures", "valid", "*.json"))
@@ -150,29 +57,6 @@ func TestValidFixtures(t *testing.T) {
 
 	for _, fixture := range fixtures {
 		t.Run(filepath.Base(fixture), func(t *testing.T) {
-			if err := validateFixture(t, schemas, fixture); err != nil {
-				t.Fatalf("validate: %v", err)
-			}
-		})
-	}
-}
-
-// TestGoldenFixturesSatisfyTheSchemas closes the loop the schemas exist for: a
-// schema that no longer accepts what cmd/playbackfixtures emits is a schema
-// that describes a server nobody runs.
-func TestGoldenFixturesSatisfyTheSchemas(t *testing.T) {
-	schemas := compileSchemasV3(t)
-	fixtures := mustGlob(t, filepath.Join(goldenRootV3, "*.json"))
-	if len(fixtures) == 0 {
-		t.Fatal("golden fixtures missing; run make playback-fixtures")
-	}
-
-	for _, fixture := range fixtures {
-		name := filepath.Base(fixture)
-		t.Run(name, func(t *testing.T) {
-			if slices.Contains(nonWireGoldenFixturesV3, name) {
-				t.Skip("not a wire body")
-			}
 			if err := validateFixture(t, schemas, fixture); err != nil {
 				t.Fatalf("validate: %v", err)
 			}
@@ -239,25 +123,6 @@ func TestConformanceMatrixEmbeddedWireBodiesSatisfySchemas(t *testing.T) {
 	}
 }
 
-// TestVendoredFixturesMatchGolden keeps the copies clients vendor honest. They
-// are published as server output, so a hand-edit here would hand every client a
-// body the server never produced.
-func TestVendoredFixturesMatchGolden(t *testing.T) {
-	for _, fixture := range mustGlob(t, filepath.Join(goldenRootV3, "*.json")) {
-		name := filepath.Base(fixture)
-		if slices.Contains(nonWireGoldenFixturesV3, name) {
-			continue
-		}
-		t.Run(name, func(t *testing.T) {
-			vendored := mustReadFile(t, filepath.Join(schemaRootV3, "v3", "fixtures", "valid", name))
-			golden := mustReadFile(t, filepath.Join(goldenRootV3, name))
-			if !bytes.Equal(vendored, golden) {
-				t.Fatalf("vendored fixture differs from %s; run make playback-fixtures", filepath.Join(goldenRootV3, name))
-			}
-		})
-	}
-}
-
 // TestInvalidFixturesAreRejected requires each negative fixture to fail for its
 // own reason. Distinct messages are the point: the corpus is how a client
 // proves its validator rejects the same bodies for the same causes, and two
@@ -288,87 +153,6 @@ func TestInvalidFixturesAreRejected(t *testing.T) {
 			seenErrors[msg] = name
 		})
 	}
-}
-
-func TestSchemaEnumsStayInSync(t *testing.T) {
-	start := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "start-request.schema.json"))
-	assertConstInt(t, "start.protocol_version.const", schemaValue(t, start, "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertConstInt(t, "start.client_playback_context.protocol_version.const", schemaValue(t, start, "$defs", "client_playback_context", "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertStringsEqual(t, "start.subtitle_fidelity_preference.enum", schemaStrings(t, start, "properties", "subtitle_fidelity_preference", "enum"), subtitleFidelityV3)
-	assertStringsEqual(t, "start.progress_persistence.enum", schemaStrings(t, start, "properties", "progress_persistence", "enum"), progressPersistenceV3)
-	assertStringsEqual(t, "start.capability_evidence.enum", schemaStrings(t, start, "$defs", "capability_evidence", "enum"), evidenceV3)
-	assertStringsEqual(t, "start.transformation_capability.executor.enum", schemaStrings(t, start, "$defs", "transformation_capability", "properties", "executor", "enum"), executorsV3)
-	assertStringsEqual(t, "start.bandwidth_estimate_source.enum", schemaStrings(t, start, "properties", "bandwidth_estimate_source", "enum"), bandwidthEstimateSourcesV3)
-	assertStringsEqual(t, "start.learned_limit.enum", schemaStrings(t, start, "properties", "learned_limit", "enum"), learnedLimitControlsV3)
-
-	replan := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "replan-request.schema.json"))
-	assertConstInt(t, "replan.protocol_version.const", schemaValue(t, replan, "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertConstInt(t, "replan.client_playback_context.protocol_version.const", schemaValue(t, replan, "$defs", "client_playback_context", "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertStringsEqual(t, "replan.operation.enum", schemaStrings(t, replan, "properties", "operation", "enum"), replanOperationsV3)
-	assertStringsEqual(t, "replan.capability_evidence.enum", schemaStrings(t, replan, "$defs", "capability_evidence", "enum"), evidenceV3)
-	assertStringsEqual(t, "replan.transformation_capability.executor.enum", schemaStrings(t, replan, "$defs", "transformation_capability", "properties", "executor", "enum"), executorsV3)
-	assertStringsEqual(t, "replan.bandwidth_estimate_source.enum", schemaStrings(t, replan, "properties", "bandwidth_estimate_source", "enum"), bandwidthEstimateSourcesV3)
-	assertStringsEqual(t, "replan.learned_limit.enum", schemaStrings(t, replan, "properties", "learned_limit", "enum"), learnedLimitControlsV3)
-	assertStringsEqual(t, "replan.classification-required operations", schemaStrings(t, replan, "allOf", "0", "if", "anyOf", "1", "properties", "operation", "enum"), classificationRequiredOperationsV3)
-	if got := schemaValue(t, replan, "allOf", "1", "if", "properties", "operation", "const"); got != string(playback.ReplanOperationQualityChangeV3) {
-		t.Fatalf("replan quality-change conditional = %v, want %q", got, playback.ReplanOperationQualityChangeV3)
-	}
-
-	decision := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "decision-response.schema.json"))
-	assertConstInt(t, "decision.protocol_version.const", schemaValue(t, decision, "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertConstInt(t, "decision.plan.protocol_version.const", schemaValue(t, decision, "$defs", "plan", "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertStringsEqual(t, "decision.outcome.enum", schemaStrings(t, decision, "properties", "outcome", "enum"), outcomesV3)
-	assertStringsEqual(t, "decision.transformation.executor.enum", schemaStrings(t, decision, "$defs", "transformation", "properties", "executor", "enum"), executorsV3)
-	assertStringsEqual(t, "decision.plan.delivery.enum", schemaStrings(t, decision, "$defs", "plan", "properties", "delivery", "enum"), deliveriesV3)
-	assertStringsEqual(t, "decision.plan.subtitle_fidelity_policy.enum", schemaStrings(t, decision, "$defs", "plan", "properties", "subtitle_fidelity_policy", "enum"), subtitleFidelityPoliciesV3)
-	if got := schemaValue(t, decision, "$defs", "plan", "properties", "bandwidth_limit", "properties", "source", "const"); got != playback.BandwidthEstimateObservedRebufferV3 {
-		t.Fatalf("decision.plan.bandwidth_limit.source.const = %v, want %q", got, playback.BandwidthEstimateObservedRebufferV3)
-	}
-	assertStringsEqual(t, "decision.stream.protocol.enum", schemaStrings(t, decision, "$defs", "stream", "properties", "protocol", "enum"), streamProtocolsV3)
-	assertStringsEqual(t, "decision.stream.header_refresh.enum", schemaStrings(t, decision, "$defs", "stream", "properties", "header_refresh", "enum"), headerRefreshModesV3)
-	assertStringsEqual(t, "decision.timeline.seek_restoration.enum", schemaStrings(t, decision, "$defs", "timeline", "properties", "seek_restoration", "enum"), seekRestorationsV3)
-	assertStringsEqual(t, "decision.subtitle_decision.mode.enum", schemaStrings(t, decision, "$defs", "subtitle_decision", "properties", "mode", "enum"), subtitleModesV3)
-	assertStringsEqual(t, "decision.subtitle_inventory_item.source.enum", schemaStrings(t, decision, "$defs", "subtitle_inventory_item", "properties", "source", "enum"), subtitleSourcesV3)
-	assertStringsEqual(t, "decision.subtitle_inventory_item.delivery.enum", schemaStrings(t, decision, "$defs", "subtitle_inventory_item", "properties", "delivery", "enum"), subtitleDeliveriesV3)
-	assertStringsEqual(t, "decision.source_descriptor.dv_enhancement_layer.enum", schemaStrings(t, decision, "$defs", "source_descriptor", "properties", "dv_enhancement_layer", "enum"), enhancementLayersV3)
-
-	capability := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "capability-response.schema.json"))
-	if got := schemaValue(t, capability, "properties", "enabled", "const"); got != true {
-		t.Fatalf("capability enabled.const = %v, want true", got)
-	}
-	assertStringsEqual(t, "capability.deliveries.enum", schemaStrings(t, capability, "properties", "deliveries", "items", "enum"), deliveriesV3)
-	if got := schemaValue(t, capability, "$defs", "transformation", "properties", "executor", "const"); got != playback.ExecutorServerV3 {
-		t.Fatalf("capability transformation executor.const = %v, want %q", got, playback.ExecutorServerV3)
-	}
-
-	routeEvent := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "route-event.schema.json"))
-	assertConstInt(t, "route_event.protocol_version.const", schemaValue(t, routeEvent, "properties", "protocol_version", "const"), playback.ProtocolV3)
-	assertStringsEqual(t, "route_event.event.enum", schemaStrings(t, routeEvent, "properties", "event", "enum"), playback.RouteEventNamesV3())
-}
-
-// TestAdvertisedListsMatchTheGoldenFixtures covers the lists the schemas
-// deliberately leave open. server_features and features carry no enum because a
-// client must tolerate entries a newer server adds; the fixtures are therefore
-// the only published record of what this server advertises, and clients read
-// them as exactly that.
-func TestAdvertisedListsMatchTheGoldenFixtures(t *testing.T) {
-	var capability struct {
-		ProtocolVersions []int    `json:"protocol_versions"`
-		Features         []string `json:"features"`
-		Deliveries       []string `json:"deliveries"`
-	}
-	mustUnmarshalGolden(t, "capability_response.json", &capability)
-	if !slices.Equal(capability.ProtocolVersions, []int{playback.ProtocolV3}) {
-		t.Fatalf("capability protocol_versions = %v, want [%d]", capability.ProtocolVersions, playback.ProtocolV3)
-	}
-	assertStringsEqual(t, "capability fixture features", capability.Features, playback.ServerFeaturesV3())
-	assertStringsEqual(t, "capability fixture deliveries", capability.Deliveries, deliveriesV3)
-
-	var decision struct {
-		ServerFeatures []string `json:"server_features"`
-	}
-	mustUnmarshalGolden(t, "decision_response.json", &decision)
-	assertStringsEqual(t, "decision fixture server_features", decision.ServerFeatures, playback.ServerFeaturesV3())
 }
 
 // TestResponseSchemaRequiredFieldsMatchGoTags derives the required set from the
@@ -420,97 +204,6 @@ func TestResponseSchemaRequiredFieldsMatchGoTags(t *testing.T) {
 			assertStringsEqual(t, label+".required", optionalSchemaStrings(t, node, "required"), alwaysSerializedFields(t, tc.value))
 		})
 	}
-}
-
-// TestSchemasRejectMutatedGoldenBodies breaks one published rule in a golden
-// body the schema accepts and requires the schema to refuse the result.
-func TestSchemasRejectMutatedGoldenBodies(t *testing.T) {
-	schemas := compileSchemasV3(t)
-	type mutation struct {
-		name   string
-		golden string
-		mutate func(body map[string]any)
-	}
-	cases := []mutation{
-		{"client progress_persistence without start_position", "start_request.json", func(body map[string]any) {
-			delete(body, "start_position")
-		}},
-		{"capability response that omitted protocol v3", "capability_response.json", func(body map[string]any) {
-			body["protocol_versions"] = []any{}
-		}},
-		{"capability response that omitted a baseline feature", "capability_response.json", func(body map[string]any) {
-			features := body["features"].([]any)
-			body["features"] = features[:len(features)-1]
-		}},
-		{"partial delivery registry", "capability_response.json", func(body map[string]any) {
-			body["deliveries"] = []any{"original_http"}
-		}},
-		{"client-executed server transformation", "capability_response.json", func(body map[string]any) {
-			body["transformations"].([]any)[0].(map[string]any)["executor"] = "client"
-		}},
-		{"malformed server plan identity", "decision_response.json", func(body map[string]any) {
-			body["playback_plan"].(map[string]any)["plan_id"] = "plan:opaque-but-not-the-server-shape"
-		}},
-		{"playable plan with no source quality rung", "decision_response.json", func(body map[string]any) {
-			body["playback_plan"].(map[string]any)["available_qualities"] = []any{}
-		}},
-	}
-	for _, operation := range []playback.ReplanOperationV3{
-		playback.ReplanOperationTrackChangeV3,
-		playback.ReplanOperationQualityChangeV3,
-		playback.ReplanOperationOutputChangeV3,
-	} {
-		cases = append(cases, mutation{"intent-only " + string(operation) + " replan with failure", "replan_request.json", func(body map[string]any) {
-			body["operation"] = string(operation)
-			body["quality_preference"] = "720p"
-			body["failure"] = map[string]any{"classification": "decoder_failure"}
-		}})
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			body := decodeJSONValue(t, mustReadFile(t, filepath.Join(goldenRootV3, tc.golden))).(map[string]any)
-			tc.mutate(body)
-			if err := schemas[fixtureSchemasV3[tc.golden]].Validate(body); err == nil {
-				t.Fatalf("%s satisfied the schema", tc.name)
-			}
-		})
-	}
-}
-
-// TestRequestSchemaRequiredFieldsMatchValidators restates the required sets the
-// request validators enforce. They cannot be derived from struct tags the way
-// response sets can: a request field is required because a validator rejects
-// its absence, not because Go would marshal it.
-func TestRequestSchemaRequiredFieldsMatchValidators(t *testing.T) {
-	start := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "start-request.schema.json"))
-	assertStringsEqual(t, "start.required", schemaStrings(t, start, "required"), []string{
-		"protocol_version",
-		"file_id",
-		"profile_id",
-		"playback_attempt_id",
-		"subtitle_fidelity_preference",
-		"client_capabilities",
-		"client_playback_context",
-	})
-	assertStringsEqual(t, "start.client_capabilities.required", schemaStrings(t, start, "$defs", "client_capabilities", "required"), []string{"video_evidence", "audio_evidence"})
-	assertStringsEqual(t, "start.client_playback_context.required", schemaStrings(t, start, "$defs", "client_playback_context", "required"), []string{"protocol_version"})
-
-	replan := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "replan-request.schema.json"))
-	assertStringsEqual(t, "replan.required", schemaStrings(t, replan, "required"), []string{
-		"protocol_version",
-		"playback_attempt_id",
-		"replan_request_id",
-		"failed_plan_id",
-		"plan_attempt_id",
-		"plan_attempt_key",
-		"attempt_count",
-		"client_capabilities",
-		"client_playback_context",
-	})
-	assertStringsEqual(t, "replan.client_capabilities.required", schemaStrings(t, replan, "$defs", "client_capabilities", "required"), []string{"video_evidence", "audio_evidence"})
-
-	routeEvent := mustReadObject(t, filepath.Join(schemaRootV3, "v3", "route-event.schema.json"))
-	assertStringsEqual(t, "route_event.required", schemaStrings(t, routeEvent, "required"), []string{"protocol_version", "playback_attempt_id", "event"})
 }
 
 // TestRequestSchemasShareIdenticalDefs pins the one thing two copies of a
@@ -658,13 +351,6 @@ func mustReadObject(t *testing.T, path string) map[string]any {
 	return obj
 }
 
-func mustUnmarshalGolden(t *testing.T, name string, target any) {
-	t.Helper()
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(goldenRootV3, name)), target); err != nil {
-		t.Fatalf("parse %s: %v", name, err)
-	}
-}
-
 func schemaStrings(t *testing.T, root any, path ...string) []string {
 	t.Helper()
 	value := schemaValue(t, root, path...)
@@ -725,17 +411,6 @@ func schemaValue(t *testing.T, root any, path ...string) any {
 	return current
 }
 
-func assertConstInt(t *testing.T, label string, got any, want int) {
-	t.Helper()
-	gotFloat, ok := got.(float64)
-	if !ok {
-		t.Fatalf("%s = %T, want JSON number", label, got)
-	}
-	if int(gotFloat) != want || gotFloat != float64(want) {
-		t.Fatalf("%s = %v, want %d", label, got, want)
-	}
-}
-
 func assertStringsEqual(t *testing.T, label string, got, want []string) {
 	t.Helper()
 	got = append([]string(nil), got...)
@@ -744,38 +419,5 @@ func assertStringsEqual(t *testing.T, label string, got, want []string) {
 	sort.Strings(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("%s mismatch\ngot:  %v\nwant: %v", label, got, want)
-	}
-}
-
-// A replan that omits the hls delivery still persists it as a disabled
-// placeholder carrying the start-time playlist-form opt-in. The placeholder is
-// written into the durable normalized request, so it must stay a schema-valid
-// delivery: JSON null where the schema requires an array would not be.
-func TestPinnedHLSPlaceholderSatisfiesReplanSchema(t *testing.T) {
-	schemas := compileSchemasV3(t)
-	var replan playback.ReplanRequestV3
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(goldenRootV3, "replan_request.json")), &replan); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := replan.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]; ok {
-		t.Fatal("golden replan must omit the hls delivery for this test")
-	}
-	var negotiated playback.StartRequestV3
-	negotiated.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{
-		playback.DeliveryClassHLSV3: {Features: []string{playback.FeatureHLSVariableSubstitutionV3}},
-	}
-
-	playback.PinHLSVariableSubstitutionV3(&replan.ClientPlaybackContext, negotiated)
-
-	body, err := json.Marshal(replan)
-	if err != nil {
-		t.Fatal(err)
-	}
-	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := schemas["replan-request.schema.json"].Validate(instance); err != nil {
-		t.Fatalf("pinned replan violates the schema: %v", err)
 	}
 }

@@ -49,6 +49,11 @@ func (r *Repository) CreateRoomOnce(ctx context.Context, room Room) (*Room, bool
  ON CONFLICT(id) DO NOTHING RETURNING `+roomColumns,
 			room.ID, room.Code, room.JoinToken, room.HostUserID, room.HostProfileID, room.Phase, room.PlaybackState, room.ResumeOnReady, room.SelectionMode, room.SelectionRevision,
 			room.SelectedContentID, room.SelectedFileID, room.SelectedLibraryID, room.GuestControlPolicy, room.AnchorPositionSeconds, room.IsPaused, room.AnchorUpdatedAt.UTC(), room.Generation, room.CreatedAt.UTC(), room.ClosedAt))
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE watch_together_rooms r SET runtime=r.runtime || jsonb_build_object(
+   'manual_advance',NOT o.auto_advance,'guests_can_seek',o.guests_can_seek AND r.guest_control_policy='guest_play_pause')
+   FROM watch_party_host_options o WHERE r.id=$1 AND o.user_id=r.host_user_id AND o.profile_id=r.host_profile_id`, room.ID)
+		}
 	} else {
 		result, err = scanRoom(tx.QueryRow(ctx, `SELECT `+roomColumns+` FROM watch_together_rooms WHERE id=$1 FOR UPDATE`, room.ID))
 	}

@@ -1,3 +1,5 @@
+import { speculationAllowed } from "@/lib/intentPrefetch";
+
 /**
  * Idle-time warm-up for the hottest lazy route chunks.
  *
@@ -27,15 +29,17 @@ export function prefetchRouteChunks(
   imports: readonly RouteChunkImport[],
   schedule: RouteChunkScheduler = scheduleWhenIdle,
 ): () => void {
+  if (!speculationAllowed()) return () => {};
+
   let cancelled = false;
   let cancelPending: (() => void) | null = null;
 
   const warmFrom = (index: number) => {
     const load = imports[index];
-    if (cancelled || !load) return;
+    if (cancelled || !load || !speculationAllowed()) return;
     cancelPending = schedule(() => {
       cancelPending = null;
-      if (cancelled) return;
+      if (cancelled || !speculationAllowed()) return;
       void load()
         .catch(() => {
           // A failed warm-up is not an error worth reporting: the route retries

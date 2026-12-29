@@ -4,6 +4,7 @@ import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import AudiobookGroupsView from "@/components/audiobooks/AudiobookGroupsView";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import LetterBar from "@/components/catalog/LetterBar";
+import { useLetterBarColumns } from "@/components/catalog/letterBarLayout";
 import { letterAtIndex } from "@/components/catalog/letterIndex";
 import ItemGrid, { type ItemGridHandle } from "@/components/ItemGrid";
 import LibraryEmptyState from "@/components/LibraryEmptyState";
@@ -280,13 +281,18 @@ export default function LibraryBrowse({
   // the library holds anything at all before calling it empty, so an
   // over-filtered view keeps pointing at its filters.
   const browseCameBackEmpty =
-    !isGroupedAxis && !catalogQuery.isLoading && !catalogQuery.isError && totalItems === 0;
+    !isGroupedAxis &&
+    !catalogQuery.isLoading &&
+    !catalogQuery.isError &&
+    !catalogQuery.isPaused &&
+    totalItems === 0;
   // The bar holds its place from the first render of a title-ordered browse,
   // greyed until the index lands, so the grid doesn't reflow and the bar
   // doesn't pop in. It steps aside only when there is nothing to index or the
   // index can't be read at all.
   const lettersReadable = !(lettersQuery.isError && !lettersQuery.data);
   const reservesLetterBar = titleOrdered && !browseCameBackEmpty && lettersReadable;
+  const letterBarColumns = useLetterBarColumns();
   // The count beside the filters, from the cheapest read that already knows
   // it: the letter index in title order, else a first page that holds the
   // whole result, else a count of its own, read only once the first page shows
@@ -346,16 +352,22 @@ export default function LibraryBrowse({
   const retryBrowse = () => {
     setRetrying(true);
     void Promise.all([
-      catalogQuery.isError || !lettersRefreshFailed ? catalogQuery.refetch() : null,
+      catalogQuery.isError || catalogQuery.isPagePaused || !lettersRefreshFailed
+        ? catalogQuery.refetch()
+        : null,
       lettersRefreshFailed ? lettersQuery.refetch() : null,
     ]).finally(() => setRetrying(false));
   };
   // The first page carries the result window, so without it (or with only an
   // empty one) a failure leaves nothing to show: the browse failed outright
-  // and must not read as an empty library. A failed background refetch or a
-  // failed later page keeps the loaded grid and the viewer's place in it.
-  const browseFailed = catalogQuery.isError && (!pages.has(0) || totalItems === 0);
-  const browsePartlyFailed = catalogQuery.isError && !browseFailed;
+  // and must not read as an empty library. Neither must a first page paused
+  // while the browser is offline; it loads by itself on reconnect. A failed
+  // background refetch or a failed later page keeps the loaded grid and the
+  // viewer's place in it.
+  const browseFailed =
+    catalogQuery.isPaused || (catalogQuery.isError && (!pages.has(0) || totalItems === 0));
+  const showsLetterBar = reservesLetterBar && !browseFailed;
+  const browsePartlyFailed = (catalogQuery.isError || catalogQuery.isPagePaused) && !browseFailed;
   let refreshFailedMessage: string | undefined;
   if (browsePartlyFailed) {
     refreshFailedMessage = catalogQuery.sourceError
@@ -396,7 +408,16 @@ export default function LibraryBrowse({
   }
 
   return (
-    <div className="space-y-5 py-2 sm:space-y-6">
+    <div
+      className={cn(
+        "space-y-5 py-2 sm:space-y-6",
+        // Keep everything on the page clear of the letter rail, which has no
+        // panel of its own. The library header reserves the same 3.5rem for the
+        // two-column rail at the end of its tab strip (app.css,
+        // .library-marquee-header).
+        showsLetterBar && (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14"),
+      )}
+    >
       {libraryType === "series" ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground text-sm font-medium">
@@ -441,7 +462,10 @@ export default function LibraryBrowse({
           message={refreshFailedMessage}
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
-          retrying={retrying}
+          sticky={browsePartlyFailed ? "library" : undefined}
+          // A retry while offline pauses and settles only on reconnect, so the
+          // button is busy only while a read really runs.
+          retrying={retrying && (catalogQuery.isFetching || lettersQuery.isFetching)}
         />
       ) : null}
       {/* A failed browse is not an empty one: it must never reach the grid's
@@ -451,32 +475,29 @@ export default function LibraryBrowse({
           title={t("web.library.browse.loadFailed")}
           description={loadErrorDescription(catalogQuery.error)}
           onRetry={retryBrowse}
-          retrying={retrying}
+          // A retry while offline pauses and settles only on reconnect, so
+          // keep the button usable until a fetch really runs.
+          retrying={retrying && catalogQuery.isFetching}
         />
       ) : (
-        <div
-          className={
-            reservesLetterBar ? "pe-6 sm:pe-9 [@media(max-height:599px)]:pe-14" : undefined
-          }
-        >
-          <ItemGrid
-            gridRef={gridRef}
-            totalItems={gridTotalItems}
-            // The letter index's total is exact.
-            knownItems={showLetterBar ? gridTotalItems : catalogQuery.data?.knownItems}
-            pages={pages}
-            pageSize={limit}
-            libraryId={libraryId}
-            loading={isLoading}
-            onVisibleRangeChange={handleVisibleRangeChange}
-            onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
-            sortField={scopedQueryDefinition.sort.field}
-            posterAspect={isAudiobookLibraryType(libraryType) ? "square" : "portrait"}
-            emptyState={emptyState}
-          />
-        </div>
+        <ItemGrid
+          gridRef={gridRef}
+          totalItems={gridTotalItems}
+          // The letter index's total is exact.
+          knownItems={showLetterBar ? gridTotalItems : catalogQuery.data?.knownItems}
+          pages={pages}
+          pageSize={limit}
+          libraryId={libraryId}
+          loading={isLoading}
+          onVisibleRangeChange={handleVisibleRangeChange}
+          onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
+          stickyInsetKey={browsePartlyFailed}
+          sortField={scopedQueryDefinition.sort.field}
+          posterAspect={isAudiobookLibraryType(libraryType) ? "square" : "portrait"}
+          emptyState={emptyState}
+        />
       )}
-      {reservesLetterBar && !browseFailed ? (
+      {showsLetterBar ? (
         <LetterBar
           letters={showLetterBar ? letterIndex.letters : undefined}
           activeLetter={
@@ -486,6 +507,7 @@ export default function LibraryBrowse({
             setJumpedLetter(letter.letter);
             gridRef.current?.scrollToItem(letter.position);
           }}
+          columns={letterBarColumns}
         />
       ) : null}
       <ScrollToTopButton />

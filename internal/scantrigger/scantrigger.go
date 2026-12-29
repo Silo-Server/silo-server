@@ -54,7 +54,6 @@ type FolderRepository interface {
 }
 
 type Queuer interface {
-	EnqueueScan(ctx context.Context, folderID int, mode, path, trigger string) (bool, error)
 	EnqueueScans(ctx context.Context, targets []Target) error
 }
 
@@ -202,7 +201,7 @@ func (r *Resolver) ResolveMissingSubtree(ctx context.Context, subtreePath, trigg
 	if filepath.Clean(cleanPath) == filepath.Clean(matchedRoot) {
 		return nil, &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Subtree path must be below a library root", Reason: ReasonSubtreeOutsideLibrary}
 	}
-	return &Target{Folder: folder, Mode: ModeSubtree, Path: subtitleFolderScope(cleanPath, matchedRoot, folder.Type), Trigger: normalizeTrigger(trigger)}, nil
+	return &Target{Folder: folder, Mode: ModeSubtree, Path: sidecarFolderScope(cleanPath, matchedRoot, folder.Type), Trigger: normalizeTrigger(trigger)}, nil
 }
 
 // matchEnabledFolder lists the configured libraries and returns the enabled
@@ -249,9 +248,10 @@ func (r *Resolver) ResolveVanishedPath(ctx context.Context, path, trigger string
 // ResolveVanishedFile is ResolveVanishedPath for a path the caller knows was
 // a file. A file that is neither media nor a sidecar of the library's videos
 // (a tool's temp or backup copy, such as Tdarr's *.partial.old) is rejected
-// with ReasonUnsupportedExtension: no scan catalogs it, and a subtree scan of
-// a file that is gone only fails to read its own root and warns that the
-// scan was partial.
+// with ReasonUnsupportedExtension: no scan catalogs it. A deleted book info
+// file (metadata.json or .opf) is also rejected. The next scan that covers
+// an ebook or audiobook checks its metadata again. A scan can skip an
+// unchanged manga chapter.
 func (r *Resolver) ResolveVanishedFile(ctx context.Context, path, trigger string) (*Target, error) {
 	return r.resolveVanished(ctx, path, trigger, true)
 }
@@ -280,6 +280,11 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	}
 	trigger = normalizeTrigger(trigger)
 
+	// Scans skip hidden folders as well as hidden files, so a hidden name
+	// needs no reconciling even when the caller cannot tell which it was.
+	if scanner.HiddenFile(cleanPath) {
+		return nil, hiddenFileError()
+	}
 	if supportsLibraryMediaFile(cleanPath, folder.Type) {
 		mode, targetPath, err := mediaFileTarget(cleanPath, matchedRoot, folder.Type)
 		if err != nil {
@@ -296,7 +301,7 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	if file {
 		return nil, &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: msgUnsupportedExt, Reason: ReasonUnsupportedExtension}
 	}
-	scope := subtitleFolderScope(cleanPath, matchedRoot, folder.Type)
+	scope := sidecarFolderScope(cleanPath, matchedRoot, folder.Type)
 	if filepath.Clean(scope) == filepath.Clean(matchedRoot) {
 		// A vanished entry directly under the root reconciles via a full
 		// library scan, which keeps the empty-root guard in play.
@@ -388,7 +393,7 @@ func (r *Resolver) resolve(ctx context.Context, req Request, pathFolders []*mode
 	case ModeLibrary:
 		targetPath = ""
 	case ModeSubtree:
-		targetPath = subtitleFolderScope(cleanPath, matchedRoot, folder.Type)
+		targetPath = sidecarFolderScope(cleanPath, matchedRoot, folder.Type)
 	case ModeFile:
 		mode, targetPath, err = mediaFileTarget(cleanPath, matchedRoot, folder.Type)
 		if err != nil {
@@ -441,9 +446,10 @@ func requireFileNotIgnored(ctx context.Context, path string, libraryRoots []stri
 // replacement pattern does not apply to them.
 //
 // The directory may already be gone (a removed movie folder reported through
-// its file). A subtree scan of a missing directory cannot see anything and
-// protects its rows instead of marking them missing, so the exact-file scan,
-// which reconciles a vanished file by path, stays the target in that case.
+// its file). A subtree scan of a missing directory marks its rows missing only
+// while its parent is still a directory, and otherwise protects them, so the
+// exact-file scan, which reconciles a vanished file by path, stays the target
+// in that case.
 // Any other failure to inspect the directory is reported rather than quietly
 // narrowed to the file: a permission error would otherwise skip the directory
 // scan and leave the replaced version and sidecars unreconciled.
@@ -480,7 +486,9 @@ func mediaFileTarget(cleanPath, matchedRoot, folderType string) (string, string,
 // artwork) or a subtitle in a video library to a subtree scan of the directory
 // of the videos it belongs to: the scan lists the directory's sidecars, and
 // metadata re-applies the items there whose sidecars changed. A subtitle in a
-// Subs/ folder belongs to the videos beside that folder. A sidecar directly
+// Subs/ folder belongs to the videos beside that folder, and a seek-preview
+// sidecar (a .bif file, or anything in a .trickplay folder) to the videos
+// beside it, whose previews the scan's sidecar check updates. A sidecar directly
 // under the library root is not mapped, so one edit in a flat library never
 // becomes a full library scan; the next library scan picks it up.
 func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool) {
@@ -488,7 +496,9 @@ func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool)
 		return "", false
 	}
 	dir := filepath.Dir(cleanPath)
-	switch {
+	switch owner, trickplay := scanner.TrickplaySidecarOwner(cleanPath); {
+	case trickplay:
+		dir = owner
 	case scanner.IsLocalMetadataSidecar(cleanPath):
 	case scanner.IsSubtitleSidecar(cleanPath):
 		if owner, ok := scanner.SubtitleFolderOwner(dir); ok {
@@ -503,15 +513,19 @@ func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool)
 	return dir, true
 }
 
-// subtitleFolderScope widens a subtree scan of a Subs/ or Subtitles/ folder,
-// or of a folder inside one, to the directory of the videos that read it: the
-// subtitle folder holds no video, so scanning it alone changes nothing. The
+// sidecarFolderScope widens a subtree scan of a folder that holds only
+// sidecars (a Subs/ or Subtitles/ folder, a Jellyfin .trickplay folder, or a
+// folder inside one) to the directory of the videos that read it: the
+// sidecar folder holds no video, so scanning it alone changes nothing. The
 // widening stops below the library root, as localSidecarScope does.
-func subtitleFolderScope(dir, matchedRoot, folderType string) string {
+func sidecarFolderScope(dir, matchedRoot, folderType string) string {
 	if !scansVideoFiles(folderType) {
 		return dir
 	}
-	owner, ok := scanner.SubtitleFolderOwner(dir)
+	owner, ok := scanner.TrickplaySidecarOwner(dir)
+	if !ok {
+		owner, ok = scanner.SubtitleFolderOwner(dir)
+	}
 	if !ok || filepath.Clean(owner) == filepath.Clean(matchedRoot) || !PathWithinRoot(owner, matchedRoot) {
 		return dir
 	}
@@ -593,10 +607,6 @@ func MatchFolderForPath(targetPath string, folders []*models.MediaFolder) (*mode
 	return bestFolder, bestRoot, nil
 }
 
-func ClassifyPath(targetPath, matchedRoot string) (string, error) {
-	return ClassifyLibraryPath(targetPath, matchedRoot, "")
-}
-
 func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, error) {
 	if filepath.Clean(targetPath) == filepath.Clean(matchedRoot) {
 		return ModeLibrary, nil
@@ -619,10 +629,20 @@ func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, er
 	if !info.Mode().IsRegular() {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Path must be a file or directory", Reason: ReasonPathNotFileOrDir}
 	}
+	if scanner.HiddenFile(targetPath) {
+		return "", hiddenFileError()
+	}
 	if !supportsLibraryMediaFile(targetPath, folderType) {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: msgUnsupportedExt, Reason: ReasonUnsupportedExtension}
 	}
 	return ModeFile, nil
+}
+
+// hiddenFileError rejects a hidden file (scanner.HiddenFile), such as
+// the "._" file macOS writes beside each copy. Scans skip it as they skip a
+// path the library's ignore files exclude, so it shares that reason.
+func hiddenFileError() *RequestError {
+	return &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Hidden files are not scanned", Reason: ReasonPathIgnored}
 }
 
 func supportsLibraryMediaFile(path, folderType string) bool {

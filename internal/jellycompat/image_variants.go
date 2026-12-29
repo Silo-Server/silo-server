@@ -55,8 +55,7 @@ const compatRungTolerance = 0.8
 // episode still). Ladders and aspect ratios differ, so the value carries the
 // requested type's size and, after it, each ladder whose size differs, e.g.
 // "large;profile=original"; compatSizeFor picks the resolved image's own when
-// it is presigned. The value doubles as the route cache's size key, so two
-// requests share a cached URL only when they agree on every ladder.
+// it is presigned.
 func compatRequestImageSize(r *http.Request, imageType string) string {
 	defaultSize := compatCardImageSize
 	if strings.EqualFold(imageType, compatBackdropImageType) {
@@ -66,14 +65,7 @@ func compatRequestImageSize(r *http.Request, imageType string) string {
 		return defaultSize
 	}
 
-	query := r.URL.Query()
-	param := func(name, alias string) int {
-		return parsePositiveInt(firstNonEmpty(query.Get(name), query.Get(alias)), 0)
-	}
-	box := compatImageBox{
-		maxWidth: param("MaxWidth", "maxWidth"), maxHeight: param("MaxHeight", "maxHeight"),
-		fillWidth: param("FillWidth", "fillWidth"), fillHeight: param("FillHeight", "fillHeight"),
-	}
+	box := compatRequestBox(r)
 	if box == (compatImageBox{}) {
 		return defaultSize
 	}
@@ -87,6 +79,18 @@ func compatRequestImageSize(r *http.Request, imageType string) string {
 		}
 	}
 	return strings.Join(parts, compatSizeSeparator)
+}
+
+// compatRequestBox reads a request's Jellyfin size parameters.
+func compatRequestBox(r *http.Request) compatImageBox {
+	query := r.URL.Query()
+	param := func(name, alias string) int {
+		return parsePositiveInt(firstNonEmpty(query.Get(name), query.Get(alias)), 0)
+	}
+	return compatImageBox{
+		maxWidth: param("MaxWidth", "maxWidth"), maxHeight: param("MaxHeight", "maxHeight"),
+		fillWidth: param("FillWidth", "fillWidth"), fillHeight: param("FillHeight", "fillHeight"),
+	}
 }
 
 // compatLadders are the artwork ladders a Jellyfin image request can resolve

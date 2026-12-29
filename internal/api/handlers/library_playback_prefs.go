@@ -120,7 +120,7 @@ func setLibraryPlaybackMember(pref *userstore.LibraryPlaybackPreference, v users
 	}
 	switch v.Key {
 	case settingskeys.PlaybackAudioLanguage:
-		pref.AudioLanguage, pref.HasAudioLanguage = s, true
+		pref.AudioLanguage, pref.HasAudioLanguage = audioOverrideTag(s), true
 	case settingskeys.PlaybackSubtitleLanguage:
 		pref.SubtitleLanguage, pref.HasSubtitleLanguage = s, true
 	case settingskeys.PlaybackSubtitleMode:

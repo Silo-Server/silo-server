@@ -2,6 +2,7 @@ package playback
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -46,60 +47,84 @@ func TestPlanCopySegmentsForAResume(t *testing.T) {
 	})
 }
 
-// The origin trails its keyframe by up to a B-frame delay and never leads it,
-// so a later keyframe nearer the origin isn't the one the stream starts at.
-func TestPlanCopySegmentsForAResumeTakesTheKeyframeBefore(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 4.05, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.SeekSeconds, opts.StartSegmentNumber = 4.5, 2
-	opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = 4.04, true
-	plan := planOrNil(t, opts)
-	if plan == nil || plan.firstKey[0] != 2 {
-		t.Fatalf("plan = %+v, want one starting at the keyframe at 4s", plan)
-	}
-}
-
-func resumeOpts(t *testing.T) TranscodeOpts {
-	t.Helper()
+// A session moved to another node plans on the timeline its first node's runs
+// used, rather than whatever the new node's first run measures. One that isn't
+// a number is ignored.
+func TestResolveCopyPlanKeepsAMovedSessionsTimeline(t *testing.T) {
 	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.SeekSeconds, opts.StartSegmentNumber = 4.5, 2
-	opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = 4, true
-	opts.OutputDir = t.TempDir()
-	return opts
-}
-
-// A clean shutdown removes a planned resume's record with its output
-// directory. Its recipe still says it planned, so the rebuild plans again and
-// gets the playlist its player has.
-func TestResolveCopyPlanReplansARebuiltResumeWithoutARecord(t *testing.T) {
-	opts := resumeOpts(t)
-	first, err := resolveCopyPlan(t.Context(), opts)
-	if err != nil || first == nil {
-		t.Fatalf("first start plan = %v, err = %v; want a plan", first != nil, err)
-	}
-	if err := os.Remove(filepath.Join(opts.OutputDir, copyPlanRecordFile)); err != nil {
-		t.Fatal(err)
-	}
-	opts.Reconstructed, opts.KeyframePlanResume = true, true
-	rebuilt, err := resolveCopyPlan(t.Context(), opts)
-	if err != nil || rebuilt == nil || !rebuilt.resumes() || !sameSegmentDurations(rebuilt.durations, first.durations) {
-		t.Fatalf("rebuilt plan = %+v, err = %v; want the first start's %v", rebuilt, err, first.durations)
-	}
-}
-
-// A resume whose recipe says it planned, rebuilt or moved to another node
-// after its file's index was rejected or lost, can't serve its playlist
-// again, and FFmpeg's can't stand in for it. The start fails.
-func TestResolveCopyPlanFailsAResumeThatMustPlanAndCannot(t *testing.T) {
-	for name, reconstructed := range map[string]bool{"rebuilt": true, "moved to another node": false} {
+	for name, tc := range map[string]struct {
+		timeline float64
+		want     bool
+	}{
+		"B-frame delay": {timeline: 0.083, want: true},
+		"not a number":  {timeline: math.NaN()},
+	} {
 		t.Run(name, func(t *testing.T) {
-			opts := resumeOpts(t)
-			stubKeyframeIndex(t, keyframes.Index{}, keyframes.ErrNoIndex)
-			opts.Reconstructed, opts.KeyframePlanResume = reconstructed, true
-			if plan, err := resolveCopyPlan(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanChanged) {
-				t.Fatalf("plan = %v, err = %v; want ErrKeyframePlanChanged", plan != nil, err)
+			opts := plannedOpts()
+			opts.OutputDir = t.TempDir()
+			opts.KeyframePlanTimeline = &tc.timeline
+			plan := mustResolveCopyPlan(t, t.Context(), opts)
+			if plan == nil {
+				t.Fatal("no plan")
+			}
+			if got := plan.timeline != nil; got != tc.want || got && *plan.timeline != tc.timeline {
+				t.Fatalf("plan timeline = %v, want %v set %v", plan.timeline, tc.timeline, tc.want)
+			}
+			a := newCopyGroupAssembler(opts.OutputDir, plan)
+			if _, ok := a.timelineOffset(); ok != tc.want {
+				t.Fatalf("assembler has a timeline %v, want %v", ok, tc.want)
 			}
 		})
+	}
+}
+
+// A planned session's recipe carries the timeline its runs are on, so a
+// rebuild without this directory's plan record, such as one on another API
+// server, lines its segments up with the ones the player has.
+func TestRecipeOptsCarriesThePlanTimeline(t *testing.T) {
+	timeline := 0.083
+	plan := &copySegmentPlan{durations: []float64{2, 2}, keyframes: []float64{0, 2}, firstKey: []int{0, 1}, timeline: &timeline}
+	s := &TranscodeSession{opts: plannedOpts(), copyPlan: plan, copyGroups: newCopyGroupAssembler(t.TempDir(), plan)}
+	if got := s.RecipeOpts().KeyframePlanTimeline; got == nil || *got != timeline {
+		t.Fatalf("recipe timeline = %v, want %v", got, timeline)
+	}
+}
+
+// A rebuild of a session whose recipe says it served a keyframe plan, which
+// its player holds, fails rather than serve FFmpeg's playlist when the plan
+// can't be made again.
+func TestResolveCopyPlanFailsAPlannedRebuildThatCannotPlan(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{}, keyframes.ErrNoIndex)
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	opts.Reconstructed, opts.KeyframePlanned = true, true
+	if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Fatalf("rebuild = %v, %v; want ErrKeyframePlanChanged", plan, err)
+	}
+	// Nor does a record it can't read, or one that says otherwise, let it
+	// serve FFmpeg's playlist.
+	for _, record := range []string{`{"planned":tr`, `{"planned":false}`} {
+		if err := os.WriteFile(filepath.Join(opts.OutputDir, copyPlanRecordFile), []byte(record), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
+			t.Fatalf("rebuild with record %s = %v, %v; want ErrKeyframePlanChanged", record, plan, err)
+		}
+	}
+}
+
+// A failed index read must not end a copy that never served a plan. A
+// recorded plan, by contrast, must survive the outage without falling back.
+func TestCopyRebuildDuringIndexOutage(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{}, os.ErrPermission)
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	opts.Reconstructed = true
+	if plan, err := resolveCopyPlan(t.Context(), opts); plan != nil || err != nil {
+		t.Fatalf("unplanned rebuild: got %v, %v, want FFmpeg's playlist", plan, err)
+	}
+	opts.KeyframePlanned = true
+	if _, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanUnavailable) {
+		t.Fatalf("planned rebuild: got %v, want a retryable index failure", err)
 	}
 }

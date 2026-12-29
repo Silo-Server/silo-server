@@ -35,10 +35,9 @@ func (e *providerError) Unwrap() error { return e.err }
 // ErrNoSpeech reports an audio track in which transcription found no speech.
 var ErrNoSpeech = errors.New("no speech recognized in the audio track")
 
-// Viewer-facing failure reasons. A failed job persists one of these as its
-// error message and sends it on the live failure event, so they never carry
-// provider responses, file paths, or other diagnostics; the raw error is
-// logged instead. Players show them as-is.
+// Players show these reasons as-is. The service persists a safe reason or a
+// marker that PublicFailureMessage maps to one. It logs the raw error, which
+// can contain provider responses, file paths, or other diagnostics.
 const (
 	failureGeneric           = "Subtitle processing stopped because of an unexpected server error. Try again later."
 	failureCancelled         = "Subtitle processing was canceled."
@@ -61,6 +60,10 @@ const (
 	failureSourceText        = "This subtitle track can't be translated. Choose a text subtitle track such as SRT or WebVTT."
 	failureSourceMissing     = "The selected track is no longer available. Reopen the subtitle menu and try again."
 	failureSourceEmpty       = "This subtitle track has no lines to translate. Choose another subtitle track."
+
+	// Only the worker that fails to confirm admission can store this marker.
+	// Clients receive the generic failure through PublicFailureMessage.
+	storedAdmissionFailed = "admission failed before start"
 
 	// Persisted by the cancel paths.
 	storedCancelled            = "cancelled"              //nolint:misspell // Preserve the existing persisted message.

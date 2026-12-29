@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "description": "Canonical cross-client subtitle auto-selection rules shared by Web, Apple, Android, and Roku.",
+  "cases": [
+    {
+      "name": "off_without_forced_disables",
+      "mode": "off",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "off_with_show_forced_selects_forced_matching_audio",
+      "mode": "off",
+      "preferred_language": "fr",
+      "show_forced": true,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "fr", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 2, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 2
+    },
+    {
+      "name": "off_with_show_forced_and_unknown_audio_disables",
+      "mode": "off",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "und",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "auto_same_language_without_forced_disables",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "auto_same_language_with_show_forced_selects_forced_not_full",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded" },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "auto_foreign_audio_selects_full_over_forced_and_sdh",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "ja",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "hearing_impaired": true
+        },
+        { "index": 2, "language": "en", "codec": "srt", "source": "external" },
+        { "index": 3, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 3
+    },
+    {
+      "name": "auto_prefers_non_burn_in_over_burn_in",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "ja",
+      "tracks": [
+        {
+          "index": 0,
+          "language": "en",
+          "codec": "dvd_subtitle",
+          "source": "embedded",
+          "burn_in": true
+        },
+        { "index": 1, "language": "en", "codec": "srt", "source": "external", "burn_in": false }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "auto_empty_preferred_language_disables",
+      "mode": "auto",
+      "preferred_language": "",
+      "show_forced": true,
+      "audio_language": "ja",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "always_with_show_forced_still_selects_full_dialogue",
+      "mode": "always",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "en",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "always_exact_track_signature_wins_even_for_forced_or_sdh",
+      "mode": "always",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "track_signature": {
+        "source": "embedded",
+        "language": "en",
+        "codec": "srt",
+        "label": "English (SDH)",
+        "forced": false,
+        "hearing_impaired": true
+      },
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "title": "English" },
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "title": "English (SDH)",
+          "hearing_impaired": true
+        }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "auto_exact_track_signature_wins_over_same_language_suppression",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "en",
+      "track_signature": {
+        "source": "embedded",
+        "language": "en",
+        "codec": "srt",
+        "label": "English (SDH)",
+        "forced": false,
+        "hearing_impaired": true
+      },
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "title": "English" },
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "title": "English (SDH)",
+          "hearing_impaired": true
+        }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "source_priority_embedded_beats_external_beats_downloaded",
+      "mode": "always",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "ja",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "downloaded" },
+        { "index": 1, "language": "en", "codec": "srt", "source": "external" },
+        { "index": 2, "language": "en", "codec": "srt", "source": "embedded" }
+      ],
+      "expected_index": 2
+    },
+    {
+      "name": "unplayable_tracks_are_never_selected",
+      "mode": "always",
+      "preferred_language": "en",
+      "show_forced": false,
+      "audio_language": "ja",
+      "tracks": [
+        {
+          "index": 0,
+          "language": "en",
+          "codec": "arib_caption",
+          "source": "embedded",
+          "unplayable": true
+        },
+        { "index": 1, "language": "en", "codec": "srt", "source": "external" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "auto_no_preferred_match_ignores_unrelated_forced_track",
+      "mode": "auto",
+      "preferred_language": "es",
+      "show_forced": true,
+      "audio_language": "ja",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "auto_no_preferred_match_keeps_audio_language_forced_track",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "de",
+      "tracks": [
+        { "index": 0, "language": "fr", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "de", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": 1
+    }
+  ]
+}

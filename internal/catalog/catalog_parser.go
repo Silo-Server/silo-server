@@ -409,10 +409,11 @@ func (r *catalogRuleBuilder) scalars(raw []string) []any {
 }
 
 // scalar reads a raw value as a bool or a number when it looks like one. A
-// title is text whatever it looks like, so a film called "1917" stays a string.
+// title or keyword is text whatever it looks like, so a film called "1917"
+// stays a string.
 func (r *catalogRuleBuilder) scalar(raw string) any {
 	field := strings.ToLower(strings.TrimSpace(r.field))
-	if field == querySortTitle || field == ruleFieldShowTitle {
+	if field == querySortTitle || field == ruleFieldShowTitle || field == ruleFieldKeyword {
 		return strings.TrimSpace(raw)
 	}
 	return parseCatalogScalar(raw)

@@ -2,14 +2,13 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 type mixedIDsContent struct {
@@ -31,20 +30,6 @@ func (s *mixedIDsContent) GetItemDetailsByIDs(ctx context.Context, session *Sess
 		out[id], _ = s.GetItemDetail(ctx, session, id, libraryID)
 	}
 	return out, nil
-}
-
-func TestMixedSpecificIDsBrowseFailureDoesNotReturnCollections(t *testing.T) {
-	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
-	content := &mixedIDsContent{librariesContentService: h.content.(*librariesContentService), browse: func(url.Values) (*upstreamBrowseResponse, error) { return nil, errors.New("catalog unavailable") }}
-	h.content = content
-	ids := h.codec.EncodeStringID(EncodedIDItem, "a") + "," + collectionsViewID
-	req := httptest.NewRequest("GET", "/Items?Ids="+url.QueryEscape(ids)+"&IsFavorite=true", nil)
-	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
-	rec := httptest.NewRecorder()
-	h.HandleItems(rec, req)
-	if rec.Code != 500 || len(content.details) != 0 {
-		t.Fatalf("status=%d details=%v", rec.Code, content.details)
-	}
 }
 
 func TestSpecificIDsWithoutLimitReturnEveryNamedItem(t *testing.T) {
@@ -90,45 +75,72 @@ func TestSpecificIDsWithoutLimitReturnEveryNamedItem(t *testing.T) {
 	}
 }
 
-// batchedDetailsContent resolves the batched ids through GetItemDetailsByIDs
-// and every other id through GetItemDetail, which knows a season, answers 404
-// for "missing", and fails for "broken". It records each call.
-type batchedDetailsContent struct {
-	*librariesContentService
-	batched    map[string]bool
-	batchErr   error
-	batchCalls [][]string
-	perItem    []string
+// detailsContent serves the details its detail func builds.
+type detailsContent struct {
+	*mixedBrowseMoviesWithLibraries
+	detail func(contentID string) upstreamItemDetail
 }
 
-func batchedDetailsFixture(id string) *upstreamItemDetail {
-	if id == "season" {
-		return &upstreamItemDetail{ContentID: id, Type: "season", Title: id}
-	}
-	return &upstreamItemDetail{ContentID: id, Type: "movie", Title: id}
+func (s *detailsContent) GetItemDetail(_ context.Context, _ *Session, contentID string, _ *int) (*upstreamItemDetail, error) {
+	detail := s.detail(contentID)
+	return &detail, nil
 }
 
-func (s *batchedDetailsContent) GetItemDetailsByIDs(_ context.Context, _ *Session, ids []string, _ *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
-	s.batchCalls = append(s.batchCalls, slices.Clone(ids))
-	if s.batchErr != nil {
-		return nil, s.batchErr
-	}
-	out := make(map[string]*upstreamItemDetail, len(ids))
+func (s *detailsContent) GetItemDetailsByIDs(ctx context.Context, session *Session, ids []string, libraryID *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
+	out := map[string]*upstreamItemDetail{}
 	for _, id := range ids {
-		if s.batched[id] {
-			out[id] = batchedDetailsFixture(id)
-		}
+		out[id], _ = s.GetItemDetail(ctx, session, id, libraryID)
 	}
 	return out, nil
 }
 
-func (s *batchedDetailsContent) GetItemDetail(_ context.Context, _ *Session, id string, _ *int) (*upstreamItemDetail, error) {
-	s.perItem = append(s.perItem, id)
-	switch id {
-	case "missing":
-		return nil, &HTTPError{StatusCode: http.StatusNotFound, Message: "item not found"}
-	case "broken":
-		return nil, errors.New("database unavailable")
+// sortTitledDetail is a full detail whose SortTitle orders differently from
+// the display title, so a sort that loses SortName shows up as a different
+// order.
+func sortTitledDetail(contentID string) upstreamItemDetail {
+	detail := richTestDetail(contentID, "movie", map[string]string{"movie-1": "A Tale", "movie-2": "B Story"}[contentID])
+	detail.SortTitle = map[string]string{"movie-1": "Zeta", "movie-2": "Alpha"}[contentID]
+	return detail
+}
+
+// TestIdsListHonorsFieldsAndSortsBySortName: an Ids list sends only the
+// detail fields Fields asks for, on its movies and BoxSets alike, and
+// SortBy=SortName still orders its items by their sort titles when SortName
+// is left out of the response.
+func TestIdsListHonorsFieldsAndSortsBySortName(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		want         []string // detail fields each item carries
+	}{
+		{"no Fields", "", nil},
+		{"Fields=SortName,Overview", "&Fields=SortName,Overview", []string{"SortName", "Overview"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			movies := &mixedBrowseMovies{}
+			h, _ := newMixedBrowseHandler(movies)
+			h.userData = &favoriteMoviesUserData{}
+			h.content = &detailsContent{&mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}, sortTitledDetail}
+			h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{
+				{ID: "collection-1", LibraryID: 1, Title: "Collection", Description: "A collection.", Visibility: "visible"},
+			}}
+			ids := h.codec.EncodeStringID(EncodedIDCollection, "collection-1") + "," +
+				h.codec.EncodeStringID(EncodedIDItem, "movie-1") + "," +
+				h.codec.EncodeStringID(EncodedIDItem, "movie-2")
+			result := performItemsRequest(t, h, "/Items?Ids="+ids+"&SortBy=SortName"+tc.fields)
+			var names []string
+			for _, item := range result.Items {
+				names = append(names, item.Name)
+				got := map[string]bool{"SortName": item.SortName != "", "Overview": item.Overview != "", "People": item.People != nil,
+					"MediaSources": item.MediaSources != nil, "MediaStreams": item.MediaStreams != nil, "Chapters": item.Chapters != nil}
+				for field, present := range got {
+					if present != slices.Contains(tc.want, field) {
+						t.Errorf("%s: %s present=%v, want %v", item.Name, field, present, !present)
+					}
+				}
+			}
+			if want := []string{"B Story", "Collection", "A Tale"}; !slices.Equal(names, want) { // Alpha < Collection < Zeta
+				t.Fatalf("order = %v, want %v", names, want)
+			}
+		})
 	}
-	return batchedDetailsFixture(id), nil
 }

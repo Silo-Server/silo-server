@@ -88,12 +88,22 @@ export function ChartTooltip({
       className={cn("pointer-events-none absolute top-0 z-10", className)}
       style={{ left: `${ratio * 100}%`, transform: `translateX(${shift})` }}
     >
-      <div className="border-border bg-popover/95 text-popover-foreground rounded-md border px-2.5 py-1.5 shadow-md">
-        <div className="text-muted-foreground mb-1 text-[0.625rem] whitespace-nowrap tabular-nums">
-          {title}
-        </div>
-        {children}
+      <ChartTooltipCard title={title}>{children}</ChartTooltipCard>
+    </div>
+  );
+}
+
+/**
+ * The readout's frame without the positioning, for charts that anchor it
+ * themselves (the heatmap puts it in a floating tooltip on the hovered cell).
+ */
+export function ChartTooltipCard({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="border-border bg-popover/95 text-popover-foreground rounded-md border px-2.5 py-1.5 shadow-md">
+      <div className="text-muted-foreground mb-1 text-[0.625rem] whitespace-nowrap tabular-nums">
+        {title}
       </div>
+      {children}
     </div>
   );
 }

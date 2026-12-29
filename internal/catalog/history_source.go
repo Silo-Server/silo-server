@@ -37,7 +37,7 @@ func (r *CatalogResolver) resolveHistoryQueryPage(ctx context.Context, req Catal
 		existsSQL := fmt.Sprintf("WITH %s SELECT EXISTS (SELECT 1 %s %s)", strings.Join(build.ctes, ",\n"), build.fromClauseCount, build.whereClause)
 		args := append(append([]any{}, build.cteArgs...), build.args...)
 		var matched bool
-		if err := r.itemRepo.pool.QueryRow(ctx, existsSQL, args...).Scan(&matched); err != nil {
+		if err := r.itemRepo.pool.QueryRow(ctx, existsSQL, ruleQueryArgs(r.itemRepo.pool, existsSQL, args)...).Scan(&matched); err != nil {
 			return nil, fmt.Errorf("checking history search matches: %w", err)
 		}
 		if !matched {
@@ -65,7 +65,9 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	if useHistoryOrder {
 		def.Sort = QuerySort{}
 	}
-	build, err := r.queryExecutorForScope(def.MediaScope, nil).buildPreviewPagePlan(def, access, req.Limit, req.Offset)
+	executor := r.queryExecutorForScope(def.MediaScope, nil)
+	executor.historySource = true
+	build, err := executor.buildPreviewPagePlan(def, access, req.Limit, req.Offset)
 	if err != nil {
 		return previewPagePlan{}, err
 	}
@@ -90,10 +92,11 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 			searchConditions = append(searchConditions, fmt.Sprintf("strpos(public.normalize_search_text(concat_ws(' ', mi.title, mi.sort_title, mi.original_title, mi.overview)), $%d) > 0", len(prefixArgs)))
 		}
 	}
-	if prefix := strings.ToLower(strings.TrimSpace(req.NamePrefix)); prefix != "" {
-		prefixArgs = append(prefixArgs, prefix)
-		// Same key as sortTitlePrefixCondition, which the history facets use.
-		searchConditions = append(searchConditions, fmt.Sprintf("starts_with(%s, $%d)", sortTitleKeyExpr, len(prefixArgs)))
+	if prefix := strings.TrimSpace(req.NamePrefix); prefix != "" {
+		// Same match as the history facets, which use sortTitlePrefixCondition.
+		condition, arg := sortTitlePrefixCondition(prefix, len(prefixArgs)+1)
+		prefixArgs = append(prefixArgs, arg)
+		searchConditions = append(searchConditions, condition)
 	}
 
 	// Put history/search arguments before the existing plan's CTE, filter, and
@@ -124,6 +127,7 @@ func scopeHistoryFacetFilters(filters *BrowseFilters, req CatalogRequest, access
 		req.SnapshotAt = new(time.Now().UTC())
 	}
 	baseQuery, args := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(req.Query.MediaScope))
+	filters.historySource = true
 	filters.contentSourceSQL = "SELECT display_id FROM (" + baseQuery + ") history_source"
 	filters.contentSourceArgs = args
 }
@@ -144,6 +148,17 @@ func HistoryCountsAsWatchedSQL(alias string) string {
 		)`, alias)
 }
 
+// The history-listing cutoff, so plays a mark unwatched kept stay
+// listed; a NULL removed_before predates the column.
+const historyEntryVisibleSQL = `NOT EXISTS (
+			SELECT 1
+			FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = h.user_id
+			  AND hhi.profile_id = h.profile_id
+			  AND hhi.media_item_id = h.media_item_id
+			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
+		)`
+
 func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, episodeScope bool) (string, []any) {
 	args := []any{access.UserID, access.ProfileID}
 	argIdx := 3
@@ -151,16 +166,7 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 	conditions := []string{
 		"h.user_id = $1",
 		"h.profile_id = $2",
-		// The history-listing cutoff, so plays a mark unwatched kept stay
-		// listed; a NULL removed_before predates the column.
-		`NOT EXISTS (
-			SELECT 1
-			FROM user_history_hidden_items hhi
-			WHERE hhi.user_id = h.user_id
-			  AND hhi.profile_id = h.profile_id
-			  AND hhi.media_item_id = h.media_item_id
-			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
-		)`,
+		historyEntryVisibleSQL,
 	}
 
 	if snapshot != nil {

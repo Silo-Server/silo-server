@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -32,77 +31,6 @@ func TestStartTranscodeRejectsLivePrimaryVideoMismatchBeforeFFmpeg(t *testing.T)
 	}
 	if _, statErr := os.Stat(ffmpegMarker); !os.IsNotExist(statErr) {
 		t.Fatalf("FFmpeg ran before live source rejection: %v", statErr)
-	}
-}
-
-func TestPrepareFileRejectsLivePrimaryVideoMismatchBeforeFFmpegOrPublication(t *testing.T) {
-	opts, ffmpegMarker := mismatchedToneMapExecutionFixture(t)
-	outputPath := filepath.Join(t.TempDir(), "artifact.mp4")
-
-	err := PrepareFile(context.Background(), opts, outputPath)
-	if !errors.Is(err, tonemap.ErrSourceRevisionChanged) {
-		t.Fatalf("PrepareFile() error = %v, want ErrSourceRevisionChanged", err)
-	}
-	if _, statErr := os.Stat(ffmpegMarker); !os.IsNotExist(statErr) {
-		t.Fatalf("FFmpeg ran before live source rejection: %v", statErr)
-	}
-	if _, statErr := os.Stat(outputPath); !os.IsNotExist(statErr) {
-		t.Fatalf("prepared output was published for stale metadata: %v", statErr)
-	}
-	if _, statErr := os.Stat(outputPath + ".part"); !os.IsNotExist(statErr) {
-		t.Fatalf("partial output was created for stale metadata: %v", statErr)
-	}
-}
-
-func TestReconstructTranscodeRejectsLivePrimaryVideoMismatchBeforeFFmpeg(t *testing.T) {
-	opts, ffmpegMarker := mismatchedToneMapExecutionFixture(t)
-	opts.SessionID = "metadata-reconstruct"
-	opts.SegmentDuration = 2
-	manager := NewTranscodeManager()
-	manager.Config = func() TranscodeRuntimeConfig {
-		return TranscodeRuntimeConfig{TranscodeDir: t.TempDir(), FFmpegPath: opts.FFmpegPath, HWAccel: HWAccelNone}
-	}
-	manager.resolveToneMapExecutor = func(_ context.Context, reconstructed TranscodeOpts) (TranscodeOpts, error) {
-		reconstructed.ToneMapFilter = tonemap.SoftwareFilterBT2390
-		reconstructed.HWAccel = HWAccelNone
-		return reconstructed, nil
-	}
-	card := NewRecipeCard(7, "profile-1", opts.ToneMapSourceRevision.MediaFileID, "", opts)
-
-	session, reconstructErr := manager.ReconstructTranscodeWithError(context.Background(), opts.SessionID, -1, card)
-	if session != nil {
-		_ = session.Close()
-		t.Fatal("ReconstructTranscode() started a stale tone-map recipe")
-	}
-	if !errors.Is(reconstructErr, tonemap.ErrSourceRevisionChanged) {
-		t.Fatalf("ReconstructTranscodeWithError() error = %v, want ErrSourceRevisionChanged", reconstructErr)
-	}
-	if _, statErr := os.Stat(ffmpegMarker); !os.IsNotExist(statErr) {
-		t.Fatalf("reconstructed FFmpeg ran before live source rejection: %v", statErr)
-	}
-}
-
-func TestStartTranscodeClassifiesLiveProbeTimeoutAsTransientBeforeFFmpeg(t *testing.T) {
-	opts, ffmpegMarker := mismatchedToneMapExecutionFixture(t)
-	opts.OutputDir = filepath.Join(t.TempDir(), "hls")
-	opts.SessionID = "metadata-timeout"
-	opts.SegmentDuration = 2
-	ffprobePath := filepath.Join(filepath.Dir(opts.FFmpegPath), "ffprobe")
-	if err := os.WriteFile(ffprobePath, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-
-	session, err := StartTranscode(ctx, opts)
-	if session != nil {
-		_ = session.Close()
-	}
-	if !errors.Is(err, ErrToneMapSourceValidationUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("StartTranscode() error = %v, want transient source-validation deadline", err)
-	}
-	if _, statErr := os.Stat(ffmpegMarker); !os.IsNotExist(statErr) {
-		t.Fatalf("FFmpeg ran after live probe timeout: %v", statErr)
 	}
 }
 

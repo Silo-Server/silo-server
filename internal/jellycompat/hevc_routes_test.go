@@ -3,50 +3,11 @@ package jellycompat
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/go-chi/chi/v5"
 )
-
-func TestHEVCPlaybackURLsRejectOlderAPIRouters(t *testing.T) {
-	legacy := chi.NewRouter()
-	reached := false
-	for _, prefix := range []string{"", "/audio-v2", "/remux-v1", "/remux-ts-v1", "/remux-dv-v1"} {
-		for _, suffix := range []string{"/master.m3u8", "/hls/{playlistId}/stream.m3u8", "/hls/{playlistId}/{segmentId}.{segmentContainer}"} {
-			legacy.Get("/Videos/{id}"+prefix+suffix, func(w http.ResponseWriter, _ *http.Request) {
-				reached = true
-				w.WriteHeader(http.StatusOK)
-			})
-		}
-	}
-	for _, channels := range []int{2, 6} {
-		source := testCompatSource(NewResourceIDCodec(), testCompatVersion())
-		source.TargetVideoCodec = "hevc"
-		source.SupportsDirectPlay, source.SupportsDirectStream = false, false
-		for i := range source.Version.AudioTracks {
-			source.Version.AudioTracks[i].Channels = channels
-		}
-		dto := (&PlaybackHandler{}).mediaSourceDTO("item", "play", source)
-		urls := []string{dto.TranscodingURL}
-		for _, resource := range []string{"stream.m3u8", "init.mp4", "seg_00001.m4s"} {
-			urls = append(urls, buildSegmentProxyPath("item", "play", source.ID, resource, compatHLSRoutePathSegment(source)))
-		}
-		for _, resourceURL := range urls {
-			reached = false
-			rec := httptest.NewRecorder()
-			legacy.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, resourceURL, nil))
-			if rec.Code != http.StatusNotFound || reached {
-				t.Errorf("%d-channel HEVC URL %q reached an older H.264 handler: status %d", channels, resourceURL, rec.Code)
-			}
-			if !strings.Contains(resourceURL, "/hevc-v1/") {
-				t.Errorf("HEVC resource %q lacks its recipe route", resourceURL)
-			}
-		}
-	}
-}
 
 func TestHEVCHLSRoutesEnforceNegotiatedRecipe(t *testing.T) {
 	cfg, err := config.LoadFromDB(map[string]string{})

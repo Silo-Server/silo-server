@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { numberText, useAppLanguage, useT, type MessageKey, type Translate } from "@/i18n";
 import { Check, Layers } from "lucide-react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -8,13 +8,13 @@ import MediaCardArtwork, {
   MEDIA_CARD_TITLE_CLASS,
 } from "@/components/MediaCardArtwork";
 import type { BrowseItem } from "@/api/types";
-import { timeAgo } from "@/lib/timeAgo";
+import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
+import { useTimeAgo } from "@/hooks/useTimeAgo";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
-import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
+import { buildEpisodeCardLabels, episodeName } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
@@ -153,10 +153,17 @@ function audiobookStatusLabel(t: Translate, item: BrowseItem): string | null {
   return formatRuntime(t, item.runtime);
 }
 
+/** "Added 3 minutes ago", counting up while the card stays on screen. */
+function AddedAgo({ addedAt, fallback }: { addedAt: string; fallback: string }) {
+  return <>{useTimeAgo(addedAt) ?? fallback}</>;
+}
+
 function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string }) {
-  // "Added 3 minutes ago" comes from a plain helper; follow language changes.
+  // Dates and bitrates come from plain helpers; follow language and format changes.
   useAppLanguage();
+  useDateTimeFormat();
   const t = useT();
+  // An untitled episode shows its code in the title line, not here.
   const episodeLabels = buildEpisodeCardLabels(item);
   const defaultLabel = [
     item.year ? numberText(item.year) : "",
@@ -168,12 +175,14 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
 
   switch (sortField) {
     case "added_at":
-    case "recently_added": {
-      const ago = item.added_at ? timeAgo(item.added_at) : null;
-      return <>{ago ?? restingLabel}</>;
-    }
+    case "recently_added":
+      return item.added_at ? (
+        <AddedAgo addedAt={item.added_at} fallback={restingLabel} />
+      ) : (
+        <>{restingLabel}</>
+      );
     case "title":
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -224,14 +233,16 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
   }
 }
 
-export default function ItemCard({
+// Memoized: a grid renders again on every row scrolled past and on every live
+// refresh, with a hundred or more cards mounted.
+export default memo(function ItemCard({
   item,
   libraryId,
   sortField,
@@ -255,11 +266,13 @@ export default function ItemCard({
   const t = useT();
   const itemHref = buildItemHref({ contentId: item.content_id, libraryId });
   const episodeLabels = buildEpisodeCardLabels(item);
+  const selectTitle = episodeName(t, item.episode_number, item.title);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
     item.type === "episode" && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
+  const headingType = headingHref === itemHref ? item.type : "series";
   const mangaCountLabel = mangaCountChipLabel(t, item);
   const listening = audiobookProgress(item);
   // An audiobook card names its author, unless the listing is sorted by
@@ -277,6 +290,7 @@ export default function ItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn={selectionMode ? "press" : "intent"}
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >
@@ -309,15 +323,13 @@ export default function ItemCard({
             )}
             {/* Manga cards carry purpose-built status/count chips in both top
                 corners; generic overlays would render underneath them. */}
-            {item.status === "matched" && item.type !== "manga" && overlayPrefs && (
+            {item.status === "matched" && item.type !== "manga" && (
               <CardOverlays
-                data={overlayDataFromBrowseItem(item)}
+                data={overlayPrefs ? overlayDataFromBrowseItem(item) : null}
                 prefs={overlayPrefs}
+                userState={item.user_state}
                 hasProgressBar={listening != null}
               />
-            )}
-            {item.status === "matched" && item.type !== "manga" && (
-              <CardWatchStatus userState={item.user_state} />
             )}
             {listening && (
               <WatchProgressBar percent={(listening.position / listening.duration) * 100} />
@@ -362,8 +374,8 @@ export default function ItemCard({
             type="button"
             aria-label={
               selected
-                ? t("web.item.card.deselect", { title: item.title })
-                : t("web.item.card.select", { title: item.title })
+                ? t("web.item.card.deselect", { title: selectTitle })
+                : t("web.item.card.select", { title: selectTitle })
             }
             aria-pressed={selected}
             onClick={(event) => {
@@ -401,31 +413,38 @@ export default function ItemCard({
         />
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={headingHref} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <ViewTransitionLink
+          to={headingHref}
+          itemType={headingType}
+          dir="auto"
+          className={MEDIA_CARD_TITLE_CLASS}
+        >
           {displayTitle}
         </ViewTransitionLink>
         {authorLine ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-0.5 block truncate text-[0.75rem] hover:underline"
           >
             {authorLine}
           </ViewTransitionLink>
         ) : null}
-        {episodeLabels?.episodeTitle ? (
+        {episodeLabels ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
-            {episodeLabels.episodeTitle}
+            {episodeLabels.episodeTitle ?? episodeLabels.episodeCode}
           </ViewTransitionLink>
         ) : null}
-        <ViewTransitionLink to={itemHref} className={MEDIA_CARD_META_CLASS}>
+        <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
           <SortMeta item={item} sortField={sortField} />
         </ViewTransitionLink>
       </div>
     </div>
   );
-}
+});

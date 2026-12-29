@@ -34,7 +34,9 @@ const GrantLifetime = 5 * time.Minute
 // OwnerDirectory recognizes local theme filenames without inspecting the disk.
 // It is also used for removal events, after the audio file has disappeared.
 func OwnerDirectory(path string) (string, bool) {
-	if Container(path) == "" {
+	// A hidden file is never a theme, as scans skip hidden files
+	// (scanner.SkippedFileName, which this package cannot import).
+	if Container(path) == "" || strings.HasPrefix(filepath.Base(path), ".") {
 		return "", false
 	}
 	dir := filepath.Dir(path)

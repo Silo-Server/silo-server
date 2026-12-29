@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"os"
 	"time"
@@ -26,14 +25,14 @@ import (
 func provisionTranscodeNodes(ctx context.Context, pool *pgxpool.Pool, cipher *secret.Cipher, bus cache.EventBus) {
 	declaration, err := nodepool.ReadNodeProvisioning(os.Getenv)
 	if err != nil {
-		log.Fatalf("transcode node declaration: %v", err)
+		fatalf("transcode node declaration: %v", err)
 	}
 	if declaration == nil {
 		return
 	}
 	result, err := nodepool.ProvisionTranscodeNodes(ctx, pool, cipher, declaration.Nodes)
 	if err != nil {
-		log.Fatalf("%s: %v", declaration.Source, err)
+		fatalf("%s: %v", declaration.Source, err)
 	}
 	slog.InfoContext(ctx, "applied the transcode node declaration", "source", declaration.Source,
 		"nodes", len(declaration.Nodes), "created", result.Created, "rotated", result.Rotated,

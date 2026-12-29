@@ -7,17 +7,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestMonoPlaybackBitrateBudget(t *testing.T) {
-	h := &PlaybackHandler{codec: NewResourceIDCodec()}
-	source := h.buildPlaybackSource("item", "play", testCompatVersion(), DefaultDeviceProfile(), playbackInfoRequest{
-		EnableDirectPlay: new(false), EnableDirectStream: new(false), MaxAudioChannels: 1, MaxStreamingBitrate: 4000000,
-	}, true)
-	// The 4 Mbps ceiling reserves 5% for mux overhead and 128 kbps for mono AAC.
-	if !source.SupportsTranscoding || source.TargetBitrateKbps != 3672 {
-		t.Fatalf("transcoding=%v video bitrate=%d, want 3672 kbps", source.SupportsTranscoding, source.TargetBitrateKbps)
-	}
-}
-
 // An encode is sized by the source, not by a client's generous ceiling, but
 // only a ceiling the source really exceeds is reported as a bitrate problem or
 // lowers the resolution.

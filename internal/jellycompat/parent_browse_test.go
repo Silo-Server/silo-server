@@ -10,7 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// fakeSeasonByIDRepo implements imageSeasonRepository for the season-parent path.
+// fakeSeasonByIDRepo implements itemSeasonRepository for the season-parent path.
 type fakeSeasonByIDRepo struct{ seasons map[string]*models.Season }
 
 func (f *fakeSeasonByIDRepo) GetByID(_ context.Context, id string) (*models.Season, error) {
@@ -112,11 +112,4 @@ func (f *fakeSeasonEpisodeRepo) ListAdjacentInSeriesFor(ctx context.Context, ser
 		end = len(all)
 	}
 	return all[start:end], nil
-}
-
-// parentFilterCase is one ParentId filter and the number of episodes it must
-// list. A filter the parent cannot satisfy lists none.
-type parentFilterCase struct {
-	filter    string
-	wantItems int
 }

@@ -12,10 +12,12 @@ type TitleAllowance struct {
 	CreatedAt string
 }
 
-// CollectionAllowance is a personal collection whose titles a limited profile
-// may watch above its maturity limits. Live reports whether the collection
-// currently allows anything: only a manual collection created by the
-// account's primary profile does (see pgstore.ProfileAllowedTitleIDsSQL).
+// CollectionAllowance is a personal or server collection whose titles a
+// limited profile may watch above its maturity limits. Live reports whether
+// the collection currently allows anything: for a personal collection, only
+// while it is a manual collection created by the account's primary profile;
+// for a server collection, while its visibility is visible (see
+// pgstore.ProfileAllowedTitleIDsSQL).
 type CollectionAllowance struct {
 	CollectionID string
 	Name         string
@@ -31,6 +33,12 @@ type CollectionAllowance struct {
 // sees at most this many of them, and the rest stay hidden, rather than
 // slowing every request.
 const MaxAllowedTitles = 10_000
+
+// LiveEntryScanLimit bounds the live-collection entries one profile read
+// takes and the materialized entries kept for one allowed smart server
+// collection: five times the titles it keeps, so collections that overlap up
+// to five times over still yield every distinct title.
+const LiveEntryScanLimit = 5 * MaxAllowedTitles
 
 // CollectionPosition is a stored collection entry's place in the
 // collection's order, the key a copy pages by.

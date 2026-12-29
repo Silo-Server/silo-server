@@ -229,6 +229,8 @@ interface SettingFieldProps {
   managedByEnv?: string;
   /** Direction of a `text` input. Pass `"ltr"` for a path, URL, or network address, which reads left to right in every language. */
   dir?: "ltr";
+  /** `autocomplete` of a `text` input, e.g. `"off"` for a third-party account name. */
+  autoComplete?: string;
   className?: string;
 }
 
@@ -247,6 +249,7 @@ export function SettingField({
   restartRequired,
   managedByEnv,
   dir,
+  autoComplete,
   className,
 }: SettingFieldProps) {
   const disabled = disabledProp || managedByEnv != null;
@@ -330,6 +333,7 @@ export function SettingField({
       id={controlId}
       type="text"
       dir={dir}
+      autoComplete={autoComplete}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}

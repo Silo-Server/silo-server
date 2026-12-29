@@ -115,15 +115,12 @@ func visibleLocalSidecars(ctx context.Context, local []EnqueueImageCacheJobInput
 // stays local. With no remote candidate for the slot (always so for a local
 // re-apply, which asks no remote provider), the remote image the stored slot
 // was serving stays as the stand-in, as a cached copy would, so a sidecar
-// whose copy fails never leaves the slot blank. Locked artwork gets no
+// whose copy fails never leaves the slot blank. A locked slot gets no
 // stand-in the admin did not choose.
 func applyLocalArtworkFallback(item, existing *models.MediaItem, images []RemoteImage, preferredLang, fallbackLang string) {
-	if artworkLocked(item) {
-		return
-	}
 	var remote []itemArtworkField
 	for i, field := range itemArtworkFields(item) {
-		if strings.TrimSpace(*field.path) != "" || !isLocalSidecarSource(*field.source) {
+		if artworkSlotLocked(item, field.imageType) || strings.TrimSpace(*field.path) != "" || !isLocalSidecarSource(*field.source) {
 			continue
 		}
 		if remote == nil {

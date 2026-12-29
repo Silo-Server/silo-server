@@ -84,14 +84,14 @@ func (editorialSpotlightRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("editorial_spotlight: subject_type is required")
 	}
 	var p EditorialSpotlightParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("editorial_spotlight", raw, &p); err != nil {
 		return err
 	}
 	if p.SubjectType == "" {
 		return errors.New("editorial_spotlight: subject_type is required")
 	}
 	if !validSubjectTypes[p.SubjectType] {
-		return fmt.Errorf("editorial_spotlight: unknown subject_type %q", p.SubjectType)
+		return errors.New("editorial_spotlight: unknown subject_type")
 	}
 
 	if err := oneOf("editorial_spotlight: rotation_cadence", string(p.RotationCadence),
@@ -161,7 +161,7 @@ func (genreRouletteRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p GenreRouletteParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("genre_roulette", raw, &p); err != nil {
 		return err
 	}
 	return oneOf("genre_roulette: rotation_cadence", string(p.RotationCadence),
@@ -206,7 +206,7 @@ func (anniversariesRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p AnniversariesParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("anniversaries", raw, &p); err != nil {
 		return err
 	}
 	if p.MilestoneYears < 0 {

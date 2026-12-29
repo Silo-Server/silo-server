@@ -110,6 +110,7 @@ function NotifiedSeriesRow({
       )}
       <ViewTransitionLink
         to={buildItemHref({ contentId: item.content_id })}
+        itemType="series"
         className="flex min-w-0 items-center gap-3 rounded-md"
       >
         <NotificationPoster

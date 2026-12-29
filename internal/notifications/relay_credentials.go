@@ -310,10 +310,17 @@ func RenewRelayCredential(ctx context.Context, settings *Settings, client RelayH
 	if result.Credential.DeploymentID != current.DeploymentID {
 		return RelayCredentialResult{}, RelayCredentialError{Status: http.StatusBadGateway, Code: "relay_bad_response", Message: "Push relay changed the deployment during renewal"}
 	}
-	if err := settings.UpdatePushRelayCredential(ctx, result.Credential); err != nil {
-		return RelayCredentialResult{}, err
+	// A clear, rotation or replacement during the round trip wins. Compare
+	// under the settings write lock shared by all replicas, after the RPC.
+	updater, ok := settings.reader.(settingsAtomicUpdater)
+	if !ok {
+		return RelayCredentialResult{}, errRelaySettingsNotAtomic
 	}
-	return result, nil
+	selected, _, err := storeRelayCredentialUnless(ctx, updater, settings, result, func(stored PushRelayCredential) bool {
+		return stored.ReregistrationRequired || stored.RelayURL != current.RelayURL ||
+			stored.DeploymentID != current.DeploymentID || stored.APIKey != current.APIKey
+	})
+	return selected, err
 }
 
 // replaceRejectedRelayCredential registers a fresh deployment in place of a

@@ -168,7 +168,7 @@ func serveCompatSocketWithNotices(w http.ResponseWriter, r *http.Request, valida
 			return err
 		}
 		message.MessageID = uuid.NewString()
-		return conn.WriteJSON(message)
+		return wsconn.WriteJSON(conn, message)
 	}
 	force := wsMessage{MessageType: "ForceKeepAlive", Data: json.RawMessage("60")}
 	if err := write(force); err != nil {

@@ -548,7 +548,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/ProfileSectionSettingCollection",
+      "schema": "#/components/schemas/AdminProfileSectionSettingCollection",
       "body_file": "admin_account_profile_section_settings.json"
     },
     {
@@ -1240,6 +1240,49 @@
       "body_file": "admin_collection_template_job_accepted.json"
     },
     {
+      "name": "admin_custom_seasons_read",
+      "operation_id": "getAdminCustomSeasons",
+      "scenario": "A curator reads the arranged seasons with each episode's key and file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/items/item-1/custom-seasons",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1p\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminCustomSeasons",
+      "body_file": "admin_custom_seasons_read.json"
+    },
+    {
+      "name": "admin_custom_seasons_saved",
+      "operation_id": "setAdminCustomSeasons",
+      "scenario": "Saving stores the arrangement and queues the refresh that renumbers the series.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/items/item-1/custom-seasons",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+        },
+        "body": "{\"provider\":\"tvdb\",\"order_id\":\"\",\"file_order\":\"\",\"seasons\":[{\"number\":1,\"title\":\"Arc one\",\"overview\":\"\",\"episodes\":[\"tvdb:85173\"]},{\"number\":0,\"title\":\"\",\"overview\":\"\",\"episodes\":[]}]}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/admin/jobs/item-refresh-1",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTaskJob",
+      "body_file": "admin_custom_seasons_saved.json"
+    },
+    {
       "name": "admin_dashboard_layout_unsaved",
       "operation_id": "getAdminDashboardLayout",
       "scenario": "An account with no saved layout reads null for both members and still gets a validator for its first save.",
@@ -1280,6 +1323,26 @@
       "body_file": "admin_device.json"
     },
     {
+      "name": "admin_device_accounts",
+      "operation_id": "listAdminDeviceAccounts",
+      "scenario": "Two accounts share a username and a device ID and stay separate; each totals its own devices.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/devices/accounts?summary=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminDeviceAccountPage",
+      "body_file": "admin_device_accounts.json"
+    },
+    {
       "name": "admin_devices",
       "operation_id": "listAdminDevices",
       "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array.",
@@ -1298,6 +1361,107 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminDeviceMetadata",
       "body_file": "admin_devices.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_invalid_cursor",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "A cursor that was not minted for this query is refused as invalid.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?cursor=not-a-cursor",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_direct_connections_peers_invalid_cursor.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_ok",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "An acting administrator lists the devices that have a direct path to the API host: one device with its observed address and ports.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_ok.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_page",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "The first page of the devices that have a direct path to the API host, ordered by account and device, with the count of all of them and a cursor for the next page.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?limit=2",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_page.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_search",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "A search over the account's name, the device's name and the device ID: one match, and a total that counts only the matches.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?q=zz",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_search.json"
+    },
+    {
+      "name": "admin_direct_connections_status_endpoint_candidates",
+      "operation_id": "getAdminDirectConnectionsStatus",
+      "scenario": "An acting administrator reads the API host's readiness while direct connections are on and the engine has reported its addresses: each address with the source that found it.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/status",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsStatus",
+      "body_file": "admin_direct_connections_status_endpoint_candidates.json"
     },
     {
       "name": "admin_direct_connections_status_ok",
@@ -1652,6 +1816,49 @@
       "body_file": "admin_episode_markers_refresh.json"
     },
     {
+      "name": "admin_episode_order_read",
+      "operation_id": "getAdminEpisodeOrder",
+      "scenario": "A curator reads a series' episode order with the orders each provider offers.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/items/item-1/episode-order",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminEpisodeOrder",
+      "body_file": "admin_episode_order_read.json"
+    },
+    {
+      "name": "admin_episode_order_saved",
+      "operation_id": "setAdminEpisodeOrder",
+      "scenario": "Saving stores the order and queues the refresh that renumbers the series.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/items/item-1/episode-order",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+        },
+        "body": "{\"provider\":\"tvdb\",\"order_id\":\"dvd\",\"file_order\":\"\",\"layout\":\"seasons\"}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/admin/jobs/item-refresh-1",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTaskJob",
+      "body_file": "admin_episode_order_saved.json"
+    },
+    {
       "name": "admin_filesystem_browse",
       "operation_id": "browseAdminFilesystem",
       "scenario": "Directory browsing preserves the resolved path and parent with an explicit continuation page.",
@@ -1673,7 +1880,7 @@
     {
       "name": "admin_history_mapping_canonical",
       "operation_id": "getAdminHistoryImportMapping",
-      "scenario": "Canonical mapping configuration excludes enriched labels and import bookkeeping.",
+      "scenario": "The mapping identifies the destination account and profile and carries its editor tag.",
       "request": {
         "method": "GET",
         "path": "/api/v2/admin/history-imports/mappings/2",
@@ -1686,7 +1893,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"ca8bd025e4a68f72eeabc8d6.52w4obzprrwu\""
+        "ETag": "\"81ea0199748f9cb843f014c7.qz8c6juo21aq\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminHistoryImportMapping",
@@ -2582,6 +2789,25 @@
       "body_file": "admin_match_search.json"
     },
     {
+      "name": "admin_metadata_items",
+      "operation_id": "listAdminMetadataItems",
+      "scenario": "Metadata Manager rows carry lock and artwork facts with a filter-bound cursor.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/metadata/items?limit=1&filter=locked",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminMetadataItemCollection",
+      "body_file": "admin_metadata_items.json"
+    },
+    {
       "name": "admin_metadata_translation_cancel",
       "operation_id": "cancelAdminMetadataTranslation",
       "scenario": "Cancellation binds both authorized content and exact job identity.",
@@ -2861,6 +3087,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminPlaybackSession",
       "body_file": "admin_playback_sessions.json"
+    },
+    {
+      "name": "admin_playback_sessions_egress",
+      "operation_id": "listAdminPlaybackSessions",
+      "scenario": "With include_egress, a row carries the viewer bytes the merged stream telemetry counted for it, without the relay hop between Silo's own nodes; a session telemetry has no record of omits egress.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/sessions?include_egress=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminPlaybackSession",
+      "body_file": "admin_playback_sessions_egress.json"
     },
     {
       "name": "admin_playback_summary",
@@ -3282,6 +3527,135 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminPolicyVersion",
       "body_file": "admin_policy_versions_continuation.json"
+    },
+    {
+      "name": "admin_profile_hidden_clear_ok",
+      "operation_id": "clearAdminUserHiddenProfile",
+      "scenario": "The owner clears a removed profile's hidden mark; it can return with the person's next set if that set still has it, and a push to their phone was queued.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/7/profile-set/hidden/6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetCleared",
+      "body_file": "admin_profile_hidden_clear_ok.json"
+    },
+    {
+      "name": "admin_profile_override_clear_name_taken",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "Putting the set's name back would give two profiles one name, so the clear is refused as the owner's own rename would be, and the override stays.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/name",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_profile_override_clear_name_taken.json"
+    },
+    {
+      "name": "admin_profile_override_clear_not_found",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "A field with no override, such as one the person has since changed themselves.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/picture",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_profile_override_clear_not_found.json"
+    },
+    {
+      "name": "admin_profile_override_clear_ok",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "The owner clears an override: the set's value is back now, and no push could be queued.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/max_content_rating",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetCleared",
+      "body_file": "admin_profile_override_clear_ok.json"
+    },
+    {
+      "name": "admin_profile_set_edits_ok",
+      "operation_id": "listAdminUserProfileSetEdits",
+      "scenario": "An account's edits on this server: an owner's override, a profile the owner removed, the person's edit not yet merged, and the settled record of the person's edit over the owner's.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/7/profile-set/edits",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetEdits",
+      "body_file": "admin_profile_set_edits_ok.json"
+    },
+    {
+      "name": "admin_profile_settled_edit_dismiss",
+      "operation_id": "dismissAdminUserSettledProfileEdit",
+      "scenario": "The owner dismisses the record that the person's own change replaced the owner's value.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/settled-edits/max_content_rating",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
     },
     {
       "name": "admin_provider_configuration",
@@ -3778,6 +4152,82 @@
       "body_file": "admin_stored_subtitle_list.json"
     },
     {
+      "name": "admin_subtitle_job_cancel",
+      "operation_id": "cancelAdminSubtitleJob",
+      "scenario": "The acting administrator requests cancellation by exact job ID.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/subtitle-jobs/9007199254740993/cancel",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_subtitle_job_capabilities",
+      "operation_id": "getAdminSubtitleJobCapabilities",
+      "scenario": "An acting administrator can discover subtitle job monitoring.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobCapabilities",
+      "body_file": "admin_subtitle_job_capabilities.json"
+    },
+    {
+      "name": "admin_subtitle_job_history",
+      "operation_id": "getAdminSubtitleJobHistory",
+      "scenario": "A finished job remains visible without its account or file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/history?period=week",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobHistory",
+      "body_file": "admin_subtitle_job_history.json"
+    },
+    {
+      "name": "admin_subtitle_jobs",
+      "operation_id": "listAdminSubtitleJobs",
+      "scenario": "Active subtitle jobs preserve opaque IDs and requester names.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobPage",
+      "body_file": "admin_subtitle_jobs.json"
+    },
+    {
       "name": "admin_subtitle_metadata",
       "operation_id": "getAdminSubtitleMetadata",
       "scenario": "Canonical administrator metadata omits storage keys and supplies a strong revision validator.",
@@ -4040,6 +4490,1519 @@
       "body_file": "admin_tasks.json"
     },
     {
+      "name": "admin_tv_access_explain",
+      "operation_id": "explainAdminTVAccess",
+      "scenario": "Why a child profile does not see a channel its grant reaches: the channel's rating is above its ceiling.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/explain?user_id=7&profile_id=p-child&channel_id=ch-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessExplanation",
+      "body_file": "admin_tv_access_explain.json"
+    },
+    {
+      "name": "admin_tv_access_not_found",
+      "operation_id": "getAdminTVProfileAccess",
+      "scenario": "A profile the account does not have: not found.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/users/7/profiles/p-other",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_access_not_found.json"
+    },
+    {
+      "name": "admin_tv_access_reach",
+      "operation_id": "getAdminTVAccessReach",
+      "scenario": "Who can watch a live source: a group that reaches all of it, an account that reaches one of its groups.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/reach?source_id=src-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessReach",
+      "body_file": "admin_tv_access_reach.json"
+    },
+    {
+      "name": "admin_tv_access_refused",
+      "operation_id": "replaceAdminTVUserAccess",
+      "scenario": "A target that cannot be allowed is refused at its place and nothing changes: scheduled channels have no source.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/access/users/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"allowances\":[{\"kind\":\"all\"},{\"kind\":\"source\",\"source_id\":\"scheduled\"}]}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_access_refused.json"
+    },
+    {
+      "name": "admin_tv_channel_collections_replaced",
+      "operation_id": "replaceAdminTVChannelCollections",
+      "scenario": "A channel's collections set from the channel.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-2/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"collection_ids\":[\"col-1\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannel",
+      "body_file": "admin_tv_channel_collections_replaced.json"
+    },
+    {
+      "name": "admin_tv_channel_created",
+      "operation_id": "createAdminTVChannel",
+      "scenario": "A new scheduled channel: enabled, with no schedule rule and so nothing on air yet.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"News\",\"number\":\"9\",\"tags\":[\"live\"]}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelWritten",
+      "body_file": "admin_tv_channel_created.json"
+    },
+    {
+      "name": "admin_tv_channel_created_with_rule",
+      "operation_id": "createAdminTVChannel",
+      "scenario": "A channel created in one request with its rule and a collection, given a number another channel has: stored, with the warning and the channel that holds the number.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Comedy\",\"number\":\"5\",\"collection_ids\":[\"col-1\"],\"schedule_rule\":{\"filter\":{\"library_ids\":[\"3\"],\"groups\":[{\"match\":\"all\",\"rules\":[{\"field\":\"genre\",\"op\":\"is\",\"value\":\"Comedy\"}]}]},\"ordering\":\"shuffle_shows\"}}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelWritten",
+      "body_file": "admin_tv_channel_created_with_rule.json"
+    },
+    {
+      "name": "admin_tv_channel_deleted",
+      "operation_id": "deleteAdminTVChannel",
+      "scenario": "Deleting a channel: no body. Its rule, timeline, collection memberships and favorites go with it.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/tv/channels/ch-3",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_tv_channel_duplicated",
+      "operation_id": "duplicateAdminTVChannel",
+      "scenario": "A copy of a channel: turned off, named as a copy, with the next free number.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels/ch-2/duplicate",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelWritten",
+      "body_file": "admin_tv_channel_duplicated.json"
+    },
+    {
+      "name": "admin_tv_channel_guide_off",
+      "operation_id": "putAdminTVChannelGuide",
+      "scenario": "A channel told it has no guide: its time shows no listings.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-1/guide",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"match\":\"off\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceChannel",
+      "body_file": "admin_tv_channel_guide_off.json"
+    },
+    {
+      "name": "admin_tv_channel_ids",
+      "operation_id": "listAdminTVChannelIDs",
+      "scenario": "The ids of every channel that is off, for a page that builds a list of its own: ids and a count, no channel.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channel-ids?enabled=false",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelIDs",
+      "body_file": "admin_tv_channel_ids.json"
+    },
+    {
+      "name": "admin_tv_channel_numbers",
+      "operation_id": "getAdminTVChannelNumbers",
+      "scenario": "The next free number, and the channel that already has the number asked about.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channel-numbers?number=5",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelNumbers",
+      "body_file": "admin_tv_channel_numbers.json"
+    },
+    {
+      "name": "admin_tv_channel_read",
+      "operation_id": "getAdminTVChannel",
+      "scenario": "One channel with its schedule rule; the ETag header and the etag member are the same validator.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannel",
+      "body_file": "admin_tv_channel_read.json"
+    },
+    {
+      "name": "admin_tv_channel_stale",
+      "operation_id": "updateAdminTVChannel",
+      "scenario": "An edit made against a validator the channel no longer has changes nothing and answers the current validator.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/channels/ch-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"0123456789abcdef01234567.zz\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Comedy Gold\"}"
+      },
+      "expected_status": 412,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_channel_stale.json"
+    },
+    {
+      "name": "admin_tv_channel_turned_on_not_built",
+      "operation_id": "updateAdminTVChannel",
+      "scenario": "Turning a channel on while the server is rebuilding as many timelines as it does at once: the edit is stored, and warnings says the timeline is left to a background run.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/channels/ch-3",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":true}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelWritten",
+      "body_file": "admin_tv_channel_turned_on_not_built.json"
+    },
+    {
+      "name": "admin_tv_channel_updated",
+      "operation_id": "updateAdminTVChannel",
+      "scenario": "Renaming a channel and clearing its number with an explicit null; the other members keep their values.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/channels/ch-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Comedy Gold\",\"number\":null}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelWritten",
+      "body_file": "admin_tv_channel_updated.json"
+    },
+    {
+      "name": "admin_tv_channels_bulk_create_dry_run",
+      "operation_id": "bulkCreateAdminTVChannels",
+      "scenario": "A dry run of three drafts: the number each would get, the titles the first one's rule selects, and the clash of the third; nothing is written.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels/bulk-create",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"dry_run\":true,\"items\":[{\"name\":\"A\",\"schedule_rule\":{\"sources\":{\"series_ids\":[\"series-9\"]},\"ordering\":\"shuffle\"}},{\"name\":\"B\"},{\"name\":\"C\",\"number\":\"5\"}]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelBulkCreateResult",
+      "body_file": "admin_tv_channels_bulk_create_dry_run.json"
+    },
+    {
+      "name": "admin_tv_channels_bulk_created",
+      "operation_id": "bulkCreateAdminTVChannels",
+      "scenario": "Two channels created at once, each with the next free number.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels/bulk-create",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"items\":[{\"name\":\"A\",\"schedule_rule\":{\"sources\":{\"series_ids\":[\"series-9\"]},\"ordering\":\"shuffle\"}},{\"name\":\"B\"}]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelBulkCreateResult",
+      "body_file": "admin_tv_channels_bulk_created.json"
+    },
+    {
+      "name": "admin_tv_channels_bulk_stale",
+      "operation_id": "bulkUpdateAdminTVChannels",
+      "scenario": "A bulk edit with one item whose etag is no longer current: nothing is changed and the problem names the item.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/channels/bulk",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"items\":[{\"id\":\"ch-1\",\"etag\":\"\\\"0123456789abcdef01234567.zz\\\"\",\"enabled\":false}]}"
+      },
+      "expected_status": 412,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_channels_bulk_stale.json"
+    },
+    {
+      "name": "admin_tv_channels_filtered",
+      "operation_id": "listAdminTVChannels",
+      "scenario": "The first page of the scheduled channels with nothing to play, by name: one channel, a cursor for the next, and the counts of what the filters keep and of the whole lineup.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels?kind=scheduled&has_rule=false&sort=name&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelList",
+      "body_file": "admin_tv_channels_filtered.json"
+    },
+    {
+      "name": "admin_tv_channels_list",
+      "operation_id": "listAdminTVChannels",
+      "scenario": "The server's lineup as an administrator edits it, read while TV channels are turned off: a channel with a schedule rule, one without, and one turned off.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelList",
+      "body_file": "admin_tv_channels_list.json"
+    },
+    {
+      "name": "admin_tv_channels_switched",
+      "operation_id": "switchAdminTVChannels",
+      "scenario": "Every channel that is off turned on by filter, with no id sent: how many the filter kept and how many changed.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/channels/switch",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":true,\"filter\":{\"enabled\":false},\"expected_matched\":1}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelSwitchResult",
+      "body_file": "admin_tv_channels_switched.json"
+    },
+    {
+      "name": "admin_tv_collection_channels_replaced",
+      "operation_id": "replaceAdminTVCollectionChannels",
+      "scenario": "Replacing a collection's channel list: the whole list in its new order, with the collection's new validator.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collections/col-1/channels",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"channel_ids\":[\"ch-2\",\"ch-3\",\"ch-1\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_channels_replaced.json"
+    },
+    {
+      "name": "admin_tv_collection_channels_unknown",
+      "operation_id": "replaceAdminTVCollectionChannels",
+      "scenario": "A list naming a channel that does not exist is refused whole; the stored list is unchanged.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collections/col-1/channels",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"channel_ids\":[\"ch-1\",\"ch-404\"]}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_collection_channels_unknown.json"
+    },
+    {
+      "name": "admin_tv_collection_contents",
+      "operation_id": "replaceAdminTVCollectionContents",
+      "scenario": "A collection of its own channels and a source group it keeps in sync, less one of the group's channels.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collections/col-1/contents",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"channel_ids\":[\"ch-1\"],\"groups\":[{\"source_id\":\"src-1\",\"group\":\"Sport\"}],\"left_out_channel_ids\":[\"ch-2\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_contents.json"
+    },
+    {
+      "name": "admin_tv_collection_copied_from_group",
+      "operation_id": "createAdminTVCollection",
+      "scenario": "An ordinary collection that starts with a group's switched-on channels: a one-off copy.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Sport\",\"from_group\":{\"source_id\":\"src-1\",\"group\":\"Sport\"}}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_copied_from_group.json"
+    },
+    {
+      "name": "admin_tv_collection_created",
+      "operation_id": "createAdminTVCollection",
+      "scenario": "A new, empty collection that no profile is shown until it is granted.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Grown-ups\",\"default_visible\":false}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_created.json"
+    },
+    {
+      "name": "admin_tv_collection_deleted",
+      "operation_id": "deleteAdminTVCollection",
+      "scenario": "Deleting a collection: no body. Its channels stay; grants and hidden marks for it go.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/tv/collections/col-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_tv_collection_follow_and_copy",
+      "operation_id": "createAdminTVCollection",
+      "scenario": "A creation that asks to follow a group and to copy one: refused at body.from_group.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"News\",\"follows\":{\"source_id\":\"src-1\",\"group\":\"News\"},\"from_group\":{\"source_id\":\"src-1\",\"group\":\"News\"}}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_collection_follow_and_copy.json"
+    },
+    {
+      "name": "admin_tv_collection_following_created",
+      "operation_id": "createAdminTVCollection",
+      "scenario": "A collection that follows a source group: its channels are the group's switched-on channels at every read, in number order.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"News\",\"follows\":{\"source_id\":\"src-1\",\"group\":\"News\"}}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_following_created.json"
+    },
+    {
+      "name": "admin_tv_collection_profiles_read",
+      "operation_id": "listAdminTVCollectionProfiles",
+      "scenario": "Every profile a collection is granted to.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collections/col-1/profiles",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionProfiles",
+      "body_file": "admin_tv_collection_profiles_read.json"
+    },
+    {
+      "name": "admin_tv_collection_profiles_replaced",
+      "operation_id": "replaceAdminTVCollectionProfiles",
+      "scenario": "A collection granted to a set of profiles from the collection's side.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collections/col-1/profiles",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"profiles\":[{\"user_id\":\"7\",\"profile_id\":\"p-child\"}]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionProfiles",
+      "body_file": "admin_tv_collection_profiles_replaced.json"
+    },
+    {
+      "name": "admin_tv_collection_read",
+      "operation_id": "getAdminTVCollection",
+      "scenario": "One collection with its channels and its validator.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collections/col-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_read.json"
+    },
+    {
+      "name": "admin_tv_collection_unfollowed",
+      "operation_id": "unfollowAdminTVCollection",
+      "scenario": "Making a collection that follows a source group an ordinary one: no body. It keeps the channels it holds now; read it again for its validator.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/tv/collections/col-1/follows",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_tv_collection_updated",
+      "operation_id": "updateAdminTVCollection",
+      "scenario": "Moving a collection down the lineup and ordering its channels by name.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/collections/col-1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"sort_order\":10,\"channel_order\":\"name\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollection",
+      "body_file": "admin_tv_collection_updated.json"
+    },
+    {
+      "name": "admin_tv_collections_list",
+      "operation_id": "listAdminTVCollections",
+      "scenario": "The server's collections, each with its channels in manual order.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminTVCollection",
+      "body_file": "admin_tv_collections_list.json"
+    },
+    {
+      "name": "admin_tv_group_access_read",
+      "operation_id": "getAdminTVGroupAccess",
+      "scenario": "An access group's Live TV allowances: every channel of one live source, for every account in the group.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/groups/3",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_group_access_read.json"
+    },
+    {
+      "name": "admin_tv_group_access_replaced",
+      "operation_id": "replaceAdminTVGroupAccess",
+      "scenario": "Replacing a group's allowances with a source and a collection.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/access/groups/3",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"allowances\":[{\"kind\":\"source\",\"source_id\":\"src-1\"},{\"kind\":\"collection\",\"collection_id\":\"col-1\"}]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_group_access_replaced.json"
+    },
+    {
+      "name": "admin_tv_guide_source_address_incomplete",
+      "operation_id": "updateAdminTVGuideSource",
+      "scenario": "Headers sent without an address: they belong to the address, which an edit replaces whole or leaves alone.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/guide-sources/guide-404",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"headers\":{\"X-Key\":\"value\"}}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_guide_source_address_incomplete.json"
+    },
+    {
+      "name": "admin_tv_guide_source_created",
+      "operation_id": "createAdminTVGuideSource",
+      "scenario": "A guide source read from the server's TV import directory, created turned off.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/guide-sources",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"Guide\",\"file\":\"guide/guide.xml\",\"refresh_interval_seconds\":21600}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVGuideSource",
+      "body_file": "admin_tv_guide_source_created.json"
+    },
+    {
+      "name": "admin_tv_guide_suggestions",
+      "operation_id": "listAdminTVGuideSuggestions",
+      "scenario": "The guide channels offered to a live channel named Comedy whose guide id names none: one with its very name, then one whose name is it but for a quality tag; a guide channel named Harbor News is not offered. Picking one is putAdminTVChannelGuide with match override.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/guide-suggestions?limit=3",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVGuideSuggestionList",
+      "body_file": "admin_tv_guide_suggestions.json"
+    },
+    {
+      "name": "admin_tv_job_not_found",
+      "operation_id": "getAdminTVJob",
+      "scenario": "A job that does not exist, or finished more than an hour ago.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/jobs/job-404",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_job_not_found.json"
+    },
+    {
+      "name": "admin_tv_profile_access_read",
+      "operation_id": "getAdminTVProfileAccess",
+      "scenario": "A child profile's own allowances: a collection, which is also its grant.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/users/7/profiles/p-child",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_profile_access_read.json"
+    },
+    {
+      "name": "admin_tv_profile_access_replaced",
+      "operation_id": "replaceAdminTVProfileAccess",
+      "scenario": "Taking every allowance away from a profile.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/access/users/7/profiles/p-child",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"allowances\":[]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_profile_access_replaced.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_empty_selector",
+      "operation_id": "putAdminTVScheduleRule",
+      "scenario": "A selector that sets no member selects nothing and is refused, naming selector.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-2/schedule-rule",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"selector\":{},\"ordering\":\"aired\"}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_schedule_rule_empty_selector.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_matches_nothing",
+      "operation_id": "putAdminTVScheduleRule",
+      "scenario": "A rule whose selector matches no file in the library is stored and reported as a warning, not refused.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-2/schedule-rule",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"selector\":{\"genres\":[\"Opera\"]},\"ordering\":\"aired\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVScheduleRuleResult",
+      "body_file": "admin_tv_schedule_rule_matches_nothing.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_per_viewer_field",
+      "operation_id": "putAdminTVScheduleRule",
+      "scenario": "A filter rule on a field that is different for each viewer: refused, naming the rule and the field.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-2/schedule-rule",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"filter\":{\"groups\":[{\"match\":\"all\",\"rules\":[{\"field\":\"watched\",\"op\":\"is\",\"value\":true}]}]},\"ordering\":\"shuffle\"}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_schedule_rule_per_viewer_field.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_preview",
+      "operation_id": "previewAdminTVScheduleRule",
+      "scenario": "What a rule would play, without storing it: how many files it matches and the first slots from now on, a movie on air and an episode after it.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/schedule-rule-preview",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"selector\":{\"library_ids\":[\"3\"],\"genres\":[\"Comedy\"]},\"ordering\":\"shuffle\",\"seed\":42}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSchedulePreview",
+      "body_file": "admin_tv_schedule_rule_preview.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_preview_busy",
+      "operation_id": "previewAdminTVScheduleRule",
+      "scenario": "A preview asked for while the server computes as many as it does at once: 503 with Retry-After, and the same request can be sent again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/schedule-rule-preview",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"selector\":{\"genres\":[\"Comedy\"]},\"ordering\":\"shuffle\"}"
+      },
+      "expected_status": 503,
+      "response_headers": {
+        "Content-Type": "application/problem+json",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_schedule_rule_preview_busy.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_preview_count",
+      "operation_id": "previewAdminTVScheduleRule",
+      "scenario": "The count a form shows while it is edited: the titles the rule selects, and nothing laid out.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/schedule-rule-preview",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"sources\":{\"series_ids\":[\"series-9\"]},\"ordering\":\"shuffle\",\"count_only\":true}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSchedulePreview",
+      "body_file": "admin_tv_schedule_rule_preview_count.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_preview_draft",
+      "operation_id": "previewAdminTVScheduleRule",
+      "scenario": "A draft of sources narrowed by a filter with an exclusion, previewed with a guide minimum: the counts, the runtime, and a guide row of a movie, an episode and a block of short programs.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/schedule-rule-preview",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"sources\":{\"library_collection_ids\":[\"col-1\"],\"series_ids\":[\"series-9\"]},\"filter\":{\"media_scope\":\"video\",\"groups\":[{\"match\":\"all\",\"rules\":[{\"field\":\"genre\",\"op\":\"is_not\",\"value\":\"Horror\"}]}]},\"ordering\":\"shuffle_shows\",\"seed\":42,\"guide_min_duration_seconds\":600}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSchedulePreview",
+      "body_file": "admin_tv_schedule_rule_preview_draft.json"
+    },
+    {
+      "name": "admin_tv_schedule_rule_put",
+      "operation_id": "putAdminTVScheduleRule",
+      "scenario": "Giving a channel its first schedule rule: the channel with the rule, its new validator, and no warnings.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/channels/ch-2/schedule-rule",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"selector\":{\"library_ids\":[\"3\"],\"genres\":[\"Drama\"]},\"ordering\":\"shuffle\",\"seed\":42}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVScheduleRuleResult",
+      "body_file": "admin_tv_schedule_rule_put.json"
+    },
+    {
+      "name": "admin_tv_settings_access_mode_unknown",
+      "operation_id": "updateAdminTVSettings",
+      "scenario": "An access mode other than everyone or restricted is a validation failure naming the member; nothing is stored.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/settings",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"access_mode\":\"sometimes\"}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_settings_access_mode_unknown.json"
+    },
+    {
+      "name": "admin_tv_settings_out_of_range",
+      "operation_id": "updateAdminTVSettings",
+      "scenario": "A value outside the server's range is a validation failure naming the member; nothing is stored.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/settings",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"timeshift_window_seconds\":3601}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_settings_out_of_range.json"
+    },
+    {
+      "name": "admin_tv_settings_read",
+      "operation_id": "getAdminTVSettings",
+      "scenario": "An administrator reads the TV settings of a server that has stored none: the defaults, with TV channels off.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/settings",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"0589cd81e7bbdf051dbaf018.9i8f9n5eireb~1c23bbdec9836460\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSettings",
+      "body_file": "admin_tv_settings_read.json"
+    },
+    {
+      "name": "admin_tv_settings_restricted",
+      "operation_id": "updateAdminTVSettings",
+      "scenario": "Switching Live TV to restricted: from then on a profile reaches a channel only through an allowance, and restricted_access says how many accounts hold one.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/settings",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"access_mode\":\"restricted\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"024208085f126cd53c6f458d.mlacahn7k9vs~1c23bbdec9836460\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSettings",
+      "body_file": "admin_tv_settings_restricted.json"
+    },
+    {
+      "name": "admin_tv_settings_updated",
+      "operation_id": "updateAdminTVSettings",
+      "scenario": "Turning TV channels on while they are off: the other settings keep their values and the answer carries the new validator.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/tv/settings",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":true}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"780b998f789c63d4e79a6b33.kj439tjcc8mp~1c23bbdec9836460\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSettings",
+      "body_file": "admin_tv_settings_updated.json"
+    },
+    {
+      "name": "admin_tv_source_channels_page",
+      "operation_id": "listAdminTVSourceChannels",
+      "scenario": "The first page of one group's channels. A source has no bound on its channels, so the list is paged: follow page.next_cursor, sent with the same filters, until page.has_more is false.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/sources/source-1/channels?group=News&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceChannelList",
+      "body_file": "admin_tv_source_channels_page.json"
+    },
+    {
+      "name": "admin_tv_source_channels_switch_stale",
+      "operation_id": "switchAdminTVSourceChannels",
+      "scenario": "The filter keeps another number of channels than the list showed: nothing was switched. Read the list again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/source-1/channels/switch",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":false,\"filter\":{\"present\":true},\"expected_matched\":999}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_source_channels_switch_stale.json"
+    },
+    {
+      "name": "admin_tv_source_channels_switched",
+      "operation_id": "switchAdminTVSourceChannels",
+      "scenario": "The channels of one group turned on in one write.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/source-1/channels/switch",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":true,\"groups\":[\"News\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceChannelSwitchResult",
+      "body_file": "admin_tv_source_channels_switched.json"
+    },
+    {
+      "name": "admin_tv_source_channels_switched_by_filter",
+      "operation_id": "switchAdminTVSourceChannels",
+      "scenario": "The channels a filter of the list keeps turned on in one write: the two the list was shown to match.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/source-1/channels/switch",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"enabled\":true,\"filter\":{\"group\":\"News\",\"match\":\"none\"},\"expected_matched\":2}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceChannelSwitchResult",
+      "body_file": "admin_tv_source_channels_switched_by_filter.json"
+    },
+    {
+      "name": "admin_tv_source_created",
+      "operation_id": "createAdminTVSource",
+      "scenario": "A playlist source read from the server's TV import directory: created turned off, with its address stored and never returned.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"kind\":\"playlist\",\"name\":\"Antenna\",\"playlist\":{\"file\":\"channels/antenna.txt\"},\"stream_limit\":2}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSource",
+      "body_file": "admin_tv_source_created.json"
+    },
+    {
+      "name": "admin_tv_source_groups",
+      "operation_id": "listAdminTVSourceGroups",
+      "scenario": "A source's groups with how many channels each has, how many the last refresh listed and how many are on.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/sources/source-1/groups",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminTVSourceGroup",
+      "body_file": "admin_tv_source_groups.json"
+    },
+    {
+      "name": "admin_tv_source_groups_lookup",
+      "operation_id": "lookupAdminTVSourceGroups",
+      "scenario": "The counts for selected groups. Only News is in this lineup.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/source-1/groups/lookup",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"groups\":[\"News\",\"Unknown\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceGroupLookupResult",
+      "body_file": "admin_tv_source_groups_lookup.json"
+    },
+    {
+      "name": "admin_tv_source_not_found",
+      "operation_id": "refreshAdminTVSource",
+      "scenario": "A refresh of a source that does not exist.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/source-404/refresh",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_source_not_found.json"
+    },
+    {
+      "name": "admin_tv_source_removal_due",
+      "operation_id": "getAdminTVSourceRemovalDue",
+      "scenario": "What a window of 0 days would make due, asked before saving it: here no channel the source no longer lists.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/sources/source-1/removal-due?remove_unlisted_after_days=0",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceRemovalDue",
+      "body_file": "admin_tv_source_removal_due.json"
+    },
+    {
+      "name": "admin_tv_source_test_draft",
+      "operation_id": "testAdminTVSourceDraft",
+      "scenario": "A source address tested before it is stored: how many channels it lists.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/test",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"kind\":\"playlist\",\"playlist\":{\"file\":\"channels/antenna.txt\"}}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVSourceTestResult",
+      "body_file": "admin_tv_source_test_draft.json"
+    },
+    {
+      "name": "admin_tv_sources_list",
+      "operation_id": "listAdminTVSources",
+      "scenario": "The live sources, here none yet.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/sources",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminTVSource",
+      "body_file": "admin_tv_sources_list.json"
+    },
+    {
+      "name": "admin_tv_streams",
+      "operation_id": "listAdminTVStreams",
+      "scenario": "What the server is ingesting and who is watching, here nothing.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/streams",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVStreams",
+      "body_file": "admin_tv_streams.json"
+    },
+    {
+      "name": "admin_tv_tuners_discovered",
+      "operation_id": "discoverAdminTVTuners",
+      "scenario": "A tuner found on the server's network, by device id and tuner count; no address.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources/tuner/discover",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminTVDiscoveredTuner",
+      "body_file": "admin_tv_tuners_discovered.json"
+    },
+    {
+      "name": "admin_tv_user_access_read",
+      "operation_id": "getAdminTVUserAccess",
+      "scenario": "An account's allowances: one group of a live source, for every profile of the account.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/access/users/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_user_access_read.json"
+    },
+    {
+      "name": "admin_tv_user_access_replaced",
+      "operation_id": "replaceAdminTVUserAccess",
+      "scenario": "Allowing an account every channel.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/access/users/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"allowances\":[{\"kind\":\"all\"}]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVAccessAllowances",
+      "body_file": "admin_tv_user_access_replaced.json"
+    },
+    {
       "name": "admin_unmatched_files",
       "operation_id": "listAdminUnmatchedFiles",
       "scenario": "Unmatched files retain opaque IDs and bounded live continuation.",
@@ -4272,6 +6235,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "approve_device_login_ok.json"
+    },
+    {
+      "name": "approve_pending_app_key_secondary_profile",
+      "operation_id": "approvePendingAppKey",
+      "scenario": "A secondary profile of the household can't approve a waiting device: only the main profile, verified with its PIN when it has one, creates lasting access.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/approve",
+        "headers": {
+          "Authorization": "Bearer tok-household",
+          "X-Profile-Id": "p-kid"
+        },
+        "body": "{}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_pending_app_key_secondary_profile.json"
     },
     {
       "name": "authentication_required",
@@ -5008,6 +6992,67 @@
       "body_file": "create_admin_user_identity_ok.json"
     },
     {
+      "name": "create_admin_user_sign_in_link_ok",
+      "operation_id": "createAdminUserSignInLink",
+      "scenario": "An administrator makes a sign-in link for a person who lost every device, to copy and send themselves.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/users/2/sign-in-links",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"send_email\":false}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSignInLink",
+      "body_file": "create_admin_user_sign_in_link_ok.json"
+    },
+    {
+      "name": "create_app_code_ok",
+      "operation_id": "createAppCode",
+      "scenario": "Open in Silo from a signed-in browser acting as the household's main profile.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-codes",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppCode",
+      "body_file": "create_app_code_ok.json"
+    },
+    {
+      "name": "create_app_key_challenge_ok",
+      "operation_id": "createAppKeyChallenge",
+      "scenario": "An app asks for a challenge to sign, and the server clock to stamp the payload's iat and exp from.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/challenge",
+        "body": "{}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyChallenge",
+      "body_file": "create_app_key_challenge_ok.json"
+    },
+    {
       "name": "create_collection_ok",
       "operation_id": "createCollection",
       "scenario": "A non-retryable manual collection creation.",
@@ -5050,6 +7095,24 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalCollection",
       "body_file": "create_collection_with_description_ok.json"
+    },
+    {
+      "name": "create_invitation_app_code_ok",
+      "operation_id": "createInvitationAppCode",
+      "scenario": "The invite page starts a join through the Silo app for an invitation with no address: the name is reserved and the app code comes back with the server address the link carries.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/invitations/app-code",
+        "body": "{\"token\":\"invitation-token\",\"username\":\"sam\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppCode",
+      "body_file": "create_invitation_app_code_ok.json"
     },
     {
       "name": "create_library_ok",
@@ -5708,6 +7771,24 @@
       "body_file": "delete_watchlist_entry_locked_profile.json"
     },
     {
+      "name": "deny_admin_user_pending_key_ok",
+      "operation_id": "denyAdminUserPendingKey",
+      "scenario": "An administrator denies a device waiting for approval on an account.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/users/2/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/deny",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{}"
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "deny_device_login_code_required",
       "operation_id": "denyDeviceLogin",
       "scenario": "A decision naming neither code is a validation failure.",
@@ -5748,6 +7829,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "deny_device_login_ok.json"
+    },
+    {
+      "name": "deny_pending_app_key_ok",
+      "operation_id": "denyPendingAppKey",
+      "scenario": "An administrator refuses a waiting device; its next sign-in answers key_denied.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/deny",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{}"
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
     },
     {
       "name": "deprecated_ok",
@@ -6554,7 +8655,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"f9bfba671c81dbcc510b4d4cc41d4c6feb58ad9165a71786799d47524f7d7217\""
+        "ETag": "W/\"d6a062ef347ede9ef3acbb8acfc93a600c0530c57fbbfa8c4dce9af188b29810\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -6601,6 +8702,238 @@
       "body_file": "get_admin_collection_template_job_completed.json"
     },
     {
+      "name": "get_admin_insights_activity_ok",
+      "operation_id": "getAdminInsightsActivity",
+      "scenario": "Administrator insights activity returns summary KPIs, local-timezone buckets, viewing heatmap, and peak concurrent streams.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/activity?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsActivity",
+      "body_file": "get_admin_insights_activity_ok.json"
+    },
+    {
+      "name": "get_admin_insights_ai_ok",
+      "operation_id": "getAdminInsightsAI",
+      "scenario": "Administrator insights AI usage returns token and audio totals per model, feature and UTC day.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/ai?range=30d",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsAI",
+      "body_file": "get_admin_insights_ai_ok.json"
+    },
+    {
+      "name": "get_admin_insights_bandwidth_ok",
+      "operation_id": "getAdminInsightsBandwidth",
+      "scenario": "Administrator insights bandwidth returns daily archive + live egress totals and per-node breakdown.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/bandwidth?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsBandwidth",
+      "body_file": "get_admin_insights_bandwidth_ok.json"
+    },
+    {
+      "name": "get_admin_insights_capabilities_ok",
+      "operation_id": "getAdminInsightsCapabilities",
+      "scenario": "Administrator insights capabilities advertise available Monitor -> Insights tabs and archival datasets.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"6fa67631f854e134103cba818832027031892954c205ca952e0ad075111e0cf3\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsCapabilities",
+      "body_file": "get_admin_insights_capabilities_ok.json"
+    },
+    {
+      "name": "get_admin_insights_devices_ok",
+      "operation_id": "getAdminInsightsDevices",
+      "scenario": "Administrator insights devices returns client x codec direct-play matrix, adaptation reasons, transcode breakdowns, and source vs delivered resolution classes.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/devices?range=30d&tz=UTC&min_sessions=5",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsDevices",
+      "body_file": "get_admin_insights_devices_ok.json"
+    },
+    {
+      "name": "get_admin_insights_library_ok",
+      "operation_id": "getAdminInsightsLibrary",
+      "scenario": "Administrator insights library returns per-library coverage, plays by genre, decade and rating, and how soon new titles get a first play.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/library?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsLibrary",
+      "body_file": "get_admin_insights_library_ok.json"
+    },
+    {
+      "name": "get_admin_insights_people_ok",
+      "operation_id": "getAdminInsightsPeople",
+      "scenario": "Administrator insights people returns account and nested household profile viewing leaderboards.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/people?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsPeople",
+      "body_file": "get_admin_insights_people_ok.json"
+    },
+    {
+      "name": "get_admin_insights_problems_ok",
+      "operation_id": "getAdminInsightsProblems",
+      "scenario": "Administrator insights problems returns failed starts, sessions that ended before a picture, heavy buffering and refused starts with coverage, groups, the newest problem sessions and the newest refusals.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/problems?range=30d&tz=UTC&group_by=client",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsProblems",
+      "body_file": "get_admin_insights_problems_ok.json"
+    },
+    {
+      "name": "get_admin_insights_problems_page_ok",
+      "operation_id": "getAdminInsightsProblemsPage",
+      "scenario": "The report includes exact list totals and all three lists have reached their final page.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&include_total=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsProblemsPage",
+      "body_file": "get_admin_insights_problems_page_ok.json"
+    },
+    {
+      "name": "get_admin_insights_title_ok",
+      "operation_id": "getAdminInsightsTitle",
+      "scenario": "Administrator insights title detail returns a series' plays over time, viewers, and episodes.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/titles/series-1?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsTitle",
+      "body_file": "get_admin_insights_title_ok.json"
+    },
+    {
+      "name": "get_admin_insights_titles_ok",
+      "operation_id": "getAdminInsightsTitles",
+      "scenario": "Administrator insights titles ranks the most watched movies, series and libraries.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/titles?range=30d&tz=UTC&sort=plays&limit=10",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsTitles",
+      "body_file": "get_admin_insights_titles_ok.json"
+    },
+    {
       "name": "get_admin_item_trickplay_ok",
       "operation_id": "getAdminItemTrickplay",
       "scenario": "An item's two files: one with published previews, one its library could not make previews of.",
@@ -6636,11 +8969,32 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"8e5e419f09c4d6506da92cbfdc72d8ec4f2ae7ca528d216366c0adf84abb8e43\""
+        "ETag": "W/\"905f29291708a1f59db81b1953952ddae536215d8c223e3cd7ffc1837708968b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
       "body_file": "get_admin_playback_history_capabilities_ok.json"
+    },
+    {
+      "name": "get_admin_playback_history_entry_ok",
+      "operation_id": "getAdminPlaybackHistoryEntry",
+      "scenario": "Administrator playback history entry returns delivered route facts and source file metadata for one finalized session.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/playback-history/sess-9007199254740993",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminPlaybackHistoryEntry",
+      "body_file": "get_admin_playback_history_entry_ok.json"
     },
     {
       "name": "get_admin_plugin_capabilities_ok",
@@ -6681,6 +9035,44 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminSection",
       "body_file": "get_admin_section_ok.json"
+    },
+    {
+      "name": "get_app_key_capability_ok",
+      "operation_id": "getAppKeyCapability",
+      "scenario": "App key sign-in support before login, with the server setting on.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/capability"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"bedd1c750eadda1d1233225ceafc40c9e8082f0eff0a0e8b60dc53d022d80cc6\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyCapability",
+      "body_file": "get_app_key_capability_ok.json"
+    },
+    {
+      "name": "get_app_key_session_access_ok",
+      "operation_id": "getAppKeySessionAccess",
+      "scenario": "A browser session opened by password: it may list and manage the account's app keys, and signing in again would change nothing.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/session",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeySessionAccess",
+      "body_file": "get_app_key_session_access_ok.json"
     },
     {
       "name": "get_audio_preference_not_found",
@@ -6744,6 +9136,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "get_audio_preference_profile_verification_required.json"
+    },
+    {
+      "name": "get_avatar_catalog_ok",
+      "operation_id": "getAvatarCatalog",
+      "scenario": "The avatar picker discovers ordered presets before any profile is selected.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/avatar-catalog",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AvatarCatalog",
+      "body_file": "get_avatar_catalog_ok.json"
     },
     {
       "name": "get_calendar_ok",
@@ -6930,6 +9342,107 @@
       "body_file": "get_catalog_item_ok.json"
     },
     {
+      "name": "get_catalog_item_request_state_authentication_required",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "The request state without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_authentication_required.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_invalid_library_id",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A library_id that is not a positive integer identifier.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state?library_id=abc",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_invalid_library_id.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_not_found",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer cannot see, or that does not exist.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_not_found.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requestable",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer can request: the answer carries the createRequest body for exactly that season.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requestable.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requested",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S02/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requested.json"
+    },
+    {
       "name": "get_catalog_search_capabilities_authentication_required",
       "operation_id": "getCatalogSearchCapabilities",
       "scenario": "Search capability discovery requires a viewer session.",
@@ -6983,7 +9496,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"d1ab2d090e59fc1b188200e07381aad6e929278904a8e25da475b7882cdf3815\""
+        "ETag": "W/\"0a48c610716fc0ef5634a34c8212b3550269fea9fc0196be64086a5dae81225b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionCapabilities",
@@ -7117,6 +9630,72 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLogin",
       "body_file": "get_device_login_ok.json"
+    },
+    {
+      "name": "get_direct_connections_capability_api_key",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "An API key reads the capability: available on the server, but not allowed, since only a login session may enroll a device.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer sa_member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"d3f97a656dd6aa3f0049aa2db83ed083fbd89fe070a4f74e57e66a6532c029e7\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_api_key.json"
+    },
+    {
+      "name": "get_direct_connections_capability_available",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "A signed-in session reads the direct-connections capability on a server whose administrator turned them on, with ACK decimation off and a 32 MiB stream window.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer tok-direct-login",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"3554acb4e1b5292cf09446e69157492da36bad2d2ac590351f184b5b5141d59d\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_available.json"
+    },
+    {
+      "name": "get_direct_connections_capability_disabled",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "The same read while the administrator has direct connections turned off: no hosts, and not allowed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer tok-direct-login",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"d15b30569208ed3466944df2349a64108986d2a27e32bdeca4ae7091ae1b2c6a\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_disabled.json"
     },
     {
       "name": "get_discover_ok",
@@ -7457,7 +10036,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"e77118ae6a2649ae25baba0f650bd324b8bc731fa5e8775ff165ade34686e8d8\""
+        "ETag": "W/\"e77118ae6a2649ae25baba0f650bd324b8bc731fa5e8775ff165ade34686e8d8\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/HomeCapabilities",
@@ -8157,7 +10736,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"996fd28cc2dbccbf14bdf4956a1a604fa0d47ccabb65c1d747db33b60edf0d41\""
+        "ETag": "W/\"8ff9b9aacf6e49061beded876e80a9b5d4214b5c4cf153b4f5a3926f60386194\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NotInterestedCapability",
@@ -8260,6 +10839,23 @@
       "body_file": "get_overlay_config_ok.json"
     },
     {
+      "name": "get_password_policy_ok",
+      "operation_id": "getPasswordPolicy",
+      "scenario": "The rules a new password must meet, before login: setup, signup and a password reset read them.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/password-policy"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PasswordPolicy",
+      "body_file": "get_password_policy_ok.json"
+    },
+    {
       "name": "get_person_authentication_required",
       "operation_id": "getPerson",
       "scenario": "A person without a credential.",
@@ -8334,7 +10930,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"98fb041ee1ec885522a26301c4c6120233fbe27744670884c8fe13bcc8520cdb\""
+        "ETag": "W/\"8c59d384077016b90beb34df15d17ea605e1e281831f24b58eb952657da3d8d9\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalListCapability",
@@ -8461,6 +11057,48 @@
       "body_file": "get_profile_section_settings_ok.json"
     },
     {
+      "name": "get_profile_set_never_taken",
+      "operation_id": "getProfileSet",
+      "scenario": "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"ps1-lXFOJqjWJvA2g6LC6NVoc0\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetHeld",
+      "body_file": "get_profile_set_never_taken.json"
+    },
+    {
+      "name": "get_profile_set_ok",
+      "operation_id": "getProfileSet",
+      "scenario": "The set as this server holds it, with a profile outside the set.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"ps1-YHPYZLm3yvi8Dy5L8kgdOK\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetHeld",
+      "body_file": "get_profile_set_ok.json"
+    },
+    {
       "name": "get_progress_capabilities_ok",
       "operation_id": "getProgressCapabilities",
       "scenario": "The progress capability document: clearResumePosition is served.",
@@ -8476,7 +11114,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"c4488bd6fb6b5c2a8059c048014e2ad89b2e5f3b9a1816ba9a074bad84eabf16\""
+        "ETag": "W/\"b48e9dd5432db23b240071f0f00d9c4aeee0d933c1ed7d097d290c25ef1851ab\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ProgressCapabilities",
@@ -8912,6 +11550,28 @@
       "body_file": "get_signup_status_ok.json"
     },
     {
+      "name": "get_subtitle_fonts_capability_not_configured",
+      "operation_id": "getSubtitleFontsCapability",
+      "scenario": "A server without the CJK subtitle font installed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/subtitle-fonts",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"329e0e6aceee671fe44645c321229cd7878ac80b31b710869cec454bc6b37674\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SubtitleFontsCapability",
+      "body_file": "get_subtitle_fonts_capability_not_configured.json"
+    },
+    {
       "name": "get_subtitle_preference_not_found",
       "operation_id": "getSubtitlePreference",
       "scenario": "A series the acting profile has no remembered subtitle choice for.",
@@ -9073,6 +11733,44 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TrailersCapability",
       "body_file": "get_trailers_capability_ok.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_authentication_required",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_unavailable_episodes_capability_authentication_required.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_ok",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document a client reads before listing a season's episodes that have no file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableEpisodesCapability",
+      "body_file": "get_unavailable_episodes_capability_ok.json"
     },
     {
       "name": "get_watch_state_not_playable",
@@ -9337,6 +12035,70 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalListMembership",
       "body_file": "get_watchlist_membership_not_member.json"
+    },
+    {
+      "name": "get_wrapped_capabilities_ok",
+      "operation_id": "getWrappedCapabilities",
+      "scenario": "The active profile can open Silo Wrapped.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"68a65e258f9be1dbb5c49de6a58e72626db83435cd5d9362669d51c8c141a6f9\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedCapabilities",
+      "body_file": "get_wrapped_capabilities_ok.json"
+    },
+    {
+      "name": "get_wrapped_ok",
+      "operation_id": "getWrapped",
+      "scenario": "A profile's year of streaming and its lifetime milestones.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedReport",
+      "body_file": "get_wrapped_ok.json"
+    },
+    {
+      "name": "get_wrapped_profile_locked",
+      "operation_id": "getWrapped",
+      "scenario": "A locked profile requires its PIN before sharing its viewing history.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-locked"
+        }
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_wrapped_profile_locked.json"
     },
     {
       "name": "guarded_delete_ok",
@@ -9687,6 +12449,27 @@
       "body_file": "list_admin_collections_ok.json"
     },
     {
+      "name": "list_admin_local_password_off_accounts_ok",
+      "operation_id": "listAdminLocalPasswordOffAccounts",
+      "scenario": "Before turning password sign-in off, an administrator reads the first accounts email auto-match can link, with both group totals.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/sign-in/local-password-off/accounts?group=email_match&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminLocalPasswordOffAccounts",
+      "body_file": "list_admin_local_password_off_accounts_ok.json"
+    },
+    {
       "name": "list_admin_playback_history_ok",
       "operation_id": "listAdminPlaybackHistory",
       "scenario": "Administrator playback history page carries string IDs, instants, a nullable duration and a scoped cursor.",
@@ -9746,6 +12529,45 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTrickplayLibraries",
       "body_file": "list_admin_trickplay_libraries_ok.json"
+    },
+    {
+      "name": "list_admin_user_app_keys_ok",
+      "operation_id": "listAdminUserAppKeys",
+      "scenario": "An administrator lists an account's keys: a person key from a provider session, a device waiting for approval, an active device, and a device whose provider account is gone.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/2/keys",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminAppKeyList",
+      "body_file": "list_admin_user_app_keys_ok.json"
+    },
+    {
+      "name": "list_admin_user_device_preapprovals_ok",
+      "operation_id": "listAdminUserDevicePreapprovals",
+      "scenario": "An administrator lists an account's waiting sign-ins approved in advance.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/1/device-preapprovals",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionDevicePreapproval",
+      "body_file": "list_admin_user_device_preapprovals_ok.json"
     },
     {
       "name": "list_admin_user_identities_ok",
@@ -9846,6 +12668,25 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_admin_users_permission_denied.json"
+    },
+    {
+      "name": "list_app_keys_ok",
+      "operation_id": "listAppKeys",
+      "scenario": "A person lists their own keys: the person key, a device signed in by introduce, an administrator's device waiting for approval, and another app the person allowed with a grant.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyList",
+      "body_file": "list_app_keys_ok.json"
     },
     {
       "name": "list_audiobook_groups_invalid_group_by",
@@ -10191,6 +13032,65 @@
       "body_file": "list_catalog_item_manga_files_ok.json"
     },
     {
+      "name": "list_catalog_item_unavailable_episodes_authentication_required",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_not_found",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season the viewer cannot see, or that does not exist, answers 404 like the season's episode list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_ok",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/EpisodeCollection",
+      "body_file": "list_catalog_item_unavailable_episodes_ok.json"
+    },
+    {
       "name": "list_catalog_item_versions_ok",
       "operation_id": "listCatalogItemVersions",
       "scenario": "The playable file versions of a movie.",
@@ -10352,6 +13252,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalCollectionCollection",
       "body_file": "list_collections_ok.json"
+    },
+    {
+      "name": "list_device_preapprovals_ok",
+      "operation_id": "listDevicePreapprovals",
+      "scenario": "The account's waiting sign-ins approved in advance, without device codes or fingerprints.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/device/preapprovals",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionDevicePreapproval",
+      "body_file": "list_device_preapprovals_ok.json"
     },
     {
       "name": "list_devices_ok",
@@ -11068,6 +13988,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NotInterestedCollection",
       "body_file": "list_not_interested_ok.json"
+    },
+    {
+      "name": "list_pending_app_keys_ok",
+      "operation_id": "listPendingAppKeys",
+      "scenario": "An administrator lists the devices waiting for approval: one introduced with the person key, oldest first.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/pending",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PendingAppKeyList",
+      "body_file": "list_pending_app_keys_ok.json"
     },
     {
       "name": "list_people_limit_out_of_range",
@@ -12048,6 +14987,26 @@
       "body_file": "list_taste_seed_items_profile_header_required.json"
     },
     {
+      "name": "list_unlinked_episode_files_ok",
+      "operation_id": "listUnlinkedEpisodeFiles",
+      "scenario": "The first page of files that belong to a series but to no episode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/unlinked-episode-files?limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnlinkedEpisodeFileCollection",
+      "body_file": "list_unlinked_episode_files_ok.json"
+    },
+    {
       "name": "list_unmatched_items_ok",
       "operation_id": "listUnmatchedItems",
       "scenario": "The first page of items awaiting a metadata match, filtered by a search term.",
@@ -12317,7 +15276,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"199ed1b146458dcd278850dd6857e5640e7dbc8742e67275bdbaf314cac391bd\""
+        "ETag": "W/\"87c6873910b3902dcdaa26155253dec9a0b58fc68c14f9e26b5898d087c4c233\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/LoginSessionCapabilities",
@@ -12478,7 +15437,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"1400a291b22fc7156ba4727d7eafa8a40d6654b9ee567eb9bbd470de447fd03b\""
+        "ETag": "W/\"1400a291b22fc7156ba4727d7eafa8a40d6654b9ee567eb9bbd470de447fd03b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NetworkAccessCapabilities",
@@ -13373,7 +16332,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"36bc1c558a5afd82c49c81e81dfef12e38603a9a8b9d952da9a1ebed777a533f\"",
+        "ETag": "\"f319e07f584af70ee6a10678284b421f75e14bf1f652da1f20996c233ccf592e\"",
         "Location": "/api/v2/history-imports/runs/run-3",
         "Retry-After": "2"
       },
@@ -13396,7 +16355,7 @@
       "expected_status": 304,
       "response_headers": {
         "Cache-Control": "no-store",
-        "ETag": "\"36bc1c558a5afd82c49c81e81dfef12e38603a9a8b9d952da9a1ebed777a533f\"",
+        "ETag": "\"f319e07f584af70ee6a10678284b421f75e14bf1f652da1f20996c233ccf592e\"",
         "Location": "/api/v2/history-imports/runs/run-3",
         "Retry-After": "2"
       },
@@ -13419,7 +16378,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"c0969e617628320855aeb3f207369a5d0eb7d924e277ffd5757ea6f3a3b15a20\"",
+        "ETag": "\"28da826c50c823823b034a37b6da4f28d7f4321b5a8cb5a5471acedbbf95f969\"",
         "Location": "/api/v2/history-imports/runs/run-1"
       },
       "response_media_type": "application/json",
@@ -13645,6 +16604,72 @@
       "body_file": "playback_start_opaque_ids.json"
     },
     {
+      "name": "playback_start_tv",
+      "operation_id": "startPlayback",
+      "scenario": "A start after tuning a TV channel: the tuned position, client-owned progress, the tuned file pinned, and origin tv. The plan is the one the same start gets without the label.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/start",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"allow_alternate_versions\":false,\"audio_track_id\":\"file:42:audio:0\",\"audio_track_index\":0,\"client_capabilities\":{\"audio_evidence\":\"exact\",\"codecs_audio\":[\"aac\"],\"codecs_video\":[\"h264\"],\"codecs_video_hardware\":[\"h264\"],\"containers\":[\"mp4\"],\"hdr\":false,\"max_resolution\":\"1080p\",\"video_decode\":[{\"bit_depths\":[8],\"codec\":\"h264\",\"hardware\":true,\"levels\":[41],\"max_bitrate_kbps\":20000,\"max_frame_rate\":60,\"max_height\":1080,\"max_width\":1920,\"profiles\":[\"high\"]}],\"video_evidence\":\"exact\"},\"client_features\":[\"playback_plan_v3\"],\"client_playback_context\":{\"app_version\":\"3.0-test\",\"deliveries\":{\"original_http\":{\"audio_decode_codecs\":[\"aac\"],\"audio_passthrough_codecs\":[],\"auth_header_refresh\":true,\"containers\":[\"mp4\"],\"enabled\":true,\"features\":[],\"subtitles\":{\"ass_styling\":false,\"embedded_bitmap\":false,\"embedded_text\":true,\"font_attachments\":false,\"sidecar_bitmap\":false,\"sidecar_text\":true},\"supported_on_device\":true,\"transformations\":[],\"validated_claims\":[],\"video_codecs\":[\"h264\"]}},\"device\":{\"manufacturer\":\"NVIDIA\",\"model\":\"SHIELD Android TV\",\"os_version\":\"15\",\"platform\":\"android\",\"platform_details\":{\"abis\":\"arm64-v8a\",\"sdk_int\":\"35\"}},\"form_factor\":\"tv\",\"output\":{\"output_context_id\":\"7\"},\"protocol_version\":3},\"file_id\":\"42\",\"installation_id\":\"11111111-1111-4111-8111-111111111111\",\"metered\":false,\"origin\":\"tv\",\"playback_attempt_id\":\"attempt-golden-0001\",\"profile_id\":\"p-owner\",\"progress_persistence\":\"client\",\"protocol_version\":3,\"quality_preference\":\"original\",\"start_position\":812.4,\"subtitle_fidelity_preference\":\"compatible\"}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PlaybackDecision",
+      "body_file": "playback_start_tv.json"
+    },
+    {
+      "name": "playback_start_tv_server_progress",
+      "operation_id": "startPlayback",
+      "scenario": "A TV play that would write the channel's position as the title's resume point is refused: origin tv requires progress_persistence client.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/start",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"allow_alternate_versions\":false,\"audio_track_id\":\"file:42:audio:0\",\"audio_track_index\":0,\"client_capabilities\":{\"audio_evidence\":\"exact\",\"codecs_audio\":[\"aac\"],\"codecs_video\":[\"h264\"],\"codecs_video_hardware\":[\"h264\"],\"containers\":[\"mp4\"],\"hdr\":false,\"max_resolution\":\"1080p\",\"video_decode\":[{\"bit_depths\":[8],\"codec\":\"h264\",\"hardware\":true,\"levels\":[41],\"max_bitrate_kbps\":20000,\"max_frame_rate\":60,\"max_height\":1080,\"max_width\":1920,\"profiles\":[\"high\"]}],\"video_evidence\":\"exact\"},\"client_features\":[\"playback_plan_v3\"],\"client_playback_context\":{\"app_version\":\"3.0-test\",\"deliveries\":{\"original_http\":{\"audio_decode_codecs\":[\"aac\"],\"audio_passthrough_codecs\":[],\"auth_header_refresh\":true,\"containers\":[\"mp4\"],\"enabled\":true,\"features\":[],\"subtitles\":{\"ass_styling\":false,\"embedded_bitmap\":false,\"embedded_text\":true,\"font_attachments\":false,\"sidecar_bitmap\":false,\"sidecar_text\":true},\"supported_on_device\":true,\"transformations\":[],\"validated_claims\":[],\"video_codecs\":[\"h264\"]}},\"device\":{\"manufacturer\":\"NVIDIA\",\"model\":\"SHIELD Android TV\",\"os_version\":\"15\",\"platform\":\"android\",\"platform_details\":{\"abis\":\"arm64-v8a\",\"sdk_int\":\"35\"}},\"form_factor\":\"tv\",\"output\":{\"output_context_id\":\"7\"},\"protocol_version\":3},\"file_id\":\"42\",\"installation_id\":\"11111111-1111-4111-8111-111111111111\",\"metered\":false,\"origin\":\"tv\",\"playback_attempt_id\":\"attempt-golden-0001\",\"profile_id\":\"p-owner\",\"progress_persistence\":\"server\",\"protocol_version\":3,\"quality_preference\":\"original\",\"start_position\":812.4,\"subtitle_fidelity_preference\":\"compatible\"}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "playback_start_tv_server_progress.json"
+    },
+    {
+      "name": "playback_start_unknown_origin",
+      "operation_id": "startPlayback",
+      "scenario": "An origin the server does not know is a validation failure naming the member.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/start",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"allow_alternate_versions\":false,\"audio_track_id\":\"file:42:audio:0\",\"audio_track_index\":0,\"client_capabilities\":{\"audio_evidence\":\"exact\",\"codecs_audio\":[\"aac\"],\"codecs_video\":[\"h264\"],\"codecs_video_hardware\":[\"h264\"],\"containers\":[\"mp4\"],\"hdr\":false,\"max_resolution\":\"1080p\",\"video_decode\":[{\"bit_depths\":[8],\"codec\":\"h264\",\"hardware\":true,\"levels\":[41],\"max_bitrate_kbps\":20000,\"max_frame_rate\":60,\"max_height\":1080,\"max_width\":1920,\"profiles\":[\"high\"]}],\"video_evidence\":\"exact\"},\"client_features\":[\"playback_plan_v3\"],\"client_playback_context\":{\"app_version\":\"3.0-test\",\"deliveries\":{\"original_http\":{\"audio_decode_codecs\":[\"aac\"],\"audio_passthrough_codecs\":[],\"auth_header_refresh\":true,\"containers\":[\"mp4\"],\"enabled\":true,\"features\":[],\"subtitles\":{\"ass_styling\":false,\"embedded_bitmap\":false,\"embedded_text\":true,\"font_attachments\":false,\"sidecar_bitmap\":false,\"sidecar_text\":true},\"supported_on_device\":true,\"transformations\":[],\"validated_claims\":[],\"video_codecs\":[\"h264\"]}},\"device\":{\"manufacturer\":\"NVIDIA\",\"model\":\"SHIELD Android TV\",\"os_version\":\"15\",\"platform\":\"android\",\"platform_details\":{\"abis\":\"arm64-v8a\",\"sdk_int\":\"35\"}},\"form_factor\":\"tv\",\"output\":{\"output_context_id\":\"7\"},\"protocol_version\":3},\"file_id\":\"42\",\"installation_id\":\"11111111-1111-4111-8111-111111111111\",\"metered\":false,\"origin\":\"cinema\",\"playback_attempt_id\":\"attempt-golden-0001\",\"profile_id\":\"p-owner\",\"progress_persistence\":\"client\",\"protocol_version\":3,\"quality_preference\":\"original\",\"start_position\":812.4,\"subtitle_fidelity_preference\":\"compatible\"}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "playback_start_unknown_origin.json"
+    },
+    {
       "name": "playback_stop_completed",
       "operation_id": "stopPlayback",
       "scenario": "The first stop of a session applies the optional final sample and returns the stored receipt.",
@@ -13759,6 +16784,91 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginPoll",
       "body_file": "poll_device_login_opened.json"
+    },
+    {
+      "name": "poll_device_login_preapproval_rate_limited",
+      "operation_id": "pollDeviceLogin",
+      "scenario": "A wrong secret for a sign-in approved in advance, after too many wrong secrets for its device code, waits out the lock. The right secret is never refused by it.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/poll",
+        "body": "{\"device_code\":\"dev-locked\",\"binding_secret\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"}"
+      },
+      "expected_status": 429,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json",
+        "Retry-After": "900"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "poll_device_login_preapproval_rate_limited.json"
+    },
+    {
+      "name": "preapprove_device_login_api_key_forbidden",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "An API key cannot approve a device in advance: only the account's own signed-in session can.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer sa_member",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"device_name\":\"Living room TV\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "preapprove_device_login_api_key_forbidden.json"
+    },
+    {
+      "name": "preapprove_device_login_limit",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "An account already holding 20 waiting sign-ins approved in advance is refused another as a conflict.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"device_name\":\"Twenty-first TV\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "preapprove_device_login_limit.json"
+    },
+    {
+      "name": "preapprove_device_login_ok",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "A signed-in phone approves a sign-in in advance for a TV's fingerprint and gets the device code to hand the TV.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"device_name\":\"Living room TV\",\"device_platform\":\"tvos\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DevicePreapprovalCreated",
+      "body_file": "preapprove_device_login_ok.json"
     },
     {
       "name": "precondition_failed",
@@ -13973,6 +17083,71 @@
       "body_file": "progress_bootstrap_invalid_cursor.json"
     },
     {
+      "name": "put_passkey_approval_secondary_profile",
+      "operation_id": "putPasskeyApproval",
+      "scenario": "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/auth/keys/passkey-approval",
+        "headers": {
+          "Authorization": "Bearer tok-household",
+          "X-Profile-Id": "p-kid"
+        },
+        "body": "{\"person_key_id\":\"PgujdSfBbNNyXngLWCsOgw\",\"tag\":\"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA\",\"key\":\"FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "put_passkey_approval_secondary_profile.json"
+    },
+    {
+      "name": "put_profile_set_ok",
+      "operation_id": "putProfileSet",
+      "scenario": "The main profile sends the household's set over its login session; the server answers each profile's ID here and what still waits for the person.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"set\":{\"version\":1,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetApplied",
+      "body_file": "put_profile_set_ok.json"
+    },
+    {
+      "name": "put_profile_set_stale",
+      "operation_id": "putProfileSet",
+      "scenario": "A set older than the one the server holds is refused; the app reads the held set and sends a newer one.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"set\":{\"version\":2,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "put_profile_set_stale.json"
+    },
+    {
       "name": "query_catalog_items_limit_out_of_range",
       "operation_id": "queryCatalogItems",
       "scenario": "A page size over the maximum is refused rather than clamped.",
@@ -14080,6 +17255,95 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "rate_limited.json"
+    },
+    {
+      "name": "redeem_app_key_grant_invalid",
+      "operation_id": "redeemAppKeyGrant",
+      "scenario": "Another app presents a grant that was already used: the problem identifier it branches on.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/grants/redeem",
+        "body": "{\"kid\":\"zT321tSgcB7emUH9k0B0oA\",\"payload\":\"eyJ9\",\"sig\":\"c2ln\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "redeem_app_key_grant_invalid.json"
+    },
+    {
+      "name": "redeem_sign_in_link_administrator",
+      "operation_id": "redeemSignInLink",
+      "scenario": "A link for an administrator's account: the password route only, no app code; the page says to set a password, sign in on the site and open the app from there.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"admin-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_administrator.json"
+    },
+    {
+      "name": "redeem_sign_in_link_keys_off",
+      "operation_id": "redeemSignInLink",
+      "scenario": "The same while the server has app key sign-in off: only the set-password token.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"keys-off-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_keys_off.json"
+    },
+    {
+      "name": "redeem_sign_in_link_not_found",
+      "operation_id": "redeemSignInLink",
+      "scenario": "A link that is unknown, used or expired: the page asks the person to get a new one from the server's owner.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"used-token\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "redeem_sign_in_link_not_found.json"
+    },
+    {
+      "name": "redeem_sign_in_link_ok",
+      "operation_id": "redeemSignInLink",
+      "scenario": "The link page, after Continue: an app code to type into the Silo app, never put in a link, and a set-password token.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"link-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_ok.json"
     },
     {
       "name": "refresh_catalog_item_trailers_ok",
@@ -14383,6 +17647,71 @@
       "body_file": "rematch_stale_id_permission_denied.json"
     },
     {
+      "name": "remote_operation",
+      "operation_id": "requestRemotePlayback",
+      "scenario": "A move remains pending until the destination presents the requested file.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/operations",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"move\",\"source_id\":\"33333333-3333-4333-8333-333333333333\",\"session_id\":\"44444444-4444-4444-8444-444444444444\",\"target_ids\":[\"11111111-1111-4111-8111-111111111111\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_operation.json"
+    },
+    {
+      "name": "remote_response_expired",
+      "operation_id": "respondRemotePlayback",
+      "scenario": "A command that has expired cannot be claimed.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/responses",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"command_id\":\"22222222-2222-4222-8222-222222222222\",\"result\":\"ready\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "remote_response_expired.json"
+    },
+    {
+      "name": "remote_sync",
+      "operation_id": "syncRemotePlayback",
+      "scenario": "An idle TV registers for this profile. Every collection is present.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/sync",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"name\":\"Office\",\"platform\":\"tvos\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_sync.json"
+    },
+    {
       "name": "remove_failed_request_ok",
       "operation_id": "removeFailedRequest",
       "scenario": "Profile-scoped lifecycle response with synthetic provider state.",
@@ -14635,6 +17964,77 @@
       "body_file": "retry_metadata_match_queue_ok.json"
     },
     {
+      "name": "revoke_admin_user_device_key_ok",
+      "operation_id": "revokeAdminUserDeviceKey",
+      "scenario": "An administrator removes one of an account's devices; its sessions end.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/2/keys/devices/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "revoke_admin_user_person_key_ok",
+      "operation_id": "revokeAdminUserPersonKey",
+      "scenario": "An administrator revokes an account's person key; enrolled devices keep working.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/2/keys/person",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "revoke_device_preapproval_not_found",
+      "operation_id": "revokeDevicePreapproval",
+      "scenario": "Revoking a sign-in that is not waiting (redeemed, expired, or another account's) is not found.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/auth/device/preapprovals/00000000-0000-4000-8000-000000000000",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "revoke_device_preapproval_not_found.json"
+    },
+    {
+      "name": "revoke_device_preapproval_ok",
+      "operation_id": "revokeDevicePreapproval",
+      "scenario": "The account revokes a waiting sign-in approved in advance; the device's next poll answers denied.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/auth/device/preapprovals/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "search_catalog_facet_authentication_required",
       "operation_id": "searchCatalogFacet",
       "scenario": "Facet typeahead without a credential.",
@@ -14708,7 +18108,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"f02d0bc389d7b11796f920283bb52592f5dd2c549318452808ce0f4fe3dfee6e\""
+        "ETag": "W/\"f02d0bc389d7b11796f920283bb52592f5dd2c549318452808ce0f4fe3dfee6e\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ServerConnectionsDocument",
@@ -14914,6 +18314,23 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TokenPair",
       "body_file": "setup_server_ok.json"
+    },
+    {
+      "name": "sign_in_with_app_key_signature_invalid",
+      "operation_id": "signInWithAppKey",
+      "scenario": "A key sign-in whose signature does not verify: the problem identifier apps branch on.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/sign-in",
+        "body": "{\"kid\":\"zT321tSgcB7emUH9k0B0oA\",\"payload\":\"eyJ9\",\"sig\":\"c2ln\"}"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "sign_in_with_app_key_signature_invalid.json"
     },
     {
       "name": "sign_in_with_network_identity_off_overlay",
@@ -15444,7 +18861,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"2926f95f749872122ec674143e41c217fc8d24f60d43c3907ac6fa5c567c4204\""
+        "ETag": "W/\"2926f95f749872122ec674143e41c217fc8d24f60d43c3907ac6fa5c567c4204\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ThemeSongsCapability",
@@ -15613,6 +19030,955 @@
       "body_file": "translate_catalog_item_description_ok.json"
     },
     {
+      "name": "tv_capabilities_available",
+      "operation_id": "getTVCapabilities",
+      "scenario": "TV channels turned on, on a server that plays scheduled channels only.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVCapabilities",
+      "body_file": "tv_capabilities_available.json"
+    },
+    {
+      "name": "tv_capabilities_disabled",
+      "operation_id": "getTVCapabilities",
+      "scenario": "A server where no administrator has turned TV channels on, the default: the document is served, disabled and not allowed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVCapabilities",
+      "body_file": "tv_capabilities_disabled.json"
+    },
+    {
+      "name": "tv_channel_not_found",
+      "operation_id": "getTVChannel",
+      "scenario": "A channel outside the acting profile's projection, whether or not it exists: one not-found answer for both.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels/ch-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_channel_not_found.json"
+    },
+    {
+      "name": "tv_channel_read",
+      "operation_id": "getTVChannel",
+      "scenario": "One channel the acting profile may see.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels/ch-000",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannel",
+      "body_file": "tv_channel_read.json"
+    },
+    {
+      "name": "tv_channels_around",
+      "operation_id": "listTVChannels",
+      "scenario": "A page opened around a channel, as the player opens its list on the channel playing: the page holds it near its middle, position.offset says where the page starts, and position.previous_cursor reads the page before.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?around=ch-006&limit=4",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_around.json"
+    },
+    {
+      "name": "tv_channels_group",
+      "operation_id": "listTVChannels",
+      "scenario": "The channel list kept to one group, in lineup order; each channel names its group.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?group=News",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_group.json"
+    },
+    {
+      "name": "tv_channels_list",
+      "operation_id": "listTVChannels",
+      "scenario": "The acting profile's channels in lineup order, the first a favorite.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_list.json"
+    },
+    {
+      "name": "tv_channels_live_only",
+      "operation_id": "listTVChannels",
+      "scenario": "The channels of one mode: position.total counts them alone, and page.next_cursor continues with the same mode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?mode=live&limit=4",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_live_only.json"
+    },
+    {
+      "name": "tv_channels_none_allowed",
+      "operation_id": "listTVChannels",
+      "scenario": "A profile that is allowed no channel, such as a child profile no collection was granted to: an empty list, not an error.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_none_allowed.json"
+    },
+    {
+      "name": "tv_channels_offset",
+      "operation_id": "listTVChannels",
+      "scenario": "A page opened at a place in the list, as a client that knows position.total jumps after a scrollbar drag: position.offset echoes it, page.next_cursor and position.previous_cursor read on both ways.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?offset=8&limit=4",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_offset.json"
+    },
+    {
+      "name": "tv_channels_offset_past_end",
+      "operation_id": "listTVChannels",
+      "scenario": "An offset past the list's end: no channel, position.offset as sent, position.total, and position.previous_cursor to the list's last page.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?offset=50&limit=4",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_offset_past_end.json"
+    },
+    {
+      "name": "tv_channels_search",
+      "operation_id": "listTVChannels",
+      "scenario": "A search of the channel list: the channels whose name holds every word, a page of two, and position.total counting all three.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?q=news&limit=2",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_search.json"
+    },
+    {
+      "name": "tv_channels_search_by_program",
+      "operation_id": "listTVChannels",
+      "scenario": "A search that also finds a channel by the title of what it has on air: the channels found by name first, then the one found by its program, whose matched.program_title the client shows under its name.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/channels?q=news&limit=4",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVChannelList",
+      "body_file": "tv_channels_search_by_program.json"
+    },
+    {
+      "name": "tv_collection_hidden",
+      "operation_id": "hideTVCollection",
+      "scenario": "Hiding a collection the acting profile is shown: no body. Sending it again answers the same.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/tv/hidden-collections/col-1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "tv_collection_hide_not_found",
+      "operation_id": "hideTVCollection",
+      "scenario": "Hiding a collection the acting profile is not shown, whether or not it exists: one not-found answer, and nothing is hidden.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/tv/hidden-collections/col-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_collection_hide_not_found.json"
+    },
+    {
+      "name": "tv_collection_shown",
+      "operation_id": "showTVCollection",
+      "scenario": "Showing a collection again answers 204 whatever the id names, hidden or not.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/tv/hidden-collections/col-1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "tv_collections_list",
+      "operation_id": "listTVCollections",
+      "scenario": "The collections the acting profile is shown, each with the channels of it the profile sees.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/collections",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVCollectionList",
+      "body_file": "tv_collections_list.json"
+    },
+    {
+      "name": "tv_collections_list_with_hidden",
+      "operation_id": "listTVCollections",
+      "scenario": "The acting profile's collections with those it hid itself, each marked hidden, in the administrator's order: what a client lists to offer showing one again.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/collections?include_hidden=true",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVCollectionList",
+      "body_file": "tv_collections_list_with_hidden.json"
+    },
+    {
+      "name": "tv_favorite_added",
+      "operation_id": "addTVFavorite",
+      "scenario": "Marking a channel the acting profile sees as a favorite: no body. Sending it again answers the same.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/tv/favorites/ch-001",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "tv_favorite_disabled",
+      "operation_id": "addTVFavorite",
+      "scenario": "TV channels are turned off: a write answers the capability problem, as every TV read does, and marks nothing.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/tv/favorites/ch-001",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_favorite_disabled.json"
+    },
+    {
+      "name": "tv_favorite_not_found",
+      "operation_id": "addTVFavorite",
+      "scenario": "Marking a channel outside the acting profile's projection, whether or not it exists: the same not-found answer as reading it, and nothing is marked.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/tv/favorites/ch-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_favorite_not_found.json"
+    },
+    {
+      "name": "tv_favorite_removed",
+      "operation_id": "removeTVFavorite",
+      "scenario": "Removing a favorite answers 204 whatever the id names, here one that no channel of the profile has: the answer says nothing about the channel.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/tv/favorites/ch-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "tv_groups_list",
+      "operation_id": "listTVGroups",
+      "scenario": "The groups of the acting profile's live channels, each with how many of its listed channels are in it. A channel in no group is in none.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/groups",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGroupList",
+      "body_file": "tv_groups_list.json"
+    },
+    {
+      "name": "tv_guide_block",
+      "operation_id": "getTVGuide",
+      "scenario": "A guide row with a block: twelve consecutive programs, each shorter than the channel's minimum guide duration, as one cell with status block, the run's own start and end and its program count, and no title, program, item or summary.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?start=2026-01-02T18:00:00Z&end=2026-01-02T20:00:00Z&include=summary",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGuide",
+      "body_file": "tv_guide_block.json"
+    },
+    {
+      "name": "tv_guide_channel",
+      "operation_id": "getTVGuide",
+      "scenario": "One channel's row, for what is on now and next: the page holds that channel alone and has no further page. utc_offsets starts at the start of the program on air, which began before the window.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?channel_id=ch-000&start=2026-01-02T18:04:05Z&end=2026-01-02T20:04:05Z",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGuide",
+      "body_file": "tv_guide_channel.json"
+    },
+    {
+      "name": "tv_guide_channel_not_found",
+      "operation_id": "getTVGuide",
+      "scenario": "A channel_id outside the acting profile's projection, whether or not the channel exists: the not-found answer getTVChannel gives.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?channel_id=ch-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_guide_channel_not_found.json"
+    },
+    {
+      "name": "tv_guide_disabled",
+      "operation_id": "getTVGuide",
+      "scenario": "TV channels are turned off: every TV read answers the capability problem and says nothing else.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_guide_disabled.json"
+    },
+    {
+      "name": "tv_guide_offset_change",
+      "operation_id": "getTVGuide",
+      "scenario": "A window that crosses a daylight saving change in the profile's time zone, Europe/Berlin: utc_offsets holds the offset at start and the new offset from the instant of the change.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?channel_id=ch-001&start=2026-03-28T23:00:00Z&end=2026-03-29T03:00:00Z",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGuide",
+      "body_file": "tv_guide_offset_change.json"
+    },
+    {
+      "name": "tv_guide_page",
+      "operation_id": "getTVGuide",
+      "scenario": "The first page of a two-hour window, one channel a page: a program that began before the window, then time with nothing the profile can play, and a cursor for the next channel. Instants are UTC; timezone is the profile's setting.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?start=2026-01-02T18:00:00Z&end=2026-01-02T20:00:00Z&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGuide",
+      "body_file": "tv_guide_page.json"
+    },
+    {
+      "name": "tv_guide_summaries",
+      "operation_id": "getTVGuide",
+      "scenario": "A guide page with include=summary: each program names its catalog item, and summaries holds each item once though two channels play the same episode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?start=2026-01-02T18:04:05Z&end=2026-01-02T21:04:05Z&include=summary&limit=2",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVGuide",
+      "body_file": "tv_guide_summaries.json"
+    },
+    {
+      "name": "tv_guide_window_too_long",
+      "operation_id": "getTVGuide",
+      "scenario": "A window longer than six hours is a validation failure naming end.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/guide?start=2026-01-02T18:00:00Z&end=2026-01-03T00:00:01Z",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_guide_window_too_long.json"
+    },
+    {
+      "name": "tv_home_rows_list",
+      "operation_id": "listTVHomeRows",
+      "scenario": "The On Now rows of a profile's Home in display order: the administrator's row of a group at the top, then the profile's own row of its favorites after a Home section.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/home-rows",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"760f00c4e412d9602a42a1b2.2eyysbytzqg3w\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVHomeRowList",
+      "body_file": "tv_home_rows_list.json"
+    },
+    {
+      "name": "tv_live_session_channel_not_found",
+      "operation_id": "startTVLiveSession",
+      "scenario": "A channel that is not live, does not exist, or that the profile may not watch now: one not-found answer for all three.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-zzz/session",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"installation_id\":\"install-1\",\"player_instance_id\":\"player-1\",\"attempt_id\":\"attempt-1\",\"client_capabilities\":{}}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_live_session_channel_not_found.json"
+    },
+    {
+      "name": "tv_live_session_direct",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_direct.json"
+    },
+    {
+      "name": "tv_live_session_heartbeat_unknown",
+      "operation_id": "heartbeatTVLiveSession",
+      "scenario": "A heartbeat for a session that is not the acting profile's, or that expired.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/sessions/session-404/heartbeat",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"is_paused\":false}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_live_session_heartbeat_unknown.json"
+    },
+    {
+      "name": "tv_live_session_not_available",
+      "operation_id": "startTVLiveSession",
+      "scenario": "A server without live channels: every live operation answers 501, whatever the request.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-a/session",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"installation_id\":\"install-1\",\"player_instance_id\":\"player-1\",\"attempt_id\":\"attempt-1\",\"client_capabilities\":{}}"
+      },
+      "expected_status": 501,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_live_session_not_available.json"
+    },
+    {
+      "name": "tv_live_session_ready",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that is ready on a source that sends unevenly: the master playlist to load, how far back the viewer can rewind now, where a player that sets its own start begins, and what the server does with the stream.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_ready.json"
+    },
+    {
+      "name": "tv_live_session_replaced",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that ended because the same player started another channel: no master playlist, and end_reason says why.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_replaced.json"
+    },
+    {
+      "name": "tv_live_session_started",
+      "operation_id": "startTVLiveSession",
+      "scenario": "A session on a live channel: its state, the master playlist to play, how far back the profile may seek, and the program on air.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-a/session",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"installation_id\":\"install-1\",\"player_instance_id\":\"player-1\",\"attempt_id\":\"attempt-1\",\"client_capabilities\":{}}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_started.json"
+    },
+    {
+      "name": "tv_live_session_stopped",
+      "operation_id": "stopTVLiveSession",
+      "scenario": "Stopping a session, here one already gone: 204 either way.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/tv/sessions/session-404",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "tv_on_now",
+      "operation_id": "getTVOnNow",
+      "scenario": "What every listed channel has on air: a channel with a color and a logo that has a film on now and an episode next, each with its catalog summary; a channel with nothing to play now, its reason, and what is next; and a channel with nothing scheduled.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/on-now?backdrop_width=640",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVOnNow",
+      "body_file": "tv_on_now.json"
+    },
+    {
+      "name": "tv_on_now_channel",
+      "operation_id": "getTVOnNow",
+      "scenario": "What is playing on one channel and what follows: the page holds that channel's item alone, with upcoming listing the programs after the one on air, the first of them equal to next.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/on-now?channel_id=ch-000&upcoming=5&backdrop_width=640",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVOnNow",
+      "body_file": "tv_on_now_channel.json"
+    },
+    {
+      "name": "tv_program_not_found",
+      "operation_id": "getTVProgram",
+      "scenario": "A program the acting profile may not play, on a channel it does not see, or that does not exist: one not-found answer for all three.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/programs/prog-999",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_program_not_found.json"
+    },
+    {
+      "name": "tv_program_read",
+      "operation_id": "getTVProgram",
+      "scenario": "One program in full: a scheduled channel's slot names the catalog item it plays.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/programs/prog-1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVProgram",
+      "body_file": "tv_program_read.json"
+    },
+    {
+      "name": "tv_tune_not_found",
+      "operation_id": "tuneTVChannel",
+      "scenario": "Tuning a channel outside the acting profile's projection, whether or not it exists: the same not-found answer as reading it.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-999/tune",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "tv_tune_not_found.json"
+    },
+    {
+      "name": "tv_tune_on_air",
+      "operation_id": "tuneTVChannel",
+      "scenario": "Tuning a scheduled channel with a program on air: the library file, how far into it the channel is at server_time, and when the slot ends. Nothing was started; the client calls startPlayback next.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-000/tune",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVTune",
+      "body_file": "tv_tune_on_air.json"
+    },
+    {
+      "name": "tv_tune_unavailable",
+      "operation_id": "tuneTVChannel",
+      "scenario": "Tuning a channel with nothing the profile can play right now, whether nothing is scheduled, the file is gone or the profile may not play it: no file or program, and when to ask again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/tv/channels/ch-001/tune",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVTune",
+      "body_file": "tv_tune_unavailable.json"
+    },
+    {
       "name": "undismiss_home_item_profile_header_required",
       "operation_id": "undismissHomeItem",
       "scenario": "Clearing a dismissal without X-Profile-Id: a validation failure naming the header; success answers 204 with no body.",
@@ -15772,6 +20138,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "unsupported_media_type.json"
+    },
+    {
+      "name": "update_admin_wrapped_invitation_ok",
+      "operation_id": "updateAdminWrappedInvitation",
+      "scenario": "An acting administrator dismisses the Server Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/insights/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"dismiss\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_admin_wrapped_invitation_ok.json"
     },
     {
       "name": "update_audio_preference_profile_verification_required",
@@ -16260,6 +20648,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "update_subtitle_preference_validation_failed.json"
+    },
+    {
+      "name": "update_wrapped_invitation_ok",
+      "operation_id": "updateWrappedInvitation",
+      "scenario": "A profile claims its personal Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/history/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"claim\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_wrapped_invitation_ok.json"
     },
     {
       "name": "upload_library_poster_ok",

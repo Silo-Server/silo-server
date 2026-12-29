@@ -89,8 +89,17 @@ describe("FFmpegAudioDecoder", () => {
     });
   }
 
-  it("refuses to open an unknown codec id", async () => {
+  it("tolerates isolated bad packets but rejects sustained decode failure", async () => {
     const module = await loadFFmpegAudioDecoders({ wasmBinary: wasm });
-    expect(() => new FFmpegAudioDecoder(module, "nope" as FFmpegAudioCodec, 48_000, 2)).toThrow();
+    const decoder = new FFmpegAudioDecoder(module, "eac3", 48_000, 6);
+    const broken = new Uint8Array(3072);
+    try {
+      expect(decoder.decode(broken, 0)).toEqual([]);
+      expect(() => {
+        for (let frame = 1; frame < 187; frame++) decoder.decode(broken, frame * 32_000);
+      }).toThrow();
+    } finally {
+      decoder.close();
+    }
   });
 });

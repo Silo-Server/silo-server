@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -40,6 +41,9 @@ type Service struct {
 	// signals hears about applied events that change a profile's
 	// recommendation signals. Nil reports nothing.
 	signals SignalsChangedNotifier
+
+	// settings holds the admin's watch thresholds. Nil keeps the defaults.
+	settings userstore.SettingsReader
 }
 
 func NewService(repo *Repository, importRepo *historyimport.Repository, storeProvider userstore.UserStoreProvider) *Service {
@@ -69,6 +73,13 @@ func (s *Service) SetLocalNetworkAccess(access *historyimport.LocalNetworkAccess
 func (s *Service) SetSignalsChangedNotifier(notifier SignalsChangedNotifier) {
 	if s != nil {
 		s.signals = notifier
+	}
+}
+
+// SetSettings installs where the admin's watch thresholds are read.
+func (s *Service) SetSettings(settings userstore.SettingsReader) {
+	if s != nil {
+		s.settings = settings
 	}
 }
 
@@ -240,10 +251,6 @@ const MaxWebhookDeliveryBytes int64 = 10 << 20
 var ErrWebhookTooLarge = errors.New("webhook body exceeds limit")
 var ErrWebhookBody = errors.New("invalid webhook body")
 
-func (s *Service) ProcessWebhook(ctx context.Context, secret string, r *http.Request) (*ProcessWebhookResult, error) {
-	return s.ProcessWebhookBounded(ctx, secret, r, 0)
-}
-
 // ProcessWebhookBounded authenticates the receiver secret before reading the body.
 // The limit bounds the entire delivery before provider parsing or side effects;
 // a zero, negative or larger-than-default limit falls back to
@@ -287,6 +294,10 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return s.failWebhook(ctx, conn.ID, result, err, "Provider configuration failed")
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
+	foreign := event != nil && event.ForeignServer
+	if err == nil && event != nil && !event.storableIDs() {
+		err = errUnstorableID
+	}
 	if err != nil {
 		result.Outcome = OutcomeRejected
 		result.Summary = "Rejected invalid " + conn.Provider + " webhook payload"
@@ -295,7 +306,9 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 			message = refused
 		}
 		result.ErrorMessage = message
-		_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		if !foreign {
+			_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		}
 		return result, err
 	}
 	if event != nil {
@@ -306,10 +319,12 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		result.ExternalItemID = event.ExternalItemID
 		result.MediaKind = event.MediaKind
 	}
-	if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
-		slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+	if !foreign {
+		if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
+			slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+		}
 	}
-	if event == nil || !event.Apply {
+	if foreign || event == nil || !event.Apply {
 		result.Outcome = OutcomeIgnored
 		result.Summary = webhookResultSummary(event, "Ignored unsupported webhook event")
 		return result, nil
@@ -331,12 +346,15 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	// A new playback lets the next completion count as another watch. Its item
 	// state is keyed by the external IDs, so it needs no metadata or match.
+	// A start that arrived before the saved completion is part of the playback
+	// that completed and changes nothing.
 	if event.Action == ActionPlaybackStarted {
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
-		if state != nil && state.LastCompleted {
+		defer unlock()
+		if state != nil && state.LastCompleted && event.OccurredAt.After(state.LastEventAt) {
 			state.LastCompleted = false
 			if err := s.repo.UpsertItemState(ctx, *state); err != nil {
 				return s.failWebhook(ctx, conn.ID, result, err, "Failed to persist playback start")
@@ -362,10 +380,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	switch event.Action {
 	case ActionMarkUnplayed:
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
+		defer unlock()
 		if state != nil && !event.OccurredAt.After(state.LastEventAt) {
 			result.Outcome = OutcomeSkipped
 			result.Summary = "Skipped stale mark-unplayed event"
@@ -427,10 +446,17 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return result, nil
 	}
 
-	state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
-	if err != nil {
-		return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+	if s.stoppedBeforeResumePoint(ctx, event) {
+		result.Outcome = OutcomeSkipped
+		result.Summary = "Skipped progress before the minimum resume point"
+		return result, nil
 	}
+
+	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+	if err != nil {
+		return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
+	}
+	defer unlock()
 	applied := ItemState{
 		ConnectionID:       conn.ID,
 		ExternalUserID:     event.UserID,
@@ -486,6 +512,19 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	return result, nil
 }
 
+// stoppedBeforeResumePoint reports whether a progress event that does not
+// complete its item is too early in it to record, by the minimum native playback
+// stops follow. The provider decides completion, so Silo's watched threshold has
+// no say. An event at the very start counts too: recording it would erase the
+// profile's resume point.
+func (s *Service) stoppedBeforeResumePoint(ctx context.Context, event *CanonicalEvent) bool {
+	if event.Completed {
+		return false
+	}
+	return event.PositionSeconds <= 0 ||
+		userstore.ThresholdsFromSettings(ctx, s.settings).BelowMinResume(event.PositionSeconds, event.DurationSeconds)
+}
+
 // localProgressIsNewer reports whether the profile's Silo watch progress for
 // the item is at least as recent as the event, so a delayed delivery cannot
 // overwrite or erase newer activity. An unreadable progress row is an error,
@@ -539,6 +578,29 @@ func (s *Service) failWebhook(ctx context.Context, connectionID string, result *
 	result.ErrorMessage = err.Error()
 	_ = s.repo.MarkWebhookError(ctx, connectionID, err.Error())
 	return result, err
+}
+
+// errUnstorableID rejects a delivery whose user, item or catalog provider ID
+// Postgres would refuse. IDs are lookup keys, so unlike a user name they are
+// not rewritten into text Postgres accepts.
+var errUnstorableID = fmt.Errorf("%w: user, item or provider ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
+
+// storableIDs reports whether every ID the event is looked up by, including
+// the catalog provider IDs the matcher sends to Postgres, passes storableID.
+func (e *CanonicalEvent) storableIDs() bool {
+	r := e.Record
+	for _, id := range []string{e.UserID, e.ExternalItemID, r.IMDbID, r.TMDBID, r.TVDBID, r.SeriesIMDbID, r.SeriesTMDBID, r.SeriesTVDBID} {
+		if !storableID(id) {
+			return false
+		}
+	}
+	return true
+}
+
+// storableID reports whether an external ID can be stored and looked up in
+// Postgres, which refuses NUL bytes and invalid UTF-8 in text.
+func storableID(id string) bool {
+	return utf8.ValidString(id) && !strings.ContainsRune(id, 0)
 }
 
 func webhookResultSummary(event *CanonicalEvent, fallback string) string {

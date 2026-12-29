@@ -4,5 +4,8 @@
   "external_user_id": "external",
   "external_user_name": "Example",
   "silo_user_id": "3",
-  "silo_profile_id": "profile"
+  "silo_profile_id": "profile",
+  "silo_username": "household",
+  "silo_profile_name": "Sam",
+  "etag": "\"81ea0199748f9cb843f014c7.qz8c6juo21aq\""
 }

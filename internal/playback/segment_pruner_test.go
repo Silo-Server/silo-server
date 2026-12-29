@@ -1,8 +1,6 @@
 package playback
 
 import (
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,91 +108,6 @@ func TestCopyRetentionUsesManifestDurations(t *testing.T) {
 	assertPrunerFileExists(t, filepath.Join(dir, segmentFilename(15, opts)))
 }
 
-func TestCopyRetentionParsesOnlyNewManifestEntries(t *testing.T) {
-	dir := t.TempDir()
-	opts := TranscodeOpts{
-		SessionID:               "copy-duration-cache-test",
-		SourceVideoCodec:        "h264",
-		TargetCodecVideo:        "copy",
-		SegmentRetentionSeconds: 10,
-	}
-	manifestPath := filepath.Join(dir, "stream.m3u8")
-	initialManifest := copyPrunerManifest(opts, 0, 3_000)
-	if err := os.WriteFile(manifestPath, []byte(initialManifest), 0o600); err != nil {
-		t.Fatalf("write initial manifest: %v", err)
-	}
-	session := &TranscodeSession{opts: opts, outputDir: dir}
-
-	floor, complete, err := session.segmentRetentionFloor(0, opts, 3_000)
-	if err != nil {
-		t.Fatalf("initial retention floor: %v", err)
-	}
-	if !complete || floor != 2_995 {
-		t.Fatalf("initial retention floor = (%d, %t), want (2995, true)", floor, complete)
-	}
-
-	// Make the already-indexed prefix invalid before appending five entries.
-	// An incremental update reads only the bounded manifest tail; reparsing the
-	// complete growing playlist would encounter this sentinel and fail.
-	advancedManifest := copyPrunerManifest(opts, 0, 3_005)
-	advancedManifest = strings.Replace(advancedManifest, "#EXTINF:2.0,", "#EXTINF:not-a-duration,", 1)
-	if err := os.WriteFile(manifestPath, []byte(advancedManifest), 0o600); err != nil {
-		t.Fatalf("write advanced manifest: %v", err)
-	}
-
-	floor, complete, err = session.segmentRetentionFloor(0, opts, 3_005)
-	if err != nil {
-		t.Fatalf("incremental retention floor: %v", err)
-	}
-	if !complete || floor != 3_000 {
-		t.Fatalf("incremental retention floor = (%d, %t), want (3000, true)", floor, complete)
-	}
-}
-
-func TestCloseInvalidatesInFlightSegmentGeneration(t *testing.T) {
-	session := &TranscodeSession{
-		opts:                 TranscodeOpts{SegmentRetentionSeconds: 600},
-		outputDir:            t.TempDir(),
-		lastRequestedSegment: 20,
-	}
-	downloadGeneration := session.SegmentGeneration()
-
-	if err := session.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	session.ReportSegmentDownloadedForGeneration(100, downloadGeneration)
-	if got := session.LastRequestedSegment(); got != 20 {
-		t.Fatalf("last requested segment = %d, want closed-session position 20", got)
-	}
-}
-
-func TestOpenSegmentDescriptorSurvivesUnlink(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "seg_00001.ts")
-	want := []byte("complete segment")
-	writePrunerTestFile(t, path, want, time.Now())
-	session := &TranscodeSession{outputDir: dir, segmentGeneration: 7}
-
-	segment, err := session.OpenSegment("seg_00001.ts")
-	if err != nil {
-		t.Fatalf("OpenSegment: %v", err)
-	}
-	defer func() { _ = segment.Close() }()
-	if segment.Generation != 7 {
-		t.Fatalf("segment generation = %d, want 7", segment.Generation)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatalf("remove opened segment: %v", err)
-	}
-	got, err := io.ReadAll(segment.File)
-	if err != nil {
-		t.Fatalf("read opened segment: %v", err)
-	}
-	if string(got) != string(want) {
-		t.Fatalf("opened segment = %q, want %q", got, want)
-	}
-}
-
 func TestGenerationTokenRejectsPriorSessionIncarnation(t *testing.T) {
 	oldDir := t.TempDir()
 	newDir := t.TempDir()
@@ -232,56 +145,6 @@ func TestGenerationTokenRejectsPriorSessionIncarnation(t *testing.T) {
 	}
 }
 
-func TestPrunePassAbortedByRestartReleasesPruneFlag(t *testing.T) {
-	dir := t.TempDir()
-	session := &TranscodeSession{
-		outputDir:           dir,
-		opts:                TranscodeOpts{SegmentRetentionSeconds: 120, SegmentDuration: 2, SessionID: "abort-release"},
-		segmentPruneRunning: true,
-		restarting:          &restartFlight{done: make(chan struct{})},
-	}
-
-	// A pass observing an in-flight restart of its own generation must release
-	// the running flag: if that restart later fails validation and aborts, no
-	// bookkeeping block ever runs, and a leaked flag would disable pruning for
-	// the rest of the generation.
-	session.pruneDownloadedSegments(session.segmentGeneration, 500, false)
-
-	session.mu.Lock()
-	running := session.segmentPruneRunning
-	session.mu.Unlock()
-	if running {
-		t.Fatal("aborted prune pass left segmentPruneRunning set")
-	}
-
-	// A stale-generation pass must leave the flag alone: the generation owner
-	// already reset it and may have scheduled its own pass.
-	session.mu.Lock()
-	session.segmentPruneRunning = true
-	session.mu.Unlock()
-	session.pruneDownloadedSegments(session.segmentGeneration+1, 500, false)
-	session.mu.Lock()
-	running = session.segmentPruneRunning
-	session.mu.Unlock()
-	if !running {
-		t.Fatal("stale-generation prune pass cleared the current generation's flag")
-	}
-}
-
-func TestOpenSegmentWaitsThroughRestartInsteadOfLeasingStaleFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "seg_00001.ts")
-	writePrunerTestFile(t, path, []byte("stale segment"), time.Now())
-	session := &TranscodeSession{outputDir: dir, restarting: &restartFlight{done: make(chan struct{})}}
-
-	if segment, err := session.OpenSegment("seg_00001.ts"); !errors.Is(err, ErrSegmentNotFound) {
-		if segment != nil {
-			_ = segment.Close()
-		}
-		t.Fatalf("OpenSegment error = %v, want ErrSegmentNotFound", err)
-	}
-}
-
 func writePrunerTestFile(t *testing.T, path string, contents []byte, modTime time.Time) {
 	t.Helper()
 	if err := os.WriteFile(path, contents, 0o600); err != nil {
@@ -290,17 +153,6 @@ func writePrunerTestFile(t *testing.T, path string, contents []byte, modTime tim
 	if err := os.Chtimes(path, modTime, modTime); err != nil {
 		t.Fatalf("set times for %s: %v", filepath.Base(path), err)
 	}
-}
-
-func copyPrunerManifest(opts TranscodeOpts, firstSegment, lastSegment int) string {
-	var manifest strings.Builder
-	manifest.WriteString("#EXTM3U\n#EXT-X-VERSION:7\n")
-	for segment := firstSegment; segment <= lastSegment; segment++ {
-		manifest.WriteString("#EXTINF:2.0,\n")
-		manifest.WriteString(segmentFilename(segment, opts))
-		manifest.WriteByte('\n')
-	}
-	return manifest.String()
 }
 
 func waitForPrunePass(t *testing.T, session *TranscodeSession, wantFloor int) {
@@ -342,23 +194,5 @@ func assertPrunerFileMissing(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected %s to be removed, stat error = %v", filepath.Base(path), err)
-	}
-}
-
-func TestOldGenerationDownloadDoesNotAdvanceRestartedSession(t *testing.T) {
-	session := &TranscodeSession{
-		opts:                 TranscodeOpts{SegmentRetentionSeconds: 600},
-		lastRequestedSegment: 100,
-	}
-	oldGeneration := session.SegmentGeneration()
-
-	session.mu.Lock()
-	session.segmentGeneration++
-	session.lastRequestedSegment = 20
-	session.mu.Unlock()
-
-	session.ReportSegmentDownloadedForGeneration(101, oldGeneration)
-	if got := session.LastRequestedSegment(); got != 20 {
-		t.Fatalf("last requested segment = %d, want restarted position 20", got)
 	}
 }

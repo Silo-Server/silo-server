@@ -1,17 +1,17 @@
 package nodeconfig
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // fakeCore answers FetchConfig like the core: the current document, 304 when
@@ -21,7 +21,6 @@ type fakeCore struct {
 	revision int
 	doc      nodecontrol.NodeConfig
 	err      error
-	reads    []time.Time
 }
 
 func newFakeCore(body nodecontrol.NodeConfigBody) *fakeCore {
@@ -43,16 +42,9 @@ func (c *fakeCore) fail(err error) {
 	c.err = err
 }
 
-func (c *fakeCore) readTimes() []time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]time.Time(nil), c.reads...)
-}
-
 func (c *fakeCore) FetchConfig(_ context.Context, etag string) (*nodecontrol.NodeConfig, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.reads = append(c.reads, time.Now())
 	if c.err != nil {
 		return nil, false, c.err
 	}
@@ -73,77 +65,58 @@ func remoteBody() nodecontrol.NodeConfigBody {
 
 var errCoreDown = errors.New("connection refused")
 
-// A drain request changes no setting the node runs with: the config pointer
-// stays, so no handler refuses work over it, and the drain callbacks run.
-// A failed poll keeps everything.
-func TestRemoteDrainChangeKeepsTheConfigAndRunsCallbacks(t *testing.T) {
-	core := newFakeCore(remoteBody())
+// A proxy that works from its node key verifies stream tokens with the
+// public keys of its document. They are not part of the Config, so the proxy
+// reads them from the last document on every call and follows a rotation with
+// its next poll, with no config change in between.
+func TestRemoteServesTheDocumentsStreamTokenKeys(t *testing.T) {
+	keyBytes := func(fill byte) []byte { return bytes.Repeat([]byte{fill}, 32) }
+	body := remoteBody()
+	core := newFakeCore(body)
 	remote := NewRemote(core, "")
-	remote.OnLoad(func(cfg *config.Config) { cfg.Playback.FFmpegPath = "/resolved/" + cfg.Playback.FFmpegPath })
+	if remote.StreamTokenKeys() != nil || remote.Proxy() != nil {
+		t.Fatal("keys before the first read")
+	}
 	if err := remote.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if remote.StreamTokenKeys() != nil {
+		t.Fatal("a document without a proxy section gives keys")
+	}
 	before := remote.Config()
-	var drains []bool
-	remote.OnNodeDrainChange(func(requested bool) { drains = append(drains, requested) })
 
-	body := remoteBody()
-	body.DrainRequested = true
+	body.Proxy = &nodecontrol.ProxyConfig{
+		StreamTokenKeys: &nodecontrol.StreamTokenKeys{KeySet: streamtoken.KeySet{{ID: "st1-a", Key: keyBytes(1)}}},
+	}
 	core.set(body)
 	if err := remote.ForceReload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if remote.Config() != before || !remote.NodeDrainRequested() || len(drains) != 1 || !drains[0] {
-		t.Fatalf("after a drain request: same config %v, drain %v, callbacks %v", remote.Config() == before, remote.NodeDrainRequested(), drains)
-	}
-	if before.Playback.FFmpegPath != "/resolved/ffmpeg" {
-		t.Fatalf("normalizer not applied: %q", before.Playback.FFmpegPath)
+	if got := remote.StreamTokenKeys(); len(got) != 1 || got[0].ID != "st1-a" {
+		t.Fatalf("keys %+v after the first document with keys", got)
 	}
 
-	core.fail(errCoreDown)
-	if err := remote.ForceReload(t.Context()); err == nil {
-		t.Fatal("a failed read reported success")
+	rotated := body
+	rotated.Proxy = &nodecontrol.ProxyConfig{StreamTokenKeys: &nodecontrol.StreamTokenKeys{KeySet: streamtoken.KeySet{
+		{ID: "st1-a", Key: keyBytes(1), NotAfter: time.Unix(1_900_000_000, 0)}, {ID: "st1-b", Key: keyBytes(2)}}}}
+	core.set(rotated)
+	if err := remote.ForceReload(t.Context()); err != nil {
+		t.Fatal(err)
 	}
-	if remote.Config() != before || !remote.NodeDrainRequested() {
-		t.Fatal("a failed read changed the configuration")
+	if got := remote.StreamTokenKeys(); len(got) != 2 || got[1].ID != "st1-b" || got[0].NotAfter.IsZero() {
+		t.Fatalf("keys after a rotation = %+v", got)
 	}
-}
+	if remote.Config() != before {
+		t.Fatal("a key rotation replaced the Config, which makes handlers refuse work in flight")
+	}
 
-// While the core refuses the key, every call the node makes gets 401; they
-// ask for a configuration read at most once a poll interval.
-func TestRemotePacesRereadsWhileTheKeyIsRejected(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		core := newFakeCore(remoteBody())
-		remote := NewRemote(core, "")
-		if err := remote.Load(t.Context()); err != nil {
-			t.Fatal(err)
+	// A failed poll keeps the keys the proxy holds. A throttled one does not
+	// report the node's key rejected, which would take a healthy node out of
+	// routing.
+	for _, failure := range []error{errCoreDown, &nodecontrol.StatusError{Path: nodecontrol.PathConfig, Status: http.StatusTooManyRequests}} {
+		core.fail(failure)
+		if err := remote.ForceReload(t.Context()); err == nil || len(remote.StreamTokenKeys()) != 2 || remote.KeyRejected() {
+			t.Fatalf("after %v: error %v, %d keys, key rejected %v; want an error and nothing changed", failure, err, len(remote.StreamTokenKeys()), remote.KeyRejected())
 		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go remote.Run(ctx)
-
-		core.fail(&nodecontrol.StatusError{Path: nodecontrol.PathConfig, Status: http.StatusUnauthorized})
-		remote.ReportUnauthorized()
-		synctest.Wait()
-		if !remote.KeyRejected() {
-			t.Fatal("a 401 on another call did not lead to a read that found the key rejected")
-		}
-		readsAfterRejection := len(core.readTimes())
-		for range 20 {
-			remote.ReportUnauthorized()
-			time.Sleep(time.Second) //nolint:forbidigo // advances the synctest bubble's fake clock
-			synctest.Wait()
-		}
-		// Run's own poll at 30 s falls outside the 20 s above.
-		if got := len(core.readTimes()); got != readsAfterRejection {
-			t.Fatalf("20 refused calls in 20 s caused %d reads, want none", got-readsAfterRejection)
-		}
-
-		core.fail(nil)
-		time.Sleep(RemotePollInterval) //nolint:forbidigo // advances the synctest bubble's fake clock
-		synctest.Wait()
-		if remote.KeyRejected() {
-			t.Fatal("a read the core answered did not clear the rejection")
-		}
-	})
+	}
 }

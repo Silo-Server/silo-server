@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,6 +29,8 @@ type BandwidthManager struct {
 	ratesMu    sync.Mutex
 	ratesKnown bool
 	ratesAt    time.Time
+	// source, when set, pays for bytes before the limiters (budget_lease.go).
+	source BudgetSource
 }
 
 // bandwidthRatesTTL bounds how long an edit takes to reach transfers that are
@@ -70,6 +73,17 @@ func (bm *BandwidthManager) SetSharedBudget(client *redis.Client, rates func(con
 	bm.rates = rates
 	bm.shared = client.WithTimeout(time.Second)
 	bm.ratesKnown, bm.ratesAt = true, time.Now()
+}
+
+// Shared reports whether the caps are cluster-wide byte buckets in Redis
+// (SetSharedBudget), which proxies lease from too. False for a nil manager.
+func (bm *BandwidthManager) Shared() bool {
+	if bm == nil {
+		return false
+	}
+	bm.mu.RLock()
+	defer bm.mu.RUnlock()
+	return bm.shared != nil
 }
 
 // Reload updates the standalone manager without replacing its buckets. Active
@@ -205,6 +219,11 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 	// Bound exposure to one charged chunk, regardless of io.Copy's buffer size.
 	t.manager.mu.RLock()
 	chunk := bandwidthChunk(t.manager.serverBPS, t.manager.userBPS)
+	pay := chunk
+	if t.manager.source != nil {
+		// A budget source is a round trip to the core: pay a lease ahead.
+		pay = LeaseBytes(t.manager.serverBPS, t.manager.userBPS)
+	}
 	t.manager.mu.RUnlock()
 	if len(p) > chunk {
 		p = p[:chunk]
@@ -214,7 +233,7 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 	}
 	n, err := t.r.Read(p)
 	if n > t.credit {
-		charge := max(chunk, n)
+		charge := max(pay, n)
 		if chargeErr := t.manager.wait(t.ctx, t.userID, charge); chargeErr != nil {
 			// io.Copy writes n even with an error: never expose uncharged bytes.
 			return 0, chargeErr
@@ -228,31 +247,55 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// wait pays for bytes of userID's transfer. A budget source pays first; what
+// it reports it cannot pay is paced by the in-process limiters at the
+// manager's own limits.
 func (bm *BandwidthManager) wait(ctx context.Context, userID, bytes int) error {
-	if bm.rates == nil {
-		bm.mu.RLock()
-		serverLim := bm.serverLimiter
-		bm.mu.RUnlock()
-		userLim := bm.getUserLimiter(userID)
-		for _, limiter := range []*rate.Limiter{serverLim, userLim} {
-			if limiter == nil {
-				continue
-			}
-			// Reload can shrink the burst after this chunk was sized, and
-			// WaitN refuses a request above the burst; pay it in pieces.
-			for remaining := bytes; remaining > 0; {
-				piece := min(remaining, max(limiter.Burst(), 1))
-				if err := limiter.WaitN(ctx, piece); err != nil {
-					return err
-				}
-				remaining -= piece
-			}
+	bm.mu.RLock()
+	source := bm.source
+	bm.mu.RUnlock()
+	if source != nil {
+		err := source.Wait(ctx, userID, bytes)
+		unavailable, ok := errors.AsType[*BudgetUnavailableError](err)
+		if !ok {
+			return err
 		}
-		return nil
+		return bm.waitLocal(ctx, userID, min(max(unavailable.Remaining, 0), bytes))
 	}
+	if bm.rates == nil {
+		return bm.waitLocal(ctx, userID, bytes)
+	}
+	return bm.waitShared(ctx, userID, bytes)
+}
+
+// waitLocal pays for bytes with the in-process limiters.
+func (bm *BandwidthManager) waitLocal(ctx context.Context, userID, bytes int) error {
+	bm.mu.RLock()
+	serverLim := bm.serverLimiter
+	bm.mu.RUnlock()
+	userLim := bm.getUserLimiter(userID)
+	for _, limiter := range []*rate.Limiter{serverLim, userLim} {
+		if limiter == nil {
+			continue
+		}
+		// Reload can shrink the burst after this chunk was sized, and
+		// WaitN refuses a request above the burst; pay it in pieces.
+		for remaining := bytes; remaining > 0; {
+			piece := min(remaining, max(limiter.Burst(), 1))
+			if err := limiter.WaitN(ctx, piece); err != nil {
+				return err
+			}
+			remaining -= piece
+		}
+	}
+	return nil
+}
+
+// waitShared pays for bytes from the shared Redis buckets.
+func (bm *BandwidthManager) waitShared(ctx context.Context, userID, bytes int) error {
 	var failingSince time.Time
 	for bytes > 0 {
-		charge, delay, err := bm.chargeShared(ctx, userID, bytes)
+		charge, delay, err := bm.chargeShared(ctx, userID, bytes, bandwidthChunk)
 		if err != nil {
 			if delay, err = budgetRetry(ctx, &failingSince, err); err != nil {
 				return err
@@ -274,9 +317,10 @@ func (bm *BandwidthManager) wait(ctx context.Context, userID, bytes int) error {
 	return nil
 }
 
-// chargeShared reserves up to one chunk of bytes in the shared buckets and
-// returns how many it reserved and how long to wait before sending them.
-func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int) (int, time.Duration, error) {
+// chargeShared reserves up to size(rates) of bytes in the shared buckets
+// (one chunk for a transfer, one lease for a proxy) and returns how many it
+// reserved and how long to wait before sending them.
+func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int, size func(serverBPS, userBPS int64) int) (int, time.Duration, error) {
 	// currentRates bounds its own settings read and needs the transfer's
 	// context to tell a canceled transfer from a slow read.
 	server, user, err := bm.currentRates(ctx)
@@ -287,7 +331,7 @@ func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int)
 	defer cancel()
 	// A rate lowered mid-read can leave the bytes above the new burst; charge
 	// them in pieces so one reservation stays about a chunk long.
-	charge := min(bytes, bandwidthChunk(server, user))
+	charge := min(bytes, size(server, user))
 	if server <= 0 && user <= 0 {
 		return charge, 0, nil
 	}

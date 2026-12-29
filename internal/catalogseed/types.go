@@ -160,6 +160,11 @@ type EpisodeRecord struct {
 	SortTitle      string     `json:"sort_title,omitempty"`
 	OriginalTitle  string     `json:"original_title,omitempty"`
 	Tagline        string     `json:"tagline,omitempty"`
+	// Provider IDs. An episode with none counts as unmatched and is refreshed
+	// when opened. Bundles from older exporters leave them out.
+	ImdbID string `json:"imdb_id,omitempty"`
+	TmdbID string `json:"tmdb_id,omitempty"`
+	TvdbID string `json:"tvdb_id,omitempty"`
 }
 
 type VideoTrackRecord struct {
@@ -188,6 +193,9 @@ type VideoTrackRecord struct {
 	BitDepth        int    `json:"bit_depth,omitempty"`
 	PixelFormat     string `json:"pixel_format,omitempty"`
 	ReferenceFrames int    `json:"reference_frames,omitempty"`
+	// MaxDecPicBuffering keeps probe repair from reprobing a seeded HEVC
+	// level 6 track; see models.VideoTrack.MaxDecPicBuffering.
+	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty"`
 }
 
 type AudioTrackRecord struct {

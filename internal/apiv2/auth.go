@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/demomode"
 )
 
 // The auth domain: opening and closing login sessions. The token pair a
@@ -32,11 +35,19 @@ type LoginOutput struct {
 }
 
 // NetworkSignInInput signs in the overlay peer of the request. The body is
-// an empty JSON object: requiring it makes a cross-site form post fail the
-// media-type check, so a page the person visits cannot sign their device in.
+// an empty JSON object, so a cross-site form post fails the media-type check;
+// with SameOrigin, no preflight lets a page on another origin send the JSON.
 type NetworkSignInInput struct {
 	SignInDeviceHeaders
 	ID      ID `path:"id" pattern:"^[1-9][0-9]*$" doc:"The network provider's plugin installation, as listAuthProviders shows it" example:"5"`
+	RawBody []byte
+	Body    struct{}
+}
+
+// DemoLoginInput opens a public demo session. The body is an empty JSON object
+// so cross-site form posts fail the media-type check.
+type DemoLoginInput struct {
+	SignInDeviceHeaders
 	RawBody []byte
 	Body    struct{}
 }
@@ -66,6 +77,8 @@ type OAuthCompletion struct {
 	ExpiresIn    int     `json:"expires_in" doc:"Access token lifetime in seconds" example:"3600"`
 	Next         string  `json:"next" doc:"Site-relative path the login started from; / when none was given" example:"/"`
 	User         Account `json:"user" doc:"The account the tokens authenticate"`
+	// AccountCreatedAt is TokenPair's (tokenPairFromView).
+	AccountCreatedAt *time.Time `json:"account_created_at,omitempty" doc:"When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant" example:"2026-03-14T09:26:53.589793Z"`
 }
 
 // CompleteOAuthLoginOutput is the completeOAuthLogin response.
@@ -77,6 +90,28 @@ type CompleteOAuthLoginOutput struct {
 // limit bucket of the login operation.
 const loginDomain = "login"
 
+// demoLoginBucket is the per-address rate-limit bucket of demo sign-in, kept
+// apart from the login bucket so demo visitors do not spend password
+// sign-in attempts.
+const demoLoginBucket = "demo_login"
+
+// demoLoginDomain names demo sign-in in its capability problems.
+const demoLoginDomain = "demo sign-in"
+
+// DemoLoginCapability is the demo sign-in capability: available only on a
+// public demo, a server with demo mode on and a demo account named.
+type DemoLoginCapability struct {
+	Capability
+}
+
+// DemoLoginCapabilityOutput answers getDemoLoginCapability.
+type DemoLoginCapabilityOutput struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         DemoLoginCapability
+}
+
 func registerAuth(reg *Registry) {
 	end := humaOp(http.MethodPost, Prefix+"/auth/impersonation/end", "endImpersonation", "auth",
 		"Return an impersonating session to the administrator who started it.")
@@ -84,7 +119,7 @@ func registerAuth(reg *Registry) {
 	// anyone; on v2 that is a 409 conflict with the session's state, and a
 	// refused return is 403.
 	end.Errors = []int{http.StatusForbidden, http.StatusConflict}
-	Register(reg, Operation{Operation: end, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true}, reg.endImpersonation)
+	Register(reg, Operation{Operation: end, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true, Origins: grantedRefusedImpersonationEnd}, reg.endImpersonation)
 	login := humaOp(http.MethodPost, Prefix+"/auth/login", "login", "auth",
 		"Authenticate with a username and password and open a login session.")
 	// Wrong credentials are 401 invalid_token; a disabled account, turned-off
@@ -101,6 +136,20 @@ func registerAuth(reg *Registry) {
 		RetrySafety: RetrySafetyNonRetryable,
 		Class:       ClassPublic, ServiceBacked: true, RateLimitBucket: loginDomain,
 	}, reg.login)
+	demo := humaOp(http.MethodPost, Prefix+"/auth/demo", "demoLogin", "auth",
+		"Sign in to the public demo account of a server run as a public demo.")
+	demo.Description = "Only a server whose operator runs it as a public demo offers this: demo mode (the demo.enabled setting) is on and the demo.username setting names an account that is not an administrator. Every other server answers 409 capability_disabled, or capability_not_configured on a demo server with no usable demo account; getDemoLoginCapability tells a client which before it offers the action. The session opened is a demo session: demo mode restricts it as it restricts a visitor who typed the demo account's password, and it can never create lasting access to the account, with demo mode on or after it is turned off. It may not read or manage app keys and waiting devices, approve a device sign-in in advance, make an app code, create an API key, link a sign-in provider account or change the password. On a demo server demo mode answers first, as it does a password session of the demo account: the key and approval lists answer an empty list, getAppKeySessionAccess answers list true and the rest false, the operations behind auth.app_key_sign_in answer 409 capability_disabled and the demo-restricted ones 403 permission_denied with the demo refusal. With demo mode off each is refused with 403 permission_denied for how the session was opened, except that while auth.app_key_sign_in is off the operations behind it answer 409 capability_disabled first, and getAppKeySessionAccess answers every member false. A process that has never read the demo setting answers such a session 500 internal_error on those operations instead, as it answers any caller the demo gate reads the setting for. Among the account's sessions it sees and ends only itself, with demo mode on or off (a session limited to itself; see listSessions and deleteSession). It may approve a device sign-in that is waiting now; the device then collects a demo session too. Send an empty JSON object as the body."
+	demo.Errors = []int{http.StatusConflict, http.StatusTooManyRequests}
+	Register(reg, Operation{
+		Operation:   demo,
+		RetrySafety: RetrySafetyNonRetryable,
+		Class:       ClassPublic, ServiceBacked: true, RateLimitBucket: demoLoginBucket,
+	}, reg.demoLogin)
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodGet, Prefix+"/auth/demo/capability", "getDemoLoginCapability", "auth",
+			"Describe whether this server offers demo sign-in: available only on a public demo, disabled when demo mode is off, not_configured when no demo account is named."),
+		Class: ClassPublic,
+	}, reg.getDemoLoginCapability)
 	complete := humaOp(http.MethodPost, Prefix+"/auth/oauth/complete", "completeOAuthLogin", "auth",
 		"Redeem the one-time code an OAuth callback issued for the token pair.")
 	complete.Description = "A code is valid for 60 seconds and redeems once. The login session opens at redemption, so a code that is never redeemed leaves no session. Redeeming a used code again revokes the session its redemption opened. A native code needs the code_verifier of its S256 challenge. A web code takes none and redeems only in the browser the callback answered, which holds the silo_oauth_complete cookie, so a code passed to another browser cannot sign that browser in."
@@ -110,19 +159,20 @@ func registerAuth(reg *Registry) {
 	Register(reg, Operation{Operation: complete, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true}, reg.completeOAuthLogin)
 	network := humaOp(http.MethodPost, Prefix+"/auth/network/{id}/sign-in", "signInWithNetworkIdentity", "auth",
 		"Sign in the owner of this device through a network identity provider and open a login session.")
-	network.Description = "For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Refusals, by problem type: 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget."
+	network.Description = "For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer: a page the person visits cannot sign their device in. Refusals, by problem type: 403 permission_denied (the request's Sec-Fetch-Site names another site); 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget."
 	network.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable}
 	Register(reg, Operation{
 		Operation:   network,
 		RetrySafety: RetrySafetyNonRetryable,
 		Class:       ClassPublic, ServiceBacked: true, RateLimitBucket: loginDomain,
+		SameOrigin: true,
 	}, reg.signInWithNetworkIdentity)
 	logout := humaOp(http.MethodPost, Prefix+"/auth/logout", "logout", "auth",
 		"Revoke the caller's login session.")
 	// An API key passes the gate but owns no login session: 403 (v1: 401,
 	// because its logout only accepts a JWT).
 	logout.Errors = []int{http.StatusForbidden}
-	Register(reg, Operation{Operation: logout, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true}, reg.logout)
+	Register(reg, Operation{Operation: logout, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Origins: grantedOwnSession}, reg.logout)
 }
 
 func (reg *Registry) login(ctx context.Context, in *LoginInput) (*LoginOutput, error) {
@@ -147,6 +197,50 @@ func (reg *Registry) login(ctx context.Context, in *LoginInput) (*LoginOutput, e
 		return nil, loginProblem(err)
 	}
 	return &LoginOutput{Body: tokenPairFromView(view)}, nil
+}
+
+func (reg *Registry) demoLogin(ctx context.Context, in *DemoLoginInput) (*LoginOutput, error) {
+	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		return nil, p
+	}
+	if reg.deps.Sessions == nil {
+		return nil, unavailable(loginDomain)
+	}
+	input := handlers.DemoLoginInput{IP: clientip.FromContext(ctx)}
+	if r := requestFrom(ctx); r != nil {
+		input.DeviceName = r.UserAgent()
+	}
+	view, err := reg.deps.Sessions.DemoLogin(withClientDevice(ctx), input)
+	switch {
+	case errors.Is(err, auth.ErrDemoLoginDisabled):
+		return nil, CapabilityProblem(StateDisabled, demoLoginDomain)
+	case errors.Is(err, auth.ErrDemoLoginNotConfigured):
+		return nil, CapabilityProblem(StateNotConfigured, demoLoginDomain)
+	case err != nil:
+		return nil, serviceProblem(err)
+	}
+	return &LoginOutput{Body: tokenPairFromView(view)}, nil
+}
+
+func (reg *Registry) getDemoLoginCapability(ctx context.Context, _ *CapabilityInput) (*DemoLoginCapabilityOutput, error) {
+	return &DemoLoginCapabilityOutput{
+		CacheControl: cachePrivateNoCache,
+		Body:         DemoLoginCapability{Capability: Capability{State: demoLoginState(ctx, reg.deps.DemoSettings)}},
+	}, nil
+}
+
+// demoLoginState reads the demo settings through the shared demo mode reader.
+// A setting it can't read answers disabled, so a client does not offer a
+// sign-in the server may refuse.
+func demoLoginState(ctx context.Context, settings apimw.DemoSettingsReader) string {
+	username, on, err := demomode.DemoAccount(ctx, settings)
+	if err != nil || !on {
+		return StateDisabled
+	}
+	if username == "" {
+		return StateNotConfigured
+	}
+	return StateAvailable
 }
 
 func (reg *Registry) signInWithNetworkIdentity(ctx context.Context, in *NetworkSignInInput) (*LoginOutput, error) {
@@ -234,7 +328,8 @@ func (reg *Registry) completeOAuthLogin(ctx context.Context, in *CompleteOAuthLo
 		return nil, NewProblem(TypeInvalidToken, "The completion code is invalid, used, or expired.")
 	}
 	view := reg.deps.Accounts.OAuthUserView(ctx, c.User)
-	return &CompleteOAuthLoginOutput{Body: OAuthCompletion{AccessToken: c.AccessToken, RefreshToken: c.RefreshToken, ExpiresIn: c.ExpiresIn, Next: c.NextURL, User: accountFromView(view)}}, nil
+	return &CompleteOAuthLoginOutput{Body: OAuthCompletion{AccessToken: c.AccessToken, RefreshToken: c.RefreshToken, ExpiresIn: c.ExpiresIn, Next: c.NextURL, User: accountFromView(view),
+		AccountCreatedAt: accountCreatedAt(view.CreatedAt)}}, nil
 }
 
 // loginProblem renders a login failure: v1's 401 invalid_credentials is the

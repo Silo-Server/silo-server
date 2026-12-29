@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Run as redis before starting the bundled server with its default config.
+# @enrico1203 identified the zero-filled AOF tail after power loss in #6494.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+cd "$HOME"
+[[ -d appendonlydir && ! -L appendonlydir ]] || exit 0
+cd appendonlydir
+fail() {
+  echo "[omnibus] warning: redis: $*" >&2
+  exit 1
+}
+
+# Confirm separately so an interrupted helper cannot bypass the durability
+# check. Only a real directory created for this layout is a pending marker.
+pending=.aof-repair-pending
+if [[ ${1:-} == --confirm ]]; then
+  [[ ! -L $pending && -d $pending ]] || exit 0
+  sync .
+  rmdir "$pending"
+  exit 0
+fi
+
+# The service holds the Redis lock. Clear only our own staging files, even
+# after a crash between the final rename and normal cleanup.
+stage=.aof-recovery
+backup=.before-repair
+cleanup() {
+  [[ -d $stage && ! -L $stage ]] || fail "unexpected recovery path $stage"
+  rm -f "$stage"/appendonly.aof.* "$stage/original"
+  rmdir "$stage"
+}
+if [[ -e $stage || -L $stage ]]; then cleanup; fi
+manifest=appendonly.aof.manifest
+[[ -e $manifest || -L $manifest ]] || exit 0
+[[ -f $manifest && ! -L $manifest ]] || fail "unsafe AOF manifest"
+
+# Keep the file identity strict. Redis ignores extra metadata pairs.
+incr=
+files=()
+# Redis rejects an unterminated entry. Never select an earlier segment
+# when read returns EOF with the final entry still in its buffer.
+while read -r -a fields || {
+  (( ${#fields[@]} == 0 )) || fail "unterminated AOF manifest entry"
+  break
+}; do
+  (( ${#fields[@]} )) || continue
+  [[ ${fields[0]} != '#'* ]] || continue
+  (( ${#fields[@]} >= 6 && ${#fields[@]} % 2 == 0 )) || fail "incomplete AOF manifest entry"
+  [[ ${fields[0]} == file && ${fields[2]} == seq && ${fields[4]} == type ]] || fail "unknown AOF manifest format"
+  name=${fields[1]}
+  number=${fields[3]}
+  [[ $number =~ ^[0-9]+$ ]] || fail "invalid AOF sequence"
+  for ((i=6; i<${#fields[@]}; i+=2)); do
+    case ${fields[i]} in
+      [Ff][Ii][Ll][Ee]|[Ss][Ee][Qq]|[Tt][Yy][Pp][Ee]) fail "duplicate AOF manifest field" ;;
+    esac
+  done
+  case ${fields[5]} in
+    h) continue ;;
+    b) [[ $name == "appendonly.aof.$number.base.rdb" || $name == "appendonly.aof.$number.base.aof" ]] || fail "unexpected base name" ;;
+    i) [[ $name == "appendonly.aof.$number.incr.aof" ]] || fail "unexpected incremental name"
+       incr=$name ;;
+    *) fail "unknown AOF segment type" ;;
+  esac
+  [[ -f $name && ! -L $name ]] || fail "missing or unsafe AOF segment $name"
+  files+=("$name")
+done < "$manifest"
+[[ -n $incr && $(tail -c 1 "$incr" | od -An -tu1 | tr -d ' ') == 0 ]] || exit 0
+# Bash read skips NULs and Redis ignores comment contents. Refuse binary
+# manifests before staging a repair or changing the previous backup.
+# shellcheck disable=SC2094 # cmp opens the original read-only.
+tr -d '\000' < "$manifest" | cmp -s - "$manifest" || fail "invalid bytes in AOF manifest"
+if [[ -L $pending || ( -e $pending && ! -d $pending ) ]]; then fail "unsafe pending repair path"; fi
+if [[ -L $backup || ( -e $backup && ! -f $backup ) ]]; then fail "unsafe backup path $backup"; fi
+
+mkdir "$stage"
+trap cleanup EXIT
+cp -p "$incr" "$stage/$incr"
+(cd "$stage" && redis-check-aof --fix "$incr" <<< y >/dev/null) ||
+  fail "checker could not repair the staged copy of $incr"
+
+# Redis stops at the first error, which could precede valid revocations.
+# Never discard a command that Redis would have applied.
+size=$(wc -c < "$incr")
+keep=$(wc -c < "$stage/$incr")
+drop=$((size - keep))
+(( drop > 0 )) || fail "checker found no removable tail in $incr"
+head -c "$keep" "$incr" | cmp -s - "$stage/$incr" || fail "checker changed the retained part of $incr"
+
+# Without its zeros, the deletion must be empty or a single command or
+# transaction that stops early. Exit 1 on a complete command outside MULTI, an
+# EXEC, or malformed data. A corrupt length can make later commands look like
+# one unfinished value, so also refuse a value that contains a command header.
+# Redis ignores the two bytes after a value, so it loads and applies a final
+# command when the zeros end exactly there. Leave that file alone.
+# shellcheck disable=SC2016 # Perl expands its own variables.
+interrupted_write='
+  my $end = my $size = length;
+  $end-- while $end && substr($_, $end - 1, 1) eq "\0";
+  $_ = substr $_, 0, $end;
+  my $multi = 0;
+  while ((pos() // 0) < $end) {
+    /\G\*([1-9][0-9]*)\r\n/gc or exit !/\G\*(?:[1-9][0-9]*\r?)?\z/;
+    my ($count, $name) = $1;
+    for my $i (1 .. $count) {
+      /\G\$([0-9]+)\r\n/gc or exit !/\G(?:\$(?:[0-9]+\r?)?)?\z/;
+      my ($length, $start) = ($1, pos);
+      my $value = substr $_, $start, $length;
+      $name = uc $value if $i == 1;
+      if ($start + $length + 2 > $end) {
+        exit 1 if $i == $count && $start + $length + 2 == $size &&
+          ($i > 1 || length $value == $length) &&
+          ($multi ? $name eq "EXEC" : $name ne "MULTI");
+        exit 1 if $value =~ /\*[0-9]+\r\n\$/;
+        exit !(substr($_, $start + length $value) =~ /\A\r?\z/);
+      }
+      exit 1 if substr($_, $start + $length, 2) ne "\r\n";
+      pos = $start + $length + 2;
+    }
+    exit 1 if $multi ? $name =~ /\A(?:MULTI|EXEC|DISCARD)\z/ : $name ne "MULTI";
+    $multi = 1;
+  }
+  exit 0;
+'
+tail -c "$drop" "$incr" | perl -0777 -ne "$interrupted_write" ||
+  fail "refusing to discard more than an interrupted write in $incr"
+
+# The manifest check is read-only. Fall back to copies on volumes without links.
+stage_original() {
+  ln "$1" "$2" 2>/dev/null || cp -p "$1" "$2"
+}
+stage_original "$manifest" "$stage/$manifest"
+for name in "${files[@]}"; do
+  [[ $name == "$incr" ]] || stage_original "$name" "$stage/$name"
+done
+(cd "$stage" && redis-check-aof "$manifest" >/dev/null) ||
+  fail "staged AOF chain failed validation for $incr"
+
+# Publish one durable backup before replacing the live file. After an
+# interrupted attempt, the existing backup may already link to the original.
+sync "$stage/$incr"
+if [[ ! $backup -ef $incr ]]; then
+  stage_original "$incr" "$stage/original"
+  sync "$stage/original"
+  mv -f "$stage/original" "$backup"
+fi
+# Persist the marker with the backup before publishing the replacement.
+# A crash after marker removal can at worst cause another directory sync.
+created_pending=0
+if [[ ! -d $pending ]]; then
+  mkdir "$pending"
+  created_pending=1
+fi
+if ! sync . || ! mv -f "$stage/$incr" "$incr"; then
+  # Never clear a marker inherited from an interrupted publication.
+  if (( created_pending )); then rmdir "$pending"; fi
+  fail "could not publish the repaired copy of $incr"
+fi
+echo "[omnibus] warning: redis: removed $drop bytes from $incr. Original saved in $PWD/$backup" >&2

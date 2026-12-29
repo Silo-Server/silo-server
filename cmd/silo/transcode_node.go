@@ -28,7 +28,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
-	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/Silo-Server/silo-server/internal/tuning"
@@ -77,8 +76,10 @@ func transcodeNodeMode(envFile string) bool {
 // transcodeNodeEnv is what a transcode node reads from its environment.
 type transcodeNodeEnv struct {
 	coreURL string
-	nodeKey string
-	listen  string
+	// coreSPKI pins the core's TLS key (transcodenode.EnvCoreSPKI).
+	coreSPKI string
+	nodeKey  string
+	listen   string
 	// ignored names the set variables a transcode node does not use.
 	ignored []string
 	// insecureCoreURL reports a plain-HTTP core URL off this host.
@@ -100,7 +101,8 @@ func loadTranscodeNodeEnv(getenv func(string) string) (transcodeNodeEnv, error) 
 	if !ok {
 		return transcodeNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
-	env.insecureCoreURL = parsed.Scheme == "http" && !loopbackHost(parsed.Hostname())
+	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
+	env.insecureCoreURL = parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname())
 	key, err := transcodeNodeKey(getenv)
 	if err != nil {
 		return transcodeNodeEnv{}, err
@@ -150,6 +152,9 @@ func runTranscodeNode() {
 			"so the network between them must be trusted, or the URL must use HTTPS", "core_url", env.coreURL)
 	}
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
+	if err == nil {
+		err = client.PinCoreKey(env.coreSPKI)
+	}
 	if err != nil {
 		slog.Error("transcode node cannot start", "error", err)
 		os.Exit(1)
@@ -167,6 +172,7 @@ func runTranscodeNode() {
 	remote := nodeconfig.NewRemote(client, env.listen)
 	// The node runs with what it declares, whatever its row says.
 	remote.SetDeclared(nodecontrol.RegistrationFrom(env.declaration))
+	remote.OnLoad(adaptNodeConfigToHost)
 	remote.OnLoad(normalizeLoadedConfig)
 	// A 401 from the core means the key was rotated or the node deleted:
 	// health says so, which takes the node out of placement, until a
@@ -200,15 +206,20 @@ func runTranscodeNode() {
 	// Every job's input opens through the core with the grant the job
 	// carries: at the approved path on this node's own mount, or with core
 	// source access over HTTP from the core through a loopback relay. The
-	// mode is read at each open, so a change applies to new jobs.
+	// mode and path mappings are read together at each open, so a change
+	// applies to new jobs.
 	opener := nodesource.NewOpener(client.OpenSource, nil)
-	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource, Mode: remote.SourceAccess})
+	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource})
+	opener.SetAccess(remote.Access)
 	defer func() { _ = opener.Close() }()
 
 	tracker := nodesessions.NewLocalTracker()
 	streamTelemetry := newNodeStreamTelemetry(nodeName)
 
 	srv := transcodenode.NewServer(remote, tracker)
+	// Health reports mapped folders this node cannot see, such as a share
+	// its host has not mounted; the mappings apply only to local access.
+	srv.CheckPathMappings(func() []nodesource.PathMapping { return remote.Access().PathMappings })
 	applyDeclaredLimits(srv, env.declaration)
 	srv.SetNodeKey(env.nodeKey)
 	srv.SetKeyRejected(remote.KeyRejected)
@@ -233,7 +244,9 @@ func runTranscodeNode() {
 	if streamTelemetry.Enabled() {
 		telemetrySweep = streamTelemetry.Sweep
 	}
-	reporter := nodecontrol.NewReporter(client, tracker.Snapshot, telemetrySweep)
+	reporter := nodecontrol.NewReporter(client, func() []nodesessions.SessionInfo {
+		return srv.WithStreamEnds(tracker.Snapshot())
+	}, telemetrySweep)
 	reporting := make(chan struct{})
 	go func() {
 		defer close(reporting)
@@ -256,19 +269,25 @@ func runTranscodeNode() {
 		}
 		return err
 	}
-	tuningCfg, adjustments := tuning.Parse(os.Getenv)
+	_, adjustments := tuning.Parse(os.Getenv)
 	tuning.LogAdjustments(appCtx, adjustments)
 	netadmin.LogState(appCtx)
-	opts := tcpcongestion.Options{
-		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
-		SendBuffer: tuningCfg.TCPSendBuffer,
-	}
-	startStandaloneServer(transcodenode.Mode, cfg.Server.Listen, srv.Handler(), appCancel, shutdown,
-		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)}, opts)
+	// A Mac tells the core its own address, so a paired node is confirmed
+	// and a node whose address changes is followed (nodepairing).
+	go reportNodeAddress(appCtx, client, cfg.Server.Listen, srv.SetPairingState)
+	go keepMacAwake(appCtx, srv.ActiveJobs)
+	startStandaloneServer(cfg.Server.Listen, srv.Handler(), appCancel, shutdown,
+		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)})
 }
 
-// declareTranscodeNode sends the node's declaration to the core, retrying
-// while the core cannot take it, and then keeps it in line: every
+// declareTranscodeNode is declareNode for a transcode node.
+func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, declaration nodepool.UpdateNodeInput) bool {
+	return declareNode(ctx, appCtx, client, remote, nodepool.NodeTypeTranscode, declaration)
+}
+
+// declareNode sends the declaration of a node of nodeType (a transcode node,
+// or a proxy that works from its node key) to the core, retrying while the
+// core cannot take it, and then keeps it in line: every
 // nodeconfig.DeclarationRefreshInterval it is sent again, so a row or lock
 // changed on the core is put back without a restart. A declaration the core
 // refuses at startup stops the process, naming the variable; one refused
@@ -278,7 +297,7 @@ func runTranscodeNode() {
 // interval, rereading its configuration once it lands; with nothing declared
 // there is nothing to unlock, and it says nothing. It reports false when ctx
 // ended first.
-func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, declaration nodepool.UpdateNodeInput) bool {
+func declareNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, nodeType string, declaration nodepool.UpdateNodeInput) bool {
 	if len(declaration.SetFields()) == 0 {
 		// Nothing to apply, so nothing to wait for.
 		nodeconfig.Release(ctx, appCtx, client)
@@ -293,7 +312,7 @@ func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Clien
 		return true
 	case errors.Is(err, nodeconfig.ErrRegistrationUnsupported):
 		slog.WarnContext(ctx, "the main server does not accept node declarations: it predates them, or a gateway in front of it blocks this route. Starting without them and offering them again every poll",
-			"route", "PUT "+nodecontrol.PathRegistration, "variables", declaredVariables(declaration))
+			"route", "PUT "+nodecontrol.PathRegistration, "variables", declaredVariables(nodeType, declaration))
 		go nodeconfig.MaintainDeclaration(appCtx, client, registration, true, func(result *nodecontrol.RegistrationResult) {
 			slog.InfoContext(appCtx, "the main server applied this node's declaration", "node_id", client.NodeID(), "env_managed", result.EnvManaged)
 			remote.RequestReload()
@@ -301,11 +320,11 @@ func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Clien
 		return true
 	}
 	if refused, ok := errors.AsType[*nodecontrol.RegistrationError](err); ok {
-		variable := nodedeclare.VariableFor(nodepool.NodeTypeTranscode, refused.Field)
+		variable := nodedeclare.VariableFor(nodeType, refused.Field)
 		if variable == "" {
 			variable = refused.Field
 		}
-		slog.ErrorContext(ctx, "transcode node cannot start: the main server refused its declaration", "variable", variable, "reason", refused.Reason, "detail", refused.Detail)
+		slog.ErrorContext(ctx, "node cannot start: the main server refused its declaration", "node_type", nodeType, "variable", variable, "reason", refused.Reason, "detail", refused.Detail)
 		os.Exit(1)
 	}
 	return false
@@ -326,19 +345,21 @@ func applyDeclaredLimits(srv *transcodenode.Server, declaration nodepool.UpdateN
 	}
 }
 
-// declaredVariables names the variables a declaration came from.
-func declaredVariables(declaration nodepool.UpdateNodeInput) []string {
+// declaredVariables names the variables a declaration of a node of nodeType
+// came from.
+func declaredVariables(nodeType string, declaration nodepool.UpdateNodeInput) []string {
 	fields := declaration.SetFields()
 	names := make([]string, 0, len(fields))
 	for _, field := range fields {
-		names = append(names, nodedeclare.VariableFor(nodepool.NodeTypeTranscode, field))
+		names = append(names, nodedeclare.VariableFor(nodeType, field))
 	}
 	return names
 }
 
-// configureTranscodeNodeLogging installs the node's slog default: stderr as on
-// every server, and the operational log capture an API server keeps, shipped
-// to the core instead of written to Postgres. The node runs no partition DDL
+// configureTranscodeNodeLogging installs the slog default of a node that
+// works from the core alone, a transcode node or a key-only proxy: stderr as
+// on every server, and the operational log capture an API server keeps,
+// shipped to the core instead of written to Postgres. The node runs no partition DDL
 // and opens no database for logs. The level and quiet filter follow the
 // configuration; the format and capture level apply at startup, as they do
 // on other servers. stop flushes what is queued.
@@ -366,7 +387,7 @@ func configureTranscodeNodeLogging(ctx context.Context, cfg *config.Config, remo
 
 	buffer := logstream.NewBuffer[opslog.Entry](logstream.StreamApp, logBufferSize)
 	stopShipping := startLogDrain(func(ctx context.Context) {
-		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, client.ShipLogs)
+		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, logDrainStopTimeout, client.ShipLogs)
 	})
 	// Outermost, so stderr, telemetry and the log shipped to the core all see
 	// relay URLs, which are capabilities on this host, replaced by the name

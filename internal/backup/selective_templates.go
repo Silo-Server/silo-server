@@ -366,7 +366,7 @@ func (a *applier) writeTemplateCollection(ctx context.Context, tx pgx.Tx, id str
 	}
 	applyCustomization(&input, plan.custom.update)
 	var images catalog.UpdateLibraryCollectionInput
-	if err := a.templateImages(ctx, *t, newID, plan.custom, &images, &item); err != nil {
+	if err := a.templateImages(ctx, tx, *t, newID, plan.custom, &images, &item); err != nil {
 		return applied{}, err
 	}
 	if images.PosterURL != nil {
@@ -402,7 +402,7 @@ func (a *applier) updateTemplateCollection(ctx context.Context, tx pgx.Tx, t Tem
 	if err := catalog.LockLibraryCollectionInTx(ctx, tx, plan.local.id); err != nil {
 		return applied{}, err
 	}
-	if err := a.templateImages(ctx, t, plan.local.id, plan.custom, &u, &item); err != nil {
+	if err := a.templateImages(ctx, tx, t, plan.local.id, plan.custom, &u, &item); err != nil {
 		return applied{}, err
 	}
 	if err := catalog.UpdateLibraryCollectionColumnsInTx(ctx, tx, u); err != nil {
@@ -460,9 +460,9 @@ func applyCustomization(in *catalog.CreateLibraryCollectionInput, u catalog.Upda
 
 // templateImages copies the admin's uploaded images under the collection
 // here and sets them on u; a URL is set as it is.
-func (a *applier) templateImages(ctx context.Context, t TemplateCollectionEntry, localID string, c templateCustomization, u *catalog.UpdateLibraryCollectionInput, item *ReportItem) error {
+func (a *applier) templateImages(ctx context.Context, tx pgx.Tx, t TemplateCollectionEntry, localID string, c templateCustomization, u *catalog.UpdateLibraryCollectionInput, item *ReportItem) error {
 	if c.poster != "" {
-		key, err := a.copyCollectionArt(ctx, t.ID, localID, c.poster, item)
+		key, err := a.copyCollectionArt(ctx, tx, t.ID, localID, c.poster, item)
 		if err != nil {
 			return err
 		}
@@ -472,7 +472,7 @@ func (a *applier) templateImages(ctx context.Context, t TemplateCollectionEntry,
 		}
 	}
 	if c.backdrop != "" {
-		key, err := a.copyCollectionArt(ctx, t.ID, localID, c.backdrop, item)
+		key, err := a.copyCollectionArt(ctx, tx, t.ID, localID, c.backdrop, item)
 		if err != nil {
 			return err
 		}

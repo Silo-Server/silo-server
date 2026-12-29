@@ -65,7 +65,7 @@ func TestCatalogProfileSectionsDB(t *testing.T) {
 			}}
 			save := func() {
 				t.Helper()
-				if err := store.SaveSectionOverrides(ctx, owner, scope, libraryKey, overrides); err != nil {
+				if err := store.SaveSectionOverrides(ctx, owner, scope, libraryKey, nil, overrides); err != nil {
 					t.Fatal(err)
 				}
 			}

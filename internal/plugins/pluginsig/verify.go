@@ -45,6 +45,12 @@ const anyGitHubWorkflow = `^https://github\.com/`
 // bundle was decided.
 var ErrTrustRootUnavailable = errors.New("sigstore trust root unavailable")
 
+// ErrTrustCacheUnusable marks a trust root that could not be loaded because
+// no private cache directory was available: none was configured, or the
+// configured one was refused and no temporary one could be created. Verify's
+// error then matches both it and ErrTrustRootUnavailable. Nothing was fetched.
+var ErrTrustCacheUnusable = errors.New("sigstore TUF cache dir unusable")
+
 // Policy is what a release's signing certificate and attestation must show.
 // Every field that names a value is compared exactly; an empty SourceRepository
 // or SourceRef is refused rather than skipped.

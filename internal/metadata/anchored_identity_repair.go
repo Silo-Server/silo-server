@@ -412,7 +412,7 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 		return false, nil
 	}
 
-	tx, err := s.dbPool.Begin(ctx)
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return false, fmt.Errorf("beginning anchored identity repair: %w", err)
 	}
@@ -684,7 +684,7 @@ func lockRepairRootFiles(
 			COALESCE(group_key_version, 1),
 			COALESCE(content_group_key, ''),
 			LOWER(TRIM(COALESCE(base_type, ''))),
-			COALESCE(season_number, 0),
+			COALESCE(season_number, -1),
 			COALESCE(episode_number, 0),
 			COALESCE(episode_id, '')
 		FROM media_files

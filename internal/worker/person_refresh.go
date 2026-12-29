@@ -37,6 +37,8 @@ type rateLimitedLookup interface {
 }
 
 type PersonRefreshWorkerConfig struct {
+	// OnDemandOnly services page requests without claiming background batches.
+	OnDemandOnly bool
 	// Interval is how often an idle worker looks for due people. While a
 	// sweep keeps claiming full batches, the next batch starts right away.
 	Interval time.Duration
@@ -49,6 +51,11 @@ type PersonRefreshWorkerConfig struct {
 	// claim them (catalog.PersonRefreshAttemptLease). A batch stops starting
 	// lookups once less than RefreshTimeout is left on it.
 	ClaimLease time.Duration
+	// Concurrency is how many background lookups may be in flight at once.
+	// Starts stay paced by Delay (the configured rate); this only lets a slow
+	// provider answer overlap with the next start. Below 2 runs them one at a
+	// time.
+	Concurrency int
 }
 
 func DefaultPersonRefreshWorkerConfig() PersonRefreshWorkerConfig {
@@ -58,6 +65,7 @@ func DefaultPersonRefreshWorkerConfig() PersonRefreshWorkerConfig {
 		BatchSize:      100,
 		RefreshTimeout: 2 * time.Minute,
 		ClaimLease:     time.Hour,
+		Concurrency:    4,
 	}
 }
 
@@ -99,6 +107,9 @@ func NewPersonRefreshWorker(service PersonRefresher, config PersonRefreshWorkerC
 	}
 	if config.ClaimLease <= 0 {
 		config.ClaimLease = time.Hour
+	}
+	if config.Concurrency < 1 {
+		config.Concurrency = 1
 	}
 
 	w := &PersonRefreshWorker{
@@ -153,8 +164,12 @@ func (w *PersonRefreshWorker) signalWake() {
 
 func (w *PersonRefreshWorker) Start() {
 	go func() {
-		ticker := time.NewTicker(w.config.Interval)
-		defer ticker.Stop()
+		var tick <-chan time.Time
+		if !w.config.OnDemandOnly {
+			ticker := time.NewTicker(w.config.Interval)
+			defer ticker.Stop()
+			tick = ticker.C
+		}
 
 		for {
 			select {
@@ -162,7 +177,7 @@ func (w *PersonRefreshWorker) Start() {
 				return
 			case <-w.wake:
 				w.drain()
-			case <-ticker.C:
+			case <-tick:
 				w.drain()
 			}
 		}
@@ -200,7 +215,7 @@ func (w *PersonRefreshWorker) processBatch() bool {
 
 	done := map[int64]struct{}{}
 	w.runManual(done)
-	if w.stopped() {
+	if w.config.OnDemandOnly || w.stopped() {
 		// Claiming now would lease a batch no one looks up until the lease
 		// runs out.
 		return false
@@ -217,15 +232,31 @@ func (w *PersonRefreshWorker) processBatch() bool {
 		return false
 	}
 
+	// Lookups start at the configured rate but may overlap, so a provider's
+	// network latency does not cap throughput below that rate. Only this
+	// goroutine starts them; at most config.Concurrency run at once.
+	slots := make(chan struct{}, w.config.Concurrency)
+	var inFlight sync.WaitGroup
+	var limited atomic.Bool
+	attempted := false
+	leaseExhausted := false
+	stopped := false
+
+batchLoop:
 	for index, id := range batch {
 		if !w.waitForNextLookup(id, done) {
-			return false
+			stopped = true
+			break
 		}
 		w.runManual(done)
-		if w.stopped() || w.paused() {
+		if w.stopped() {
+			stopped = true
+			break
+		}
+		if w.paused() {
 			// The rest of the batch comes back when its claims' lease runs
 			// out.
-			return false
+			break
 		}
 		if _, ran := done[id]; ran || w.isQueued(id) {
 			// Its on-demand lookup already ran, or is pending and will cover it.
@@ -234,13 +265,61 @@ func (w *PersonRefreshWorker) processBatch() bool {
 		if w.now().After(lastStart) {
 			slog.Warn("person refresh worker: batch outlasted its claim; leaving the rest for later",
 				"remaining", len(batch)-index)
-			return true
+			leaseExhausted = true
+			break
 		}
+		if w.config.Concurrency <= 1 {
+			attempted = true
+			w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
+			if err := w.refresh(id, claimedAt); w.recordRateLimit(err) {
+				// The rest of the batch comes back when its claims' lease runs out.
+				limited.Store(true)
+				break
+			}
+			continue
+		}
+		select {
+		case slots <- struct{}{}:
+		case <-w.stop:
+			stopped = true
+			break batchLoop
+		}
+		// Waiting for a slot can outlast a lookup's rate limit or the claim's
+		// lease, so check both again before starting this lookup.
+		if limited.Load() || w.paused() {
+			<-slots
+			break
+		}
+		if w.now().After(lastStart) {
+			<-slots
+			slog.Warn("person refresh worker: batch outlasted its claim; leaving the rest for later",
+				"remaining", len(batch)-index)
+			leaseExhausted = true
+			break
+		}
+		// Pace from when the lookup starts, not from before the slot wait,
+		// so a long wait doesn't let the next lookup start right after it.
+		attempted = true
 		w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
-		if err := w.refresh(id, claimedAt); w.rateLimited(err) {
-			// The rest of the batch comes back when its claims' lease runs out.
-			return false
-		}
+		inFlight.Add(1)
+		go func() {
+			defer inFlight.Done()
+			defer func() { <-slots }()
+			if err := w.refresh(id, claimedAt); w.recordRateLimit(err) {
+				limited.Store(true)
+			}
+		}()
+	}
+	inFlight.Wait()
+	if stopped || limited.Load() || w.paused() {
+		// The rest of the batch comes back when its claims' lease runs out.
+		return false
+	}
+	if attempted {
+		w.resetBackoff()
+	}
+	if leaseExhausted {
+		return true
 	}
 	return len(batch) >= limit
 }
@@ -282,14 +361,14 @@ func (w *PersonRefreshWorker) waitForNextLookup(id int64, done map[int64]struct{
 	}
 }
 
-// rateLimited pauses background lookups when err reports a provider rate
-// limit, and otherwise resets the backoff. It reports whether it paused.
-func (w *PersonRefreshWorker) rateLimited(err error) bool {
+// recordRateLimit pauses background lookups when err reports a provider rate
+// limit and reports whether it paused. Backoff is reset only after an entire
+// background batch completes without hitting a rate limit (resetBackoff), so a
+// concurrent lookup that finishes with success cannot clear a rate limit seen
+// in the same batch.
+func (w *PersonRefreshWorker) recordRateLimit(err error) bool {
 	var limited rateLimitedLookup
 	if !errors.As(err, &limited) {
-		w.mu.Lock()
-		w.backoff = 0
-		w.mu.Unlock()
 		return false
 	}
 
@@ -311,6 +390,12 @@ func (w *PersonRefreshWorker) rateLimited(err error) bool {
 	slog.Warn("person refresh worker: provider rate limited; pausing background lookups", "pause", wait)
 	time.AfterFunc(wait, w.signalWake)
 	return true
+}
+
+func (w *PersonRefreshWorker) resetBackoff() {
+	w.mu.Lock()
+	w.backoff = 0
+	w.mu.Unlock()
 }
 
 func (w *PersonRefreshWorker) paused() bool {
@@ -340,9 +425,8 @@ func (w *PersonRefreshWorker) runManual(done map[int64]struct{}) {
 
 		// A page's lookup that a provider rate limited pauses the
 		// background lookups too; a success doesn't reset their backoff.
-		var limited rateLimitedLookup
-		if err := w.refresh(id, requestedAt); errors.As(err, &limited) {
-			w.rateLimited(err)
+		if err := w.refresh(id, requestedAt); err != nil {
+			w.recordRateLimit(err)
 		}
 		done[id] = struct{}{}
 

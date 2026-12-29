@@ -50,7 +50,8 @@ the same posters:
   reserves its path in that queue, past the build, and saving the row releases it in the same
   transaction. A build that fails or dies anywhere in between leaves its objects to the
   collector. A build waits for a later read while a collector worker holds its path. Deleting a
-  collection also deletes its whole `collection-images/` prefix right away.
+  collection deletes its `collection-images/{collection}/poster/` and `.../backdrop/` images
+  right away. Its collage images stay for the collector.
 - The artwork reconcile sweeps the table like other artwork surfaces. A cleared row reads as a
   missing collage and is rebuilt on the next read.
 
@@ -88,7 +89,7 @@ does this viewer see". Never build a viewer-facing response from `poster_url` al
   collage with `poster_is_collage`, so a client can tell it from an uploaded poster.
 - Jellyfin BoxSets resolve posters for the session's viewer. A collage's image tag carries its
   key and a signature (32 hex digits), so the image route can serve the tagged collage to a
-  request without a session. Collage URLs are never seeded into the shared compat image cache.
+  request without a session. The compat image route keeps no per-node image memo.
 
 Collection list responses differ by viewer. None of them may be cached across profiles.
 
@@ -143,8 +144,9 @@ differences:
   trigger is the same `queue_deleted_collection_collage`.
 - Objects live at `user-collection-images/{collection}/collage/{variant}.{key}.webp`, beside
   uploaded posters. Deleting a collection, a profile or an account deletes the
-  `user-collection-images/{collection}/` prefix of every collection it removed once the delete
-  commits: the profile delete returns the IDs of the collections it deleted, and the account
+  `user-collection-images/{collection}/poster/` and `.../backdrop/` images of every collection it
+  removed once the delete commits, and leaves the collage images to the collector (the delete
+  trigger above queues them): the profile delete returns the IDs of the collections it deleted, and the account
   delete reads them from Postgres in its transaction before the `users` cascade removes them,
   so deleting an account on the per-user SQLite store leaves its collections' artwork. A failed
   cleanup only logs, and nothing retries it.

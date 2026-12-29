@@ -32,6 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import {
   useAdminUserProfile,
+  useAdminUserProfileSetEdits,
   useCreateAdminUserProfile,
   useDeleteAdminUserProfile,
   useUpdateAdminUserProfile,
@@ -48,13 +49,14 @@ import { cn } from "@/lib/utils";
 
 import { formatLastSeen } from "../format";
 import { DetailCard, InitialAvatar } from "../ui";
+import { ProfileSetEditsCard } from "./ProfileSetEditsCard";
+import { ProfileTvAccessDialog } from "./ProfileTvAccessDialog";
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
 /**
  * The account's household profiles, managed by the administrator: add,
- * edit, and delete profiles, and set or remove a profile's PIN (how a
- * forgotten PIN, the primary profile's included, is reset). `manageable` is
+ * edit, and delete profiles, and manage PINs on local profiles. `manageable` is
  * the Owner rule the server applies to these writes: only the Owner changes
  * the Owner's or another admin's profiles; anyone else sees them read-only.
  */
@@ -75,18 +77,25 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const profiles = useAdminUserProfileActivity(user.id);
   const liveQuery = useAdminUserLiveSessions(user.id);
   const watching = new Set((liveQuery.data ?? []).map((session) => session.profile_id));
+  const setEditsServed = capabilities?.profile_set_edits === true;
+  const setEdits = useAdminUserProfileSetEdits(user.id, setEditsServed);
+  const changedHere = new Set(
+    (setEdits.data ?? [])
+      .filter((e) => e.kind === "override" && e.field !== "pin")
+      .map((e) => e.profile_id),
+  );
 
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pinTarget, setPinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [removePinTarget, setRemovePinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserProfileActivity | null>(null);
-
+  const [tvTarget, setTvTarget] = useState<AdminUserProfileActivity | null>(null);
   const count = profiles.data?.length;
   const limit = user.effective_policy.max_profiles;
   const atLimit = count !== undefined && limit >= 1 && count >= limit;
 
   return (
-    <>
+    <div className="space-y-4">
       <DetailCard
         title={t("web.admin.users.detail.profiles.title")}
         description={
@@ -140,9 +149,11 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
               profile={profile}
               seed={index}
               watching={watching.has(profile.id)}
+              changedHere={changedHere.has(profile.id)}
               manage={manage}
               onEdit={() => setEditing({ mode: "edit", id: profile.id })}
               onSetPin={() => setPinTarget(profile)}
+              onTvAccess={() => setTvTarget(profile)}
               onRemovePin={() => setRemovePinTarget(profile)}
               onDelete={() => setDeleteTarget(profile)}
             />
@@ -154,6 +165,8 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
           </p>
         ) : null}
       </DetailCard>
+
+      {setEditsServed ? <ProfileSetEditsCard user={user} manage={manage} /> : null}
 
       {manage ? (
         <>
@@ -174,9 +187,26 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
             profile={deleteTarget}
             onClose={() => setDeleteTarget(null)}
           />
+          {tvTarget && (
+            <ProfileTvAccessDialog
+              key={tvTarget.id}
+              userId={user.id}
+              profile={tvTarget}
+              onClose={() => setTvTarget(null)}
+              onCloseAutoFocus={(event) => {
+                // The menu item that opened the dialog is gone; its menu button is not.
+                const button = [
+                  ...document.querySelectorAll<HTMLElement>("[data-profile-actions]"),
+                ].find((candidate) => candidate.dataset.profileActions === tvTarget.id);
+                if (!button) return;
+                event.preventDefault();
+                button.focus();
+              }}
+            />
+          )}
         </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -184,18 +214,23 @@ function ProfileRow({
   profile,
   seed,
   watching,
+  changedHere,
   manage,
   onEdit,
   onSetPin,
+  onTvAccess,
   onRemovePin,
   onDelete,
 }: {
   profile: AdminUserProfileActivity;
   seed: number;
   watching: boolean;
+  /** The administrator changed a field of this profile from the person's app. */
+  changedHere: boolean;
   manage: boolean;
   onEdit: () => void;
   onSetPin: () => void;
+  onTvAccess: () => void;
   onRemovePin: () => void;
   onDelete: () => void;
 }) {
@@ -221,6 +256,11 @@ function ProfileRow({
           {profile.has_pin ? (
             <Badge variant="outline">{t("web.admin.users.detail.profiles.badge.pin")}</Badge>
           ) : null}
+          {changedHere ? (
+            <Badge variant="outline">
+              {t("web.admin.users.detail.profiles.badge.changedHere")}
+            </Badge>
+          ) : null}
         </div>
         <div className="text-muted-foreground text-xs">
           {watching
@@ -238,6 +278,7 @@ function ProfileRow({
               variant="ghost"
               size="icon-sm"
               aria-label={t("web.admin.users.detail.profiles.actionsFor", { name: profile.name })}
+              data-profile-actions={profile.id}
             >
               <MoreHorizontal />
             </Button>
@@ -246,16 +287,23 @@ function ProfileRow({
             <DropdownMenuItem onSelect={onEdit}>
               {t("web.admin.users.detail.profiles.editProfile")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSetPin}>
-              {profile.has_pin
-                ? t("web.admin.users.detail.profiles.changePin")
-                : t("web.admin.users.detail.profiles.setPin")}
-            </DropdownMenuItem>
-            {profile.has_pin ? (
-              <DropdownMenuItem onSelect={onRemovePin}>
-                {t("web.admin.users.detail.profiles.removePin")}
-              </DropdownMenuItem>
+            {!profile.sync_id ? (
+              <>
+                <DropdownMenuItem onSelect={onSetPin}>
+                  {profile.has_pin
+                    ? t("web.admin.users.detail.profiles.changePin")
+                    : t("web.admin.users.detail.profiles.setPin")}
+                </DropdownMenuItem>
+                {profile.has_pin ? (
+                  <DropdownMenuItem onSelect={onRemovePin}>
+                    {t("web.admin.users.detail.profiles.removePin")}
+                  </DropdownMenuItem>
+                ) : null}
+              </>
             ) : null}
+            <DropdownMenuItem onSelect={onTvAccess}>
+              {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
+            </DropdownMenuItem>
             {profile.is_primary ? null : (
               <>
                 <DropdownMenuSeparator />
@@ -344,7 +392,9 @@ function ProfileEditor({
         libraries={libraries}
         advisoryAgeSupported={server.maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={server.requireAdvisoryAgeSupported}
+        farmAvatarsSupported={server.farmAvatarsSupported}
         requestsAllowedSupported={server.requestsAllowedSupported}
+        excludedTagsSupported={server.excludedTagsSupported}
         save={save}
         className={TOUCH_TARGETS}
         onOpenChange={(next) => {

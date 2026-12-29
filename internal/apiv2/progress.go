@@ -60,7 +60,7 @@ type ProgressSyncItem struct {
 	PositionMs     int64    `json:"position_ms" minimum:"0" doc:"Playback position in milliseconds" example:"1325500"`
 	DurationMs     int64    `json:"duration_ms" minimum:"0" doc:"Known runtime in milliseconds; 0 when unknown" example:"5400000"`
 	ForceOverwrite bool     `json:"force_overwrite,omitempty" doc:"Write the position as given instead of merging it with the stored one" example:"false"`
-	UpdatedAt      *Instant `json:"updated_at,omitempty" doc:"Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it" example:"2026-01-02T03:04:05.000Z"`
+	UpdatedAt      *Instant `json:"updated_at,omitempty" doc:"Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched" example:"2026-01-02T03:04:05.000Z"`
 }
 
 // ProgressSyncInput is the syncProgress command.
@@ -117,6 +117,7 @@ type ProgressCapabilities struct {
 	Capability
 	ClearResumePosition       bool `json:"clear_resume_position" doc:"Whether clearResumePosition is served: it clears a movie or episode's resume position and keeps its watched state and watch history" example:"true"`
 	MarkWatchedRecordsRewatch bool `json:"mark_watched_records_rewatch" doc:"Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op" example:"true"`
+	BatchWatched              bool `json:"batch_watched,omitempty" required:"false" doc:"Whether patchWatched (PATCH /api/v2/watched) is served to atomically mark up to 100 targets watched and/or unwatched in one request" example:"true"`
 }
 
 // ProgressCapabilitiesOutput is the getProgressCapabilities response.
@@ -139,6 +140,7 @@ func registerProgress(reg *Registry) {
 			"List the acting profile's watch progress, newest change first."),
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedProfileState,
 	}, func(ctx context.Context, in *ProgressListInput) (*ProgressCollectionOutput, error) {
 		return reg.listProgress(ctx, cursors, in)
 	})
@@ -148,22 +150,23 @@ func registerProgress(reg *Registry) {
 		RetrySafety:   RetrySafetyNonRetryable,
 		Class:         ClassProfileScoped,
 		ServiceBacked: true,
+		Origins:       grantedProfileState,
 	}, reg.syncProgress)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/progress/capabilities", "getProgressCapabilities", "progress",
-		"The watch progress features this server supports, such as clearing a resume position.")), reg.getProgressCapabilities)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/progress/capabilities", "getProgressCapabilities", "progress",
+		"The watch progress features this server supports, such as clearing a resume position.")), grantedCapability), reg.getProgressCapabilities)
 	// Non-retryable as unmark is: a delayed retry would also clear a position
 	// the profile recorded after the first request.
 	clearPosition := humaOp(http.MethodDelete, Prefix+"/progress/{media_item_id}/position", "clearResumePosition", "progress",
 		"Clear the acting profile's resume position on a movie or episode, keeping its watched state and watch history. An item without a resume position is a no-op.")
 	clearPosition.DefaultStatus = http.StatusNoContent
-	Register(reg, Operation{Operation: clearPosition, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}, reg.clearResumePosition)
+	Register(reg, Operation{Operation: clearPosition, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.clearResumePosition)
 }
 
 func (reg *Registry) getProgressCapabilities(_ context.Context, _ *CapabilityInput) (*ProgressCapabilitiesOutput, error) {
 	if reg.deps.Watch == nil {
 		return &ProgressCapabilitiesOutput{Body: ProgressCapabilities{Capability: Capability{State: StateNotConfigured}}}, nil
 	}
-	return &ProgressCapabilitiesOutput{Body: ProgressCapabilities{Capability: Capability{State: StateAvailable}, ClearResumePosition: true, MarkWatchedRecordsRewatch: true}}, nil
+	return &ProgressCapabilitiesOutput{Body: ProgressCapabilities{Capability: Capability{State: StateAvailable}, ClearResumePosition: true, MarkWatchedRecordsRewatch: true, BatchWatched: true}}, nil
 }
 
 // clearResumePosition resets a movie or episode to no resume position for the

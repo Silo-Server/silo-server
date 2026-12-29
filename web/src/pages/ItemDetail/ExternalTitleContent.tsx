@@ -14,6 +14,7 @@ import { MoreLikeThisRow } from "@/components/RecommendationGrid";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { SeasonStatus } from "@/components/RequestSeasonsDialog";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { formatRequestSeasonMeta, tmdbImageURL } from "@/lib/mediaRequests";
 import DetailHero from "./DetailHero";
@@ -22,7 +23,7 @@ import HeroCrewLine from "./components/HeroCrewLine";
 import MetadataBadges from "./components/MetadataBadges";
 import RequestActionBar from "./components/RequestActionBar";
 import ScoreRow from "./components/ScoreRow";
-import { SeasonRail } from "./SeasonCarousel";
+import { SeasonRail } from "./SeasonRail";
 import { useT } from "@/i18n";
 
 interface ExternalTitleContentProps {
@@ -97,11 +98,10 @@ export default function ExternalTitleContent({ item, libraryHref }: ExternalTitl
 
 /** A series' seasons with what the library has and what is requested, like the library's season row. */
 function TitleSeasons({ seasons }: { seasons: RequestMediaSeason[] }) {
-  const t = useT();
   return (
     <SeasonRail count={seasons.length}>
       {seasons.map((season) => {
-        const name = t("web.detail.seasons.numbered", { season: season.season_number });
+        const name = seasonDisplayName(season.season_number);
         const poster = tmdbImageURL(season.poster_path);
         return (
           <li key={season.season_number} className="embla__slide w-[160px] shrink-0 sm:w-[170px]">
@@ -124,7 +124,7 @@ function TitleSeasons({ seasons }: { seasons: RequestMediaSeason[] }) {
               dir="auto"
               className="bidi-text truncate px-0.5 pt-2.5 text-[0.8125rem] font-semibold"
             >
-              {season.name || name}
+              {name}
             </p>
             <p className="text-muted-foreground truncate px-0.5 text-xs">
               {formatRequestSeasonMeta(season)}

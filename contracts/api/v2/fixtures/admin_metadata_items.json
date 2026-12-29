@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "content_id": "series-1",
+      "type": "series",
+      "title": "Show",
+      "year": 2010,
+      "status": "matched",
+      "library_ids": [
+        "3",
+        "4"
+      ],
+      "lock_count": 2,
+      "missing_artwork": true
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7ImsiOiJzaG93IiwiaWQiOiJzZXJpZXMtMSJ9fQ.1N4GM3pfsRFwk-1-Q3_lYV4gUBpvYMzqpHg0Mhey6B0",
+    "has_more": true
+  }
+}

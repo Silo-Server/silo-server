@@ -188,8 +188,9 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 	}
 
 	if prefix := strings.TrimSpace(f.NamePrefix); prefix != "" {
-		conditions = append(conditions, sortTitlePrefixCondition(argIdx))
-		args = append(args, likePrefixPattern(prefix))
+		condition, arg := sortTitlePrefixCondition(prefix, argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		argIdx++
 	}
 
@@ -213,6 +214,12 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 		))
 		args = append(args, f.AllowedLibraryIDs)
 		argIdx++
+	}
+
+	// With no library named or allowed, a favorite must still be in a library:
+	// one held only by the file removal grace is gone from its library pages.
+	if f.LibraryID <= 0 && f.AllowedLibraryIDs == nil {
+		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
 	}
 
 	if len(f.DisabledLibraryIDs) > 0 {

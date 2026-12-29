@@ -4,6 +4,7 @@ import {
   requireNotificationAuthority,
   captureNotificationAuthority,
 } from "@/api/v2/notifications";
+import { readableErrorText } from "@/api/v2/request";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -652,12 +653,11 @@ function WebPushSection() {
       setThisEndpoint(sub?.endpoint ?? null);
       toast.success(t("web.settings.notifications.push.enabled"));
     } catch (error) {
-      if (isCapturedProfileAuthorityActive(authority))
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.settings.notifications.push.enableFailed"),
-        );
+      if (isCapturedProfileAuthorityActive(authority)) {
+        // The toast hides the browser's own reason; keep it for whoever debugs this.
+        console.error("[WebPush]", error);
+        toast.error(readableErrorText(error, t("web.settings.notifications.push.enableFailed")));
+      }
     } finally {
       setBusy(false);
       if (isCapturedProfileAuthorityActive(authority))
@@ -676,12 +676,10 @@ function WebPushSection() {
       requireNotificationAuthority(authority);
       setThisEndpoint(null);
     } catch (error) {
-      if (isCapturedProfileAuthorityActive(authority))
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.settings.notifications.push.disableFailed"),
-        );
+      if (isCapturedProfileAuthorityActive(authority)) {
+        console.error("[WebPush]", error);
+        toast.error(readableErrorText(error, t("web.settings.notifications.push.disableFailed")));
+      }
     } finally {
       setBusy(false);
       if (isCapturedProfileAuthorityActive(authority))
@@ -861,9 +859,7 @@ function WebhookFormDialog({
           return;
         }
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.settings.notifications.webhooks.createFailed"),
+          readableErrorText(error, t("web.settings.notifications.webhooks.createFailed")),
         );
       },
     });

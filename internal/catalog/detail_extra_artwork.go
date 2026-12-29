@@ -95,6 +95,25 @@ func hasItemBackdrops(detail *ItemDetail) bool {
 	return detail != nil && (detail.Type == playableTypeMovie || detail.Type == playableTypeSeries)
 }
 
+// EpisodeStillPaths returns each episode's own still path, keyed by content ID,
+// in one query. Episodes without a still, and unknown IDs, are absent.
+func (s *DetailService) EpisodeStillPaths(ctx context.Context, contentIDs []string) (map[string]string, error) {
+	if s == nil || s.episodeRepo == nil || len(contentIDs) == 0 {
+		return nil, nil
+	}
+	contexts, err := s.episodeRepo.ListCardContexts(ctx, contentIDs)
+	if err != nil {
+		return nil, err
+	}
+	stills := make(map[string]string, len(contexts))
+	for id, c := range contexts {
+		if c.StillPath != "" {
+			stills[id] = c.StillPath
+		}
+	}
+	return stills, nil
+}
+
 // ExtraBackdropPaths returns the cached artwork paths of each item's backdrops
 // after the primary, in display order. A backdrop still waiting for the image
 // cache has no path yet and is left out.

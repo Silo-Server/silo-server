@@ -44,6 +44,8 @@ const (
 	// here: this server's environment sets it, or sets another setting of
 	// the outside-service connection it belongs to (outboundBundles).
 	SettingManagedByEnvironment = "managed_by_environment"
+	// SettingRestored is a setting a restore wrote, in its report.
+	SettingRestored = "restored"
 )
 
 // Reasons an item cannot be chosen, is restored only in part, or was left
@@ -80,7 +82,8 @@ const (
 	// catalog and restores it again for its settings.
 	ReasonNeedsInstall = "needs_install"
 	// ReasonKeptStricter: every setting of the page that differs would
-	// widen access, so the live values stay.
+	// widen access, so the live values stay. A page kept back for several
+	// reasons carries the first (settingCounts.keptBack).
 	ReasonKeptStricter = "kept_stricter"
 	// ReasonUnverifiedBackup: what the item would restore connects to
 	// outside services, which a backup this server cannot verify never
@@ -159,6 +162,14 @@ type RestoreTargets struct {
 	// revision collector (catalog.ArtworkRevisionTracker), as the image
 	// cache does around its uploads. Nil tracks nothing.
 	TrackArtwork func(ctx context.Context, originalPath, imageType string, objectKeys []string) error
+	// ReserveArtwork reserves the exact keys of an admin collection image with
+	// the revision collector inside the item's transaction, as an upload
+	// reserves its keys before writing them (catalog.ReserveArtworkInTx). It
+	// reports held while a collector worker processes the path; the restore
+	// of that collection's art then fails and can be run again. It runs in the
+	// item's own transaction because the item holds a pool connection and a
+	// pool of one has no second one. Nil reserves nothing.
+	ReserveArtwork func(ctx context.Context, tx pgx.Tx, originalPath, imageType string, objectKeys []string) (held bool, err error)
 	// CheckFolder validates a library folder as the library editor does.
 	CheckFolder func(ctx context.Context, path string) error
 	// CreateJob queues the backup_restore admin job.
@@ -624,4 +635,14 @@ type ReportItem struct {
 	MissingBlobs    []string `json:"missing_blobs,omitempty"`
 	// Account is a users item's outcome per profile.
 	Account *ReportAccount `json:"account,omitempty"`
+	// Settings is what the restore did with each setting of a settings page it
+	// restored, cleared or left out, so a client can say it in its own language.
+	Settings []ReportSetting `json:"settings,omitempty"`
+}
+
+// ReportSetting is one setting of a settings page a restore ran:
+// SettingRestored, SettingCleared, or the status it was left out with.
+type ReportSetting struct {
+	Key    string `json:"key"`
+	Status string `json:"status"`
 }

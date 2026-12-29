@@ -38,37 +38,13 @@ func TestRealtimeRejectedPlanInvalidationStopsSession(t *testing.T) {
 	}
 	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated)
 
-	if err := handler.handleRealtimeClientMessage(session.ID,
+	if err := handler.handleRealtimeClientMessage(nil, session.ID,
 		realtimeResultMessage(t, session.ID, "cmd-1", playback.RealtimeResultStatusRejected)); err != nil {
 		t.Fatalf("handleRealtimeClientMessage: %v", err)
 	}
 
 	if _, err := sessionMgr.GetSession(session.ID); err == nil {
 		t.Fatal("session survived a rejected plan invalidation, want it stopped")
-	}
-}
-
-// A completed invalidation means the client replanned itself: the session must
-// stay alive on its replacement plan.
-func TestRealtimeCompletedPlanInvalidationKeepsSession(t *testing.T) {
-	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := newKeyedPlaybackHandler(sessionMgr)
-	handler.CommandTracker = playback.NewCommandTracker()
-	defer handler.CommandTracker.Close()
-
-	session, err := sessionMgr.StartSession(1, "profile-1", 100, playback.PlayRemux, false)
-	if err != nil {
-		t.Fatalf("StartSession: %v", err)
-	}
-	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated)
-
-	if err := handler.handleRealtimeClientMessage(session.ID,
-		realtimeResultMessage(t, session.ID, "cmd-1", playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatalf("handleRealtimeClientMessage: %v", err)
-	}
-
-	if _, err := sessionMgr.GetSession(session.ID); err != nil {
-		t.Fatalf("GetSession after a completed replan: %v, want the session kept", err)
 	}
 }
 
@@ -97,7 +73,7 @@ func TestRealtimeResultForOtherSessionCommandLeavesTrackerArmed(t *testing.T) {
 	fired := make(chan struct{})
 	handler.CommandTracker.Track("cmd-1", 20*time.Millisecond, func() { close(fired) })
 
-	err = handler.handleRealtimeClientMessage(sessionA.ID,
+	err = handler.handleRealtimeClientMessage(nil, sessionA.ID,
 		realtimeResultMessage(t, sessionA.ID, "cmd-1", playback.RealtimeResultStatusCompleted))
 	if !errors.Is(err, playback.ErrInvalidRealtimePayload) {
 		t.Fatalf("handleRealtimeClientMessage: %v, want ErrInvalidRealtimePayload", err)

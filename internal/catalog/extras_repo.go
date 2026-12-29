@@ -35,6 +35,25 @@ func NewExtraRepository(pool *pgxpool.Pool) *ExtraRepository {
 // still columns are left alone; Upsert returns the row's current
 // still_source so the scanner can tell whether its sidecar changed.
 func (r *ExtraRepository) Upsert(ctx context.Context, extra models.MediaExtra) (string, error) {
+	return upsertExtra(ctx, r.pool, extra, nil)
+}
+
+// UpsertTx returns the previous owner for change notifications. If an insert
+// races the initial lookup, the conditional upsert retries via the queue
+// instead of silently replacing an owner we never observed.
+func (r *ExtraRepository) UpsertTx(ctx context.Context, tx pgx.Tx, extra models.MediaExtra) (string, string, error) {
+	var former string
+	err := tx.QueryRow(ctx, "SELECT parent_id FROM media_extras WHERE content_id=$1 FOR UPDATE", extra.ContentID).Scan(&former)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", "", err
+	}
+	source, err := upsertExtra(ctx, tx, extra, &former)
+	return source, former, err
+}
+
+func upsertExtra(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, extra models.MediaExtra, former *string) (string, error) {
 	if strings.TrimSpace(extra.ContentID) == "" {
 		return "", errors.New("extra content_id is required")
 	}
@@ -42,7 +61,7 @@ func (r *ExtraRepository) Upsert(ctx context.Context, extra models.MediaExtra) (
 		return "", errors.New("extra parent_id is required")
 	}
 	var stillSource string
-	err := r.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		INSERT INTO media_extras (content_id, parent_id, kind, title, sort_order)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (content_id) DO UPDATE SET
@@ -51,8 +70,9 @@ func (r *ExtraRepository) Upsert(ctx context.Context, extra models.MediaExtra) (
 			title = EXCLUDED.title,
 			sort_order = EXCLUDED.sort_order,
 			updated_at = now()
+		WHERE $6::text IS NULL OR media_extras.parent_id=$6
 		RETURNING still_source`,
-		extra.ContentID, extra.ParentID, string(extra.Kind), extra.Title, extra.SortOrder).
+		extra.ContentID, extra.ParentID, string(extra.Kind), extra.Title, extra.SortOrder, former).
 		Scan(&stillSource)
 	if err != nil {
 		return "", fmt.Errorf("upsert media extra: %w", err)

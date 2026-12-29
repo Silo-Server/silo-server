@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -57,6 +58,7 @@ type DownloadHandler struct {
 	svc              DownloadService
 	nodePlanner      nodepool.DownloadPlanner
 	jwtSecret        func() string
+	streamTokens     *auth.StreamTokens
 	proxyHTTPClient  *http.Client
 	linkIssuer       DirectDownloadLinkIssuer
 	preflightMu      sync.Mutex
@@ -88,6 +90,13 @@ func NewDownloadHandler(svc DownloadService) *DownloadHandler {
 func (h *DownloadHandler) SetProxyDelivery(planner nodepool.DownloadPlanner, jwtSecret func() string) {
 	h.nodePlanner = planner
 	h.jwtSecret = jwtSecret
+}
+
+// SetStreamTokens makes proxy download tokens follow the proxy's token format:
+// Ed25519 for a proxy that verifies it, HS256 otherwise. Without it every
+// download token is HS256.
+func (h *DownloadHandler) SetStreamTokens(tokens *auth.StreamTokens) {
+	h.streamTokens = tokens
 }
 
 // DirectDownloadLinkIssuer signs direct-download link tokens;
@@ -130,6 +139,18 @@ func (h *DownloadHandler) CreateDirectDownloadLink(ctx context.Context, fileID i
 	if _, err := resolver.ResolveDirectFile(ctx, claims.UserID, fileID, "", AccessFilterFromContext(ctx, "")); err != nil {
 		return "", time.Time{}, err
 	}
+	// A browser that opens a refused link shows an error page, so say it now.
+	// The link is opened without a device header, except that a connected app's
+	// requests get its enrolled key as their device.
+	if checker, ok := h.svc.(directTransferChecker); ok {
+		client := claims.SessionID
+		if claims.GrantedAppKeyID != "" {
+			client = GrantedDownloadDevicePrefix + claims.GrantedAppKeyID
+		}
+		if err := checker.CheckDirectTransfer(downloads.WithTransferClient(ctx, profileID, client), claims.UserID, fileID); err != nil {
+			return "", time.Time{}, err
+		}
+	}
 	return h.linkIssuer.GenerateDirectDownloadLinkToken(claims.UserID, claims.Role, claims.SessionID, profileID, claims.ImpersonatorUserID, fileID)
 }
 
@@ -151,6 +172,45 @@ func (h *DownloadHandler) withDownloadNaming(r *http.Request) *http.Request {
 type downloadFileResolver interface {
 	ResolveDirectFile(ctx context.Context, userID, fileID int, format string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
 	ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*downloads.FileTarget, error)
+}
+
+// GrantedDownloadDevicePrefix starts the device ID that a connected app's
+// downloads get from its enrolled key.
+const GrantedDownloadDevicePrefix = "silo-app-"
+
+// directTransferChecker tells whether a direct download would be admitted.
+type directTransferChecker interface {
+	CheckDirectTransfer(ctx context.Context, userID, fileID int) error
+}
+
+// transferLimiter tells whether a proxy must hold a slot for what it sends.
+type transferLimiter interface {
+	LimitsTransfers(ctx context.Context) bool
+}
+
+var (
+	_ directTransferChecker = (*downloads.Service)(nil)
+	_ transferLimiter       = (*downloads.Service)(nil)
+)
+
+// withTransferClient names the client a direct or account-level download is
+// for: its device, or else its login session, which a download link carries.
+func withTransferClient(r *http.Request) context.Context {
+	return downloads.WithTransferClient(r.Context(), apimw.GetProfileID(r.Context()), transferClientKey(r))
+}
+
+func transferClientKey(r *http.Request) string {
+	if device := deviceMetadataFromRequest(r).DeviceID; device != "" {
+		return device
+	}
+	claims := apimw.GetClaims(r.Context())
+	if claims == nil {
+		return ""
+	}
+	if claims.SessionID == "" && claims.APIKeyID > 0 {
+		return "api-key-" + strconv.FormatInt(claims.APIKeyID, 10)
+	}
+	return claims.SessionID
 }
 
 const (
@@ -198,7 +258,8 @@ func (h *DownloadHandler) handleDirectDownload(w http.ResponseWriter, r *http.Re
 	}
 
 	filter := requestAccessFilter(r)
-	if delegate {
+	// A proxy token is independent of the session after issue. Keep app downloads on the live session path.
+	if delegate && !apimw.GetClaims(r.Context()).IsGrantedApp() {
 		if handled, redirectErr := h.redirectDirectDownload(r.Context(), w, r, userID, fileID, r.URL.Query().Get("format"), filter); redirectErr != nil {
 			h.writeDownloadError(w, redirectErr)
 			return
@@ -206,7 +267,7 @@ func (h *DownloadHandler) handleDirectDownload(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
-	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) {
+	serveCtx := downloads.WithServeAuthorized(withTransferClient(r), func(target downloads.FileTarget) {
 		attachTransfer(r.Context(), userID, apimw.GetProfileID(r.Context()), target.MediaFileID)
 	})
 	// A multi-gigabyte original outlives the API server's absolute WriteTimeout,
@@ -239,17 +300,12 @@ func (h *DownloadHandler) redirectDirectDownload(ctx context.Context, w http.Res
 	if err != nil {
 		return false, err
 	}
-	// The profile has to travel with the redirect. Hardcoding "" here recorded
-	// the telemetry transfer, the proxy's own attach (from the token claim) and
-	// the node session against no profile at all, so proxy-served traffic went
-	// missing from per-profile attribution while the same file served locally
-	// was attributed correctly.
+	// The profile travels in the proxy's token, so bytes the proxy serves are
+	// attributed to it as they are when this server sends the file.
 	profileID := apimw.GetProfileID(ctx)
-	handled, err := h.redirectToProxy(w, r, secret, target, userID, profileID)
-	if handled {
-		attachTransfer(ctx, userID, profileID, target.MediaFileID)
-	}
-	return handled, err
+	// The redirect is not attached as a transfer: the proxy measures the file
+	// itself, and this response's few bytes would record a second download.
+	return h.redirectToProxy(w, r, secret, target, userID, profileID)
 }
 
 func (h *DownloadHandler) redirectManagedDownload(ctx context.Context, w http.ResponseWriter, r *http.Request, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (bool, error) {
@@ -261,11 +317,9 @@ func (h *DownloadHandler) redirectManagedDownload(ctx context.Context, w http.Re
 	if err != nil {
 		return false, err
 	}
-	handled, err := h.redirectToProxy(w, r, secret, target, userID, profileID)
-	if handled {
-		attachTransfer(ctx, userID, profileID, target.MediaFileID)
-	}
-	return handled, err
+	// The redirect is not attached as a transfer: the proxy measures the file
+	// itself, and this response's few bytes would record a second download.
+	return h.redirectToProxy(w, r, secret, target, userID, profileID)
 }
 
 func (h *DownloadHandler) proxyTarget() (downloadFileResolver, string, bool) {
@@ -296,8 +350,11 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	}
 	sessionID := fmt.Sprintf("download-%s-%d", reservationKey, time.Now().UnixNano())
 	accessPath := netaccess.PathFromContext(r.Context())
+	// The token is bound to the proxy's stream_nodes row, so a proxy with no
+	// row id is never picked: a token it could not be bound to would let any
+	// proxy serve it.
 	plan := h.nodePlanner.PlanDownloadWith(sessionID, func(node *nodepool.Node) bool {
-		return node.ClientURLFor(accessPath) != ""
+		return node.ID > 0 && node.ClientURLFor(accessPath) != ""
 	}, target.OriginNodeGroup)
 	if plan.ProxyNode == nil {
 		return false, nil
@@ -326,7 +383,12 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		}
 		playMethod = streamtoken.PlayMethodToneMapDownload
 	}
-	token, err := streamtoken.Sign(streamtoken.Claims{
+	if limiter, ok := h.svc.(transferLimiter); ok && limiter.LimitsTransfers(r.Context()) {
+		playMethod = streamtoken.PlayMethodHeldDownload
+	}
+	// pxnid binds the HS256 token to the proxy; an Ed25519 token is bound by
+	// renid as well, which the signer sets for the same proxy.
+	token, err := auth.SignStreamTokenFor(h.streamTokens, secret, plan.ProxyNode, streamtoken.Claims{
 		SessionID:                    sessionID,
 		MediaPath:                    mediaPath,
 		PlayMethod:                   playMethod,
@@ -336,13 +398,20 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		DownloadArtifactSize:         target.ExpectedArtifactSize,
 		DownloadExecutionFingerprint: target.ExpectedExecutionFingerprint,
 		DownloadFilename:             downloadFilename,
+		DownloadID:                   target.DownloadID,
+		DownloadClient:               transferClientKey(r),
 		UserID:                       userID,
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
-	}, secret, proxyDownloadTokenTTL)
+		ProxyNodeID:                  plan.ProxyNode.ID,
+	}, proxyDownloadTokenTTL)
 	if err != nil {
+		// No current signing keys, or no usable key for this proxy's row:
+		// this server serves the download, as when the preflight fails.
+		slog.WarnContext(r.Context(), "could not sign a proxy download token; serving the download from this server",
+			"proxy_node_id", plan.ProxyNode.ID, "error", err)
 		releaseReservation()
-		return false, fmt.Errorf("sign proxy download token: %w", err)
+		return false, nil
 	}
 	// The location is what the client downloads from, so it uses the proxy's
 	// client-facing URL for this access path. The preflight below dials the
@@ -351,7 +420,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	// be unreachable from here — a tailnet origin resolves only on tailnet
 	// members, and this process need not be one. The verdict is about the
 	// proxy's ability to read the file, not about any one access path, so the
-	// cache key is the backend URL plus the target and is shared by every path.
+	// cache key is the backend URL, the proxy's row id and the target, and is
+	// shared by every path. The row id is in it because the token is bound to
+	// that row: two rows that share a backend URL answer differently.
 	tokenPath := "/downloads/file/" + url.PathEscape(token)
 	location := clientBase + tokenPath
 	targetKey := target.Path
@@ -359,7 +430,8 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		targetKey = target.OriginNodeURL + "\x00" + target.OriginArtifactID
 	}
 	backendBase := strings.TrimRight(plan.ProxyNode.URL, "/")
-	cacheKey := backendBase + "\x00" + targetKey
+	// An older proxy refuses a held download's token and serves the other.
+	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + playMethod + "\x00" + targetKey
 	if !h.proxyCanServe(r.Context(), cacheKey, backendBase+tokenPath) {
 		releaseReservation()
 		return false, nil
@@ -409,7 +481,15 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 		reachable = resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
 	}
 	if err == nil && !reachable {
-		slog.DebugContext(ctx, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
+		// A proxy that refuses the token it was issued (403, or 503 while it
+		// cannot name itself) is misconfigured, and every download it would
+		// have served leaves through the API. The cache above spaces this to
+		// one line per proxy and target every few seconds.
+		level := slog.LevelDebug
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusServiceUnavailable {
+			level = slog.LevelWarn
+		}
+		slog.Log(ctx, level, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
 	}
 	h.preflightMu.Lock()
 	if h.preflightCache == nil {
@@ -421,6 +501,9 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 }
 
 func (h *DownloadHandler) writeDownloadError(w http.ResponseWriter, err error) {
+	if seconds := downloads.LimitRetryAfter(err); seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	}
 	switch {
 	case errors.Is(err, downloads.ErrFeatureDisabled):
 		writeError(w, http.StatusForbidden, "feature_disabled", "Downloads are disabled")

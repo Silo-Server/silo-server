@@ -1,0 +1,220 @@
+{
+ "description": "Requests exactly as AudioBooth (iOS) and the official Audiobookshelf app send them; see the client call-site tables in docs/architecture/audiobookshelf-compat.md.",
+ "items": {
+  "bk1": "Arthur Conan Doyle/Sherlock Holmes/1 - The Adventures of Sherlock Holmes",
+  "bk2": "Arthur Conan Doyle/Sherlock Holmes/2 - The Memoirs of Sherlock Holmes",
+  "disc": "Ada Lab/Lab Saga/Lab Saga 2 - The Disc Book",
+  "chap": "Ada Lab/Lab Saga/Lab Saga 1 - The Chaptered Book"
+ },
+ "calls": [
+  {
+   "name": "status",
+   "method": "GET",
+   "path": "/status",
+   "auth": false
+  },
+  {
+   "name": "ping",
+   "method": "GET",
+   "path": "/ping",
+   "auth": false
+  },
+  {
+   "name": "authorize",
+   "method": "POST",
+   "path": "/api/authorize"
+  },
+  {
+   "name": "me",
+   "method": "GET",
+   "path": "/api/me"
+  },
+  {
+   "name": "libraries",
+   "method": "GET",
+   "path": "/api/libraries"
+  },
+  {
+   "name": "libraries include=stats (Android)",
+   "method": "GET",
+   "path": "/api/libraries?include=stats"
+  },
+  {
+   "name": "library include=filterdata",
+   "method": "GET",
+   "path": "/api/libraries/{lib}?include=filterdata"
+  },
+  {
+   "name": "items AudioBooth title sort",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?minified=1&limit=100&page=0&sort=media.metadata.title&desc=0&collapseseries=0"
+  },
+  {
+   "name": "items ABS app added desc collapsed",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=20&page=0&minified=1&sort=addedAt&desc=1&include=rssfeed,numEpisodesIncomplete&collapseseries=1"
+  },
+  {
+   "name": "items ABS app series filter (double-encoded padding)",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=20&page=0&minified=1&sort=media.metadata.title&desc=0&filter={disc_series_fq}"
+  },
+  {
+   "name": "items ABS app author filter (double-encoded padding)",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=20&page=0&minified=1&filter={bk1_author_fq}"
+  },
+  {
+   "name": "items progress not-started",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=20&page=0&minified=1&filter=progress.bm90LXN0YXJ0ZWQ%253D"
+  },
+  {
+   "name": "items issues",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?limit=20&page=0&minified=1&filter=issues.MQ%253D%253D"
+  },
+  {
+   "name": "series AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/series?limit=20&page=0&sort=name&desc=0"
+  },
+  {
+   "name": "series ABS app",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/series?limit=20&page=0&minified=1&sort=name&desc=0&include=rssfeed"
+  },
+  {
+   "name": "series detail ABS app",
+   "method": "GET",
+   "path": "/api/series/{disc_series}?include=progress,rssfeed"
+  },
+  {
+   "name": "authors AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/authors?minified=1&limit=50&page=0&sort=name&desc=0"
+  },
+  {
+   "name": "authors ABS app",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/authors"
+  },
+  {
+   "name": "author detail AudioBooth",
+   "method": "GET",
+   "path": "/api/authors/{bk1_author}?include=items,series"
+  },
+  {
+   "name": "narrators AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/narrators"
+  },
+  {
+   "name": "search AudioBooth holmes",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=holmes&limit=100"
+  },
+  {
+   "name": "search AudioBooth lab saga",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=lab%20saga&limit=100"
+  },
+  {
+   "name": "search ABS app",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=wells"
+  },
+  {
+   "name": "collections AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/collections?limit=20&page=0"
+  },
+  {
+   "name": "playlists AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/playlists?limit=20&page=0"
+  },
+  {
+   "name": "personalized AudioBooth",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/personalized"
+  },
+  {
+   "name": "personalized ABS app",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/personalized?minified=1&include=rssfeed,numEpisodesIncomplete"
+  },
+  {
+   "name": "item AudioBooth",
+   "method": "GET",
+   "path": "/api/items/{bk1}?expanded=1"
+  },
+  {
+   "name": "item Android include=progress",
+   "method": "GET",
+   "path": "/api/items/{bk2}?expanded=1&include=progress"
+  },
+  {
+   "name": "item web include=rssfeed",
+   "method": "GET",
+   "path": "/api/items/{disc}?expanded=1&include=rssfeed"
+  },
+  {
+   "name": "item chaptered m4b",
+   "method": "GET",
+   "path": "/api/items/{chap}?expanded=1"
+  },
+  {
+   "name": "items-in-progress",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "listening sessions AudioBooth",
+   "method": "GET",
+   "path": "/api/me/listening-sessions?page=0&itemsPerPage=10"
+  },
+  {
+   "name": "item listening sessions AudioBooth",
+   "method": "GET",
+   "path": "/api/me/item/listening-sessions/{bk1}?page=0&itemsPerPage=10"
+  },
+  {
+   "name": "listening stats",
+   "method": "GET",
+   "path": "/api/me/listening-stats"
+  },
+  {
+   "name": "year stats",
+   "method": "GET",
+   "path": "/api/me/stats/year/{year}"
+  },
+  {
+   "name": "cover AudioBooth raw",
+   "method": "GET",
+   "path": "/api/items/{bk1}/cover?raw=1",
+   "raw": true,
+   "auth": false
+  },
+  {
+   "name": "cover watch jpeg",
+   "method": "GET",
+   "path": "/api/items/{bk2}/cover?format=jpeg",
+   "raw": true,
+   "auth": false
+  },
+  {
+   "name": "cover missing",
+   "method": "GET",
+   "path": "/api/items/{disc}/cover",
+   "raw": true,
+   "auth": false
+  },
+  {
+   "name": "file download (Android downloader)",
+   "method": "GET",
+   "path": "/api/items/{disc}/file/{disc_ino}/download",
+   "raw": true
+  }
+ ]
+}

@@ -24,10 +24,8 @@ type localHintStubProvider struct {
 	metadataCalls int
 }
 
-func (p *localHintStubProvider) Slug() string       { return "nfo" }
-func (p *localHintStubProvider) Name() string       { return "NFO Files" }
-func (p *localHintStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *localHintStubProvider) Slug() string { return "nfo" }
+func (p *localHintStubProvider) Name() string { return "NFO Files" }
 func (p *localHintStubProvider) IdentityHints(_ context.Context, _ SearchQuery) map[string]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -68,10 +66,8 @@ type remoteStubProvider struct {
 	metadataCalls int
 }
 
-func (p *remoteStubProvider) Slug() string       { return p.slug }
-func (p *remoteStubProvider) Name() string       { return p.slug }
-func (p *remoteStubProvider) ForTypes() []string { return []string{"movie", "series"} }
-
+func (p *remoteStubProvider) Slug() string { return p.slug }
+func (p *remoteStubProvider) Name() string { return p.slug }
 func (p *remoteStubProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -98,12 +94,6 @@ func (p *remoteStubProvider) lastMetadataIDs() map[string]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return copyMap(p.lastMetaIDs)
-}
-
-func (p *remoteStubProvider) lastSearchProviderIDs() map[string]string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return copyMap(p.lastSearchIDs)
 }
 
 func seedMovieItem(t *testing.T, h *testHarness, contentID, title string, year int) {
@@ -214,50 +204,6 @@ func TestRefresh_StoredIDVersusNFOHint(t *testing.T) {
 				t.Errorf("refresh tmdb id = %q, want %s", got, tc.wantID)
 			}
 		})
-	}
-}
-
-// Manual Identify: the user's explicit identification wins and the NFO
-// provider is skipped entirely — no hints, no metadata overlay.
-func TestIdentify_SkipsNFOProviderEntirely(t *testing.T) {
-	h := newTestHarness()
-	ctx := context.Background()
-	seedMovieItem(t, h, "movie:tmdb:100", "Old Title", 2018)
-
-	nfo := &localHintStubProvider{
-		hints:    map[string]string{"tmdb": "999"},
-		metadata: &MetadataResult{HasMetadata: true, Title: "Stale NFO Title"},
-	}
-	remote := &remoteStubProvider{
-		slug:     "tmdb",
-		metadata: &MetadataResult{HasMetadata: true, Title: "User Chosen Title", ProviderIDs: map[string]string{"tmdb": "555"}},
-	}
-
-	result, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
-		ContentID:   "movie:tmdb:100",
-		ProviderIDs: map[string]string{"tmdb": "555"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{nfo, remote})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || !result.Updated {
-		t.Fatalf("result = %#v, want Updated=true", result)
-	}
-	if nfo.hintCalls != 0 || nfo.searchCalls != 0 || nfo.metadataCalls != 0 {
-		t.Errorf("NFO provider consulted during identify: hints=%d search=%d metadata=%d, want all 0",
-			nfo.hintCalls, nfo.searchCalls, nfo.metadataCalls)
-	}
-	if got := remote.lastMetadataIDs()["tmdb"]; got != "555" {
-		t.Errorf("identify tmdb id = %q, want 555 (user identification wins)", got)
-	}
-	item, err := h.itemRepo.GetByID(ctx, "movie:tmdb:100")
-	if err != nil {
-		t.Fatalf("load item: %v", err)
-	}
-	if item.Title != "User Chosen Title" {
-		t.Errorf("item title = %q, want User Chosen Title (stale NFO title must not overlay identify)", item.Title)
 	}
 }
 

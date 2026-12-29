@@ -82,7 +82,6 @@ const ADMIN_ROOT: AdminTitle = {
 
 const ADMIN_TITLES: Record<string, AdminTitle> = {
   "access-groups": adminPage("accessGroups"),
-  activity: adminPage("activity"),
   "api-keys": adminPage("apiKeys"),
   autoscan: adminPage("autoscan"),
   backups: adminPage("backups"),
@@ -92,6 +91,8 @@ const ADMIN_TITLES: Record<string, AdminTitle> = {
   downloads: adminPage("downloads"),
   history: adminPage("history"),
   "history-import": adminPage("historyImport"),
+  insights: adminPage("insights"),
+  issues: adminPage("issues"),
   "marker-history": adminPage("markerHistory"),
   libraries: adminPage("libraries"),
   logs: adminPage("logs"),
@@ -106,6 +107,18 @@ const ADMIN_TITLES: Record<string, AdminTitle> = {
   settings: adminPage("settings"),
   tasks: adminPage("tasks"),
   users: adminPage("users"),
+};
+
+/**
+ * TV pages, by the section they are in. A record's page names itself, and the
+ * shell must not name it again: a new channel's page keeps its section's title
+ * when it moves to the channel's own address.
+ */
+const TV_TITLES: Record<string, MessageKey> = {
+  channels: "web.admin.tv.channels.title",
+  collections: "web.admin.tv.nav.collections",
+  sources: "web.admin.tv.setup.sources",
+  "guide-sources": "web.admin.tv.setup.sources",
 };
 
 export function formatDocumentTitle(label?: string | null): string {
@@ -156,6 +169,11 @@ function adminTitle(pathname: string): AdminTitle {
 
   if (adminSegment === "plugins" && nestedSegment) {
     return adminPage("plugin");
+  }
+
+  if (adminSegment === "live") {
+    const tab = TV_TITLES[nestedSegment ?? ""];
+    if (tab) return { tab, header: "web.tv.title" };
   }
 
   return ADMIN_TITLES[adminSegment] ?? ADMIN_ROOT;

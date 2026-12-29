@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // fakeRows yields preset all-string rows for the backfill SELECT.
@@ -36,6 +37,7 @@ func (f *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn
 func (f *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
 func (f *fakeRows) Values() ([]any, error)                       { return nil, nil }
 func (f *fakeRows) RawValues() [][]byte                          { return nil }
+func (f *fakeRows) TypeMap() *pgtype.Map                         { return pgtype.NewMap() }
 func (f *fakeRows) Conn() *pgx.Conn                              { return nil }
 
 type capturedExec struct {

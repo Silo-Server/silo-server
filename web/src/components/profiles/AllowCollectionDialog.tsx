@@ -16,7 +16,9 @@ import {
   profileHasMaturityLimit,
   useAllowCollectionTitles,
   useAllowedCollections,
+  useAllowedServerCollections,
   useSetCollectionAllowance,
+  useSetServerCollectionAllowance,
 } from "@/hooks/queries/titleAllowances";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
@@ -28,16 +30,19 @@ interface AllowCollectionDialogProps {
   collectionId: string;
   collectionName: string;
   /**
-   * The collection can be allowed as it changes: a manual collection the
-   * acting primary profile created. Otherwise its current titles are copied.
+   * The collection can be allowed as it changes: a manual personal collection
+   * the acting primary profile created, or any visible server collection.
+   * Otherwise its current titles are copied.
    */
   live: boolean;
+  /** Whether the collection is a personal collection (default) or a server collection. */
+  scope?: "personal" | "server";
 }
 
 /**
- * "Allow for…" on a personal collection: the household's limited profiles,
- * each either ticked to allow the collection as it changes, or offered a
- * one-time copy of the titles it holds now.
+ * "Allow for…" on a personal or server collection: the household's limited
+ * profiles, each either ticked to allow the collection as it changes, or
+ * offered a one-time copy of the titles it holds now.
  */
 export default function AllowCollectionDialog({
   open,
@@ -45,20 +50,25 @@ export default function AllowCollectionDialog({
   collectionId,
   collectionName,
   live,
+  scope = "personal",
 }: AllowCollectionDialogProps) {
   const t = useT();
   const { data: household } = useProfiles({ enabled: open });
   const { profile: active } = useCurrentProfile();
   const limited = household.filter((p) => p.id !== active?.id && profileHasMaturityLimit(p));
+  const isServer = scope === "server";
+  const description = isServer
+    ? t("web.profiles.allow.serverCollectionLive")
+    : live
+      ? t("web.profiles.allow.collectionLive")
+      : t("web.profiles.allow.collectionCopy");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-4 sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{t("web.profiles.allow.title", { name: collectionName })}</DialogTitle>
-          <DialogDescription>
-            {live ? t("web.profiles.allow.collectionLive") : t("web.profiles.allow.collectionCopy")}
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {limited.length === 0 ? (
           <p className="text-muted-foreground text-sm">
@@ -67,7 +77,9 @@ export default function AllowCollectionDialog({
         ) : (
           <ul className="flex flex-col gap-1">
             {limited.map((profile) =>
-              live ? (
+              isServer ? (
+                <LiveServerRow key={profile.id} profile={profile} collectionId={collectionId} />
+              ) : live ? (
                 <LiveRow key={profile.id} profile={profile} collectionId={collectionId} />
               ) : (
                 <CopyRow key={profile.id} profile={profile} collectionId={collectionId} />
@@ -104,11 +116,29 @@ function ProfileLabel({ profile, note }: { profile: Profile; note?: string }) {
   );
 }
 
-function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
-  const allowed = useAllowedCollections(profile.id, true);
-  const setAllowance = useSetCollectionAllowance();
+function LiveAllowanceRow({
+  profile,
+  collectionId,
+  allowed,
+  setAllowance,
+}: {
+  profile: Profile;
+  collectionId: string;
+  allowed: {
+    data?: Array<{ collection_id: string }>;
+    isLoading: boolean;
+    isError: boolean;
+    refetch: () => Promise<unknown>;
+  };
+  setAllowance: {
+    isPending: boolean;
+    mutate: (vars: { profileId: string; collectionId: string; allowed: boolean }) => void;
+  };
+}) {
+  const t = useT();
   const checkboxId = useId();
   const checked = (allowed.data ?? []).some((c) => c.collection_id === collectionId);
+  const disabled = allowed.isLoading || allowed.data === undefined || setAllowance.isPending;
   return (
     <li>
       <label
@@ -118,14 +148,48 @@ function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: st
         <Checkbox
           id={checkboxId}
           checked={checked}
-          disabled={allowed.isLoading || setAllowance.isPending}
+          disabled={disabled}
           onCheckedChange={(value) =>
             setAllowance.mutate({ profileId: profile.id, collectionId, allowed: value === true })
           }
         />
         <ProfileLabel profile={profile} />
       </label>
+      {allowed.isError ? (
+        <p role="alert" className="text-muted-foreground flex items-center gap-2 px-2 pb-1 text-xs">
+          {t("web.profiles.allowedTitles.collectionsFailed")}
+          <Button type="button" variant="link" size="sm" onClick={() => void allowed.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </p>
+      ) : null}
     </li>
+  );
+}
+
+function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
+  const allowed = useAllowedCollections(profile.id, true);
+  const setAllowance = useSetCollectionAllowance();
+  return (
+    <LiveAllowanceRow
+      profile={profile}
+      collectionId={collectionId}
+      allowed={allowed}
+      setAllowance={setAllowance}
+    />
+  );
+}
+
+function LiveServerRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
+  const allowed = useAllowedServerCollections(profile.id, true);
+  const setAllowance = useSetServerCollectionAllowance();
+  return (
+    <LiveAllowanceRow
+      profile={profile}
+      collectionId={collectionId}
+      allowed={allowed}
+      setAllowance={setAllowance}
+    />
   );
 }
 

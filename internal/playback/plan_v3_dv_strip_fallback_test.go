@@ -60,10 +60,81 @@ func dvStripFallbackRegistryV3() *TransformationRegistryV3 {
 	})
 }
 
+// The browser can present the original's base layer, but only native HLS
+// preserves Dolby Vision here. If HLS fails, keep the original available
+// before trying a server strip, even when that remux also converts audio.
+func TestPlanPlaybackV3WebPreservesDVBeforeManagedBaseLayer(t *testing.T) {
+	for _, profile := range []int{7, 8} {
+		file := dv8BaseLayerFixtureV3(1)
+		track := &file.VideoTracks[0]
+		track.DVRPUPresent = true
+		if profile == 7 {
+			track.DVProfile, track.DVBLCompatID, track.DVELPresent = 7, 6, true
+		}
+		file.AudioTracks[0].Codec = "truehd"
+		req := clientManagedSDRRequestV3()
+		req.ClientPlaybackContext.Device.Platform = "web"
+		req.Capabilities.CodecsAudio = []string{"truehd", "aac"}
+		direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+		direct.AudioDecodeCodecs = req.Capabilities.CodecsAudio
+		direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_v1"}
+		req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+		hdr := &HDRCapabilitiesV3{HDR10: true, DolbyVisionProfiles: []int{8}}
+		req.ClientPlaybackContext.Output.HDRDetails = hdr
+		hls := req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
+		hls.HDRDetails = hdr
+		hls.AudioDecodeCodecs = []string{"aac"}
+		req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = hls
+		delete(req.ClientPlaybackContext.Deliveries, DeliveryClassProgressiveV3)
+		input := PlannerInputV3{
+			Request: req, RequestedFile: file, EffectiveFile: file,
+			Registry: NewTransformationRegistryV3([]TransformationSpecV3{
+				{Name: TransformationServerDV7DV81V3, Available: true},
+				{Name: TransformationServerDV7HDR10V3, Available: true},
+				{Name: TransformationAudioToAACV3, Available: true},
+			}),
+		}
+		plans, _ := replanChainV3(t, input)
+		if len(plans) != 3 || plans[0].Delivery != DeliveryRemuxHLSV3 || !plans[0].Claims.Video.DolbyVision ||
+			plans[1].Delivery != DeliveryOriginalHTTPV3 || plans[1].DecisionReason != decisionReasonClientManagedDynamicRangeV3 ||
+			plans[1].Claims.Video.DolbyVision || !planStripsDVToHDR10V3(plans[2]) {
+			var got []string
+			for _, plan := range plans {
+				got = append(got, string(plan.Delivery)+"/"+plan.DecisionReason+"/"+plan.EffectiveRecipe.DynamicRange)
+			}
+			t.Errorf("profile %d: want native HLS, managed original, then HDR10 strip, got %v", profile, got)
+		}
+	}
+}
+
+func TestPlanPlaybackV3WebManagedDVRequiresCompatibleBaseLayer(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		profile, id              int
+		missingBase, enhancement bool
+	}{
+		{name: "profile 5 with contradictory id", profile: 5, id: 1},
+		{name: "unproven base", profile: 8, id: 1, missingBase: true},
+		{name: "unexpected enhancement", profile: 8, id: 1, enhancement: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := dv8BaseLayerFixtureV3(tc.id)
+			track := &file.VideoTracks[0]
+			track.DVProfile, track.DVBLPresent, track.DVELPresent = tc.profile, !tc.missingBase, tc.enhancement
+			req := clientManagedSDRRequestV3()
+			req.ClientPlaybackContext.Device.Platform = "web"
+			if result := planFileV3(req, file); result.Plan != nil {
+				t.Fatalf("unexpected route without a compatible base or a tone mapper: %s", ExplainPlannerResultV3(result))
+			}
+		})
+	}
+}
+
 // HLS cannot carry TrueHD without an AAC conversion. When no HLS executor
 // offers one, that route is skipped rather than ending planning, so the
-// progressive HDR10 strip, which copies TrueHD, is still reached. The
-// conversion terminal is reported only once every remux recipe is exhausted.
+// progressive HDR10 strip, which converts TrueHD with the progressive
+// executor's AAC, is still reached. The conversion terminal is reported only
+// once every remux recipe is exhausted.
 func TestPlanPlaybackV3DV81StripFallbackSurvivesMissingHLSAudioConversion(t *testing.T) {
 	file, req := dv81NativeAndHDR10FixtureV3()
 	file.CodecAudio = "truehd"
@@ -87,8 +158,11 @@ func TestPlanPlaybackV3DV81StripFallbackSurvivesMissingHLSAudioConversion(t *tes
 			strip = append(strip, plan)
 		}
 	}
-	if len(strip) != 1 || strip[0].Delivery != DeliveryRemuxProgressiveV3 || strip[0].EffectiveRecipe.AudioCodec != "truehd" {
-		t.Fatalf("strip plans = %d, want one progressive remux copying TrueHD", len(strip))
+	// The client decodes TrueHD; only MP4 forced the conversion, so the 7.1
+	// track keeps 5.1 surround.
+	if len(strip) != 1 || strip[0].Delivery != DeliveryRemuxProgressiveV3 || strip[0].EffectiveRecipe.AudioCodec != audioCodecAACV3 ||
+		strip[0].EffectiveRecipe.AudioChannels == nil || *strip[0].EffectiveRecipe.AudioChannels != 6 {
+		t.Fatalf("strip plans = %d, want one progressive remux converting TrueHD to AAC 5.1", len(strip))
 	}
 	if terminal == nil || terminal.Reason != TerminalAudioConversionUnsupportedV3 {
 		t.Fatalf("terminal = %#v, want the audio conversion cause once every recipe is exhausted", terminal)

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -62,17 +63,51 @@ func QueryCollectionItemsBySort(
 	return items, total, nil
 }
 
+// CollectionOwnOrder is the order a collection lists its members in when no
+// sort was chosen for it, from its own query. A stored collection keeps its
+// stored order (ok == false). A smart collection keeps its query's own order
+// (ok == false) unless that sort is by a rating sel hides: then it lists the
+// members the query's sort and limit select by date added, newest first
+// (ok == true). The members stay the same, so only their order changes.
+func CollectionOwnOrder(sel ratingsources.Selection, ownSort QuerySort, smart bool) (QuerySort, bool) {
+	if !smart || !HiddenRatingSort(sel, NormalizeQuerySort(ownSort).Field) {
+		return QuerySort{}, false
+	}
+	return ratingFallbackSort(), true
+}
+
+// CollectionDefaultOrder is the order a collection lists its members in when
+// the viewer chose none: the creator's sort_config when sel shows it,
+// otherwise CollectionOwnOrder. sortConfig is the parsed sort_config, with
+// hasSortConfig false for an absent or unusable one. Every reader that picks a
+// collection's default order asks this one rule: the collection's page, its
+// rails and its collage.
+func CollectionDefaultOrder(sel ratingsources.Selection, sortConfig QuerySort, hasSortConfig bool, ownSort QuerySort, smart bool) (QuerySort, bool) {
+	if hasSortConfig && SortShown(sel, sortConfig) {
+		return sortConfig, true
+	}
+	return CollectionOwnOrder(sel, ownSort, smart)
+}
+
 // EffectiveCollectionSort resolves the order a collection's items are shown in
 // when the request itself carries no sort. Precedence, highest first:
 //
-//  1. the viewing profile's saved override — set by changing the sort while
+//  1. the viewing profile's saved override, set by changing the sort while
 //     browsing the collection, and sticky from then on;
 //  2. the default sort the collection's creator configured (sort_config);
-//  3. the collection's own source order, signaled by ok == false.
+//  3. the collection's own order, signaled by ok == false: stored order for a
+//     stored collection, the query's own order for a smart one.
+//
+// A sort by a rating the administrator hides never applies: each rule that
+// would pick one is skipped. A smart collection whose own sort is hidden lists
+// its members by date added, newest first (ok == true), so a capped query
+// keeps the titles it holds.
 //
 // An override row with an empty sort field is a real choice ("keep source
-// order") and short-circuits the creator's default, which is why it returns
-// false rather than falling through.
+// order") and short-circuits the creator's default, which is why it falls to
+// the collection's own order rather than through to sort_config.
+//
+// ownSort is a smart collection's own query sort, and empty for a stored one.
 //
 // Creator defaults for library collections stay user-agnostic because they are
 // shared. A viewer override is profile-scoped, however, so personalized fields
@@ -83,20 +118,99 @@ func (r *CatalogResolver) EffectiveCollectionSort(
 	kind string,
 	collectionID string,
 	sortConfig []byte,
+	ownSort QuerySort,
 ) (QuerySort, bool) {
+	smart := strings.TrimSpace(ownSort.Field) != ""
+	defaultSort, hasDefault := ParseCollectionDefaultSort(sortConfig, kind == userstore.CollectionKindUser)
+
 	if pref := r.collectionSortOverride(ctx, access, kind, collectionID); pref != nil {
 		if strings.TrimSpace(pref.SortField) == "" {
-			return QuerySort{}, false
+			return CollectionOwnOrder(r.ratingSelection(ctx, ownSort), ownSort, smart)
 		}
 		if qs, ok := NormalizeCollectionSort(pref.SortField, pref.SortOrder, true); ok {
-			return qs, true
+			if SortShown(r.ratingSelection(ctx, qs), qs) {
+				return qs, true
+			}
+			// A saved sort by a rating clients are not shown is skipped, as
+			// one that no longer validates is.
 		}
 		// A stored override that no longer validates (a sort field retired from
 		// the vocabulary) falls back to the creator's default rather than
 		// failing the browse.
 	}
 
-	return ParseCollectionDefaultSort(sortConfig, kind == userstore.CollectionKindUser)
+	return CollectionDefaultOrder(r.ratingSelection(ctx, defaultSort, ownSort), defaultSort, hasDefault, ownSort, smart)
+}
+
+// LibraryCollectionOwnOrder is CollectionOwnOrder for c under the rating
+// sources clients are shown: the order c lists its members in when it keeps
+// its own order. ok is true only for a smart collection whose own sort is by a
+// rating clients are not shown, which then lists date added, newest first.
+func (r *CatalogResolver) LibraryCollectionOwnOrder(ctx context.Context, c *models.LibraryCollection) (QuerySort, bool) {
+	own := LibraryCollectionOwnSort(c)
+	return CollectionOwnOrder(r.ratingSelection(ctx, own), own, strings.TrimSpace(own.Field) != "")
+}
+
+// LibraryCollectionHiddenOwnOrder is the order c lists its members in for a
+// viewer whose saved sort the selected user store cannot run, when c is a
+// smart collection whose own sort is by a rating clients are not shown. It is
+// the order every other viewer gets without a saved sort: the creator's
+// default when it is shown, otherwise date added, newest first. ok is false
+// for any other collection, which keeps the order its own query or storage
+// gives.
+func (r *CatalogResolver) LibraryCollectionHiddenOwnOrder(ctx context.Context, c *models.LibraryCollection) (QuerySort, bool) {
+	own := LibraryCollectionOwnSort(c)
+	smart := strings.TrimSpace(own.Field) != ""
+	defaultSort, hasDefault := ParseCollectionDefaultSort(c.SortConfig, false)
+	sel := r.ratingSelection(ctx, defaultSort, own)
+	if _, hidden := CollectionOwnOrder(sel, own, smart); !hidden {
+		return QuerySort{}, false
+	}
+	return CollectionDefaultOrder(sel, defaultSort, hasDefault, own, smart)
+}
+
+// isHiddenOwnFallback reports whether qs is the date-added order c falls to
+// because its own sort is by a rating clients are not shown and no shown
+// creator default replaces it. A listing in that order reads the date each
+// title entered the query's libraries; a sort a viewer or the creator chose
+// reads the catalog dates, whatever its field. A chosen date-added sort on
+// such a collection reads as the fallback, as the same order cannot tell the
+// two apart across the pages of one listing.
+func (r *CatalogResolver) isHiddenOwnFallback(ctx context.Context, c *models.LibraryCollection, qs QuerySort) bool {
+	own := LibraryCollectionOwnSort(c)
+	if strings.TrimSpace(own.Field) == "" || strings.TrimSpace(qs.Field) == "" {
+		return false
+	}
+	defaultSort, hasDefault := ParseCollectionDefaultSort(c.SortConfig, false)
+	sel := r.ratingSelection(ctx, defaultSort, own)
+	if hasDefault && SortShown(sel, defaultSort) {
+		return false
+	}
+	fallback, hidden := CollectionOwnOrder(sel, own, true)
+	return hidden && NormalizeQuerySort(qs) == fallback
+}
+
+// LibraryCollectionOwnSort is the order a smart library collection's own query
+// lists its members in, and the empty sort for any other collection.
+func LibraryCollectionOwnSort(c *models.LibraryCollection) QuerySort {
+	if c == nil {
+		return QuerySort{}
+	}
+	return collectionOwnSort(c.CollectionType, c.QueryDefinition)
+}
+
+// collectionOwnSort reads the sort of a smart collection's query definition.
+// A stored collection, and a query that does not parse, have none: the paths
+// that read the definition report its error themselves.
+func collectionOwnSort(collectionType string, queryDefinition []byte) QuerySort {
+	if !IsLiveQueryType(collectionType) {
+		return QuerySort{}
+	}
+	def, err := parseCatalogCollectionQueryDefinition(queryDefinition)
+	if err != nil {
+		return QuerySort{}
+	}
+	return def.Sort
 }
 
 // OrderCollectionItemsBySort reorders already-loaded collection members by a

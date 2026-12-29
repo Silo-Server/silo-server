@@ -70,6 +70,8 @@ type PickerEntry struct {
 
 // PickerRows are the "together" rows the picker leads with.
 type PickerRows struct {
+	SharedHistory    []HistoryPick
+	HiddenPersonal   []string
 	ContinueTogether []PickerEntry
 	WatchlistUnion   []PickerEntry
 }
@@ -78,13 +80,17 @@ type PickerRows struct {
 // Item is nil when the caller may not see it; the adapter drops such rows so
 // a member's watching never names an item the caller cannot browse to.
 type PickerViewEntry struct {
-	Item    *catalog.ItemDetail
-	Members []PickerMember
-	NextUp  *PickerNextUp
+	ResumePositionSeconds *float64
+	DurationSeconds       *float64
+	Item                  *catalog.ItemDetail
+	Members               []PickerMember
+	NextUp                *PickerNextUp
 }
 
 // PickerView is the picker resolved for one caller.
 type PickerView struct {
+	HiddenPersonal   []string
+	SharedHistory    []PickerViewEntry
 	Members          []MemberSummary
 	ContinueTogether []PickerViewEntry
 	WatchlistUnion   []PickerViewEntry
@@ -105,7 +111,11 @@ func ResolvePicker(ctx context.Context, details ItemDetailLookup, filter catalog
 	if details == nil {
 		return view, nil
 	}
-	ids := make([]string, 0, len(rows.ContinueTogether)+len(rows.WatchlistUnion))
+	view.HiddenPersonal = rows.HiddenPersonal
+	ids := make([]string, 0, len(rows.ContinueTogether)+len(rows.WatchlistUnion)+len(rows.SharedHistory))
+	for _, row := range rows.SharedHistory {
+		ids = append(ids, row.ContentID)
+	}
 	for _, row := range rows.ContinueTogether {
 		ids = append(ids, row.ContentID)
 	}
@@ -126,6 +136,21 @@ func ResolvePicker(ctx context.Context, details ItemDetailLookup, filter catalog
 			out = append(out, PickerViewEntry{Item: item, Members: entry.Members, NextUp: entry.NextUp})
 		}
 		return out
+	}
+	for _, pick := range rows.SharedHistory {
+		item := resolved[pick.ContentID]
+		if item == nil {
+			continue
+		}
+		card := PickerViewEntry{Item: item}
+		if pick.Position > 0 {
+			card.ResumePositionSeconds = &pick.Position
+			card.DurationSeconds = &pick.Duration
+		}
+		view.SharedHistory = append(view.SharedHistory, card)
+		if len(view.SharedHistory) == pickerContinueLimit {
+			break
+		}
 	}
 	view.ContinueTogether = project(rows.ContinueTogether)
 	view.WatchlistUnion = project(rows.WatchlistUnion)

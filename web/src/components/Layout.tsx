@@ -10,7 +10,8 @@ import {
 } from "react";
 import { Link, useLocation } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Menu, Search, X } from "lucide-react";
+import { useLiveTVAvailable } from "@/hooks/queries/tv";
+import { Menu, Search, Tv, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sheet,
@@ -28,12 +29,18 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { buildQueryCatalogHref, parseCatalogSearchParams } from "@/pages/catalogSearchParams";
+import {
+  buildQueryCatalogHref,
+  isCatalogSearchLanding,
+  parseCatalogSearchParams,
+} from "@/pages/catalogSearchParams";
 import { prefetchCatalog } from "@/pages/catalogRoute";
 import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { useImmediateSidebarCollapse } from "@/hooks/useImmediateSidebarCollapse";
+import { useLiveSnapshotRatio } from "@/hooks/useLiveSnapshotRatio";
+import { useSidebarImmersionAsked } from "@/lib/sidebarImmersion";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import SidebarItemNavigationProvider from "@/components/SidebarItemNavigationProvider";
 import {
@@ -49,14 +56,20 @@ import { catalogKeys } from "@/hooks/queries/keys";
 import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
-import { useT } from "@/i18n";
+import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
+import { ShellGlow } from "@/components/ShellGlow";
+import { cn } from "@/lib/utils";
+import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
+import { LIVE_PATH } from "@/lib/tv/paths";
 
 // Only admins see the activity indicator, so everyone else skips downloading it.
 const ServerActivity = lazy(() => import("@/components/ServerActivity"));
 // Settings swap the app sidebar for their own; it loads with the settings pages.
-const UserSettingsSidebar = lazy(() => import("@/components/settings/UserSettingsSidebar"));
+const UserSettingsSidebar = lazyWithExtraMessages(
+  () => import("@/components/settings/UserSettingsSidebar"),
+);
 
 // Tailwind's `lg`: the desktop sidebar shows and the phone header hides.
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
@@ -65,11 +78,17 @@ const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
  * The lazily loaded activity indicator. Layout wraps every page, so a chunk
  * that fails to load leaves the indicator out instead of breaking the page.
  */
-function AdminActivityIndicator() {
+function AdminActivityIndicator({
+  className,
+  onVisibleChange,
+}: {
+  className?: string;
+  onVisibleChange?: (visible: boolean) => void;
+}) {
   return (
     <LocalErrorBoundary>
       <Suspense fallback={null}>
-        <ServerActivity hideWhenEmpty />
+        <ServerActivity hideWhenEmpty className={className} onVisibleChange={onVisibleChange} />
       </Suspense>
     </LocalErrorBoundary>
   );
@@ -83,6 +102,8 @@ export default function Layout({ children }: LayoutProps) {
   const t = useT();
   const shellRef = useRef<HTMLDivElement>(null);
   const mobileHeaderRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useLiveSnapshotRatio(mainRef);
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const header = mobileHeaderRef.current;
@@ -119,6 +140,8 @@ export default function Layout({ children }: LayoutProps) {
   const hasBackgroundBar = isBackgroundBarVisible || audiobookPlayback?.isBackgroundBarVisible;
 
   const isHomePath = location.pathname === "/";
+  const isTVGuide = location.pathname === LIVE_PATH;
+  const { available: showLiveTV } = useLiveTVAvailable({ enabled: Boolean(profile) });
   // Only Home marks its own first content; every other page releases the
   // deferred widgets as soon as it mounts.
   useEffect(() => {
@@ -137,10 +160,7 @@ export default function Layout({ children }: LayoutProps) {
   const hasDesktopSidebar = window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
   const isSearchLandingRoute =
     location.pathname === "/catalog" &&
-    (() => {
-      const state = parseCatalogSearchParams(new URLSearchParams(location.search));
-      return state.source === "query" && !state.q;
-    })();
+    isCatalogSearchLanding(parseCatalogSearchParams(new URLSearchParams(location.search)));
   const isRecommendationsRoute = location.pathname === "/recommendations";
   const isCalendarRoute = location.pathname === "/calendar";
   // The Requests hub, its Discover row pages, and its studio/network/genre
@@ -173,7 +193,10 @@ export default function Layout({ children }: LayoutProps) {
   // Cold item routes commit a lightweight shell while the sidebar collapses.
   // A detail already cached before navigation skips that gate and renders on
   // the destination's first frame.
-  const isDetailImmersion = isItemRoute || isPersonRoute || isTitleRoute || isBoxSetRoute;
+  // A page can ask for the same by what it shows (Live TV's Full Guide).
+  const pageWantsRoom = useSidebarImmersionAsked();
+  const isDetailImmersion =
+    isItemRoute || isPersonRoute || isTitleRoute || isBoxSetRoute || pageWantsRoom;
   const targetDetailImmersion = isDetailImmersion;
   const visualDetailImmersion = useImmediateSidebarCollapse(targetDetailImmersion);
   const {
@@ -425,7 +448,7 @@ export default function Layout({ children }: LayoutProps) {
           {t("web.shell.layout.skipToContent")}
         </a>
         <GlobalSearch />
-        <div className="from-primary/8 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+        <ShellGlow className="from-primary/8" />
         {/* Desktop sidebar — hidden below lg. Its box stays 260px wide in both
           states; `collapsed` only drives the moving frame that hides everything
           past the 64px rail, so entering a detail page never resizes it. */}
@@ -456,15 +479,18 @@ export default function Layout({ children }: LayoutProps) {
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           {/* Mobile header — visible below lg, pinned below any impersonation
           banner. Slides up on scroll-down within the Calendar route to free
-          vertical space; pulling up reveals it. */}
+          vertical space; pulling up reveals it.
+          The buttons grow with Text Size, so the row tightens by the space it
+          has rather than the window's width: smaller gaps and wordmark under
+          18rem, and the mark in place of the wordmark under 15rem. */}
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
+            className={`mobile-header glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-2 py-3 sm:px-4 ${isTVGuide ? "max-sm:mt-1 max-sm:py-1 [@media(max-height:500px)]:mt-1 [@media(max-height:500px)]:py-0.5" : ""} transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
               mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
             }`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-1 sm:gap-3 sm:@max-[18rem]:-ms-2 sm:@max-[18rem]:gap-1">
               <SheetTrigger asChild>
                 <button
                   className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
@@ -473,11 +499,25 @@ export default function Layout({ children }: LayoutProps) {
                   <Menu className="h-5 w-5" />
                 </button>
               </SheetTrigger>
-              <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px]" />
+              <ViewTransitionLink to="/" className="flex min-w-0 items-center gap-2.5">
+                <SiloBrand className="h-10 w-[94px] max-w-full @max-[18rem]:w-20 @max-[15rem]:hidden" />
+                <SiloBrand variant="mark" className="hidden h-10 w-6 @max-[15rem]:block" />
               </ViewTransitionLink>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2 sm:@max-[18rem]:-me-2 sm:@max-[18rem]:gap-1">
+              {showLiveTV && !isTVGuide && (
+                <ViewTransitionLink
+                  to={LIVE_PATH}
+                  aria-label={t("web.tv.title")}
+                  title={t("web.tv.title")}
+                  className="text-secondary-foreground hover:bg-accent flex h-10 min-w-10 items-center justify-center gap-2 rounded-xl min-[440px]:px-2"
+                >
+                  <Tv className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="max-w-28 truncate text-sm font-semibold max-[440px]:hidden">
+                    {t("web.tv.title")}
+                  </span>
+                </ViewTransitionLink>
+              )}
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}
@@ -487,7 +527,7 @@ export default function Layout({ children }: LayoutProps) {
               >
                 <Search className="h-5 w-5" />
               </ViewTransitionLink>
-              {showAdminActivity && <AdminActivityIndicator />}
+              {showAdminActivity && <AdminActivityIndicator className="me-1" />}
               <Link
                 to="/settings"
                 aria-label={t("web.shell.layout.profileSettings", {
@@ -550,19 +590,26 @@ export default function Layout({ children }: LayoutProps) {
         {/* Desktop admin activity indicator (top-right below any impersonation
             banner, hidden on mobile) */}
         {showAdminActivity && (
-          <div className="fixed end-5 top-[calc(1.5rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
-            <AdminActivityIndicator />
+          <div
+            className={cn(
+              "fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden lg:block",
+              // Level with the room's own bar, which is shorter than a page header.
+              isWatchPartyRoomRoute && "top-[calc(0.5rem+var(--impersonation-banner-height))]",
+            )}
+          >
+            <AdminActivityIndicator onVisibleChange={publishActivityButton} />
           </div>
         )}
 
         {/* Main content — offset by sidebar width on desktop. `scroll-mt-24`
           keeps Skip to content's jump clear of the pinned phone header. */}
         <main
+          ref={mainRef}
           id="main-content"
           tabIndex={-1}
           data-sidebar-target-collapsed={targetDetailImmersion ? "true" : undefined}
           data-sidebar-visual-collapsed={visualDetailImmersion ? "true" : undefined}
-          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none lg:scroll-mt-0 ${
+          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none [--shell-sidebar:260px] lg:scroll-mt-0 ${
             targetDetailImmersion ? "lg:ms-16" : "lg:ms-[260px]"
           } ${hasBackgroundBar ? "pb-32 sm:pb-36" : ""}`}
           style={{ viewTransitionName: "main-content" }}
@@ -572,7 +619,9 @@ export default function Layout({ children }: LayoutProps) {
           ) : (
             // `--page-gutter` is published so fixed page chrome (the collection
             // editor's save bar) can line up with this content column.
-            <div className="relative z-10 px-(--page-gutter) py-4 [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:py-8 lg:[--page-gutter:2.5rem] xl:[--page-gutter:3rem]">
+            <div
+              className={`relative z-10 px-(--page-gutter) py-4 ${isTVGuide ? "max-sm:py-1.5 [@media(max-height:500px)]:py-1.5" : ""} [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:py-8 lg:[--page-gutter:2.5rem] xl:[--page-gutter:3rem]`}
+            >
               {children}
             </div>
           )}

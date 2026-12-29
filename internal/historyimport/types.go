@@ -1,6 +1,11 @@
 package historyimport
 
-import "time"
+import (
+	"math"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
 
 const (
 	SourceTypeEmby     = "emby"
@@ -121,10 +126,6 @@ type PlexPinResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-type PlexCheckRequest struct {
-	SessionID string `json:"session_id"`
-}
-
 type PlexCheckResponse struct {
 	Authenticated bool               `json:"authenticated"`
 	Servers       []PlexServerPublic `json:"servers,omitempty"`
@@ -155,6 +156,7 @@ type Run struct {
 	HistoryCreated    int               `json:"history_created"`
 	WatchlistAdded    int               `json:"watchlist_added"`
 	FavoritesImported int               `json:"favorites_imported"`
+	RatingsImported   int               `json:"ratings_imported"`
 	Skipped           int               `json:"skipped"`
 	Warnings          []string          `json:"warnings"`
 	UnmatchedSamples  []UnmatchedSample `json:"unmatched_samples"`
@@ -168,8 +170,14 @@ type Run struct {
 	PlayedSince *time.Time `json:"-"`
 }
 
+// MappingGuard checks the mapping and both display names while the storage
+// transaction holds their rows. It must not perform I/O.
+type MappingGuard func(*UserMapping) error
+
 // AdminRunOptions shapes an admin-queued run. The zero value is a full import.
 type AdminRunOptions struct {
+	// Guard is optional for callers that start the latest mapping by ID.
+	Guard MappingGuard
 	// PlayedSince limits the played-history read to items last played at or
 	// after it. Only Jellyfin sources support it.
 	PlayedSince *time.Time
@@ -210,19 +218,28 @@ type Record struct {
 	// matched item is added to the importing profile's watchlist instead of
 	// receiving watch state.
 	Watchlisted bool
-	// FavoriteOnly prevents a favorite with no played/resumable counterpart
-	// from creating an empty progress row. PreferTMDB avoids stale secondary
-	// TVDB IDs winning over Emby's primary TMDB identity for favorite series.
+	// NoWatchState marks a record that carries only a favorite or a rating:
+	// with no played/resumable counterpart it must not create an empty
+	// progress row. PreferTMDB avoids stale secondary TVDB IDs winning over
+	// Emby's primary TMDB identity for favorite series.
 	Favorite     bool
-	FavoriteOnly bool
+	NoWatchState bool
 	PreferTMDB   bool
+	// Rating is the source account's own rating of the item as a Silo score
+	// from 1 to 10 (see sourceRatingScore); zero means unrated. Silo rates
+	// only movies and series, so a run applies it to those kinds only.
+	Rating int
+	// RatedAt is when the source says the rating was made; nil when it does
+	// not say.
+	RatedAt *time.Time
 	// HiddenFromResume marks an in-progress item the user hid from the
 	// source's Continue Watching. Its progress is still imported, and the
 	// profile gets a matching Continue Watching dismissal. A show between
 	// episodes has no such item; see ContinueWatchingRow.
 	HiddenFromResume bool
-	// RepeatOfWatch marks a favorite whose item was already delivered as a
-	// watch record, so one item counts once in the run's totals.
+	// RepeatOfWatch marks a favorite or rating whose item was already
+	// delivered as a watch record, so one item counts once in the run's
+	// totals.
 	RepeatOfWatch bool
 	// SourceSeriesID is the source's own ID of an episode's series, which
 	// ties the episode to the source's Continue Watching row.
@@ -323,6 +340,7 @@ type ExecutionSummary struct {
 	HistoryCreated        int
 	WatchlistAdded        int
 	FavoritesImported     int
+	RatingsImported       int
 	Skipped               int
 	Warnings              []string
 	UnmatchedSamples      []UnmatchedSample
@@ -330,6 +348,9 @@ type ExecutionSummary struct {
 	// HiddenSuppressed counts records refused because the profile removed
 	// them from its history.
 	HiddenSuppressed int
+	// EpisodeRatingsSkipped counts matched episode ratings the run left out,
+	// because Silo rates only movies and series.
+	EpisodeRatingsSkipped int
 }
 
 // --- Admin types ---
@@ -368,12 +389,9 @@ type CreateMappingInput struct {
 }
 
 type UpdateMappingInput struct {
-	SiloUserID    *int    `json:"silo_user_id,omitempty"`
-	SiloProfileID *string `json:"silo_profile_id,omitempty"`
-}
-
-type SetAdminTokenInput struct {
-	Token string `json:"token"`
+	ExpectedProfileName *string `json:"expected_profile_name,omitempty"`
+	SiloUserID          *int    `json:"silo_user_id,omitempty"`
+	SiloProfileID       *string `json:"silo_profile_id,omitempty"`
 }
 
 // BulkRunResult is the response from a bulk admin run request.
@@ -391,11 +409,12 @@ type BulkRunResult struct {
 	Errors   int              `json:"errors"`
 }
 
-type PlexLoginInput struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-type PlexLoginResult struct {
-	Token string `json:"token"`
+// sourceRatingScore converts a source's 0-to-10 user rating to a Silo score,
+// rounding to the nearest whole score. It answers zero (unrated) for a value
+// that does not round into 1 to 10, such as Plex's 0 for a cleared rating.
+func sourceRatingScore(value float64) int {
+	if !(value >= 0.5 && value <= catalog.MaxRatingScore) {
+		return 0
+	}
+	return int(math.Round(value))
 }

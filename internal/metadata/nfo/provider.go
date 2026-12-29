@@ -35,8 +35,7 @@ func (p *Provider) Slug() string { return providerSlug }
 func (p *Provider) RatingSources() []models.RatingSourceDefinition {
 	return slices.Clone(ratingSourceDefinitions)
 }
-func (p *Provider) Name() string       { return "NFO Files" }
-func (p *Provider) ForTypes() []string { return []string{typeMovie, typeSeries} }
+func (p *Provider) Name() string { return "NFO Files" }
 
 // IdentityHints implements metadata.IdentityHintProvider: the external IDs a
 // curated NFO declares (<uniqueid>, the legacy id forms, an episodeguide, or

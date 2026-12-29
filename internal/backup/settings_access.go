@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // accessSettings are the server settings that decide who can sign in, how
@@ -24,14 +25,18 @@ import (
 // whether the restored one grants more. Restores never widen them: a full
 // restore keeps the live value where the backup's is wider
 // (keepStricterSettings), and a selective restore never writes a wider one.
-// One classification serves both; TestAccessSettingsAreClassified keeps it
-// complete for the settings it names.
+// One classification serves both. Add a new access setting here.
 var accessSettings = func() map[string]widerFunc {
 	m := map[string]widerFunc{
 		// Who may sign in, and how.
-		settingLocalPasswordLogin:             on,
-		"auth.email_auto_match":               on,
-		config.AuthUserAPIKeysSettingKey:      on,
+		settingLocalPasswordLogin:         on,
+		"auth.email_auto_match":           on,
+		config.AuthUserAPIKeysSettingKey:  on,
+		config.AuthAppKeySignInSettingKey: on,
+		// What a new password must contain: a weaker policy grants more.
+		config.AuthPasswordMinLengthSettingKey:        shorterPasswordMinimum,
+		config.AuthPasswordRequireUppercaseSettingKey: off,
+		config.AuthPasswordRequireSpecialSettingKey:   off,
 		"signup.enabled":                      on,
 		"password_reset.self_service_enabled": on,
 		"jellyfin_compat.enabled":             on,
@@ -74,9 +79,10 @@ var accessSettings = func() map[string]widerFunc {
 		// What leaves the server: downloads, library data sent to outside AI
 		// and embedding providers, markers shared online, and the server's
 		// advertisement on the local network.
-		"download.enabled":           on,
-		"download.transcode_enabled": on,
-		"metadata_ai.enabled":        on,
+		"download.enabled":                 on,
+		"download.transcode_enabled":       on,
+		"metadata_ai.enabled":              on,
+		config.UnderstoryEnabledSettingKey: on,
 		// What spends on an outside AI provider: translating metadata when
 		// a viewer opens a title (off, on request, or on its own), the
 		// pricier service tiers, and how many transcription jobs a user may
@@ -94,6 +100,17 @@ var accessSettings = func() map[string]widerFunc {
 		},
 		markers.SettingMode:    byRank(map[string]int64{string(markers.ModeLocal): 0, string(markers.ModeOnline): 1, string(markers.ModeBoth): 1}),
 		"server.lan_discovery": on,
+		// Preserve an administrator's decision to turn off all TV or
+		// just live sources independently.
+		tv.SettingEnabled:     tvSwitchOn,
+		tv.SettingLiveEnabled: tvSwitchOn,
+		// Who may watch Live: everyone, or only those an allowance
+		// lets (access rule 3). Any other text restricts, as the server
+		// reads it (tv.SettingsFromStored).
+		tv.SettingAccessMode: func(restored, live string) bool {
+			open := func(v string) bool { return v == string(tv.AccessEveryone) }
+			return open(restored) && !open(live)
+		},
 		// Sign-in throttling.
 		"ratelimit.enabled": func(restored, live string) bool { return on(live, restored) },
 	}
@@ -135,6 +152,36 @@ func on(restored, live string) bool {
 	r, rerr := strconv.ParseBool(restored)
 	l, lerr := strconv.ParseBool(live)
 	return rerr != nil || lerr != nil || r && !l
+}
+
+// TV treats only the exact text "true" as on (tv.SettingsFromStored).
+func tvSwitchOn(restored, live string) bool { return restored == "true" && live != "true" }
+
+// off: a requirement that grants more when false.
+func off(restored, live string) bool { return on(live, restored) }
+
+// shorterPasswordMinimum: a password minimum that grants more when shorter,
+// compared as the server applies it. A value outside the setting's range
+// applies as the built-in floor (auth.LoadPasswordPolicy), so a stored "99"
+// is weaker than a live "12".
+func shorterPasswordMinimum(restored, live string) bool {
+	// A restored value the setting refuses is never written over the live one.
+	if _, err := config.NormalizeAdminSetting(config.AuthPasswordMinLengthSettingKey, restored); err != nil {
+		return true
+	}
+	return appliedPasswordMinimum(restored) < appliedPasswordMinimum(live)
+}
+
+func appliedPasswordMinimum(value string) int {
+	normalized, err := config.NormalizeAdminSetting(config.AuthPasswordMinLengthSettingKey, value)
+	if err != nil {
+		return config.PasswordMinLengthFloor
+	}
+	minimum, err := strconv.Atoi(normalized)
+	if err != nil {
+		return config.PasswordMinLengthFloor
+	}
+	return minimum
 }
 
 // longer: a duration that grants more when longer.
@@ -210,6 +257,9 @@ func settingDefault(key string) string {
 	if v, ok := ratelimit.DefaultSettings()[key]; ok {
 		return v
 	}
+	if v, ok := tv.DefaultSettings().Stored()[key]; ok {
+		return v
+	}
 	return config.EffectiveAdminSettings(nil)[key]
 }
 
@@ -259,15 +309,17 @@ func (l PGLoader) KeepStricterSettings(ctx context.Context, dbURL, liveURL strin
 			return err
 		}
 		for _, key := range keys {
-			r, rok := plainSetting(cipher, key, restored[key])
-			l, lok := plainSetting(cipher, key, live[key])
+			r, rok := plainSetting(cipher, key, restored)
+			l, lok := plainSetting(cipher, key, live)
 			if _, wider := AccessSettingWider(key, r, l); rok && lok && !wider {
 				continue
 			}
-			if live[key] == restored[key] {
+			_, liveSet := live[key]
+			_, restoredSet := restored[key]
+			if liveSet == restoredSet && live[key] == restored[key] {
 				continue
 			}
-			if _, set := live[key]; set {
+			if liveSet {
 				_, err = tx.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, $2)
 					ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, live[key])
 			} else {
@@ -285,7 +337,13 @@ func (l PGLoader) KeepStricterSettings(ctx context.Context, dbURL, liveURL strin
 
 // plainSetting decrypts a stored setting value with cipher when it is
 // encrypted; ok is false when it does not decrypt.
-func plainSetting(cipher *secret.Cipher, key, value string) (string, bool) {
+func plainSetting(cipher *secret.Cipher, key string, rows map[string]string) (string, bool) {
+	value, set := rows[key]
+	// An empty TV access mode denies, while an absent row allows everyone.
+	// AccessSettingWider uses empty text to mean the default.
+	if key == tv.SettingAccessMode && set && value == "" {
+		return string(tv.AccessRestricted), true
+	}
 	if cipher == nil || value == "" {
 		return value, true
 	}
@@ -329,6 +387,9 @@ func keepStricterSettings(ctx context.Context, loader DatabaseLoader, dbURL, liv
 	}
 	if len(kept) > 0 {
 		_, _ = fmt.Fprintf(out, "Kept %d settings as this server has them, stricter than the backup: %s.\n", len(kept), strings.Join(kept, ", "))
+	}
+	if slices.Contains(kept, tv.SettingAccessMode) {
+		_, _ = fmt.Fprintln(out, "Live remains restricted. Review the restored allowances before inviting viewers. Older backups may contain only profile collection grants or no allowances at all.")
 	}
 	return nil
 }

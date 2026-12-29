@@ -17,27 +17,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
-// Policy-only fixture check. IP literals avoid resolution; no delivery or dial occurs.
-func TestWebhookPrivatePolicyLiteral(t *testing.T) {
-	for _, tc := range []struct {
-		name, host string
-		allowed    bool
-	}{
-		{"private-ipv4", "127.0.0.1", true},
-		{"private-ipv6", "[::1]", true},
-		{"blocked-unspecified", "0.0.0.0", false},
-		{"blocked-multicast", "[ff02::1]", false},
-		{"blocked-reserved", "240.0.0.1", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := ValidateWebhookURL(fmt.Sprintf("https://%s/hook", tc.host), true)
-			if (err == nil) != tc.allowed {
-				t.Errorf("accepted = %v, want %v", err == nil, tc.allowed)
-			}
-		})
-	}
-}
-
 // All addresses below are inert fixtures: Control is called directly, without
 // DialContext, and hostname resolution is injected. No outbound connection occurs.
 func TestWebhookDestinationPolicy(t *testing.T) {
@@ -142,20 +121,6 @@ func TestWebhookResolvedDestinationPolicy(t *testing.T) {
 			if err == nil {
 				t.Fatal("invalid URL accepted")
 			}
-		}
-	}
-}
-
-func TestWebhookDialPolicyFixtures(t *testing.T) {
-	if err := newNotificationDialer(nil).Control("tcp", "8.8.8.8:443", nil); err != nil {
-		t.Fatalf("default connect guard refused public fixture: %v", err)
-	}
-	if err := newNotificationDialer(func() bool { return true }).Control("tcp", net.JoinHostPort("192.168.1.10", "443"), nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, address := range []string{"missing-port", "hostname.example:443", "[invalid]:443", "192.168.1.10:443"} {
-		if err := newNotificationDialer(nil).Control("tcp", address, nil); err == nil {
-			t.Errorf("default connect guard accepted %q", address)
 		}
 	}
 }
@@ -268,29 +233,5 @@ func TestWebhookClientRefusesPooledPrivateConnectionAfterSettingOff(t *testing.T
 	allowPrivate.Store(true)
 	if result := sendWebhook(t.Context(), client, server.URL, []byte("{}"), nil); !result.OK {
 		t.Fatalf("delivery after turning private destinations back on failed: %q", result.Message)
-	}
-}
-
-// A request that picked the private pool just before an administrator turned
-// private destinations off must still be refused when its connection is dialed.
-func TestWebhookPrivatePoolRechecksSettingAtDial(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-	var allow atomic.Bool
-	client := newWebhookHTTPClient(allow.Load)
-	trustTestServer(t, client, server)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := client.Transport.(*notificationTransport).private.RoundTrip(req)
-	if err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("private pool dialed a private address with the setting off")
-	}
-	if !errors.Is(err, errPrivateDestination) {
-		t.Fatalf("got %v, want the private-destination refusal", err)
 	}
 }

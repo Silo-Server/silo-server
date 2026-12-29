@@ -76,11 +76,13 @@ reply timeout.
 
 ## When the owner does not answer
 
-A request that was published and got no reply within 8 seconds may still have
+A request that was published and got no reply within 8 seconds (11 for a
+message) may still have
 run on the owner, and so may one whose publish failed, because Redis can
 deliver a `PUBLISH` whose answer the client never read. The receiving replica
 therefore does not simply repeat it. The wait covers one lane write, which has
 a 5 second socket write deadline, and the session stop that a terminate runs.
+A message adds the up to 3 seconds it waits for the player's result.
 The owner finishes a request even after the caller stops waiting, so a slow
 terminate still writes its watch history and stop receipt.
 
@@ -124,9 +126,10 @@ relay claims existing lanes and tracks new ones without requiring a restart.
 - Relay traffic stays off `silo:playback`. Plugin event consumers and
   admin-stats cache invalidation subscribe to that channel, and must not see
   administrator commands.
-- Mixed builds during a rolling upgrade keep the single-replica behavior. Older
-  replicas neither claim lanes nor forward requests, so a request that touches
-  an older replica runs locally.
+- Beside its claim, the holder records whether the lane's player has said hello
+  (`silo:playback:lane-ready:<session_id>`), which the administrator session lists
+  show. The record counts only while the claim names the same replica. Older
+  replicas claim lanes without it, so the lists use the live row for those.
 
 ## Limits
 

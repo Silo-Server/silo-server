@@ -18,6 +18,18 @@ the implementation lives in `internal/downloads`.
 
 ## 1. Concepts
 
+**Connected apps.** For a session opened by a grant, the server derives
+the installation from the enrolled app key. The client can omit device
+headers. The server ignores supplied device identities and keeps every
+managed operation scoped to the account, profile and installation. Other
+clients must avoid the reserved `silo-app-` device prefix. The same download
+permissions, quotas, file access and profile limits apply.
+
+The app gets `proxy_delivery: false`. Every direct link checks its login
+session on use, including requests to the proxy route. Revoking the key
+ends access, revokes queued and registered downloads, and pauses monitors
+for that installation. Files already saved can remain on the device.
+
 Downloads have three pillars:
 
 1. **Device-scoped download registry.** The server tracks what each device has
@@ -145,7 +157,8 @@ prepared for (for example a 4K source when 4K transcoding is off), are listed in
 
 Yes, manifests include metadata needed to make the offline item feel native:
 
-- Title, year, overview, runtime, content rating, genres.
+- Title, year, overview, runtime (in minutes; `duration_seconds` is the file's
+  length), content rating, genres.
 - Series, season, and episode context for episodes.
 - Poster/backdrop thumbhashes and authenticated artwork proxy URLs for poster,
   backdrop, and logo when available. Episode manifests also carry the parent
@@ -391,7 +404,8 @@ When the capability reports `batch_version`, a series or season page also
 accepts `media_file_id`: an episode file of the same series that serves as a
 version template. Each episode then gets its version closest to that file,
 matched on edition, then resolution, HDR and video codec, with the highest
-resolution breaking ties; watch history is not read. A file that is missing,
+resolution, closest bitrate or file size to the template, and lowest file id
+breaking ties; watch history is not read. A file that is missing,
 belongs to another title, or sits in a library the profile can't open is
 `404 not_found`. Each episode chooses only among the versions the profile may
 play, as an automatic pick does, so the template's own episode gets the template
@@ -676,11 +690,14 @@ fails. Only a `GET` whose response carries the whole file (a complete `200`, or 
 `416` leaves its status as it was.
 
 An ephemeral original row moves from `queued` to `downloading` on its first `GET`,
-and its transfer holds a lease. A `GET` renews the lease when it starts and every
-minute while it sends; a `HEAD` does not. A later `GET` within five minutes of the
-last renewal continues the transfer. After that the row is marked `failed` and
-refused with `409 conflict`. A prepared (remux or transcode) ephemeral row has no
-lease: it stays `ready` until a whole-file response completes it.
+and its row keeps a five-minute lease that decides whether the row is still
+servable. A `GET` renews that lease when it starts and every minute while it
+sends; a `HEAD` does not. A later `GET` within five minutes of the last renewal
+continues the transfer. After that the row is marked `failed` and refused with
+`409 conflict`. A prepared (remux or transcode) ephemeral row has no lease: it
+stays `ready` until a whole-file response completes it. Every `GET` — managed or
+ephemeral — separately holds a concurrent download slot while bytes are sent; see
+[Download limits](#download-limits).
 
 Common responses:
 
@@ -691,6 +708,10 @@ Common responses:
   `ready`, then fetch again.
 - `409 conflict`: the entry is revoked or otherwise not servable.
 - `404`: entry/content missing or outside profile access.
+- `429 rate_limited`: the account has reached its concurrent download limit or
+  period quota. Carries `Retry-After` (`30` seconds for the concurrent limit,
+  `3600` seconds for the period quota) and sends none of the file; wait, keep any
+  partial file, and retry. `HEAD` takes no slot and is not refused.
 - A `preparing` artifact is not servable yet; wait for `ready`.
 
 Managed requests recheck current policy, account/profile/device ownership, content
@@ -818,20 +839,28 @@ no managed download, prepared file or playback session.
 
 Every request applies authentication, the demo gate, the household profile rule,
 the account's download policy, catalog and file access, and the download quality
-ceiling against the original's resolution (`403` above it). A success carries
-`Content-Disposition`, the original MIME type, `Content-Length` and
-`Last-Modified`, with ranges, `206`, conditional `304` and bodyless `HEAD`. A
-missing file is `404`, and a `416` keeps `Content-Range`. A failure after bytes
-have been sent aborts the stream; neither partial bytes nor a lost response prove
-completion.
+ceiling against the original's resolution (`403` above it). A `GET` also counts
+toward the account's concurrent download limit and period quota (see
+[Download limits](#download-limits)): over either limit it answers
+`429 rate_limited` with `Retry-After` (`30` seconds for the concurrent limit,
+`3600` seconds for the period quota) and sends none of the file. `HEAD` takes no
+slot and is not refused. A success carries `Content-Disposition`, the original
+MIME type, `Content-Length` and `Last-Modified`, with ranges, `206`, conditional
+`304` and bodyless `HEAD`. A missing file is `404`, and a `416` keeps
+`Content-Range`. A failure after bytes have been sent aborts the stream; neither
+partial bytes nor a lost response prove completion.
 The Jellyfin-compatible `/Items/{id}/Download` route serves through the same
 path and rules; see [jellycompat-api.md](jellycompat-api.md). So does the
 Audiobookshelf-compatible (beta) `/api/items/{id}/file/{ino}/download` route,
-which answers `403` when they refuse; its sign-in and `/me` user object reports
-the outcome as `permissions.download`. Its bare `/api/items/{id}/file/{ino}`
+except that book downloads are exempt from the concurrent and period download
+limits because one book can span many files; it answers `403` when policy or
+access refuses, and its sign-in and `/me` user object report the outcome as
+`permissions.download`. Its bare `/api/items/{id}/file/{ino}`
 route is a stream, as in Audiobookshelf itself, and plays without download
 permission. An account that may not download cannot open an Audiobookshelf RSS
-feed, and an open feed answers `404` once its owner may no longer download.
+feed, and an open feed answers `404` once its owner may no longer download. An
+Audiobookshelf media item share's `/public/share/{slug}/download` answers `403`
+unless the share allows downloads and its owner may download now.
 
 A browser navigation cannot send headers, so it opens a short-lived link
 instead. Mint one with an ordinary profile-scoped request:
@@ -855,13 +884,16 @@ X-Profile-Token: {pin proof, for a locked profile}
 `createDirectDownloadLink` requires `X-Profile-Id`, and the PIN proof for a
 locked profile. It authorizes the file the way the download itself does: the
 download policy, then catalog and file access under the profile's limits, then
-the download policy's quality ceiling against the original's resolution. A
-file the profile cannot see, or that does not exist, is `404`; a refused
-download policy, including an original above the download quality ceiling, is
-`403 permission_denied`. API keys get `403`, since a link is
-bound to a login session; they call direct download with their key instead.
-Nothing is served or recorded. The URLs are server-relative; use `proxy_url`
-only when `proxy_delivery` is true.
+the download policy's quality ceiling against the original's resolution, and
+finally the account's concurrent download limit and period quota (without taking
+a slot). A file the profile cannot see, or that does not exist, is `404`; a
+refused download policy, including an original above the download quality
+ceiling, is `403 permission_denied`; an account over either download limit gets
+`429 rate_limited` with `Retry-After` (`30` seconds for the concurrent limit,
+`3600` seconds for the period quota). API keys get `403`, since a link is bound
+to a login session; they call direct download with their key instead. Nothing is
+served or recorded. The URLs are server-relative; use `proxy_url` only when
+`proxy_delivery` is true.
 
 The `dl` link token authorizes one file, as the profile that minted it, for
 five minutes. It is checked when a request arrives, so a transfer that started
@@ -908,13 +940,18 @@ HEAD /api/v2/direct-download-proxy?file_id={id}
 When it is `false`, they serve directly. `true` does not mean every request
 redirects. A proxy-aware route returns `307` to a proxy node when one is eligible for that
 file, and otherwise serves bytes directly with the same status-code contract as
-the non-proxy route. Bandwidth-limited downloads (server-wide or per-user) are
-never redirected, and neither are files no proxy node can reach or
-`/downloads/{id}/file-proxy` requests without a device header. Clients must
+the non-proxy route. Files no proxy node can reach and
+`/downloads/{id}/file-proxy` requests without a device header are never
+redirected. Bandwidth-limited downloads (server-wide or per-user) are redirected
+like any other: the proxy pays for their bytes from the same budget
+([download budget](architecture/proxy-nodes.md#download-budget)). Clients must
 follow the redirect or accept the direct response; they cannot assume either.
 
 Callers cannot supply a path or proxy URL: the server authorizes the request,
-then picks a target and mints a short-lived signed proxy URL for it. A failed proxy
+then picks a target and mints a short-lived signed proxy URL for it. The URL works
+only on the proxy it names; another proxy answers `403`, and the named proxy
+answers `503` while it cannot confirm its own identity. Request the download
+from the API again in either case. A failed proxy
 preflight falls back to a freshly authorized direct serve. A `307` is not proof of
 delivery, and an issued proxy token keeps its own expiry and revocation limits.
 
@@ -1040,7 +1077,7 @@ Manifests are stable and safe to persist offline.
   "title": "Example Movie",
   "year": 2024,
   "overview": "...",
-  "runtime": 7200,
+  "runtime": 120,
   "content_rating": "PG-13",
   "genres": ["Drama"],
 
@@ -1178,6 +1215,13 @@ Response (`200`):
 Each result carries its request `index`. A failed item has `"status": "failure"`
 and a `failure` object instead.
 
+V2 progress uploads, including offline and forced writes, require access to open
+the item. When both library membership and file rows are gone, a profile with
+unrestricted library access can update a movie or show only if its own History
+still shows that title. Episodes follow their show. Another profile's history or
+progress alone does not qualify. Rejected entries return "Catalog item not
+found." and others proceed.
+
 Server behavior:
 
 - An `updated_at` more than 2 minutes ahead of server time is replaced with the
@@ -1185,6 +1229,14 @@ Server behavior:
   `422 validation_failed` rather than being treated as "now".
 - Completion is calculated by server watched-threshold logic.
 - Completed is a one-way latch; a lower later position does not unwatch an item.
+  A completion older than the stored progress still marks the item watched and
+  leaves the newer resume position in place, unless the item was marked unwatched
+  or removed from history after it. For a movie or episode split into parts, an
+  older completion may be the end of another part. The PostgreSQL user store
+  always ignores it. The SQLite store ignores it while the stored progress says
+  which part it is in, which progress from an offline play doesn't. PostgreSQL
+  also ignores it for an audiobook, whose completion Audiobookshelf clients can
+  undo.
 
 ### 7.2 Read server progress
 
@@ -1426,8 +1478,9 @@ files or existing download rows.
 ### 9.4 Ready/failed push events
 
 When an artifact completes or fails, the server publishes an event on the
-existing user-state events channel (the SSE/WebSocket events hub), scoped to
-the owning `(user, profile)`. The event type is `download` and the payload is:
+existing `user_state` channel of the [events socket](realtime-api.md)
+(`GET /api/v2/events/ws`), scoped to the owning `(user, profile)`. The event type
+is `download` and the payload is:
 
 ```json
 {
@@ -1865,7 +1918,7 @@ operations use:
 | 422  | `validation_failed`      | Schema validation: a missing or out-of-range member, a value outside an enum (quality, status), a device or profile header that is missing or malformed, a subscription option, a non-canonical decimal ID in a path or query, or an unknown/duplicated query parameter. Also a series request whose `content_id` is not a series. `errors[].location` names the member. |
 | 428  | `precondition_required`  | A subscription mutation without `If-Match`.                               |
 | 412  | `precondition_failed`    | A stale `If-Match` validator.                                             |
-| 429  | `rate_limited`           | Concurrent download cap or period quota hit. The concurrent cap counts entries being prepared and account-level rows that are queued or transferring. A managed entry its device reported as `downloading` does not count, so a transfer the device abandons cannot hold a place. New managed entries that register `ready` (original quality, or a prepared file that is already ready) count only toward the period quota; the app queues their transfers. Replacing an entry with a quality whose prepared file is not ready takes a place like a new entry, and a replacement never counts toward the period quota, because it creates no download. |
+| 429  | `rate_limited`           | Concurrent download limit or period quota reached; carries `Retry-After` (`30` seconds for the concurrent limit, `3600` seconds for the period quota). Returned on download creation, `POST /api/v2/downloads/{id}/prepare`, `POST /api/v2/direct-download/links`, and `GET` on byte routes (`HEAD` is never refused). The concurrent limit counts entries in `preparing`, account-level rows in `queued`, and active file transfers (direct, managed, account-level, and Jellyfin, on API servers and proxies), one slot per client and file; a managed entry reported as `downloading` holds no slot on its own. New managed entries that register `ready` count toward the period quota on creation and take a concurrent slot while their file is sent. Replacing an entry with a quality whose prepared file is not ready takes a concurrent slot like a new entry, and a replacement is not checked against the period quota because it creates no download. On a byte route, nothing of the file is sent; wait for `Retry-After`, keep any partial file, and retry. See [Download limits](#download-limits). |
 | 500  | `internal_error`         | Unexpected server error.                                                  |
 | 501  | `capability_unsupported` | The server cannot prepare the requested delivery: tone mapping or 4K transcoding disabled, a quality or format the server cannot prepare, a bitrate preset on a batch without a device header, or a missing prepare pipeline. |
 | 503  | `dependency_unavailable` | Downloads, offline assets, series monitoring, preparation capacity, or capability discovery is temporarily unavailable; retry the same request. |
@@ -2009,8 +2062,9 @@ an ordinary failed download and can request it again, which queues a new job.
 Progress rows carry two server-owned facets, deliberately split:
 
 - `event_at`: the client event time, replaced with `server_now` on ingest when it
-  is more than the allowed skew ahead, used only as the last-write-wins
-  comparison key for the caller's own profile.
+  is more than the allowed skew ahead, used only for the caller's own profile: as
+  the last-write-wins key for the position, and to tell whether an older
+  completion came before a mark unwatched or history removal (§7.1).
 - `synced_seq`: a server-assigned monotonic marker set on every write, never
   client-influenced. The retired v1 `?since=` pull used it as its cursor; no
   current route reads it. The `listProgress` cursor is a keyset on (`updated_at`,
@@ -2044,11 +2098,14 @@ Both use decimal Mbps (`1 Mbps = 125000 bytes/s`); zero is unlimited. Both ceili
 apply, so the stricter available budget wins. These are download byte controls,
 separate from playback media bitrate and prepared-file storage capacity.
 
-With Redis configured, every API process and proxy node charges capped
-downloads to shared Redis buckets: one global bucket and one per account,
-debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
+With Redis configured, every API process charges capped downloads to shared
+Redis buckets, and a proxy node leases the bytes it sends from an API process,
+which debits the same buckets
+([download budget](architecture/proxy-nodes.md#download-budget)): one global
+bucket and one per account, debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
 installation. Without Redis, each process keeps in-process limiters, which is
-exact only for a single API process. A transfer pays for one chunk before
+exact only for a single API process, and capped downloads are not sent
+through proxy nodes, which would each apply the caps on their own. A transfer pays for one chunk before
 sending it: about 25 ms of the strictest active rate, between 32 KiB and 1 MiB,
 so a fast cap is not bounded by one Redis round trip per 32 KiB. A charge
 reserves its bytes even when the bucket is short and waits until they are paid
@@ -2060,10 +2117,10 @@ bucket can leave together with later ones, and a short interval can exceed
 `rate*T + burst` by the chunks concurrent transfers hold reserved. HTTP and
 socket buffering may also shift the observed arrival times of charged chunks.
 Redis time and retained balances keep API or proxy restarts from granting new
-budget. While either limit is set, newly negotiated routes keep downloads on
-the API egress path rather than proxies; a proxy token issued before a limit
-was set can still reach its proxy, which applies the limits itself. API delivery
-of worker artifacts is charged once at egress.
+budget. A proxy has no Redis: it leases bytes from these buckets through the
+API servers ([download budget](architecture/proxy-nodes.md#download-budget)),
+so a capped download served by a proxy counts against the same limits. API
+delivery of worker artifacts is charged once at egress.
 
 With Redis, each serving process reads the two bandwidth settings at most every
 5 seconds, so saved edits reach capped transfers within about 5 seconds. Without
@@ -2079,11 +2136,72 @@ bodies. Managed downloads retry
 through their existing Range/resume flow after dependency recovery. A stopped
 ephemeral original download marks its row `failed`, which later requests
 reject, so the client starts a new ephemeral download instead. The server
-process serving such a transfer renews its row every minute; when that process
-dies mid-transfer, the row stops counting toward
-`download.max_concurrent_per_user` five minutes after its last renewal, and the
-next request for it marks it `failed` and is rejected the same way.
+process serving such a transfer renews the row's lease every minute; five
+minutes after the last renewal the row is no longer servable, so the next
+request marks it `failed` and rejects it the same way. That lease does not hold
+the transfer's concurrent slot, which expires within 90 seconds if the serving
+process dies.
 
-`download.max_per_period` counts registrations independently for each account
-in the rolling `download.period_duration`; zero is unlimited. It is not a
-server-wide registration quota or a cumulative downloaded-byte quota.
+### Download limits
+
+`download.max_concurrent_per_user` (default `3`; `0` is unlimited) caps how
+many downloads an account may have active at once. Active slots cover entries
+in `preparing`, account-level rows in `queued`, and every library file being
+sent as a download: direct downloads, `/api/v2/downloads/{id}/file` for
+managed and account-level entries, Jellyfin `/Items/{id}/Download`, and any of
+these served through a proxy node. An entry whose row already holds a slot
+while queued counts once while its file is being sent. Managed entries reported
+as `downloading` do not hold a slot on their own, so an abandoned device
+transfer cannot hold a place.
+
+Creating a download is checked against all active slots. Sending a file is checked
+only against queued account-level rows and other files being sent, so entries in
+`preparing` never stop a finished file from being fetched.
+
+One transfer slot covers one client's download of one file, whatever number of
+connections or byte ranges it opens. A client is identified by
+`X-Silo-Device-Id` when sent, otherwise by the login session (or the sign-in
+for Jellyfin apps). `HEAD` takes no slot and is not refused. While sending,
+the API server or proxy renews the slot every 30 seconds to keep a 90-second
+hold. When the last open response finishes after delivering the whole file in
+one response, or after delivering none of it, the slot is freed immediately.
+After a partial response, the slot stays for up to 90 seconds so the client
+can ask for the next range; if the sending server or proxy dies, its slots
+expire within 90 seconds. If renewal fails because the database or core API is
+unreachable, sending continues until the 90-second hold runs out and then
+aborts the response rather than ending it as if complete.
+
+Over either limit, every byte route and `POST /api/v2/direct-download/links`
+answer `429 rate_limited` with `Retry-After` (`30` seconds for the concurrent
+limit, `3600` seconds for the period quota) and send none of the file. After a
+`307` to a proxy, the proxy's `429` has the same header and a plain-text body. Clients
+should wait for `Retry-After`, keep any partial file, and retry.
+
+`download.max_per_period` caps downloads independently for each account in the
+rolling `download.period_duration`; `0` is unlimited. It is not a server-wide
+quota or a cumulative downloaded-byte quota. It counts registered downloads
+(excluding `cancelled` and `failed`) and sent files not covered by a counted
+registration. An account pays for a file once per period whether it registers
+the file, downloads it directly, or both, and whichever client asks; separate
+registrations of the same file (for example, on different devices) still count
+one each. Replacing an entry with another file after its first file was sent
+counts both files. Series monitors register episodes without checking the quota,
+but those registrations count toward it. While the quota is full, registering a file that was already
+downloaded directly is refused with `429`, although that file is paid for. A
+registered download stays paid for as long as it is registered, so fetching it
+after the period it was registered in costs nothing more; once the registration
+is deleted, a link that still works counts like a direct download. A request
+that delivers none of the file costs nothing, and deleting or canceling a
+registration does not refund a file that was already sent.
+
+Audiobookshelf-compatible (beta) book downloads are exempt from both limits
+because one book can span many files. Playback streams are unaffected, and
+downloads do not count toward stream limits. A change to either limit applies
+to downloads that start afterwards; a proxy download URL issued just before
+limits were turned on stays valid for up to 15 minutes. While a limit is set,
+the API mints proxy download tokens with play method `download_held_v1`. A
+proxy that does not recognize it refuses the preflight and the API server
+sends the file itself; a proxy that supports it takes, renews every 30
+seconds, and releases the slot at
+`POST /api/internal/nodes/self/proxy/download-transfers`
+([proxy-only routes](architecture/proxy-nodes.md#proxy-only-routes)).

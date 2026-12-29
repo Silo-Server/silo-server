@@ -43,6 +43,7 @@ type readerRepo interface {
 	GetTasteProfileMeta(ctx context.Context, userID int, profileID string) (*TasteProfileMeta, error)
 	GetTasteClusterMeta(ctx context.Context, userID int, profileID string) ([]TasteCluster, error)
 	GetRecommendationCache(ctx context.Context, userID int, profileID, recType, sourceItemID string) ([]ScoredItem, error)
+	ListRecommendationCache(ctx context.Context, userID int, profileID string, recTypes []string) (map[string][]ScoredItem, error)
 	ListCachedGenreSamplers(ctx context.Context) (map[string][]ScoredItem, error)
 	TopGenre(ctx context.Context) (string, error)
 	FilterRecommendableItemIDs(ctx context.Context, itemIDs []string, filter catalog.AccessFilter) (map[string]struct{}, error)
@@ -253,10 +254,11 @@ func (r *Reader) SectionForYouFill(ctx context.Context, userID int, profileID st
 	if r.personalOff {
 		return []ScoredItem{}, nil
 	}
-	clusters, rows, _, err := r.getClusterRows(ctx, userID, profileID)
+	clusters, cached, err := r.cachedPersonalRows(ctx, userID, profileID, RecTypeSimilarUsersLiked)
 	if err != nil {
 		return nil, err
 	}
+	rows, _ := clusterRowsFrom(clusters, cached)
 	weights := make(map[int]float64, len(clusters))
 	for _, cluster := range clusters {
 		weights[cluster.ClusterIdx] = cluster.TotalWeight
@@ -276,11 +278,7 @@ func (r *Reader) SectionForYouFill(ctx context.Context, userID int, profileID st
 		}
 		rows = append(rows, ForYouRow{Type: RecTypeBecauseWatched, Items: items})
 	}
-	similar, err := r.repo.GetRecommendationCache(ctx, userID, profileID, RecTypeSimilarUsersLiked, "")
-	if err != nil {
-		return nil, err
-	}
-	rows = append(rows, ForYouRow{Type: RecTypeSimilarUsersLiked, Items: similar})
+	rows = append(rows, ForYouRow{Type: RecTypeSimilarUsersLiked, Items: cached[RecTypeSimilarUsersLiked]})
 
 	rows, err = r.filterRows(ctx, userID, profileID, rows, filter)
 	if err != nil {
@@ -570,16 +568,14 @@ func (rr *rowRead) forYouPageRows(ctx context.Context, liveDefaults bool) ([]For
 		return nil, err
 	}
 
-	clusters, clusterRows, missingClusters, err := r.getClusterRows(ctx, userID, profileID)
+	clusters, cached, err := r.cachedPersonalRows(ctx, userID, profileID, RecTypeForYouMain)
 	if err != nil {
 		return nil, err
 	}
+	clusterRows, missingClusters := clusterRowsFrom(clusters, cached)
 
 	personalRows := make([]ForYouRow, 0, 1+len(clusterRows))
-	mainItems, err := r.repo.GetRecommendationCache(ctx, userID, profileID, RecTypeForYouMain, "")
-	if err != nil {
-		return nil, err
-	}
+	mainItems := cached[RecTypeForYouMain]
 	// Positive signals without personal rows ask for them even at level 0:
 	// titles that had no embedding at the last refresh may have one now.
 	// A main row cached empty was built (every interest turned away).
@@ -616,23 +612,23 @@ func (rr *rowRead) forYouPageRows(ctx context.Context, liveDefaults bool) ([]For
 // row, then the cached Recently Added row or, with liveDefaults, the live
 // default rows. The rows are not yet filtered for the viewer.
 func (rr *rowRead) globalRows(ctx context.Context, liveDefaults bool) ([]ForYouRow, error) {
-	repo := rr.reader.repo
-	popular, err := repo.GetRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "")
+	recTypes := []string{RecTypePopular}
+	if !liveDefaults {
+		recTypes = append(recTypes, RecTypeRecentlyAdded)
+	}
+	cached, err := rr.reader.repo.ListRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, recTypes)
 	if err != nil {
 		return nil, err
 	}
+	rows := buildColdStartRows(cached[RecTypePopular], cached[RecTypeRecentlyAdded], nil)
 	if liveDefaults {
 		defaults, err := rr.defaultRows(ctx, CacheCandidateLimit)
 		if err != nil {
 			return nil, err
 		}
-		return append(buildColdStartRows(popular, nil, nil), defaults...), nil
+		rows = append(rows, defaults...)
 	}
-	recentlyAdded, err := repo.GetRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypeRecentlyAdded, "")
-	if err != nil {
-		return nil, err
-	}
-	return buildColdStartRows(popular, recentlyAdded, nil), nil
+	return rows, nil
 }
 
 // The live default rows are titles the viewer can see and has not watched or
@@ -696,24 +692,32 @@ func (rr *rowRead) defaultRow(ctx context.Context, kind string, limit int) (ForY
 	return ForYouRow{Type: kind, Label: label, Items: items}, nil
 }
 
-// getClusterRows reads the profile's clusters and their cached rows, and
-// reports whether a cluster has no cached row.
-func (r *Reader) getClusterRows(ctx context.Context, userID int, profileID string) ([]TasteCluster, []ForYouRow, bool, error) {
+// cachedPersonalRows reads the profile's clusters and, by rec type, its cached
+// rows for them and of recType.
+func (r *Reader) cachedPersonalRows(ctx context.Context, userID int, profileID, recType string) ([]TasteCluster, map[string][]ScoredItem, error) {
 	clusters, err := r.repo.GetTasteClusterMeta(ctx, userID, profileID)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, err
 	}
-	if len(clusters) == 0 {
-		return nil, []ForYouRow{}, false, nil
+	recTypes := make([]string, 0, 1+len(clusters))
+	recTypes = append(recTypes, recType)
+	for _, cluster := range clusters {
+		recTypes = append(recTypes, clusterRecType(cluster))
 	}
+	cached, err := r.repo.ListRecommendationCache(ctx, userID, profileID, recTypes)
+	if err != nil {
+		return nil, nil, err
+	}
+	return clusters, cached, nil
+}
 
+// clusterRowsFrom builds the clusters' rows from cached, and reports whether a
+// cluster has no cached row.
+func clusterRowsFrom(clusters []TasteCluster, cached map[string][]ScoredItem) ([]ForYouRow, bool) {
 	rows := make([]ForYouRow, 0, len(clusters))
 	missing := false
 	for _, cluster := range clusters {
-		items, err := r.repo.GetRecommendationCache(ctx, userID, profileID, RecTypeForYouClusterPrefix+itoa(cluster.ClusterIdx), "")
-		if err != nil {
-			return nil, nil, false, err
-		}
+		items := cached[clusterRecType(cluster)]
 		if len(items) == 0 {
 			// A row cached empty (the main row took its titles) was built;
 			// only a missing one is.
@@ -722,7 +726,11 @@ func (r *Reader) getClusterRows(ctx context.Context, userID int, profileID strin
 		}
 		rows = append(rows, clusterRow(cluster, items))
 	}
-	return clusters, rows, missing, nil
+	return rows, missing
+}
+
+func clusterRecType(cluster TasteCluster) string {
+	return RecTypeForYouClusterPrefix + itoa(cluster.ClusterIdx)
 }
 
 // clusterRow titles a cached cluster row from its items, which carry the title
@@ -911,7 +919,9 @@ func (r *Reader) newRowRead(userID int, profileID string, access catalog.AccessF
 // first use.
 func (rr *rowRead) exclusionSet(ctx context.Context) (map[string]struct{}, error) {
 	if rr.excluded == nil {
-		excluded, err := rr.reader.signalReader().RecommendationExclusionSet(ctx, rr.userID, rr.profileID)
+		excluded, err := memoizedSignal(ctx, rr.userID, rr.profileID, func(p *profileSignals) *signalRead[map[string]struct{}] { return &p.excluded }, func() (map[string]struct{}, error) {
+			return rr.reader.signalReader().RecommendationExclusionSet(ctx, rr.userID, rr.profileID)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -926,15 +936,15 @@ func (rr *rowRead) exclusionSet(ctx context.Context) (map[string]struct{}, error
 // ratedSet is every title the profile rated, a rated episode as its series.
 func (rr *rowRead) ratedSet(ctx context.Context) (map[string]struct{}, error) {
 	if rr.rated == nil {
-		ratedIDs, err := rr.reader.repo.ListRatedItemIDs(ctx, rr.userID, rr.profileID)
+		rated, err := memoizedSignal(ctx, rr.userID, rr.profileID, func(p *profileSignals) *signalRead[map[string]struct{}] { return &p.rated }, func() (map[string]struct{}, error) {
+			ratedIDs, err := rr.reader.repo.ListRatedItemIDs(ctx, rr.userID, rr.profileID)
+			if err != nil || len(ratedIDs) == 0 {
+				return map[string]struct{}{}, err
+			}
+			return rr.reader.signalReader().canonicalRatedItemIDs(ctx, ratedIDs)
+		})
 		if err != nil {
 			return nil, err
-		}
-		rated := map[string]struct{}{}
-		if len(ratedIDs) > 0 {
-			if rated, err = rr.reader.signalReader().canonicalRatedItemIDs(ctx, ratedIDs); err != nil {
-				return nil, err
-			}
 		}
 		rr.rated = rated
 	}
@@ -946,7 +956,7 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 	if len(rows) == 0 {
 		return rows, nil
 	}
-	r, userID, profileID := rr.reader, rr.userID, rr.profileID
+	r := rr.reader
 
 	excluded, err := rr.exclusionSet(ctx)
 	if err != nil {
@@ -960,16 +970,11 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 		}
 	}
 
-	rated := map[string]int{}
-	// ratedSeries holds the series of the episodes the profile rated: cached
-	// rows hold series, and a rating since the build leaves its series out.
-	var ratedSeries map[string]struct{}
+	// Cached rows hold movies and series, and a rating since the build leaves
+	// its title out, a rated episode its series.
+	var rated map[string]struct{}
 	if len(itemIDs) > 0 && r.ratingsRepo != nil {
-		rated, err = r.ratingsRepo.ListForItems(ctx, userID, profileID, itemIDs)
-		if err != nil {
-			return nil, err
-		}
-		if ratedSeries, err = rr.ratedSet(ctx); err != nil {
+		if rated, err = rr.ratedSet(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -993,9 +998,6 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 				continue
 			}
 			if _, ok := rated[item.MediaItemID]; ok {
-				continue
-			}
-			if _, ok := ratedSeries[item.MediaItemID]; ok {
 				continue
 			}
 			filteredItems = append(filteredItems, item)

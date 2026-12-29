@@ -17,6 +17,8 @@ export interface ListRowProps {
   title: string;
   /** "auto" for a title that can be in either script, such as a collection's name. */
   titleDir?: "auto";
+  /** Wraps the title, up to five lines, for one whose end tells it from the others. */
+  titleWraps?: boolean;
   /** Off or hidden: the row shrinks to a dashed line with `collapsedText` after its name. */
   collapsed: boolean;
   collapsedText: ReactNode;
@@ -92,6 +94,7 @@ export function ListRow({
   id,
   title,
   titleDir,
+  titleWraps,
   collapsed,
   collapsedText,
   art,
@@ -130,7 +133,7 @@ export function ListRow({
         collapsed &&
           "border-muted-foreground/30 bg-background/40 my-1.5 border border-dashed py-[5px] before:hidden [&+li]:before:hidden",
         selection?.selected && "bg-accent/75",
-        dragging && "bg-surface-raised z-10 shadow-lg",
+        dragging && "bg-surface-raised hover:bg-surface-raised z-10 shadow-lg",
         highlighted && "bg-accent ring-ring/60 ring-2 transition-[box-shadow,background-color]",
       )}
     >
@@ -154,14 +157,29 @@ export function ListRow({
       )}
       <div className={cn("min-w-0", onOpen && "cursor-pointer")} onClick={onOpen}>
         {collapsed ? (
-          <p className={cn(quiet, "truncate text-[0.84375rem]")}>
-            <b className="text-foreground/80 font-semibold">{title}</b>
-            {collapsedText}
+          // The name and the words after it are cut in their own boxes, so a
+          // name in the other script keeps its start; the words are cut first.
+          <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
+            <b
+              dir={titleDir}
+              className={cn(
+                "text-foreground/80 max-w-full shrink-0 font-semibold",
+                titleWraps ? "line-clamp-5 wrap-anywhere whitespace-normal" : "truncate",
+              )}
+            >
+              {title}
+            </b>
+            {collapsedText ? (
+              <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
+            ) : null}
           </p>
         ) : (
           <>
             <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
-              <span dir={titleDir} className="truncate">
+              <span
+                dir={titleDir}
+                className={titleWraps ? "line-clamp-5 min-w-0 wrap-anywhere" : "truncate"}
+              >
                 {title}
               </span>
               {tags}

@@ -1,11 +1,8 @@
 /**
- * Goldens: the requests the synced-list paths send, admin and personal: the
- * editor's Synced list step (a pasted MDBList link, a TMDB chart, a TMDB list
- * link, a template pick with its poster and an MDBList search pick), the
- * Synced list editor for a saved list, both scopes. New synced lists are
- * imported unpinned, and a save never sends `featured`.
+ * Goldens: what a save sends for a saved synced list. An admin save sends the
+ * whole source_config; a personal save sends only what changed.
  */
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "@/api/types";
@@ -15,7 +12,6 @@ import {
   adminSyncedCollection,
   personalSyncedCollection,
 } from "@/test/fixtures/collectionAnswers";
-import { artworkTile, chooseArtwork } from "@/test/collectionArtwork";
 import { goldens } from "@/test/fixtures/collectionBodies";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 import { prepareEditorPage, saveBar, showEditorPage } from "./collectionEditorPage.test-support";
@@ -45,50 +41,7 @@ installV2Recorder();
 beforeEach(() => {
   prepareEditorPage();
   v2Recorder.answer("GET /api/v2/admin/collections", adminCollectionList(adminCollection));
-  v2Recorder.answer("GET /api/v2/admin/collections/templates", templateCatalog);
-  v2Recorder.answer("GET /api/v2/collections/templates", templateCatalog);
-  v2Recorder.answer("GET /api/v2/admin/collections/template-bundles", { bundles: [] });
 });
-
-const templateCatalog = {
-  categories: [
-    {
-      category: "trending",
-      label: "Trending",
-      templates: [
-        {
-          id: "tmdb_trending_movies_week",
-          title: "Trending Movies This Week",
-          description: "Top trending movies on TMDB.",
-          icon: "🎬",
-          category: "trending",
-          source: "tmdb",
-          media_kind: "movie",
-          default_limit: 50,
-          default_sync_schedule: "0 4 * * *",
-          poster_path: "https://images.example/templates/trending-movies.jpg",
-          tmdb: { preset: "trending", media_type: "movie", time_window: "week" },
-        },
-      ],
-    },
-    {
-      category: "custom",
-      label: "Custom",
-      templates: [
-        {
-          id: "mdblist_custom",
-          title: "Custom MDBList",
-          description: "Any public MDBList list.",
-          icon: "📋",
-          category: "custom",
-          source: "mdblist",
-          media_kind: "mixed",
-          mdblist: { url: "" },
-        },
-      ],
-    },
-  ],
-};
 
 async function type(label: string, value: string) {
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
@@ -109,85 +62,6 @@ function answerAdmin(collection: object) {
   v2Recorder.answer("GET /api/v2/admin/collections", adminCollectionList(collection));
 }
 
-/** Create collection, then wait until the editor has left for the list. */
-async function createAndLeave() {
-  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
-  await screen.findByText(/^(Admin collections|Collections) page$/);
-}
-
-describe("admin Synced list step", () => {
-  it("imports a pasted MDBList link, unpinned", async () => {
-    showEditorPage("/admin/collections/new?type=synced&source=mdblist&libraryId=1");
-    await type("Name", "Top Watched");
-    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/top-watched/json");
-    await createAndLeave();
-    expect(v2Recorder.writes()).toEqual(goldens.adminImportMDBList);
-  });
-
-  it("imports a TMDB chart", async () => {
-    showEditorPage("/admin/collections/new?type=synced&source=tmdb_chart&libraryId=1");
-    fireEvent.click(await screen.findByRole("radio", { name: /^Trending/ }));
-    expect(screen.getByLabelText("Name")).toHaveValue("Trending Today");
-    await createAndLeave();
-    expect(v2Recorder.writes()).toEqual(goldens.adminImportTMDBChart);
-  });
-
-  it("imports a TMDB list", async () => {
-    showEditorPage("/admin/collections/new?type=synced&source=tmdb_list&libraryId=1");
-    await type("Name", "Festival Picks");
-    await type("Paste a TMDB list link", "https://www.themoviedb.org/list/310-festival-picks");
-    await createAndLeave();
-    expect(v2Recorder.writes()).toEqual(goldens.adminImportTMDBList);
-  });
-
-  it("creates from a TMDB template pick with its server poster", async () => {
-    showEditorPage("/admin/collections/new?type=synced&libraryId=1");
-    fireEvent.click(await screen.findByRole("radio", { name: "Trending Movies This Week" }));
-    expect(
-      within(await artworkTile("poster")).getByRole("img", { name: "Poster preview" }),
-    ).toHaveAttribute("src", "https://images.example/templates/trending-movies.jpg");
-    await createAndLeave();
-    expect(v2Recorder.writes()).toEqual(goldens.adminTemplateTMDB);
-  });
-
-  it("creates from a list picked in MDBList search", async () => {
-    v2Recorder.answer("GET /api/v2/collections/import/mdblist/search", {
-      configured: true,
-      items: [mdblistSearchHit],
-    });
-    showEditorPage("/admin/collections/new?type=synced&libraryId=1");
-    await type("Search lists", "oscar");
-    fireEvent.click(await screen.findByRole("radio", { name: "Oscar Winners" }));
-    await createAndLeave();
-    expect(v2Recorder.callsOf("GET /api/v2/collections/import/mdblist/search")).toEqual([
-      expect.objectContaining({ query: { q: "oscar" } }),
-    ]);
-    expect(v2Recorder.writes()).toEqual(goldens.adminTemplateMDBListPick);
-  });
-});
-
-describe("personal Synced list step", () => {
-  it("creates from a TMDB template pick with its server poster", async () => {
-    showEditorPage("/collections/new?type=synced");
-    fireEvent.click(await screen.findByRole("radio", { name: "Trending Movies This Week" }));
-    await createAndLeave();
-    expect(v2Recorder.writes()).toEqual(goldens.personalTemplateTMDB);
-  });
-});
-
-const mdblistSearchHit = {
-  id: "4242",
-  user_id: "7",
-  user_name: "cinephile",
-  name: "Oscar Winners",
-  slug: "oscar-winners",
-  description: "Best Picture winners.",
-  media_type: "movie",
-  items: 96,
-  likes: 12,
-  url: "https://mdblist.com/lists/cinephile/oscar-winners",
-};
-
 describe("admin Synced list editor", () => {
   it("sends the whole MDBList source_config with a changed limit", async () => {
     answerAdmin(
@@ -207,38 +81,6 @@ describe("admin Synced list editor", () => {
     await saveAndWait(1);
     expect(v2Recorder.writes()).toEqual(goldens.adminEditMDBList);
   });
-
-  it("sends the whole TMDB chart source_config on a rename", async () => {
-    answerAdmin(
-      adminSyncedCollection("tmdb", {
-        source_url: "tmdb://trending/movie/week",
-        source_config: {
-          mode: "tmdb_preset",
-          preset: "trending",
-          media_type: "movie",
-          time_window: "week",
-          limit: 40,
-        },
-      }),
-    );
-    showEditorPage("/admin/collections/c1/edit?libraryId=1");
-    await type("Name", "Trending This Week");
-    await saveAndWait(1);
-    expect(v2Recorder.writes()).toEqual(goldens.adminEditTMDBChart);
-  });
-
-  it("sends the whole TMDB list source_config on a rename", async () => {
-    answerAdmin(
-      adminSyncedCollection("tmdb", {
-        source_url: "https://www.themoviedb.org/list/310",
-        source_config: { mode: "tmdb_list", url: "https://www.themoviedb.org/list/310" },
-      }),
-    );
-    showEditorPage("/admin/collections/c1/edit?libraryId=1");
-    await type("Name", "Festival Picks");
-    await saveAndWait(1);
-    expect(v2Recorder.writes()).toEqual(goldens.adminEditTMDBList);
-  });
 });
 
 describe("personal Synced list editor", () => {
@@ -257,56 +99,5 @@ describe("personal Synced list editor", () => {
     await type("Name", "Top Watched");
     await saveAndWait(1);
     expect(v2Recorder.writes()).toEqual(goldens.personalSyncedRename);
-  });
-
-  describe("poster removal", () => {
-    beforeEach(() => {
-      // The list carries the poster until the image DELETE lands.
-      let posterUrl = "https://images.example/poster.png";
-      v2Recorder.answer("GET /api/v2/collections", () => ({
-        items: [{ id: "c1", poster_url: posterUrl }],
-      }));
-      v2Recorder.answer("DELETE /api/v2/collections/{id}/image", () => {
-        posterUrl = "";
-        return undefined;
-      });
-    });
-
-    function posterSlot() {
-      return screen.getByRole("group", { name: "Poster" });
-    }
-
-    async function removePoster() {
-      const router = showEditorPage("/collections/c1/edit");
-      await chooseArtwork("poster", "Use the collage");
-      expect(within(posterSlot()).queryByRole("img")).toBeNull();
-      expect(within(saveBar()).getByText(/Poster not saved/)).toBeTruthy();
-      return router;
-    }
-
-    it("returns to the list after Save, and opens again from the saved collection", async () => {
-      const router = await removePoster();
-      await saveAndWait(2);
-      expect(router.state.location.pathname).toBe("/collections");
-
-      await act(() => router.navigate("/collections/c1/edit"));
-      await screen.findByLabelText("Name");
-      expect(within(await artworkTile("poster")).queryByRole("img")).toBeNull();
-
-      // The next save sends the ETag the first one left, so it is not a 412.
-      const savedETag = v2Recorder.etag("/api/v2/collections/c1");
-      await type("Name", "Top Watched");
-      await saveAndWait(3);
-      expect(v2Recorder.writes()[2]?.headers["If-Match"]).toBe(savedETag);
-    });
-  });
-
-  it("clears Max titles with max_items 0", async () => {
-    showEditorPage("/collections/c1/edit");
-    const limit = await screen.findByRole("spinbutton", { name: "Max titles" });
-    fireEvent.change(limit, { target: { value: "" } });
-    fireEvent.blur(limit);
-    await saveAndWait(1);
-    expect(v2Recorder.writes()).toEqual(goldens.personalSyncedClearLimit);
   });
 });

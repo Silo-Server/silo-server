@@ -98,6 +98,31 @@ once when it is made and the host does not store.
   anything is stored. A stored value for a setting the plugin no longer declares stays
   in the row but is not sent.
 
+## Custom lists for collections
+
+A plugin whose descriptor sets `provides_custom_lists` serves
+`WatchSyncCustomListService`: the lists of the connected account, private ones
+included, and their items. The host uses it for one thing: a personal collection
+that follows a private MDBList list reads it with its owner profile's own MDBList
+connection, so silo-server never decrypts that key for its own requests and never
+reads a personal collection's list with the server's MDBList key
+(`watchsync.MDBListProfileLists`, used by `usercollections`).
+
+- The collection sync asks only after the public feed refused the list, and only for
+  the `mdblist` key. The owner is the collection's creator profile, never the profile
+  that pressed Sync now.
+- `ListCustomListItems` is paged by `next_page_token`; the host reads every page
+  (bounded in pages and items), stable-sorts the items by `rank` and cuts them to the
+  sync's limit. Twins each rank from 1, so the merge interleaves them.
+- Faults map onto the collection's sync message: `INVALID_CREDENTIAL` says to
+  reconnect (the connection is not disconnected), `PERMISSION_DENIED` and
+  `INVALID_REQUEST` carry the plugin's `safe_message`, and `RATE_LIMITED` defers the
+  connection like a watch-sync 429, since the profile's key serves both. A connection
+  under such a deferral is not asked.
+- A plugin without the flag, or one that answers `Unimplemented`, gets an "update the
+  plugin" message. The flag comes from the capability metadata stored at install, so
+  it takes effect when the plugin is next installed or updated.
+
 ## List sync rows
 
 `watch_provider_list_items` holds one row per item on a synced
@@ -302,6 +327,47 @@ staged stop that keeps failing is retried until an hour after the play
 stopped, then dropped with one warning. History export can still deliver a
 dropped completed play, but only when watched export is turned on for that
 connection and the play was recorded in local watch history.
+
+An API server sweeps open scrobble sessions when it starts, and once more 35
+minutes later. The sweep reports a play that ended without its provider hearing
+of it: an undelivered stop or last pause, or a play cut off by a server that
+died. A play still live on any server is left alone, and so is one whose
+connection has scrobbling off or is rate limited. One server sweeps at a time,
+under a PostgreSQL advisory lock.
+
+Simkl and MDBList keep the pause of an ended session, so they get only an
+undelivered stop or last pause, and nothing when they already have the pause.
+They date an event to when it arrives, so the sweep takes only plays whose
+lifecycle row ([playback lifecycle](playback-lifecycle.md)) says they ended
+between two and a half minutes and an hour ago, skips one whose title was played
+again since, and holds it while another play of the title is live. An older open
+session stays open and nothing is sent for it. The exception is the undelivered
+stop of a finished play on a connection with watched export off: nothing else
+would report that watch, so it is sent however old, once any other play of the
+title has ended. The provider dates it to when it arrives. A finished play is
+not sent while watched export is on, when export already delivered it, or when the
+title was marked unwatched.
+
+Any other plugin provider may show live sessions and drop one only on its stop,
+so it gets a stop for every ended session, however old, except a Jellyfin
+client's staged stop that was dropped after its hour. The event's `occurred_at`
+is when the play ended. The sweep stores that time as the session's `updated_at`
+before it sends, because the lifecycle row is pruned after a day, and a failed
+attempt does not change it. If no sweep ran before that, the time of the play's
+last event stands in. Only a Watch Party stop differs: the party recovery worker
+retries it, dated to the retry. While another play of the title is live on the
+connection, the stop waits: a provider that keys by title would otherwise end
+its current session. A provider that has a newer position for the title should
+keep it when a stop's `occurred_at` is older.
+
+The sweep reports a play at the last position the provider was sent for it. It
+never reads the profile's saved position, which can come from a play with
+scrobbling off. Simkl and MDBList therefore get nothing for a play cut off after
+its start. A native play that a restart cuts off normally does not need the
+sweep: Silo reports its real position when it ends the play.
+
+A viewing that moves to another screen keeps one scrobble session, under the ID
+of the first screen's play. It has ended when the plays on all its screens have.
 
 An episode's `title` is its own, and its `year` is its series' year, as on
 the import side. An item whose event kind differs from its catalog kind gets

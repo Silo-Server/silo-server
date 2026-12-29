@@ -4,7 +4,11 @@ import { Copy, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import type { Profile } from "@/api/types";
-import type { PersonalAPIKey, PersonalAPIKeyScopes } from "@/api/v2/personalApiKeys";
+import {
+  userApiKeysEnabled,
+  type PersonalAPIKey,
+  type PersonalAPIKeyScopes,
+} from "@/api/v2/personalApiKeys";
 import { V2ProblemError } from "@/api/v2/request";
 import { PageHeader } from "@/components/page/PageHeader";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
@@ -80,7 +84,7 @@ export default function ApiKeysSettings() {
 
   const rows = keys.data?.pages.flatMap((page) => page.items) ?? [];
   const userScopes = (capability.data?.scopes ?? []).filter((scope) => scope.audience === "user");
-  const enabled = capability.data?.available === true && capability.data.user_keys_enabled;
+  const enabled = userApiKeysEnabled(capability.data);
   // Creating needs a loaded list: the list refetches after a create, and a
   // list with nothing cached would show its loading state in place of the
   // dialog that holds the new key.

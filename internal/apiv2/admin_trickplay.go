@@ -33,6 +33,8 @@ type AdminTrickplayFile struct {
 	ThumbnailWidth int      `json:"thumbnail_width,omitempty" doc:"Pixels" example:"300"`
 	IntervalMS     int      `json:"interval_ms,omitempty" example:"10000"`
 	SheetBytes     int64    `json:"sheet_bytes,omitempty" doc:"Storage the published sheets take" example:"2100000"`
+	Source         string   `json:"source,omitempty" enum:"generated,sidecar_trickplay,sidecar_bif" doc:"Where the published previews came from: made with FFmpeg, or imported from a Jellyfin .trickplay folder or a .bif file beside the video; omitted when none are published" example:"generated"`
+	SidecarStatus  string   `json:"sidecar_status,omitempty" enum:"awaiting_sidecar,sidecar_stale,sidecar_invalid" doc:"Why the file has no sidecar previews: its library only imports sidecars and none is there yet, the sidecar's journal names another version of the video, or the sidecar cannot be used; omitted otherwise"`
 }
 
 // AdminItemTrickplay is an item's files and their previews.
@@ -58,13 +60,15 @@ type AdminTrickplayRegenerationOutput struct {
 
 // AdminTrickplayLibrary is the previews of a library that generates them.
 type AdminTrickplayLibrary struct {
-	LibraryID  ID     `json:"library_id" example:"1"`
-	Name       string `json:"name" example:"Movies"`
-	Pending    int    `json:"pending" doc:"Files waiting for previews, including those backing off after a failure" example:"12"`
-	Running    int    `json:"running" example:"1"`
-	Ready      int    `json:"ready" example:"840"`
-	Unusable   int    `json:"unusable" example:"2"`
-	SheetBytes int64  `json:"sheet_bytes" doc:"Storage the library's sheets take" example:"1800000000"`
+	LibraryID         ID     `json:"library_id" example:"1"`
+	Name              string `json:"name" example:"Movies"`
+	Pending           int    `json:"pending" doc:"Files waiting for previews, including those backing off after a failure" example:"12"`
+	Running           int    `json:"running" example:"1"`
+	Ready             int    `json:"ready" example:"840"`
+	Unusable          int    `json:"unusable" example:"2"`
+	SheetBytes        int64  `json:"sheet_bytes" doc:"Storage the library's sheets take" example:"1800000000"`
+	TrickplayGenerate bool   `json:"trickplay_generate" doc:"The library makes previews with FFmpeg for files without a usable sidecar; false imports sidecars only" example:"true"`
+	AwaitingSidecar   int    `json:"awaiting_sidecar" doc:"Pending files of a library that only imports sidecars, waiting for a usable one to appear" example:"0"`
 }
 
 // AdminTrickplayLibraries lists the libraries that generate previews.
@@ -114,6 +118,7 @@ func (reg *Registry) getAdminItemTrickplay(ctx context.Context, in *AdminItemTri
 		file := AdminTrickplayFile{
 			FileID: idOfInt(f.FileID), State: f.State, Servable: f.Servable, Failures: f.Failures, LastError: f.LastError,
 			ThumbnailCount: f.ThumbnailCount, ThumbnailWidth: f.Width, IntervalMS: f.IntervalMS, SheetBytes: f.SheetBytes,
+			Source: f.Source, SidecarStatus: f.SidecarStatus,
 		}
 		if f.GeneratedAt != nil {
 			generated := NewInstant(*f.GeneratedAt)
@@ -148,6 +153,7 @@ func (reg *Registry) listAdminTrickplayLibraries(ctx context.Context, _ *struct{
 		out.Items = append(out.Items, AdminTrickplayLibrary{
 			LibraryID: idOfInt(l.LibraryID), Name: l.Name, Pending: l.Pending, Running: l.Running,
 			Ready: l.Ready, Unusable: l.Unusable, SheetBytes: l.SheetBytes,
+			TrickplayGenerate: l.Generate, AwaitingSidecar: l.AwaitingSidecar,
 		})
 	}
 	return &AdminTrickplayLibrariesOutput{Body: out}, nil

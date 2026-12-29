@@ -91,7 +91,11 @@ function invalidateProfileSections(
   ]);
 }
 
-/** Replaces the profile's Home override set. */
+/**
+ * Replaces the saved overrides of the listed Home rows. `listedIds` are the
+ * rows the editor showed; the server keeps the saved override of every other
+ * row.
+ */
 export function useSaveAdminProfileSections(userId: number, profileId: string) {
   const client = useQueryClient();
   // Captured without throwing: a render with no profile context (signing out)
@@ -99,13 +103,19 @@ export function useSaveAdminProfileSections(userId: number, profileId: string) {
   const context = captureProfileRequestContext();
   return useMutation({
     retry: false,
-    mutationFn: async (overrides: SectionOverride[]) => {
+    mutationFn: async ({
+      overrides,
+      listedIds,
+    }: {
+      overrides: SectionOverride[];
+      listedIds: string[];
+    }) => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
       await v2("PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections", {
         path: path(userId, profileId),
         query: HOME,
-        body: { overrides },
+        body: { overrides, listed_ids: listedIds },
         profileContext: authority,
       });
     },

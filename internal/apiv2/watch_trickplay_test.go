@@ -2,11 +2,9 @@ package apiv2
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
-	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 )
 
@@ -21,9 +19,6 @@ func (f *fakeTrickplay) SignedManifest(_ context.Context, fileID int) (trickplay
 	if f.err != nil {
 		return trickplay.SignedManifest{}, false, f.err
 	}
-	if fileID != 42 {
-		return trickplay.SignedManifest{}, false, nil
-	}
 	return trickplay.SignedManifest{
 		Manifest: trickplay.Manifest{FileID: 42, Revision: 9913, Width: 300, Height: 126, TileColumns: 10, TileRows: 10,
 			IntervalMS: 10000, ThumbnailCount: 1020, SheetCount: 11, Bandwidth: 1600},
@@ -37,15 +32,6 @@ func (f *fakeTrickplay) SignedManifest(_ context.Context, fileID int) (trickplay
 		},
 		ExpiresAt: time.Date(2026, 1, 3, 3, 4, 5, 0, time.UTC),
 	}, true, nil
-}
-
-type watchWithUnavailableArtwork struct{ fakeWatch }
-
-func (f *watchWithUnavailableArtwork) WatchDetail(ctx context.Context, userID int, profileID, contentID string, filter catalogpkg.AccessFilter) (*catalogpkg.WatchDetail, error) {
-	if !filter.OmitWatchArtwork {
-		return nil, errors.New("artwork provider unavailable")
-	}
-	return f.fakeWatch.WatchDetail(ctx, userID, profileID, contentID, filter)
 }
 
 func watchTrickplayFixtureCases() []fixtureCase {

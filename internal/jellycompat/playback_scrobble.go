@@ -81,25 +81,26 @@ func (h *PlaybackHandler) compatScrobbleEvent(
 	if !identified {
 		source = firstMediaSource(playSession)
 	}
-	duration := 0.0
-	if source != nil {
-		duration = float64(source.Version.Duration)
-	}
 	position := compatScrobblePosition(playSession, upstreamSession)
 	if positionOverride != nil {
 		position = *positionOverride
 	}
+	// Providers follow the whole item, so a part reports its place on it.
+	progress, ok := h.itemProgress(scrobbleCtx, playSession.ItemID, source, identified, position)
+	if !ok {
+		return watchsync.ScrobbleEvent{}, false
+	}
 	completed := false
-	if action == compatScrobbleStop && duration > 0 {
-		_, completed, _ = userstore.ResolveProgressState(position, duration, h.sourceThresholds(scrobbleCtx, source, identified))
+	if action == compatScrobbleStop && progress.duration > 0 {
+		_, completed, _ = userstore.ResolveProgressState(progress.position, progress.duration, progress.thresholds)
 	}
 	event := watchsync.ResolveScrobbleIdentity(scrobbleCtx, h.StableIdentityResolver, watchsync.ScrobbleEvent{
 		PlaybackSessionID: upstreamSession.ID,
 		UserID:            upstreamSession.UserID,
 		ProfileID:         upstreamSession.ProfileID,
 		MediaItemID:       playSession.ItemID,
-		PositionSeconds:   position,
-		DurationSeconds:   duration,
+		PositionSeconds:   progress.position,
+		DurationSeconds:   progress.duration,
 		Completed:         completed,
 		OccurredAt:        time.Now().UTC(),
 	})
@@ -277,10 +278,31 @@ func (h *PlaybackHandler) applyCompatReport(
 	if err := h.sessionMgr.UpdateProgress(upstreamID, position, paused); err != nil {
 		return err
 	}
+	h.touchCompatPosition(playSession, source, position, paused)
 	if scrobble && previous != nil {
 		h.scrobbleCompatReport(ctx, playSession, previous, source, position, paused)
 	}
 	return nil
+}
+
+// touchCompatPosition counts a report as playback progress when it shows a play
+// sent as one response moving forward. A Jellyfin remux is always one response:
+// an HLS copy is negotiated as a transcode.
+func (h *PlaybackHandler) touchCompatPosition(playSession *PlaybackSession, reported *PlaybackMediaSource, position float64, paused bool) {
+	method := playback.PlayMethod(playSession.UpstreamPlayMethod)
+	if method != playback.PlayDirect && method != playback.PlayRemux {
+		return
+	}
+	source := boundMediaSource(playSession)
+	if source == nil {
+		source = reported
+	}
+	if source == nil {
+		return
+	}
+	h.sessionMgr.TouchPosition(playSession.UpstreamSessionID, playback.PositionReport{
+		Position: position, Paused: paused, Runtime: float64(source.Version.Duration),
+	})
 }
 
 // scrobbleCompatReport sends the scrobble a playing or progress report calls

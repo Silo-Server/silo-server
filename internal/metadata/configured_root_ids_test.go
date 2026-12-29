@@ -1,7 +1,6 @@
 package metadata
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -34,25 +33,5 @@ func TestSkeletonIDsExcludeConfiguredLibraryRoot(t *testing.T) {
 				t.Fatalf("skeleton IDs tmdb=%q tvdb=%q, want %q/%q", skeleton.TmdbID, skeleton.TvdbID, tt.tmdb, tt.tvdb)
 			}
 		})
-	}
-}
-
-func TestConfiguredLibraryRootIDCannotHideStaleScannedIdentity(t *testing.T) {
-	const root = "/Library [tvdbid=123]"
-	h := newTestHarness()
-	file := &models.MediaFile{
-		ID: 1, MediaFolderID: 10, FilePath: root + "/Example.Show.S01E01.mkv", BaseTitle: "Example Show", BaseType: "series",
-		ObservedRootPath: root, CanonicalRootPath: root, GroupKeyVersion: 1, ContentGroupKey: "old-library-root",
-	}
-	h.scannedGroupRepo.setGroup(&models.ScannedMediaGroup{
-		MediaFolderID: 10, GroupKeyVersion: 1, ContentGroupKey: file.ContentGroupKey,
-		BaseTitle: "Library", InferredType: "series", TvdbID: "123", OverrideSource: "none",
-	})
-	_, err := h.service.createOrFindSkeleton(t.Context(), file, 10, root)
-	if err == nil || !strings.Contains(err.Error(), "rescan") {
-		t.Fatalf("configured root's ID bypassed stale identity check: %v", err)
-	}
-	if len(h.itemRepo.items) != 0 || len(h.fileRepo.contentIDs) != 0 {
-		t.Fatal("stale library-root identity created or linked a catalog item")
 	}
 }

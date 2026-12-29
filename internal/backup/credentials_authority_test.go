@@ -15,7 +15,7 @@ import (
 // deliberately left out is listed with why.
 func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 	ten, two := 10, 2
-	strictAccess := access.EffectiveUserPolicy{LibraryIDs: []int{1}, MaxPlaybackQuality: "720p", MaxStreams: 1, MaxTranscodes: 1,
+	strictAccess := access.EffectiveUserPolicy{LibraryIDs: []int{1}, MaxPlaybackQuality: "720p", MaxStreams: 1, ReservedLiveStreams: 1, ConditionalLiveStreams: 1, LiveStreamPriority: 50, MaxTranscodes: 1,
 		MaxRemoteStreamBitrateKbps: 1000, MaxLocalStreamBitrateKbps: 1000, MaxProfiles: 1, Permissions: []string{}}
 	accessWidenings := map[string]func(*access.EffectiveUserPolicy){
 		"LibraryIDs":                 func(p *access.EffectiveUserPolicy) { p.LibraryIDs = nil },
@@ -25,6 +25,9 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 		"TranscodeAllowed":           func(p *access.EffectiveUserPolicy) { p.TranscodeAllowed = true },
 		"AudioTranscodeAllowed":      func(p *access.EffectiveUserPolicy) { p.AudioTranscodeAllowed = true },
 		"MaxStreams":                 func(p *access.EffectiveUserPolicy) { p.MaxStreams = 0 },
+		"ReservedLiveStreams":        func(p *access.EffectiveUserPolicy) { p.ReservedLiveStreams = 2 },
+		"ConditionalLiveStreams":     func(p *access.EffectiveUserPolicy) { p.ConditionalLiveStreams = 2 },
+		"LiveStreamPriority":         func(p *access.EffectiveUserPolicy) { p.LiveStreamPriority = 51 },
 		"MaxTranscodes":              func(p *access.EffectiveUserPolicy) { p.MaxTranscodes = 0 },
 		"MaxRemoteStreamBitrateKbps": func(p *access.EffectiveUserPolicy) { p.MaxRemoteStreamBitrateKbps = 0 },
 		"MaxLocalStreamBitrateKbps":  func(p *access.EffectiveUserPolicy) { p.MaxLocalStreamBitrateKbps = 0 },
@@ -94,11 +97,14 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 func TestProfileComparisonCoversEveryField(t *testing.T) {
 	profileColumns := map[string]string{
 		"PINHash": "pin", "IsPrimary": "primary", "IsChild": "child", "MaxContentRating": "ceiling", "MaxAdvisoryAge": "advisoryAge",
-		"RequireAdvisoryAge": "requireAdvisoryAge", "RequestsBlocked": "requestsBlocked", "LibraryRestrictionsEnabled": "restricted", "AllowedLibraryIDs": "libraries",
+		"RequireAdvisoryAge": "requireAdvisoryAge", "RequestsBlocked": "requestsBlocked", "ExcludedTags": "excludedTags", "LibraryRestrictionsEnabled": "restricted", "AllowedLibraryIDs": "libraries",
 		"MaxPlaybackQuality": "quality", "AllowedTitleIDs": "allowedTitles",
 	}
 	notAuthority := map[string]string{
 		"ID": "identity", "Name": "display", "Avatar": "display", "CreatedAt": "bookkeeping", "UpdatedAt": "bookkeeping",
+		// The profile's ID in its profile set and its picture's hash name
+		// the profile and its picture across servers; neither grants access.
+		"SyncID": "identity", "AvatarSourceSHA256": "display",
 		// Verification tokens are bound to it, and a full restore replaces
 		// the signing keys, so no earlier token survives either way.
 		"PINRevision":       "token binding",
@@ -116,8 +122,20 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	}
 	// Raw allowance rows, uncapped: no Profile field carries them.
 	compared["allowedCollections"] = true
+	compared["allowedServerCollections"] = true
+	compared["allowedLiveServerCollections"] = true
+	compared["allowedServerDefs"] = true
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
+	// TV collection grants and the channels they resolve to: rows of their
+	// own tables.
+	compared["tvCollections"] = true
+	compared["tvChannels"] = true
+	// Live TV reach: the allowances of the profile's group, account and its
+	// own, and the access mode.
+	compared["tvReach"] = true
+	compared["evaluatedSmartTitles"] = true
+	compared["smartEvalFailed"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		if !compared[f.Name] {
 			t.Errorf("profileLimits field %s maps to no profile field", f.Name)
@@ -126,22 +144,33 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		restricted: true, libraries: []int{1}, quality: quality}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality, tvReach: tvReach{targets: []string{`["source","src-1",null,null]`}}}
 	profileWidenings := map[string]func(*profileLimits){
-		"pin":                func(p *profileLimits) { p.pin = false },
-		"primary":            func(p *profileLimits) { p.primary = true },
-		"child":              func(p *profileLimits) { p.child = false },
-		"ceiling":            func(p *profileLimits) { p.ceiling = "" },
-		"advisoryAge":        func(p *profileLimits) { p.advisoryAge = nil },
-		"requireAdvisoryAge": func(p *profileLimits) { p.requireAdvisoryAge = false },
-		"requestsBlocked":    func(p *profileLimits) { p.requestsBlocked = false },
-		"restricted":         func(p *profileLimits) { p.restricted = false },
-		"libraries":          func(p *profileLimits) { p.libraries = []int{1, 2} },
-		"quality":            func(p *profileLimits) { p.quality = "" },
-		"allowedTitles":      func(p *profileLimits) { p.allowedTitles = []string{"movie-r"} },
-		"allowedCollections": func(p *profileLimits) { p.allowedCollections = []string{"family-night"} },
-		"directTitles":       func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
-		"collectionTitles":   func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"pin":                          func(p *profileLimits) { p.pin = false },
+		"primary":                      func(p *profileLimits) { p.primary = true },
+		"child":                        func(p *profileLimits) { p.child = false },
+		"ceiling":                      func(p *profileLimits) { p.ceiling = "" },
+		"advisoryAge":                  func(p *profileLimits) { p.advisoryAge = nil },
+		"requireAdvisoryAge":           func(p *profileLimits) { p.requireAdvisoryAge = false },
+		"requestsBlocked":              func(p *profileLimits) { p.requestsBlocked = false },
+		"excludedTags":                 func(p *profileLimits) { p.excludedTags = nil },
+		"restricted":                   func(p *profileLimits) { p.restricted = false },
+		"libraries":                    func(p *profileLimits) { p.libraries = []int{1, 2} },
+		"quality":                      func(p *profileLimits) { p.quality = "" },
+		"allowedTitles":                func(p *profileLimits) { p.allowedTitles = []string{"movie-r"} },
+		"allowedCollections":           func(p *profileLimits) { p.allowedCollections = []string{"family-night"} },
+		"allowedServerCollections":     func(p *profileLimits) { p.allowedServerCollections = []string{"server-family"} },
+		"allowedLiveServerCollections": func(p *profileLimits) { p.allowedLiveServerCollections = []string{"server-family"} },
+		"allowedServerDefs": func(p *profileLimits) {
+			p.allowedServerDefs = []string{`["server-synced","mdblist",{},"https://mdblist.com/lists/example",{},"daily"]`}
+		},
+		"directTitles":         func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
+		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
+		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
+		"tvCollections":        func(p *profileLimits) { p.tvCollections = []string{"kids"} },
+		"tvChannels":           func(p *profileLimits) { p.tvChannels = []string{"cartoons"} },
+		"tvReach":              func(p *profileLimits) { p.tvReach = tvReach{targets: []string{tvReachAll}} },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]
@@ -155,6 +184,13 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 			t.Errorf("looserThan misses a looser %s", f.Name)
 		}
 	}
+	// An unevaluable smart collection on the restored side must fail closed
+	// even when live also failed to evaluate the same smart collection.
+	bothFailed := strict
+	bothFailed.smartEvalFailed = true
+	if !bothFailed.looserThan(bothFailed) {
+		t.Error("looserThan carried credentials when both sides had unevaluable smart collections")
+	}
 	// A household manager without a PIN, where the live one has one, under
 	// another profile id too.
 	live := accountAuthority{profiles: map[string]profileLimits{"a": {primary: true, pin: true}}}
@@ -166,5 +202,48 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	revived := accountAuthority{profiles: map[string]profileLimits{"a": {primary: true, pin: true}, "b": strict}}
 	if !revived.widerThan(live) {
 		t.Error("widerThan misses a profile only the restored data has")
+	}
+}
+
+// TestTVReachIsComparedAsAUnion: a restored reach is wider when it reaches
+// a target the live one does not, a channel no target of the live one does,
+// or everything where the live one does not; never when the live one reaches
+// everything. A channel that only moved from one target to another is
+// reached all the same.
+func TestTVReachIsComparedAsAUnion(t *testing.T) {
+	source, group := `["source","src-1",null,null]`, `["source_group","src-1","News",null]`
+	both := []string{source, group}
+	then := map[string][]string{source: {"a", "b", "d"}, group: {"c"}}
+	for _, c := range []struct {
+		name  string
+		now   map[string][]string
+		wider bool
+	}{
+		{"the same channels", then, false},
+		{"more channels now", map[string][]string{source: {"a", "aa", "b", "d", "e"}, group: {"b", "c"}}, false},
+		{"a channel moved to the other target", map[string][]string{source: {"a", "d"}, group: {"b", "c"}}, false},
+		{"a channel gone from the middle", map[string][]string{source: {"a", "d"}, group: {"c"}}, true},
+		{"the last channel gone", map[string][]string{source: {"a", "b"}, group: {"c"}}, true},
+		{"a target emptied", map[string][]string{source: {"a", "b", "d"}}, true},
+	} {
+		if got := (tvReach{both, then}).widerThan(tvReach{both, c.now}); got != c.wider {
+			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
+		}
+	}
+	for _, c := range []struct {
+		name           string
+		restored, live []string
+		wider          bool
+	}{
+		{"the same", []string{source}, []string{source}, false},
+		{"less", nil, []string{source}, false},
+		{"another target", []string{group}, []string{source}, true},
+		{"everything, where live is limited", []string{tvReachAll}, []string{source, group}, true},
+		{"limited, where live reaches everything", []string{source}, []string{tvReachAll}, false},
+		{"everything on both", []string{tvReachAll}, []string{tvReachAll}, false},
+	} {
+		if got := (tvReach{targets: c.restored}).widerThan(tvReach{targets: c.live}); got != c.wider {
+			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
+		}
 	}
 }

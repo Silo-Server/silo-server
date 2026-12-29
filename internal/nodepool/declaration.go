@@ -30,10 +30,11 @@ const (
 )
 
 // declarableFields is what each node type may declare, in the order
-// env_managed stores them. A proxy's url and name are its identity: they are
-// set when the proxy registers itself and never declared afterwards.
+// env_managed stores them. A proxy's url, name, public_url and group are the
+// administrator's, and a cap it declares is only ever lowered
+// (keyedProxyDeclaration) and then locked.
 var declarableFields = map[string][]string{
-	NodeTypeProxy: {FieldPublicURL, FieldGroup, FieldMaxJobs, FieldMaxBandwidthKbps},
+	NodeTypeProxy: {FieldMaxJobs, FieldMaxBandwidthKbps},
 	NodeTypeTranscode: {FieldName, FieldURL, FieldGroup, FieldMaxJobs, FieldSourceAccess,
 		FieldHWAccelOverride, FieldHWDeviceOverride, FieldDownloadArtifactDirOverride, FieldDownloadArtifactMaxBytesOverride},
 }
@@ -228,7 +229,7 @@ func ValidateDeclaration(nodeType string, input UpdateNodeInput) error {
 	return validateDeclaration(&Node{Type: nodeType}, input)
 }
 
-// detailAbsoluteURL refuses a declared or self-registered URL.
+// detailAbsoluteURL refuses a declared URL.
 const detailAbsoluteURL = "must be an absolute http or https URL"
 
 // absoluteHTTPURL reports whether value is an absolute http or https URL.
@@ -237,12 +238,54 @@ func absoluteHTTPURL(value string) bool {
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
-// Declare applies the configuration node id declares from its environment:
-// the declared fields are validated as an administrator update is and
-// written, and env_managed becomes exactly the declared field names, so a
-// field whose variable was removed is the administrator's again. An empty
-// declaration unlocks every field and changes nothing else. Previous is the
-// row before the write, for the caller's post-commit work.
+// keyedProxyDeclaration takes out of a proxy's declaration a max_jobs or
+// max_bandwidth_kbps that would raise the row's cap (an unset or 0 cap is
+// unlimited): a key cannot make the planner send the proxy more than the row
+// allows, but it can declare a lower cap, which only sends it less. It runs
+// after validation, so a negative cap is still refused, and the stripped
+// fields are reported by the caller comparing what was declared with the row
+// it gets back.
+func keyedProxyDeclaration(row *Node, input *UpdateNodeInput) {
+	if capRaises(row.MaxJobs, input.MaxJobs) {
+		input.MaxJobs = nil
+	}
+	if capRaises(row.MaxBandwidthKbps, input.MaxBandwidthKbps) {
+		input.MaxBandwidthKbps = nil
+	}
+}
+
+// capRaises reports whether declared would raise the stored cap. Nil and
+// values of 0 or less are unlimited, as normalizeCap stores them; a cap that
+// is not declared raises nothing.
+func capRaises(stored, declared *int) bool {
+	if declared == nil {
+		return false
+	}
+	stored, declared = normalizeCap(stored), normalizeCap(declared)
+	if stored == nil {
+		return false
+	}
+	return declared == nil || *declared > *stored
+}
+
+// Declare applies the configuration node id declares from its environment
+// over its own key (PUT self/registration): the declared fields are validated
+// as an administrator update is and written, and env_managed becomes exactly
+// the declared field names, so a field whose variable was removed is the
+// administrator's again. An empty declaration unlocks every field and changes
+// nothing else.
+//
+// A proxy's row is the exception, held to what a leaked key may do: its
+// public_url and group, where its clients are sent and whose placements it
+// joins, are never written or locked here, and a cap is only lowered
+// (keyedProxyDeclaration). A cap the row took is locked as a transcode node's
+// fields are, so the proxy's next declaration cannot silently undo an
+// administrator's edit; one the row did not take is not locked. A lock on
+// public_url or group left by a proxy that declared straight to the database
+// before proxies worked from their keys is released by the proxy's first
+// declaration.
+//
+// Previous is the row before the write, for the caller's post-commit work.
 func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input UpdateNodeInput) (node, previous *Node, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -255,19 +298,6 @@ func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input Upd
 			return nil, nil, err
 		}
 	}
-	node, previous, err = declareInTx(ctx, tx, id, input)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return nil, nil, err
-	}
-	return node, previous, nil
-}
-
-// declareInTx is Declare inside the caller's transaction, which holds the
-// transcode URL lock when the declaration names a URL.
-func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) (node, previous *Node, err error) {
 	revision, err := readConfigurationRevision(ctx, tx, id)
 	if err != nil {
 		return nil, nil, err
@@ -278,8 +308,21 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) 
 		return nil, nil, err
 	}
 	previous.AdminRevision = revision
+	// The type comes from the row read under its lock, so the policy is the
+	// one the row has when the write lands.
+	proxy := previous.Type == NodeTypeProxy
+	if proxy {
+		// The one place a proxy's public_url and group are dropped, before
+		// validation, so a malformed value refuses nothing else the proxy
+		// declares.
+		input.PublicURL = nil
+		input.Group = nil
+	}
 	if err = validateDeclaration(previous, input); err != nil {
 		return nil, nil, err
+	}
+	if proxy {
+		keyedProxyDeclaration(previous, &input)
 	}
 	if input.URL != nil && previous.Type == NodeTypeTranscode && CanonicalNodeURL(*input.URL) != CanonicalNodeURL(previous.URL) {
 		if err = checkDeclaredURLFree(ctx, tx, id, *input.URL); err != nil {
@@ -289,6 +332,8 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) 
 	if node, err = repo.Update(ctx, id, input); err != nil {
 		return nil, nil, err
 	}
+	// For a proxy, input holds only what the row took: public_url and group
+	// were dropped above and a raised cap by keyedProxyDeclaration.
 	fields := input.SetFields()
 	if fields == nil {
 		fields = []string{}
@@ -302,6 +347,9 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) 
 	}
 	node.EnvManaged = fields
 	if node.AdminRevision, err = readConfigurationRevision(ctx, tx, id); err != nil {
+		return nil, nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
 		return nil, nil, err
 	}
 	return node, previous, nil
@@ -329,136 +377,4 @@ func checkDeclaredURLFree(ctx context.Context, tx pgx.Tx, exceptID int, nodeURL 
 		}
 	}
 	return nil
-}
-
-// ErrProxyNotRegistered reports a proxy that matches no row and was not asked
-// to register itself.
-var ErrProxyNotRegistered = errors.New("no stream node row matches this proxy")
-
-// ErrNodeIdentityConflict refuses a proxy's self-registration when its
-// identity matches a row that is not a proxy, or several rows by name.
-var ErrNodeIdentityConflict = errors.New("this node's URL or name matches a row it cannot register as")
-
-// proxyRegistrationLock serializes proxy self-registration, so two proxies
-// started at once with the same name cannot both find no row and create two.
-const proxyRegistrationLock = "nodepool.stream_nodes.proxy_registration"
-
-// ProxyIdentity is how a proxy names itself when it declares.
-type ProxyIdentity struct {
-	// URL is the proxy's own address.
-	URL string
-	// Name finds the row when no row has URL: the proxy's name variable, or
-	// for an unnamed proxy that does not register itself the configuration
-	// watcher's fallback name, so the declaration lands on the row the
-	// watcher binds the proxy to. Empty skips the lookup by name.
-	Name string
-	// NewRowName names a row the proxy creates. Empty uses the URL's host.
-	NewRowName string
-}
-
-// DeclareProxy applies a proxy's declaration to its row. The row is found as
-// the proxy's configuration watcher finds it: by URL with trailing slashes
-// ignored, then by name when exactly one row has it. A proxy with no row
-// gets ErrProxyNotRegistered unless register is set; with it, the proxy
-// creates one, enabled, at its URL. Registration is opt-in because a proxy
-// whose URL and name match nothing may still have a row, registered at an
-// address clients reach it by, and a second row at nodeURL would hand clients
-// an address they cannot reach. The row's url and name are its identity and
-// are never changed here. created reports a new row.
-func (s *AdminConfigurationStore) DeclareProxy(ctx context.Context, identity ProxyIdentity, input UpdateNodeInput, register bool) (node *Node, created bool, err error) {
-	nodeURL, nodeName := strings.TrimSpace(identity.URL), strings.TrimSpace(identity.Name)
-	if !absoluteHTTPURL(nodeURL) {
-		return nil, false, &DeclarationError{Field: FieldURL, Detail: detailAbsoluteURL}
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if register {
-		// A row this creates takes an address, so it waits its turn with the
-		// writes that give a transcode node one. Taken first, as they take it.
-		if err = lockTranscodeURLs(ctx, tx); err != nil {
-			return nil, false, err
-		}
-	}
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, proxyRegistrationLock); err != nil {
-		return nil, false, err
-	}
-	id, err := findProxyRow(ctx, tx, nodeURL, nodeName)
-	if err != nil {
-		return nil, false, err
-	}
-	if id == 0 {
-		if !register {
-			return nil, false, ErrProxyNotRegistered
-		}
-		// No row has this URL as written, but one may under another spelling.
-		if errors.Is(checkDeclaredURLFree(ctx, tx, 0, nodeURL), ErrTranscodeNodeURLTaken) {
-			return nil, false, fmt.Errorf("%w: another node already has this URL under another spelling", ErrNodeIdentityConflict)
-		}
-		if id, err = createProxyRow(ctx, tx, nodeURL, strings.TrimSpace(identity.NewRowName)); err != nil {
-			return nil, false, err
-		}
-		created = true
-	}
-	node, _, err = declareInTx(ctx, tx, id, input)
-	if err != nil {
-		return nil, false, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return nil, false, err
-	}
-	return node, created, nil
-}
-
-// createProxyRow inserts an enabled proxy at nodeURL named nodeName, or the
-// URL's host when nodeName is empty, and returns its id.
-func createProxyRow(ctx context.Context, tx pgx.Tx, nodeURL, nodeName string) (int, error) {
-	name := nodeName
-	if name == "" {
-		if parsed, err := url.Parse(nodeURL); err == nil {
-			name = parsed.Host
-		}
-	}
-	row, err := NewTransactionalRepository(tx).Create(ctx, CreateNodeInput{Name: name, Type: NodeTypeProxy, URL: nodeURL})
-	if err != nil {
-		return 0, err
-	}
-	return row.ID, nil
-}
-
-// findProxyRow returns the id of the proxy row nodeURL or nodeName names, or 0
-// when none does.
-func findProxyRow(ctx context.Context, tx pgx.Tx, nodeURL, nodeName string) (int, error) {
-	type match struct {
-		ID   int
-		Type string
-	}
-	query := func(sql string, arg any) ([]match, error) {
-		rows, err := tx.Query(ctx, sql, arg)
-		if err != nil {
-			return nil, err
-		}
-		return pgx.CollectRows(rows, pgx.RowToStructByPos[match])
-	}
-	matches, err := query(`SELECT id, type FROM stream_nodes WHERE rtrim(url, '/') = rtrim($1, '/') ORDER BY id LIMIT 1`, nodeURL)
-	if err != nil {
-		return 0, err
-	}
-	if len(matches) == 0 && nodeName != "" {
-		if matches, err = query(`SELECT id, type FROM stream_nodes WHERE name = $1 ORDER BY id LIMIT 2`, nodeName); err != nil {
-			return 0, err
-		}
-		if len(matches) > 1 {
-			return 0, fmt.Errorf("%w: several rows are named %q", ErrNodeIdentityConflict, nodeName)
-		}
-	}
-	if len(matches) == 0 {
-		return 0, nil
-	}
-	if matches[0].Type != NodeTypeProxy {
-		return 0, fmt.Errorf("%w: row %d is a %s node", ErrNodeIdentityConflict, matches[0].ID, matches[0].Type)
-	}
-	return matches[0].ID, nil
 }

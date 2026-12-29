@@ -117,28 +117,26 @@ func (r *InterestRepository) DeleteStaleForProfileSeries(ctx context.Context, us
 	return nil
 }
 
-// ListSeriesForProfile returns the distinct series that currently have
-// interest rows for the profile on userID's account. The rebuild pass
-// recomputes these alongside the series resolved from live sources so rows
-// whose sources were removed while the live updater was down get cleaned up
-// instead of lingering.
-func (r *InterestRepository) ListSeriesForProfile(ctx context.Context, userID int, profileID string) ([]string, error) {
-	rows, err := r.pool.Query(ctx,
-		`SELECT DISTINCT series_id FROM profile_series_interest WHERE user_id = $1 AND profile_id = $2`,
+// listForProfile returns the interest rows of the profile on userID's account
+// by series, without their notified keys.
+func (r *InterestRepository) listForProfile(ctx context.Context, userID int, profileID string) (map[string][]SeriesInterest, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT series_id, library_id, next_up_candidate, last_completed_episode_key, next_expected_episode_key
+		FROM profile_series_interest WHERE user_id = $1 AND profile_id = $2`,
 		userID, profileID)
 	if err != nil {
-		return nil, fmt.Errorf("list profile interest series: %w", err)
+		return nil, fmt.Errorf("list profile interest: %w", err)
 	}
 	defer rows.Close()
-	seriesIDs := make([]string, 0, 16)
+	interests := make(map[string][]SeriesInterest)
 	for rows.Next() {
-		var seriesID string
-		if err := rows.Scan(&seriesID); err != nil {
-			return nil, fmt.Errorf("scan profile interest series: %w", err)
+		row := SeriesInterest{UserID: userID, ProfileID: profileID}
+		if err := rows.Scan(&row.SeriesID, &row.LibraryID, &row.NextUpCandidate, &row.LastCompletedEpisodeKey, &row.NextExpectedEpisodeKey); err != nil {
+			return nil, fmt.Errorf("scan profile interest: %w", err)
 		}
-		seriesIDs = append(seriesIDs, seriesID)
+		interests[row.SeriesID] = append(interests[row.SeriesID], row)
 	}
-	return seriesIDs, rows.Err()
+	return interests, rows.Err()
 }
 
 // GuardedSetLastNotified raises last_notified_episode_key for the given

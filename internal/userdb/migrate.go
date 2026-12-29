@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 38
+const schemaVersion = 42
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -411,6 +411,44 @@ WHERE key = 'ui.card_presentation'
 			return err
 		}
 	}
+	if version < 39 && !columnExists(tx, "watchlist", "entry_version") {
+		if _, err := tx.ExecContext(context.Background(), "ALTER TABLE watchlist ADD COLUMN entry_version TEXT"); err != nil {
+			return fmt.Errorf("migration v39 failed: %w", err)
+		}
+	}
+	if version < 39 {
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 39"); err != nil {
+			return err
+		}
+	}
+	if version < 40 {
+		if _, err := tx.ExecContext(context.Background(), partyCleanupSchema+"PRAGMA user_version = 40;"); err != nil {
+			return fmt.Errorf("migration v40 failed: %w", err)
+		}
+	}
+	if version < 41 {
+		if err := addProfileExcludedTags(tx); err != nil {
+			return fmt.Errorf("migration v41 failed: %w", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
+			return err
+		}
+	}
+	if version < 42 {
+		// A fresh user_devices table already has the columns. The Postgres
+		// store adds the same columns in 20261222141011_record_client_app_build.sql.
+		for _, column := range []string{"client_version", "client_build"} {
+			if columnExists(tx, "user_devices", column) {
+				continue
+			}
+			if _, err := tx.ExecContext(context.Background(), "ALTER TABLE user_devices ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''"); err != nil {
+				return fmt.Errorf("migration v42 failed: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 42"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {
 		return fmt.Errorf("creating profile PIN revision trigger: %w", err)
 	}
@@ -420,8 +458,8 @@ WHERE key = 'ui.card_presentation'
 // applyCollectionLoginSharing applies the #1615 rule: a shared collection
 // is shown to every profile on the login, so it stays shared only when its
 // allow list already covers every profile (its creator implied). Shared with
-// some profiles, or with nobody but its creator, it becomes private. The allow-list table stays, no
-// longer read, because the bridge importer's source contract names it.
+// some profiles, or with nobody but its creator, it becomes private. The
+// allow-list table stays, no longer read.
 func applyCollectionLoginSharing(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 		UPDATE personal_collections
@@ -799,5 +837,17 @@ func addProfileRequestsBlocked(tx *sql.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN requests_blocked BOOLEAN NOT NULL DEFAULT false`)
+	return err
+}
+
+// addProfileExcludedTags adds profiles.excluded_tags, a JSON array of the
+// custom tags the profile may not see. Same reasoning as v27: a fresh
+// profiles table already has the column. The Postgres store adds the same
+// column in 20261203082703_add_custom_tags.sql.
+func addProfileExcludedTags(tx *sql.Tx) error {
+	if columnExists(tx, "profiles", "excluded_tags") {
+		return nil
+	}
+	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN excluded_tags TEXT NOT NULL DEFAULT '[]'`)
 	return err
 }

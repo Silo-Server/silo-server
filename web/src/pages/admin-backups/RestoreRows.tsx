@@ -7,6 +7,7 @@ import type {
   RestoreSetting,
 } from "@/api/v2/adminBackupRestore";
 import { PathList } from "@/components/PathList";
+import { PathText } from "@/components/PathText";
 import { RestartBadge } from "@/components/settings/RestartBadge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -28,8 +29,9 @@ import { cn } from "@/lib/utils";
 import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 
 import { RowDisclosure } from "./Disclosure";
+import { itemExplanation } from "./restoreExplanation";
 import { itemState, type ItemState } from "./restoreGroups";
-import { REASON_SENTENCES, displayLabel, nameDir, toggleKeys } from "./restoreModel";
+import { displayLabel, nameDir, toggleKeys } from "./restoreModel";
 
 /** Toggles item keys; stable for the page's life so memoized rows don't re-render. */
 export type ToggleKeys = (keys: string[], checked: boolean) => void;
@@ -136,10 +138,10 @@ const PATH_SEPARATOR = ", ";
 const KEEP_SPACES = "[white-space-collapse:preserve]";
 
 /**
- * Folder paths, each in its own `dir="ltr"` span, so two folders with Arabic
- * names keep their order beside each other. The spans isolate each path in the
- * layout, not with Unicode marks, and keep its spaces, so a copied path is the
- * folder's own path.
+ * Folder paths, each in its own `dir="ltr"` span, so two paths keep their order
+ * beside each other, and through `PathText`, so two Arabic folder names inside
+ * one path do too. Both isolate in the layout, not with Unicode marks, and the
+ * spans keep the path's spaces, so a copied path is the folder's own path.
  */
 function FolderPaths({ paths }: { paths: readonly string[] }) {
   return (
@@ -148,7 +150,7 @@ function FolderPaths({ paths }: { paths: readonly string[] }) {
         <Fragment key={position}>
           {position > 0 ? PATH_SEPARATOR : null}
           <span dir="ltr" className={KEEP_SPACES}>
-            {path}
+            <PathText path={path} />
           </span>
         </Fragment>
       ))}
@@ -322,7 +324,7 @@ function hasItemDetails(item: RestoreItem): boolean {
 
 /** What a row's chevron opens; null when there is nothing more to say. */
 function itemDetails(t: Translate, item: RestoreItem): ReactNode {
-  const why = item.message || (item.reason ? t(REASON_SENTENCES[item.reason]) : undefined);
+  const why = itemExplanation(item);
   const changes: readonly RestoreChange[] =
     item.home_section?.changes ?? item.collection?.changes ?? [];
   const settings = (item.settings ?? []).some((setting) => setting.status !== "on_this_server");
@@ -331,11 +333,13 @@ function itemDetails(t: Translate, item: RestoreItem): ReactNode {
   // A status gets a block of its own: SettingFieldStatus is inline, so two in a
   // row would share a line.
   const parts = [
-    why ? (
-      <div key="why">
-        <SettingFieldStatus tone={item.selectable ? "muted" : "warn"}>{why}</SettingFieldStatus>
+    ...why.map((sentence, position) => (
+      <div key={`why-${position}`}>
+        <SettingFieldStatus tone={item.selectable ? "muted" : "warn"}>
+          {sentence}
+        </SettingFieldStatus>
       </div>
-    ) : null,
+    )),
     paths.length > 0 ? (
       <PathList
         key="paths"
@@ -368,7 +372,7 @@ function itemDetails(t: Translate, item: RestoreItem): ReactNode {
     item.restart_required ? (
       <p
         key="restart"
-        className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-balance"
+        className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-balance wrap-anywhere"
       >
         <RestartBadge /> {t("web.admin.backups.restore.rows.restart")}
       </p>

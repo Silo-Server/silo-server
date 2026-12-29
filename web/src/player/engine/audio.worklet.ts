@@ -119,6 +119,9 @@ class EngineAudioProcessor extends AudioWorkletProcessor {
         return;
       case "playing":
         this.playing = message.playing;
+        // The page clears a wait on pause. A still-dry queue must report a
+        // new wait if playback resumes before the next chunk arrives.
+        if (!this.playing) this.underrunReported = false;
         return;
       case "rate": {
         const rate = message.rate > 0 ? message.rate : 1;
@@ -240,7 +243,7 @@ class EngineAudioProcessor extends AudioWorkletProcessor {
       mediaTime !== null &&
       (advancing !== this.lastAdvancing ||
         this.rate !== this.reportedRate ||
-        this.quanta % CLOCK_REPORT_QUANTA === 0)
+        (advancing && this.quanta % CLOCK_REPORT_QUANTA === 0))
     ) {
       this.reportedRate = this.rate;
       this.postPage({
@@ -256,7 +259,7 @@ class EngineAudioProcessor extends AudioWorkletProcessor {
     // Audio flowing again ends a dry spell even without new PCM, as when a
     // speed change lets the stretcher build from what is already queued.
     if (advancing) this.underrunReported = false;
-    if (this.worker && this.quanta % CONSUMED_REPORT_QUANTA === 0) {
+    if (this.playing && this.worker && this.quanta % CONSUMED_REPORT_QUANTA === 0) {
       const report: WorkletToWorkerMessage = {
         type: "consumed",
         generation: this.generation,

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ClampedText } from "@/components/ClampedText";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +68,7 @@ export function PosterTile({
         className="ring-border/60 absolute inset-0 ring-1 ring-inset"
       />
       <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-2 text-[0.71875rem] leading-tight font-semibold text-white">
-        <span className="line-clamp-2">{title}</span>
+        <ClampedText as="span" text={title} className="line-clamp-2" />
       </figcaption>
     </figure>
   );

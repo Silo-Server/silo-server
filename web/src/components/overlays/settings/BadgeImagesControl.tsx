@@ -70,7 +70,7 @@ export function BadgeImagesControl({
   images,
   onChange,
 }: {
-  def: OverlayDef;
+  def: Pick<OverlayDef, "label" | "getValueKey" | "valueKeySuggestions">;
   config: OverlayItemConfig;
   images: readonly OverlayImage[];
   onChange: (next: Partial<OverlayItemConfig>) => void;

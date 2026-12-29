@@ -155,7 +155,8 @@ func (s *Server) WaitDrained(ctx context.Context) error {
 	return nil
 }
 
-// ActiveJobs is the node's active job count, the number its health reports.
+// ActiveJobs is the node's count of running jobs. Its health report adds the
+// work it has admitted and not yet counted; see reportedJobs.
 func (s *Server) ActiveJobs() int {
 	return int(s.activeJobs.Load())
 }
@@ -174,10 +175,13 @@ func (s *Server) trackInFlight() func() {
 // The playback retry loops try the next node on any refused start.
 const errNodeDraining = "node is draining"
 
-// hostsSession reports whether the node runs an HLS session with this id.
+// hostsSession reports whether the node runs an HLS session with this id. A
+// replacement whose old session is still closing counts: handleStart keeps its
+// identity registered until it publishes the session.
 func (s *Server) hostsSession(sessionID string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	_, ok := s.sessions[sessionID]
-	return ok
+	_, running := s.sessions[sessionID]
+	_, replacing := s.identities[sessionID]
+	return running || replacing
 }

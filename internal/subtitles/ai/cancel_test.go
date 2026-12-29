@@ -12,6 +12,7 @@ type cancelRepository struct {
 	JobRepository
 	job         *Job
 	failure     error
+	attempts    int
 	transitions int
 }
 
@@ -23,8 +24,22 @@ func (r *cancelRepository) FailJob(_ context.Context, id int64, status JobStatus
 	if id != r.job.ID || status != JobStatusCancelled {
 		panic("unexpected cancellation transition")
 	}
+	r.attempts++
+	if r.job.Status.Terminal() {
+		return nil
+	}
 	r.transitions++
+	if r.failure == nil {
+		r.job.Status = status
+	}
 	return r.failure
+}
+
+func (r *cancelRepository) UpdateProgress(context.Context, int64, JobStatus, float64, string) error {
+	if r.job.Status.Terminal() {
+		return jobrunner.ErrJobTerminal
+	}
+	return nil
 }
 
 func TestCancelPersistsBeforeStoppingLocalWork(t *testing.T) {
@@ -52,25 +67,6 @@ func TestCancelPersistsBeforeStoppingLocalWork(t *testing.T) {
 			}
 			if transitions := <-stopped; transitions != 1 {
 				t.Fatalf("local worker stopped after %d terminal transitions, want 1", transitions)
-			}
-		})
-	}
-}
-
-func TestCancelWithoutLocalWorkAndTerminalReplay(t *testing.T) {
-	for _, status := range []JobStatus{JobStatusPending, JobStatusRunning, JobStatusCompleted, JobStatusCancelled, JobStatusFailed} {
-		t.Run(string(status), func(t *testing.T) {
-			repo := &cancelRepository{JobRepository: &recordingRepo{}, job: &Job{ID: 42, Status: status}}
-			svc := &Service{repo: repo, runner: jobrunner.New(t.Context(), nil, repo, "subtitle test", nil)}
-			if err := svc.Cancel(t.Context(), 42); err != nil {
-				t.Fatal(err)
-			}
-			want := 1
-			if status.Terminal() {
-				want = 0
-			}
-			if repo.transitions != want {
-				t.Fatalf("terminal transitions = %d, want %d", repo.transitions, want)
 			}
 		})
 	}

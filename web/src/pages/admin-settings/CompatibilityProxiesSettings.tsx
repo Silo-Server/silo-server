@@ -286,7 +286,7 @@ export default function CompatibilityProxiesSettings() {
           />
 
           {status?.last_error && (
-            <div className="bg-destructive/10 text-destructive my-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm">
+            <div className="bg-destructive/10 text-destructive-label my-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm">
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <span>{status.last_error}</span>
             </div>

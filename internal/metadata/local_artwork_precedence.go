@@ -121,6 +121,10 @@ type localArtworkRetention struct {
 	// metadataUnreadable is set when the refresh could not read the local
 	// metadata at this level (withLocalMetadataUnreadable).
 	metadataUnreadable bool
+	// authoritativeBackdrops is set when the artwork selector chose the
+	// backdrops: the winning library's list is complete, so a stored backdrop
+	// from a local file that list lacks is gone without probing its folder.
+	authoritativeBackdrops bool
 	// probes memoizes folder probes, so the episodes of one season folder
 	// cost one probe. Retentions made with atLevel share it.
 	probes map[string]rootcheck.Result
@@ -176,19 +180,22 @@ func (r *localArtworkRetention) providerPath(imageType ImageType, incoming, exis
 
 // keepUnconfirmedLocalItemArtwork puts the stored local source back in each
 // item artwork slot that applyBestImages moved from local art to a remote
-// image, when keep holds. prepareItemImagesForQueue then routes it into the
-// source column and keeps the slot's served path. A slot left on its remote
-// stand-in by a refresh that cannot judge the sidecar (artwork locked, or
-// local art not searched at this level) keeps its local source too, as a slot
-// left on its cached copy does. retention is the item level's
-// (localArtworkItem).
-func keepUnconfirmedLocalItemArtwork(retention *localArtworkRetention, item, existing *models.MediaItem) {
+// image. prepareItemImagesForQueue then routes it into the source column and
+// keeps the slot's served path. A slot left on its remote stand-in by a
+// refresh that cannot judge the sidecar (the slot locked, or local art not
+// searched at this level) keeps its local source too, as a slot left on its
+// cached copy does. With local art unusable only locked slots are kept.
+// retention is the item level's (localArtworkItem).
+func keepUnconfirmedLocalItemArtwork(retention *localArtworkRetention, item, existing *models.MediaItem, localUsable bool) {
 	if item == nil || existing == nil {
 		return
 	}
-	locked := artworkLocked(existing)
 	stored := itemArtworkFields(existing)
 	for i, field := range itemArtworkFields(item) {
+		locked := artworkSlotLocked(existing, field.imageType)
+		if !localUsable && !locked {
+			continue
+		}
 		storedPath, storedSource := *stored[i].path, *stored[i].source
 		if (locked || !retention.searched) && *field.path == storedPath && isLocalArtworkStandIn(storedPath, storedSource) {
 			*field.path = storedSource
@@ -229,6 +236,9 @@ func (r *localArtworkRetention) sidecarGone(source string) bool {
 // extraFanartSidecarGone; any other slot keeps the plain rule even when its
 // folder, a library mount point for instance, happens to be named extrafanart.
 func (r *localArtworkRetention) backdropSidecarGone(source string) bool {
+	if r.authoritativeBackdrops && isLocalImageSourcePath(source) {
+		return true
+	}
 	path, ok := localImageSourceFilePath(source)
 	if ok && filepath.IsAbs(path) && strings.EqualFold(filepath.Base(filepath.Dir(path)), ExtraFanartFolder) {
 		return r.extraFanartSidecarGone(path)

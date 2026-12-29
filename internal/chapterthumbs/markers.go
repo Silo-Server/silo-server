@@ -86,7 +86,7 @@ func (s *Service) processMarkers(ctx context.Context, file *models.MediaFile, re
 	generated := make(map[string]bool)
 	for _, i := range selected {
 		marker := &markers[i]
-		frame, reason, err := s.extractFrame(ctx, file, marker.StartSeconds, hdrPolicy)
+		frame, reason, err := s.extractFrameAtWidth(ctx, file, marker.StartSeconds, hdrPolicy, width)
 		if err == nil {
 			var path, hash string
 			path, hash, err = s.uploadThumbnail(ctx, file.ID, "marker-"+marker.Identity, frame, width)
