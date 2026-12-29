@@ -3806,14 +3806,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
-				// Record the file as seen, as for unchanged bytes. The probe can
-				// have run for a while, so that needs a new look at the file.
-				if batch {
-					return actionConfirm, nil, nil
-				}
-				if scoped {
-					s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
-				}
+				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}
