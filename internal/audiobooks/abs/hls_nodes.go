@@ -504,9 +504,10 @@ func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeUR
 		return nil
 	}
 	if generation != "" && r.Method == http.MethodGet && sw.CompletedFullResponse(transcodeproxy.FullRepresentationSize(resp)) {
-		if err := transcodeproxy.Acknowledge(ctx, transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, s.nodes.Keys, generation); err != nil {
-			slog.WarnContext(ctx, "abs hls: acknowledge segment", logComponentKey, logComponent, "transport", transport, "err", err)
-		}
+		_ = http.NewResponseController(w).Flush()
+		transcodeproxy.AcknowledgeAsync(ctx, transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, s.nodes.Keys, generation, func(err error) {
+			slog.WarnContext(context.WithoutCancel(ctx), "abs hls: acknowledge segment", logComponentKey, logComponent, "transport", transport, "err", err)
+		})
 	}
 	return nil
 }

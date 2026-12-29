@@ -249,10 +249,10 @@ func TestExecuteUnchangedOutcomeAfterRetimeMeanwhile(t *testing.T) {
 
 // runDubbed syncs a subtitle against a file of two untagged audio tracks:
 // stream 0 a dub the subtitle does not follow, stream 1 the original it does.
-// Reading the original fails with originalErr when set. It returns the outcome
+// Reading a stream fails with its error in streamErrs. It returns the outcome
 // and the streams decoded, in order. Its tests can take over a second each:
 // aligning a two-hour film against a stream is the work under test.
-func runDubbed(t *testing.T, f *fixture, dubDefault bool, originalErr error) (Outcome, []int) {
+func runDubbed(t *testing.T, f *fixture, dubDefault bool, streamErrs map[int]error) (Outcome, []int) {
 	t.Helper()
 	f.svc.files.(fakeFiles).file.AudioTracks = []models.AudioTrack{
 		{Codec: "ac3", Layout: "stereo", Default: dubDefault},
@@ -265,10 +265,10 @@ func runDubbed(t *testing.T, f *fixture, dubDefault bool, originalErr error) (Ou
 		if !slices.Contains(streams, stream) {
 			streams = append(streams, stream)
 		}
+		if err := streamErrs[stream]; err != nil {
+			return mediasample.Result{}, err
+		}
 		if stream == 1 {
-			if originalErr != nil {
-				return mediasample.Result{}, originalErr
-			}
 			return original(ctx, req)
 		}
 		w := speechFor(dub, subtitles.Timing{Scale: 1}, []float64{req.Window.StartSeconds}, req.Window.DurationSeconds, uint64(req.Window.StartSeconds)+1)[0]
@@ -305,25 +305,44 @@ func TestExecuteTriesOtherStreamsOnlyWhenThePlannedOneMisses(t *testing.T) {
 	}
 }
 
-// A fallback stream that could not be read fails the job, which would
-// otherwise end no_match on audio nobody heard. One the file itself can't
-// decode is skipped, and no_match stands.
-func TestExecuteFailsWhenAFallbackStreamWasNotHeard(t *testing.T) {
+// errUndecodable is ffmpeg failing on a track whose data is corrupt, a cause
+// the file itself has.
+var errUndecodable = &mediasample.Error{Reason: mediasample.ReasonExit, Attempts: []mediasample.AttemptError{{
+	Reason: mediasample.ReasonExit, Err: errors.New("exit status 69"), StderrTail: "Error submitting packet to decoder: Invalid data found when processing input"}}}
+
+// A stream the file itself can't decode is skipped, and the job ends no_audio
+// only when neither can be read. Any other read failure fails the job: at once
+// on the planned stream, and on the other one instead of ending no_match on
+// audio nobody heard.
+func TestExecuteWhenAStreamCannotBeRead(t *testing.T) {
+	truth := subtitles.Timing{Scale: 1, OffsetMS: 2400}
+	timeout := &mediasample.Error{Reason: mediasample.ReasonTimeout, Attempts: []mediasample.AttemptError{{
+		Reason: mediasample.ReasonTimeout, Err: errors.New("timed out")}}}
 	for _, tc := range []struct {
 		name            string
-		err             error
+		dubDefault      bool
+		errs            map[int]error
 		status, failure string
+		streams         []int
 	}{
-		{"storage error", errors.New("load speech artifact: connection refused"), JobFailed, FailureError},
-		{"undecodable track", &mediasample.Error{Reason: mediasample.ReasonExit, Attempts: []mediasample.AttemptError{{
-			Reason: mediasample.ReasonExit, Err: errors.New("exit status 1"), StderrTail: "Stream map '0:a:1' matches no streams."}}},
-			string(StatusNoMatch), ""},
+		{"other stream matches", true, map[int]error{0: errUndecodable}, string(StatusSynced), "", []int{0, 1}},
+		{"other stream does not match", false, map[int]error{1: errUndecodable}, string(StatusNoMatch), "", []int{1, 0}},
+		{"no stream decodes", true, map[int]error{0: errUndecodable, 1: errUndecodable}, JobFailed, FailureNoAudio, []int{0, 1}},
+		{"other stream unavailable", true, map[int]error{0: errUndecodable, 1: timeout}, JobFailed, FailureUnavailable, []int{0, 1}},
+		{"other stream storage error", true, map[int]error{1: errors.New("load speech artifact: connection refused")}, JobFailed, FailureError, []int{0, 1}},
+		{"other stream undecodable", true, map[int]error{1: errUndecodable}, string(StatusNoMatch), "", []int{0, 1}},
+		{"planned stream unavailable", true, map[int]error{0: timeout}, JobFailed, FailureUnavailable, []int{0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 2400}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-			outcome, _ := runDubbed(t, f, true, tc.err)
-			if outcome.Status != tc.status || outcome.Failure != tc.failure || len(f.jobs.applied) != 0 {
-				t.Fatalf("outcome %+v applied %v, want status %s failure %q", outcome, f.jobs.applied, tc.status, tc.failure)
+			f := newFixture(t, truth, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
+			outcome, streams := runDubbed(t, f, tc.dubDefault, tc.errs)
+			if outcome.Status != tc.status || outcome.Failure != tc.failure || !slices.Equal(streams, tc.streams) {
+				t.Fatalf("outcome %+v from streams %v, want status %s failure %q from %v", outcome, streams, tc.status, tc.failure, tc.streams)
+			}
+			if tc.status == string(StatusSynced) {
+				assertTiming(t, f.jobs.applied[1], truth, 7200)
+			} else if len(f.jobs.applied) != 0 {
+				t.Fatalf("applied %v", f.jobs.applied)
 			}
 		})
 	}

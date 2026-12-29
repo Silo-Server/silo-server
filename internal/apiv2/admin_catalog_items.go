@@ -110,6 +110,7 @@ type AdminCatalogCapabilities struct {
 	ItemPosters           bool `json:"item_posters" doc:"listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server"`
 	MetadataListing       bool `json:"metadata_listing" doc:"listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork"`
 	ImageSlotLocks        bool `json:"image_slot_locks" doc:"locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode"`
+	LockChanges           bool `json:"lock_changes" required:"false" doc:"updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this"`
 	EpisodeStills         bool `json:"episode_stills" doc:"listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode"`
 	CustomTags            bool `json:"custom_tags" doc:"updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served"`
 	ItemLookup            bool `json:"item_lookup" required:"false" doc:"lookupAdminCatalogItems (POST /api/v2/admin/catalog/items/lookup) resolves internal and external provider references in request order; servers that predate it omit this"`
@@ -143,6 +144,7 @@ func registerAdminCatalogItems(reg *Registry) {
 			ItemPosters:           served && reg.deps.ItemPosters != nil,
 			MetadataListing:       reg.deps.AdminMetadataItems != nil,
 			ImageSlotLocks:        reg.deps.AdminItemMetadata != nil,
+			LockChanges:           reg.deps.AdminItemMetadata != nil,
 			EpisodeStills:         reg.deps.AdminCatalogImages != nil,
 			ItemLookup:            hasLookup,
 			ItemLookupMaxItems:    catalogpkg.AdminCatalogLookupMaxItems,

@@ -2,6 +2,7 @@ package mediasample
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os"
 	"os/exec"
@@ -46,7 +47,7 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 		t.Skipf("cannot generate the clip: %v: %s", err, output)
 	}
 	// The packets 0.1 s into the 25 s and 85 s samples' stretches.
-	if damaged := damageNonKeyframes(t, clip, func(pts float64) bool {
+	if damaged := damagePackets(t, clip, func(pts float64, _ bool) bool {
 		return math.Abs(pts-25.1) < 0.005 || math.Abs(pts-85.1) < 0.005
 	}); damaged != 2 {
 		t.Fatalf("damaged %d packets, want the 2 at 25.1 s and 85.1 s", damaged)
@@ -65,11 +66,39 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 	}
 }
 
-// damageNonKeyframes overwrites the first NAL unit length of each video
-// non-keyframe packet of the MP4 at clip whose presentation time pick
-// accepts, and returns how many it damaged. An MP4 packet starts with that
-// length; one far past the packet's size makes the packet malformed.
-func damageNonKeyframes(t *testing.T, clip string, pick func(pts float64) bool) int {
+// TestRunSheetsRereadsAnOpenGOPH264MP4 samples an open-GOP H.264 MP4 that a
+// keyframes-only read decodes almost nothing of, then the same file with the
+// keyframes of its second half damaged. Only ffmpeg shows that decoding the
+// reference pictures recovers the first, and that its parser hides the lost
+// keyframes of the second. Encoding and reading the clip takes seconds.
+func TestRunSheetsRereadsAnOpenGOPH264MP4(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	clip := filepath.Join(t.TempDir(), "clip.mp4")
+	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=25",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-threads", "1",
+		"-x264-params", "keyint=125:min-keyint=125:scenecut=0:open-gop=1:bframes=3:b-adapt=0", "-an", clip).CombinedOutput(); err != nil {
+		t.Skipf("cannot generate the clip: %v: %s", err, output)
+	}
+	req := Request{Input: clip, Samples: &Samples{Seconds: secondsFrom(5, 10, 10)},
+		Sheets: &SheetsOutput{TileWidth: 24, TileHeight: 16, Columns: 5, Rows: 2, Quality: 80}, Threads: 1}
+	result, err := (Runner{FFmpegPath: ffmpeg}).Run(t.Context(), req)
+	if err != nil || result.SheetFrames != (SheetFrames{Decoded: 10}) {
+		t.Fatalf("frames %+v error %v, want all 10 samples decoded", result.SheetFrames, err)
+	}
+
+	damagePackets(t, clip, func(pts float64, key bool) bool { return key && pts > 50 })
+	result, err = (Runner{FFmpegPath: ffmpeg}).Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("frames %+v error %v, want the damaged file refused", result.SheetFrames, err)
+	}
+}
+
+// damagePackets overwrites the first NAL unit length of each video packet of
+// the MP4 at clip whose presentation time and keyframe flag pick accepts, and
+// returns how many it damaged. An MP4 packet starts with that length; one far
+// past the packet's size makes the packet malformed.
+func damagePackets(t *testing.T, clip string, pick func(pts float64, key bool) bool) int {
 	t.Helper()
 	ffprobe, err := exec.LookPath("ffprobe")
 	if err != nil {
@@ -87,11 +116,11 @@ func damageNonKeyframes(t *testing.T, clip string, pick func(pts float64) bool) 
 	damaged := 0
 	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
 		fields := strings.Split(line, ",")
-		if len(fields) < 3 || strings.Contains(fields[2], "K") {
+		if len(fields) < 3 {
 			continue
 		}
 		pts, err := strconv.ParseFloat(fields[0], 64)
-		if err != nil || !pick(pts) {
+		if err != nil || !pick(pts, strings.Contains(fields[2], "K")) {
 			continue
 		}
 		offset, err := strconv.ParseInt(fields[1], 10, 64)

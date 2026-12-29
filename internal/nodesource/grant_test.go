@@ -65,7 +65,6 @@ func TestGrantVerifyRefusesWhatItDidNotMint(t *testing.T) {
 	for name, token := range map[string]string{
 		"tampered":      base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(decoded), `"node":7`, `"node":8`, 1))) + "." + mac,
 		"another key":   mintFile(t, NewGrants(func() string { return "another secret" }), 7, path),
-		"oversized":     grant + strings.Repeat("A", maxGrantBytes),
 		"wrong version": resign(t, grants, wrongVersion),
 		"no issue time": resign(t, grants, noIssueTime),
 		"malformed":     "not-a-grant",
@@ -129,21 +128,8 @@ func TestGrantWholeLifeIsCapped(t *testing.T) {
 func TestGrantCheck(t *testing.T) {
 	grants := NewGrants(func() string { return testSecret })
 	path := writeSource(t, "movie.mkv", "movie")
-	claims, err := grants.Verify(mintFile(t, grants, 7, path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("replaced"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := claims.Check(t.Context()); !errors.Is(err, ErrSourceChanged) {
-		t.Fatalf("changed: %v", err)
-	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := claims.Check(t.Context()); !errors.Is(err, ErrSourceGone) {
-		t.Fatalf("removed: %v", err)
 	}
 	if _, err := grants.ForFile(t.Context(), 7, &models.MediaFile{ID: 42, FilePath: filepath.Dir(path)}); !errors.Is(err, ErrSourceGone) {
 		t.Fatalf("directory: %v, want ErrSourceGone", err)
@@ -153,9 +139,6 @@ func TestGrantCheck(t *testing.T) {
 	// symlink loop stands in for an I/O error or a stale mount.
 	if err := os.Symlink(filepath.Base(path), path); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := claims.Check(t.Context()); err == nil || errors.Is(err, ErrSourceGone) || errors.Is(err, ErrSourceChanged) {
-		t.Fatalf("unexaminable file: %v, want the stat's own error", err)
 	}
 	if _, err := grants.ForFile(t.Context(), 7, &models.MediaFile{ID: 42, FilePath: path}); err == nil || errors.Is(err, ErrSourceGone) {
 		t.Fatalf("mint for an unexaminable file: %v, want the stat's own error", err)

@@ -53,10 +53,10 @@ overlay-config and plugin operations. `X-Profile-Token` is optional everywhere.
 
 ### Contract discovery and capabilities
 
-`GET /api/v2/settings/contract` returns the canonical public manifest bytes and their `ETag`,
-with `Cache-Control: private, no-cache`. It does not answer a conditional `If-None-Match` GET
-with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
-itself and re-fetches.
+`GET /api/v2/settings/contract` returns the canonical public manifest bytes and a weak `ETag`
+(`W/"…"`), with `Cache-Control: private, no-cache`. It answers `304` to an `If-None-Match` naming
+either that tag or the strong spelling in the capability document's `contract_etag`. A client that
+compares the two itself must ignore the `W/` prefix.
 
 `GET /api/v2/settings/contract/capabilities` reports settings features alongside the
 common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
@@ -190,8 +190,8 @@ constraint members when a policy constrained it, and — when a stored row won �
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -659,6 +659,13 @@ Watch-state rules:
   `UserDataSaved` with save reason `TogglePlayed` marks the item played or
   unplayed by its `played` boolean, and is malformed without one; other save
   reasons are ignored. The payload `timestamp` orders events and must parse.
+- A stop or pause that doesn't complete the item is skipped at position 0 or
+  before the admin's minimum resume point. `playback.min_resume_unit` selects
+  the setting: `percent` uses `playback.min_resume_threshold` (5% of runtime
+  by default), and `minutes` uses `playback.min_resume_minutes`. A skipped
+  event leaves the resume point and watch history unchanged and doesn't count
+  as an applied event. With `percent`, an event without a runtime is skipped
+  only at position 0. A Plex stop or pause at position 0 is ignored instead.
 - For one external user and item, an event older than the last applied one is
   dropped, and an event with the same timestamp applies only if it completes the
   item or advances the position by at least five seconds. A replayed delivery
@@ -1082,8 +1089,9 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
-Selecting `s3` without a configured `s3.public_bucket`, or clearing the bucket
-while `s3` is selected, is rejected as `invalid_settings`.
+If the artwork location is still unlocked, selecting `s3` without a configured
+`s3.public_bucket` or clearing the bucket while `s3` is selected returns
+`422 validation_failed`. A change to a locked location returns `409 conflict` first.
 
 `metadata.image_workers` sizes the pool that downloads and encodes provider
 artwork in parallel. The same per-server limit also covers manual refreshes
@@ -1101,10 +1109,15 @@ language. It defaults to `en`; any registered two-letter ISO 639-1 code is
 accepted, and `original` turns the fallback off so the original language is
 used, as before the setting existed. A refresh that writes an item in its base
 language fetches the missing text in the fallback language and stores it there.
-Gaps the fallback language cannot fill keep the original-language text. A
-manual refresh asks for fallback text even where text is stored. A scheduled
-refresh asks only for fields that have no stored text, and not again for text
-no language had on an earlier pass.
+Gaps the fallback language cannot fill keep the original-language text.
+Descriptions and taglines in either language are stored with that language, so
+AI translation into the item's language covers them. Text stored before servers
+recorded this counts as being in the item's own language until a manual refresh
+or a full library refresh writes it again. That refresh leaves a locked
+description as it is, and one no provider sends any text for. A manual refresh
+asks for fallback text even where text is stored. A scheduled refresh asks only
+for fields that have no stored text, and not again for text no language had on
+an earlier pass.
 Text in another library's language row is never filled: those rows fall back to
 the base row when read.
 
@@ -1116,17 +1129,19 @@ libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
 
-`metadata.localized_titles` (default `false`) is a server-wide setting that
-saves the titles metadata providers (TMDB, TVDB) supply for a movie or series
-in every language during refreshes. With it on, a profile whose metadata
-language differs from the library's sees the title in its own language and
-search finds it; existing items gain their titles on their next scheduled or
-manual refresh. It uses about 4 MB of database space per 1,000 movies and
-series. With it off, libraries save titles only in their own language. Turning
-it off again stops new titles from being saved, while titles already saved
-stay visible and searchable. Titles come only from providers, never from AI,
-and seasons, episodes, and descriptions are not covered; see "Localized
-titles" in [catalog-api.md](catalog-api.md).
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

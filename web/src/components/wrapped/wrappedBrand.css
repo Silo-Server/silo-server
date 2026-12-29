@@ -1,0 +1,56 @@
+/* Silo's website and docs use the mark's three colors for the header rule.
+   Keep the controls on the app's theme, including custom server accents. */
+.wr-invite,
+.wr-story {
+  --wr-blue: #0034fb;
+  --wr-red: #f50b4f;
+  --wr-orange: #fa7604;
+  --wr-night: #05070d;
+  --wr-navy: #101820;
+  --wr-blue-text: #7ba4ff;
+  --wr-stripe: linear-gradient(
+    90deg,
+    transparent,
+    var(--wr-blue) 25%,
+    var(--wr-red) 55%,
+    var(--wr-orange) 80%,
+    transparent
+  );
+  --wr-line: color-mix(in srgb, var(--foreground) 16%, transparent);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  isolation: isolate;
+  overflow-wrap: anywhere;
+}
+.wr-invite .wr-invite-watch,
+.wr-story button.wr-next,
+.wr-finale .wr-export a {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.wr-invite .wr-invite-watch:hover,
+.wr-story button.wr-next:hover,
+.wr-finale .wr-export a:hover {
+  background: var(--primary-hover);
+}
+.wr-invite :focus-visible,
+.wr-story :focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.wr-invite-card::before,
+.wr-story header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: var(--wr-stripe);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.wr-invite-card::before {
+  top: 0;
+  bottom: auto;
+}

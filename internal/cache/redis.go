@@ -12,8 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
 // ---------------------------------------------------------------------------
@@ -55,7 +57,7 @@ const (
 
 	// ChannelRemotePlayback tells the other API nodes that a viewer's Remote
 	// devices changed. It names the viewer only, so a node that holds none of
-	// their devices ignores it. Only a server with Remote enabled subscribes,
+	// their devices ignores it. Only a server that coordinates them subscribes,
 	// and a refusal only slows delivery, so eventBusChannels leaves it out.
 	ChannelRemotePlayback = "silo:playback:remote"
 )
@@ -325,7 +327,7 @@ type RedisEventBus struct {
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
-	client, sentinel, err := newRedisClient(cfg, false)
+	client, sentinel, err := newRedisClient(cfg, "events", false)
 	if err != nil {
 		client = redis.NewClient(unparsedRedisOptions(cfg, err))
 	}
@@ -753,13 +755,6 @@ func (r *RedisEventBus) Close() error {
 // Redis client factory
 // ---------------------------------------------------------------------------
 
-// NewRedisClient creates a Redis client based on the config.
-// Returns nil and no error if no Redis URL is provided.
-// Returns an error if configuration is present but invalid.
-func NewRedisClient(cfg config.RedisConfig) (*redis.Client, error) {
-	return NewRedisClientForRole(cfg, "application")
-}
-
 // NewRedisClientForRole associates all standalone or Sentinel operations and
 // pool pressure with a bounded operational role.
 func NewRedisClientForRole(cfg config.RedisConfig, role string) (*redis.Client, error) {
@@ -779,7 +774,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 	if cfg.URL == "" {
 		return nil, nil
 	}
-	client, _, err := newRedisClient(cfg, honorContextDeadlines)
+	client, _, err := newRedisClient(cfg, role, honorContextDeadlines)
 	if err != nil {
 		return nil, err
 	}
@@ -790,7 +785,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 // a Sentinel URL. A Sentinel client asks Sentinel for the master each time it
 // opens a connection, and closes its pooled connections when Sentinel
 // announces a new master.
-func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.Client, bool, error) {
+func newRedisClient(cfg config.RedisConfig, role string, honorContextDeadlines bool) (*redis.Client, bool, error) {
 	options, failover, err := cfg.Options()
 	if err != nil {
 		return nil, false, err
@@ -799,6 +794,16 @@ func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.
 		if honorContextDeadlines {
 			failover.ContextTimeoutEnabled = true
 			keepSocketDeadlines(&failover.ReadTimeout, &failover.WriteTimeout)
+		}
+		// An unsaved connection check must not reserve ports on this node.
+		if role != "checks" {
+			// go-redis passes the selected master to this dialer on the first
+			// connection and after failover. Keep its usual TLS and timeout settings.
+			dial := redis.NewDialer(&redis.Options{DialTimeout: failover.DialTimeout, TLSConfig: failover.TLSConfig})
+			failover.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				netguard.ReserveLocalAddress(ctx, addr)
+				return dial(ctx, network, addr)
+			}
 		}
 		return redis.NewFailoverClient(failover), true, nil
 	}

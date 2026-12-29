@@ -71,6 +71,9 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 		if strings.TrimSpace(file.CodecVideo) == "" || strings.TrimSpace(file.Resolution) == "" || len(file.VideoTracks) == 0 {
 			return true
 		}
+		if file.ProbeUpdatedAt.Before(legacyVideoRateFixTime) && missingRepairableVideoRate(file.VideoTracks) {
+			return true
+		}
 		if videoTracksMissingColorRange(file.VideoTracks) {
 			return true
 		}
@@ -83,6 +86,31 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 	}
 	if file.Chapters == nil {
 		return true
+	}
+	return false
+}
+
+// Like legacyProbeDurationFixTime, limit rate repair to older probes.
+// Some sources have no usable rate even after a successful read.
+var legacyVideoRateFixTime = time.Date(2026, time.December, 27, 6, 26, 0, 0, time.UTC)
+
+// Older scans kept attached artwork ahead of the movie or missed the
+// WMV3 base rate. Reprobe these shapes to recover the primary stream.
+// A standalone still with no frame rate does not warrant another read.
+func missingRepairableVideoRate(tracks []models.VideoTrack) bool {
+	first := tracks[0]
+	if first.FrameRate != "" {
+		return false
+	}
+	if first.Codec == "wmv3" {
+		return true
+	}
+	if models.IsImageVideoCodec(first.Codec) {
+		for _, track := range tracks[1:] {
+			if !models.IsImageVideoCodec(track.Codec) && track.FrameRate != "" {
+				return true
+			}
+		}
 	}
 	return false
 }

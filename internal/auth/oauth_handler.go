@@ -179,9 +179,6 @@ func (h *OAuthHandler) currentHostBaseURL() string {
 	return h.deps.HostBaseURL
 }
 
-// ErrMissingInstallID is returned when the URL path has no install_id.
-var ErrMissingInstallID = errors.New("install_id required")
-
 // Sign-in failure reasons the callback reports on /login (reason=), on a
 // linking flow's return path, and on the native app redirect (error=).
 const (
@@ -1033,17 +1030,6 @@ func OAuthFailureReason(err error) string {
 		return OAuthReasonProviderUnavailable
 	}
 	return OAuthReasonLoginFailed
-}
-
-type OAuthCompleteRequest struct {
-	Code string `json:"code"`
-}
-
-type OAuthCompleteResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
-	NextURL      string `json:"next"`
 }
 
 // Errors Complete reports; each transport renders them in its own shape.

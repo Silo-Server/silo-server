@@ -230,10 +230,6 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 	}, nil
 }
 
-func buildAudiobookGroupsSQL(q AudiobookGroupsQuery, filter AccessFilter) (audiobookGroupsSQLPlan, error) {
-	return buildAudiobookGroupsSQLWithLimit(q, filter, audiobookGroupsPageCap)
-}
-
 func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (audiobookGroupsSQLPlan, error) {
 	if q.LibraryID <= 0 {
 		return audiobookGroupsSQLPlan{}, fmt.Errorf("audiobook groups: library id is required")

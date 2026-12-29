@@ -64,20 +64,6 @@ func (r *LibraryItemRepository) WithScanInventory(at time.Time, deletedContentID
 // media_item_libraries.
 const libraryItemColumns = `content_id, media_folder_id, first_seen_at`
 
-// scanLibraryItem scans a single row into a *models.MediaItemLibrary.
-func scanLibraryItem(row pgx.Row) (*models.MediaItemLibrary, error) {
-	var lib models.MediaItemLibrary
-	err := row.Scan(
-		&lib.ContentID,
-		&lib.MediaFolderID,
-		&lib.FirstSeenAt,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("scanning media item library: %w", err)
-	}
-	return &lib, nil
-}
-
 // scanLibraryItems scans multiple rows into a []*models.MediaItemLibrary slice.
 func scanLibraryItems(rows pgx.Rows) ([]*models.MediaItemLibrary, error) {
 	var items []*models.MediaItemLibrary
@@ -251,13 +237,8 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 
 // FilterAccessibleContentIDs returns the subset of contentIDs that pass the
 // viewer's access scope, checking library membership and the content-rating
-// ceiling. It is the batched, set-oriented mirror of the per-item predicate the
-// detail/watch path enforces (ItemRepository.EnsureAccessible +
-// applyAccessFilter), so list endpoints (e.g. continue-watching) can drop
-// out-of-scope items in one query instead of letting the client discover them
-// via per-item 404s.
-//
-// Semantics match EnsureAccessible exactly:
+// ceiling for legacy reads and backups. This check does not
+// authorize catalog details for a video retained by another profile.
 //   - A media item (movie/series) is accessible when its media_items row
 //     satisfies the rating ceiling and — when the viewer is library-restricted
 //     — it has a media_item_libraries membership in a permitted folder (within
@@ -270,9 +251,7 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 //     series for multi-folder shows, which would re-introduce the dead-tile /
 //     leak this filter exists to prevent.
 //   - When the viewer has no library restriction, membership is not required
-//     (matching EnsureAccessible, which only joins media_item_libraries when a
-//     library restriction is set, so a rating-only viewer is gated on rating
-//     alone).
+//     for these operations. A rating-only viewer is gated on rating alone.
 //
 // A non-nil but empty allowedFolderIDs, or a content-rating ceiling that
 // permits no ratings, means nothing is accessible. limits carries the viewer's
@@ -285,26 +264,68 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 // (placeholder numbering, the parent-series join for episodes, the optional
 // rating predicate) is unit-testable without a database.
 func (r *LibraryItemRepository) FilterAccessibleContentIDs(ctx context.Context, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, r.pool, contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	return filterAccessibleContentIDs(ctx, r.pool, contentIDs, AccessFilter{
+		AllowedLibraryIDs: allowedFolderIDs, DisabledLibraryIDs: disabledFolderIDs, MaturityLimits: limits,
+	}, libraryAndMaturityConditions)
 }
 
 // FilterAccessibleContentIDsInTransaction uses the same catalog visibility query
 // as ordinary reads, in the caller's consistent snapshot.
 func FilterAccessibleContentIDsInTransaction(ctx context.Context, tx pgx.Tx, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
-	return filterAccessibleContentIDs(ctx, tx, contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	return filterAccessibleContentIDs(ctx, tx, contentIDs, AccessFilter{
+		AllowedLibraryIDs: allowedFolderIDs, DisabledLibraryIDs: disabledFolderIDs, MaturityLimits: limits,
+	}, libraryAndMaturityConditions)
 }
-func filterAccessibleContentIDs(ctx context.Context, db interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (map[string]bool, error) {
+
+func libraryAndMaturityConditions(filter AccessFilter, args *[]any, argIdx *int) []string {
+	var conditions []string
+	appendLibraryAccessConditions("mi.content_id", filter, &conditions, args, argIdx)
+	ApplyMaturityLimits("mi", filter, &conditions, args, argIdx)
+	return conditions
+}
+
+func contentAccessFilter(scope access.Scope) AccessFilter {
+	return AccessFilter{
+		UserID: scope.UserID, ProfileID: scope.ProfileID,
+		AllowedLibraryIDs: scope.AllowedLibraryIDs, DisabledLibraryIDs: scope.DisabledLibraryIDs,
+		MaturityLimits: scope.MaturityLimits,
+	}
+}
+
+// FilterProgressWriteIDs uses the same profile-bound rule as item details.
+// A different profile's playback cannot authorize a new progress write.
+func (r *LibraryItemRepository) FilterProgressWriteIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error) {
+	return FilterDetailContentIDs(ctx, r.pool, ids, scope)
+}
+
+// FilterDetailContentIDs applies the viewer's item detail access in one
+// batch, using the caller's transaction for a consistent profile export.
+func FilterDetailContentIDs(ctx context.Context, db RowQuerier, ids []string, scope access.Scope) (map[string]bool, error) {
+	return filterAccessibleContentIDs(ctx, db, ids, contentAccessFilter(scope), itemAccessConditions)
+}
+
+// FilterListedContentIDs excludes unlisted titles from progress pages.
+func (r *LibraryItemRepository) FilterListedContentIDs(ctx context.Context, ids []string, scope access.Scope) (map[string]bool, error) {
+	return FilterListedContentIDs(ctx, r.pool, ids, scope)
+}
+
+// FilterListedContentIDs applies the progress listing rule on a pool or
+// inside a bootstrap snapshot.
+func FilterListedContentIDs(ctx context.Context, db RowQuerier, ids []string, scope access.Scope) (map[string]bool, error) {
+	return filterAccessibleContentIDs(ctx, db, ids, contentAccessFilter(scope), listedItemAccessConditions)
+}
+
+func filterAccessibleContentIDs(ctx context.Context, db RowQuerier, contentIDs []string, filter AccessFilter, conditions itemConditions) (map[string]bool, error) {
 	result := make(map[string]bool, len(contentIDs))
 	if len(contentIDs) == 0 {
 		return result, nil
 	}
-	if allowedFolderIDs != nil && len(allowedFolderIDs) == 0 {
+	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		// Library-restricted to nothing → nothing is accessible.
 		return result, nil
 	}
 
+	limits := filter.MaturityLimits
 	// access.HasCeiling, not a trimmed emptiness test, so this agrees with
 	// ApplyMaturityLimits: a stored " " is a set ceiling that resolves to
 	// nothing, and it must block here too. These callers are the progress list
@@ -318,7 +339,7 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 		}
 	}
 
-	query, args := buildFilterAccessibleContentIDsSQL(contentIDs, allowedFolderIDs, disabledFolderIDs, limits)
+	query, args := buildFilterAccessibleContentIDsSQL(contentIDs, filter, conditions)
 
 	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
@@ -339,62 +360,29 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 	return result, nil
 }
 
-// buildFilterAccessibleContentIDsSQL builds the membership/rating query used by
-// FilterAccessibleContentIDs. It is a pure function (no DB access) so the query
-// shape can be unit-tested. The maturity predicates come from
-// ApplyMaturityLimits; the caller handles the "permits nothing" early-outs.
-//
-// The structure mirrors ItemRepository.EnsureAccessible: select FROM the owning
-// media_items row, gate library membership through the shared per-item
-// EXISTS / NOT EXISTS predicates (libraryAccessConditions), and resolve
-// episodes through their parent series so an episode is gated on
-// EnsureAccessible(series_id)-equivalent membership.
-func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (string, []any) {
+// Both branches apply one set of predicates and bound parameters to mi:
+// the requested item itself or, for an episode, its parent series.
+func buildFilterAccessibleContentIDsSQL(contentIDs []string, filter AccessFilter, conditions itemConditions) (string, []any) {
 	args := []any{contentIDs}
-	var allowedIdx, disabledIdx int
-	if allowedFolderIDs != nil {
-		args = append(args, allowedFolderIDs)
-		allowedIdx = len(args)
-	}
-	if len(disabledFolderIDs) > 0 {
-		args = append(args, disabledFolderIDs)
-		disabledIdx = len(args)
-	}
-	// Both branches alias the gating media_items row as "mi" (the item itself,
-	// or the episode's parent series), so one set of maturity predicates and
-	// placeholders serves both.
-	var maturityConds []string
-	argIdx := len(args) + 1
-	ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: limits}, &maturityConds, &args, &argIdx)
-
-	// Item branch gates the media item directly; episode branch resolves the
-	// parent series and gates on it (mirroring EnsureAccessible(series_id)).
-	// Both branches share the same placeholder indexes.
-	itemFrom := "media_items mi"
-	episodeFrom := "episodes e JOIN media_items mi ON mi.content_id = e.series_id"
-	itemConds := []string{"mi.content_id = req.content_id"}
-	episodeConds := []string{"e.content_id = req.content_id"}
-
-	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx)...)
-	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx)...)
-	itemConds = append(itemConds, maturityConds...)
-	episodeConds = append(episodeConds, maturityConds...)
+	argIdx := 2
+	predicates := conditions(filter, &args, &argIdx)
+	itemConds := append([]string{"mi.content_id = req.content_id"}, predicates...)
+	episodeConds := append([]string{"e.content_id = req.content_id"}, predicates...)
 
 	query := fmt.Sprintf(`
 		SELECT req.content_id
 		FROM unnest($1::text[]) AS req(content_id)
 		WHERE EXISTS (
 			SELECT 1
-			FROM %s
+			FROM media_items mi
 			WHERE %s
 		)
 		OR EXISTS (
 			SELECT 1
-			FROM %s
+			FROM episodes e JOIN media_items mi ON mi.content_id = e.series_id
 			WHERE %s
 		)`,
-		itemFrom, strings.Join(itemConds, " AND "),
-		episodeFrom, strings.Join(episodeConds, " AND "),
+		strings.Join(itemConds, " AND "), strings.Join(episodeConds, " AND "),
 	)
 	return query, args
 }
@@ -652,7 +640,7 @@ func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx p
 			if contentIDs == nil && len(protectedPathPrefixes) == 0 && !r.moveInventory.IsZero() {
 				inventoryAt = &r.moveInventory
 			}
-			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt, scope, keepAnyFile)
+			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt, scope, mode)
 			if err != nil {
 				return 0, 0, nil, err
 			}
@@ -734,7 +722,7 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 }
 
 // deleteOrphanedItemsAndImageDirs deletes the orphanIDs that still have no
-// library membership and no present file, and returns the IDs it deleted,
+// library membership, present file or applicable playback hold. It returns the IDs it deleted,
 // plus the artwork directories that no surviving row references any more.
 //
 // A present file spares the item because scanners publish a new item in
@@ -752,14 +740,18 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 // item as gone and reported its directories as unreferenced, so the caller
 // would delete artwork a surviving item still uses. The raw paths are read
 // first because the deleted rows are gone afterwards.
-func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time, scope *BookCleanupScope, keepAnyFile bool) ([]string, []string, error) {
+func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time, scope *BookCleanupScope, mode membershipReconcileMode) ([]string, []string, error) {
 	rawImageDirs, err := collectRawImageDirs(ctx, tx, orphanIDs)
 	if err != nil {
 		return nil, nil, err
 	}
 	args := []any{orphanIDs, folderID, inventoryAt}
 	keepFile := playableFileExists
-	if keepAnyFile {
+	playbackGuard := ""
+	switch mode {
+	case reconcileMissingFiles:
+		playbackGuard = " AND NOT " + HasVideoPlaybackSQL
+	case reconcileFilelessRelinks:
 		keepFile = anyMediaFilePredicate
 	}
 	if scope != nil {
@@ -801,7 +793,7 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 			SELECT 1
 			FROM linked_files mf
 			WHERE mf.content_id = mi.content_id AND mf.keep_item
-		  )
+		  )`+playbackGuard+`
 		RETURNING mi.content_id
 	`, args...)
 	if err != nil {

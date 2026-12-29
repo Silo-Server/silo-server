@@ -185,10 +185,6 @@ type PersonalCollectionItemView struct {
 	AddedAt      string `json:"added_at"`
 }
 
-type PersonalCollectionItemsView struct {
-	Items []PersonalCollectionItemView `json:"items"`
-}
-
 type PersonalCollectionPreviewRequest struct {
 	QueryDefinition json.RawMessage `json:"query_definition"`
 	Limit           int             `json:"limit"`

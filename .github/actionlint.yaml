@@ -1,6 +1,18 @@
 # These five trusted-tool checkouts use job.workflow_sha, which the runner
 # provides but actionlint 1.7.12 does not yet include in its job context model.
 paths:
+  # GitHub added background steps in June 2026 and actionlint 1.7.12 rejects
+  # them (rhysd/actionlint#693). GitHub itself refuses a step that has none of
+  # run, uses or wait.
+  .github/workflows/docker.yml:
+    ignore:
+      - '^unexpected key "background" for step to execute action\. '
+      - '^step must run script with "run" section or run action with "uses" section$'
   .github/workflows/trusted-linux-ci.yml:
     ignore:
       - '^property "workflow_sha" is not defined in object type \{check_run_id: number; container: \{id: string; network: string\}; services: \{string => \{id: string; network: string; ports: \{string => string\}\}\}; status: string\}$'
+      # GitHub added background steps in June 2026 and actionlint 1.7.12 rejects
+      # them (rhysd/actionlint#693). GitHub itself refuses a step that has none
+      # of run, uses or wait.
+      - '^unexpected key "background" for step to execute action\. '
+      - '^step must run script with "run" section or run action with "uses" section$'

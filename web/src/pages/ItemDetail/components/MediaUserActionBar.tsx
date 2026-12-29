@@ -12,9 +12,11 @@ import {
   useTitleAllowanceProfiles,
 } from "@/hooks/queries/titleAllowances";
 import { useT } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 
 import ActionBar, { type ActionBarProps } from "./ActionBar";
 import { issueTargetOfItem } from "@/lib/issueText";
+import { useCatchUpAction } from "./useCatchUpAction";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
 
 type UserActionProps =
@@ -76,6 +78,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
   const allowedNames = (allowanceProfiles ?? [])
     .filter((p) => p.state === "allowed" || p.state === "allowed_by_collection")
     .map((p) => p.name);
+  const catchUp = useCatchUpAction(item, props);
   const handleRatingChange = useCallback(
     (rating: number | null) => {
       if (rating === null) {
@@ -92,7 +95,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
       <ActionBar
         {...props}
         {...watchedActions}
-        itemTitle={item.title}
+        itemTitle={episodeName(t, item.episode_number, item.title)}
         reportSubject={props.reportKind ? issueTargetOfItem(item, props.reportKind) : undefined}
         onToggleFavorite={handleToggleFavorite}
         isFavorite={isFavorite}
@@ -110,13 +113,15 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         }
         rating={item.user_rating ?? null}
         onRatingChange={handleRatingChange}
+        {...catchUp.actions}
       />
+      {catchUp.dialog}
       {showAllowFor && (
         <AllowTitleDialog
           open={allowDialogOpen}
           onOpenChange={setAllowDialogOpen}
           itemId={item.content_id}
-          itemTitle={item.title}
+          itemTitle={episodeName(t, item.episode_number, item.title)}
           profiles={allowanceProfiles ?? []}
         />
       )}

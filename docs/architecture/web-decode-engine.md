@@ -3,8 +3,9 @@
 The web player can decode an original file itself when the browser's media
 element cannot: Dolby TrueHD, DTS (including DTS-HD MA), AC-3 and E-AC-3 audio,
 HDR10, HLG and compatible Dolby Vision base layers, Matroska in Firefox, and
-a non-default audio track. The server then sends the untouched file
-(`original_http`) instead of converting it. Paths are repository-relative.
+an audio track the browser would not start on by itself. The server then sends
+the untouched file (`original_http`) instead of converting it. Paths are
+repository-relative.
 
 The engine is a per-browser beta setting (Settings → Playback → This browser),
 stored in `localStorage` under `silo-player-browser-decoding`. It is on unless
@@ -67,12 +68,18 @@ through a successful decode query alone.
 
 1. The media element, when it plays the container, video codec and audio codec
    natively, the plan's dynamic range is SDR or HDR that the plan's
-   `claims.video` validated for this display, and the selected audio track is the container
-   default (the first track flagged default, else the first, as the server
-   computes it). Hardware decode and the browser's own A/V sync win whenever
-   they can. A plan marked `client_managed_dynamic_range` always uses the
-   engine. If a plan requires native Dolby Vision and the media element cannot
-   play the selected tracks together, the player requests a new route.
+   `claims.video` validated for this display, and the selected audio track is
+   both the container default (the first track flagged default, else the
+   first, as the server computes it) and the first audio track. An MP4 in
+   Chromium 115 or later, except on a TV, needs only the default. Other
+   browsers and containers disagree about a default that comes later. WebKit
+   picks an MP4's track by the user's language instead, so the player also
+   enables the planned track through `audioTracks` where the browser has it
+   (`utils/nativeAudioTrack.ts`). Hardware decode and the browser's own A/V
+   sync win whenever they can. A plan marked `client_managed_dynamic_range`
+   always uses the engine. If a plan requires native Dolby Vision and the
+   media element cannot play the selected tracks together, the player requests
+   a new route.
 2. The engine, when it covers the container, both codecs and the dynamic range.
    The scanner must have verified the HEVC base layer and its compatibility
    ID. Profile 7 with ID 6 and single-layer Profile 8.1 use PQ, 8.4 uses HLG
@@ -96,7 +103,9 @@ VideoPlayer (page)
     │                     reading ahead only once that probe settles, the
     │                     warm head ends, or a seek comes,
     │                     unless the server ignores Range: then the stock
-    │                     UrlSource reads
+    │                     UrlSource reads the whole file in order. Without a
+    │                     stripe URL, the stock UrlSource reads ranges of at
+    │                     most 8 MiB, so that steady playback aborts none
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
     └─ renderers.ts     — SDR canvas, WebGPU tone mapping or extended HDR canvas
 ```
@@ -115,8 +124,13 @@ VideoPlayer (page)
   against it on every animation frame, and late frames are released undrawn.
   Each report carries the rate the worklet rendered at, and the page reads
   from the newest report at or before the audible time, so a speed change
-  takes effect when its audio reaches the speakers. Without audio, the clock
-  runs from `performance.now()` and holds while the decoder is starved.
+  takes effect when its audio reaches the speakers. A pause or an underrun
+  likewise stops the clock once the last audio before it has been heard. On an
+  underrun, the engine dispatches `waiting` when the clock stops there and
+  `playing` when it moves again, rather than when the audio thread runs dry or
+  refills, because the player treats a position that moves after `waiting` as
+  playback running again. Without audio, the clock runs from
+  `performance.now()` and holds while the decoder is starved.
 - **Credits.** The worker keeps at most 6 decoded frames outstanding and 1.5 s
   of audio ahead of what the worklet has played. While the tab is hidden,
   frames are presented on a 100 ms timer, so due frames are also released as

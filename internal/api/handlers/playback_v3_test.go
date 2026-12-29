@@ -315,7 +315,7 @@ func TestPrepareLocalTransportV3ReturnsStableTerminalWhenFFmpegExitsBeforeReady(
 		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
 	}
 	request := httptest.NewRequest(http.MethodPost, "/", nil)
-	timeline, timelineErr := handler.prepareTransportTimelineV3(request.Context(), &playback.Session{ID: "session-startup-failure"}, file, result)
+	timeline, timelineErr := handler.prepareTransportTimelineV3(request.Context(), &playback.Session{ID: "session-startup-failure"}, file, result, false)
 	if timelineErr != nil {
 		t.Fatalf("prepare timeline: %v", timelineErr)
 	}
@@ -354,7 +354,7 @@ func TestSessionStartErrorV3SeparatesAccountLimitsFromServerCapacity(t *testing.
 }
 
 func TestRemotePlaybackTransportSanitizesNodeURLFromTransportError(t *testing.T) {
-	handler := &PlaybackHandler{}
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("test-secret")}
 	_, _, err := handler.startRemotePlaybackTransport(
 		context.Background(),
 		"http://node-user:node-password@127.0.0.1:1?api_key=node-secret#node-fragment",

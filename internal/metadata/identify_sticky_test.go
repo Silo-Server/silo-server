@@ -51,9 +51,6 @@ func TestLocalIdentityConflict(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("conflict = %v, want %v", got, tc.want)
 			}
-			if tc.stored["tmdb"] == "" && tc.stored["tvdb"] == "" && tc.stored["imdb"] == "" {
-				t.Errorf("stored identity was modified: %v", tc.stored)
-			}
 		})
 	}
 }

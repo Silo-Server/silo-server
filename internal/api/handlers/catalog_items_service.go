@@ -33,21 +33,12 @@ type SearchDiagnosticsView = searchDiagnostics
 // EffectiveSortView is the order a saved/default sort resolved to.
 type EffectiveSortView = effectiveSortResponse
 
-// SortMetricsView is what a sorted listing sorted on.
-type SortMetricsView = sortMetricsResponse
-
 // CatalogFiltersView is the facet document of a catalog scope.
 type CatalogFiltersView = catalogFiltersResponse
 
 // CatalogFacetSearchView is a v2 facet typeahead answer; see
 // catalog.CatalogFacetSearchResult for what each field holds.
 type CatalogFacetSearchView = catalog.CatalogFacetSearchResult
-
-// CatalogQueryView is one page of the JSON-body catalog query.
-type CatalogQueryView = browseResponse
-
-// CatalogQueryRequest is the JSON-body catalog query.
-type CatalogQueryRequest = filterItemsRequest
 
 // AudiobookGroupsView is one page of grouped audiobooks.
 type AudiobookGroupsView = audiobookGroupsResponse

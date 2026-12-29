@@ -575,13 +575,10 @@ func duration(ctx context.Context, tx pgx.Tx, file string) (float64, error) {
 }
 
 func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (Snapshot, error) {
-	var limits playback.SessionLimits
+	var allowed allowance
 	if req.Action == actionMove || req.Action == actionAdd || req.Action == actionLaunch {
-		if s.sessions == nil {
-			return Snapshot{}, ErrForbidden
-		}
 		var err error
-		limits, err = s.sessions.LimitsForUser(ctx, a.UserID)
+		allowed, err = s.allowance(ctx, a.UserID)
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -603,7 +600,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			if err := canLaunch(ctx, tx, req); err != nil {
 				return err
 			}
-			return r.checkCapacity(ctx, tx, a, limits, now)
+			return r.checkCapacity(ctx, tx, a, allowed, now)
 		}
 		d := r.Devices[req.SourceID]
 		owner := a
@@ -616,7 +613,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			return ErrConflict
 		}
 		if req.Action == actionMove || req.Action == actionAdd {
-			return r.checkCapacity(ctx, tx, a, limits, now)
+			return r.checkCapacity(ctx, tx, a, allowed, now)
 		}
 		return nil
 	})
@@ -626,13 +623,10 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 	if !canonical(req.CommandID) {
 		return Snapshot{}, ErrInvalid
 	}
-	var limits playback.SessionLimits
+	var allowed allowance
 	if req.Result == resultReady {
-		if s.sessions == nil {
-			return Snapshot{}, ErrForbidden
-		}
 		var err error
-		limits, err = s.sessions.LimitsForUser(ctx, a.UserID)
+		allowed, err = s.allowance(ctx, a.UserID)
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -644,7 +638,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				continue
 			}
 			if req.Result == resultReady && cmd.Action == commandOffer {
-				return r.acceptOffer(ctx, tx, a, op, self, req, now, limits)
+				return r.acceptOffer(ctx, tx, a, op, self, req, now, allowed)
 			}
 			if (req.Result == statusFailed || req.Result == resultDeclined) && cmd.PlaybackAttemptID != "" {
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {
@@ -723,7 +717,7 @@ func (r *room) rejectOffer(op *operation, self string, req ResponseRequest, now 
 	return nil
 }
 
-func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, limits playback.SessionLimits) error {
+func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, allowed allowance) error {
 	if op.Request.Action != actionLaunch {
 		source := r.playing(op)
 		if source == nil {
@@ -740,7 +734,7 @@ func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operatio
 			return err
 		}
 	}
-	if fits, err := op.fits(ctx, tx, a.UserID, limits, 1); err != nil {
+	if fits, err := op.fits(ctx, tx, a.UserID, allowed, 1); err != nil {
 		return err
 	} else if !fits {
 		return r.rejectOffer(op, self, req, now, reasonStreamLimit)

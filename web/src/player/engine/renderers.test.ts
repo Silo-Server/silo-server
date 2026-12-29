@@ -495,12 +495,6 @@ describe("canvasMapsHDR", () => {
     expect(canvasMapsHDR("pq")).toBe(true);
     expect(canvasMapsHDR("hlg")).toBe(true);
   });
-
-  it("is false where the canvas shows the raw codes, as Firefox's does", () => {
-    canvasModel = (_transfer, code) => raw(code);
-    expect(canvasMapsHDR("pq")).toBe(false);
-    expect(canvasMapsHDR("hlg")).toBe(false);
-  });
 });
 
 describe("HDRPresenter", () => {

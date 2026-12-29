@@ -156,20 +156,6 @@ export function formatAudioTrackSummary(track: VersionAudioTrack | undefined): s
   return [language, codec, channels].filter(Boolean).join(" · ");
 }
 
-export function toSubtitleTrackSignature(
-  selection: PrePlaySubtitleSelection | null | undefined,
-): PlayerSubtitleTrackSignature | null {
-  if (!selection) return null;
-  return {
-    source: selection.source,
-    language: selection.language,
-    codec: selection.codec,
-    label: selection.label,
-    forced: selection.forced,
-    hearing_impaired: selection.hearing_impaired,
-  };
-}
-
 export function subtitleSelectionEquals(
   left: PrePlaySubtitleSelection | null | undefined,
   right: PrePlaySubtitleSelection | null | undefined,

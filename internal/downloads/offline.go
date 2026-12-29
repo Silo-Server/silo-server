@@ -541,11 +541,3 @@ func (s *Service) serveExternalSubtitle(ctx context.Context, w http.ResponseWrit
 	_, _ = w.Write(timed)
 	return nil
 }
-
-// writeSubtitle writes subtitle bytes with a format-appropriate content type
-// (the shared subtitles mapping — no local copy to drift).
-func writeSubtitle(w http.ResponseWriter, format string, data []byte) {
-	w.Header().Set("Content-Type", subtitles.SubtitleContentType(subtitles.SubtitleFormat(strings.ToLower(format))))
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	_, _ = w.Write(data)
-}

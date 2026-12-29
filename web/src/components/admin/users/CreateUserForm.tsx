@@ -40,7 +40,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { usePasswordPolicy } from "@/hooks/queries/account";
 import { newPasswordHint, newPasswordPolicyProblem, passwordErrorMessage } from "@/lib/newPassword";
-import { useT } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { invalidEmailMessage, isValidEmail } from "@/lib/email";
 import {
   PERMISSION_MARKER_EDIT,
@@ -61,7 +61,8 @@ const DIALOG_TAB_CLASS = "flex-none px-1 max-sm:h-11 max-sm:px-3";
  */
 const PHONE_TOUCH_FIELDS_CLASS = cn(
   "max-sm:[&_[data-slot=input]]:h-11",
-  "max-sm:[&_[data-slot=select-trigger]]:min-h-11!",
+  // Keeps the select's minimum-font-size floor, which this min-h replaces.
+  "max-sm:[&_[data-slot=select-trigger]]:min-h-[max(2.75rem,calc(1lh+2px))]!",
   "max-sm:[&_:has(>[data-slot=switch])]:min-h-11",
   "max-sm:[&_[data-slot=switch]]:relative max-sm:[&_[data-slot=switch]]:after:absolute max-sm:[&_[data-slot=switch]]:after:-inset-x-1.5 max-sm:[&_[data-slot=switch]]:after:-inset-y-[13px]",
 );
@@ -496,6 +497,16 @@ function CreateUserForm({
 
           <TabsContent value="limits" className="mt-0 space-y-4">
             <PolicyLimitFields
+              streamLabels={{
+                total: t("web.admin.streamLimits.total"),
+                live: t("web.admin.streamLimits.headingLive"),
+                conditional: t("web.admin.streamLimits.conditional"),
+                conditionalHelp: t("web.admin.streamLimits.conditionalHelp"),
+                video: t("web.admin.streamLimits.video"),
+                zero: t("web.admin.streamLimits.zeroTotal"),
+                above: (total) =>
+                  t("web.admin.streamLimits.aboveTotal", { total_text: numberText(total) }),
+              }}
               state={policy}
               onChange={setPolicy}
               source={hintSource}
