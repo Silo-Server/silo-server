@@ -197366,10 +197366,40 @@
       "value": "Vaše medijateke"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Naslovi i slike"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Koje pružatelje Silo pita, kojim redoslijedom te hoće li čitati datoteke spremljene uz vaše medije."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova medijateka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Nije moguće pratiti promjene"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pregledi i otkrivanje dijelova za preskakanje"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Sličice poglavlja, pregledi pri premotavanju i pronalaženje dijelova za preskakanje. Izvode se na procesoru u pozadini."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -197448,6 +197478,12 @@
     {
       "type": 0,
       "value": "Dodajte svoje medije"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Promjene se prate"
     }
   ],
   "web.setup.media.addFailed": [
@@ -198302,6 +198338,18 @@
       "value": "Traženje vaših naslova…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Postavite Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Neka Sonarr, Radarr i druge aplikacije obavijeste Silo kad stignu nove datoteke"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -199132,6 +199180,176 @@
     {
       "type": 0,
       "value": "Ostavite prazno da biste zadržali spremljeno korisničko ime."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Provjera može li Silo pratiti ove mape…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo ažurira ovu medijateku u roku od nekoliko sekundi kad se datoteke dodaju, preimenuju ili uklone."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ne može pratiti mapu "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Noćno skeniranje i dalje će pronaći nove datoteke. Da bi se pojavile ranije, nakon početnog postavljanja konfigurirajte Autoscan kako bi Sonarr, Radarr i druge aplikacije obavještavale Silo o pristiglim datotekama."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ovaj je poslužitelj dosegao ograničenje praćenih mapa pa Silo ne može pratiti mapu "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nalazi se na mrežnom disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") koji ne obavještava Silo o promjenama pa je Silo ne može pratiti."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Prošla je minuta, a Silo nije uočio nikakvu promjenu u mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nove datoteke pronaći će samo noćno skeniranje, Autoscan ili „Skeniraj sada“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ovaj poslužitelj dopušta Silu praćenje ovih mapa. Testirajte praćenje da biste provjerili stižu li promjene."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Praćenje promjena"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testiraj praćenje"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testiraj ponovno"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Računa se svaka promjena izravno u toj mapi. Silo će čekati minutu i ažurirati prikaz ovdje čim uoči promjenu."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo nije mogao pokrenuti test."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Stvorite novu mapu unutar mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nalazi se na objedinjenom ili dijeljenom disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Promjene napravljene izvan ove montirane lokacije možda neće stići do Sila pa testirajte praćenje da biste bili sigurni."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo je uočio promjenu u mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", dakle praćenje radi. Ako ste stvorili testnu mapu, sada je možete izbrisati."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

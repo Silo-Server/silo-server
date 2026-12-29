@@ -214111,10 +214111,40 @@
       "value": "Ваши медиатеки"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Названия и обложки"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Каких провайдеров опрашивает Silo, в каком порядке и нужно ли читать файлы, сохранённые рядом с вашими медиафайлами."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Новая медиатека"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Отслеживание изменений недоступно"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Превью и поиск фрагментов для пропуска"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Миниатюры глав, превью при перемотке и поиск фрагментов для пропуска. Эти задачи выполняются на процессоре в фоновом режиме."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -214205,6 +214235,12 @@
     {
       "type": 0,
       "value": "Добавьте медиа"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Изменения отслеживаются"
     }
   ],
   "web.setup.media.addFailed": [
@@ -215055,6 +215091,18 @@
       "value": "Поиск ваших фильмов и сериалов…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Настроить Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Пусть Sonarr, Radarr и другие приложения сообщают Silo о новых файлах"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -215897,6 +215945,176 @@
     {
       "type": 0,
       "value": "Оставьте пустым, чтобы сохранить текущее имя пользователя."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Проверка, может ли Silo отслеживать эти папки…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo обновляет эту медиатеку в течение нескольких секунд после добавления, переименования или удаления файлов."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo не может отслеживать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Ночное сканирование всё равно найдёт новые файлы. Чтобы они появлялись быстрее, после первоначальной настройки подключите Autoscan — тогда Sonarr, Radarr и другие приложения будут сообщать Silo о новых файлах."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "На этом сервере достигнут лимит отслеживаемых папок, поэтому Silo не может отслеживать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Папка "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " находится на сетевом диске ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), который не сообщает Silo об изменениях, поэтому Silo не может её отслеживать."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Прошла минута, но Silo не обнаружил изменений в папке "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Новые файлы будут найдены только при ночном сканировании, через Autoscan или по кнопке «Сканировать сейчас»."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Этот сервер позволяет Silo отслеживать эти папки. Проверьте, что изменения действительно доходят."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Отслеживать изменения"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Проверить отслеживание"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Проверить ещё раз"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Подойдёт любое изменение непосредственно в этой папке. Silo подождёт одну минуту и обновит информацию здесь, как только заметит изменение."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo не удалось запустить проверку."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Создайте новую папку здесь: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Папка "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " находится на объединённом или общем диске ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Изменения, сделанные вне этой точки монтирования, могут не доходить до Silo, поэтому проверьте отслеживание."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo обнаружил изменение в папке "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", значит, отслеживание работает. Если вы создали тестовую папку, теперь её можно удалить."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

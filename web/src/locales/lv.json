@@ -199825,10 +199825,40 @@
       "value": "Jūsu bibliotēkas"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Nosaukumi un attēli"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kuriem nodrošinātājiem Silo vaicā, kādā secībā un vai lasīt failus, kas saglabāti blakus jūsu multividei."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Jauna bibliotēka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Nevar uzraudzīt izmaiņas"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Priekšskatījumi un izlaižamo daļu noteikšana"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Nodaļu sīktēli, pārtīšanas priekšskatījumi un izlaižamo daļu atrašana. Tie darbojas procesorā fonā."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -199907,6 +199937,12 @@
     {
       "type": 0,
       "value": "Pievienojiet savu multividi"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Izmaiņas tiek uzraudzītas"
     }
   ],
   "web.setup.media.addFailed": [
@@ -200765,6 +200801,18 @@
       "value": "Notiek jūsu satura meklēšana…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Iestatīt Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Ļaujiet Sonarr, Radarr un citām lietotnēm paziņot Silo, kad pienāk jauni faili"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -201595,6 +201643,176 @@
     {
       "type": 0,
       "value": "Atstājiet tukšu, lai paturētu saglabāto lietotājvārdu."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, vai Silo var uzraudzīt šīs mapes…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo dažu sekunžu laikā atjaunina šo bibliotēku, kad faili tiek pievienoti, pārdēvēti vai noņemti."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nevar uzraudzīt mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Jaunos failus joprojām atradīs iknakts skenēšana. Lai tos pamanītu ātrāk, pēc iestatīšanas pabeigšanas iestatiet Autoscan, lai Sonarr, Radarr un citas lietotnes paziņotu Silo, kad pienāk faili."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Šis serveris ir sasniedzis uzraudzīto mapju ierobežojumu, tāpēc Silo nevar uzraudzīt mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " atrodas tīkla diskā ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), kas neziņo Silo par izmaiņām, tāpēc Silo to nevar uzraudzīt."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Pagāja minūte, bet Silo nekonstatēja nekādas izmaiņas mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Jaunus failus atradīs tikai iknakts skenēšana, Autoscan vai poga „Skenēt tūlīt”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Šis serveris ļauj Silo uzraudzīt šīs mapes. Veiciet pārbaudi, lai pārliecinātos, ka izmaiņas tiek konstatētas."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Izmaiņu uzraudzība"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt uzraudzību"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt vēlreiz"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Tiek ņemtas vērā jebkuras izmaiņas tieši šajā mapē. Silo gaidīs vienu minūti un atjauninās šo informāciju, tiklīdz konstatēs izmaiņas."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo neizdevās veikt pārbaudi."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Izveidojiet jaunu mapi mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " atrodas apvienotā vai koplietotā diskā ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Izmaiņas, kas veiktas ārpus šī piesaistes punkta, var nesasniegt Silo, tāpēc veiciet pārbaudi, lai pārliecinātos."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo konstatēja izmaiņas mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", tātad uzraudzība darbojas. Ja izveidojāt pārbaudes mapi, tagad varat to dzēst."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

@@ -196810,10 +196810,40 @@
       "value": "Tus bibliotecas"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Títulos e imágenes"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Qué proveedores consulta Silo, en qué orden y si lee los archivos guardados junto a tu contenido."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nueva biblioteca"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "No se pueden vigilar los cambios"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Vistas previas y detección de partes para saltar"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniaturas de capítulos, vistas previas al desplazarte por la barra de reproducción y detección de partes para saltar. Se ejecutan en el procesador en segundo plano."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196892,6 +196922,12 @@
     {
       "type": 0,
       "value": "Añade tu contenido"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Vigilando cambios"
     }
   ],
   "web.setup.media.addFailed": [
@@ -197742,6 +197778,18 @@
       "value": "Buscando tus títulos…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurar Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permitir que Sonarr, Radarr y otras apps avisen a Silo cuando lleguen archivos nuevos"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -198572,6 +198620,168 @@
     {
       "type": 0,
       "value": "Déjalo en blanco para conservar el nombre de usuario guardado."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando si Silo puede vigilar estas carpetas…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo actualiza esta biblioteca en segundos cuando se añaden, renombran o eliminan archivos."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo no puede vigilar "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "El escaneo nocturno seguirá encontrando archivos nuevos. Para detectarlos antes, configura Autoscan cuando termines la configuración inicial, para que Sonarr, Radarr y otras apps avisen a Silo cuando lleguen archivos."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Este servidor alcanzó su límite de carpetas vigiladas, así que Silo no puede vigilar "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está en una unidad de red ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") que no informa a Silo de los cambios, así que Silo no puede vigilarla."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Pasó un minuto y Silo no detectó ningún cambio en "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Solo el escaneo nocturno, Autoscan o “Escanear ahora” encontrarán archivos nuevos."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Este servidor permite que Silo vigile estas carpetas. Pruébalo para asegurarte de que los cambios llegan."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Vigilar cambios"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Probar la vigilancia"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Volver a probar"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Cuenta cualquier cambio hecho directamente en esa carpeta. Silo esperará un minuto y se actualizará aquí en cuanto detecte uno."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo no pudo ejecutar la prueba."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Crea una carpeta nueva en "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está en una unidad combinada o compartida ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Puede que los cambios hechos fuera de este punto de montaje no lleguen a Silo, así que pruébalo para asegurarte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo detectó el cambio en "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", así que la vigilancia funciona. Si creaste una carpeta de prueba, ya puedes eliminarla."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

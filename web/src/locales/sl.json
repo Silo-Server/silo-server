@@ -212495,10 +212495,40 @@
       "value": "Vaše knjižnice"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Naslovi in slike"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Katere ponudnike Silo vpraša, v kakšnem vrstnem redu in ali naj bere datoteke, shranjene poleg vaše vsebine."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova knjižnica"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb ni mogoče"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Predogledi in zaznavanje delov za preskok"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Sličice poglavij, predogledi pri previjanju in zaznavanje delov za preskok. Ta opravila se izvajajo v ozadju s procesorjem."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -212589,6 +212619,12 @@
     {
       "type": 0,
       "value": "Dodajte svojo predstavnost"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Spremembe se spremljajo"
     }
   ],
   "web.setup.media.addFailed": [
@@ -213443,6 +213479,18 @@
       "value": "Iskanje vaših naslovov …"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastavite Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Naj Sonarr, Radarr in druge aplikacije obvestijo Silo, ko prispejo nove datoteke"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -214285,6 +214333,176 @@
     {
       "type": 0,
       "value": "Pustite prazno, če želite ohraniti shranjeno uporabniško ime."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Preverjanje, ali lahko Silo spremlja te mape …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo v nekaj sekundah posodobi to knjižnico, ko so datoteke dodane, preimenovane ali odstranjene."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Nočni pregled bo nove datoteke še vedno našel. Če jih želite zaznati prej, po koncu začetne nastavitve nastavite Autoscan, da bodo Sonarr, Radarr in druge aplikacije obveščale Silo, ko prispejo datoteke."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ta strežnik je dosegel omejitev spremljanih map, zato Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na omrežnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), ki o spremembah ne obvešča Silo, zato je Silo ne more spremljati."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minila je minuta, Silo pa v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ni zaznal nobene spremembe."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nove datoteke bodo našli samo nočni pregled, Autoscan ali „Preglej zdaj“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ta strežnik omogoča, da Silo spremlja te mape. Za gotovost preizkusite, ali so spremembe zaznane."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Preizkusi spremljanje"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Preizkusi znova"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Šteje vsaka sprememba neposredno v tej mapi. Silo bo počakal eno minuto in tukaj prikazal rezultat, takoj ko jo zazna."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo ni mogel izvesti preizkusa."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Ustvarite novo mapo znotraj mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na združenem ali skupnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Sprememb, narejenih zunaj te priklopne točke, Silo morda ne bo zaznal, zato za gotovost preizkusite spremljanje."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo je zaznal spremembo v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", zato spremljanje deluje. Če ste ustvarili preizkusno mapo, jo lahko zdaj izbrišete."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

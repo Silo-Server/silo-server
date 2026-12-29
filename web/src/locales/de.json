@@ -181017,10 +181017,40 @@
       "value": "Deine Mediatheken"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titel und Artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Welche Anbieter Silo in welcher Reihenfolge fragt und ob Dateien gelesen werden, die neben deinen Medien gespeichert sind."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Neue Mediathek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Änderungen können nicht überwacht werden"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Vorschauen und Erkennung überspringbarer Teile"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapitel-Miniaturansichten, Vorschauen beim Spulen und das Finden überspringbarer Teile. Das läuft im Hintergrund auf dem Prozessor."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181087,6 +181117,12 @@
     {
       "type": 0,
       "value": "Füge deine Medien hinzu"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Änderungen werden überwacht"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181945,6 +181981,18 @@
       "value": "Deine Titel werden gesucht…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan einrichten"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Sonarr, Radarr und andere Apps Silo mitteilen lassen, wenn neue Dateien ankommen"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -182763,6 +182811,168 @@
     {
       "type": 0,
       "value": "Leer lassen, um den gespeicherten Benutzernamen zu behalten."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Es wird geprüft, ob Silo diese Ordner überwachen kann…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo aktualisiert diese Mediathek innerhalb von Sekunden, wenn Dateien hinzugefügt, umbenannt oder entfernt werden."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kann "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nicht überwachen."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Der nächtliche Scan findet neue Dateien trotzdem. Damit sie schneller erfasst werden, richte nach der Einrichtung Autoscan ein. Dann teilen Sonarr, Radarr und andere Apps Silo mit, wenn Dateien ankommen."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Dieser Server hat sein Limit an überwachten Ordnern erreicht, daher kann Silo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nicht überwachen."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " liegt auf einem Netzlaufwerk ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), das Silo keine Änderungen meldet, daher kann Silo den Ordner nicht überwachen."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Eine Minute ist vergangen, ohne dass Silo eine Änderung in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " bemerkt hat."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nur der nächtliche Scan, Autoscan oder „Jetzt scannen“ finden neue Dateien."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Dieser Server erlaubt Silo, diese Ordner zu überwachen. Teste es, um sicherzugehen, dass Änderungen ankommen."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Änderungen überwachen"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Überwachung testen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Erneut testen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Jede Änderung direkt in diesem Ordner zählt. Silo wartet eine Minute und aktualisiert diese Anzeige, sobald eine erkannt wird."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo konnte den Test nicht ausführen."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Erstelle einen neuen Ordner in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " liegt auf einem zusammengefassten oder freigegebenen Laufwerk ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Änderungen außerhalb dieses Einhängepunkts erreichen Silo möglicherweise nicht, teste es also, um sicherzugehen."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo hat die Änderung in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " erkannt, die Überwachung funktioniert also. Wenn du einen Testordner erstellt hast, kannst du ihn jetzt löschen."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

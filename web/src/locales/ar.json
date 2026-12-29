@@ -236873,10 +236873,40 @@
       "value": "مكتباتك"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "العناوين والصور الفنية"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "المزودون الذين يستعلم منهم Silo وترتيبهم، وما إذا كان سيقرأ الملفات المحفوظة بجوار وسائطك."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "مكتبة جديدة"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "تتعذّر مراقبة التغييرات"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "المعاينات واكتشاف مقاطع التخطي"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "صور مصغّرة للفصول، ومعاينات عند التنقل في شريط التشغيل، والعثور على الأجزاء التي يمكن تخطيها. تعمل هذه المهام على المعالج في الخلفية."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -236991,6 +237021,12 @@
     {
       "type": 0,
       "value": "إضافة وسائطك"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "جارٍ مراقبة التغييرات"
     }
   ],
   "web.setup.media.addFailed": [
@@ -237843,6 +237879,18 @@
     {
       "type": 0,
       "value": "جارٍ البحث عن عناوينك…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "إعداد Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "السماح لـ Sonarr وRadarr والتطبيقات الأخرى بإبلاغ Silo عند وصول ملفات جديدة"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -238711,6 +238759,176 @@
     {
       "type": 0,
       "value": "اتركه فارغًا للاحتفاظ باسم المستخدم المحفوظ."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "جارٍ التحقق مما إذا كان Silo يستطيع مراقبة هذه المجلدات…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "يحدّث Silo هذه المكتبة في غضون ثوانٍ عند إضافة الملفات أو إعادة تسميتها أو إزالتها."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo مراقبة "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "سيظل الفحص الليلي يعثر على الملفات الجديدة. لالتقاطها في وقت أقرب، أعدّ Autoscan بعد انتهاء الإعداد كي يُبلغ Sonarr وRadarr والتطبيقات الأخرى Silo عند وصول الملفات."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "بلغ هذا الخادم الحد الأقصى للمجلدات المراقَبة، لذا لا يستطيع Silo مراقبة "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "يقع "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " على محرك أقراص شبكي ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") لا يُبلغ Silo بالتغييرات، لذا لا يستطيع Silo مراقبته."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "مرت دقيقة ولم يرصد Silo أي تغيير في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "لن يعثر على الملفات الجديدة سوى الفحص الليلي أو Autoscan أو «الفحص الآن»."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "يسمح هذا الخادم لـ Silo بمراقبة هذه المجلدات. اختبر ذلك للتأكد من وصول التغييرات."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "مراقبة التغييرات"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "اختبار المراقبة"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "إعادة الاختبار"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "يُحتسب أي تغيير مباشر في ذلك المجلد. سينتظر Silo دقيقة واحدة ويحدّث هذه الصفحة فور رصد تغيير."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo تشغيل الاختبار."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "أنشئ مجلدًا جديدًا في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "يقع "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " على محرك أقراص مجمّع أو مشترك ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). قد لا تصل إلى Silo التغييرات التي تُجرى خارج نقطة التحميل هذه، لذا اختبره للتأكد."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "رصد Silo التغيير في "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "، لذا فالمراقبة تعمل. إذا أنشأت مجلدًا للاختبار، يمكنك حذفه الآن."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

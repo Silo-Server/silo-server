@@ -214969,10 +214969,40 @@
       "value": "Jūsų bibliotekos"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Pavadinimai ir iliustracijos"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kuriuos teikėjus „Silo“ klausia, kokia tvarka ir ar skaityti failus, išsaugotus šalia jūsų medijos."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nauja biblioteka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Negalima stebėti pakeitimų"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Peržiūros ir praleidžiamų dalių aptikimas"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Skyrių miniatiūros, persukimo peržiūros ir praleidžiamų dalių aptikimas. Tai vykdoma procesoriumi fone."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -215063,6 +215093,12 @@
     {
       "type": 0,
       "value": "Pridėkite savo mediją"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Stebimi pakeitimai"
     }
   ],
   "web.setup.media.addFailed": [
@@ -215921,6 +215957,18 @@
       "value": "Ieškoma jūsų kūrinių…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nustatyti „Autoscan“"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Leiskite „Sonarr“, „Radarr“ ir kitoms programoms pranešti „Silo“, kai atsiranda naujų failų"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -216767,6 +216815,176 @@
     {
       "type": 0,
       "value": "Palikite tuščią, kad liktų išsaugotas naudotojo vardas."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tikrinama, ar „Silo“ gali stebėti šiuos aplankus…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "„Silo“ atnaujina šią biblioteką per kelias sekundes, kai failai pridedami, pervadinami ar pašalinami."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Naktinis nuskaitymas vis tiek ras naujus failus. Kad jie būtų aptikti greičiau, po sąrankos nustatykite „Autoscan“ – tada „Sonarr“, „Radarr“ ir kitos programos praneš „Silo“, kai atsiras failų."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Šis serveris pasiekė stebimų aplankų ribą, todėl „Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra tinklo diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), kuris nepraneša „Silo“ apie pakeitimus, todėl „Silo“ negali jo stebėti."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Praėjo minutė, bet „Silo“ nepastebėjo jokių pakeitimų aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Naujus failus ras tik naktinis nuskaitymas, „Autoscan“ arba mygtukas „Nuskaityti dabar“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Šis serveris leidžia „Silo“ stebėti šiuos aplankus. Išbandykite, kad įsitikintumėte, jog pakeitimai aptinkami."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Stebėti pakeitimus"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Išbandyti stebėjimą"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Išbandyti dar kartą"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Tinka bet koks pakeitimas tiesiai tame aplanke. „Silo“ lauks vieną minutę ir čia atnaujins būseną, vos jį pastebės."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko atlikti bandymo."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Sukurkite naują poaplankį aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra sujungtame arba bendrinamame diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Už šio prijungimo taško ribų atlikti pakeitimai gali nepasiekti „Silo“, todėl išbandykite, kad įsitikintumėte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "„Silo“ pastebėjo pakeitimą aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", todėl stebėjimas veikia. Jei sukūrėte bandomąjį aplanką, dabar galite jį ištrinti."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

@@ -166525,10 +166525,40 @@
       "value": "Pustaka anda"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Tajuk dan karya seni"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Pembekal mana yang dirujuk oleh Silo, dalam susunan apa, dan sama ada fail yang disimpan bersebelahan media anda dibaca."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Pustaka baharu"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memantau perubahan"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pratonton dan pengesanan langkau"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Lakaran kenit bab, pratonton kedudukan dan pengesanan bahagian untuk dilangkau. Semua ini dijalankan pada pemproses di latar belakang."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -166583,6 +166613,12 @@
     {
       "type": 0,
       "value": "Tambah media anda"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Memantau perubahan"
     }
   ],
   "web.setup.media.addFailed": [
@@ -167437,6 +167473,18 @@
       "value": "Mencari tajuk anda…"
     }
   ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Sediakan Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Benarkan Sonarr, Radarr dan apl lain memberitahu Silo apabila fail baharu tiba"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -168243,6 +168291,168 @@
     {
       "type": 0,
       "value": "Biarkan kosong untuk mengekalkan nama pengguna yang disimpan."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Menyemak sama ada Silo boleh memantau folder ini…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo mengemas kini pustaka ini dalam masa beberapa saat apabila fail ditambah, dinamakan semula atau dialih keluar."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat memantau "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Imbasan malam masih akan menemui fail baharu. Untuk mengesannya lebih awal, sediakan Autoscan selepas persediaan supaya Sonarr, Radarr dan apl lain memberitahu Silo apabila fail tiba."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Pelayan ini telah mencapai had folder yang dipantau, jadi Silo tidak dapat memantau "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada pada pemacu rangkaian ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") yang tidak memberitahu Silo tentang perubahan, jadi Silo tidak dapat memantaunya."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Seminit telah berlalu dan Silo tidak melihat sebarang perubahan dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Hanya imbasan malam, Autoscan atau “Imbas sekarang” akan menemui fail baharu."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Pelayan ini membenarkan Silo memantau folder ini. Uji untuk memastikan perubahan sampai."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Pemantauan perubahan"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Uji pemantauan"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Uji lagi"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Sebarang perubahan terus dalam folder itu dikira. Silo akan menunggu seminit dan mengemas kini di sini sebaik sahaja melihatnya."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menjalankan ujian."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Buat folder baharu dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada pada pemacu terkumpul atau dikongsi ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Perubahan yang dibuat di luar lekapan ini mungkin tidak sampai ke Silo, jadi uji untuk memastikannya."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo melihat perubahan dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", jadi pemantauan berfungsi. Jika anda membuat folder ujian, anda boleh memadamnya sekarang."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
