@@ -25,6 +25,9 @@ var (
 // keeps ApplyLineup's rules: a known key keeps its channel id, a new key is
 // a new channel, and a channel no longer listed is marked absent.
 type SourceStore struct {
+	// Most is how many sources the store takes; the setting's default when
+	// zero.
+	Most int
 	// Now is the store's clock; time.Now unless a test sets it.
 	Now func() time.Time
 
@@ -140,8 +143,8 @@ func (s *SourceStore) CreateSource(_ context.Context, kind tv.SourceKind, edit l
 	if kind != tv.SourceKindTuner && kind != tv.SourceKindPlaylist {
 		return livetv.Source{}, &livetv.FieldError{Field: "kind", Detail: "must be tuner or playlist"}
 	}
-	if len(s.sources) >= livetv.MaxSources {
-		return livetv.Source{}, livetv.ErrLimitReached
+	if most := cmp.Or(s.Most, tv.DefaultSettings().MaxLiveSources); len(s.sources) >= most {
+		return livetv.Source{}, &livetv.SourceLimitError{Limit: most}
 	}
 	if m := edit.NumberMode; m != nil && *m != livetv.NumberModeSource && *m != livetv.NumberModeIgnore && *m != livetv.NumberModeListOrder {
 		return livetv.Source{}, &livetv.FieldError{Field: "number_mode", Detail: "must be source, ignore or list_order"}
@@ -688,6 +691,9 @@ type GuideDocument struct {
 // GuideStore keeps guide sources, their channels and the lineup's mappings.
 // Channels is the lineup matching reads; a test fills it.
 type GuideStore struct {
+	// Most is how many guide sources the store takes; the setting's default
+	// when zero.
+	Most     int
 	Channels []livetv.MappableChannel
 	// Now is the store's clock; time.Now unless a test sets it.
 	Now func() time.Time
@@ -748,8 +754,8 @@ func (g *GuideStore) GetGuideSource(_ context.Context, id string) (livetv.GuideS
 func (g *GuideStore) CreateGuideSource(_ context.Context, edit livetv.GuideSourceEdit) (livetv.GuideSource, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.sources) >= livetv.MaxGuideSources {
-		return livetv.GuideSource{}, livetv.ErrLimitReached
+	if most := cmp.Or(g.Most, tv.DefaultSettings().MaxGuideSources); len(g.sources) >= most {
+		return livetv.GuideSource{}, &livetv.SourceLimitError{Guide: true, Limit: most}
 	}
 	g.next++
 	source := livetv.GuideSource{ID: fmt.Sprintf("guide-%d", g.next), RefreshInterval: livetv.DefaultGuideRefresh, Status: livetv.SourceNeverRefreshed}

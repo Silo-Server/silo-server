@@ -57,9 +57,9 @@ type sourceOutage struct {
 // The states of a source that the outage log tells apart.
 const stateFlapping = "flapping"
 
-// maxSourceOutages bounds the outages kept: the sources a server holds are
-// few (livetv.MaxSources), but a deleted one's outage is never ended by a
-// stream; past the bound the one touched least recently is dropped.
+// maxSourceOutages bounds the outages kept: a server holds livetv.MaxSources
+// at the most, but a deleted one's outage is never ended by a stream; past
+// the bound the one touched least recently is dropped.
 const maxSourceOutages = 4 * livetv.MaxSources
 
 // sourceStates is the outage of each source, by id. A source not in it is

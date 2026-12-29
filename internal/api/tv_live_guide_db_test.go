@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -336,11 +337,11 @@ func TestAdminTVGuideWritesThroughTheRouterDB(t *testing.T) {
 }
 
 // TestOneGuideSourceTooManyIsAConflictDB pins the bound on guide sources
-// through the router: the eleventh answers 409.
+// through the router: one past the limit answers 409.
 func TestOneGuideSourceTooManyIsAConflictDB(t *testing.T) {
 	g := newGuideRoutes(t)
 	existing := g.count(`SELECT count(*) FROM tv_epg_sources`)
-	for i := existing; i < livetv.MaxGuideSources; i++ {
+	for i := existing; i < tv.DefaultSettings().MaxGuideSources; i++ {
 		if _, err := g.pool.Exec(context.Background(), `INSERT INTO tv_epg_sources (id, name) VALUES ($1, $1)`, fmt.Sprintf("%sfill-%d", g.prefix, i)); err != nil {
 			t.Fatal(err)
 		}
@@ -348,9 +349,9 @@ func TestOneGuideSourceTooManyIsAConflictDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = g.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE starts_with(id, $1)`, g.prefix+"fill-")
 	})
-	extra := g.send(g.full, http.MethodPost, "/admin/tv/guide-sources", `{"name":"`+g.prefix+`eleventh","file":"`+guideRouteFile+`"}`)
+	extra := g.send(g.full, http.MethodPost, "/admin/tv/guide-sources", `{"name":"`+g.prefix+`extra","file":"`+guideRouteFile+`"}`)
 	if extra.status != http.StatusConflict {
-		t.Errorf("an eleventh guide source = %d %s; want 409", extra.status, extra.body)
+		t.Errorf("a guide source past the limit = %d %s; want 409", extra.status, extra.body)
 	}
 }
 

@@ -15,7 +15,8 @@ const (
 	GuideNamesIdle = 10 * time.Minute
 	// GuideNamesMaxBytes bounds the names the cache holds, all guide sources
 	// together: about the names of ten guides of 50,000 channels
-	// (MaxGuideSources, MaxGuideChannels).
+	// (MaxGuideChannels). It bounds memory, not guide sources: a server that
+	// holds more of them answers Partial once their names do not fit.
 	GuideNamesMaxBytes = 256 << 20
 	// guideNamesBuildTimeout bounds one build: the read of a guide's
 	// channels and their parsing.

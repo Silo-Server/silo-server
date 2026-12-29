@@ -69,7 +69,8 @@ var restoredSettings = append(strings.Fields(`
 	ai. subtitle_ai. metadata_ai. email. discord. notifications.
 	jellyfin_compat. audiobookshelf_compat. recommendations.
 	watchsync. taskmanager. autoscan.
-`), tv.SettingTimeshiftWindowSeconds, tv.SettingScratchMaxBytes, tv.SettingLineupCacheMiB, tv.SettingShowSourceGroups, tv.SettingLiveTieBreak)
+`), tv.SettingTimeshiftWindowSeconds, tv.SettingScratchMaxBytes, tv.SettingLineupCacheMiB, tv.SettingShowSourceGroups, tv.SettingLiveTieBreak,
+	tv.SettingMaxLiveSources, tv.SettingMaxGuideSources)
 
 // Reasons a switch setting is restored as the backup has it.
 const (

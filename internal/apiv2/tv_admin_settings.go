@@ -30,6 +30,8 @@ type AdminTVSettings struct {
 	AccessMode             tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
 	ShowSourceGroups       *bool           `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
 	LiveTieBreak           tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
+	MaxLiveSources         int             `json:"max_live_sources,omitempty" minimum:"1" maximum:"200" doc:"How many live sources, tuners and playlists together, the server takes. 20 by default, from 1 to 200. Lowered below what the server holds, it deletes and turns off nothing and only refuses new ones. Always present in this server's answers" example:"20"`
+	MaxGuideSources        int             `json:"max_guide_sources,omitempty" minimum:"1" maximum:"400" doc:"How many guide sources the server takes. 10 by default, from 1 to 400. Lowered below what the server holds, it deletes and turns off nothing and only refuses new ones. Guides are read one at a time, so more of them make a round of refreshes longer and the database larger. Always present in this server's answers" example:"10"`
 	// ImportDir and the two counts of live channels are read with the
 	// settings, as RestrictedAccess is: facts of the server, which no write takes.
 	ImportDir                  string `json:"import_dir,omitempty" doc:"The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file" example:"/tv-import"`
@@ -51,7 +53,8 @@ type AdminTVRestrictedAccess struct {
 func adminTVSettingsOf(s tv.Settings) AdminTVSettings {
 	return AdminTVSettings{Enabled: s.Enabled, LiveEnabled: s.LiveEnabled, TimeshiftWindowSeconds: s.TimeshiftWindowSeconds,
 		ScratchMaxBytes: s.ScratchMaxBytes, LineupCacheMiB: s.LineupCacheMiB, AccessMode: s.AccessMode,
-		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak}
+		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak,
+		MaxLiveSources: s.MaxLiveSources, MaxGuideSources: s.MaxGuideSources}
 }
 
 // adminTVSettingsRead is the settings with the counts, and the validator
@@ -74,6 +77,8 @@ type AdminTVSettingsPatch struct {
 	AccessMode             *tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted"`
 	ShowSourceGroups       *bool            `json:"show_source_groups,omitempty"`
 	LiveTieBreak           *tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
+	MaxLiveSources         *int             `json:"max_live_sources,omitempty"`
+	MaxGuideSources        *int             `json:"max_guide_sources,omitempty"`
 }
 
 type AdminTVSettingsReadInput struct {
@@ -196,5 +201,6 @@ func registerAdminTVSettings(reg *Registry) {
 func tvSettingsPatchOf(p AdminTVSettingsPatch) tv.SettingsPatch {
 	return tv.SettingsPatch{Enabled: p.Enabled, LiveEnabled: p.LiveEnabled, TimeshiftWindowSeconds: p.TimeshiftWindowSeconds,
 		ScratchMaxBytes: p.ScratchMaxBytes, LineupCacheMiB: p.LineupCacheMiB, AccessMode: p.AccessMode,
-		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak}
+		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak,
+		MaxLiveSources: p.MaxLiveSources, MaxGuideSources: p.MaxGuideSources}
 }

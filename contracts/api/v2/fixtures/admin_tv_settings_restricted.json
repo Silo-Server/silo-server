@@ -7,6 +7,8 @@
   "access_mode": "restricted",
   "show_source_groups": true,
   "live_tie_break": "fewest_viewers",
+  "max_live_sources": 20,
+  "max_guide_sources": 10,
   "unrated_live_channel_count": 12,
   "guide_rated_live_channel_count": 0,
   "restricted_access": {

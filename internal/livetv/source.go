@@ -10,8 +10,9 @@ import (
 
 // Bounds of a source.
 const (
-	// MaxSources is how many live sources a server holds.
-	MaxSources = 20
+	// MaxSources is the most live sources a server may be set to hold
+	// (tv.Settings.MaxLiveSources is what it is set to).
+	MaxSources = tv.MaxLiveSources
 	// MaxPlaylistBytes, MaxPlaylistLineBytes and MaxPlaylistEntries bound a
 	// playlist document, so that a hostile or broken one costs a bounded
 	// amount of memory and work. They do not bound how many channels a

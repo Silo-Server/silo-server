@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "This server takes no more guide sources: its limit is 1 (max_guide_sources in the TV settings).",
+  "instance": "urn:silo:request:00000000000000000000040f",
+  "errors": [
+    {
+      "location": "body",
+      "code": "guide_source_limit",
+      "detail": "This server takes no more guide sources: its limit is 1 (max_guide_sources in the TV settings)."
+    }
+  ]
+}

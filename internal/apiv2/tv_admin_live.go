@@ -744,7 +744,7 @@ func registerAdminTVSources(reg *Registry) {
 		})
 
 	create := reg.adminTVLiveOperation(reg.hasSources, http.MethodPost, "/sources", "createAdminTVSource",
-		"Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. Duplicate tuners or a twenty-first source answer 409.", http.StatusConflict)
+		"Add a network tuner or a playlist of transport stream or HLS channels. It starts off with no channels. Test it, refresh it, then turn it on. Addresses are encrypted and never returned. Tuners use private addresses on their device. Playlists need allow_private for private networks. A manual tuner, or a URL playlist with allow_private, may reach this server only on its configured host and explicit port, excluding blocked local ports. Loopback, link-local and metadata stay refused. A duplicate tuner answers 409, and so does a source past max_live_sources of the TV settings, with errors[0].code live_source_limit.", http.StatusConflict)
 	create.DefaultStatus = http.StatusCreated
 	Register(reg, create, func(ctx context.Context, in *AdminTVSourceCreateInput) (*AdminTVSourceCreatedOutput, error) {
 		svc := reg.deps.AdminTVSources

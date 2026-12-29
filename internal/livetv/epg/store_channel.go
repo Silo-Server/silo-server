@@ -71,11 +71,12 @@ func (s *Store) GuideSourceAt(ctx context.Context, address livetv.Secret) (strin
 	if err != nil {
 		return "", err
 	}
+	configs, err := s.configs(ctx)
+	if err != nil {
+		return "", err
+	}
 	for _, source := range sources {
-		if !source.ConfigPresent {
-			continue
-		}
-		if config, _, err := s.Config(ctx, source.ID); err == nil && livetv.SameAddress(config.Location.URL, address) {
+		if config, ok := configs[source.ID]; ok && livetv.SameAddress(config.Location.URL, address) {
 			return source.ID, nil
 		}
 	}

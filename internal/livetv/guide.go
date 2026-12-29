@@ -6,11 +6,15 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // Bounds of guide data.
 const (
-	MaxGuideSources         = 10
+	// MaxGuideSources is the most guide sources a server may be set to hold
+	// (tv.Settings.MaxGuideSources is what it is set to).
+	MaxGuideSources         = tv.MaxGuideSources
 	MaxGuideCompressedBytes = 64 << 20
 	MaxGuideExpandedBytes   = 512 << 20
 	MaxGuideParseTime       = 5 * time.Minute

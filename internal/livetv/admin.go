@@ -62,8 +62,9 @@ type SourceAdmin interface {
 	ListSources(ctx context.Context) ([]Source, error)
 	GetSource(ctx context.Context, id string) (Source, error)
 	// CreateSource adds a source of kind, disabled unless the edit enables
-	// it. More than MaxSources is ErrLimitReached and a second source for
-	// one tuner device is ErrDeviceInUse; the API answers 409 for both.
+	// it. One more than the server is set to hold is a *SourceLimitError and
+	// a second source for one tuner device is ErrDeviceInUse; the API answers
+	// 409 for both.
 	CreateSource(ctx context.Context, kind tv.SourceKind, edit SourceEdit) (Source, error)
 	// UpdateSource and DeleteSource end the ingests of the source's
 	// channels when the config changes, the source is disabled, or it goes.
