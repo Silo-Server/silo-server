@@ -227,41 +227,64 @@ func (s deletingAfterListStore) ListProfiles(ctx context.Context) ([]userstore.P
 	return profiles, err
 }
 
-// An admin shortens "Stay signed in for" and restarts, but apps that signed in
-// under the longer limit keep their old expiry.
-func TestShorterSessionLifetimeReachesStoredSessionsDB(t *testing.T) {
+// An admin shortens "Stay signed in for" and restarts. Apps that signed in
+// under the longer limit get one new period from the restart, whether or not
+// they are used, and a session a server with the longer limit stores later is
+// shortened when it is used. A session a sign-out holds is skipped, not waited
+// for: waiting could deadlock with it.
+func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	pool, suffix := jellyfin12CompatPool(t)
+	ctx := t.Context()
 	user := loginTestAccount(t, pool, fmt.Sprintf("jfttl%d", suffix), fmt.Sprintf("jfttl%d@example.test", suffix), true)
 	cipher, err := secret.New([]byte("jellycompat-lifetime-test-key-0123456789"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	bridgedRefresh, err := auth.NewJWTService("jellycompat-lifetime-secret-0123456789", time.Hour, 24*time.Hour).GenerateRefreshToken(user.ID, models.RoleUser, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
 	repo := NewSessionRepository(pool, cipher)
-	const limit = 720 * time.Hour
+	const oldLimit, limit = 87600 * time.Hour, 720 * time.Hour
 	start := time.Now().UTC().Truncate(time.Microsecond)
-	endsSoon := start.Add(time.Hour)
-	store := func(expiresAt time.Time) string {
+	signIn := func(expiresAt time.Time) string {
 		t.Helper()
 		token := uuid.NewString()
-		if err := repo.Upsert(t.Context(), Session{
-			Token: token, StreamAppUserID: user.ID, CreatedAt: start, ExpiresAt: expiresAt,
-		}); err != nil {
+		if err := repo.Upsert(ctx, Session{Token: token, StreamAppUserID: user.ID, PseudoUserID: uuid.New(), StreamAppAccessToken: "access",
+			StreamAppRefreshToken: bridgedRefresh, StreamAppTokenExpiry: start.Add(time.Hour), CreatedAt: start, ExpiresAt: expiresAt}); err != nil {
 			t.Fatal(err)
 		}
 		return token
 	}
-	long, short := store(start.Add(87600*time.Hour)), store(endsSoon)
 	expiry := func(token string) time.Time {
 		t.Helper()
 		var at time.Time
-		if err := pool.QueryRow(t.Context(), `SELECT expires_at FROM jellycompat_sessions WHERE token = $1`, token).Scan(&at); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT expires_at FROM jellycompat_sessions WHERE token = $1`, token).Scan(&at); err != nil {
 			t.Fatal(err)
 		}
 		return at
 	}
+	endsSoon := start.Add(time.Hour)
+	long, short, signingOut := signIn(start.Add(oldLimit)), signIn(endsSoon), signIn(start.Add(oldLimit))
+	signOut, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = signOut.Rollback(context.Background()) }()
+	if _, err := signOut.Exec(ctx, `DELETE FROM jellycompat_sessions WHERE token = $1`, signingOut); err != nil {
+		t.Fatal(err)
+	}
+
+	// A clock far behind must not end every session.
+	if err := repo.CapExpiry(ctx, start.AddDate(-20, 0, 0), oldLimit); err != nil {
+		t.Fatal(err)
+	}
+	if got := expiry(long); !got.Equal(start.Add(oldLimit)) {
+		t.Fatalf("clock 20 years behind moved the session's end to %v", got)
+	}
 
 	// The interval is far off, so only the pass at startup can shorten it.
-	StartSessionCleanupWithPlaybackStore(t.Context(), repo, nil, nil, limit, time.Hour)
+	StartSessionCleanupWithPlaybackStore(ctx, repo, nil, nil, limit, time.Hour)
 	deadline := time.Now().Add(10 * time.Second)
 	for expiry(long).After(time.Now().Add(limit)) {
 		if time.Now().After(deadline) {
@@ -274,5 +297,13 @@ func TestShorterSessionLifetimeReachesStoredSessionsDB(t *testing.T) {
 	}
 	if got := expiry(short); !got.Equal(endsSoon) {
 		t.Errorf("session that ended sooner moved from %v to %v", endsSoon, got)
+	}
+
+	storedLater := signIn(start.Add(oldLimit))
+	if _, err := NewPersistentSessionStore(limit, nil, repo).Lookup(ctx, storedLater); err != nil {
+		t.Fatal(err)
+	}
+	if got := expiry(storedLater); got.After(time.Now().Add(limit)) {
+		t.Errorf("session stored under the longer limit after the restart ends %v after its use, want %v", got.Sub(start), limit)
 	}
 }

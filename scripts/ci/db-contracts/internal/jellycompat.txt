@@ -14,4 +14,4 @@
 
 # An admin shortens how long Jellyfin apps stay signed in, but apps already
 # signed in keep the old, longer limit.
-./internal/jellycompat TestShorterSessionLifetimeReachesStoredSessionsDB
+./internal/jellycompat TestShorterSessionLimitReachesStoredSessionsDB

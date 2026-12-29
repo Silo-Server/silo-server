@@ -200,9 +200,10 @@ func (s *SessionStore) withLifetime(session Session) Session {
 
 // Get returns a compat session when it exists and is not expired.
 // If the session's remaining lifetime is less than half the configured TTL,
-// ExpiresAt is extended by the full TTL (sliding window). A persistent store
-// that cannot be read reports the session as missing; callers that must tell
-// the two apart use Lookup.
+// ExpiresAt is extended by the full TTL (sliding window); one stored under a
+// longer TTL is shortened to it. A persistent store that cannot be read
+// reports the session as missing; callers that must tell the two apart use
+// Lookup.
 func (s *SessionStore) Get(token string) (*Session, bool) {
 	return s.GetContext(context.Background(), token)
 }
@@ -326,19 +327,21 @@ func (s *SessionStore) checkLoginSession(ctx context.Context, session *Session) 
 }
 
 // maybeExtendSession extends the session's ExpiresAt if more than half the TTL
-// has elapsed. The stored row is updated, never re-created: when it is gone,
-// the session was signed out, possibly after the lookup read it, so the copy
-// is dropped and ErrSessionNotFound returned. Any other store error keeps
-// the session and is only logged.
+// has elapsed, and shortens it to the full TTL if it was stored under a longer
+// one, unless the clock is behind (see CapExpiry). The stored row is updated,
+// never re-created: when it is gone, the session was signed out, possibly after
+// the lookup read it, so the copy is dropped and ErrSessionNotFound returned.
+// Any other store error keeps the session and is only logged.
 func (s *SessionStore) maybeExtendSession(session *Session, token string, evictions uint64) error {
 	if s.ttl <= 0 || session.ExpiresAt.IsZero() {
 		return nil
 	}
-	remaining := session.ExpiresAt.Sub(s.now())
-	if remaining >= s.ttl/2 {
+	now := s.now()
+	remaining := session.ExpiresAt.Sub(now)
+	if remaining >= s.ttl/2 && (remaining <= s.ttl || session.CreatedAt.After(now)) {
 		return nil
 	}
-	session.ExpiresAt = s.now().Add(s.ttl)
+	session.ExpiresAt = now.Add(s.ttl)
 
 	if s.repo != nil {
 		err := s.repo.UpdateByToken(context.Background(), *session)

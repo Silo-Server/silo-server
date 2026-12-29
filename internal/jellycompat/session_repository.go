@@ -243,14 +243,15 @@ func (r *SessionRepository) PurgeProfile(ctx context.Context, userID int, profil
 }
 
 // PseudoUserTokens returns the tokens of up to limit unexpired compat
-// sessions signed in as the pseudo-user id, the most recently extended first.
-// The caller checks each one's login session.
+// sessions signed in as the pseudo-user id, the most recently refreshed
+// first. expires_at can't give that order: it also depends on the limit each
+// session was stored under. The caller checks each one's login session.
 func (r *SessionRepository) PseudoUserTokens(ctx context.Context, id uuid.UUID, now time.Time, limit int) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT token
 		FROM jellycompat_sessions
 		WHERE pseudo_user_id = $1 AND expires_at > $2
-		ORDER BY expires_at DESC
+		ORDER BY streamapp_token_expiry DESC
 		LIMIT $3`, id, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("find compat sessions for pseudo-user: %w", err)
@@ -271,10 +272,20 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 	return int(tag.RowsAffected()), nil
 }
 
-// CapExpiry shortens every compat session that would end after latest to end
-// then. It never extends one.
-func (r *SessionRepository) CapExpiry(ctx context.Context, latest time.Time) error {
-	if _, err := r.pool.Exec(ctx, `UPDATE jellycompat_sessions SET expires_at = $1 WHERE expires_at > $1`, latest); err != nil {
+// CapExpiry shortens every compat session that would last longer than ttl from
+// now to end then. It never extends one. It never waits either, so it cannot
+// deadlock with a sign-out or a token refresh: it skips a session another
+// transaction holds, which is being ended or is in use and shortened by its next
+// lookup. A session created after now is left alone: the clock is behind, as on
+// a board that starts before its time is set, and would end sessions at once.
+func (r *SessionRepository) CapExpiry(ctx context.Context, now time.Time, ttl time.Duration) error {
+	if _, err := r.pool.Exec(ctx, `
+		WITH long AS MATERIALIZED (
+			SELECT token FROM jellycompat_sessions WHERE expires_at > $1 AND created_at <= $2
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE jellycompat_sessions s SET expires_at = $1
+		FROM long WHERE s.token = long.token`, now.Add(ttl), now); err != nil {
 		return fmt.Errorf("shorten compat sessions: %w", err)
 	}
 	return nil

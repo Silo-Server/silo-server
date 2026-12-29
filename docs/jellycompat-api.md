@@ -1148,9 +1148,11 @@ tokens renews the login session too, so an app in regular use stays signed in. W
 defaults, an idle app is signed out by the login session (`auth.refresh_token_expiry`,
 `720h`) long before the compat session's `87600h`.
 
-At startup and hourly after that, each server shortens stored compat sessions that would
-outlast its configured limit, so they end that long after the pass. A shorter limit
-therefore reaches apps already signed in without signing them out at the restart.
+When a server starts, it shortens stored compat sessions that would outlast its limit, so
+they end that long after the start. A shorter limit therefore reaches apps already signed
+in, without signing them out at the restart. An app in use keeps renewing; an idle one is
+signed out one new period after the restart, even if it was idle for longer before. A
+session that a server with a longer limit writes later is shortened on its next request.
 Signing the account out ends its sessions at once.
 
 With the Postgres user store, deleting a profile deletes the compatibility sessions
