@@ -230,14 +230,22 @@ func TestPartialWalkKeepsUnseenSnapshotsDB(t *testing.T) {
 }
 
 // TestCompleteRescanPrunesUnseenSnapshotsDB: a complete rescan deletes the
-// snapshots of what it did not see.
+// snapshots of what it did not see, also when it sends the rest in several parts.
 func TestCompleteRescanPrunesUnseenSnapshotsDB(t *testing.T) {
-	for _, emptyScope := range []bool{false, true} {
-		name := "removed_movie"
-		if emptyScope {
-			name = "scope_without_media"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		emptyScope bool
+		batchRows  int
+	}{
+		{name: "removed_movie", batchRows: snapshotBatchRows},
+		{name: "scope_without_media", emptyScope: true, batchRows: snapshotBatchRows},
+		{name: "removed_movie_in_parts", batchRows: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := snapshotBatchRows
+			snapshotBatchRows = tc.batchRows
+			t.Cleanup(func() { snapshotBatchRows = previous })
+			emptyScope := tc.emptyScope
 			root := t.TempDir()
 			xRoot, yRoot := root, root
 			if emptyScope {
@@ -245,6 +253,7 @@ func TestCompleteRescanPrunesUnseenSnapshotsDB(t *testing.T) {
 			}
 			x := snapshotReconcileMovie(t, xRoot, "Alpha (2020)", 1)
 			y := snapshotReconcileMovie(t, yRoot, "Beta (2021)", 2)
+			z := snapshotReconcileMovie(t, xRoot, "Gamma (2022)", 3)
 			roots := []string{xRoot}
 			if emptyScope {
 				roots = append(roots, yRoot)
@@ -264,7 +273,41 @@ func TestCompleteRescanPrunesUnseenSnapshotsDB(t *testing.T) {
 			snapshotReconcileScan(t, scan, folder)
 			snapshotReconcileRead(t, pool, folder.ID, y, 0)
 			snapshotReconcileRead(t, pool, folder.ID, x, 3)
+			snapshotReconcileRead(t, pool, folder.ID, z, 3)
 		})
+	}
+}
+
+// TestSnapshotPartsCommitTogetherDB: a snapshot sent in parts stores all rows with
+// one time, or none when a later part fails.
+func TestSnapshotPartsCommitTogetherDB(t *testing.T) {
+	pool, folder, _ := snapshotReconcileLibrary(t, t.TempDir())
+	previous := snapshotBatchRows
+	snapshotBatchRows = 1
+	t.Cleanup(func() { snapshotBatchRows = previous })
+	location := func(path string) models.ObservedMediaLocation {
+		return models.ObservedMediaLocation{ObservedRootPath: path, LocationType: "movie", State: "resolved"}
+	}
+	stored := func() (rows, times int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT count(*), count(DISTINCT last_seen_at) FROM observed_media_locations WHERE media_folder_id = $1`,
+			folder.ID).Scan(&rows, &times); err != nil {
+			t.Fatal(err)
+		}
+		return rows, times
+	}
+	// PostgreSQL refuses a zero byte in text.
+	if err := observedLocationSnapshot.reconcile(t.Context(), pool, folder.ID, []models.ObservedMediaLocation{location("/m/a"), location("/m/\x00")}, ""); err == nil {
+		t.Fatal("reconcile succeeded with a row the database refuses")
+	}
+	if rows, _ := stored(); rows != 0 {
+		t.Errorf("%d rows stored by a failed snapshot, want none", rows)
+	}
+	if err := observedLocationSnapshot.reconcile(t.Context(), pool, folder.ID, []models.ObservedMediaLocation{location("/m/a"), location("/m/b"), location("/m/c")}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if rows, times := stored(); rows != 3 || times != 1 {
+		t.Errorf("%d rows with %d times, want 3 with one", rows, times)
 	}
 }
 
