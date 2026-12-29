@@ -151,6 +151,14 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 	report := &Report{}
 
 	if opts.WholeItem {
+		// Lock the source's seasons before reading which ones collections
+		// hold: a member being added is then seen, and a later add waits and
+		// finds no season once the caller deletes the source. Take them before
+		// the first collection write, whose trigger locks the collection's
+		// revision: an add locks its season first and that revision second.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM seasons WHERE series_id = $1 ORDER BY content_id FOR UPDATE`, opts.FromContentID); err != nil {
+			return nil, fmt.Errorf("reattribute: locking seasons: %w", err)
+		}
 		if err := movePairs(ctx, tx, []IDPair{{From: opts.FromContentID, To: opts.ToContentID}}, report); err != nil {
 			return nil, err
 		}

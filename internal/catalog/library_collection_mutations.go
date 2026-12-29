@@ -240,6 +240,11 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
    ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
    RETURNING 1
   ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, itemID, position, legacyLibraryID).Scan(&eligible)
+		// The insert waited for a merge or prune that deleted the item. The
+		// collection is locked, so no other reference can be missing.
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
+			return ErrLibraryCollectionItemNotFound
+		}
 		if err != nil {
 			return err
 		}
