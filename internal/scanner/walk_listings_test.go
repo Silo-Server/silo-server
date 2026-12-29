@@ -57,3 +57,25 @@ func TestWalkBoundsConcurrentWideDirectories(t *testing.T) {
 		}
 	})
 }
+
+// Only the ignore files of a large folder are read for a scan below it. That
+// must not pass for the folder's listing, or its theme songs would vanish.
+func TestAncestorReadIsNotRememberedAsAListing(t *testing.T) {
+	root := t.TempDir()
+	const folders = 1000
+	for i := range folders {
+		if err := os.Mkdir(filepath.Join(root, strconv.Itoa(i)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listings := newWalkListings()
+	if entries, err := listings.readAncestor(root); err != nil || len(entries) != 0 {
+		t.Fatalf("readAncestor = %d entries, %v; want none", len(entries), err)
+	}
+	if entries, err := listings.readAndRemember(root); err != nil || len(entries) != folders {
+		t.Fatalf("listing after it = %d entries, %v; want %d", len(entries), err, folders)
+	}
+	if entries, err := listings.readAncestor(root); err != nil || len(entries) != folders {
+		t.Fatalf("readAncestor of a remembered folder = %d entries, %v; want %d", len(entries), err, folders)
+	}
+}

@@ -77,8 +77,8 @@ func ListAncestor(dir string) (entries []fs.DirEntry, complete bool, err error) 
 	if !errors.Is(err, errWideAncestor) {
 		return entries, true, err
 	}
-	if entries, err := ignoreFileEntries(dir); err == nil && spelledExactly(dir, entries) {
-		return entries, false, nil
+	if entries, err := ignoreFileEntries(dir); err != nil || spelledExactly(dir, entries) {
+		return entries, false, err
 	}
 	entries, err = fspath.ReadDir(dir)
 	return entries, true, err
