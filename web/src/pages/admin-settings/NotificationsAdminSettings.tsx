@@ -882,7 +882,7 @@ export default function NotificationsAdminSettings() {
   const t = useT();
   const form = useSettingsForm({ keys: useMemo(() => KEYS, []) });
   const restartKeys = useRestartKeys();
-  const { data: serverChannels } = useServerNotificationChannels();
+  const { data: serverChannels, isError: serverChannelsStale } = useServerNotificationChannels();
   // Local draft for the relay URL; null means "show the saved value".
   const [pushRelayURLDraft, setPushRelayURLDraft] = useState<string | null>(null);
   // The relay URL draft lives outside useSettingsForm (only registration
@@ -969,9 +969,12 @@ export default function NotificationsAdminSettings() {
   const privateTurnedOff =
     !allowPrivate &&
     form.getPersistedValue("notifications.webhooks.allow_private_destinations") === "true";
-  // Turning the switch off only matters to channels that post now.
+  // Turning the switch off only matters to channels that post now. A failed
+  // refresh keeps the last list, which may miss a channel added since, so the
+  // warning then treats the list as unknown.
+  const knownChannels = serverChannelsStale ? undefined : serverChannels;
   const postingChannels = serverChannelsOn
-    ? serverChannels?.filter((channel) => channel.enabled && !channel.disabled_reason)
+    ? knownChannels?.filter((channel) => channel.enabled && !channel.disabled_reason)
     : [];
 
   // Mail readiness mirrors the server's rule (shared with the Dashboard's

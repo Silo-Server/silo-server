@@ -11,6 +11,7 @@ const ALLOW_PRIVATE = "notifications.webhooks.allow_private_destinations";
 const server = vi.hoisted(() => ({
   settings: {} as Record<string, string>,
   channels: undefined as unknown[] | undefined,
+  channelsFailed: false,
 }));
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
@@ -21,7 +22,10 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
 }));
 
 vi.mock("@/hooks/queries/admin/serverNotificationChannels", () => ({
-  useServerNotificationChannels: () => ({ data: server.channels }),
+  useServerNotificationChannels: () => ({
+    data: server.channels,
+    isError: server.channelsFailed,
+  }),
 }));
 
 const channel = (name: string, url_host: string, extra: object = {}) => ({
@@ -51,6 +55,7 @@ async function turnPrivateAddressesOff() {
 beforeEach(() => {
   server.settings = { [ALLOW_PRIVATE]: "true" };
   server.channels = [];
+  server.channelsFailed = false;
 });
 
 it("names the server channels that stop, until the switch is turned back on", async () => {
@@ -80,4 +85,11 @@ it("warns about personal webhooks when no server channel is affected", async () 
   server.settings["notifications.webhooks_enabled"] = "true";
   await turnPrivateAddressesOff();
   screen.getByText("Personal webhooks to private addresses will stop.");
+});
+
+it("warns in general when the channel list could not be refreshed", async () => {
+  // A failed refresh keeps the last list, which may miss a newer channel.
+  server.channelsFailed = true;
+  await turnPrivateAddressesOff();
+  screen.getByText("Server channels with a private address will stop posting.");
 });
