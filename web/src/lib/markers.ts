@@ -47,8 +47,7 @@ export function parseClock(value: string): number | null {
 }
 
 /**
- * What a provider that shares by default receives. The setup wizard's "Share
- * markers with Silo" toggle and the provider tile of every provider whose
- * manifest declares default_contribute_enabled show it.
+ * What a provider that shares by default receives. The provider tile of every
+ * provider whose manifest declares default_contribute_enabled shows it.
  */
 export const MARKER_SHARING_DISCLOSURE_KEY: MessageKey = "web.common.markers.sharingDisclosure";

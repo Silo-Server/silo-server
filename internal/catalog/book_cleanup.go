@@ -28,7 +28,9 @@ type BookCleanupScope struct {
 // consulting the staged paths.
 func (r *LibraryItemRepository) ReconcileBookCleanupTx(ctx context.Context, tx pgx.Tx, folderID int, scope *BookCleanupScope) (int, int, []string, error) {
 	if len(scope.SeenPaths) > 0 {
-		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE book_scan_seen_paths (path text PRIMARY KEY) ON COMMIT DROP`); err != nil {
+		// Bytewise keys: building the index by the database's language rules
+		// takes several times as long, and only equality is ever asked of it.
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE book_scan_seen_paths (path text COLLATE "C" PRIMARY KEY) ON COMMIT DROP`); err != nil {
 			return 0, 0, nil, fmt.Errorf("creating book scan observations: %w", err)
 		}
 		next, stop := iter.Pull(maps.Keys(scope.SeenPaths))
