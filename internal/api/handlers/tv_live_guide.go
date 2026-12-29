@@ -396,7 +396,9 @@ const tvGuideRefreshCheck = time.Minute
 // (TVLiveGuide.due), one at a time, each through the job runner, so a
 // refresh an administrator started meanwhile is the same job and not a
 // second one. Every API server schedules it and one runs each firing
-// (ClaimsFirings). It does nothing while live channels are turned off.
+// (ClaimsFirings). A round can outlast many firings, so the server that runs
+// one holds epg.Store.TryRefreshRound, and a firing elsewhere does nothing
+// meanwhile. It does nothing while live channels are turned off.
 type TVGuideRefreshTask struct {
 	Guide *TVLiveGuide
 	// Enabled is livetv.Parts.LiveEnabled; nil counts as off.
@@ -462,12 +464,18 @@ func (t *TVGuideRefreshTask) Execute(ctx context.Context, progress taskmanager.P
 	if err != nil || !on {
 		return err
 	}
-	due, err := t.Guide.due(ctx, t.now())
-	if err != nil {
+	round, held, err := t.Guide.Store.TryRefreshRound(ctx)
+	if err != nil || !held {
 		return err
 	}
+	defer func() {
+		if err := round.Release(ctx); err != nil {
+			t.Guide.logger().WarnContext(ctx, "the guide refresh round was not given up cleanly", "component", "tv", "error", err)
+		}
+	}()
+	asked := map[string]bool{}
 	refreshed, failed := 0, 0
-	for _, id := range due {
+	for {
 		// Turned off part way, the run stops there: not a failure.
 		on, err := t.enabled(ctx)
 		if err != nil {
@@ -476,6 +484,21 @@ func (t *TVGuideRefreshTask) Execute(ctx context.Context, progress taskmanager.P
 		if !on {
 			break
 		}
+		// A lost lock is another server's to take: this round ends.
+		if err := round.Check(ctx); err != nil {
+			return err
+		}
+		// Read again for each: a guide refreshed meanwhile is not due.
+		due, err := t.Guide.due(ctx, t.now())
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(due, func(id string) bool { return !asked[id] })
+		if i < 0 {
+			break
+		}
+		id := due[i]
+		asked[id] = true
 		job, err := t.Guide.RefreshGuideSource(ctx, id)
 		if err != nil {
 			if errors.Is(err, livetv.ErrNotFound) {
@@ -494,7 +517,7 @@ func (t *TVGuideRefreshTask) Execute(ctx context.Context, progress taskmanager.P
 		}
 	}
 	data, _ := json.Marshal(map[string]int{ // a map of ints always encodes
-		"due": len(due), "refreshed": refreshed, string(livetv.JobFailed): failed,
+		"due": len(asked), "refreshed": refreshed, string(livetv.JobFailed): failed,
 	})
 	progress.SetResultData(data)
 	return nil

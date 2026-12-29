@@ -77,6 +77,11 @@ prevent a tune. Shutdown clears readiness before draining the hub.
   on a server, whether scheduled, asked for or part of a restore. The others
   stay `queued` and have read nothing yet. More guides therefore mean longer
   refresh rounds, and suggestions beyond the 256 MiB name cache are partial.
+- One server at a time runs the scheduled round of guide refreshes. It holds a
+  session advisory lock (`epg.Store.TryRefreshRound`) and looks up what is due
+  again before each guide. The lock ends with its session, so another server
+  takes over at its next check. Refreshes an administrator starts do not take
+  it.
 
 ## Ownership and shutdown
 
