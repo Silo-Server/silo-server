@@ -875,5 +875,220 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		}
 		checkCodes(nextID, "{720p}")
 		checkCodes(parkedID, "{}")
+
+		// Transactional parity: overlapping shared-file restoration and episode
+		// renumbering (in both commit orders) plus deleting the anchor episode
+		// must leave Count, PreviewPage, and PreviewCursorPage aligned without
+		// blocking the concurrent transaction.
+		check720pCount := func(step string, want int) {
+			t.Helper()
+			def := QueryDefinition{
+				MediaScope: "episode",
+				LibraryIDs: []int{altLib},
+				Match:      "all",
+				Groups:     allGroup(rule("resolution", "is", "720p")),
+				Sort:       QuerySort{Field: "title", Order: "asc"},
+			}
+			count, err := altExec.Count(ctx, def, altAccess)
+			if err != nil {
+				t.Fatalf("%s Count: %v", step, err)
+			}
+			page, err := altExec.PreviewCursorPage(ctx, def, altAccess, 20, nil, true)
+			if err != nil {
+				t.Fatalf("%s PreviewCursorPage: %v", step, err)
+			}
+			items, total, _, err := altExec.PreviewPage(ctx, def, altAccess, 20, 0, true)
+			if err != nil {
+				t.Fatalf("%s PreviewPage: %v", step, err)
+			}
+			if count != want || page.Total != want || len(page.Items) != want || total != want || len(items) != want {
+				t.Fatalf("%s: count=%d cursor=%d %v preview=%d %v; want %d", step, count, page.Total, contentIDs(page.Items), total, contentIDs(items), want)
+			}
+		}
+
+		// Give nextID its own 1080p file so deleting the anchor leaves nextID
+		// with a catalog entry that must drop 720p.
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,bitrate) VALUES($1,$2,$3,$4,'1080p',5000)`,
+			altOrderShow, nextID, altLib, "/"+altOrderShow+"/other.mkv"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("outside range", 0)
+
+		// Concurrent overlap WITH parkedID still at (2, 2): both transactions
+		// touch parkedID's catalog entry, so run them in separate goroutines to
+		// verify ascending (media_folder_id, episode_id) lock ordering completes
+		// without deadlock and leaves exact final counts.
+		txP1, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = txP1.Rollback(context.Background()) }()
+		if _, err := txP1.Exec(ctx, `UPDATE media_files SET missing_since = NULL WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		p2Done := make(chan error, 1)
+		go func() {
+			txP2, err := pool.Begin(ctx)
+			if err != nil {
+				p2Done <- err
+				return
+			}
+			defer func() { _ = txP2.Rollback(context.Background()) }()
+			if _, err := txP2.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+				p2Done <- err
+				return
+			}
+			if _, err := txP2.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, nextID); err != nil {
+				p2Done <- err
+				return
+			}
+			p2Done <- txP2.Commit(ctx)
+		}()
+		if err := txP1.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-p2Done; err != nil {
+			t.Fatalf("concurrent update with parked sibling: %v", err)
+		}
+		checkCodes(nextID, "{1080p,720p}")
+		checkCodes(parkedID, "{}")
+		check720pCount("concurrent with parked sibling", 2)
+
+		// Remove parkedID so firstID and nextID touch disjoint catalog entries
+		// while open, exercising the deferred commit-time reconciliation in both
+		// commit orders without blocking the concurrent transaction.
+		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, parkedID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("outside range disjoint", 0)
+
+		// Order 1: Tx1 restores shared file (open), Tx2 renumbers nextID into
+		// range and commits under a 5s timeout, then Tx1 commits.
+		tx1, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx1.Rollback(context.Background()) }()
+		if _, err := tx1.Exec(ctx, `UPDATE media_files SET missing_since = NULL WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		tx2, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx2.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+			_ = tx2.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if _, err := tx2.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, nextID); err != nil {
+			_ = tx2.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if err := tx2.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx1.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("concurrent file restore then renumber", 2)
+
+		// Order 2 (symmetric): Tx3 renumbers nextID into range (open), Tx4
+		// restores shared file and commits under a 5s timeout, then Tx3 commits.
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("outside range symmetric", 0)
+		tx3, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx3.Rollback(context.Background()) }()
+		if _, err := tx3.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		tx4, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx4.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+			_ = tx4.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if _, err := tx4.Exec(ctx, `UPDATE media_files SET missing_since = NULL WHERE episode_id = $1`, firstID); err != nil {
+			_ = tx4.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if err := tx4.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx3.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("concurrent renumber then file restore", 2)
+
+		// Concurrent renumber into span while another transaction shrinks the
+		// series's only multi-episode file (leaving no multi-episode files in
+		// the series at commit time): tx5's deferred trigger must still clear
+		// the stale 720p that tx5's immediate trigger read before tx6 committed.
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("outside range before concurrent shrink", 1)
+		tx5, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx5.Rollback(context.Background()) }()
+		if _, err := tx5.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		tx6, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx6.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+			_ = tx6.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if _, err := tx6.Exec(ctx, `UPDATE media_files SET multi_episode_end = 1 WHERE episode_id = $1`, firstID); err != nil {
+			_ = tx6.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		if err := tx6.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx5.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checkCodes(nextID, "{1080p}")
+		check720pCount("concurrent renumber while span shrunk", 1)
+
+		// Restore the multi-episode span, then verify deleting the anchor
+		// episode (media_files.episode_id ON DELETE SET NULL) clears 720p from
+		// nextID's episode_catalog_entries row.
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET multi_episode_end = 2 WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		check720pCount("restored before anchor delete", 2)
+		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		checkCodes(nextID, "{1080p}")
+		check720pCount("anchor episode deleted", 0)
 	})
 }
