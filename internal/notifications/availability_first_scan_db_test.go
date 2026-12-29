@@ -132,13 +132,17 @@ func (l *firstScanLibrary) whileRecording(scan, meanwhile func()) {
 		defer close(done)
 		scan()
 	}()
+	// The mark is right to within the time it takes to send, so a file added
+	// as soon as the scan waits could seem to be older.
 	for waiting := false; !waiting; {
 		select {
 		case <-done:
 			l.t.Fatal("the scan recorded what is available without waiting for the lock")
 		default:
 		}
-		if err := l.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+		if err := l.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE application_name = current_setting('application_name') AND $1 = ANY(pg_blocking_pids(pid))
+				AND query_start < clock_timestamp() - interval '250 milliseconds')`, holder).Scan(&waiting); err != nil {
 			l.t.Fatal(err)
 		}
 	}
