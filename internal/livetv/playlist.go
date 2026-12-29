@@ -334,20 +334,67 @@ func LocatorIdentities(address Secret) (key, legacy, hostKey string) {
 
 func locatorIdentitiesWithHost(address Secret) (key, legacy, hostKey, host string) {
 	id, old, host := streamIdentity(address)
-	return locatorKey(id), locatorKey(old), locatorHostKey(host, id), host
+	return locatorKey(id), locatorKey(old), locatorHostKey(host, id, old), host
 }
 
-func locatorHostKey(host, id string) string {
+// ParseHostLocatorKey extracts the unqualified base locator key and any
+// superseded legacy query-only key encoded in a host-qualified locator key.
+// Unqualified keys and non-locator keys return ok=false.
+func ParseHostLocatorKey(key string) (baseKey, legacyKey string, ok bool) {
+	rest, found := strings.CutPrefix(key, "loc:")
+	if !found {
+		return "", "", false
+	}
+	parts := strings.Split(rest, ":")
+	switch len(parts) {
+	case 2:
+		if !isLocatorDigest(parts[0]) || !isLocatorDigest(parts[1]) {
+			return "", "", false
+		}
+		return "loc:" + parts[0], "", true
+	case 3:
+		if !isLocatorDigest(parts[0]) || !isLocatorDigest(parts[1]) || !isLocatorDigest(parts[2]) {
+			return "", "", false
+		}
+		return "loc:" + parts[0], "loc:" + parts[2], true
+	default:
+		return "", "", false
+	}
+}
+
+func isLocatorDigest(s string) bool {
+	if len(s) != 16 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func locatorHostKey(host, id, legacy string) string {
 	if host == "" || id == "" {
 		return ""
 	}
-	return locatorKey("//" + host + "\x00" + id)
+	baseHash := locatorHash(id)
+	hostHash := locatorHash("//" + host + "\x00" + id)
+	if legacy != "" && legacy != id {
+		return "loc:" + baseHash + ":" + hostHash + ":" + locatorHash(legacy)
+	}
+	return "loc:" + baseHash + ":" + hostHash
 }
 
 func locatorKey(id string) string {
 	if id == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(id))
-	return "loc:" + hex.EncodeToString(sum[:8])
+	return "loc:" + locatorHash(id)
+}
+
+func locatorHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
 }

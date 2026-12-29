@@ -679,4 +679,20 @@ func TestChannelKeysDisambiguateMatchingPathsAcrossHosts(t *testing.T) {
 	if explicitAndJunk[1].Key != unqualified[0].Key {
 		t.Errorf("explicit/dropped sibling altered locator key: got %q, want %q", explicitAndJunk[1].Key, unqualified[0].Key)
 	}
+
+	// ParseHostLocatorKey extracts base and optional legacy query-only keys
+	// from host-qualified keys while rejecting unqualified and non-locator keys.
+	baseOnlyKey, _, hostPathKey := LocatorIdentities(NewSecret("https://one.example/hls/livestream/index.m3u8"))
+	if gotBase, gotLegacy, ok := ParseHostLocatorKey(hostPathKey); !ok || gotBase != baseOnlyKey || gotLegacy != "" {
+		t.Errorf("ParseHostLocatorKey(path-only %q) = (%q, %q, %t), want (%q, \"\", true)", hostPathKey, gotBase, gotLegacy, ok, baseOnlyKey)
+	}
+	baseQueryKey, legacyQueryKey, hostQueryKey := LocatorIdentities(NewSecret("https://one.example/hls/sample/index.m3u8?quality=hd"))
+	if gotBase, gotLegacy, ok := ParseHostLocatorKey(hostQueryKey); !ok || gotBase != baseQueryKey || gotLegacy != legacyQueryKey {
+		t.Errorf("ParseHostLocatorKey(folder+query %q) = (%q, %q, %t), want (%q, %q, true)", hostQueryKey, gotBase, gotLegacy, ok, baseQueryKey, legacyQueryKey)
+	}
+	for _, nonHost := range []string{baseOnlyKey, "loc:sha256:" + strings.Repeat("a", 64), "id:explicit-1", "loc:short:hex"} {
+		if b, l, ok := ParseHostLocatorKey(nonHost); ok {
+			t.Errorf("ParseHostLocatorKey(%q) = (%q, %q, true), want false", nonHost, b, l)
+		}
+	}
 }
