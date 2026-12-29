@@ -85,13 +85,11 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 		}
 		probe.Tags["creation_time"] = time.Unix(int64(creationTime-mp4MacEpochOffset), 0).UTC().Format("2006-01-02T15:04:05.000000Z")
 	}
-	if udta != nil && !readMP4UserData(probe, udta) || !file.readChapterTrack(probe, tracks) {
+	if udta != nil && !readMP4UserData(probe, udta) || !file.readChapterTrack(probe, tracks) ||
+		file.audioNeedsFFprobe(tracks, probe.Start) {
 		return result
 	}
 	for i, t := range tracks {
-		if file.startsLate(t, probe.Start) {
-			return result
-		}
 		stream, ok := file.stream(t)
 		if !ok {
 			return result
@@ -520,18 +518,27 @@ func localMP4SampleTable(b []byte) []byte {
 	return table
 }
 
-// startsLate reports audio FFprobe may not reach, like the Matroska one. It
-// counts video at the average frame rate and reads tracks up to a second apart,
-// so its five seconds can pass early. Audio normally starts within 0.1 s.
-func (f mp4ProbeFile) startsLate(t mp4ProbeTrack, start float64) bool {
-	if t.kind != streamAudio {
-		return false
+// audioNeedsFFprobe reports audio that FFprobe describes differently because of
+// where the tracks start. It may not reach a late track, like in Matroska. It
+// also counts video at the average frame rate and reads tracks up to a second
+// apart, so its five seconds can pass early. Until the video starts it keeps
+// reading AC-3 and describes that from the last packet. Tracks normally start
+// within a quarter of a second of each other.
+func (f mp4ProbeFile) audioNeedsFFprobe(tracks []mp4ProbeTrack, start float64) bool {
+	var hasAC3, lateVideo bool
+	for _, t := range tracks {
+		late := t.start-start > 0.5
+		switch entry := string(t.entry[:4]); {
+		case t.kind == streamVideo:
+			lateVideo = lateVideo || late
+		case t.kind != streamAudio || entry == mp4Opus || entry == mp4FLAC:
+		case late || t.first.start-f.media.start > 4_500_000:
+			return true
+		default:
+			hasAC3 = hasAC3 || entry == mp4AC3 || entry == mp4EAC3
+		}
 	}
-	switch string(t.entry[:4]) {
-	case mp4Opus, mp4FLAC:
-		return false
-	}
-	return t.start-start > 0.5 || t.first.start-f.media.start > 4_500_000
+	return hasAC3 && lateVideo
 }
 
 func (t *mp4ProbeTrack) isMedia() bool { return t.kind == streamAudio || t.kind == streamVideo }

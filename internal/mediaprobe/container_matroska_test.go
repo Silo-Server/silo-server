@@ -67,6 +67,16 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if reader.reads > 32 {
 			t.Fatalf("read %d times to verify the opening and tail, want at most 32", reader.reads)
 		}
+		if keyframe {
+			// FFprobe has to describe the tracks when the opening can't be
+			// read. The end still counts, so it only starts once.
+			before, _, _ := bytes.Cut(file, opening)
+			copy(file[len(before):], cluster(0, 0xF0))
+			f.tracks[0] = mkvProbeTrack{entry: f.tracks[0].entry}
+			if _, got := f.confirmTail(t.Context(), 12, true); !got || f.openingRead() {
+				t.Fatalf("damaged opening: confirmTail = %v, opening read = %v", got, f.openingRead())
+			}
+		}
 		// Model a longer cluster run without allocating the payload. The
 		// index alone should rule out a native tail walk.
 		if keyframe {
