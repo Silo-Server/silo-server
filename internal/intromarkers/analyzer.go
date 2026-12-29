@@ -1401,31 +1401,35 @@ func (a *Analyzer) analyzeJob(ctx context.Context, job groupJob, opts analyzeGro
 	if job.kind == kindCredits {
 		return a.analyzeCreditsGroup(ctx, job.group, opts)
 	}
+	job.applyChapterPass()
+	return a.analyzeGroup(ctx, job.group, opts)
+}
+
+// applyChapterPass gives the candidates of an intro job the markers the page's
+// chapter pass left, which were written after the candidates were read.
+func (j *groupJob) applyChapterPass() {
 	shared := true
-	for i := range job.group.Candidates {
-		fileID := job.group.Candidates[i].FileID
-		patch, placed := job.chapterIntros[fileID]
-		_, withdrawn := job.unsettledFileIDs[fileID]
+	for i := range j.group.Candidates {
+		fileID := j.group.Candidates[i].FileID
+		patch, placed := j.chapterIntros[fileID]
+		_, withdrawn := j.unsettledFileIDs[fileID]
 		if !placed && !withdrawn {
 			continue
 		}
 		if shared {
 			// The credits job of the same files may be reading them.
-			job.group.Candidates = slices.Clone(job.group.Candidates)
+			j.group.Candidates = slices.Clone(j.group.Candidates)
 			shared = false
 		}
-		c := &job.group.Candidates[i]
+		c := &j.group.Candidates[i]
 		if placed {
 			c.applyIntroPatch(patch)
 		} else {
 			// The chapter pass already cleared this marker. The comparison
 			// can now write an ordinary match against the empty slot.
-			c.IntroStart, c.IntroEnd = nil, nil
-			c.IntroMarkersSource, c.IntroMarkersAlgorithm = nil, nil
-			c.IntroMarkersConfidence, c.IntroMarkersDetectedAt = nil, nil
+			c.clearIntro()
 		}
 	}
-	return a.analyzeGroup(ctx, job.group, opts)
 }
 
 // groupTriage splits a page's jobs by whether their group needs analysis.
@@ -1629,6 +1633,20 @@ func (g candidateGroup) hasEpisodes(minEpisodes int) bool {
 	return false
 }
 
+// mayWithdraw reports whether a comparison of an intro group that finds
+// nothing for candidate says its stored intro is stale. fingerprintsComplete is
+// set when no file's fingerprint failed.
+func (g candidateGroup) mayWithdraw(candidate Candidate, fingerprintsComplete bool) bool {
+	if !fingerprintsComplete {
+		return false
+	}
+	// Held-out manual anchors are read in this analysis, so an intro an anchor
+	// placed that none places now is stale even in a group with held-out files,
+	// unless one of those has chapters: its chapter is not read and may be what
+	// placed the intro.
+	return !g.HeldOut || (!g.ChaptersHeldOut && candidate.holdsAnchorIntro())
+}
+
 type analyzeGroupOptions struct {
 	force        bool
 	patchFileIDs map[int]struct{}
@@ -1818,22 +1836,12 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		}
 		segment, found := segments[candidate.FileID]
 		if !found {
-			// Held-out manual anchors are read in this analysis, so an
-			// intro an anchor placed that none places now is stale even in a
-			// group with held-out files, unless one of those has chapters:
-			// its chapter is not read and may be what placed the intro.
-			staleAnchor := fingerprintsComplete && !group.ChaptersHeldOut && candidate.holdsAnchorIntro()
-			if (complete || staleAnchor) && a.reconcileUnmatchedIntro(ctx, candidate, group.OpeningNamed, &summary) != nil {
+			if group.mayWithdraw(candidate, fingerprintsComplete) && a.reconcileUnmatchedIntro(ctx, candidate, group.OpeningNamed, &summary) != nil {
 				writeFailures++
 			}
 			continue
 		}
-		// A missing partner could still confirm the earlier theme.
-		if !complete && candidate.holdsRecapCorrection() && segment.Algorithm != ChromaprintRecapAlgorithm {
-			continue
-		}
-		if candidate.holdsDisplacedCorrection() && !markers.IsDisplacedIntro(segment.Algorithm) &&
-			segment.Algorithm != ChromaprintRecapAlgorithm {
+		if candidate.keepsCorrection(segment, complete) {
 			continue
 		}
 		patch := introPatch(candidate, segment)

@@ -29,28 +29,73 @@ func (c *Candidate) applyIntroPatch(patch MarkerPatch) {
 	c.ProviderIntros = nil
 }
 
-// When a comparison no longer finds an intro, the file may still have a
-// usable chapter outside the sample. Replace the observed audio atomically
-// so a failed write leaves the old timing in place for the retry.
-func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, openingNamed bool, summary *RunSummary) error {
+// clearIntro forgets an intro withdrawn since the candidate was read.
+func (c *Candidate) clearIntro() {
+	c.IntroStart, c.IntroEnd = nil, nil
+	c.IntroMarkersSource, c.IntroMarkersAlgorithm = nil, nil
+	c.IntroMarkersConfidence, c.IntroMarkersDetectedAt = nil, nil
+}
+
+// keepsCorrection reports whether the candidate keeps the corrected intro it
+// holds over found, what the comparison found now.
+func (c Candidate) keepsCorrection(found Segment, complete bool) bool {
+	// A missing partner could still confirm the earlier theme.
+	if !complete && c.holdsRecapCorrection() && found.Algorithm != ChromaprintRecapAlgorithm {
+		return true
+	}
+	return c.holdsDisplacedCorrection() && !markers.IsDisplacedIntro(found.Algorithm) &&
+		found.Algorithm != ChromaprintRecapAlgorithm
+}
+
+// unmatchedOutcome is what becomes of a stored intro the comparison no longer
+// finds.
+type unmatchedOutcome int
+
+const (
+	// unmatchedKept leaves it: it is not a comparison's, or losing the match
+	// proves nothing.
+	unmatchedKept unmatchedOutcome = iota
+	// unmatchedRestored gives way to the file's own chapter.
+	unmatchedRestored
+	unmatchedWithdrawn
+)
+
+// unmatchedIntro decides what becomes of the candidate's intro when a
+// comparison that could withdraw it finds none, with the chapter to restore.
+func (c Candidate) unmatchedIntro(openingNamed bool, cfg Config) (unmatchedOutcome, Segment) {
 	m := c.marker(kindIntro)
 	if !m.present() || m.Algorithm == nil || !strings.HasPrefix(*m.Algorithm, chromaprintAlgorithmFamily) || c.effectiveSource(kindIntro) != models.MarkerSourceScanner {
-		return nil
+		return unmatchedKept, Segment{}
 	}
-	var applied bool
-	var err error
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
 	if c.holdsDisplacedCorrection() && c.recap.prefix == 0 {
 		// Losing a match cannot validate a copy. Clearing the correction
 		// would let the next chapter pass copy the same bounds back.
 		if !ok && c.correctsCopy() {
-			return nil
+			return unmatchedKept, Segment{}
 		}
-		if own, present := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
-			return nil
+		if own, present := c.correctionChapter(openingNamed); present && c.audioContradicts(own, cfg) {
+			return unmatchedKept, Segment{}
 		}
 	}
 	if ok && c.recap.prefix == 0 && !c.holdsRecapCorrection() {
+		return unmatchedRestored, chapter
+	}
+	return unmatchedWithdrawn, Segment{}
+}
+
+// When a comparison no longer finds an intro, the file may still have a
+// usable chapter outside the sample. Replace the observed audio atomically
+// so a failed write leaves the old timing in place for the retry.
+func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, openingNamed bool, summary *RunSummary) error {
+	outcome, chapter := c.unmatchedIntro(openingNamed, a.config)
+	if outcome == unmatchedKept {
+		return nil
+	}
+	algorithm := *c.IntroMarkersAlgorithm
+	var applied bool
+	var err error
+	if outcome == unmatchedRestored {
 		patch := introPatch(c, chapter)
 		patch.ReplaceScannerIntro = true
 		applied, err = a.repo.PatchMarker(ctx, patch)
@@ -59,12 +104,12 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 		}
 	} else {
 		applied, err = a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
-			Kind: kindIntro, ExpectedFile: c.expectedFile(), FileID: c.FileID, Algorithm: *m.Algorithm,
+			Kind: kindIntro, ExpectedFile: c.expectedFile(), FileID: c.FileID, Algorithm: algorithm,
 		})
 	}
 	if err != nil {
 		summary.addFileError(c, err)
-		a.logger.WarnContext(ctx, "reconciling unmatched intro failed", "file_id", c.FileID, "algorithm", *m.Algorithm, "error", err)
+		a.logger.WarnContext(ctx, "reconciling unmatched intro failed", "file_id", c.FileID, "algorithm", algorithm, "error", err)
 		return err
 	}
 	if applied {

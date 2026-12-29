@@ -111,6 +111,12 @@ func (c Candidate) yieldsToChapter(kind markerKind, segment Segment) bool {
 	if !c.hasHigherPriority(kind, models.MarkerSourceScanner) {
 		return false
 	}
+	return c.writerTakes(kind, segment)
+}
+
+// writerTakes reports whether the marker writer would store a local result of
+// kind over the candidate's stored marker.
+func (c Candidate) writerTakes(kind markerKind, segment Segment) bool {
 	stored := c.marker(kind)
 	existing := markers.SegmentPayload{Start: stored.Start, End: stored.End, Source: c.effectiveSource(kind), Confidence: stored.Confidence}
 	if kind == kindIntro {
