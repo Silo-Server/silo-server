@@ -424,6 +424,55 @@ func TestNewVersionOutlivesTheMovieItJoinsDB(t *testing.T) {
 	}
 }
 
+// TestNewVersionOutlivesAMovieRemovedOnceItJoinedDB covers a clean-up that
+// removes the movie right after a new version joined it, before the match reads
+// it. The match must store the movie again without asking the providers again.
+func TestNewVersionOutlivesAMovieRemovedOnceItJoinedDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490018", imdb: "tt9490018", title: "Vanishing Mike", year: 2018}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Vanishing Mike (2018)"), "Vanishing Mike (2018).mkv")
+	h.ingest(t, folder)
+	contentID := h.expectMatched(t, hd, movie).contentID
+	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Vanishing Mike (2018)"), "Vanishing Mike (2018).mkv")
+
+	// The match stops before its link commits. The clean-up queues for the
+	// movies meanwhile, so it runs before the match's next read of them.
+	removed := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		membership := h.hold(t, `LOCK TABLE media_item_libraries IN SHARE MODE`)
+		go func() {
+			h.waitForBlocked(t, 1)
+			go func() {
+				removed <- pgx.BeginFunc(context.Background(), h.pool, func(tx pgx.Tx) error {
+					if _, err := tx.Exec(context.Background(), `LOCK TABLE media_items IN ACCESS EXCLUSIVE MODE`); err != nil {
+						return err
+					}
+					_, err := tx.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+					return err
+				})
+			}()
+			h.waitForBlocked(t, 2)
+			membership()
+		}()
+	}
+	h.ingest(t, folder)
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-removed; err != nil {
+		t.Fatal(err)
+	}
+	h.expectMatched(t, uhd, movie)
+	if n := h.count(t, libraryMembersSQL, contentID, folder.ID); n != 1 {
+		t.Errorf("the movie is in its library %d times, want once", n)
+	}
+	if n := h.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE last_error <> ''`); n != 0 {
+		t.Error("the version had to be matched again")
+	}
+}
+
 // TestNewVersionMovesWithTheMovieItJoinsDB covers a new version that joins a
 // movie while an admin's Identify gives that movie another ID. A version left on
 // the old ID would be in no library, and no match looks at it again.
@@ -616,28 +665,29 @@ func TestLibraryDeletionSeesAMovieBeingStoredDB(t *testing.T) {
 func TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB(t *testing.T) {
 	movie := catalogMovie{tmdb: "9490003", imdb: "tt9490003", title: "Meanwhile Charlie", year: 1999}
 	target := "movie-tmdb-" + movie.tmdb
+	const linkToOther = `WITH other AS (
+			INSERT INTO media_items (content_id, type, title, status) VALUES ('movie-tmdb-9490099', 'movie', 'Other', 'matched') RETURNING content_id
+		), member AS (
+			INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2::int FROM other
+		) UPDATE media_files SET content_id = (SELECT content_id FROM other) WHERE id = $1::int`
+	staysOnOther := func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
+		if got := h.itemOf(t, path); got.contentID != "movie-tmdb-9490099" {
+			t.Errorf("the file is on %q, want the other writer's item", got.contentID)
+		}
+		if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, target); n != 0 {
+			t.Error("the match stored an item without a file")
+		}
+	}
 	for _, tc := range []struct {
 		name string
-		// meanwhile is run with the file ID and library ID.
+		// meanwhile is run with the file ID and library ID. With late it commits
+		// only once the match waits for the file.
 		meanwhile string
+		late      bool
 		check     func(t *testing.T, h *ingestHarness, folder *models.MediaFolder, path string)
 	}{
-		{
-			name: "another writer links the file",
-			meanwhile: `WITH other AS (
-					INSERT INTO media_items (content_id, type, title, status) VALUES ('movie-tmdb-9490099', 'movie', 'Other', 'matched') RETURNING content_id
-				), member AS (
-					INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2::int FROM other
-				) UPDATE media_files SET content_id = (SELECT content_id FROM other) WHERE id = $1::int`,
-			check: func(t *testing.T, h *ingestHarness, _ *models.MediaFolder, path string) {
-				if got := h.itemOf(t, path); got.contentID != "movie-tmdb-9490099" {
-					t.Errorf("the file is on %q, want the other writer's item", got.contentID)
-				}
-				if n := h.count(t, `SELECT COUNT(*) FROM media_items WHERE content_id = $1`, target); n != 0 {
-					t.Error("the match stored an item without a file")
-				}
-			},
-		},
+		{name: "another writer links the file", meanwhile: linkToOther, check: staysOnOther},
+		{name: "another writer is linking the file", meanwhile: linkToOther, late: true, check: staysOnOther},
 		{
 			name:      "the library is disabled",
 			meanwhile: `UPDATE media_folders SET enabled = false WHERE id = $2::int AND $1::int > 0`,
@@ -714,19 +764,35 @@ func TestMatchKeepsAChangeMadeWhileProvidersAnsweredDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := writeMovieFile(t, filepath.Join(folder.Paths[0], "Meanwhile Charlie (1999)"), "Meanwhile Charlie (1999).mkv")
+			written := make(chan error, 1)
 			tmdb.meanwhile = func() {
 				var fileID int
-				if err := h.pool.QueryRow(context.Background(), `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID); err != nil {
-					t.Error(err)
+				tx, err := h.pool.Begin(context.Background())
+				if err == nil {
+					err = tx.QueryRow(context.Background(), `SELECT id FROM media_files WHERE file_path = $1`, path).Scan(&fileID)
+				}
+				if err == nil {
+					_, err = tx.Exec(context.Background(), tc.meanwhile, fileID, folder.ID)
+				}
+				if err != nil {
+					written <- err
 					return
 				}
-				if _, err := h.pool.Exec(context.Background(), tc.meanwhile, fileID, folder.ID); err != nil {
-					t.Error(err)
+				if !tc.late {
+					written <- tx.Commit(context.Background())
+					return
 				}
+				go func() {
+					h.waitForBlocked(t, 1)
+					written <- tx.Commit(context.Background())
+				}()
 			}
 			h.ingest(t, folder)
 			if tmdb.meanwhile != nil {
 				t.Fatal("the match never asked for metadata")
+			}
+			if err := <-written; err != nil {
+				t.Fatal(err)
 			}
 			tc.check(t, h, folder, path)
 		})

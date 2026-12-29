@@ -30,6 +30,7 @@
 # A library clean-up removes a movie, or only its place in the library, while a
 # new version joins it, and the version is lost with it.
 ./internal/metadata TestNewVersionOutlivesTheMovieItJoinsDB
+./internal/metadata TestNewVersionOutlivesAMovieRemovedOnceItJoinedDB
 # In a mixed library, or with the TV queue off, another job takes a film's file
 # while the film matches.
 ./internal/metadata TestMovieIsLinkedBeforeItsMatchWhereOthersTakeItsFileDB

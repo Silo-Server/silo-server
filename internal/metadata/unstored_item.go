@@ -353,13 +353,14 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem, contentID
 	if !enabled {
 		return fmt.Errorf("library %d is disabled for new items", u.file.MediaFolderID)
 	}
-	var linked, moved, extra, missing, recheck bool
+	var linkedTo string
+	var moved, extra, missing, recheck bool
 	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM media_items i WHERE i.content_id = media_files.content_id), file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL,
+		SELECT COALESCE(content_id, ''), file_path <> $2 OR media_folder_id <> $3, extra_id IS NOT NULL, missing_since IS NOT NULL,
 			updated_at <> $4 OR EXISTS (SELECT 1 FROM media_items WHERE content_id = $5)
 		FROM media_files
 		WHERE id = $1
-		FOR NO KEY UPDATE`, u.file.ID, u.file.FilePath, u.file.MediaFolderID, u.file.UpdatedAt, u.skeleton.ContentID).Scan(&linked, &moved, &extra, &missing, &recheck)
+		FOR NO KEY UPDATE`, u.file.ID, u.file.FilePath, u.file.MediaFolderID, u.file.UpdatedAt, u.skeleton.ContentID).Scan(&linkedTo, &moved, &extra, &missing, &recheck)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return scanner.ErrFileNotFound
@@ -369,9 +370,19 @@ func lockUnstoredFile(ctx context.Context, tx pgx.Tx, u *unstoredItem, contentID
 		return errMovieConverted
 	case moved:
 		return scanner.ErrFileMoved
-	case linked:
-		return errUnstoredFileLinked
-	case missing:
+	}
+	if linkedTo != "" {
+		// Asked once the file is locked: a statement that waits for the lock
+		// doesn't see an item its last holder stored.
+		var linked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items WHERE content_id = $1)`, linkedTo).Scan(&linked); err != nil {
+			return fmt.Errorf("reading the item of a new movie's file: %w", err)
+		}
+		if linked {
+			return errUnstoredFileLinked
+		}
+	}
+	if missing {
 		return errUnstoredFileMissing
 	}
 	if localID := u.skeleton.ContentID; recheck && contentID != localID {

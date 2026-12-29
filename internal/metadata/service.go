@@ -3396,6 +3396,9 @@ func (s *MetadataService) mergeAndPersist(
 				return nil, err
 			}
 			existingItem, err = s.itemRepo.GetByID(ctx, contentID)
+			if errors.Is(err, catalog.ErrItemNotFound) {
+				return nil, errUnstoredIDChanged
+			}
 			if err != nil {
 				return nil, fmt.Errorf("loading the item a new movie joined: %w", err)
 			}
