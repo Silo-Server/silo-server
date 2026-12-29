@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -36,9 +35,9 @@ type SmartCountScheduler struct {
 	delay time.Duration
 
 	forMembers, forCounts changedLibraries
-	// countTook is how long the last refresh with counts took, a minute until
-	// there was one.
-	countTook atomic.Int64
+	// took is how long the last refresh that counted each library took.
+	tookMu sync.Mutex
+	took   map[int]time.Duration
 }
 
 // NewSmartCountScheduler returns a scheduler that refreshes through refresher
@@ -52,14 +51,13 @@ func NewSmartCountScheduler(refresher *SmartCountRefresher, delay time.Duration)
 }
 
 func newSmartCountScheduler(refresh func(context.Context, []int, bool), delay time.Duration) *SmartCountScheduler {
-	s := &SmartCountScheduler{
+	return &SmartCountScheduler{
 		refresh:    refresh,
 		delay:      delay,
 		forMembers: changedLibraries{ids: map[int]struct{}{}, wake: make(chan struct{}, 1)},
 		forCounts:  changedLibraries{ids: map[int]struct{}{}, wake: make(chan struct{}, 1)},
+		took:       map[int]time.Duration{},
 	}
-	s.countTook.Store(int64(time.Minute))
-	return s
 }
 
 // LibraryChanged marks a library whose titles changed. It never blocks, so it
@@ -81,36 +79,57 @@ func (s *SmartCountScheduler) Run(ctx context.Context) {
 	loops.Wait()
 }
 
-// refreshMembers refreshes a changed library's members again until twice the
-// last count's duration has passed. Refreshes that count are slow, so they also
-// pick up titles edited in the seconds after a scan. While counting rests, this
-// does, or a restricted profile could keep such a title until the rest ends.
+// refreshMembers refreshes a changed library's members, and once more after
+// repeatAfter. Refreshes that count are slow, so they also pick up titles edited
+// in the seconds after a scan. While counting rests, the second refresh does, or
+// a restricted profile could keep such a title until the rest ends.
 func (s *SmartCountScheduler) refreshMembers(ctx context.Context) {
-	again := map[int]time.Time{} // until when, by library
+	again := map[int]time.Time{}
 	for {
 		var due <-chan time.Time
 		if len(again) > 0 {
 			due = time.After(time.Until(slices.MinFunc(slices.Collect(maps.Values(again)), time.Time.Compare)))
 		}
+		var libraryIDs []int
 		select {
 		case <-ctx.Done():
 			return
 		case <-due:
+			for id, at := range again {
+				if !at.After(time.Now()) {
+					libraryIDs = append(libraryIDs, id)
+					delete(again, id)
+				}
+			}
 		case <-s.forMembers.wake:
 			if !sleepContext(ctx, s.delay) {
 				return
 			}
+			libraryIDs = s.forMembers.take()
+			for _, id := range libraryIDs {
+				again[id] = time.Now().Add(s.repeatAfter(id))
+			}
 		}
-		now := time.Now()
-		for _, id := range s.forMembers.take() {
-			again[id] = now.Add(2 * time.Duration(s.countTook.Load()))
-		}
-		libraryIDs := slices.Collect(maps.Keys(again))
-		maps.DeleteFunc(again, func(_ int, last time.Time) bool { return !last.After(now) })
-		if len(libraryIDs) > 0 {
+		if len(libraryIDs) > 0 && ctx.Err() == nil {
 			s.refresh(ctx, libraryIDs, false)
 		}
 	}
+}
+
+// repeatAfter is twice the longest count known: a scan can end just after a
+// count began, so counting without a rest would read the library's titles until
+// that count and the next one end.
+func (s *SmartCountScheduler) repeatAfter(libraryID int) time.Duration {
+	s.tookMu.Lock()
+	defer s.tookMu.Unlock()
+	var longest time.Duration
+	if _, counted := s.took[libraryID]; !counted {
+		longest = time.Minute
+	}
+	for _, took := range s.took {
+		longest = max(longest, took)
+	}
+	return 2 * longest
 }
 
 // refreshCounts counts everything that changed while counting rested in one
@@ -133,7 +152,11 @@ func (s *SmartCountScheduler) refreshCounts(ctx context.Context) {
 		started := time.Now()
 		s.refresh(ctx, libraryIDs, true)
 		took := time.Since(started)
-		s.countTook.Store(int64(took))
+		s.tookMu.Lock()
+		for _, id := range libraryIDs {
+			s.took[id] = took
+		}
+		s.tookMu.Unlock()
 		restUntil = time.Now().Add(min(smartCountRest*took, smartCountMaxRest))
 	}
 }

@@ -95,10 +95,10 @@ func TestSmartCountsRestWhileMembersFollowEveryScan(t *testing.T) {
 	}
 	for i := range changes {
 		library, change := changedLibrary(i), begin.Add(time.Duration(i)*changeEvery)
-		// A change can come during a refresh of the members, which ends first,
+		// A change can come during refreshes of the members, which end first,
 		// but it never waits for a count.
-		if waited := covered(library, change, false); waited > 11*time.Second {
-			t.Errorf("change %d: members of library %d refreshed after %v, want at most 11s", i, library, waited)
+		if waited := covered(library, change, false); waited > 12*time.Second {
+			t.Errorf("change %d: members of library %d refreshed after %v, want at most 12s", i, library, waited)
 		}
 		if waited := covered(library, change, true); waited > smartCountRest*cost+20*time.Second {
 			t.Errorf("change %d: library %d counted after %v, want at most %v", i, library, waited, smartCountRest*cost+20*time.Second)
@@ -125,20 +125,26 @@ func TestSmartCountsRestWhileMembersFollowEveryScan(t *testing.T) {
 // it runs. While counting rests, the members must still pick that edit up, or a
 // restricted profile could keep a title until the rest ends.
 func TestSmartMembersFollowAnEditAfterAScanWhileCountsRest(t *testing.T) {
-	const cost, changes = 60 * time.Second, 20
+	const cost, changes = 20 * time.Second, 20
 	begin, _, refreshes := runSmartCounts(t, cost, changes)
-	// The first count ends 70 seconds after the first change, and counting
-	// rests for 10 minutes.
-	edited := begin.Add((changes-1)*changeEvery + 10*time.Second + cost - time.Second)
-	for _, r := range refreshes {
-		if r.at.After(edited) && slices.Contains(r.library, 1) {
-			if waited := r.at.Sub(edited); waited > cost {
-				t.Errorf("members refreshed %v after the edit, want at most %v", waited, cost)
-			}
-			return
+	// The first count ends 30 seconds after the first change, and counting
+	// rests for 200 seconds.
+	restEnds := begin.Add(10*time.Second + cost + smartCountRest*cost)
+	for _, tc := range []struct {
+		name    string
+		library int
+		edited  time.Time
+	}{
+		{"within a count's time of the last scan", 1, begin.Add((changes-1)*changeEvery + 10*time.Second + cost - time.Second)},
+		// Nothing tells yet that this library's count is as short as the other's.
+		{"in a library not counted yet", 2, begin.Add(5*changeEvery + 10*time.Second + 90*time.Second)},
+	} {
+		if !slices.ContainsFunc(refreshes, func(r smartRefresh) bool {
+			return r.at.After(tc.edited) && r.at.Before(restEnds) && slices.Contains(r.library, tc.library)
+		}) {
+			t.Errorf("edit %s: members not refreshed before the rest ended", tc.name)
 		}
 	}
-	t.Error("members were never refreshed after the edit")
 }
 
 // A refresh that times out on every collection must not stop counting for

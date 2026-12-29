@@ -102,8 +102,8 @@ its rule draws from (`catalog.SmartCountScheduler`, on the node that ran the sca
 After counting for scans, the scheduler skips counting for ten times as long as that took, at most
 15 minutes; libraries that change meanwhile are counted by the first refresh after that. Stored
 smart members (title-allowances.md) have a loop of their own, so a scan's titles never wait for a
-count. That loop refreshes a changed library again until twice the last count's duration has
-passed, to pick up titles edited just after the scan.
+count. That loop refreshes a changed library once more after twice the longest count's duration,
+to pick up titles edited just after the scan.
 Changes that are not scans, such as metadata edits or a date-based rule moving on, can leave it up
 to an hour old. The recounts are not ordered against each other: one that started earlier, on
 another pass or another node, can finish last and write an older number, which the next recount
