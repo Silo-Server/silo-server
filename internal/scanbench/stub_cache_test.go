@@ -1,13 +1,20 @@
 package scanbench
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"golang.org/x/time/rate"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -32,9 +39,12 @@ func TestStubRemembersOnlyWhatThePluginsDo(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]struct{ once, again map[string]int64 }{
-		providerTMDB: {map[string]int64{"search": 2, "find": 1, "detail": 2, "episodes": 1, "season-images": 1}, map[string]int64{"search": 2, "find": 1, "season-images": 1}},
-		providerTVDB: {map[string]int64{"search": 1, "find": 1, "detail": 1, "episodes": 2, "season-images": 1, "season-translation": 2},
-			map[string]int64{"search": 1, "find": 1, "season-images": 1, "season-translation": 2}},
+		// Of the second numbers, one detail and TMDB's episodes are what the
+		// provider doesn't have. No plugin remembers that.
+		providerTMDB: {map[string]int64{"search": 2, "find": 1, "detail": 3, "episodes": 2, "season-images": 1},
+			map[string]int64{"search": 2, "find": 1, "detail": 1, "episodes": 1, "season-images": 1}},
+		providerTVDB: {map[string]int64{"search": 1, "find": 1, "detail": 2, "episodes": 2, "season-images": 1, "season-translation": 2},
+			map[string]int64{"search": 1, "find": 1, "detail": 1, "season-images": 1, "season-translation": 2}},
 	} {
 		s := &stubServer{slug: slug}
 		config, err := structpb.NewStruct(map[string]any{"slug": slug, "catalog": path})
@@ -63,6 +73,10 @@ func TestStubRemembersOnlyWhatThePluginsDo(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if _, err := s.GetMetadata(t.Context(), &pluginv1.GetMetadataRequest{ItemType: kindSeries, ProviderId: "404"}); status.Code(err) != codes.NotFound {
+				t.Errorf("%s: an unknown ID gave %v", slug, err)
+			}
+			_, _ = s.GetEpisodes(t.Context(), &pluginv1.GetEpisodesRequest{ProviderIds: series, SeasonNumber: 9})
 			now := make(map[string]int64)
 			for kind, n := range s.counts {
 				now[kind] = n.Load()
@@ -82,6 +96,30 @@ func TestStubRemembersOnlyWhatThePluginsDo(t *testing.T) {
 			t.Errorf("%s, after forgetting: sent %v, want %v", slug, got, want.once)
 		}
 	}
+}
+
+// Match workers of two libraries can wait for the same series. Cancelling one
+// scan must not fail the other's match.
+func TestStubSharedRequestOutlivesItsFirstCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &stubServer{slug: providerTMDB, limiter: rate.NewLimiter(rate.Inf, 1), counts: make(map[string]*atomic.Int64),
+			cfg: stubConfig{Timing: ProviderTiming{Median: time.Second}}}
+		s.forget()
+		title := &stubTitle{Kind: kindMovie, TMDB: 1}
+		first, cancel := context.WithCancel(t.Context())
+		gaveUp, answered := make(chan error, 1), make(chan error, 1)
+		go func() { gaveUp <- s.detail(first, title) }()
+		synctest.Wait()
+		go func() { answered <- s.detail(t.Context(), title) }()
+		synctest.Wait()
+		cancel()
+		if err := <-gaveUp; !errors.Is(err, context.Canceled) {
+			t.Errorf("the canceled caller got %v", err)
+		}
+		if err := <-answered; err != nil {
+			t.Errorf("the other caller got %v", err)
+		}
+	})
 }
 
 func TestReplyCacheLimits(t *testing.T) {

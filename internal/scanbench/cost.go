@@ -166,7 +166,7 @@ func storageCounters(path string) (map[string]int64, error) {
 		return nil, err
 	}
 	if info.Size() == 0 {
-		return nil, fmt.Errorf("%s is empty: its writer hasn't started", path)
+		return nil, fmt.Errorf("%s holds no counters: its writer never wrote any", path)
 	}
 	tail := make([]byte, min(info.Size(), 8192))
 	if _, err := f.ReadAt(tail, info.Size()-int64(len(tail))); err != nil {
@@ -220,8 +220,8 @@ func minusCounts(after, before map[string]int64) map[string]int64 {
 }
 
 // processCounters reads what Silo's own metrics count for the whole process:
-// FFprobe runs and calls to plugins.
-func processCounters() (probes int64, rpcs map[string]int64, err error) {
+// FFprobe runs and calls to plugins, but for those of the harness.
+func (b *bench) processCounters() (probes int64, rpcs map[string]int64, err error) {
 	families, err := prometheus.DefaultGatherer.Gather()
 	if err != nil {
 		return 0, nil, fmt.Errorf("read process metrics: %w", err)
@@ -243,6 +243,7 @@ func processCounters() (probes int64, rpcs map[string]int64, err error) {
 			}
 		}
 	}
+	rpcs["Search"] -= b.plugins.asked.Load()
 	return probes, rpcs, nil
 }
 
@@ -330,7 +331,7 @@ func startServerMeter(ctx context.Context, b *bench) (*serverMeter, error) {
 	if m.before.Stub, err = b.plugins.stats(ctx); err != nil {
 		return nil, err
 	}
-	if m.before.Probes, m.before.RPCs, err = processCounters(); err != nil {
+	if m.before.Probes, m.before.RPCs, err = b.processCounters(); err != nil {
 		return nil, err
 	}
 	b.tracer.reset()
@@ -355,7 +356,7 @@ func (m *serverMeter) stop(ctx context.Context) (*serverCost, error) {
 	c.GoCPUMS, c.ProbeCPUMS = c.GoCPUMS-m.before.GoCPUMS, c.ProbeCPUMS-m.before.ProbeCPUMS
 	c.Mallocs, c.AllocBytes = c.Mallocs-m.before.Mallocs, c.AllocBytes-m.before.AllocBytes
 	m.bench.tracer.report(c)
-	probes, rpcs, err := processCounters()
+	probes, rpcs, err := m.bench.processCounters()
 	if err != nil {
 		return nil, err
 	}

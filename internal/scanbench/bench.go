@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
@@ -345,6 +346,7 @@ func (b *bench) waitQuiet(ctx context.Context) (time.Time, error) {
 type stubPlugins struct {
 	host          *pluginhost.Host
 	installations map[string]int
+	asked         atomic.Int64 // calls of the harness itself, see ask
 }
 
 var stubProviders = []string{providerTMDB, providerTVDB}
@@ -433,6 +435,7 @@ func (p *stubPlugins) ask(ctx context.Context, what string) (stubStats, error) {
 		if err != nil {
 			return total, err
 		}
+		p.asked.Add(1)
 		answer, err := client.Search(ctx, &pluginv1.SearchMetadataRequest{ItemType: stubStatsType, Query: what})
 		if err != nil {
 			return total, fmt.Errorf("ask the %s stub: %w", slug, err)

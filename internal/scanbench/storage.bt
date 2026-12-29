@@ -3,7 +3,7 @@
  * scanbench pipeline -storage-counters. Linux 6.x with BTF, run as root.
  *
  * Replace the two placeholders first; bpftrace needs both at compile time.
- * The path must have no trailing slash:
+ * The path must be plain ASCII without a trailing slash:
  *
  *   sed -e "s|@PREFIX@|$library|g" -e "s|@LENGTH@|${#library}|g" storage.bt >run.bt
  *   timeout -s INT 2h bpftrace -B line run.bt "$(stat -c %i /sys/fs/cgroup/$group)" >counters

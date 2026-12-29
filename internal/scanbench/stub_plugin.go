@@ -2,6 +2,7 @@ package scanbench
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -208,6 +209,11 @@ func (s *stubServer) id(t *stubTitle) int {
 	return t.TMDB
 }
 
+// ownID returns this provider's ID, which a request can name in two places.
+func (s *stubServer) ownID(id string, ids *structpb.Struct) string {
+	return cmp.Or(id, ids.GetFields()[s.slug].GetStringValue())
+}
+
 func allIDs(t *stubTitle) map[string]string {
 	ids := map[string]string{providerTMDB: strconv.Itoa(t.TMDB), "imdb": fmt.Sprintf("tt%08d", t.TMDB)}
 	if t.TVDB > 0 {
@@ -223,9 +229,10 @@ func (s *stubServer) forget() {
 }
 
 // cached stands for one HTTP request whose reply the real plugin keeps.
-// Concurrent callers share it.
+// Concurrent callers share it, and one that gives up doesn't stop the others.
 func (s *stubServer) cached(ctx context.Context, name, kind, key string, size int) error {
-	_, err, _ := s.flights.Do(kind+":"+key, func() (any, error) {
+	answer := s.flights.DoChan(kind+":"+key, func() (any, error) {
+		ctx := context.WithoutCancel(ctx)
 		s.mu.Lock()
 		cache := s.caches[name]
 		hit := cache.has(key, time.Now())
@@ -241,7 +248,12 @@ func (s *stubServer) cached(ctx context.Context, name, kind, key string, size in
 		s.mu.Unlock()
 		return nil, nil
 	})
-	return err
+	select {
+	case shared := <-answer:
+		return shared.Err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // upstream stands for one HTTP request of the real plugin.
@@ -263,10 +275,7 @@ func (s *stubServer) upstream(ctx context.Context, kind, key string) error {
 func (s *stubServer) find(kind, own string, ids *structpb.Struct) *stubTitle {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if own == "" {
-		own = ids.GetFields()[s.slug].GetStringValue()
-	}
-	if own != "" {
+	if own = s.ownID(own, ids); own != "" {
 		id, _ := strconv.Atoi(own)
 		if t := s.byID[id]; t != nil && t.Kind == kind {
 			return t
@@ -299,10 +308,7 @@ func (s *stubServer) Search(ctx context.Context, req *pluginv1.SearchMetadataReq
 			}
 		}
 		if t == nil {
-			if own == "" {
-				return &pluginv1.SearchMetadataResponse{}, nil
-			}
-			return nil, status.Errorf(codes.NotFound, "%s has no %s %s", s.slug, kind, own)
+			return &pluginv1.SearchMetadataResponse{}, s.unknown(ctx, "detail", kind, own)
 		}
 		if err := s.detail(ctx, t); err != nil {
 			return nil, err
@@ -380,6 +386,18 @@ func (s *stubServer) stats(first string) (*pluginv1.SearchMetadataResponse, erro
 	return &pluginv1.SearchMetadataResponse{Results: []*pluginv1.ProviderSearchResult{{Overview: string(data)}}}, nil
 }
 
+// unknown asks for something the provider doesn't have, which costs a request
+// each time: no plugin keeps an error. Without an ID it has nothing to ask for.
+func (s *stubServer) unknown(ctx context.Context, request, kind, id string) error {
+	if id == "" {
+		return nil
+	}
+	if err := s.upstream(ctx, request, kind+"|"+id); err != nil {
+		return err
+	}
+	return status.Errorf(codes.NotFound, "%s has no %s %s", s.slug, kind, id)
+}
+
 func (s *stubServer) detail(ctx context.Context, t *stubTitle) error {
 	return s.cached(ctx, t.Kind, "detail", fmt.Sprint(t.Kind, "|", s.id(t)), t.replySize())
 }
@@ -387,15 +405,14 @@ func (s *stubServer) detail(ctx context.Context, t *stubTitle) error {
 // season asks for the episodes of one season. TVDB lists a whole series at
 // once, and a series in another language a second time for its translations.
 func (s *stubServer) season(ctx context.Context, t *stubTitle, number int) error {
-	id := strconv.Itoa(s.id(t))
+	id, exists := strconv.Itoa(s.id(t)), number >= 1 && number <= len(t.Seasons)
 	if s.slug == providerTMDB {
-		size := 0
-		if number >= 1 && number <= len(t.Seasons) {
-			size = t.Seasons[number-1] * replyPerEpisode
+		if !exists {
+			return s.unknown(ctx, "episodes", "season", id+":"+strconv.Itoa(number))
 		}
-		return s.cached(ctx, cachedEpisodes, "episodes", id+":"+strconv.Itoa(number), size)
+		return s.cached(ctx, cachedEpisodes, "episodes", id+":"+strconv.Itoa(number), t.Seasons[number-1]*replyPerEpisode)
 	}
-	if err := s.cached(ctx, cachedEpisodes, "episodes", id, 0); err != nil || !t.Foreign {
+	if err := s.cached(ctx, cachedEpisodes, "episodes", id, 0); err != nil || !exists || !t.Foreign {
 		return err
 	}
 	return s.cached(ctx, cachedEpisodes, "episodes", id+":translated", 0)
@@ -485,7 +502,8 @@ func (s *stubServer) people(t *stubTitle, r *rand.Rand) []*pluginv1.PersonRecord
 func (s *stubServer) GetMetadata(ctx context.Context, req *pluginv1.GetMetadataRequest) (*pluginv1.GetMetadataResponse, error) {
 	t := s.find(req.GetItemType(), req.GetProviderId(), req.GetProviderIds())
 	if t == nil {
-		return nil, status.Errorf(codes.NotFound, "%s has no %s %s", s.slug, req.GetItemType(), req.GetProviderId())
+		return nil, cmp.Or(s.unknown(ctx, "detail", req.GetItemType(), s.ownID(req.GetProviderId(), req.GetProviderIds())),
+			status.Errorf(codes.NotFound, "%s knows no such %s", s.slug, req.GetItemType()))
 	}
 	if err := s.detail(ctx, t); err != nil {
 		return nil, err
@@ -547,7 +565,7 @@ func (s *stubServer) GetMetadata(ctx context.Context, req *pluginv1.GetMetadataR
 func (s *stubServer) GetSeasons(ctx context.Context, req *pluginv1.GetSeasonsRequest) (*pluginv1.GetSeasonsResponse, error) {
 	t := s.find(kindSeries, req.GetSeriesProviderId(), req.GetProviderIds())
 	if t == nil {
-		return &pluginv1.GetSeasonsResponse{}, nil
+		return &pluginv1.GetSeasonsResponse{}, s.unknown(ctx, "detail", kindSeries, s.ownID(req.GetSeriesProviderId(), req.GetProviderIds()))
 	}
 	if err := s.detail(ctx, t); err != nil {
 		return nil, err
@@ -578,7 +596,7 @@ func (s *stubServer) GetEpisodes(ctx context.Context, req *pluginv1.GetEpisodesR
 	t := s.find(kindSeries, req.GetSeriesProviderId(), req.GetProviderIds())
 	n := int(req.GetSeasonNumber())
 	if t == nil {
-		return &pluginv1.GetEpisodesResponse{}, nil
+		return &pluginv1.GetEpisodesResponse{}, s.unknown(ctx, "episodes", kindSeries, s.ownID(req.GetSeriesProviderId(), req.GetProviderIds()))
 	}
 	if err := s.season(ctx, t, n); err != nil {
 		return nil, err
@@ -602,7 +620,7 @@ func (s *stubServer) GetEpisodes(ctx context.Context, req *pluginv1.GetEpisodesR
 func (s *stubServer) GetImages(ctx context.Context, req *pluginv1.GetImagesRequest) (*pluginv1.GetImagesResponse, error) {
 	t := s.find(req.GetItemType(), req.GetProviderId(), req.GetProviderIds())
 	if t == nil {
-		return &pluginv1.GetImagesResponse{}, nil
+		return &pluginv1.GetImagesResponse{}, s.unknown(ctx, "detail", req.GetItemType(), s.ownID(req.GetProviderId(), req.GetProviderIds()))
 	}
 	if req.SeasonNumber != nil {
 		// TVDB finds the season's ID in the series, TMDB asks for the season to
