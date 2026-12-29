@@ -319,39 +319,6 @@ func (h *Handler) writeSeriesDetail(w http.ResponseWriter, r *http.Request, a ct
 	writeJSONTagged(w, r, obj)
 }
 
-// seriesBookMinified builds a full real-ABS minified library item from the
-// limited fields the series-LIST query carries (no full MediaItem). Every
-// required minified key is present with a safe placeholder so strict clients
-// (Plappa) decode the series card's books[] without crashing.
-func seriesBookMinified(contentID, title, libID, baseURL string, updatedAtMs int64) MinifiedLibraryItem {
-	return MinifiedLibraryItem{
-		ID:          contentID,
-		Ino:         contentID,
-		LibraryID:   libID,
-		FolderID:    VirtualFolderID,
-		IsFile:      true,
-		MtimeMs:     updatedAtMs,
-		CtimeMs:     updatedAtMs,
-		BirthtimeMs: updatedAtMs,
-		AddedAt:     updatedAtMs,
-		UpdatedAt:   updatedAtMs,
-		MediaType:   LibraryMediaType,
-		Media: minifiedMedia{
-			ID: contentID,
-			Metadata: minifiedMetadata{
-				Title:             title,
-				TitleIgnorePrefix: titleIgnorePrefix(title),
-				Genres:            []string{},
-			},
-			CoverPath:     optString("/api/items/" + contentID + "/cover"),
-			Tags:          []string{},
-			NumTracks:     1,
-			NumAudioFiles: 1,
-		},
-		NumFiles: 1,
-	}
-}
-
 // handleLibraryAuthors — GET /libraries/{libraryId}/authors. Like
 // Audiobookshelf's getAuthors: a request with a limit and a page gets the
 // paged envelope, any other the whole list as {authors: [...]}. Entries are

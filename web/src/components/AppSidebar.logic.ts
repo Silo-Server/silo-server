@@ -10,9 +10,6 @@ export function getProfileMenuSide(collapsed: boolean, dir: "ltr" | "rtl") {
   return dir === "rtl" ? "left" : "right";
 }
 
-/** Visible width of the collapsed rail, in px. */
-export const SIDEBAR_RAIL_WIDTH = 64;
-
 /** Physical width of the sidebar surface in every state, in px. */
 export const SIDEBAR_SURFACE_WIDTH = 260;
 

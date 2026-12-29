@@ -394,18 +394,6 @@ type MarkerUpdatePayload struct {
 	RefreshedProviders []string
 }
 
-// HasAnySegment reports whether the payload can change marker state, including
-// absent answers and removing ranges withdrawn by a successfully refreshed
-// provider.
-func (p MarkerUpdatePayload) HasAnySegment() bool {
-	for _, s := range []SegmentPayload{p.Intro, p.Credits, p.Recap, p.Preview} {
-		if s.Present() || s.Absent() {
-			return true
-		}
-	}
-	return len(p.RefreshedProviders) > 0
-}
-
 // SummaryConfidence returns the highest per-segment confidence present, for the
 // legacy shared markers_confidence column. Returns nil when no segment carries
 // a confidence.

@@ -1,0 +1,28 @@
+{
+  "subject": {
+    "kind": "group",
+    "group_id": "3",
+    "name": "Family"
+  },
+  "mode": "restricted",
+  "allowances": [
+    {
+      "target": {
+        "kind": "source",
+        "source_id": "src-1"
+      },
+      "channels": 1,
+      "granted_by_user_id": "2",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    },
+    {
+      "target": {
+        "kind": "collection",
+        "collection_id": "col-1"
+      },
+      "channels": 1,
+      "granted_by_user_id": "2",
+      "granted_at": "2026-12-01T09:30:00.000Z"
+    }
+  ]
+}

@@ -697,10 +697,6 @@ type PlexHistoryItem struct {
 	Guid                 PlexGuids `json:"Guid"`
 }
 
-func (item PlexHistoryItem) retainedSize() int64 {
-	return sizeOf[PlexHistoryItem]() + stringBytes(item.RatingKey, item.Key, item.Type, item.Title, item.GrandparentTitle, item.GrandparentKey, item.GrandparentRatingKey) + item.Guid.retainedSize()
-}
-
 // forEachUserHistoryPage visits a Plex account's watch history, newest play
 // first, page by page from offset. Requires an admin token.
 func (c *PlexClient) forEachUserHistoryPage(ctx context.Context, baseURL, token, accountID string, offset int, visit func(items []PlexHistoryItem, pageStart int) error) error {

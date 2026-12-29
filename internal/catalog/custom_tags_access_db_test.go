@@ -73,7 +73,7 @@ func TestExcludedCustomTagsHideTitlesPostgres(t *testing.T) {
 	everything := []string{id("gory-movie"), id("plain-movie"), id("other-tag-movie"), id("gory-series"), id("plain-series"), id("gory-series-e1"), id("plain-series-e1")}
 	visible := func(limits access.MaturityLimits) []string {
 		t.Helper()
-		got, err := filterAccessibleContentIDs(ctx, pool, everything, nil, nil, limits)
+		got, err := NewLibraryItemRepository(pool).FilterAccessibleContentIDs(ctx, everything, nil, nil, limits)
 		if err != nil {
 			t.Fatal(err)
 		}

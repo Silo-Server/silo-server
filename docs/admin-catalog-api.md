@@ -170,9 +170,10 @@ when items carry the stored metadata above and the listing accepts
 that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
-`image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`, and
+`lock_changes`, true when metadata edits accept `lock_fields` and
+`unlock_fields`, `image_slot_locks`, true when `locked_fields` takes one lock
+per image and an image pick locks only that image, `episode_stills`, true when
+an episode's image list offers stills and an upload accepts `type: "still"`, and
 `custom_tags`, true when the metadata update accepts `custom_tags` and
 `GET /api/v2/catalog/custom-tags` is served.
 
@@ -473,8 +474,9 @@ so a `complete` refresh of a movie or series ends like `reset` does: every
 unlocked field other than the title and artwork, the credits and the rating
 sources get the providers' values, empty when no provider has one. Unlike
 `reset`, it keeps `locked_fields` and the values they hold. It clears only the
-base row: the localization rows keep their text in other languages, including
-text the removed match wrote, and a library whose metadata language isn't the
+base row: the localization rows keep their descriptions in other languages,
+including text the removed match wrote, and update only the titles the providers
+send. A library whose metadata language isn't the
 item's own keeps the base row's overview and tagline, as `reset` does. When a
 provider in the chain fails to answer (the failures that fail a reset, and also an
 enrichment provider whose key is rejected), it ends with a quick refresh instead
@@ -495,7 +497,10 @@ episode's localization row after the reset. A reset of an item pinned unmatched 
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. A season
+any refresh does, and keeps the base row's title, overview and tagline. Any
+refresh of a movie or series also writes the titles its providers send for other
+languages into those rows, unless the item's title is locked: a scheduled refresh
+fills missing titles, and a manual refresh replaces them. A season
 or episode is rewritten instead when its base text is in that language, or is
 only a numbered title and either no library uses the series' own language or
 the library's language is `metadata.fallback_language`. When
@@ -567,22 +572,39 @@ fills on that row and nothing else. `18` locks an audiobook's series and its
 position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
 locks every image it shows, including its banner, thumb, clear art and disc
 art, which have no lock of their own, and on a series every season and episode
-image too. A season also accepts the name, overview and release-date
-locks, which cover its title, overview and air date; an episode also accepts
-those and the runtime lock. Any other number on those targets is dropped without an error:
-`10` locks on the parent series, and their numbers can't lock because
-refreshes find the rows by them. Each row's locks are its own, so clearing a
-series' locks leaves its seasons' and episodes' in place. A correction that
-replaces the show, by an Identify or a corrected NFO, clears the season and
-episode locks, resets the values they held and empties the title details above;
-an Identify that confirms the same show keeps them. A locked title or overview
-shows in every language unless a manual or AI translation of the overview exists.
+image too. A season also accepts the name, overview and release-date locks,
+which cover its title, overview and air date; an episode also accepts those and
+the runtime lock. On seasons and episodes, `locked_fields` and `lock_fields`
+ignore any other `MetadataField` number; the request still returns `200` and
+stores nothing for it. Field `10` locks on the parent series, and season and
+episode numbers cannot be locked because refreshes use them to find the rows.
+Sending a number that is not a `MetadataField` in `lock_fields` or
+`unlock_fields` returns `422`. Each row's locks are its own, so clearing a
+series' locks leaves its seasons' and episodes' in place.
+
+Sending `locked_fields` replaces the whole list, dropping locks another editor
+set since the caller read the item; `locked_fields: []` clears every lock.
+`lock_fields` and `unlock_fields` add and remove the named locks and keep the
+rest, so single-lock controls should use them. Null or an empty array in
+`lock_fields` or `unlock_fields` changes nothing. The request returns `422` if
+either is sent non-empty with `locked_fields`, both name the same lock, either
+exceeds 50 entries, or either contains a number that is not a `MetadataField`.
+Admin catalog capabilities report `lock_changes` when these fields are accepted.
+Only an acting admin can read those capabilities; a delegated metadata curator
+can still use these fields. Older servers return `422` with code `unknown_field`
+at `body.lock_fields` or `body.unlock_fields` and change nothing.
+
+A correction that replaces the show, by an Identify or a corrected NFO, clears
+the season and episode locks, resets the values they held and empties the title
+details above; an Identify that confirms the same show keeps them. A locked
+title or overview shows in every language unless a manual or AI translation of
+the overview exists.
 
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
-replay. No additional optimistic concurrency or request replay receipt is
-introduced. Existing native viewers and Jellyfin reads remain separate from
-these curation actions.
+replay. Neither the metadata refresh nor the metadata edit has an `If-Match`
+check or a request replay receipt. Existing native viewers and Jellyfin reads
+remain separate from these curation actions.
 
 ## Episode order
 
@@ -827,6 +849,10 @@ replay-safe across providers; the operation is non-retryable.
 A claim covers the provider item (show, season and episode, or movie), not the
 submitted times: providers accept one submission per account for each item and
 segment and cannot amend it, so a later payload for a claimed item is skipped.
+A file that is one part of a split movie or episode, or that combines several
+episodes, is also skipped because markers on it, whether timed or cleared, do
+not apply to one whole title. The outcome has `status` `skipped` with the
+explanation in `reason`.
 A provider refusal of the item itself, such as a season the provider's catalog
 does not list, is recorded with status `invalid` and holds the claim for 30 days
 before one more attempt. Retryable errors release the claim.

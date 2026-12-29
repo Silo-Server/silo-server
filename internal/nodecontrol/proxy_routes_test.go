@@ -24,6 +24,7 @@ var proxyRoutes = []struct {
 	{PathProxyRelayPermits, RelayPermitRequest{TransportID: "transport-1", StreamToken: "stream-token"}},
 	{PathProxyArtifactMissing, ArtifactMissingRequest{DownloadToken: "download-token"}},
 	{PathProxyDownloadBudget, DownloadBudgetRequest{UserID: 7, Bytes: 1 << 20}},
+	{PathProxyDownloadTransfers, DownloadTransferRequest{DownloadToken: "download-token"}},
 }
 
 // proxyAuthorities is every proxy route's authority, recording the proxy
@@ -35,7 +36,7 @@ type proxyAuthorities struct {
 }
 
 func (a *proxyAuthorities) options() ProxyOptions {
-	return ProxyOptions{Grants: a, Sync: a, Relays: a, Artifacts: a, Budget: a}
+	return ProxyOptions{Grants: a, Sync: a, Relays: a, Artifacts: a, Budget: a, Transfers: a}
 }
 
 func (a *proxyAuthorities) AuthorizeProxyGrant(_ context.Context, proxyID int, _ ProxyAuthorizeRequest) (*ProxyAuthorizeResponse, error) {
@@ -61,6 +62,11 @@ func (a *proxyAuthorities) ReportArtifactMissing(_ context.Context, proxyID int,
 func (a *proxyAuthorities) LeaseDownloadBudget(_ context.Context, proxyID int, req DownloadBudgetRequest) (*DownloadBudgetResponse, error) {
 	a.calledAs = append(a.calledAs, proxyID)
 	return &DownloadBudgetResponse{Bytes: req.Bytes}, a.err
+}
+
+func (a *proxyAuthorities) HoldDownloadTransfer(_ context.Context, proxyID int, _ DownloadTransferRequest) (*DownloadTransferResponse, error) {
+	a.calledAs = append(a.calledAs, proxyID)
+	return &DownloadTransferResponse{}, a.err
 }
 
 // proxyRouteFixture is a core with a transcode node (1) and a keyed proxy

@@ -1,0 +1,1120 @@
+package sourcestore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/tv"
+)
+
+// storeFixture is a Store on the test database. Every source it makes is
+// deleted when the test ends.
+type storeFixture struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	store  *Store
+	prefix string
+}
+
+func newStoreFixture(t *testing.T) *storeFixture {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New([]byte(strings.Repeat("k", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &storeFixture{t: t, pool: pool, store: New(pool, cipher), prefix: fmt.Sprintf("sourcestore-%d-", time.Now().UnixNano())}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM tv_sources WHERE starts_with(name, $1)`, f.prefix)
+	})
+	return f
+}
+
+func (f *storeFixture) playlist(name string) livetv.Source {
+	f.t.Helper()
+	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{URL: livetv.NewSecret("http://lists.example/acct-name/acct-pass/list")},
+		Headers: map[string]livetv.Secret{"X-Token": livetv.NewSecret("header-secret")}, AllowPrivate: true}}
+	src, err := f.store.CreateSource(context.Background(), tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + name), Config: &config})
+	if err != nil {
+		f.t.Fatalf("create: %v", err)
+	}
+	return src
+}
+
+func lineupOf(keys ...string) livetv.Lineup {
+	var l livetv.Lineup
+	for _, k := range keys {
+		l.Channels = append(l.Channels, livetv.LineupChannel{Key: "id:" + k, KeyMethod: livetv.KeyChannelID, Name: "Channel " + k, Number: k,
+			Group: "News", GuideID: "g" + k, Locator: livetv.NewSecret("http://media.example/acct-name/acct-pass/" + k + ".ts"),
+			Logo: livetv.NewSecret("http://img.example/" + k + ".png")})
+	}
+	return l
+}
+
+func TestSourceStoreKeepsSourcesDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("one")
+	if src.Enabled || !src.ConfigPresent || src.ConfigGeneration != 1 || src.StreamLimit != 1 || src.NumberMode != livetv.NumberModeSource ||
+		src.RefreshInterval != livetv.DefaultRefreshInterval || src.Status != livetv.SourceNeverRefreshed {
+		t.Errorf("created %+v: off, with its config, and the defaults", src)
+	}
+	if listed, err := f.store.ListSources(ctx); err != nil || src.AddressOrigin != "http://lists.example" ||
+		!slices.ContainsFunc(listed, func(s livetv.Source) bool { return s.ID == src.ID && s.AddressOrigin == src.AddressOrigin }) {
+		t.Errorf("created with origin %q, listed %v, %v: want the address's origin on both", src.AddressOrigin, listed, err)
+	}
+	config, generation, err := f.store.Config(ctx, src.ID)
+	if err != nil || generation != 1 || config.Playlist.Location.URL.Reveal() != "http://lists.example/acct-name/acct-pass/list" ||
+		config.Playlist.Headers["X-Token"].Reveal() != "header-secret" || !config.Playlist.AllowPrivate {
+		t.Fatalf("config %+v, %d, %v", config, generation, err)
+	}
+	var stored string
+	if err := f.pool.QueryRow(ctx, `SELECT config_ciphertext FROM tv_sources WHERE id = $1`, src.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"lists.example", "acct-name", "acct-pass", "header-secret"} {
+		if strings.Contains(stored, part) {
+			t.Errorf("the stored config holds %q in the clear", part)
+		}
+	}
+
+	updated, err := f.store.UpdateSource(ctx, src.ID, src.Revision, livetv.SourceEdit{Enabled: new(true), StreamLimit: new(4),
+		RefreshInterval: new(time.Duration(0))})
+	if err != nil || !updated.Enabled || updated.AddressOrigin != src.AddressOrigin || updated.StreamLimit != 4 || updated.RefreshInterval != 0 || updated.ConfigGeneration != 1 {
+		t.Fatalf("update %+v, %v", updated, err)
+	}
+	if _, err := f.store.UpdateSource(ctx, src.ID, src.Revision, livetv.SourceEdit{Enabled: new(false)}); !errors.Is(err, livetv.ErrStale) {
+		t.Errorf("an edit at an old revision: %v", err)
+	}
+	newConfig := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "lists/one.txt"}}}
+	replaced, err := f.store.UpdateSource(ctx, src.ID, updated.Revision, livetv.SourceEdit{Config: &newConfig})
+	if err != nil || replaced.ConfigGeneration != 2 || replaced.AddressFile != "lists/one.txt" || replaced.AddressOrigin != "" {
+		t.Fatalf("replace the config: %+v, %v", replaced, err)
+	}
+	if config, _, _ := f.store.Config(ctx, src.ID); config.Playlist.Location.File != "lists/one.txt" || len(config.Playlist.Headers) != 0 ||
+		config.Playlist.AllowPrivate {
+		t.Errorf("a new address replaces the headers and allow_private with it: %+v", config.Playlist)
+	}
+
+	list, err := f.store.ListSources(ctx)
+	if err != nil || !slices.ContainsFunc(list, func(s livetv.Source) bool { return s.ID == src.ID }) ||
+		slices.ContainsFunc(list, func(s livetv.Source) bool { return s.Kind == tv.SourceKindScheduled }) {
+		t.Errorf("list %v, %v", list, err)
+	}
+}
+
+// An edit the store refuses names its field and never repeats its value.
+func TestSourceStoreRefusesBadEditsDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("refused")
+	for name, edit := range map[string]livetv.SourceEdit{
+		"name":             {Name: new("  ")},
+		"stream limit":     {StreamLimit: new(livetv.MaxStreamLimit + 1)},
+		"refresh interval": {RefreshInterval: new(time.Minute)},
+		"number mode":      {NumberMode: new(livetv.NumberMode("random"))},
+		"address":          {Config: &livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{URL: livetv.NewSecret("ftp://h.example/x")}}}},
+		"credentials":      {Config: &livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{URL: livetv.NewSecret("http://u:p@h.example/x")}}}},
+		"header": {Config: &livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"},
+			Headers: map[string]livetv.Secret{"X-A": livetv.NewSecret("v\r\nHost: evil")}}}},
+		"kind": {Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://10.0.0.2")}}},
+	} {
+		_, err := f.store.UpdateSource(ctx, src.ID, src.Revision, edit)
+		var field *livetv.FieldError
+		if !errors.As(err, &field) {
+			t.Errorf("%s: %v, want a field error", name, err)
+			continue
+		}
+		if strings.Contains(field.Detail, "evil") || strings.Contains(field.Detail, "h.example") {
+			t.Errorf("%s: the detail %q repeats the value", name, field.Detail)
+		}
+	}
+}
+
+// A tuner's limit is not set, and the scheduled source is not a live one.
+func TestSourceStoreRefusesWhatIsNotItsDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	tuner, err := f.store.CreateSource(ctx, tv.SourceKindTuner, livetv.SourceEdit{Name: new(f.prefix + "tuner"),
+		Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://192.168.1.20")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.UpdateSource(ctx, tuner.ID, tuner.Revision, livetv.SourceEdit{StreamLimit: new(2)}); err == nil {
+		t.Errorf("a tuner's limit is read from the device, not set")
+	}
+	if _, err := f.store.GetSource(ctx, "scheduled"); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("the scheduled source is not a live source: %v", err)
+	}
+	if _, err := f.store.DeleteSourceChannels(ctx, "scheduled", 1); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("the scheduled source cannot be deleted here: %v", err)
+	}
+}
+
+func TestSourceStoreHoldsTwentySourcesDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	// Other packages' tests add and remove sources in the same database, so
+	// the limit may refuse sooner; it must refuse by this test's own 21st,
+	// since no one else removes this test's sources.
+	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
+	for i := range livetv.MaxSources + 1 {
+		_, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(fmt.Sprintf("%sn%d", f.prefix, i)), Config: &config})
+		if errors.Is(err, livetv.ErrLimitReached) {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Errorf("%d sources were created, past the limit of %d", livetv.MaxSources+1, livetv.MaxSources)
+}
+
+// checkToldOfChannelsThatAreOn: viewers are told of a change to a channel
+// that is on, and of one that is on leaving; not of channels that are off.
+// It leaves the lineup as lineupOf("1", "2", "3") with channel on turned on.
+func checkToldOfChannelsThatAreOn(t *testing.T, f *storeFixture, src livetv.Source, on string, changed *[]string) {
+	t.Helper()
+	ctx := context.Background()
+	// Of a source that is on: one that is off is in no lineup, and its
+	// refreshes tell no one.
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET enabled = true WHERE id = $1`, on); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_sources SET enabled = true WHERE id = $1`, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	renamed := lineupOf("1", "2")
+	renamed.Channels[0].Name, renamed.Channels[1].Name = "One again", "Two again"
+	*changed = nil
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed); err != nil || !slices.Equal(*changed, []string{on}) {
+		t.Errorf("told of %v, %v; want the channel that is on alone", *changed, err)
+	}
+	*changed = nil
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("2", "3")); err != nil || !slices.Equal(*changed, []string{on}) {
+		t.Errorf("told of %v, %v; want the channel that is on and left", *changed, err)
+	}
+	if source, err := f.store.GetSource(ctx, src.ID); err != nil || source.EnabledCount != 1 || source.PresentEnabledCount != 0 {
+		t.Errorf("the only enabled channel is absent: %+v (%v)", source, err)
+	}
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2", "3")); err != nil {
+		t.Fatal(err)
+	}
+	if source, err := f.store.GetSource(ctx, src.ID); err != nil || source.PresentEnabledCount != 1 {
+		t.Errorf("the enabled channel returned: %+v (%v)", source, err)
+	}
+}
+
+func TestApplyLineupDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("lineup")
+	var changed []string
+	f.store.ChannelsChanged = func(_ context.Context, ids []string) { changed = append(changed, ids...) }
+
+	result, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2", "3"))
+	if err != nil || result.Added != 3 || len(changed) != 0 {
+		// A new channel is off, in no viewer's lineup: no one is told.
+		t.Fatalf("first refresh %+v, %v, %d changed", result, err, len(changed))
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	byKey := map[string]livetv.SourceChannel{}
+	for _, c := range channels {
+		byKey[c.SourceChannelID] = c
+	}
+	one := byKey["id:1"]
+	if one.Enabled || !one.Present || one.Name != "Channel 1" || one.Number != "1" || one.SourceGroup != "News" || one.GuideID != "g1" ||
+		one.KeyMethod != livetv.KeyChannelID || one.Guide.Match != livetv.GuideMatchNone || one.LastSeenAt == nil {
+		t.Errorf("channel %+v", one)
+	}
+	locator, generation, err := f.store.Locator(ctx, one.ID)
+	if err != nil || generation != src.ConfigGeneration || locator.Reveal() != "http://media.example/acct-name/acct-pass/1.ts" {
+		t.Errorf("locator %v %d %v", locator, generation, err)
+	}
+	var inClear int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM tv_channel_locators l JOIN tv_channels c ON c.id = l.channel_id
+		WHERE c.source_id = $1 AND (l.locator_ciphertext LIKE '%acct%' OR l.logo_ciphertext LIKE '%img.example%')`, src.ID).Scan(&inClear); err != nil || inClear != 0 {
+		t.Errorf("%d addresses stored in the clear, %v", inClear, err)
+	}
+
+	src, _ = f.store.GetSource(ctx, src.ID)
+	if src.Status != livetv.SourceOK || src.ChannelCount != 3 || src.PresentCount != 3 || src.EnabledCount != 0 || src.LastRefreshAt == nil {
+		t.Errorf("source after refresh %+v", src)
+	}
+	checkToldOfChannelsThatAreOn(t, f, src, one.ID, &changed)
+	if err := f.store.RecordFailureAt(ctx, src.ID, src.ConfigGeneration, livetv.FailureDenied); err != nil {
+		t.Fatal(err)
+	}
+	if src, _ = f.store.GetSource(ctx, src.ID); src.Status != livetv.SourceFailed || src.StatusCode != livetv.FailureDenied {
+		t.Errorf("failure recorded as %s %s", src.Status, src.StatusCode)
+	}
+	ignore := livetv.NumberModeIgnore
+	src, _ = f.store.UpdateSource(ctx, src.ID, src.Revision, livetv.SourceEdit{NumberMode: &ignore})
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2", "3", "4")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ = f.store.ListSourceChannels(ctx, src.ID)
+	for _, c := range channels {
+		if c.SourceChannelID == "id:4" && c.Number != "" {
+			t.Errorf("number mode ignore leaves imported channels unnumbered: %+v", c)
+		}
+	}
+}
+
+// A refresh keeps what an administrator set, marks what the source stopped
+// listing absent, and changes nothing when nothing changed.
+// A failure of a refresh that read an older config is not the current
+// config's, and is not recorded on it.
+func TestRecordFailureKeepsToItsConfigDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("stale")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordFailureAt(ctx, src.ID, src.ConfigGeneration-1, livetv.FailureDenied); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.store.GetSource(ctx, src.ID); got.Status != livetv.SourceOK {
+		t.Errorf("a stale failure was recorded: %s %s", got.Status, got.StatusCode)
+	}
+	if err := f.store.RecordFailureAt(ctx, src.ID, src.ConfigGeneration, livetv.FailureDenied); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.store.GetSource(ctx, src.ID); got.Status != livetv.SourceFailed || got.StatusCode != livetv.FailureDenied {
+		t.Errorf("the current config's failure: %s %s", got.Status, got.StatusCode)
+	}
+	if err := f.store.RecordFailureAt(ctx, "no-such-source", 1, livetv.FailureDenied); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("no source: %v", err)
+	}
+}
+
+// TestARenamedChannelLosesItsMatchByNameDB: a guide matched by a channel's
+// name goes when the source gives the channel another name, not when it only
+// writes the name another way; a match by guide id or by hand stays.
+func TestARenamedChannelLosesItsMatchByNameDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := t.Context()
+	src := f.playlist("renamed")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2", "3", "4")); err != nil {
+		t.Fatal(err)
+	}
+	guide := f.prefix + "guide"
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tv_epg_sources (id, name) VALUES ($1, $1)`, guide); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE id = $1`, guide) })
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET guide_source_id = $2, guide_channel_key = source_channel_id,
+		guide_match = CASE source_channel_id WHEN 'id:3' THEN 'guide_id' WHEN 'id:4' THEN 'override' ELSE 'name' END WHERE source_id = $1`, src.ID, guide); err != nil {
+		t.Fatal(err)
+	}
+	renamed := lineupOf("1", "2", "3", "4")
+	renamed.Channels[0].Name = "Another Station"
+	renamed.Channels[1].Name = strings.ToUpper(renamed.Channels[1].Name) + "!"
+	renamed.Channels[2].Name, renamed.Channels[3].Name = "Third Station", "Fourth Station"
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{"id:1": "none//", "id:2": "name/" + guide + "/id:2", "id:3": "guide_id/" + guide + "/id:3", "id:4": "override/" + guide + "/id:4"} {
+		var got string
+		if err := f.pool.QueryRow(ctx, `SELECT guide_match || '/' || COALESCE(guide_source_id, '') || '/' || guide_channel_key
+			FROM tv_channels WHERE source_id = $1 AND source_channel_id = $2`, src.ID, key).Scan(&got); err != nil || got != want {
+			t.Errorf("%s has the match %q, %v; want %q", key, got, err, want)
+		}
+	}
+}
+
+func TestApplyLineupKeepsOverridesDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("overrides")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2", "3")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	byKey := map[string]livetv.SourceChannel{}
+	for _, c := range channels {
+		byKey[c.SourceChannelID] = c
+	}
+	one := byKey["id:1"]
+	// An administrator renames channel 1 and renumbers channel 2 through
+	// the lineup routes, which write the flags with the fields
+	// (tv.Repository.UpdateChannel).
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My news', name_overridden = true WHERE id = $1`, one.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET number = '200', number_overridden = true WHERE id = $1`, byKey["id:2"].ID); err != nil {
+		t.Fatal(err)
+	}
+	renamed := lineupOf("1", "2", "4")
+	renamed.Channels[0].Name = "Channel One"
+	result, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed)
+	if err != nil || result.Added != 1 || result.Updated != 1 || result.Absent != 1 || result.Unchanged != 1 {
+		t.Fatalf("second refresh %+v, %v", result, err)
+	}
+	channels, _ = f.store.ListSourceChannels(ctx, src.ID)
+	for _, c := range channels {
+		byKey[c.SourceChannelID] = c
+	}
+	if c := byKey["id:1"]; c.ID != one.ID || c.Name != "My news" || !c.NameOverridden || c.SourceName != "Channel One" {
+		t.Errorf("an administrator's name stays and the source's is recorded: %+v", c)
+	}
+	if c := byKey["id:2"]; c.Number != "200" || !c.NumberOverridden {
+		t.Errorf("an administrator's number stays: %+v", c)
+	}
+	if c := byKey["id:3"]; c.Present {
+		t.Errorf("a channel no longer listed is marked absent and kept: %+v", c)
+	}
+	result, _ = f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed)
+	if result.Unchanged != 3 || result.Updated != 0 {
+		t.Errorf("the same lineup again changes nothing: %+v", result)
+	}
+	// The refresh reads the flags as stored and never writes them: a name
+	// that differs without its flag is the source's to set again, and a
+	// flag set on a number equal to the source's stays set.
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'Stray' WHERE id = $1`, byKey["id:4"].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET number_overridden = true WHERE id = $1`, byKey["id:4"].ID); err != nil {
+		t.Fatal(err)
+	}
+	ignore := livetv.NumberModeIgnore
+	src, _ = f.store.GetSource(ctx, src.ID)
+	src, _ = f.store.UpdateSource(ctx, src.ID, src.Revision, livetv.SourceEdit{NumberMode: &ignore})
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ = f.store.ListSourceChannels(ctx, src.ID)
+	for _, c := range channels {
+		byKey[c.SourceChannelID] = c
+	}
+	if c := byKey["id:4"]; c.Name != "Channel 4" || c.NameOverridden || c.Number != "4" || !c.NumberOverridden {
+		t.Errorf("flags as stored: %+v", c)
+	}
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration+1, renamed); !errors.Is(err, livetv.ErrStale) {
+		t.Errorf("a lineup read under another generation: %v", err)
+	}
+	if _, err := f.store.ApplyLineup(ctx, "scheduled", 0, renamed); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("the scheduled source takes no lineup: %v", err)
+	}
+}
+
+// A refresh that meets an administrator's edit in progress waits for it and
+// does not write over it.
+func TestRefreshWaitsForAnAdminEditDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("race")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `UPDATE tv_channels SET name = 'Edited', name_overridden = true WHERE id = $1`, channels[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	renamed := lineupOf("1")
+	renamed.Channels[0].Name = "Renamed upstream"
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, renamed)
+		done <- err
+	}()
+	// The refresh is waiting on the edit's row lock, as PostgreSQL itself
+	// reports, before the edit commits.
+	waitBlockedBy(t, f.pool, tx, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	channels, _ = f.store.ListSourceChannels(ctx, src.ID)
+	if c := channels[0]; c.Name != "Edited" || !c.NameOverridden || c.SourceName != "Renamed upstream" {
+		t.Errorf("after the edit and the refresh: %+v", c)
+	}
+}
+
+func TestTunerLineupRecordsTheDeviceDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	create := func(name string) livetv.Source {
+		src, err := f.store.CreateSource(ctx, tv.SourceKindTuner, livetv.SourceEdit{Name: new(f.prefix + name),
+			Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://192.168.1.20")}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	device := fmt.Sprintf("DEV%d", time.Now().UnixNano())
+	first, second := create("first"), create("second")
+	lineup := lineupOf("2.1")
+	lineup.Capacity, lineup.DeviceID = 4, device
+	if _, err := f.store.ApplyLineup(ctx, first.ID, first.ConfigGeneration, lineup); err != nil {
+		t.Fatal(err)
+	}
+	if src, _ := f.store.GetSource(ctx, first.ID); src.StreamLimit != 4 || src.DeviceID != device {
+		t.Errorf("a tuner's tuner count is its limit and its id is kept: %+v", src)
+	}
+	if _, err := f.store.ApplyLineup(ctx, second.ID, second.ConfigGeneration, lineup); !errors.Is(err, livetv.ErrDeviceInUse) {
+		t.Errorf("a second source for one device: %v", err)
+	}
+	if channels, _ := f.store.ListSourceChannels(ctx, second.ID); len(channels) != 0 {
+		t.Errorf("the refused refresh wrote %d channels", len(channels))
+	}
+}
+
+// After a restore the channels are there and their addresses are not; the
+// sources to refresh are the enabled ones with an address of their own.
+func TestMissingLocatorsDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	on, off := f.playlist("on"), f.playlist("off")
+	on, _ = f.store.UpdateSource(ctx, on.ID, on.Revision, livetv.SourceEdit{Enabled: new(true)})
+	for _, src := range []livetv.Source{on, off} {
+		if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing, err := f.store.MissingLocators(ctx)
+	if err != nil || slices.Contains(missing, on.ID) {
+		t.Fatalf("with every address stored: %v %v", missing, err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM tv_channel_locators WHERE channel_id IN (SELECT id FROM tv_channels WHERE source_id IN ($1, $2))`,
+		on.ID, off.ID); err != nil {
+		t.Fatal(err)
+	}
+	missing, _ = f.store.MissingLocators(ctx)
+	if !slices.Contains(missing, on.ID) || slices.Contains(missing, off.ID) {
+		t.Errorf("missing %v: the enabled source only", missing)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, on.ID)
+	if _, _, err := f.store.Locator(ctx, channels[0].ID); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
+		t.Errorf("a channel whose address is coming: %v", err)
+	}
+	if _, _, err := f.store.Locator(ctx, "no-such-channel"); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("no channel: %v", err)
+	}
+	// A source restored without its own address is not refreshed.
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_sources SET config_ciphertext = '' WHERE id = $1`, on.ID); err != nil {
+		t.Fatal(err)
+	}
+	if missing, _ = f.store.MissingLocators(ctx); slices.Contains(missing, on.ID) {
+		t.Errorf("a source without an address is not refreshed: %v", missing)
+	}
+	if _, _, err := f.store.Config(ctx, on.ID); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("config of a source without one: %v", err)
+	}
+}
+
+// Deleting a source takes its channels with it, and with them every row
+// that names one: addresses, programs, favorites, collection places.
+func TestDeleteSourceTakesItsChannelsDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("doomed")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	ids := []string{channels[0].ID, channels[1].ID}
+	var userID int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, f.prefix+"user").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'p')`, f.prefix+"profile", userID)
+	exec(`INSERT INTO tv_profile_favorites (user_id, profile_id, channel_id) VALUES ($1, $2, $3)`, userID, f.prefix+"profile", ids[0])
+	exec(`INSERT INTO tv_collections (id, name) VALUES ($1, $1)`, f.prefix+"coll")
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_collections WHERE id = $1`, f.prefix+"coll")
+	})
+	exec(`INSERT INTO tv_collection_channels (collection_id, channel_id, position) VALUES ($1, $2, 0)`, f.prefix+"coll", ids[1])
+	exec(`INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, origin) VALUES ($1, $2, now(), now() + interval '1 hour', 'x', 'placeholder')`,
+		f.prefix+"prog", ids[0])
+
+	var collectionRevision int64
+	if err := f.pool.QueryRow(ctx, `SELECT revision FROM tv_collections WHERE id = $1`, f.prefix+"coll").Scan(&collectionRevision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.DeleteSourceChannels(ctx, src.ID, src.Revision+1); !errors.Is(err, livetv.ErrStale) {
+		t.Errorf("a delete at another revision: %v", err)
+	}
+	if _, err := f.store.DeleteSourceChannels(ctx, src.ID, src.Revision); err != nil {
+		t.Fatal(err)
+	}
+	for table, column := range map[string]string{"tv_channels": "id", "tv_channel_locators": "channel_id", "tv_profile_favorites": "channel_id",
+		"tv_collection_channels": "channel_id", "tv_epg_programs": "channel_id"} {
+		var n int
+		if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM `+pgx.Identifier{table}.Sanitize()+` WHERE `+column+` = ANY($1)`, ids).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s keeps %d rows of the deleted source's channels (%v)", table, n, err)
+		}
+	}
+	var after int64
+	if err := f.pool.QueryRow(ctx, `SELECT revision FROM tv_collections WHERE id = $1`, f.prefix+"coll").Scan(&after); err != nil || after != collectionRevision+1 {
+		t.Errorf("a collection that listed a deleted channel has revision %d, want %d: its channel list changed (%v)", after, collectionRevision+1, err)
+	}
+	var scheduled int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM tv_sources WHERE id = 'scheduled'`).Scan(&scheduled); err != nil || scheduled != 1 {
+		t.Errorf("the scheduled source is untouched: %d %v", scheduled, err)
+	}
+	if _, err := f.store.GetSource(ctx, src.ID); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("the deleted source: %v", err)
+	}
+}
+
+// The record of a channel the server cannot play (livetv.Playability): a
+// mark made at open holds for a day, survives a refresh that finds the entry
+// as it was, and is cleared by one that finds another address; the source's
+// own verdict replaces it and never lapses. The address itself stays
+// readable: sessions read the mark, not the locator.
+func TestPlayabilityDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	// The store's clock is the test's: a mark's lapse is judged by it.
+	f.store.now = func() time.Time { return now }
+	src := f.playlist("playability")
+	apply := func(l livetv.Lineup) livetv.SourceChannel {
+		t.Helper()
+		if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, l); err != nil {
+			t.Fatal(err)
+		}
+		channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+		return channels[0]
+	}
+	channel := apply(lineupOf("1"))
+	if _, ok, err := f.store.Unplayable(ctx, channel.ID, now); ok || err != nil {
+		t.Fatalf("a channel with no mark: %v %v", ok, err)
+	}
+	if err := f.store.MarkUnplayable(ctx, channel.ID, livetv.Unplayable{Reason: livetv.UnsupportedSource, VideoCodec: "hevc", AudioCodec: "ac4", Since: now}); err != nil {
+		t.Fatal(err)
+	}
+	mark, ok, err := f.store.Unplayable(ctx, channel.ID, now.Add(time.Hour))
+	if err != nil || !ok || mark.VideoCodec != "hevc" || mark.AudioCodec != "ac4" || !mark.Since.Equal(now) {
+		t.Fatalf("the mark: %+v %v %v", mark, ok, err)
+	}
+	if _, _, err := f.store.Locator(ctx, channel.ID); err != nil {
+		t.Errorf("a marked channel's address: %v", err)
+	}
+	// A viewer's lists say the same as an open does, until the same instant.
+	unplayable := func(at time.Time) bool {
+		t.Helper()
+		seen, err := tv.NewRepository(f.pool).GetChannel(ctx, channel.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seen.UnplayableAt(at)
+	}
+	if lapse := now.Add(livetv.UnplayableFor); !unplayable(lapse.Add(-time.Second)) || unplayable(lapse) {
+		t.Errorf("a viewer sees the mark lapse at another time than %v", lapse)
+	}
+	listed := apply(lineupOf("1"))
+	if listed.Unsupported != livetv.UnsupportedSource || listed.VideoCodec != "hevc" || listed.UnsupportedAt == nil {
+		t.Errorf("after a refresh that found the entry unchanged: %+v", listed)
+	}
+	if _, ok, _ := f.store.Unplayable(ctx, channel.ID, now.Add(livetv.UnplayableFor+time.Minute)); ok {
+		t.Errorf("a mark made at open holds past %v", livetv.UnplayableFor)
+	}
+
+	moved := lineupOf("1")
+	moved.Channels[0].Locator = livetv.NewSecret("http://media.example/acct-name/acct-pass/moved/1.ts")
+	if cleared := apply(moved); cleared.Unsupported != "" || cleared.UnsupportedAt != nil || cleared.VideoCodec != "" {
+		t.Errorf("after a refresh that found another address: %+v", cleared)
+	}
+
+	if err := f.store.MarkUnplayable(ctx, channel.ID, livetv.Unplayable{Reason: livetv.UnsupportedSource, Since: now}); err != nil {
+		t.Fatal(err)
+	}
+	verdict := moved
+	verdict.Channels[0].Unsupported, verdict.Channels[0].VideoCodec = livetv.UnsupportedSource, "hevc"
+	if marked := apply(verdict); marked.Unsupported != livetv.UnsupportedSource || marked.UnsupportedAt != nil {
+		t.Errorf("the source's own verdict: %+v", marked)
+	}
+	if _, ok, _ := f.store.Unplayable(ctx, channel.ID, now.Add(30*livetv.UnplayableFor)); !ok {
+		t.Errorf("the source's own verdict lapsed")
+	}
+	if !unplayable(now.Add(30 * livetv.UnplayableFor)) {
+		t.Error("a viewer sees the source's own verdict lapse")
+	}
+	if err := f.store.MarkUnplayable(ctx, "no-such-channel", livetv.Unplayable{Reason: livetv.UnsupportedSource}); !errors.Is(err, livetv.ErrNotFound) {
+		t.Errorf("no channel: %v", err)
+	}
+}
+
+// Viewers' lists are cached: what playback finds out about a channel must
+// be told, or the lists show it only when the cache runs out.
+func TestAFindingAboutAChannelsStreamIsToldDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	src := f.playlist("told")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	channels, err := f.store.ListSourceChannels(ctx, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := channels[0].ID
+	_, _, current, err := f.store.LocatorVersion(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	f.store.ChannelsChanged = func(_ context.Context, ids []string) { told = append(told, ids...) }
+	mark := livetv.Unplayable{Reason: livetv.UnsupportedSource, Since: now}
+	plays := func(version time.Time) error { return f.store.ClearUnplayable(ctx, id, "h264", "aac", version) }
+	for _, step := range []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"a channel without a mark plays", func() error { return plays(current) }, nil},
+		{"a late mark of an old address", func() error { return f.store.MarkUnplayableIf(ctx, id, mark, current.Add(-time.Hour)) }, nil},
+		{"a mark by the open", func() error { return f.store.MarkUnplayableIf(ctx, id, mark, current) }, []string{id}},
+		{"the channel plays again", func() error { return plays(current) }, []string{id}},
+		{"a mark by a running stream", func() error { return f.store.MarkUnplayable(ctx, id, mark) }, []string{id}},
+	} {
+		told = nil
+		if err := step.do(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if !slices.Equal(told, step.want) {
+			t.Errorf("%s told of %v, want %v", step.name, told, step.want)
+		}
+	}
+}
+
+// The races and gaps of the unplayable record: a late mark from an open of
+// an address a refresh has since replaced is dropped; a timed mark never
+// replaces the source's own verdict; a lapsed mark is shown as none, is
+// cleared by an unchanged refresh, and by an open that plays; a mark with
+// no codecs keeps the codecs the lineup declared.
+func TestPlayabilityRacesDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	src := f.playlist("races")
+	// Two refreshes can share a wall clock value. They must still give
+	// different locator versions to different addresses.
+	f.store.SetClock(func() time.Time { return now })
+	apply := func(l livetv.Lineup) livetv.SourceChannel {
+		t.Helper()
+		if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, l); err != nil {
+			t.Fatal(err)
+		}
+		channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+		return channels[0]
+	}
+	channel := apply(lineupOf("1"))
+	mark := livetv.Unplayable{Reason: livetv.UnsupportedSource, VideoCodec: "hevc", Since: now}
+
+	// (a) The open read the old address; a refresh moved the channel.
+	_, _, opened, err := f.store.LocatorVersion(ctx, channel.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := lineupOf("1")
+	moved.Channels[0].Locator = livetv.NewSecret("http://media.example/acct-name/acct-pass/working/1.ts")
+	apply(moved)
+	if err := f.store.MarkUnplayableIf(ctx, channel.ID, mark, opened); err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, channel.ID, now); marked {
+		t.Errorf("a late mark of the old address locked out the new one")
+	}
+	_, _, current, _ := f.store.LocatorVersion(ctx, channel.ID)
+	if err := f.store.MarkUnplayableIf(ctx, channel.ID, mark, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ClearUnplayable(ctx, channel.ID, "h264", "aac", opened); err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, channel.ID, now); !marked {
+		t.Errorf("a late open cleared the current address's mark")
+	}
+
+	// (c) A lapsed mark is shown as none and cleared by an unchanged
+	// refresh; a mark is cleared by an open that plays.
+	if err := f.store.MarkUnplayable(ctx, channel.ID, livetv.Unplayable{Reason: livetv.UnsupportedSource, Since: now.Add(-livetv.UnplayableFor - time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	if c := channels[0]; c.Unsupported != "" || c.UnsupportedAt != nil {
+		t.Errorf("a lapsed mark is listed: %+v", c)
+	}
+	if c := apply(moved); c.Unsupported != "" || c.UnsupportedAt != nil {
+		t.Errorf("an unchanged refresh after the lapse kept the mark: %+v", c)
+	}
+	if err := f.store.MarkUnplayable(ctx, channel.ID, mark); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ClearUnplayable(ctx, channel.ID, "h264", "aac", current); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ = f.store.ListSourceChannels(ctx, src.ID)
+	if c := channels[0]; c.Unsupported != "" || c.UnsupportedAt != nil || c.VideoCodec != "h264" {
+		t.Errorf("after an open that played: %+v", c)
+	}
+
+	// (b) and (d): a tuner-style entry that declares its codecs and that
+	// its source marks.
+	declared := moved
+	declared.Channels[0].VideoCodec, declared.Channels[0].AudioCodec = "h264", "ac3"
+	apply(declared)
+	if err := f.store.MarkUnplayable(ctx, channel.ID, livetv.Unplayable{Reason: livetv.UnsupportedSource, Since: now}); err != nil {
+		t.Fatal(err)
+	}
+	if c := apply(declared); c.Unsupported != livetv.UnsupportedSource || c.VideoCodec != "h264" || c.AudioCodec != "ac3" {
+		t.Errorf("a mark with no codecs, after an unchanged refresh: %+v", c)
+	}
+	verdict := declared
+	verdict.Channels[0].Unsupported = livetv.UnsupportedSource
+	apply(verdict)
+	if err := f.store.MarkUnplayable(ctx, channel.ID, mark); err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, channel.ID, now.Add(30*livetv.UnplayableFor)); !marked {
+		t.Errorf("a timed mark replaced the source's verdict, which then lapsed")
+	}
+	if err := f.store.ClearUnplayable(ctx, channel.ID, "", "", current); err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, channel.ID, now); !marked {
+		t.Errorf("an open cleared the source's own verdict")
+	}
+}
+
+// A tuner added by its discovered id holds that id from its creation, so a
+// second create for it is refused before either refreshes; a delete names
+// the channels it removed.
+func TestTunerCreateReservesItsDeviceDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	device := fmt.Sprintf("RES%d", time.Now().UnixNano())
+	create := func(name string) (livetv.Source, error) {
+		return f.store.CreateSource(ctx, tv.SourceKindTuner, livetv.SourceEdit{Name: new(f.prefix + name),
+			Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://192.168.1.20"), DeviceID: device}}})
+	}
+	first, err := create("first")
+	if err != nil || first.DeviceID != device {
+		t.Fatalf("first: %+v %v", first, err)
+	}
+	if _, err := create("second"); !errors.Is(err, livetv.ErrDeviceInUse) {
+		t.Errorf("a second create for the device: %v", err)
+	}
+	if _, err := f.store.ApplyLineup(ctx, first.ID, first.ConfigGeneration, lineupOf("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	first, _ = f.store.GetSource(ctx, first.ID)
+	removed, err := f.store.DeleteSourceChannels(ctx, first.ID, first.Revision)
+	if err != nil || len(removed) != 2 {
+		t.Errorf("a delete named %v, %v", removed, err)
+	}
+}
+
+// A mark made at open belongs to the config it was made under: an
+// administrator who replaces the config (new headers, the same addresses)
+// gets the channel tried again at the next refresh.
+func TestATimedMarkEndsWithItsConfigDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("generation")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	if err := f.store.MarkUnplayable(ctx, channels[0].ID, livetv.Unplayable{Reason: livetv.UnsupportedSource, Since: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{URL: livetv.NewSecret("http://lists.example/acct-name/acct-pass/list")},
+		Headers: map[string]livetv.Secret{"X-Token": livetv.NewSecret("another")}}}
+	src, err := f.store.UpdateSource(ctx, src.ID, src.Revision, livetv.SourceEdit{Config: &config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, channels[0].ID, time.Now()); marked {
+		t.Errorf("a mark made under the old config survived its replacement")
+	}
+}
+
+// An edit that names a discovered tuner holds its id, as a create does.
+func TestTunerEditReservesItsDeviceDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	held := fmt.Sprintf("HELD%d", time.Now().UnixNano())
+	free := held + "F"
+	tuner := func(name, device string) livetv.Source {
+		src, err := f.store.CreateSource(ctx, tv.SourceKindTuner, livetv.SourceEdit{Name: new(f.prefix + name),
+			Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://192.168.1.20"), DeviceID: device}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	tuner("holder", held)
+	moving := tuner("moving", "")
+	edit := func(device string) (livetv.Source, error) {
+		return f.store.UpdateSource(ctx, moving.ID, moving.Revision, livetv.SourceEdit{
+			Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://192.168.1.21"), DeviceID: device}}})
+	}
+	if _, err := edit(held); !errors.Is(err, livetv.ErrDeviceInUse) {
+		t.Errorf("an edit to a device another source holds: %v", err)
+	}
+	updated, err := edit(free)
+	if err != nil || updated.DeviceID != free {
+		t.Errorf("an edit to a free discovered device: %+v %v", updated, err)
+	}
+}
+
+// An address the server may never reach is refused at save when it is an
+// address literal: a private one without allow_private, and loopback for
+// any source. A name is judged only when it is resolved, at test, refresh
+// and open. The refusal names the field and never the address.
+func TestSaveRefusesALiteralTheServerMayNotReachDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	playlist := func(url string, allowPrivate bool) livetv.SourceEdit {
+		return livetv.SourceEdit{Name: new(f.prefix + "literal"), Config: &livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{
+			Location: livetv.Location{URL: livetv.NewSecret(url)}, AllowPrivate: allowPrivate}}}
+	}
+	for name, edit := range map[string]livetv.SourceEdit{
+		"private without the switch": playlist("http://10.20.30.40/acct/list", false),
+		"loopback":                   playlist("http://127.0.0.1:8080/acct/list", true),
+		"link-local":                 playlist("http://169.254.169.254/latest", true),
+	} {
+		_, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, edit)
+		var field *livetv.FieldError
+		if !errors.As(err, &field) || field.Field != "playlist.url" || strings.Contains(field.Detail, "10.20") || strings.Contains(field.Detail, "127.0") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := f.store.CreateSource(ctx, tv.SourceKindTuner, livetv.SourceEdit{Name: new(f.prefix + "tuner"),
+		Config: &livetv.SourceConfig{Tuner: &livetv.TunerConfig{BaseURL: livetv.NewSecret("http://127.0.0.1")}}}); err == nil {
+		t.Errorf("a tuner at a loopback address was saved")
+	}
+	for name, edit := range map[string]livetv.SourceEdit{
+		"private with the switch": playlist("http://10.20.30.40/acct/list", true),
+		"a name":                  playlist("http://lists.internal.example/acct/list", false),
+	} {
+		if _, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, edit); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A channel a refresh adds starts turned off; one an administrator turned
+// on stays on; one that comes back after being absent keeps the state it
+// had.
+func TestRefreshKeepsEachChannelsSwitchDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("switches")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	state := func() map[string]bool {
+		channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+		out := map[string]bool{}
+		for _, c := range channels {
+			out[c.SourceChannelID] = c.Enabled
+		}
+		return out
+	}
+	if got := state(); got["id:1"] || got["id:2"] {
+		t.Fatalf("new channels: %v, want both off", got)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET enabled = true WHERE source_id = $1 AND source_channel_id = 'id:1'`, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range [][]string{{"2"}, {"1", "2", "3"}} {
+		if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf(keys...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := state(); !got["id:1"] || got["id:2"] || got["id:3"] {
+		t.Errorf("after channel 1 went absent and came back: %v; want it on as it was, 2 off as it was, 3 off as new", got)
+	}
+}
+
+// A playlist file must be a path inside the import directory, and a header
+// value one the HTTP transport can send; both are refused at save, naming
+// the field and not the value.
+func TestSaveRefusesUnusableFilesAndHeadersDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	for name, config := range map[string]livetv.PlaylistConfig{
+		"absolute file":      {Location: livetv.Location{File: "/tmp/list.txt"}},
+		"climbing file":      {Location: livetv.Location{File: "../list.txt"}},
+		"delete in a header": {Location: livetv.Location{File: "list.txt"}, Headers: map[string]livetv.Secret{"X-Token": livetv.NewSecret("a\x7fb")}},
+	} {
+		_, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + "bad"), Config: &livetv.SourceConfig{Playlist: &config}})
+		var field *livetv.FieldError
+		if !errors.As(err, &field) || strings.Contains(field.Detail, "tmp") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	ok := livetv.PlaylistConfig{Location: livetv.Location{File: "lists/one.txt"}, Headers: map[string]livetv.Secret{"X-Token": livetv.NewSecret("a\tb")}}
+	if _, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + "good"), Config: &livetv.SourceConfig{Playlist: &ok}}); err != nil {
+		t.Errorf("a nested file and a tab in a header: %v", err)
+	}
+}
+
+// waitBlockedBy waits until PostgreSQL reports a session blocked by tx's
+// backend, failing if done (the waiting work) answers first or it never
+// happens.
+func waitBlockedBy(t *testing.T, pool *pgxpool.Pool, tx pgx.Tx, done <-chan error) {
+	t.Helper()
+	ctx := context.Background()
+	var pid int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var blocked int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))`, pid).
+			Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked > 0 {
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the work did not wait on the transaction's lock: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("nothing waited on the transaction's lock")
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls PostgreSQL's lock state, the observable state
+	}
+}
+
+// A mark that starts while a refresh holds the channel and is moving it to
+// another address waits for the refresh, then sees the new address and is
+// dropped.
+func TestALateMarkWaitsForTheRefreshDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	src := f.playlist("late-mark")
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, lineupOf("1")); err != nil {
+		t.Fatal(err)
+	}
+	channels, _ := f.store.ListSourceChannels(ctx, src.ID)
+	id := channels[0].ID
+	_, _, opened, err := f.store.LocatorVersion(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A refresh in progress, as ApplyLineup does it: the channel locked,
+	// its address replaced.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tv_channels WHERE id = $1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tv_channel_locators SET updated_at = updated_at + interval '1 second' WHERE channel_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	done := make(chan error, 1)
+	go func() {
+		done <- f.store.MarkUnplayableIf(ctx, id, livetv.Unplayable{Reason: livetv.UnsupportedSource, VideoCodec: "hevc", Since: now}, opened)
+	}()
+	waitBlockedBy(t, f.pool, tx, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, marked, _ := f.store.Unplayable(ctx, id, now); marked {
+		t.Errorf("a mark of the old address applied after the refresh moved the channel")
+	}
+}
+
+// Older refreshes used the same query-only key for both folders. Adopt
+// the old row only for the stream its encrypted address actually names.
+func TestPlaylistRefreshKeepsTheStationOfALegacyKeyDB(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := t.Context()
+	src := f.playlist("legacy")
+	station := func(n int, token string) livetv.PlaylistEntry {
+		return livetv.PlaylistEntry{Name: fmt.Sprintf("Station %d", n), GuideID: fmt.Sprintf("station%d", n),
+			Address: livetv.NewSecret(fmt.Sprintf("https://example.test/live/%d/index.m3u8?quality=hd&token=%s", n, token))}
+	}
+	first := station(101, "old")
+	legacy := livetv.LineupChannel{Key: "loc:658c1f13092c3913", KeyMethod: livetv.KeyLocator, Name: first.Name,
+		GuideID: first.GuideID, Locator: first.Address}
+	apply := func(channels []livetv.LineupChannel) []livetv.SourceChannel {
+		t.Helper()
+		if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, livetv.Lineup{Channels: channels}); err != nil {
+			t.Fatal(err)
+		}
+		return readAll(t, f, src.ID, livetv.SourceChannelQuery{})
+	}
+	id := apply([]livetv.LineupChannel{legacy})[0].ID
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET name = 'My news', name_overridden = true, enabled = true WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	lineup, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{station(102, "new"), station(101, "new")})
+	rows := apply(lineup)
+	if len(rows) != 2 || rows[0].ID != id || rows[0].Name != "My news" || !rows[0].Enabled || rows[0].GuideID != first.GuideID ||
+		rows[1].Enabled || rows[1].SourceName != "Station 102" {
+		t.Fatalf("legacy station changed or was replaced: %+v", rows)
+	}
+	slices.Reverse(lineup)
+	again := apply(lineup)
+	locator, _, err := f.store.Locator(ctx, id)
+	if err != nil || locator.Reveal() != station(101, "new").Address.Reveal() || len(again) != 2 || again[1].ID != rows[1].ID {
+		t.Fatalf("reordering moved a saved channel: %v, %v", again, err)
+	}
+
+	// During an upgrade an older server can reinsert the old key beside
+	// the corrected one. A third station with a genuinely query-only
+	// address must not take either row.
+	apply(append(slices.Clone(lineup), legacy))
+	conflict, _ := livetv.ChannelKeys([]livetv.PlaylistEntry{station(101, "new"), station(102, "new"),
+		{Name: "Other", Address: livetv.NewSecret("https://example.test/index.m3u8?quality=hd")}})
+	if _, err := f.store.ApplyLineup(ctx, src.ID, src.ConfigGeneration, livetv.Lineup{Channels: conflict}); !errors.Is(err, livetv.ErrUnsupportedSource) {
+		t.Errorf("ambiguous old key reused for another station: %v", err)
+	}
+}

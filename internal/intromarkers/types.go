@@ -260,12 +260,13 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth        int
-	PresentationGroupKey string
-	EditionKey           string
-	AudioLanguage        string
-	Chapters             []models.MediaChapter
-	ChaptersHash         string
+	VideoBitDepth int
+	EditionKey    string
+	// AudioLanguage is the language the file is grouped by: its own audio's,
+	// or, when that has none, the one groupUntaggedAudio gave it.
+	AudioLanguage string
+	Chapters      []models.MediaChapter
+	ChaptersHash  string
 	// SubtitleInventory lists the file's subtitles for InputSignature
 	// (subtitleInventory).
 	SubtitleInventory      string
@@ -317,20 +318,90 @@ func (c Candidate) expectedFile() *models.MediaFile {
 	}
 }
 
+// AnalysisGroupKey names the files of a season that detection compares with
+// each other: those of one edition and audio language, with the files whose
+// audio has no language (groupUntaggedAudio). A file's presentation
+// group does not split them: the candidate query leaves out the parts of a
+// split episode, and a file with a part in its name but no part total ("The
+// Story, Part 1") counts as a whole episode (scanner's variantPartTotals).
+// The leading "default" keeps the keys stored in season state.
 func (c Candidate) AnalysisGroupKey() string {
-	group := strings.TrimSpace(c.PresentationGroupKey)
-	if group == "" {
-		group = "default"
-	}
 	edition := strings.TrimSpace(c.EditionKey)
 	if edition == "" {
 		edition = "default"
 	}
 	audio := strings.TrimSpace(c.AudioLanguage)
 	if audio == "" {
-		audio = "und"
+		audio = undeterminedLanguage
 	}
-	return group + "|" + edition + "|" + audio
+	return "default|" + edition + "|" + audio
+}
+
+// undeterminedLanguage is the ISO 639 code for audio of unknown language, and
+// the language in the group key of files without one.
+const undeterminedLanguage = "und"
+
+// audioUntagged reports that the file's audio names no language.
+func (c Candidate) audioUntagged() bool {
+	language := strings.TrimSpace(c.AudioLanguage)
+	return language == "" || strings.EqualFold(language, undeterminedLanguage)
+}
+
+// groupUntaggedAudio puts the candidates whose audio has no language in the
+// group of the season's most common one: the language most episodes of their
+// season, library, and edition have, the first by name on a tie. A missing tag
+// says nothing about the audio, and a file left alone for it is compared with
+// nothing. A dub that shares no audio with the group still matches only its own
+// episodes, though its theme counts toward the length usual in the season
+// (usualIntroDuration). Candidates of a season without a language keep a group
+// of their own.
+//
+// season must hold every eligible file of the candidates' seasons, so that a
+// file is in the same group however its analysis started. It may be candidates.
+func groupUntaggedAudio(candidates, season []Candidate) {
+	// Each group of untagged files, with the episodes that have each language.
+	groups := map[seasonGroupID]map[string]map[string]struct{}{}
+	for i := range candidates {
+		if candidates[i].audioUntagged() {
+			groups[untaggedGroupKey(candidates[i])] = map[string]map[string]struct{}{}
+		}
+	}
+	if len(groups) == 0 {
+		return
+	}
+	for i := range season {
+		if season[i].audioUntagged() {
+			continue
+		}
+		languages, ok := groups[untaggedGroupKey(season[i])]
+		if !ok {
+			continue
+		}
+		language := strings.TrimSpace(season[i].AudioLanguage)
+		if languages[language] == nil {
+			languages[language] = map[string]struct{}{}
+		}
+		languages[language][season[i].EpisodeID] = struct{}{}
+	}
+	for i := range candidates {
+		if !candidates[i].audioUntagged() {
+			continue
+		}
+		common, episodes := "", 0
+		for language, having := range groups[untaggedGroupKey(candidates[i])] {
+			if len(having) > episodes || len(having) == episodes && language < common {
+				common, episodes = language, len(having)
+			}
+		}
+		candidates[i].AudioLanguage = common
+	}
+}
+
+// untaggedGroupKey is the season group candidate would be in without an audio
+// language.
+func untaggedGroupKey(candidate Candidate) seasonGroupID {
+	candidate.AudioLanguage = ""
+	return seasonGroupKey(candidate)
 }
 
 type Segment struct {
@@ -403,9 +474,20 @@ const (
 	// extractions failed. It is retried after partialSeasonRetryInterval
 	// even when its inputs have not changed.
 	seasonStatusPartial = "partial"
+	// seasonStatusAttempted is the status of the rows under seasonAttemptHash.
+	seasonStatusAttempted = "attempted"
 
 	partialSeasonRetryInterval = 7 * 24 * time.Hour
 )
+
+// seasonAttemptHash keys, in place of an analysis hash, the row that holds when
+// a scheduled run last started to analyze a season group for kind. It only sets
+// the order of the work (ListEpisodeSeasons, sortGroupJobs). Whether an analysis
+// still stands is decided from the rows under the analysis hashes, which an
+// attempt never touches.
+func seasonAttemptHash(kind markerKind) string {
+	return "attempt:" + kind.String()
+}
 
 // settled reports whether a stored analysis still stands for unchanged
 // inputs at now.

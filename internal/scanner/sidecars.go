@@ -47,6 +47,10 @@ type walkListings struct {
 	totalBytes   int
 	items        map[string]*list.Element
 	recent       *list.List
+	// themeless holds the directories last listed without a theme file or
+	// theme-music folder. It outlives eviction, so on a library larger than
+	// the cache the theme pass doesn't list nearly every directory again.
+	themeless map[string]struct{}
 }
 
 func newWalkListings() *walkListings {
@@ -59,7 +63,19 @@ func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
 		maxBytes:   maxBytes,
 		items:      make(map[string]*list.Element),
 		recent:     list.New(),
+		themeless:  make(map[string]struct{}),
 	}
+}
+
+// release drops everything recorded once the scan is over. Pooled database
+// connections can keep the scan's context, and so this value, long after it.
+func (l *walkListings) release() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.items = make(map[string]*list.Element)
+	l.recent = list.New()
+	l.themeless = make(map[string]struct{})
+	l.totalEntries, l.totalBytes = 0, 0
 }
 
 func walkListingCost(dir, physical string, entries []os.DirEntry) (entryCount, byteSize int) {
@@ -127,8 +143,16 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 		maxSingleBytes /= 4
 	}
 
+	themed := slices.ContainsFunc(entries, isThemeEntry)
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
+	if themed {
+		delete(l.themeless, dir)
+	} else {
+		l.themeless[dir] = struct{}{}
+	}
 
 	if entryCount > maxSingleEntries || byteSize > maxSingleBytes {
 		if existing, ok := l.items[dir]; ok {
@@ -167,6 +191,18 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 	for (l.totalEntries > l.maxEntries || l.totalBytes > l.maxBytes) && l.recent.Len() > 0 {
 		l.removeLocked(l.recent.Back())
 	}
+}
+
+// listedWithoutTheme reports whether dir's last listing held nothing the theme
+// pass looks for.
+func (l *walkListings) listedWithoutTheme(dir string) bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.themeless[dir]
+	return ok
 }
 
 func (l *walkListings) removeLocked(elem *list.Element) {
@@ -295,15 +331,17 @@ func TrickplaySidecarOwner(path string) (string, bool) {
 	return "", false
 }
 
-// walkSidecars collects what a video walk records of each directory it
-// reads; nil records nothing.
+// walkSidecars collects what a walk records of each directory it reads; nil
+// records nothing. A video walk records metadata and trickplay, an ebook walk
+// only bookInfo, the info files its ignore rules let through.
 type walkSidecars struct {
 	metadata  SidecarListing
 	trickplay TrickplaySidecarListing
+	bookInfo  bookInfoListing
 }
 
 func newWalkSidecars() *walkSidecars {
-	return &walkSidecars{metadata: make(SidecarListing), trickplay: make(TrickplaySidecarListing)}
+	return &walkSidecars{metadata: make(SidecarListing), trickplay: make(TrickplaySidecarListing), bookInfo: make(bookInfoListing)}
 }
 
 func (l *walkSidecars) record(dir string, entries []os.DirEntry) {

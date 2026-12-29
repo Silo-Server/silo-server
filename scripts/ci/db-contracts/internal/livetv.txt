@@ -1,0 +1,2 @@
+# A change to a live TV source is audited without its address.
+./internal/livetv TestSourceWritesAreAuditedWithoutAnAddressDB

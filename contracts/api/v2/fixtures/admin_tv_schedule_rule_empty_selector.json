@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "must set at least one field",
+  "instance": "urn:silo:request:00000000000000000000039f",
+  "errors": [
+    {
+      "location": "body.selector",
+      "code": "invalid",
+      "detail": "must set at least one field"
+    }
+  ]
+}

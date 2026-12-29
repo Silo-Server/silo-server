@@ -98,25 +98,6 @@ type decisionLoggerConfig struct {
 	logger        *slog.Logger
 }
 
-// WithDecisionLogBatchSize configures the batch insert size.
-func WithDecisionLogBatchSize(size int) DecisionLoggerOption {
-	return func(cfg *decisionLoggerConfig) {
-		if size > 0 {
-			cfg.batchSize = size
-		}
-	}
-}
-
-// WithDecisionLogFlushInterval configures the maximum delay before a partial
-// batch is flushed.
-func WithDecisionLogFlushInterval(interval time.Duration) DecisionLoggerOption {
-	return func(cfg *decisionLoggerConfig) {
-		if interval > 0 {
-			cfg.flushInterval = interval
-		}
-	}
-}
-
 // WithDecisionLogLogger configures the logger used for degraded write notices.
 func WithDecisionLogLogger(logger *slog.Logger) DecisionLoggerOption {
 	return func(cfg *decisionLoggerConfig) {

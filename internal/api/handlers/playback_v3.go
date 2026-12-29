@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -43,6 +44,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/parttimeline"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -188,13 +190,28 @@ type preparedTransportV3 struct {
 	rollbackRequired   func() error
 	applySession       func() (func() error, error)
 	afterDurableCommit func()
-	// sessionRecipe is the recovery card of a header-authenticated transport,
-	// recorded once the transport commits (recordSessionRecipeV3). Nil for a
-	// token-bearing attempt, whose URLs carry the recipe themselves.
+	// completeBy is when a replan's shared encoder claim expires, so its plan
+	// must be durable before then. Zero when it holds none.
+	completeBy time.Time
+	// endPreparation frees the context the transport was prepared under, once
+	// the replan has been committed or rolled back.
+	endPreparation context.CancelFunc
+	// sessionRecipe is the transport's recovery card, recorded once the
+	// transport commits (recordSessionRecipeV3). Nil when a reused transport
+	// has no stored card to carry forward.
 	sessionRecipe *playback.RecipeCard
 	// keyframePlan is what the executor reported about a copy's keyframe
 	// plan (configurePlannedCopyTimelineV3).
 	keyframePlan keyframePlanV3
+}
+
+// completionContext bounds the durable commit of a replan to its shared
+// encoder claim, when it holds one.
+func (t *preparedTransportV3) completionContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if t == nil || t.completeBy.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithDeadline(ctx, t.completeBy)
 }
 
 // keyframePlanV3 is an executor's report on a keyframe-planned copy remux
@@ -213,10 +230,18 @@ type preparedTimelineV3 struct {
 	copySeekAnchorResolved bool
 }
 
+// playbackStartTimingsV3 collects how long each stage of a start took. Stages
+// that run at the same time each report their own duration, so the stages can
+// add up to more than the total.
 type playbackStartTimingsV3 struct {
 	started time.Time
 	last    time.Time
-	attrs   []any
+	stages  []playbackStartStageV3
+}
+
+type playbackStartStageV3 struct {
+	name string
+	took time.Duration
 }
 
 func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
@@ -224,10 +249,36 @@ func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
 	return &playbackStartTimingsV3{started: now, last: now}
 }
 
+// mark adds the time since the previous stage was recorded to stage.
 func (t *playbackStartTimingsV3) mark(stage string) {
 	now := time.Now()
-	t.attrs = append(t.attrs, stage+"_ms", now.Sub(t.last).Milliseconds())
+	t.add(stage, now.Sub(t.last))
 	t.last = now
+}
+
+// recordParallel adds took to a stage whose read ran alongside others. Call it
+// once they have all finished: the next mark counts from here, not from before
+// the wait.
+func (t *playbackStartTimingsV3) recordParallel(stage string, took time.Duration) {
+	t.add(stage, took)
+	t.last = time.Now()
+}
+
+func (t *playbackStartTimingsV3) add(stage string, took time.Duration) {
+	for i := range t.stages {
+		if t.stages[i].name == stage {
+			t.stages[i].took += took
+			return
+		}
+	}
+	t.stages = append(t.stages, playbackStartStageV3{name: stage, took: took})
+}
+
+// timeReadV3 starts timing a read; the function it returns stores the elapsed
+// time in took.
+func timeReadV3(took *time.Duration) func() {
+	started := time.Now()
+	return func() { *took = time.Since(started) }
 }
 
 func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
@@ -237,7 +288,9 @@ func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
 		"playback_attempt_id", attemptID,
 		"total_ms", time.Since(t.started).Milliseconds(),
 	}
-	attrs = append(attrs, t.attrs...)
+	for _, stage := range t.stages {
+		attrs = append(attrs, stage.name+"_ms", stage.took.Milliseconds())
+	}
 	slog.InfoContext(ctx, "protocol v3 start timing", attrs...)
 }
 
@@ -255,6 +308,8 @@ type playbackStartSideEffectsV3 struct {
 }
 
 type playbackStartSideEffectsStateV3 struct {
+	// told is whether the watch provider heard of the start, or never will.
+	told          bool
 	ctx           context.Context
 	cancel        context.CancelFunc
 	done          chan struct{}
@@ -303,6 +358,14 @@ type mediaAuthModeV3 struct {
 	// the new transport. It changes the stream URL only, so it is not part of
 	// plan identity.
 	hlsTransportMarker bool
+	// hlsClientCache is the hls delivery's hls_client_cache_v1 feature: a
+	// copy remux asks for the complete keyframe playlist whatever the
+	// playback.copy_keyframe_playlist setting says.
+	hlsClientCache bool
+	// wholeTitle starts a copy remux at the source's beginning instead of at
+	// the keyframe before the requested position, which the player seeks to.
+	// prepareTransportWithPolicyV3 decides it.
+	wholeTitle bool
 	// freshStart is true only when preparing transport for a brand-new session
 	// created during startPlannedPlaybackV3, where no prior proxy grant can
 	// exist in ProxyGrantStore.
@@ -317,6 +380,7 @@ func withNativeDeliveryFeaturesV3(mode mediaAuthModeV3, req playback.StartReques
 	mode.hlsQueryStreamToken = mode.hlsVariableSubstitution || playback.CastSinkV3(req)
 	mode.progressiveRangeRefusal = playback.ProgressiveRangeRefusalV3(req)
 	mode.hlsTransportMarker = playback.HLSTransportMarkerV3(req)
+	mode.hlsClientCache = playback.HLSClientCacheV3(req)
 	return mode
 }
 
@@ -517,6 +581,10 @@ type replacementAdmissionCheckerV3 interface {
 
 type replacementReservationCancellerV3 interface {
 	CancelReplacementReservation(string)
+}
+
+type replacementDeadlineV3 interface {
+	ReplacementDeadline(string) time.Time
 }
 
 type replacementStateManagerV3 interface {
@@ -2226,6 +2294,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
+				alignEndV3(candidateReq, effectiveFile, candidate)
 				if p.desired != nil {
 					// As in lowerBufferedVersion, a server-chosen track is
 					// refined again on the copy being tried.
@@ -2265,8 +2334,9 @@ type alternateFallbackV3 struct {
 	accessFilter catalog.AccessFilter
 	// alternates are the versions to try, in order.
 	alternates []*models.MediaFile
-	// mapTracks moves the viewer's audio and subtitle selection onto candidate
-	// by editing request. A start and a replan move it from different files.
+	// mapTracks moves the viewer's audio and subtitle selection, and a
+	// channel's position, onto candidate by editing request. A start and a
+	// replan move them from different files.
 	// It returns the audio track to play, whether the subtitle was dropped,
 	// and an error when the selection cannot move.
 	mapTracks func(candidate *models.MediaFile, request *playback.StartRequestV3) (audioIndex int, subtitleDropped bool, err error)
@@ -2311,6 +2381,22 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		f.planning.audioLanguage = selectedLanguage
 	}
 	var droppedSubtitle, matchingAudio *alternateCandidateV3
+	if planned.request.FollowsSchedule() {
+		// A version of another length can't show the whole program in its slot,
+		// so it is tried after those that fill it.
+		// A replan knows only the ID of a requested file that is gone.
+		scheduled := f.planning.plannerRequestedFile
+		if scheduled.Duration <= 0 {
+			scheduled = planned.file
+		}
+		rank := func(file *models.MediaFile) int {
+			if file != nil && fillsSlotV3(planned.request, scheduled, file) {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(f.alternates, func(a, b *models.MediaFile) int { return cmp.Compare(rank(a), rank(b)) })
+	}
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
@@ -2448,6 +2534,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		settingsErr   error
 		direct        *directRequestV3
 		wave1         sync.WaitGroup
+
+		directTook, fileLoadTook, settingsTook time.Duration
 	)
 	attemptLooked := make(chan struct{})
 	go func() {
@@ -2465,28 +2553,34 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&directTook)()
 		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&fileLoadTook)()
 		requestedFile, fileErr = h.loadAuthorizedFile(fileRequest, req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&settingsTook)()
 		settings, settingsErr = h.plannerSettingsV3Result(speculativeCtx)
 	}()
 	<-attemptLooked
+	timings.mark("idempotency")
 	if lookupErr == nil {
 		cancelSpeculative()
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		cancelSpeculative()
-		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
+		return playback.DecisionResponseV3{}, playbackAttemptStoreOperationError(lookupErr, "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
+	timings.recordParallel("direct_state", directTook)
+	timings.recordParallel("file_load_probe", fileLoadTook)
+	timings.recordParallel("planner_settings", settingsTook)
 	directCtx := attachDirectRequestV3(r.Context(), direct)
-	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
 		return playback.DecisionResponseV3{}, playbackFileOperationError(fileErr)
@@ -2525,16 +2619,20 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		saved          *userstore.WatchProgress
 		savedErr       error
 		wave2          sync.WaitGroup
+
+		prefAudioTook, preflightTook, resumeTook time.Duration
 	)
 	wave2.Add(1)
 	go func() {
 		defer wave2.Done()
+		defer timeReadV3(&preflightTook)()
 		preflightErr = preflightPlaybackFile(r.Context(), effectiveFile, h.MissingMarker, h.EventsHub)
 	}()
 	if needAudioPref {
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&prefAudioTook)()
 			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
 		}()
 	}
@@ -2542,10 +2640,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&resumeTook)()
 			saved, savedErr = h.savedProgressV3(r.Context(), userID, profileID, requestedFile)
 		}()
 	}
 	wave2.Wait()
+	timings.recordParallel("audio_preference", prefAudioTook)
+	timings.recordParallel("file_preflight", preflightTook)
+	timings.recordParallel("resume", resumeTook)
 
 	// serverAudio marks a track the server chose by preference alone, which
 	// the request's capabilities may still refine below.
@@ -2557,12 +2659,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		audioIndex = prefAudioIndex
 		serverAudio = !prefSaved
 	}
-	timings.mark("audio_preference")
-	timings.mark("planner_settings")
-	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
-		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
-	}
+	canStart := preflightErr == nil || h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr)
 	timings.mark("file_preflight")
+	if !canStart {
+		return playback.DecisionResponseV3{}, startPreflightOperationError(preflightErr, req.Origin)
+	}
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
@@ -2631,7 +2732,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		},
 		func(p startPassV3) bool { return p.storeErr })
 	if pass.storeErr {
-		return playback.DecisionResponseV3{}, playbackStoreOperationError()
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
@@ -2643,8 +2744,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	result := pass.result
 	if result.Terminal != nil && preflightErr != nil && sourceOutOfReachV3(r.Context(), effectiveFile) {
 		// No other version plays either.
-		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
+		return playback.DecisionResponseV3{}, startPreflightOperationError(preflightErr, req.Origin)
 	}
+	clientInfo.Origin = string(req.Origin)
+	clientInfo = clientInfo.Normalized()
 	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
@@ -2698,7 +2801,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	appendStartWarningsV3(&result, warnings)
 	response, statusErr := h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)
-	if fallback, ok := h.replanWithoutSurroundConversionV3(r.Context(), headerAuthenticatedMediaV3(req.ClientFeatures), func() (playback.PlannerInputV3, bool) {
+	if fallback, ok := h.replanWithoutOptionalRouteV3(r.Context(), headerAuthenticatedMediaV3(req.ClientFeatures), func() (playback.PlannerInputV3, bool) {
 		return h.plannerInputV3(r.Context(), planning, req, effectiveFile, audioIndex), true
 	}, result, statusErr); ok {
 		appendStartWarningsV3(&fallback, warnings)
@@ -2859,19 +2962,32 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if intent.partyRevision != 0 {
 		ctx = playback.WithPartyPreparation(ctx)
 	}
+	ctx = remote.WithAttempt(ctx, req, apimw.LoginSessionID(r.Context()))
 	session, err := h.sessionMgr.StartSessionWithFilesContext(ctx, userID, profileID, effectiveFile.ID, requestedFile.ID, result.PlayMethod, result.TranscodeAudio)
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
 	}
+	// A sequence of slow route attempts can outlast a shared reservation.
+	// Bound preparation through SaveAttempt. The durable plan takes over
+	// accounting from there, so publication still uses the original request.
+	request := r
+	deadline := session.StartupDeadline()
+	if !deadline.IsZero() {
+		preparation, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		r = r.WithContext(preparation)
+	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
-	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
-		// Neither a failed preparation nor a refused surround conversion has
-		// actually played. Abort without history or a provider notice.
-		abort = func() {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
-			defer cancel()
-			h.discardRefusedStartSessionV3(cleanup, session.ID)
-		}
+	// discard is an abort without history or a provider notice.
+	discard := func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
+		defer cancel()
+		h.discardRefusedStartSessionV3(cleanup, session.ID)
+	}
+	if intent.partyRevision != 0 || result.OptionalRoute() {
+		// Neither a failed preparation nor a refused optional route has
+		// actually played.
+		abort = discard
 	}
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
@@ -2961,10 +3077,25 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
-	if err := h.PlanStoreV3.SaveAttempt(r.Context(), record); err != nil {
+	var saveErr error
+	if !deadline.IsZero() && !time.Now().Before(deadline) {
+		saveErr = context.DeadlineExceeded
+	} else {
+		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+	}
+	r = request
+	if saveErr != nil {
+		// Read before the cleanup below, which can outlast the deadline.
+		reservationExpired := !deadline.IsZero() && !time.Now().Before(deadline)
 		transport.rollback()
-		abort()
-		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, err)
+		// No client got this plan, so nothing played. The client may send the
+		// start again, and each try would add a history entry.
+		discard()
+		// A database connect timeout is a DeadlineExceeded too, with time left.
+		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
 	if commitErr := transport.commit(); commitErr != nil {
 		// The attempt owns a durable slot now. Seal a refused preparation
@@ -2978,7 +3109,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		persisted.attemptPersisted = true
 		return playback.DecisionResponseV3{}, &persisted
 	}
-	h.recordSessionRecipeV3(r.Context(), result.Plan.PlanID, &transport, false)
+	h.recordSessionRecipeV3(r.Context(), result.Plan.PlanID, &transport)
 	if intent.partyRevision != 0 {
 		if err := h.registerPartyPreparation(r.Context(), record); err != nil {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "session_expired", message: err.Error(), retryable: true, attemptPersisted: true}
@@ -3012,17 +3143,25 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 // because a concurrent duplicate saved it first: the duplicate's decision when
 // it is the same request on a live session, otherwise the matching error.
 func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, saveErr error) (playback.DecisionResponseV3, *transportErrorV3) {
-	persistFailed := &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", cause: saveErr}
+	// A transient failure must not be stored as this attempt's decision: every
+	// retry would replay it after the database is back.
+	failed := func(err error) *transportErrorV3 {
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", retryable: transient, dependencyUnavailable: transient, cause: err}
+	}
 	reused := errors.Is(saveErr, playback.ErrIdempotencyKeyReusedV3)
 	if !reused && !errors.Is(saveErr, playback.ErrPlaybackAttemptExistsV3) {
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if pgfault.Transient(lookupErr) {
+		return playback.DecisionResponseV3{}, failed(lookupErr)
+	}
 	if lookupErr != nil || existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID || !requestDigests.matches(existing.RequestDigest) {
 		if reused {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt ID was reused with different input."}
 		}
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt belongs to a different API surface."}
@@ -3047,7 +3186,9 @@ func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context,
 	}
 	h.v3StartEffectsOnce.Do(func() {
 		h.v3StartEffectsQueue = make(chan playbackStartSideEffectsV3, playbackStartSideEffectsQueueSizeV3)
+		h.v3StartEffectsMu.Lock() // progress reports read the map before the first start
 		h.v3StartEffectsPending = make(map[string]*playbackStartSideEffectsStateV3)
+		h.v3StartEffectsMu.Unlock()
 		for range playbackStartSideEffectsWorkersV3 {
 			go func() {
 				for task := range h.v3StartEffectsQueue {
@@ -3148,6 +3289,13 @@ func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playback
 	if !ok {
 		return
 	}
+	owner, err := h.playbackHistory(ctx, &task.session)
+	if err != nil || !owner.Writer || (owner.ViewingID != "" && owner.ViewingID != task.session.ID) {
+		return
+	}
+	if !h.startStands(ctx, task.session.ID) {
+		return
+	}
 	if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
 		slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 	}
@@ -3171,12 +3319,21 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		}
 		h.v3StartEffectsMu.Unlock()
 	}()
-	if stopRequested || state.ctx.Err() != nil {
+	if stopRequested {
 		return
 	}
 	ctx := state.ctx
-
-	h.submitPlaybackStart(ctx, task)
+	if ctx.Err() == nil {
+		h.submitPlaybackStart(ctx, task)
+	}
+	h.v3StartEffectsMu.Lock()
+	state.told = true
+	h.v3StartEffectsMu.Unlock()
+	// After told: a report accepted from here on tells the provider itself. Those
+	// before it left their pause to this, so it runs even when the start timed out.
+	pauseCtx, cancelPause := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	h.scrobblePauseAfterStart(pauseCtx, task.session.ID)
+	cancelPause()
 	if ctx.Err() != nil {
 		return
 	}
@@ -3206,6 +3363,15 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
 	h.syncSessionsNow(ctx, "v3_start")
+}
+
+// playbackStartUntold reports whether this server still has to tell the watch
+// provider that the play started.
+func (h *PlaybackHandler) playbackStartUntold(sessionID string) bool {
+	h.v3StartEffectsMu.Lock()
+	defer h.v3StartEffectsMu.Unlock()
+	state := h.v3StartEffectsPending[sessionID]
+	return state != nil && !state.told
 }
 
 func (h *PlaybackHandler) waitForPlaybackStartSideEffectsV3(ctx context.Context, sessionID string) {
@@ -3282,11 +3448,65 @@ func (h *PlaybackHandler) prepareTransportV3(r *http.Request, session *playback.
 }
 
 func (h *PlaybackHandler) prepareTransportWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy) (preparedTransportV3, *transportErrorV3) {
+	mode.wholeTitle = mode.hlsClientCache && h.copyListsWholeTitleV3(r.Context(), file, result)
+	var requested playback.TimelineV3
+	if result.Plan != nil {
+		requested = result.Plan.Timeline
+	}
 	transport, err := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	if err != nil && mode.hlsClientCache && !result.ClientCacheCopy && errors.Is(err.cause, transcodenode.ErrKeyframePlaylistAttestationMismatch) {
+		// Every node left is too old for a keyframe playlist. The client only
+		// prefers one, and this route has no other to fall back to, so ask for
+		// the copy those nodes have always run.
+		result.Plan.Timeline = requested
+		mode.hlsClientCache, mode.wholeTitle = false, false
+		transport, err = h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	}
+	if err == nil && mode.wholeTitle && !transport.keyframePlan.planned {
+		// The executor kept FFmpeg's playlist after all, as a node too old to
+		// report its plan does. That playlist grows from the beginning and does
+		// not reach the requested position yet, so start there instead, once
+		// the node confirms the first job is gone. rollbackRequired is not for
+		// this: it adopts a job it cannot stop, and no session names this one.
+		var cancelErr error
+		if transport.nodeURL != "" {
+			cancelErr = h.tm.CancelRemoteTranscode(r.Context(), transport.transportID, transport.nodeURL)
+		}
+		transport.rollback()
+		result.Plan.Timeline = requested
+		if cancelErr != nil {
+			return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node did not confirm that a replaced start stopped.", retryable: true, cause: cancelErr}
+		}
+		mode.wholeTitle = false
+		transport, err = h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	}
 	if err == nil {
 		configurePlannedCopyTimelineV3(result.Plan, transport.keyframePlan)
 	}
 	return transport, err
+}
+
+// copyListsWholeTitleV3 reports whether result resumes an HLS copy whose
+// source has the keyframe index a playlist of the whole title is planned from,
+// and whose position that playlist reaches: it ends with the video, which audio
+// can outlast.
+// It is asked before anything starts, so a source without one costs no
+// abandoned transport.
+func (h *PlaybackHandler) copyListsWholeTitleV3(ctx context.Context, file *models.MediaFile, result playback.PlannerResultV3) bool {
+	if result.Plan == nil || result.Plan.Delivery != playback.DeliveryRemuxHLSV3 ||
+		result.Plan.Timeline.SourceStartSeconds <= 0 || file == nil || file.IsAudioOnly() {
+		return false
+	}
+	plannedSeconds := h.plannedCopySeconds
+	if plannedSeconds == nil {
+		plannedSeconds = playback.PlannedCopySeconds
+	}
+	source := sourceExecutionMetadataV3(file, result)
+	return result.Plan.Timeline.SourceStartSeconds < plannedSeconds(ctx, playback.TranscodeOpts{
+		InputPath: file.FilePath, FFmpegPath: h.playbackConfig().FFmpegPath,
+		SourceVideoCodec: source.VideoCodec, TargetCodecVideo: "copy", CopyVideoMPEGTS: playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan),
+		TotalDuration: source.DurationSeconds, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: true,
+	})
 }
 
 func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
@@ -3298,7 +3518,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	policy config.PlaybackRoutingPolicy,
 	initialExcludedNodes map[string]struct{},
 ) (preparedTransportV3, *transportErrorV3) {
-	timeline, timelineErr := h.prepareTransportTimelineV3(r.Context(), session, file, result)
+	timeline, timelineErr := h.prepareTransportTimelineV3(r.Context(), session, file, result, mode.wholeTitle)
 	if timelineErr != nil {
 		return preparedTransportV3{}, timelineErr
 	}
@@ -3516,7 +3736,7 @@ func (h *PlaybackHandler) validateLocalProgressiveCapabilitiesV3(ctx context.Con
 	return nil
 }
 
-func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3) (preparedTimelineV3, *transportErrorV3) {
+func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, wholeTitle bool) (preparedTimelineV3, *transportErrorV3) {
 	if result.Plan == nil {
 		return preparedTimelineV3{}, nil
 	}
@@ -3530,6 +3750,10 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 		if file != nil && file.IsAudioOnly() {
 			configureCopyRemuxTimelineV3(result.Plan, requested)
 			return preparedTimelineV3{seekSeconds: requested, streamOriginSeconds: requested}, nil
+		}
+		if wholeTitle {
+			configureCopyRemuxTimelineV3(result.Plan, 0)
+			return preparedTimelineV3{copySeekAnchorResolved: true}, nil
 		}
 		origin, startSegment := 0.0, 0
 		if requested > 0 {
@@ -3922,12 +4146,8 @@ func (h *PlaybackHandler) prepareIdentityTransportV3(r *http.Request, session *p
 		releaseLifecycle()
 		return nil
 	}
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(identityRecipeCard(&routeSession), session, result)
-	}
 	return preparedTransportV3{
-		sessionRecipe:      sessionRecipe,
+		sessionRecipe:      sessionRecipeCardV3(identityRecipeCard(&routeSession), session, result),
 		url:                streamURL,
 		nodeURL:            nodeURL,
 		transportID:        transportID,
@@ -4835,7 +5055,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	unlock := h.tm.LockSessionLifecycle(session.ID)
 	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceVideoWidth: sourceMetadata.VideoWidth, SourceVideoHeight: sourceMetadata.VideoHeight, SourceFrameRate: sourceMetadata.VideoFrameRate, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, TranscodePreset: transcodePreset, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
 	opts.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
-	opts.KeyframePlaylist = videoCodec == "copy" && cfg.KeyframePlaylistFor(opts.CopyVideoMPEGTS)
+	opts.KeyframePlaylist = videoCodec == "copy" && (mode.hlsClientCache || cfg.KeyframePlaylistFor(opts.CopyVideoMPEGTS))
 	opts.CopyAudioCodec = copiedAudioCodecV3(result)
 	if opts.ToneMapMode != "" {
 		opts.ToneMapDVConfigPresent = sourceMetadata.ToneMapDVConfigPresent
@@ -4998,16 +5218,13 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	card.RoutingWorkload = string(routingWorkloadV3(result))
 	card.RoutingExecution = string(noderouting.ExecutionAPI)
 	card.RoutingEgress = string(noderouting.EgressAPI)
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(card, session, result)
-	} else {
+	if !mode.headerAuth {
 		url = transcodeManifestURL(session.ID, h.signSessionToken(card, mode.headerAuth), mode.hlsQueryStreamToken)
 	}
 	committed := false
 	previousNodeURL, previousTransportID := h.liveTranscodeRouteV3(session)
 	return preparedTransportV3{
-		sessionRecipe:    sessionRecipe,
+		sessionRecipe:    sessionRecipeCardV3(card, session, result),
 		url:              withTransportMarkerV3(url, session.ID, outputSubdir, mode),
 		generation:       outputSubdir,
 		hwAccel:          ts.Opts().EffectiveEncoderHWAccel(),
@@ -5160,7 +5377,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	req.SourceGrant = grant
 	req.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
 	req.HLSVariableSubstitution = mode.hlsVariableSubstitution
-	req.KeyframePlaylist = videoCodec == "copy" && h.playbackConfig().KeyframePlaylistFor(req.CopyVideoMPEGTS)
+	req.KeyframePlaylist = videoCodec == "copy" && (mode.hlsClientCache || h.playbackConfig().KeyframePlaylistFor(req.CopyVideoMPEGTS))
 	req.CopyAudioCodec = copiedAudioCodecV3(result)
 	if playback.IsAudioToAACStereoDownmixV3(req.SourceAudioChannels, req.TargetCodecAudio, req.TargetAudioChannels) {
 		// Remote attestation uses the explicit effective layout even though zero
@@ -5363,11 +5580,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	if routingWorkloadV3(result) == noderouting.WorkloadRemux {
 		rollbackRequired = func() error { return rollbackTransport(true) }
 	}
-	var sessionRecipe *playback.RecipeCard
-	if mode.headerAuth {
-		sessionRecipe = sessionRecipeCardV3(card, session, result)
-	}
-	return preparedTransportV3{sessionRecipe: sessionRecipe, url: withTransportMarkerV3(url, session.ID, transportID, mode), generation: transportID, nodeURL: node.URL, transportID: transportID, hwAccel: confirmedHWAccel, toneMapMode: confirmedToneMapMode,
+	return preparedTransportV3{sessionRecipe: sessionRecipeCardV3(card, session, result), url: withTransportMarkerV3(url, session.ID, transportID, mode), generation: transportID, nodeURL: node.URL, transportID: transportID, hwAccel: confirmedHWAccel, toneMapMode: confirmedToneMapMode,
 		routingWorkload: routingWorkloadV3(result), routingExecution: noderouting.ExecutionTranscode, routingExecutorID: node.ID, routingExecutorURL: node.URL,
 		routingEgress: routingEgress, routingEgressID: egressNodeID, routingEgressURL: egressNodeURL,
 		keyframePlan: keyframePlanV3{planned: nodeResp.KeyframePlanned, resume: nodeResp.KeyframePlanResume, seconds: nodeResp.KeyframePlanSeconds},
@@ -6070,6 +6283,9 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "The failed plan is no longer current")
 	}
 	response, updated, transport, replanErr := h.executeReplanWithRetryV3(r, record, req)
+	if transport != nil && transport.endPreparation != nil {
+		defer transport.endPreparation()
+	}
 	if replanErr != nil {
 		if transport != nil {
 			transport.rollback()
@@ -6114,7 +6330,9 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to commit the live replacement session")
 		}
 	}
-	if err := h.PlanStoreV3.CompleteReplan(r.Context(), sessionID, req.ReplanRequestID, lease.LeaseToken, record.CurrentReplanRequestID, encoded, updated); err != nil {
+	completeCtx, cancelComplete := transport.completionContext(r.Context())
+	defer cancelComplete()
+	if err := h.PlanStoreV3.CompleteReplan(completeCtx, sessionID, req.ReplanRequestID, lease.LeaseToken, record.CurrentReplanRequestID, encoded, updated); err != nil { //nolint:nestif // each rollback failure is handled where it happens
 		if errors.Is(err, playback.ErrAttemptStoppedV3) {
 			// A stop landed on another replica while this replan ran: tear the
 			// replacement transport and the local session down and report the
@@ -6147,7 +6365,7 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 			_ = h.abortPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID)
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusServiceUnavailable, commitErr.reason, commitErr.message)
 		}
-		h.recordSessionRecipeV3(r.Context(), updated.CurrentPlanID, transport, true)
+		h.recordSessionRecipeV3(r.Context(), updated.CurrentPlanID, transport)
 		if transport.afterDurableCommit != nil {
 			transport.afterDurableCommit()
 		}
@@ -6385,6 +6603,9 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	chosen, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 		planning: p.planningV3, accessFilter: accessFilter, alternates: alternates,
 		mapTracks: func(candidate *models.MediaFile, candidateStart *playback.StartRequestV3) (int, bool, error) {
+			// From where the viewer is: planned's position can be cut to its start.
+			candidateStart.StartPosition = p.currentEffectiveStart.StartPosition
+			alignEndV3(candidateStart, p.currentEffectiveFile, candidate)
 			var candidateAudioIndex int
 			var subtitleDropped bool
 			var err error
@@ -6423,7 +6644,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 // Direct play keeps its stream URL the same way. A proxy URL carries a
 // freshly signed token in its path, so a re-signed URL for the same file
 // would look like a new stream and make the client reopen it from byte 0.
-func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
+func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string) preparedTransportV3 {
 	plan.Stream = record.CurrentPlan.Stream
 	reusedTimeline := record.CurrentPlan.Timeline
 	reusedTimeline.SourceStartSeconds = plan.Timeline.SourceStartSeconds
@@ -6431,14 +6652,12 @@ func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *p
 	plan.Timeline = reusedTimeline
 	plan.ExpiresAt = record.CurrentPlan.ExpiresAt
 	transport := reusedTransportV3(session, record.CurrentPlan.Stream.URL)
-	if mode.headerAuth {
-		transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
-		if transport.sessionRecipe != nil {
-			// The bytes are unchanged, but a subtitle change can change why
-			// the route adapts.
-			transport.sessionRecipe.AdaptationReasons = adaptationReasons
-			transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
-		}
+	transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
+	if transport.sessionRecipe != nil {
+		// The bytes are unchanged, but a subtitle change can change why
+		// the route adapts.
+		transport.sessionRecipe.AdaptationReasons = adaptationReasons
+		transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
 	}
 	slog.InfoContext(ctx, "protocol v3 replan reused active A/V transport",
 		logComponentKey, playbackLogValueV3,
@@ -6747,6 +6966,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Downloaded subtitles are temporarily unavailable.", err)
 		}
 		subtitleDegraded = subtitleDegraded || dropped
+		if gone := record.CurrentPlan.Source.DurationSeconds; gone != nil {
+			alignEndV3(&start, &models.MediaFile{Duration: int(*gone)}, currentEffectiveFile)
+		}
 		currentEffectiveStart = start
 	}
 	if intentChange && !trackChange {
@@ -6764,6 +6986,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		// track on a quality change.
 		if currentEffectiveFile.ID != effectiveFile.ID {
 			candidateStart := start
+			alignEndV3(&candidateStart, currentEffectiveFile, effectiveFile)
 			var remapErr error
 			subtitleDropped := false
 			if desired != nil {
@@ -6804,7 +7027,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{
 			reason:  "source_unavailable",
 			message: "The effective media source is unavailable.",
-			cause:   err,
+			// As for a channel's start (startPreflightOperationError).
+			retryable: record.NormalizedRequest.Origin == playback.PlayOriginTVV3 && isPlaybackFileUnconfirmed(err),
+			cause:     err,
 		}
 	}
 	seekDuration := float64(effectiveFile.Duration)
@@ -7054,15 +7279,15 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	// replaced once by the route it improved on, and the replacement is
 	// rebuilt from admission. A seek reanchor replays its frozen recipe, so
 	// it reports the refusal instead.
-	surroundFallbackUsed := false
-	surroundFallback := func(refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
-		if seekReanchor || surroundFallbackUsed {
+	optionalFallbackUsed := false
+	optionalFallback := func(refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
+		if seekReanchor || optionalFallbackUsed {
 			return result, false
 		}
 		// The fallback is planned as planReplanV3 plans: the attempt's pinned
 		// renditions, and no plan at all when a selected downloaded subtitle
 		// cannot be listed, so the refusal stands rather than turn it off.
-		fallback, ok := h.replanWithoutSurroundConversionV3(r.Context(), mode, func() (playback.PlannerInputV3, bool) {
+		fallback, ok := h.replanWithoutOptionalRouteV3(r.Context(), mode, func() (playback.PlannerInputV3, bool) {
 			additional, inventoryErr := h.listDownloadedSubtitlesV3(r.Context(), effectiveFile)
 			if inventoryErr != nil && selectsDownloadedSubtitleV3(effectiveFile, start) {
 				return playback.PlannerInputV3{}, false
@@ -7072,7 +7297,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return input, true
 		}, result, refusal)
 		if ok {
-			surroundFallbackUsed = true
+			optionalFallbackUsed = true
 			cancelReservation()
 			appendReplanDegradationWarningsV3(fallback.Plan, audioDegraded, subtitleDegraded, subtitleNotShown)
 		}
@@ -7081,9 +7306,20 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	var artifactRecipe playback.ExecutableRecipeV3
 	var transport preparedTransportV3
 	var transportReused bool
+	// A sequence of slow route attempts can outlast a shared encoder claim.
+	// Bound preparation and the durable commit to it; publication and rollback
+	// still use the original request.
+	request := r
+	var completeBy time.Time
+	endPreparation := func() {}
+	defer func() {
+		if !reservationHandedOff {
+			endPreparation()
+		}
+	}()
 	for {
 		admissionErr := h.checkReplacementAdmissionV3(r.Context(), session, result)
-		if fallback, ok := surroundFallback(admissionErr); ok {
+		if fallback, ok := optionalFallback(admissionErr); ok {
 			result = fallback
 			continue
 		}
@@ -7091,6 +7327,14 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			return playback.DecisionResponseV3{}, *record, nil, admissionErr
 		}
 		_, reservationHeld = h.sessionMgr.(replacementReservationCancellerV3)
+		if bounded, ok := h.sessionMgr.(replacementDeadlineV3); ok {
+			completeBy = bounded.ReplacementDeadline(session.ID)
+		}
+		if !completeBy.IsZero() {
+			preparation, cancel := context.WithDeadline(request.Context(), completeBy)
+			endPreparation = cancel
+			r = request.WithContext(preparation)
+		}
 		result.Plan.SessionID = session.ID
 		artifactRecipe = record.FrozenRecipe
 		if !seekReanchor {
@@ -7141,11 +7385,13 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		if transportReused {
-			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
+			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons)
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
-			if fallback, ok := surroundFallback(routePreparationErrorV3(transportErr)); ok {
+			r = request
+			if fallback, ok := optionalFallback(routePreparationErrorV3(transportErr)); ok {
+				endPreparation()
 				result = fallback
 				continue
 			}
@@ -7161,6 +7407,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		}
 		break
 	}
+	r = request
+	transport.completeBy, transport.endPreparation = completeBy, endPreparation
 	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, record.LoginSessionID != "")
 	var keptSession *playback.Session
 	if transportReused || seekReanchor {
@@ -8013,7 +8261,7 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 		// A part of a multi-part version falls back only to the same part.
 		// These rows are not probed, so only a known duration can rule one out.
 		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) ||
-			(alternate.Duration > 0 && multipartSeekPastEnd(alternate, req.StartPosition)) {
+			(alternate.Duration > 0 && (multipartSeekPastEnd(alternate, req.StartPosition) || !fillsSlotV3(req, base, alternate))) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {
@@ -8660,7 +8908,8 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	case errors.Is(err, playback.ErrPlaybackNotAllowed):
 		return &transportErrorV3{reason: "policy_denied", message: "Playback is denied by server policy."}
 	default:
-		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", cause: err}
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", retryable: transient, dependencyUnavailable: transient, cause: err}
 	}
 }
 
@@ -9278,15 +9527,6 @@ func sanitizeDiagnosticsV3(values map[string]string) map[string]string {
 		result[key] = value
 	}
 	return result
-}
-
-func containsStringFoldV3(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, wanted) {
-			return true
-		}
-	}
-	return false
 }
 
 // containsStringExactV3 compares attempt keys byte-for-byte: they are

@@ -117,8 +117,9 @@ func (r *Repository) PruneEphemeralOlderThan(ctx context.Context, cutoff time.Ti
 // An account-level transfer is served by one API process, which renews its
 // row when serving starts and every transferLeaseRenewal after that
 // (Service.ServeFile). A row that has gone unrenewed for transferLease belongs
-// to a process that died mid-transfer: it no longer holds a concurrent slot,
-// and a later request fails it instead of serving it. The lease spans several
+// to a process that died mid-transfer, and a later request fails it instead of
+// serving it. The concurrent slot has a shorter hold of its own
+// (AdmitTransfer). The lease spans several
 // renewals so a slow database write doesn't drop a live transfer.
 const (
 	transferLeaseRenewal = time.Minute
@@ -127,23 +128,44 @@ const (
 
 // concurrentSlotPredicate matches the download rows that count toward an
 // account's concurrent limit: an entry whose file is being prepared, and an
-// account-level row that is queued or transferring, whose transitions the
-// server makes itself (a transferring row only while its transfer lease
-// holds; $3 is transferLease in seconds). A device entry is downloading
-// because its device said so, and nothing ends that report when the transfer
-// fails, is paused, or the app is removed, so it holds no slot.
-const concurrentSlotPredicate = `(status = 'preparing' OR (device_id IS NULL AND (status = 'queued'
-	OR (status = 'downloading' AND updated_at >= now() - make_interval(secs => $3)))))`
+// account-level row that waits to be sent. A file that is being sent counts as
+// a transfer (download_transfers), whatever its row says.
+const concurrentSlotPredicate = `(status = 'preparing' OR ` + awaitsSendingPredicate + `)`
 
-// CountActiveByUser returns how many of a user's downloads hold a slot of the
-// concurrent limit, leaving out the downloads named in except.
+// awaitsSendingPredicate matches the rows of those that hold a place among the
+// files being sent. A file being prepared holds none there: otherwise files
+// that take an hour to prepare would keep a finished one from being fetched.
+const awaitsSendingPredicate = `(device_id IS NULL AND status = 'queued')`
+
+// paidDownloadPredicate matches the registered downloads that spend the period
+// quota since $2.
+const paidDownloadPredicate = `created_at >= $2 AND status NOT IN ('cancelled', 'failed')`
+
+// rowQuerier is a pool, or a transaction whose own writes must be counted.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// CountActiveByUser returns how many slots of the concurrent limit a user
+// holds, leaving out the downloads named in except.
 func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except ...string) (int, error) {
+	return countActive(ctx, r.pool, userID, concurrentSlotPredicate, except, except)
+}
+
+// countActive counts the files being sent (download_transfers), except those
+// of the downloads exceptSent, and the download rows that slotPredicate says hold
+// a slot of their own, except exceptRows. A row whose file is being sent counts once.
+// In a transaction, now() would still count a transfer that ended since it began.
+func countActive(ctx context.Context, q rowQuerier, userID int, slotPredicate string, exceptRows, exceptSent []string) (int, error) {
 	var count int
-	err := r.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND `+concurrentSlotPredicate+`
-		   AND id <> ALL($2::text[])`,
-		userID, append([]string{}, except...), // never nil: a NULL array would match no row
-		transferLease.Seconds(),
+	err := q.QueryRow(ctx,
+		`SELECT (SELECT COUNT(*) FROM downloads d WHERE user_id = $1 AND `+slotPredicate+`
+		     AND id <> ALL($2::text[])
+		     AND NOT EXISTS (SELECT 1 FROM download_transfers t WHERE t.user_id = $1 AND t.download_id = d.id AND t.expires_at > statement_timestamp()))
+		   + (SELECT COUNT(*) FROM download_transfers WHERE user_id = $1 AND expires_at > statement_timestamp()
+		     AND (download_id = '' OR download_id <> ALL($3::text[])))`,
+		// Never nil: a NULL array would match no row.
+		userID, append([]string{}, exceptRows...), append([]string{}, exceptSent...),
 	).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("counting active downloads: %w", err)
@@ -151,12 +173,21 @@ func (r *Repository) CountActiveByUser(ctx context.Context, userID int, except .
 	return count, nil
 }
 
-// CountByUserSince returns the number of successful downloads created since the given time.
-// Canceled and failed downloads are excluded so transient failures don't consume quota.
+// CountByUserSince returns how much of the period quota a user has spent since
+// the given time. Canceled and failed downloads are excluded so transient
+// failures don't consume quota.
 func (r *Repository) CountByUserSince(ctx context.Context, userID int, since time.Time) (int, error) {
+	return countSince(ctx, r.pool, userID, since)
+}
+
+// countSince counts registered downloads, and the files that were sent and no
+// counted registration pays for.
+func countSince(ctx context.Context, q rowQuerier, userID int, since time.Time) (int, error) {
 	var count int
-	err := r.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND created_at >= $2 AND status NOT IN ('cancelled', 'failed')`,
+	err := q.QueryRow(ctx,
+		`SELECT (SELECT COUNT(*) FROM downloads WHERE user_id = $1 AND `+paidDownloadPredicate+`)
+		   + (SELECT COUNT(DISTINCT media_file_id) FROM download_transfers t WHERE user_id = $1 AND charged_at >= $2
+		     AND NOT EXISTS (SELECT 1 FROM downloads d WHERE d.user_id = $1 AND d.media_file_id = t.media_file_id AND `+paidDownloadPredicate+`))`,
 		userID, since,
 	).Scan(&count)
 	if err != nil {
@@ -687,11 +718,13 @@ func (r *Repository) MarkLinkedDownloadsReady(ctx context.Context, artifactID st
 }
 
 // MarkLinkedDownloadsFailed flips every preparing download linked to a failed
-// artifact to failed, returning the affected rows for client notification.
+// artifact to failed, returning the affected rows for client notification. It
+// changes nothing once a new request has queued the artifact again.
 func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, errMsg string) ([]*Download, error) {
 	rows, err := r.pool.Query(ctx,
 		`UPDATE downloads SET status = 'failed', error_message = $2, updated_at = now()
 		 WHERE artifact_id = $1 AND status = 'preparing'
+		   AND EXISTS (SELECT 1 FROM download_artifacts a WHERE a.id = $1 AND a.status = 'failed')
 		 RETURNING `+downloadColumns,
 		artifactID, errMsg,
 	)
@@ -709,13 +742,14 @@ func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, 
 // reset by the requeue, so the caller's copy is stale either way. The row
 // lock waits for an in-flight requeue to commit, so either this read sees the
 // queued artifact or the requeue's linked-download reset sees this row. It is
-// FOR NO KEY UPDATE, not FOR SHARE, because the expired case below updates
-// the row: two confirms sharing the lock would each wait on the other. The
+// FOR NO KEY UPDATE, not FOR SHARE, because the expired or failed case below
+// updates the row: two confirms sharing the lock would each wait on the other. The
 // reset is fenced on the artifact so a concurrent create that relinked the
 // row elsewhere is left alone. A preparing row whose artifact is gone was
 // linked to a job an administrator canceled meanwhile; it fails as the
 // cancel's own downloads did, since no job will ever finish it. A preparing
-// row whose job was retired as abandoned meanwhile queues that job again;
+// row whose job was retired as abandoned or failed meanwhile queues that job
+// again, as Ensure does for a create that reads it afterwards;
 // requeued reports it, so the caller can start preparation.
 func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Download, bool, error) {
 	if d == nil || d.ArtifactID == "" {
@@ -742,17 +776,17 @@ func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Dow
 	}
 	requeued := false
 	switch artifactStatus {
-	case ArtifactExpired:
-		// The job was retired as abandoned after the create read it. This
-		// download needs it, so prepare it again.
+	case ArtifactExpired, ArtifactFailed:
+		// The job was retired as abandoned, or failed, after the create read
+		// it. This download needs it, so prepare it again.
 		tag, err := tx.Exec(ctx,
 			`UPDATE download_artifacts a SET `+requeueArtifactAssignment+`, last_used_at = now()
-			 WHERE a.id = $2 AND a.status = 'expired'
+			 WHERE a.id = $2 AND a.status IN ('expired', 'failed')
 			   AND EXISTS (SELECT 1 FROM downloads d WHERE d.id = $1 AND d.artifact_id = a.id AND d.status = 'preparing')`,
 			d.ID, d.ArtifactID,
 		)
 		if err != nil {
-			return nil, false, fmt.Errorf("requeuing expired artifact of a new download: %w", err)
+			return nil, false, fmt.Errorf("requeuing artifact of a new download: %w", err)
 		}
 		requeued = tag.RowsAffected() > 0
 	case "queued", "tone_map_queued", "audio_v2_queued", "tracks_v1_queued", "running", "tone_map_running", "audio_v2_running", "tracks_v1_running":

@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "watched is different for each viewer, and a channel plays the same for everyone",
+  "instance": "urn:silo:request:0000000000000000000003bd",
+  "errors": [
+    {
+      "location": "body.filter.groups[0].rules[0].field",
+      "code": "invalid",
+      "detail": "watched is different for each viewer, and a channel plays the same for everyone"
+    }
+  ]
+}

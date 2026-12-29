@@ -51,9 +51,6 @@ var contractDigest = func() string {
 	return hex.EncodeToString(sum[:])
 }()
 
-// ContractDigest is the SHA-256 (hex) of the embedded OpenAPI artifact.
-func ContractDigest() string { return contractDigest }
-
 // SetupStatus reports whether the server still needs its first administrator
 // and whether the first-run wizard has already been completed.
 type SetupStatus struct {

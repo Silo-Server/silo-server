@@ -1,0 +1,12 @@
+{
+  "subject": {
+    "kind": "profile",
+    "user_id": "7",
+    "profile_id": "p-child",
+    "name": "Robin",
+    "user_name": "sam",
+    "child": true
+  },
+  "mode": "restricted",
+  "allowances": []
+}

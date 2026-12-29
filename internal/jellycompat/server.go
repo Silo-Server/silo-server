@@ -265,11 +265,6 @@ type Server struct {
 	deps    Dependencies
 }
 
-// NewServer creates a new Jellyfin-compatibility server.
-func NewServer(cfg *config.Config) *Server {
-	return NewServerWithDependencies(NewDependencies(cfg))
-}
-
 // NewServerWithDependencies creates a new Jellyfin-compatibility server using explicit dependencies.
 func NewServerWithDependencies(deps Dependencies) *Server {
 	deps = withDefaults(deps)
@@ -280,22 +275,12 @@ func NewServerWithDependencies(deps Dependencies) *Server {
 	}
 }
 
-// Handler returns the compat HTTP handler.
-func (s *Server) Handler() http.Handler {
-	return s.handler
-}
-
 // HTTPServer builds an http.Server using the compat listen address.
 func (s *Server) HTTPServer() *http.Server {
 	return &http.Server{
 		Addr:    s.cfg.JellyfinCompat.Listen,
 		Handler: s.handler,
 	}
-}
-
-// Dependencies returns the resolved dependency set.
-func (s *Server) Dependencies() Dependencies {
-	return s.deps
 }
 
 // SessionStore returns the compat session store for external revocation hooks.

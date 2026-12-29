@@ -184,8 +184,8 @@ func (w Waker) Wake(ctx context.Context, userID int) bool {
 	return w(ctx, userID)
 }
 
-// Middleware gives each request a holder, and after the handler returns
-// wakes every account that got an edit. The wakes run on their own goroutine,
+// Middleware gives each request a holder, and after the handler returns or
+// panics wakes every account that got an edit. The wakes run on their own goroutine,
 // detached from the request's cancellation, so the response never waits for
 // them; the waker bounds its own work. It calls the waker for an edit whose
 // transaction rolled back too; the waker reads Revisions from the context
@@ -194,17 +194,20 @@ func Middleware(wake Waker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, req := WithRequest(r.Context())
-			next.ServeHTTP(w, r.WithContext(ctx))
-			accounts := req.Accounts()
-			if wake == nil || len(accounts) == 0 {
-				return
-			}
-			wakeCtx := context.WithoutCancel(ctx)
-			go func() {
-				for _, account := range accounts {
-					wakeRecovered(wakeCtx, wake, account)
+			// Deferred, because an edit can commit before its handler panics.
+			defer func() {
+				accounts := req.Accounts()
+				if wake == nil || len(accounts) == 0 {
+					return
 				}
+				wakeCtx := context.WithoutCancel(ctx)
+				go func() {
+					for _, account := range accounts {
+						wakeRecovered(wakeCtx, wake, account)
+					}
+				}()
 			}()
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

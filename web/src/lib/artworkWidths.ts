@@ -121,6 +121,8 @@ export function artworkWidthQuery(
  * - `episodes`: a season's episode cards.
  * - `upNext`: the player's Up Next still.
  * - `onDeck`: the player's On Deck cards below Up Next.
+ * - `tvOnNow`: Live TV's On Now cards.
+ * - `tvGuide`: Live TV's Full Guide: the panel for the selected program.
  * - `searchThumb`: the small poster thumbnails in search results and compact
  *   lists, about 40px wide.
  */
@@ -134,6 +136,8 @@ export type ArtworkSurface =
   | "episodes"
   | "upNext"
   | "onDeck"
+  | "tvOnNow"
+  | "tvGuide"
   | "searchThumb";
 
 export interface ArtworkViewport {
@@ -213,6 +217,18 @@ function onDeckCardWidth(viewportWidth: number): number {
   return (viewportWidth - 2 * padding + gap) / columns - gap;
 }
 
+/**
+ * Live TV's On Now card: one column below sm, then as many 300px-minimum
+ * columns as the main column holds. A card with no backdrop shows its poster
+ * whole inside the same 16:9 box.
+ */
+function onNowCardWidth(viewportWidth: number): number {
+  const column =
+    Math.min(viewportWidth - (viewportWidth >= LG ? 260 : 0), 1520) - 2 * pageGutter(viewportWidth);
+  const columns = Math.max(1, Math.floor((column + 16) / (300 + 16)));
+  return (column - 16 * (columns - 1)) / columns;
+}
+
 /** The CSS width each slot of `surface` is drawn at. */
 export function surfaceWidths(
   surface: ArtworkSurface,
@@ -258,6 +274,14 @@ export function surfaceWidths(
       return {
         still: Math.min(vw - 2 * pageGutter(vw), (Math.min(viewport.height * 0.38, 400) * 16) / 9),
       };
+    case "tvOnNow": {
+      const card = onNowCardWidth(vw);
+      return { backdrop: card, poster: (card * 9) / 16 / 1.5, logo: 300 };
+    }
+    case "tvGuide":
+      // One modest width: every program in the window has its addresses read,
+      // and only the selected one's panel or card draws them.
+      return { backdrop: 420, poster: 160, logo: vw >= SM ? 360 : 260 };
     case "onDeck": {
       // A 16:9 card that covers itself with the backdrop, else the poster.
       const card = onDeckCardWidth(vw);

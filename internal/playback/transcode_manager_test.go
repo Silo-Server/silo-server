@@ -226,12 +226,24 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		return &TranscodeSession{opts: opts}, nil
 	}
 
+	// The control connection restored before the first media request must
+	// outlast the failed attempt.
+	if !m.RestoreForControl(ctx, card, 5, &ProgressSampleV3{Sequence: 3, Position: 123, IsPaused: true}) {
+		t.Fatal("no control copy")
+	}
+	if err := sessions.SetRealtimeConnection("s", true); err != nil {
+		t.Fatal(err)
+	}
+
 	got, runtime, status := m.LoadOrReconstructTranscode(ctx, sessions.GetSession, "s", 5, -1, &card)
 	if status != SessionUnavailable || got != nil || runtime != nil {
 		t.Fatalf("first attempt = status %v session %v runtime %v, want retryable unavailable", status, got, runtime)
 	}
 	if _, err := sessions.GetSession("s"); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("failed attempt left a zombie session: %v", err)
+	}
+	if control, err := sessions.ControllableSession("s"); err != nil || !control.HasRealtimeConnection {
+		t.Fatalf("control copy after the failed attempt = %+v (err %v), want it connected", control, err)
 	}
 
 	got, runtime, status = m.LoadOrReconstructTranscode(ctx, sessions.GetSession, "s", 5, -1, &card)
@@ -248,8 +260,43 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 	if err != nil || stored.ToneMapMode != tonemap.ModeSoftware {
 		t.Fatalf("stored confirmed session = %+v, err %v", stored, err)
 	}
+	if !stored.HasRealtimeConnection || !stored.IsPaused || stored.Position != 123 {
+		t.Fatalf("retry lost the control copy's state: connected %v, paused %v, position %v", stored.HasRealtimeConnection, stored.IsPaused, stored.Position)
+	}
 	if resolveCalls != 2 {
 		t.Fatalf("executor resolution calls = %d, want one per attempt", resolveCalls)
+	}
+}
+
+// The session a request loaded can end while its transcode is rebuilt, also when
+// nothing was registered as the rebuild began. Nothing would then stop the
+// transcode, and a control-only copy restored meanwhile does not run one.
+func TestLoadOrReconstructTranscode_EndedSessionKeepsNoRuntime(t *testing.T) {
+	sessions := NewSessionManager(0, 0)
+	m := NewTranscodeManager()
+	m.Sessions = sessions
+	dir := t.TempDir()
+	m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: dir} }
+	card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{SessionID: "s", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2})
+	lookups := 0
+	getSession := func(id string) (*Session, error) {
+		if lookups++; lookups == 1 && m.ReconstructSession(t.Context(), id, 5, card) == nil {
+			t.Error("another request rebuilt no session")
+		}
+		return sessions.GetSession(id)
+	}
+	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		if err := sessions.StopSession("s"); err != nil {
+			t.Error(err)
+		}
+		if !m.RestoreForControl(t.Context(), card, 5, nil) {
+			t.Error("the control request restored nothing")
+		}
+		return &TranscodeSession{opts: opts, stderr: newBoundedTailBuffer(stderrTailMaxBytes)}, nil
+	}
+	_, runtime, status := m.LoadOrReconstructTranscode(t.Context(), getSession, "s", 5, -1, &card)
+	if status != SessionMissing || runtime != nil || m.GetTranscodeSession("s") != nil {
+		t.Fatalf("load = status %v, runtime %v, registered %v; want a missing session and no transcode", status, runtime != nil, m.GetTranscodeSession("s") != nil)
 	}
 }
 
@@ -366,5 +413,23 @@ func TestReconstructTranscodeOutlivesTriggeringRequest(t *testing.T) {
 	got, err := m.ReconstructTranscodeWithError(ctx, "s", -1, card)
 	if err != nil || got == nil {
 		t.Fatalf("reconstruct = %v, %v; want the session the other requests wait for", got, err)
+	}
+}
+
+func TestLoadOrReconstructTranscode_JellyfinHLSRemux(t *testing.T) {
+	sessions := NewSessionManager(0, 0)
+	m := NewTranscodeManager()
+	m.Sessions = sessions
+	m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: t.TempDir()} }
+	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		return &TranscodeSession{opts: opts, stderr: newBoundedTailBuffer(stderrTailMaxBytes)}, nil
+	}
+	card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{
+		SessionID: "s", InputPath: "/media/movie.mkv", TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2,
+	})
+	card.IsJellyfinCompat = true
+	session, runtime, status := m.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, "s", 5, -1, &card)
+	if status != SessionLoaded || runtime == nil || session.PlayMethod != PlayRemux {
+		t.Fatalf("expected HLS runtime for remux, got status %v, runtime %v, session %+v", status, runtime, session)
 	}
 }

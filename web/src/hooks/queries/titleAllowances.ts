@@ -31,9 +31,6 @@ export const titleAllowanceKeys = {
 
 export type TitleAllowanceProfile =
   V2Result<"GET /api/v2/catalog/items/{id}/title-allowances">["items"][number];
-export type AllowedCollection =
-  V2Result<"GET /api/v2/profiles/{id}/allowed-collections">["items"][number];
-
 export function useTitleAllowanceCapabilityQuery(enabled = true) {
   return useQuery({
     queryKey: titleAllowanceKeys.capability(),

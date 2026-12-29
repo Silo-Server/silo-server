@@ -89,6 +89,16 @@ func LstatContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name, link: true}, Lstat, nil)
 }
 
+// OpenLimit bounds the StatOpenContext opens that one caller starts and that
+// have not returned. Each caller holds its own, so the opens one leaves behind
+// on a hung mount never use up another's room: a transcode node's folder
+// check cannot refuse its jobs. The process's bound is the sum of its
+// callers' bounds.
+type OpenLimit struct{ slots chan struct{} }
+
+// NewOpenLimit returns a bound of n opens.
+func NewOpenLimit(n int) *OpenLimit { return &OpenLimit{slots: make(chan struct{}, n)} }
+
 // StatOpenContext is StatContext through an open: it opens name, stats the
 // open file or directory and closes it. A path this process can see but not
 // read fails here, as it would for FFmpeg: file permissions, or on macOS a
@@ -100,25 +110,8 @@ func LstatContext(ctx context.Context, name string) (os.FileInfo, error) {
 //
 // Only callers of one path share its call, so opens of other paths on a hung
 // mount each stay behind until the kernel answers them, each holding an OS
-// thread blocked in the kernel. A caller that may open many paths bounds how
-// many it leaves behind with an OpenLimit of its own, as a transcode node's
-// job opener and folder check do.
-func StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
-	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, nil)
-}
-
-// OpenLimit bounds the StatOpenContext opens that one caller starts and that
-// have not returned. Each caller holds its own, so the opens one leaves behind
-// on a hung mount never use up another's room: a transcode node's folder
-// check cannot refuse its jobs. The process's bound is the sum of its
-// callers' bounds.
-type OpenLimit struct{ slots chan struct{} }
-
-// NewOpenLimit returns a bound of n opens.
-func NewOpenLimit(n int) *OpenLimit { return &OpenLimit{slots: make(chan struct{}, n)} }
-
-// StatOpenContext is fspath.StatOpenContext holding one of l's slots from the
-// start of the open until it returns, whenever ctx ends. While every slot is
+// thread blocked in the kernel. l bounds how many: an open holds one of its
+// slots from its start until it returns, whenever ctx ends. While every slot is
 // held it fails at once with ErrOpensBusy, except for a path with an open
 // already in flight, which it joins whoever started it, taking no slot: one
 // open holds one slot however many callers wait on it.

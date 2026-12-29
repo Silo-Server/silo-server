@@ -16,6 +16,15 @@ import (
 // stale sweep (AccountsScopeNotifier), since an access group can hold many
 // accounts.
 
+// TVAccessNotifier is told when what an account's profiles may reach of
+// Live TV may have changed for a reason of the account's (its access group
+// or its role), or for every member of an access group (the group deleted
+// and its members moved). *TVAdminHandler implements it.
+type TVAccessNotifier interface {
+	AccountAccessChanged(ctx context.Context, userID int)
+	GroupAccessChanged(ctx context.Context)
+}
+
 // AccountsScopeNotifier is told when the access scope of every profile on
 // some accounts changed: an account's libraries or access group, or the
 // libraries of its access group. *recommendations.Worker implements it.
@@ -45,6 +54,14 @@ func notifyScopeSettingChanged(ctx context.Context, notifier SignalsChangedNotif
 func profileScopeSet(req ProfileUpdateRequest) bool {
 	return req.MaxContentRating != nil || req.MaxAdvisoryAge != nil || req.RequireAdvisoryAge != nil || req.ExcludedTags != nil ||
 		req.LibraryRestrictionsEnabled != nil || req.AllowedLibraryIDs != nil
+}
+
+// accountTVAccessChanged reports whether an account update can change the
+// Live TV allowances its profiles hold: its access group, or its role (an
+// administrator's profiles reach every channel, and promotion clears the
+// group).
+func accountTVAccessChanged(input models.UpdateUserInput) bool {
+	return input.AccessGroupID.Set || input.Role != nil
 }
 
 // accountScopeChanged reports whether an account update can change its

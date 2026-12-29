@@ -15,12 +15,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-var (
-	// ErrMediaItemProviderIDNotFound is returned when no provider IDs exist for
-	// a given content item.
-	ErrMediaItemProviderIDNotFound = errors.New("media item provider ids not found")
-)
-
 // ProviderIDRepository persists durable provider IDs for media items.
 type ProviderIDRepository struct {
 	pool *pgxpool.Pool
@@ -256,21 +250,6 @@ func normalizeDurableProviderIDs(providerIDs map[string]string) []models.MediaIt
 	})
 
 	return entries
-}
-
-func scanProviderID(row pgx.Row) (*models.MediaItemProviderID, error) {
-	var id models.MediaItemProviderID
-	if err := row.Scan(
-		&id.ContentID,
-		&id.ItemType,
-		&id.Provider,
-		&id.ProviderID,
-		&id.CreatedAt,
-		&id.UpdatedAt,
-	); err != nil {
-		return nil, fmt.Errorf("scanning media item provider id: %w", err)
-	}
-	return &id, nil
 }
 
 func scanProviderIDs(rows pgx.Rows) ([]*models.MediaItemProviderID, error) {

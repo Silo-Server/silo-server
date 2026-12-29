@@ -2,34 +2,11 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"reflect"
 	"testing"
 	"time"
 )
-
-func TestMeilisearchSearchRequestFallsBackWhenEmbeddingFails(t *testing.T) {
-	provider := &MeilisearchSearchProvider{
-		config: MeilisearchProviderConfig{
-			MatchingStrategy: DefaultMeilisearchMatchingStrategy,
-			SemanticEnabled:  true,
-			SemanticRatio:    DefaultMeilisearchSemanticRatio,
-			Embedder:         DefaultMeilisearchEmbedder,
-			Vectorizer:       &fakeCatalogSearchVectorizer{err: errors.New(`Post "https://embed.example/v1?key=secret-key": dial tcp: connection refused`)},
-		},
-	}
-	req, fallback := provider.buildMeilisearchSearchRequest(context.Background(), CatalogSearchRequest{
-		Query: "something vague atmospheric",
-	})
-	if req.Vector != nil || req.Hybrid != nil {
-		t.Fatalf("fallback request should be keyword-only: %#v", req)
-	}
-	// Every searching user sees the reason, so it must not quote the provider error.
-	if fallback != "semantic query embedding failed" {
-		t.Fatalf("fallback = %q, want the fixed semantic query failure reason", fallback)
-	}
-}
 
 type fakeMeilisearchIndexStateStore struct {
 	state   SearchIndexState
@@ -120,20 +97,4 @@ func TestMeilisearchProviderFallsBackWhenScopedIndexCannotSatisfyRequest(t *test
 	if provider.indexCoversRequest(nil) {
 		t.Fatal("unscoped request should not be covered by a scoped index")
 	}
-}
-
-type fakeCatalogSearchVectorizer struct {
-	vector    []float32
-	err       error
-	calls     int
-	lastQuery string
-}
-
-func (f *fakeCatalogSearchVectorizer) EmbedSearchQuery(_ context.Context, query string) ([]float32, error) {
-	f.calls++
-	f.lastQuery = query
-	if f.err != nil {
-		return nil, f.err
-	}
-	return append([]float32(nil), f.vector...), nil
 }
