@@ -39,3 +39,8 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A scan leases the titles it listed one by one. One that moved, was ignored or
+# was taken elsewhere in between is left alone, and one queued since is matched.
+./internal/metadata TestMatchClaimChecksListedTitlesAgainDB
+# A scan doesn't stop at titles another transaction holds while others are due.
+./internal/metadata TestMatchClaimFindsTitlesBehindLockedOnesDB

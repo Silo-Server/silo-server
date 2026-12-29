@@ -99,9 +99,11 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 			if n, err := queue.FlushQuietWindow(t.Context(), folderID, tc.scope); err != nil || n != len(tc.want) {
 				t.Fatalf("flushed %d roots, want %d: %v", n, len(tc.want), err)
 			}
-			jobs, err := queue.ClaimByFolderAndPathPrefix(t.Context(), folderID, tc.scope, len(tc.want), time.Time{})
-			if err != nil || len(jobs) != len(tc.want) {
-				t.Fatalf("claimed %d roots, want %d: %v", len(jobs), len(tc.want), err)
+			claim := queue.ClaimsByFolderAndPathPrefix(t.Context(), folderID, tc.scope, time.Time{})
+			for n := range tc.want {
+				if jobs, err := claim(t.Context(), 1); err != nil || len(jobs) != 1 {
+					t.Fatalf("claimed %d roots, want %d: %v", n+len(jobs), len(tc.want), err)
+				}
 			}
 		})
 	}

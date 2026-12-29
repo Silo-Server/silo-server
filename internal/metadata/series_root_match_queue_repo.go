@@ -61,6 +61,9 @@ const seriesRootQueueDue = `
 			WHERE q.state = 'pending'
 			  AND q.available_at <= NOW()`
 
+const seriesRootQueueClaimOrder = `
+			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC`
+
 // A season scan covers its parent show through the files in that season.
 // Use the same scope when making the first attempt due and when claiming it.
 const seriesRootInScopeSQL = `(
@@ -181,32 +184,37 @@ func (r *SeriesRootMatchQueueRepository) HasDue(ctx context.Context) (bool, erro
 }
 
 func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
-	return r.claim(ctx, limit, "")
+	return r.claim(ctx, limit, seriesRootQueueClaimOrder)
 }
 
-func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
-	ctx context.Context,
-	folderID int,
-	pathPrefix string,
-	limit int,
-	attemptBefore time.Time,
-) ([]models.SeriesRootMatchJob, error) {
-	if err := requirePositiveID("folder id", folderID); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(pathPrefix) == "" {
-		return nil, errors.New("path prefix is required")
-	}
-	pathPrefix = filepath.Clean(pathPrefix)
-	return r.claim(ctx, limit, `
+// seriesRootQueueInDirectory narrows a claim to a matchQueueDirectory.
+const seriesRootQueueInDirectory = `
 			  AND q.media_folder_id = $1
-			  AND `+seriesRootInScopeSQL+`
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
-		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
+			  AND ` + seriesRootInScopeSQL + `
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`
+
+// ClaimsByFolderAndPathPrefix returns the claim for one drain of the due roots
+// in a directory.
+func (r *SeriesRootMatchQueueRepository) ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.SeriesRootMatchJob] {
+	dir := matchQueueDirectory[string]{folderID: folderID, path: pathPrefix, attemptBefore: attemptBefore}
+	return matchQueueClaims(dir.keptList(ctx), matchQueueSource[string, models.SeriesRootMatchJob]{
+		list: func(ctx context.Context) ([]string, error) {
+			return dir.readDue(ctx, r.pool, `SELECT q.observed_root_path`+seriesRootQueueDue+seriesRootQueueInDirectory+seriesRootQueueClaimOrder)
+		},
+		lease: func(ctx context.Context, roots []string) ([]models.SeriesRootMatchJob, error) {
+			args, err := dir.args()
+			if err != nil {
+				return nil, err
+			}
+			keys, arg := matchQueueKeys("q.observed_root_path", "text", roots)
+			return r.claim(ctx, 1, seriesRootQueueInDirectory+keys, append(args, arg)...)
+		},
+		key: func(job models.SeriesRootMatchJob) string { return job.ObservedRootPath },
+	})
 }
 
-// claim leases the next limit due roots that also satisfy scope, a condition on
-// q whose placeholders are numbered from $1 to match scopeArgs.
+// claim leases the next limit due roots of scope: further conditions on q and
+// the order, whose placeholders are numbered from $1 to match scopeArgs.
 func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.SeriesRootMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
@@ -218,7 +226,6 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested`+seriesRootQueueDue+scope+`
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
 			LIMIT $`+strconv.Itoa(n+1)+`
 			FOR UPDATE OF q SKIP LOCKED
 		),

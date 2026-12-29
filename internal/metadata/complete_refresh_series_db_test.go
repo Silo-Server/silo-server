@@ -449,7 +449,7 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
 	claim := func() []models.SeriesRootMatchJob {
 		t.Helper()
-		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, 1, time.Time{})
+		jobs, err := queue.ClaimsByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, time.Time{})(ctx, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

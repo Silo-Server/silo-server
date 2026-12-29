@@ -73,7 +73,8 @@ type MatchSuppressionChecker interface {
 
 type MovieFileClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error)
-	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error)
+	// ClaimsByFolderAndPathPrefix returns the claim for one drain of a directory.
+	ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.MovieMatchJob]
 	Delete(ctx context.Context, mediaFileID int, leaseToken string) error
 	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
@@ -85,7 +86,8 @@ type MovieFileClaimer interface {
 
 type SeriesRootClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error)
-	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.SeriesRootMatchJob, error)
+	// ClaimsByFolderAndPathPrefix returns the claim for one drain of a directory.
+	ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.SeriesRootMatchJob]
 	Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
@@ -509,13 +511,13 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 		return 0, err
 	}
 	if useSeriesQueue {
-		done, err := w.drainSeriesQueue(ctx, w.scopedSeriesClaim(folderID, pathPrefix, attemptBefore))
+		done, err := w.drainSeriesQueue(ctx, w.seriesClaimer.ClaimsByFolderAndPathPrefix(ctx, folderID, pathPrefix, attemptBefore))
 		if done.processed > 0 || err != nil || !useMovieQueue {
 			return done.processed, err
 		}
 	}
 	if useMovieQueue {
-		done, err := w.drainMovieQueue(ctx, w.claimBatchSize, w.scopedMovieClaim(folderID, pathPrefix, attemptBefore))
+		done, err := w.drainMovieQueue(ctx, w.claimBatchSize, w.movieClaimer.ClaimsByFolderAndPathPrefix(ctx, folderID, pathPrefix, attemptBefore))
 		if done.processed > 0 || err != nil || !useSeriesQueue {
 			return done.processed, err
 		}
@@ -535,6 +537,9 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 	defer w.scans.Add(-1)
 	if attemptBefore.IsZero() {
 		attemptBefore = time.Now().UTC()
+	}
+	if ctx.Value(matchQueueListsKey{}) == nil {
+		ctx = WithMatchQueueLists(ctx)
 	}
 	useSeriesQueue, useMovieQueue, err := w.queueUsageForFolder(ctx, folderID)
 	if err != nil {
@@ -558,7 +563,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 		}
 
 		if useSeriesQueue {
-			done, err := w.drainSeriesQueue(ctx, w.scopedSeriesClaim(folderID, pathPrefix, attemptBefore))
+			done, err := w.drainSeriesQueue(ctx, w.seriesClaimer.ClaimsByFolderAndPathPrefix(ctx, folderID, pathPrefix, attemptBefore))
 			processed += done.processed
 			if err != nil {
 				return processed, err
@@ -568,7 +573,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 			}
 		}
 		if useMovieQueue {
-			done, err := w.drainMovieQueue(ctx, movieLimit, w.scopedMovieClaim(folderID, pathPrefix, attemptBefore))
+			done, err := w.drainMovieQueue(ctx, movieLimit, w.movieClaimer.ClaimsByFolderAndPathPrefix(ctx, folderID, pathPrefix, attemptBefore))
 			processed += done.processed
 			if err != nil {
 				return processed, err
@@ -726,20 +731,6 @@ func (w *MatchWorker) drainSeriesQueue(ctx context.Context, claim matchQueueClai
 		},
 		release: w.releaseSeriesLease,
 	})
-}
-
-// scopedMovieClaim claims movies of one subtree of a library.
-func (w *MatchWorker) scopedMovieClaim(folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.MovieMatchJob] {
-	return func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
-		return w.movieClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
-	}
-}
-
-// scopedSeriesClaim claims series roots of one subtree of a library.
-func (w *MatchWorker) scopedSeriesClaim(folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.SeriesRootMatchJob] {
-	return func(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
-		return w.seriesClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
-	}
 }
 
 func (w *MatchWorker) processFiles(ctx context.Context, files []*models.MediaFile) int {
@@ -2100,7 +2091,7 @@ func (w *MatchWorker) retryChangedMovies(ctx context.Context, folderID int, path
 			}
 			// Only claim this file. A mixed library can have unrelated movie
 			// and series work waiting under the same scan prefix.
-			jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folderID, input.file, 1, time.Time{})
+			jobs, err := queue.claimFirst(ctx, matchQueueDirectory[int]{folderID: folderID, path: input.file}, input.id)
 			if err != nil {
 				return matched, err
 			}

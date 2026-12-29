@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -240,7 +241,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		ctx = database.WithBackgroundShare(ctx)
 	}
 	// Wrap the caller's context so we can cancel from CancelLibrary.
-	scanCtx, cancel := context.WithCancel(catalog.WithFolderReadCache(ctx))
+	scanCtx, cancel := context.WithCancel(metadata.WithMatchQueueLists(catalog.WithFolderReadCache(ctx)))
 	defer cancel()
 
 	claim := scopeClaim{

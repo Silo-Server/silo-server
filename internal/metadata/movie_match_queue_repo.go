@@ -88,6 +88,9 @@ const movieQueueDue = `
 			  AND q.available_at <= NOW()
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL`
 
+const movieQueueClaimOrder = `
+			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC`
+
 // movieQueueInputs selects what wake needs from the queued files.
 var movieQueueInputs = `
 			SELECT q.media_file_id, mf.media_folder_id, (` + movieQueueExtrasOnly + `) AS extras_only,
@@ -213,32 +216,42 @@ func (r *MovieMatchQueueRepository) HasDue(ctx context.Context) (bool, error) {
 }
 
 func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
-	return r.claim(ctx, limit, "")
+	return r.claim(ctx, limit, movieQueueClaimOrder)
 }
 
-func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
-	ctx context.Context,
-	folderID int,
-	pathPrefix string,
-	limit int,
-	attemptBefore time.Time,
-) ([]models.MovieMatchJob, error) {
-	if err := requirePositiveID("folder id", folderID); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(pathPrefix) == "" {
-		return nil, errors.New("path prefix is required")
-	}
-	pathPrefix = filepath.Clean(pathPrefix)
-	return r.claim(ctx, limit, `
+// movieQueueInDirectory narrows a claim to a matchQueueDirectory.
+const movieQueueInDirectory = `
 			  AND q.media_folder_id = $1
 			  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
-		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`
+
+// ClaimsByFolderAndPathPrefix returns the claim for one drain of the due movies
+// in a directory.
+func (r *MovieMatchQueueRepository) ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.MovieMatchJob] {
+	dir := matchQueueDirectory[int]{folderID: folderID, path: pathPrefix, attemptBefore: attemptBefore}
+	return matchQueueClaims(dir.keptList(ctx), matchQueueSource[int, models.MovieMatchJob]{
+		list: func(ctx context.Context) ([]int, error) {
+			return dir.readDue(ctx, r.pool, `SELECT q.media_file_id`+movieQueueDue+movieQueueInDirectory+movieQueueClaimOrder)
+		},
+		lease: func(ctx context.Context, fileIDs []int) ([]models.MovieMatchJob, error) {
+			return r.claimFirst(ctx, dir, fileIDs...)
+		},
+		key: func(job models.MovieMatchJob) int { return job.File.ID },
+	})
 }
 
-// claim leases the next limit due rows that also satisfy scope, a condition on
-// q and mf whose placeholders are numbered from $1 to match scopeArgs.
+// claimFirst leases the movie of the first of these files that is due in dir.
+func (r *MovieMatchQueueRepository) claimFirst(ctx context.Context, dir matchQueueDirectory[int], fileIDs ...int) ([]models.MovieMatchJob, error) {
+	args, err := dir.args()
+	if err != nil {
+		return nil, err
+	}
+	keys, arg := matchQueueKeys("q.media_file_id", "int", fileIDs)
+	return r.claim(ctx, 1, movieQueueInDirectory+keys, append(args, arg)...)
+}
+
+// claim leases the next limit due rows of scope: further conditions on q and mf
+// and the order, whose placeholders are numbered from $1 to match scopeArgs.
 func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.MovieMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
@@ -251,7 +264,6 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
 				eligible.extras_only`+movieQueueDue+scope+`
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
 			LIMIT $`+strconv.Itoa(n+1)+`
 			FOR UPDATE OF q SKIP LOCKED
 		),

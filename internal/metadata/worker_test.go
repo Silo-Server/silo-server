@@ -67,29 +67,31 @@ func (r *fakeSeriesQueueRepo) Claim(_ context.Context, limit int) ([]models.Seri
 	return r.claim(limit, time.Time{})
 }
 
-func (r *fakeSeriesQueueRepo) ClaimByFolderAndPathPrefix(_ context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.SeriesRootMatchJob, error) {
-	r.scopedClaimCalls++
-	out := make([]models.SeriesRootMatchJob, 0, len(r.jobs))
-	for _, job := range r.jobs {
-		if job.MediaFolderID != folderID {
-			continue
+func (r *fakeSeriesQueueRepo) ClaimsByFolderAndPathPrefix(_ context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.SeriesRootMatchJob] {
+	return func(_ context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
+		r.scopedClaimCalls++
+		out := make([]models.SeriesRootMatchJob, 0, len(r.jobs))
+		for _, job := range r.jobs {
+			if job.MediaFolderID != folderID {
+				continue
+			}
+			if pathPrefix != "" && job.SampleFilePath != pathPrefix && !strings.HasPrefix(job.SampleFilePath, pathPrefix+"/") &&
+				job.ObservedRootPath != pathPrefix && !strings.HasPrefix(job.ObservedRootPath, pathPrefix+"/") {
+				continue
+			}
+			key := fmt.Sprintf("%d:%s", job.MediaFolderID, job.ObservedRootPath)
+			if claimedAt := r.lastAttemptedAt[key]; !attemptBefore.IsZero() && !claimedAt.IsZero() && !claimedAt.Before(attemptBefore) {
+				continue
+			}
+			job.LeaseToken = "fake-series-lease"
+			out = append(out, job)
+			r.lastAttemptedAt[key] = time.Now().UTC()
+			if limit > 0 && len(out) >= limit {
+				break
+			}
 		}
-		if pathPrefix != "" && job.SampleFilePath != pathPrefix && !strings.HasPrefix(job.SampleFilePath, pathPrefix+"/") &&
-			job.ObservedRootPath != pathPrefix && !strings.HasPrefix(job.ObservedRootPath, pathPrefix+"/") {
-			continue
-		}
-		key := fmt.Sprintf("%d:%s", job.MediaFolderID, job.ObservedRootPath)
-		if claimedAt := r.lastAttemptedAt[key]; !attemptBefore.IsZero() && !claimedAt.IsZero() && !claimedAt.Before(attemptBefore) {
-			continue
-		}
-		job.LeaseToken = "fake-series-lease"
-		out = append(out, job)
-		r.lastAttemptedAt[key] = time.Now().UTC()
-		if limit > 0 && len(out) >= limit {
-			break
-		}
+		return out, nil
 	}
-	return out, nil
 }
 
 func (r *fakeSeriesQueueRepo) claim(limit int, _ time.Time) ([]models.SeriesRootMatchJob, error) {
@@ -168,9 +170,11 @@ func (r *fakeMovieQueueRepo) Claim(_ context.Context, limit int) ([]models.Movie
 	return r.claim(limit, 0, "", time.Time{})
 }
 
-func (r *fakeMovieQueueRepo) ClaimByFolderAndPathPrefix(_ context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
-	r.scopedClaimCalls++
-	return r.claim(limit, folderID, pathPrefix, attemptBefore)
+func (r *fakeMovieQueueRepo) ClaimsByFolderAndPathPrefix(_ context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.MovieMatchJob] {
+	return func(_ context.Context, limit int) ([]models.MovieMatchJob, error) {
+		r.scopedClaimCalls++
+		return r.claim(limit, folderID, pathPrefix, attemptBefore)
+	}
 }
 
 func (r *fakeMovieQueueRepo) claim(limit int, folderID int, pathPrefix string, attemptBefore time.Time) ([]models.MovieMatchJob, error) {
@@ -242,23 +246,25 @@ type timedMovieQueue struct {
 	unleased int
 }
 
-func (q *timedMovieQueue) ClaimByFolderAndPathPrefix(_ context.Context, folderID int, _ string, limit int, _ time.Time) ([]models.MovieMatchJob, error) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	token := fmt.Sprintf("lease-%d", q.next)
-	var jobs []models.MovieMatchJob
-	for len(jobs) < limit && q.next < len(q.takes) {
-		q.next++
-		file := &models.MediaFile{ID: q.next, MediaFolderID: folderID, FilePath: fmt.Sprintf("/media/movies/Title %d/Title %d.mkv", q.next, q.next)}
-		jobs = append(jobs, models.MovieMatchJob{File: file, LeaseToken: token})
-		q.leases[token] = append(q.leases[token], file.ID)
+func (q *timedMovieQueue) ClaimsByFolderAndPathPrefix(_ context.Context, folderID int, _ string, _ time.Time) matchQueueClaim[models.MovieMatchJob] {
+	return func(_ context.Context, limit int) ([]models.MovieMatchJob, error) {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		token := fmt.Sprintf("lease-%d", q.next)
+		var jobs []models.MovieMatchJob
+		for len(jobs) < limit && q.next < len(q.takes) {
+			q.next++
+			file := &models.MediaFile{ID: q.next, MediaFolderID: folderID, FilePath: fmt.Sprintf("/media/movies/Title %d/Title %d.mkv", q.next, q.next)}
+			jobs = append(jobs, models.MovieMatchJob{File: file, LeaseToken: token})
+			q.leases[token] = append(q.leases[token], file.ID)
+		}
+		leased := 0
+		for _, ids := range q.leases {
+			leased += len(ids)
+		}
+		q.peak = max(q.peak, leased)
+		return jobs, nil
 	}
-	leased := 0
-	for _, ids := range q.leases {
-		leased += len(ids)
-	}
-	q.peak = max(q.peak, leased)
-	return jobs, nil
 }
 
 func (q *timedMovieQueue) Delete(_ context.Context, id int, token string) error {
