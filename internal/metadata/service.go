@@ -2283,7 +2283,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// Refreshing a movie without a match can be what matches it.
 		matchesMovie := contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status)
 		if matchesMovie {
-			req.sidecarMatch = s.snapshotMatchSidecars(ctx, req.ContentID, searchQuery, scopeFolderID, nil)
+			if req.sidecarMatch = s.snapshotMatchSidecars(ctx, req.ContentID, searchQuery, scopeFolderID, nil); req.sidecarMatch != nil {
+				req.sidecarMatch.fillsEmpty = true
+			}
 		}
 		// Local metadata for a different title than the one kept is left
 		// out (identify_sticky.go).

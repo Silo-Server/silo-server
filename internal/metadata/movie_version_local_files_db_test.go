@@ -230,6 +230,17 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		}
 	}
 
+	t.Run("one version matched by a retry", func(t *testing.T) {
+		m := newMovieVersions(t, dsn)
+		m.write(t, m.path("A", ".mkv"), "")
+		m.provider.up = false
+		m.scanThen(t, func() { m.match(t, m.folder.Paths[0]) })
+		m.provider.up = true
+		m.write(t, m.path("A", ".nfo"), nfoFor("A"))
+		m.scanThen(t, func() { m.retry(t, m.folder.Paths[0]) })
+		m.expect(t, "after the retry", "NFO of A", "local A", "https:")
+	})
+
 	t.Run("an NFO saved before its version", func(t *testing.T) {
 		m := newMovieVersions(t, dsn)
 		name := func(suffix string) string {

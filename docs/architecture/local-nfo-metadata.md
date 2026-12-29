@@ -990,8 +990,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   the child write failed. A later scan treats an unrecorded child as new if
   its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
-  A refresh or a scan's retry that matches a movie records its files the same
-  way. When another version joins a movie that is already matched, its record in
+  A scan's retry, or another refresh within one library, that matches a movie
+  records its files too. It fills only what the movie lacks, which can leave the
+  title from the file name, so the next check applies them. When another version joins a movie that is already matched, its record in
   that library is marked for the next check. If the version's match also wrote to
   the movie, that check applies the local files again even if they are the same
   ones: the match did not read the other versions' files, and can have added the

@@ -110,6 +110,9 @@ type matchSidecars struct {
 	// itemRecorded is set once the item's transaction committed with its
 	// record.
 	itemRecorded bool
+	// fillsEmpty is set for a refresh, which can leave the title from the file
+	// name in place. The next check applies the files it read.
+	fillsEmpty bool
 }
 
 // snapshotMatchSidecars takes the first stamp of a match: the fingerprints of
@@ -236,6 +239,9 @@ func (m *matchSidecars) settle(ctx context.Context, unreadable localArtworkLevel
 	}
 	if unreadable&localArtworkItem == 0 && second.item == m.first.item {
 		m.itemFingerprint = m.first.item
+	}
+	if m.fillsEmpty && m.itemFingerprint != "" && m.itemFingerprint != emptySidecarFingerprint {
+		m.itemFingerprint = unsettledSidecarFingerprint
 	}
 	if unreadable&localArtworkSeason == 0 {
 		m.seasons = agreeingFingerprints(m.first.seasons, second.seasons)
