@@ -204,6 +204,35 @@ func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, e
 	return nil
 }
 
+// MoveEpisodeAvailability gives each into episode the availability of the from
+// episode at the same index, inside tx, when their files moved: a file that
+// was already in the library is not announced as new under its new episode. A
+// row outlives its episode's files, so the into episode can have one too; it
+// then keeps the earlier available_at, with the released_at that goes with it.
+func MoveEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, from, into []string) error {
+	if _, err := tx.Exec(ctx, `
+		WITH merged AS (
+			DELETE FROM episode_availability a
+			USING unnest($1::text[], $2::text[]) AS v(from_id, into_id), episode_availability b
+			WHERE a.episode_id = v.from_id AND b.library_id = a.library_id AND b.episode_id = v.into_id
+			RETURNING a.library_id, v.into_id, a.available_at, a.released_at
+		)
+		UPDATE episode_availability b SET available_at = m.available_at, released_at = m.released_at
+		FROM merged m
+		WHERE b.library_id = m.library_id AND b.episode_id = m.into_id AND m.available_at < b.available_at`,
+		from, into); err != nil {
+		return fmt.Errorf("merge episode availability: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE episode_availability a SET episode_id = v.into_id
+		FROM unnest($1::text[], $2::text[]) AS v(from_id, into_id)
+		WHERE a.episode_id = v.from_id`,
+		from, into); err != nil {
+		return fmt.Errorf("move episode availability: %w", err)
+	}
+	return RekeyEpisodeAvailability(ctx, tx, seriesID, into)
+}
+
 // IsContentSeeded reports whether availability seeding completed for the
 // library and content kind. Episodes keep the legacy single-purpose table;
 // every later kind shares notification_content_seed_state. The split is
