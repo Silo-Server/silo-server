@@ -37,6 +37,24 @@ function audioTrackSignature(track: PlayerAudioTrack) {
   };
 }
 
+/** The server's track comparison, which ignores case. */
+function audioTrackKey(track: PlayerAudioTrack): string {
+  return JSON.stringify(audioTrackSignature(track)).toLowerCase();
+}
+
+function hasKnownCodec(track: PlayerAudioTrack): boolean {
+  const codec = track.codec?.trim().toLowerCase();
+  return !!codec && codec !== "unknown";
+}
+
+/** Whether the server would choose `track` of `tracks`. It skips unknown codecs if it can. */
+export function isAudioTrackEligible(
+  track: PlayerAudioTrack,
+  tracks: readonly PlayerAudioTrack[],
+): boolean {
+  return hasKnownCodec(track) || !tracks.some(hasKnownCodec);
+}
+
 /**
  * The index to start `fileId` with after the viewer picked `pick`, or null to
  * let the server match the saved pick there. The server takes the first of
@@ -58,9 +76,8 @@ export function audioPickIndexOn(
   const samePosition = tracks[pick.index];
   if (!picked || !samePosition) return null;
 
-  const signature = JSON.stringify(audioTrackSignature(picked));
-  const isIdentical = (track: PlayerAudioTrack) =>
-    JSON.stringify(audioTrackSignature(track)) === signature;
+  const pickedKey = audioTrackKey(picked);
+  const isIdentical = (track: PlayerAudioTrack) => audioTrackKey(track) === pickedKey;
   let index = pick.index;
   if (!isIdentical(samePosition)) {
     if (preferredAudioLanguage(picked.language)) return null;
@@ -69,9 +86,8 @@ export function audioPickIndexOn(
     if (moved >= 0) index = moved;
     else if (preferredAudioLanguage(samePosition.language)) return null;
   }
-  // A track whose codec alone is unknown may not play. The server skips it.
-  const codecUnknown = !tracks[index]?.codec && tracks.some((track) => track.codec);
-  return codecUnknown ? null : index;
+  const target = tracks[index];
+  return target && isAudioTrackEligible(target, tracks) ? index : null;
 }
 
 /**

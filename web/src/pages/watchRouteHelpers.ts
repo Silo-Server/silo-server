@@ -11,7 +11,7 @@ import type {
   SubtitleMode,
   WatchPageProps,
 } from "@/player";
-import { audioPickIndexOn } from "@/player/utils/audioChoicePersistence";
+import { audioPickIndexOn, isAudioTrackEligible } from "@/player/utils/audioChoicePersistence";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
 import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
@@ -331,7 +331,11 @@ function buildInitialSubtitleTrackIndexes({
     const isPickedFile = audioFileId === undefined || audioFileId === version.file_id;
     const playsPickedLanguage =
       !isPickedFile &&
-      version.audio_tracks?.some((track) => sameLanguageCode(track.language, pickedAudioLanguage));
+      version.audio_tracks?.some(
+        (track, _index, tracks) =>
+          sameLanguageCode(track.language, pickedAudioLanguage) &&
+          isAudioTrackEligible(track, tracks),
+      );
     const pickedAudioTrackIndex = isPickedFile
       ? audioTrackIndex
       : audioPickIndexOn(version.file_id, audioPick, item.versions);

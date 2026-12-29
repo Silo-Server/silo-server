@@ -5,11 +5,18 @@ import { audioPickIndexOn } from "./audioChoicePersistence";
 describe("audioPickIndexOn", () => {
   const english = { language: "en", codec: "aac" };
   const spanish = { language: "es", codec: "aac" };
+  const titled = (title: string) => ({ ...english, title });
   const untagged = { codec: "aac" };
   const untaggedSurround = { language: "und", codec: "ac3" };
 
   it.each<[string, PlayerAudioTrack[], PlayerAudioTrack[], number | null]>([
     ["keeps a pick between identical tracks", [english, english], [english, english], 1],
+    [
+      "ignores the case of a title, as the server does",
+      [titled("English"), titled("English")],
+      [titled("english"), titled("english")],
+      1,
+    ],
     [
       "leaves a tagged track that moved to the server",
       [spanish, english],
