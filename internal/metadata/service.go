@@ -580,6 +580,11 @@ func (e *earlyDetails) orAsk(ctx context.Context, mp MetadataProvider, req Metad
 	if e.panicked != nil {
 		panic(e.panicked)
 	}
+	if status.Code(e.err) == codes.ResourceExhausted {
+		// The pause for a spent quota may have ended since. While it lasts, the
+		// plugin answers without a request.
+		return mp.GetMetadata(ctx, req)
+	}
 	return e.result, e.err
 }
 

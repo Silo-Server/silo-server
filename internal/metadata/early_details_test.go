@@ -85,6 +85,7 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 		delays    [2]time.Duration // of that provider and of MDBList
 		nfo, both bool             // an unreadable NFO comes first; both calls must be in flight at once
 		single    bool             // the plugin does not combine lookups
+		paused    bool             // MDBList's quota pause ends after the first lookup
 		reset     bool
 		wantErr   string
 		wantSent  []ids // to MDBList
@@ -108,6 +109,10 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 			wantSent: []ids{{"tmdb": "100", "imdb": "tt0113277"}}, wantAge: 16,
 		},
 		{
+			name: "MDBList's quota pause ends", stored: ids{"tmdb": "100"}, first: "tmdb", answer: details, delays: [2]time.Duration{time.Second, 0},
+			paused: true, wantSent: []ids{{"tmdb": "100"}, {"tmdb": "100", "imdb": "tt0113277"}}, wantAge: 16,
+		},
+		{
 			name: "TMDB rejects its ID", stored: ids{"tmdb": "100", "imdb": "tt0113277"}, first: "tmdb", answer: fails(codes.NotFound, "tmdb: HTTP 404"), delays: [2]time.Duration{time.Second, 0},
 			wantSent: []ids{{"tmdb": "100", "imdb": "tt0113277"}, {"imdb": "tt0113277"}},
 		},
@@ -129,6 +134,12 @@ func TestEnrichmentDetailsStartEarly(t *testing.T) {
 				bubbleAfterIDEpoch()
 				first := &detailsClient{answer: tc.answer, delay: tc.delays[0]}
 				last := &detailsClient{answer: mdblist, delay: tc.delays[1]}
+				if tc.paused {
+					last.answer = func(sent map[string]string) (*pluginv1.MetadataItem, error) {
+						last.answer = mdblist
+						return nil, status.Error(codes.ResourceExhausted, "mdblist: request quota spent")
+					}
+				}
 				if tc.both {
 					first.gate = newFetchGate(2)
 					last.gate = first.gate
