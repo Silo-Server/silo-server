@@ -102,8 +102,10 @@ Once the first release exists, two schedules make the `0.x` releases:
   be worth a release, and whether any of it is risky to ship without more
   testing, such as a migration, a playback or sign-in change, or a fix that
   still has open review findings. Only when it's worth releasing and nothing is
-  risky does the agent run Release with **bump** `patch` and **publish** on,
-  which publishes the next patch release, for example `v0.25.1`.
+  risky does the agent run Release with **bump** `patch`, **publish** on, and
+  **commit** set to the commit it judged, which publishes the next patch
+  release, for example `v0.25.1`. If `dev` has moved on by then, Release stops
+  instead of shipping a build the agent didn't read.
 
 Both release the commit `dev` holds, so neither waits for or fails on a build
 still in progress. Neither makes the first release or a beta or release

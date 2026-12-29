@@ -1,5 +1,5 @@
 name: Release
-run-name: ${{ github.event_name == 'schedule' && 'Weekly release' || format('Release {0}', inputs.version || inputs.bump) }}
+run-name: ${{ github.event_name == 'schedule' && 'Weekly release' || format('Release {0}', inputs.version || format('{0} bump', inputs.bump)) }}
 
 # Releases the commit the dev image tag holds: the newest main build that
 # passed CI and has a published image. A manual run drafts the release by
@@ -26,7 +26,12 @@ on:
         description: "Without a version: release the next patch or minor version after the newest release."
         required: false
         type: choice
-        options: ["", patch, minor]
+        options: [none, patch, minor]
+        default: none
+      commit:
+        description: "Optional: stop unless dev still holds this full commit SHA, so a release judged on one build can't ship a newer one."
+        required: false
+        type: string
       publish:
         description: "Publish the release and tag the image now, instead of leaving a draft."
         required: false
@@ -93,12 +98,18 @@ jobs:
       - name: Find the commit dev holds
         if: steps.drafts.outputs.skip != 'true'
         id: commit
+        env:
+          EXPECTED: ${{ inputs.commit }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           dev_image="$(docker buildx imagetools inspect "${image}:dev" --format '{{json .Image}}')"
           commit="$(jq -r 'if has("linux/amd64") then ."linux/amd64" else . end | .config.Labels["org.opencontainers.image.revision"] // ""' <<< "$dev_image")"
           if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::${image}:dev has no commit in its org.opencontainers.image.revision label."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED" && "$EXPECTED" != "$commit" ]]; then
+            echo "::error::dev now holds ${commit::9}, not ${EXPECTED::9}."
             exit 1
           fi
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
@@ -117,7 +128,7 @@ jobs:
         env:
           COMMIT: ${{ steps.commit.outputs.commit }}
           VERSION: ${{ inputs.version }}
-          BUMP: ${{ github.event_name == 'schedule' && 'minor' || inputs.bump }}
+          BUMP: ${{ github.event_name == 'schedule' && 'minor' || (inputs.bump != 'none' && inputs.bump || '') }}
         run: |
           if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
             echo "::error::dev holds ${COMMIT::9}, which isn't on main."
@@ -132,12 +143,13 @@ jobs:
               echo "::error::Give a version, or a bump of patch or minor."
               exit 1
             fi
-            if ! VERSION="$(python3 scripts/release/release_version.py next "$BUMP")"; then
+            if ! VERSION="$(python3 scripts/release/release_version.py next "$BUMP" 2> "$RUNNER_TEMP/next.err")"; then
               if [[ "$SCHEDULED" == true ]]; then
-                echo "::notice::No weekly release: the next release is made by hand."
+                echo "::notice::No weekly release. $(sed 's/^::error:://' "$RUNNER_TEMP/next.err")"
                 echo "skip=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
+              cat "$RUNNER_TEMP/next.err" >&2
               exit 1
             fi
           fi
