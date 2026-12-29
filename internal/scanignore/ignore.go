@@ -69,20 +69,32 @@ var errWideAncestor = errors.New("directory is larger than one batch")
 // ListAncestor lists dir for a caller that needs only its ignore files. A flat
 // library root can hold hundreds of thousands of folders, so past the first
 // batch it looks the ignore files up by name instead of reading on. complete
-// is false then, and entries is empty. The batch it did read shows that the
-// storage is there, so a name that isn't found is absent and not hidden by a
-// lost mount. Any other answer lists dir in full: a case-insensitive share
-// also finds a .NoMedia, which a walk does not take for an ignore file.
+// is false then, and entries holds just those files. The batch it did read
+// shows that the storage is there, so a name that isn't found is absent and
+// not hidden by a lost mount.
 func ListAncestor(dir string) (entries []fs.DirEntry, complete bool, err error) {
 	entries, err = fspath.ReadDirBatched(dir, ancestorBatch, func() error { return errWideAncestor })
 	if !errors.Is(err, errWideAncestor) {
 		return entries, true, err
 	}
-	if found, err := ignoreFileEntries(dir); err == nil && len(found) == 0 {
-		return nil, false, nil
+	if entries, err := ignoreFileEntries(dir); err == nil && spelledExactly(dir, entries) {
+		return entries, false, nil
 	}
 	entries, err = fspath.ReadDir(dir)
 	return entries, true, err
+}
+
+// spelledExactly reports whether entries, found in dir by name, surely have
+// those names there. A case-insensitive share finds .NoMedia as .nomedia, but a
+// walk doesn't take it for an ignore file. Such a share also finds the name in
+// upper case.
+func spelledExactly(dir string, entries []fs.DirEntry) bool {
+	for _, entry := range entries {
+		if _, err := fspath.Lstat(filepath.Join(dir, strings.ToUpper(entry.Name()))); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // Ancestors loads rules from root through the parent of path. The caller

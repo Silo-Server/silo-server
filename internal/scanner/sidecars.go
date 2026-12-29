@@ -236,7 +236,7 @@ func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
 }
 
 // readAncestor is readAndRemember for a directory whose ignore files are all
-// the caller needs. It returns no entries for a large directory without any
+// the caller needs. Of a large directory it returns nothing else
 // (scanignore.ListAncestor), and doesn't remember that as its listing.
 func (l *walkListings) readAncestor(dir string) ([]os.DirEntry, error) {
 	if entries, ok := l.get(dir); ok {
