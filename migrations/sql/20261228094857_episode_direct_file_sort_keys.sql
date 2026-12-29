@@ -68,21 +68,19 @@ BEGIN
         IF NOT locked THEN
             -- A file edit cannot see an uncommitted membership. Serialize
             -- first refreshes on the episode until the entry exists.
-            PERFORM 1 FROM public.episodes
-            WHERE content_id = p_episode_id FOR NO KEY UPDATE;
+            IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+                -- A fixed snapshot cannot see a membership committed while
+                -- waiting. Publish a row version so PostgreSQL rejects a
+                -- stale writer with 40001 instead of losing its refresh.
+                UPDATE public.episodes SET updated_at = updated_at WHERE content_id = p_episode_id;
+            ELSE
+                PERFORM 1 FROM public.episodes
+                WHERE content_id = p_episode_id FOR NO KEY UPDATE;
+            END IF;
             IF EXISTS (SELECT 1 FROM public.episode_catalog_entries
                        WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id) THEN
                 CONTINUE;
             END IF;
-
-            -- A series edit enumerates only committed memberships. Take the
-            -- same parent lock as the membership writer's denorm update
-            -- before reading the new row's inputs, never on ordinary refresh.
-            PERFORM 1 FROM public.episode_libraries el
-            JOIN public.episodes e ON e.content_id = el.episode_id
-            JOIN public.media_items si ON si.content_id = e.series_id
-            WHERE el.episode_id = p_episode_id AND el.media_folder_id = p_media_folder_id
-            FOR NO KEY UPDATE OF si;
         END IF;
 
         SELECT
@@ -367,6 +365,56 @@ END;
 $$;
 -- +goose StatementEnd
 
+-- Reserve the episode before competing for the membership's unique key.
+-- A file writer can already hold the episode and insert the same link later
+-- in its transaction. Waiting for it after INSERT would deadlock.
+-- +goose StatementBegin
+CREATE FUNCTION public.reserve_episode_catalog_link() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.episode_catalog_entries
+                   WHERE media_folder_id = NEW.media_folder_id AND episode_id = NEW.episode_id) THEN
+        PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER episode_catalog_reserve_link BEFORE INSERT ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.reserve_episode_catalog_link();
+
+-- A concurrent series edit enumerates only committed memberships. Lock
+-- parents after the entire batch of episodes, in the same order as the
+-- series air-date update. Only then take the refresh's input snapshot.
+-- +goose StatementBegin
+CREATE FUNCTION public.refresh_new_episode_catalog_links() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.media_items si
+    WHERE si.content_id IN (
+        SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
+    )
+    ORDER BY si.content_id FOR NO KEY UPDATE;
+
+    IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+        -- An edit with a snapshot predating the membership must retry too.
+        UPDATE public.media_items SET updated_at = updated_at
+        WHERE content_id IN (
+            SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
+        );
+    END IF;
+
+    PERFORM public.refresh_episode_catalog_entry(n.episode_id, n.media_folder_id)
+    FROM new_links n;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episode_libraries AFTER UPDATE OR DELETE ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.episode_catalog_entries_episode_libraries_trigger();
+CREATE TRIGGER episode_catalog_new_links AFTER INSERT ON public.episode_libraries
+REFERENCING NEW TABLE AS new_links FOR EACH STATEMENT EXECUTE FUNCTION public.refresh_new_episode_catalog_links();
+
 -- Before this migration a membership restored alongside a metadata edit
 -- could keep the old title, series or filters. Refresh only mismatches
 -- before the cursor starts relying on those columns.
@@ -439,6 +487,13 @@ BEGIN
 END;
 $$;
 -- +goose StatementEnd
+
+DROP TRIGGER episode_catalog_new_links ON public.episode_libraries;
+DROP TRIGGER episode_catalog_reserve_link ON public.episode_libraries;
+DROP FUNCTION public.refresh_new_episode_catalog_links();
+DROP FUNCTION public.reserve_episode_catalog_link();
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episode_libraries AFTER INSERT OR UPDATE OR DELETE ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.episode_catalog_entries_episode_libraries_trigger();
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entry(p_episode_id text, p_media_folder_id integer)

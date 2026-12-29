@@ -33,7 +33,11 @@ func TestEpisodeFileSortMigrationWaitsForWriterPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 		CREATE TABLE %[1]s.media_items (LIKE public.media_items);
 		CREATE TABLE %[1]s.episodes (LIKE public.episodes);
-		CREATE TABLE %[1]s.episode_libraries ();
+		CREATE TABLE %[1]s.episode_libraries (LIKE public.episode_libraries);
+		CREATE FUNCTION %[1]s.episode_catalog_entries_episode_libraries_trigger() RETURNS trigger
+			LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END';
+		CREATE TRIGGER trg_episode_catalog_entries_episode_libraries AFTER INSERT OR UPDATE OR DELETE
+			ON %[1]s.episode_libraries FOR EACH ROW EXECUTE FUNCTION %[1]s.episode_catalog_entries_episode_libraries_trigger();
 		CREATE TABLE %[1]s.media_files (media_folder_id integer, episode_id text, bitrate integer, resolution text, missing_since timestamptz);
 		CREATE TABLE %[1]s.episode_catalog_entries AS TABLE public.episode_catalog_entries WITH NO DATA;
 		ALTER TABLE %[1]s.episode_catalog_entries DROP COLUMN IF EXISTS file_sort_override,

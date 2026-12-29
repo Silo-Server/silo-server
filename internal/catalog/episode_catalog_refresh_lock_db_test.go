@@ -2,12 +2,14 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -166,23 +168,58 @@ func TestEpisodeFileSortDuringMembershipRestorePostgres(t *testing.T) {
 			if err := restore.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := <-done; err != nil {
+			err := <-done
+			// With repeatable read the stale snapshot must abort. Retry the
+			// edit in a fresh transaction and check the committed result.
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "40001" {
+				_, err = f.pool.Exec(ctx, tc.edit, f.episode)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 			var matches bool
 			if err := f.pool.QueryRow(ctx, `
-                SELECT ece.year = si.year AND
-                    (CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END) IS NOT DISTINCT FROM mf.bitrate AND
-                    (CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END) = episode_catalog_resolution_rank(mf.resolution)
-                FROM episode_catalog_entries ece
-                JOIN media_items si ON si.content_id = ece.series_id
-                JOIN media_files mf USING (episode_id, media_folder_id)
-                WHERE ece.episode_id = $1 AND mf.id = $2`, f.episode, f.files[0]).Scan(&matches); err != nil {
+				SELECT ece.year = si.year AND
+					(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END) IS NOT DISTINCT FROM mf.bitrate AND
+					(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END) = episode_catalog_resolution_rank(mf.resolution)
+				FROM episode_catalog_entries ece
+				JOIN media_items si ON si.content_id = ece.series_id
+				JOIN media_files mf USING (episode_id, media_folder_id)
+				WHERE ece.episode_id = $1 AND mf.id = $2`, f.episode, f.files[0]).Scan(&matches); err != nil {
 				t.Fatal(err)
 			}
 			if !matches {
 				t.Fatal("restored episode sort keys or year differ from committed inputs")
 			}
 		})
+	}
+}
+
+// A file writer can add the membership itself after a second writer
+// starts restoring it. Neither should wait for a key the other holds.
+func TestEpisodeFileSortConcurrentFirstLinkPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	var folder int
+	if err := f.pool.QueryRow(ctx, "DELETE FROM episode_libraries WHERE episode_id=$1 RETURNING media_folder_id", f.episode).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE media_files SET held_episode_first_seen_at=NULL WHERE episode_id=$1", f.episode); err != nil {
+		t.Fatal(err)
+	}
+	writer, pid := f.begin(t)
+	if _, err := writer.Exec(ctx, "UPDATE media_files SET bitrate=3000 WHERE id=$1", f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	const link = "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2) ON CONFLICT DO NOTHING"
+	other := f.updateBehind(t, pid, link, f.episode, folder)
+	if _, err := writer.Exec(ctx, link, f.episode, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-other; err != nil {
+		t.Fatal(err)
 	}
 }
