@@ -388,8 +388,9 @@ episodes, and most resume, played, and favorites lists without another catalog
 filter. In a movie and series browse, `MediaTypes` without `Video` returns
 nothing.
 
-`/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
-the episodes of episode-scoped smart collections) in the order the native API
+`/Items?ParentId={boxSetId}` lists a collection's members (movies, series,
+stored episodes and seasons, and the episodes of episode-scoped smart
+collections) in the order the native API
 lists the collection for that viewer, unless the request sends `SortBy` or a
 catalog or user-state filter: the profile's saved sort for the collection, then
 the collection's default sort, then its own order (stored order, or a smart
@@ -398,7 +399,10 @@ smart collection whose own sort is by a hidden rating lists its members by date
 added, newest first, or by the creator's default sort when that is shown. A
 listing that filters by item type keeps the catalog's sort, except that an
 episode-scoped smart collection lists in its own order, which is date added,
-newest first, when that order is by a hidden rating. A saved sort on
+newest first, when that order is by a hidden rating. A stored collection that
+holds episodes or seasons keeps its stored order with `SortBy`, or with an
+item-type filter that admits either type. A search, catalog, or user-state
+filter lists only its movies and series. A saved sort on
 viewer state (progress, date viewed, plays) applies only on a server whose user
 store runs catalog SQL; otherwise the listing keeps the collection's own order,
 except that a smart collection whose own sort is by a hidden rating still lists

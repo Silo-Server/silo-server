@@ -585,7 +585,8 @@ func (h *ItemsHandler) HandleItemCollections(w http.ResponseWriter, r *http.Requ
 // order, the curated position order of a stored collection or the query's own
 // order of a smart one is preserved. An explicit SortBy delegates ordering and
 // paging to the catalog browse path, except for episode-scoped smart
-// collections, whose episodes catalog browse cannot see.
+// collections and stored episode and season members, which catalog browse
+// cannot see.
 func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	collection, err := h.loadVisibleCollection(r.Context(), session, query.parentCollectionID)
 	if err != nil {
@@ -627,8 +628,8 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// A type filter keeps the catalog browse paths below, which sort the
-	// members themselves.
+	// A type filter keeps the paths below: catalog browse, which sorts the
+	// members itself, or curated order for stored episodes and seasons.
 	if order != nil && !query.hasItemTypeFilter && h.writeResolvedCollectionPage(w, r, session, query, collection, order) {
 		return
 	}

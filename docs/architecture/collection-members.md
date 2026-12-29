@@ -144,9 +144,10 @@ contract is in
   jellycompat lists an episode member as an `Episode` and a season member as
   a `Season`; Play all plays an episode member as itself and a season member
   as its visible episodes, each episode once. Catalog browse reads titles
-  only, so a BoxSet request with a sort keeps curated order for a collection
-  that holds episodes or seasons, and one with an item-type or member filter
-  lists its titles only.
+  only, so a BoxSet request with a sort, or with an item-type filter that admits
+  episodes or seasons, keeps curated order for a collection that holds them,
+  and lists the members of the types asked for. A search, catalog or
+  user-state filter still lists its titles only.
 - `hide_watched` hides an episode member once a profile has watched it, and a
   season member once that profile has watched every episode of the season that
   is in a library. The filter runs over the mixed member relation, so the
