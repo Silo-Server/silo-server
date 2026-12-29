@@ -154,7 +154,7 @@ func (r *Reader) GetForYouMain(ctx context.Context, userID int, profileID string
 
 // forYouMain returns the page's first row trimmed to limit.
 func (r *Reader) forYouMain(ctx context.Context, userID int, profileID string, limit int, filter catalog.AccessFilter) (*ForYouRow, error) {
-	rows, err := r.getForYouPageRows(ctx, userID, profileID, filter)
+	rows, err := r.newRowRead(userID, profileID, filter).forYouPageRows(ctx, forYouMainOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -542,13 +542,20 @@ func (r *Reader) SectionTasteMatchRow(ctx context.Context, userID int, profileID
 // Discover and a row's see-all page then agree on each row's order and on
 // which rows are hidden.
 func (r *Reader) getForYouPageRows(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) ([]ForYouRow, error) {
-	return r.newRowRead(userID, profileID, filter).forYouPageRows(ctx, false)
+	return r.newRowRead(userID, profileID, filter).forYouPageRows(ctx, forYouPage)
 }
 
-// forYouPageRows is getForYouPageRows for this read. With liveDefaults the
-// global rows are the cached Popular row and the live default rows (see
-// defaultRows) rather than the cached Recently Added row.
-func (rr *rowRead) forYouPageRows(ctx context.Context, liveDefaults bool) ([]ForYouRow, error) {
+type forYouView int
+
+const (
+	forYouPage forYouView = iota
+	forYouMainOnly
+	forYouDiscover
+)
+
+// Discover includes the live default rows in place of cached Recently Added.
+func (rr *rowRead) forYouPageRows(ctx context.Context, view forYouView) ([]ForYouRow, error) {
+	liveDefaults := view == forYouDiscover
 	r, userID, profileID := rr.reader, rr.userID, rr.profileID
 	if r.personalOff {
 		globalRows, err := rr.globalRows(ctx, liveDefaults)
@@ -591,7 +598,16 @@ func (rr *rowRead) forYouPageRows(ctx context.Context, liveDefaults bool) ([]For
 	personalRows = append(personalRows, clusterRows...)
 
 	rows := mergePersonalizedAndColdStart(personalRows, globalRows, level)
+	// A leading main row rotates independently and cannot be hidden as
+	// a duplicate cluster. Check the other rows only if it filters out.
+	var fallback []ForYouRow
+	if view == forYouMainOnly && len(rows) > 1 && rows[0].personalKey == RecTypeForYouMain {
+		rows, fallback = rows[:1], rows[1:]
+	}
 	rows, err = rr.filter(ctx, rows)
+	if err == nil && len(rows) == 0 && len(fallback) > 0 {
+		rows, err = rr.filter(ctx, fallback)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -852,7 +868,7 @@ func renameClusterRow(row *ForYouRow, cluster TasteCluster, rows []ForYouRow, ke
 func (rr *rowRead) asServed(ctx context.Context, row *ForYouRow) error {
 	// The page rows as Discover reads them; the default rows it adds do not
 	// change a personal row.
-	rows, err := rr.forYouPageRows(ctx, false)
+	rows, err := rr.forYouPageRows(ctx, forYouPage)
 	if err != nil {
 		return err
 	}
@@ -1023,7 +1039,7 @@ func (r *Reader) GetDiscoverRows(ctx context.Context, userID int, profileID stri
 	read := r.newRowRead(userID, profileID, filter)
 
 	// 1. For-you rows (personalized + cold-start blended, already filtered).
-	forYouRows, err := read.forYouPageRows(ctx, true)
+	forYouRows, err := read.forYouPageRows(ctx, forYouDiscover)
 	if err != nil {
 		return nil, err
 	}

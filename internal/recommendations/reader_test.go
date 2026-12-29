@@ -20,6 +20,7 @@ type fakeReaderRepo struct {
 	personal  map[string][]ScoredItem
 	global    map[string][]ScoredItem
 	hidden    map[string]struct{}
+	checked   int // number of candidates checked for access
 	libraries map[string]int
 	// types holds item media types; an item missing from it is a movie.
 	types map[string]string
@@ -77,6 +78,7 @@ func (f *fakeReaderRepo) TopGenre(context.Context) (string, error) {
 }
 
 func (f *fakeReaderRepo) FilterRecommendableItemIDs(_ context.Context, itemIDs []string, filter catalog.AccessFilter) (map[string]struct{}, error) {
+	f.checked += len(itemIDs)
 	accessible := make(map[string]struct{}, len(itemIDs))
 	for _, id := range itemIDs {
 		if _, hidden := f.hidden[id]; hidden {
@@ -175,9 +177,20 @@ func TestForYouPageServesGlobalRowsOnlyWithoutPositiveSignals(t *testing.T) {
 			if got := rowLabels(rows); !slices.Equal(got, tc.want) {
 				t.Fatalf("rows = %v, want %v", got, tc.want)
 			}
+			repo.checked = 0
 			main, err := r.GetForYouMain(t.Context(), 7, "p1", 20, catalog.AccessFilter{})
 			if err != nil || main == nil || main.Label != tc.want[0] {
 				t.Fatalf("main row = %+v, %v; want %q", main, err, tc.want[0])
+			}
+			if tc.want[0] == forYou {
+				if repo.checked != 1 {
+					t.Errorf("checked %d candidates, want just the main row's one title", repo.checked)
+				}
+				repo.hidden = map[string]struct{}{"personal-main": {}}
+				next, err := r.SectionForYouMain(t.Context(), 7, "p1", catalog.AccessFilter{})
+				if err != nil || next == nil || next.Label != tc.want[1] {
+					t.Fatalf("main row after filtering = %+v, %v; want %q", next, err, tc.want[1])
+				}
 			}
 		})
 	}
