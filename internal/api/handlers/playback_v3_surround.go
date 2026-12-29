@@ -34,22 +34,24 @@ func (e *transportErrorV3) leavesOtherRoutes() bool {
 		(e.routePreparation || surroundFallbackReasonsV3[e.reason])
 }
 
-// replanWithoutSurroundConversionV3 re-plans once without a refused surround
-// conversion. The conversion only improves on a route the client can already
-// play, so a refusal falls back to that route instead of failing playback. A
+// replanWithoutOptionalRouteV3 re-plans once without a refused optional route:
+// a surround conversion, or an HLS copy chosen so the client can keep it. Both
+// only improve on a route the client can already play, so a refusal falls back
+// to that route instead of failing playback. A
 // refusal raised after the attempt was persisted is left alone: the attempt ID
 // is spent. So is a session that ended while its route was prepared: a stop
 // that lands then is final. plannerInput reports false when the fallback
 // cannot be planned faithfully, and the refusal then stands. The fallback
 // passes through the same progressive-remux escalation as a first plan.
-func (h *PlaybackHandler) replanWithoutSurroundConversionV3(ctx context.Context, mode mediaAuthModeV3, plannerInput func() (playback.PlannerInputV3, bool), result playback.PlannerResultV3, refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
-	if !refusal.leavesOtherRoutes() || !playback.IsSurroundBitstreamConversionV3(result.Plan) {
+func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode mediaAuthModeV3, plannerInput func() (playback.PlannerInputV3, bool), result playback.PlannerResultV3, refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
+	if !refusal.leavesOtherRoutes() || !result.OptionalRoute() {
 		return result, false
 	}
 	next, ok := plannerInput()
 	if !ok {
 		return result, false
 	}
+	next.IgnoreClientCache = true
 	// Each codec is its own attempt key, and the fallback plans from a fresh
 	// capability snapshot, which can offer the other codec. Exclude every
 	// conversion it proposes; there are only two.
@@ -65,12 +67,12 @@ func (h *PlaybackHandler) replanWithoutSurroundConversionV3(ctx context.Context,
 		if capabilityErr != nil || fallback.Terminal != nil || fallback.Plan == nil {
 			return result, false
 		}
-		if !playback.IsSurroundBitstreamConversionV3(fallback.Plan) {
+		if !fallback.OptionalRoute() {
 			break
 		}
 		refused = fallback
 	}
-	if playback.IsSurroundBitstreamConversionV3(fallback.Plan) {
+	if fallback.OptionalRoute() {
 		return result, false
 	}
 	fallback, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, mode, func() playback.PlannerInputV3 { return next }, fallback)
@@ -80,7 +82,7 @@ func (h *PlaybackHandler) replanWithoutSurroundConversionV3(ctx context.Context,
 	// The fallback delivers the same file at the source bitrate, so the
 	// replaced plan's settled bandwidth-limit label applies unchanged.
 	fallback.Plan.BandwidthLimit = result.Plan.BandwidthLimit
-	slog.InfoContext(ctx, "protocol v3 surround conversion refused; using the next route",
+	slog.InfoContext(ctx, "protocol v3 optional route refused; using the next route",
 		logComponentKey, playbackLogValueV3,
 		"refusal", refusal.reason,
 		"delivery", fallback.Plan.Delivery,

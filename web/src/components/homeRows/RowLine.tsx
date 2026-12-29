@@ -7,7 +7,7 @@ import { holdsCollections } from "@/lib/sectionTypes";
 import {
   collapsedRowText,
   rowSwitchLabel,
-  titleCount,
+  rowItemCount,
   type DescriptionPart,
 } from "@/lib/homeRows/describe";
 import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
@@ -75,13 +75,16 @@ export function RowLine({
 }: RowLineProps) {
   const t = useT();
   const rowTitle = useHomeRowTitle();
+  const titleKey = homeRowTitleKey(row);
   return (
     <ListRow
       {...rest}
       id={row.id}
       title={rowTitle(row)}
       // A name someone typed can be in either script; the server's own titles are translated.
-      titleDir={homeRowTitleKey(row) ? undefined : "auto"}
+      titleDir={titleKey ? undefined : "auto"}
+      // The server's titles start alike and differ at the end, often in a library's name.
+      titleWraps={titleKey !== undefined}
       collapsed={!row.shown}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}
@@ -127,7 +130,15 @@ export function RowLine({
           {!holdsCollections(row.sectionType) && row.itemLimit > 0 ? (
             <>
               <MetaDot />
-              {titleCount(row.itemLimit)}
+              {rowItemCount(row.sectionType, row.itemLimit)}
+            </>
+          ) : null}
+          {row.unavailable ? (
+            <>
+              <MetaDot />
+              <span className="text-warning font-medium">
+                {t("web.home.rows.onNow.unavailable")}
+              </span>
             </>
           ) : null}
         </>

@@ -15,6 +15,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminInsightsTitle, type AdminInsightsTitle } from "@/hooks/queries/admin/insights";
 import { useT, type Translate } from "@/i18n";
+import { episodeName, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatLocale } from "@/lib/appLocale";
 
 import { formatHistoryDuration } from "../admin-history/historyFormat";
@@ -40,7 +41,10 @@ type TitleViewer = AdminInsightsTitle["viewers"][number];
 function viewerProgress(viewer: TitleViewer, title: AdminInsightsTitle, t: Translate): string {
   if (viewer.last_episode) {
     const ep = viewer.last_episode;
-    const label = [episodeCode(ep.season_number, ep.episode_number), ep.title]
+    const label = [
+      episodeCode(ep.season_number, ep.episode_number),
+      episodeOwnTitle(ep.episode_number, ep.title),
+    ]
       .filter(Boolean)
       .join(" · ");
     return t("web.admin.insights.titleDetail.viewers.lastEpisode", { episode: label });
@@ -320,7 +324,9 @@ function TitleDetailBody({
                   <span className="text-muted-foreground w-14 shrink-0 font-mono tabular-nums">
                     {episodeCode(ep.season_number, ep.episode_number)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{ep.title}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {episodeName(t, ep.episode_number, ep.title)}
+                  </span>
                   <span className="shrink-0 text-end tabular-nums">
                     <span className="font-semibold">
                       {formatInsightsCount(t, "web.admin.insights.playCount", ep.plays)}

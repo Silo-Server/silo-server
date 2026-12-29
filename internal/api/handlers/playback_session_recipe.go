@@ -94,6 +94,7 @@ func sessionRecipeCardV3(card playback.RecipeCard, session *playback.Session, re
 	card.ClientUserAgent = session.ClientUserAgent
 	card.DeviceID = session.DeviceID
 	card.DevicePlatform = session.DevicePlatform
+	card.Origin = session.Origin
 	card.AdaptationReasons = result.AdaptationReasons
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(result.Plan)
 	return &card
@@ -170,6 +171,7 @@ func (h *PlaybackHandler) followSessionRecipeMoveV3(ctx context.Context, session
 	next.ClientUserAgent = stored.ClientUserAgent
 	next.DeviceID = stored.DeviceID
 	next.DevicePlatform = stored.DevicePlatform
+	next.Origin = stored.Origin
 	stampLiveRouteV3(&next, current)
 	h.putSessionRecipeV3(ctx, next)
 }

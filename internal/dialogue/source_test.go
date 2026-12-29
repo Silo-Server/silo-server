@@ -3,11 +3,15 @@ package dialogue
 import (
 	"cmp"
 	"context"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
+	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -447,5 +451,60 @@ func TestCurrentAnswersHealthyFilesWhileOneFilesStatDoesNotReturn(t *testing.T) 
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Current did not return while one file's stat was wedged")
+	}
+}
+
+// TestCurrentByLanguageWaitsOneDeadline pins that one call over files in two
+// languages waits once: an English file and a Spanish file whose stats stall,
+// and an English file whose stat answers at once, in one call with a 5-second
+// deadline, return after exactly 5 seconds with the stalled files unanswered
+// and the third answered. A call per language would wait 5 seconds for each
+// stalled file, 10 in all. The clock is virtual, so the wait costs no time.
+func TestCurrentByLanguageWaitsOneDeadline(t *testing.T) {
+	const deadline = 5 * time.Second
+	sidecar := func(id int, path, language string) *models.MediaFile {
+		return &models.MediaFile{ID: id, ExternalSubtitles: []models.ExternalSubtitle{{Path: path, Language: language, Format: "srt"}}}
+	}
+	files := []*models.MediaFile{
+		sidecar(1, "english.srt", "eng"),
+		sidecar(2, "spanish.srt", "spa"),
+		sidecar(3, "fast.srt", "eng"),
+	}
+	languages := map[int]string{1: "en", 2: "es", 3: "en"}
+	// Only fast.srt exists; every other stat blocks until its context ends, as
+	// fspath.StatContext does on a stalled mount.
+	mount := fstest.MapFS{"fast.srt": {Data: []byte("x"), ModTime: time.Unix(1_700_000_000, 0)}}
+	stat := func(ctx context.Context, path string) (os.FileInfo, error) {
+		if path != "fast.srt" {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return fs.Stat(mount, path)
+	}
+
+	var (
+		elapsed    time.Duration
+		current    map[int]Source
+		unanswered map[int]bool
+		err        error
+	)
+	synctest.Test(t, func(t *testing.T) {
+		lister := &Lister{Reads: &fakeReads{}, Stat: stat}
+		start := time.Now()
+		current, unanswered, err = lister.CurrentByLanguage(t.Context(), files, languages, nil, deadline)
+		elapsed = time.Since(start)
+	})
+	if elapsed != deadline {
+		t.Fatalf("CurrentByLanguage returned after %v, want %v", elapsed, deadline)
+	}
+	if err != nil {
+		t.Fatalf("CurrentByLanguage: %v", err)
+	}
+	if want := map[int]bool{1: true, 2: true}; !maps.Equal(unanswered, want) {
+		t.Fatalf("unanswered = %v, want %v", unanswered, want)
+	}
+	fast := current[3]
+	if len(current) != 1 || fast.Chosen == nil || fast.Chosen.Kind != KindSidecar || fast.Chosen.Path != "fast.srt" {
+		t.Fatalf("current = %+v, want only file 3, from its sidecar fast.srt", current)
 	}
 }

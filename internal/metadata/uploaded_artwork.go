@@ -7,7 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 )
@@ -37,6 +41,73 @@ var uploadableImageTypes = map[string]bool{"image/jpeg": true, "image/png": true
 // admin uploaded (upload://).
 func IsUploadedImageSource(source string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(source)), uploadedImageSourcePrefix)
+}
+
+// UploadedArtworkKeyQuery selects the storage keys of one kind of uploaded
+// artwork, one key per row.
+type UploadedArtworkKeyQuery struct {
+	Table  string // the only table SQL reads
+	Source string // what the keys are, for messages
+	SQL    string
+}
+
+// UploadedArtworkKeyQueries cover every key that holds artwork uploaded for an
+// item, season, episode or person. Those bytes exist only in artwork storage,
+// so backups and storage transitions copy these keys and the sizes beside
+// them. Collection images and library posters have their own prefixes and are
+// not included.
+func UploadedArtworkKeyQueries() []UploadedArtworkKeyQuery {
+	storedKeys := func(table, column, source string) UploadedArtworkKeyQuery {
+		return UploadedArtworkKeyQuery{Table: table, Source: source,
+			SQL: fmt.Sprintf(`SELECT DISTINCT %[1]s FROM public.%[2]s WHERE coalesce(%[1]s, '') NOT IN ('', '-') AND %[1]s NOT LIKE '%%://%%'`, column, table)}
+	}
+	var queries []UploadedArtworkKeyQuery
+	for _, col := range UploadedArtworkColumns() {
+		query := storedKeys(col.Table, col.PathColumn, "uploaded artwork")
+		query.SQL += fmt.Sprintf(` AND lower(coalesce(%s, '')) LIKE '%s'`, col.SourceColumn, IsUploadedSourceSQL)
+		queries = append(queries, query)
+	}
+	// Posters uploaded for arranged seasons (episode ordering), held even
+	// while no season row shows them.
+	return append(queries,
+		storedKeys("series_custom_seasons", "poster_path", "arranged season poster"),
+		storedKeys("series_custom_season_uploads", "path", "arranged season poster upload"),
+	)
+}
+
+// UnsavedLocalArtwork returns the original keys under local/ that were recorded
+// for storing in the last hour and that no row names. The image cache records an
+// image before it writes the first file, and an upload saves its row after the
+// last, so these include the uploads in between. Only an upload with the same
+// bytes as the sidecar copy its row still names is missing, because both have
+// one key. The rest are sidecar copies in the same state and images a row
+// stopped naming in that hour.
+func UnsavedLocalArtwork(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
+	rows, err := pool.Query(ctx, `SELECT original_path FROM artwork_revision_gc_candidates
+		WHERE original_path LIKE 'local/%' AND updated_at > now() - interval '1 hour'`)
+	if err != nil {
+		return nil, fmt.Errorf("list recent local artwork: %w", err)
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("list recent local artwork: %w", err)
+	}
+	// In batches: after a large scan or an earlier move the hour can hold
+	// hundreds of thousands of keys. PostgreSQL refuses that many in one query,
+	// and larger batches than this take longer to plan.
+	var unsaved []string
+	for batch := range slices.Chunk(keys, 1000) {
+		referenced, err := referencedArtworkPaths(ctx, pool, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range batch {
+			if _, saved := referenced[key]; !saved {
+				unsaved = append(unsaved, key)
+			}
+		}
+	}
+	return unsaved, nil
 }
 
 // ApplyUploadedItemImageRequest describes an image an admin uploaded for a

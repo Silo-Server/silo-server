@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	policyengine "github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -183,6 +184,19 @@ func TestHandleDirectDownloadViaProxyRedirectsToProxy(t *testing.T) {
 		t.Fatal("HEAD request retained the proxy's only job slot")
 	}
 	planner.ReleaseSession("after-head")
+
+	// The proxy records the download it serves. Recording the redirect too
+	// would show an administrator two downloads for one.
+	cfg := streamtelemetry.DefaultConfig("redirect-test")
+	cfg.Enabled = true
+	registry := streamtelemetry.NewRegistry(cfg, streamtelemetry.NewLocalStore(), nil)
+	route := streamtelemetry.MediaRoute{Family: streamtelemetry.FamilyNative, Method: http.MethodGet, Pattern: "/direct-download-proxy", Class: streamtelemetry.ClassTransfer, Role: streamtelemetry.RoleViewerEgress, Enrolled: true}
+	rec = httptest.NewRecorder()
+	registry.Observe(route)(http.HandlerFunc(h.HandleDirectDownloadViaProxy)).ServeHTTP(rec,
+		downloadTestRequest(http.MethodGet, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
+	if transfers := registry.Sweep().Transfers; rec.Code != http.StatusTemporaryRedirect || len(transfers) != 0 {
+		t.Fatalf("redirect = %d, recorded transfers = %+v, want 307 and none", rec.Code, transfers)
+	}
 
 	// A connected app must still present a live session for each transfer,
 	// even when a healthy proxy is eligible to serve the very same file.

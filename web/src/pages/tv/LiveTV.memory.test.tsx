@@ -1,0 +1,311 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TVOnNowItem } from "@/api/v2/tv";
+import {
+  card,
+  channel,
+  cleanupLiveTVHarness,
+  inUse,
+  MINUTE,
+  pickInControl,
+  renderLiveTV,
+  resetLiveTVHarness,
+  server,
+  slot,
+} from "./LiveTV.test-support";
+import LiveTV from "./LiveTV";
+
+vi.mock("sonner", async () => (await import("./LiveTV.test-support")).sonnerMock());
+vi.mock("@/api/v2/tv", async (importOriginal) =>
+  (await import("./LiveTV.test-support")).tvApiMock(importOriginal),
+);
+vi.mock("@/hooks/queries/settingValues", async () =>
+  (await import("./LiveTV.test-support")).settingValuesMock(),
+);
+vi.mock("@/hooks/useCurrentProfile", async () =>
+  (await import("./LiveTV.test-support")).currentProfileMock(),
+);
+vi.mock("@/hooks/useTVTimeZone", async () =>
+  (await import("./LiveTV.test-support")).tvTimeZoneMock(),
+);
+vi.mock("@/components/tv/CollectionsDialog", async () =>
+  (await import("./LiveTV.test-support")).collectionsDialogMock(),
+);
+vi.mock("@/components/tv/TimeZoneDialog", async () =>
+  (await import("./LiveTV.test-support")).timeZoneDialogMock(),
+);
+vi.mock("@tanstack/react-virtual", async () =>
+  (await import("./LiveTV.test-support")).virtualMock(),
+);
+
+const renderPage = (entry?: string) => renderLiveTV(<LiveTV />, entry);
+
+/** Where the page's router is, and a way to move it, for a test that goes back and forward. */
+const router: { navigate?: ReturnType<typeof useNavigate>; pathname?: string; search?: string } =
+  {};
+function Probe() {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    Object.assign(router, { navigate, pathname, search });
+  });
+  return null;
+}
+/** The page in its providers, as one tree that can be drawn again (another profile, the same tab). */
+function mount(entry = "/live") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Probe />
+        <LiveTV />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  return {
+    ...view,
+    tree,
+    go: async (to: string) => act(async () => void (await router.navigate!(to))),
+    search: () => router.search ?? "",
+  };
+}
+const layoutButton = (name: string) =>
+  within(screen.getByRole("group", { name: "Layout" })).getByRole("button", { name });
+const viewButton = (name: string) =>
+  within(screen.getByRole("group", { name: "View" })).getByRole("button", { name });
+const chip = (name: RegExp) => screen.getByRole("button", { name });
+const lastCollection = () =>
+  (server.onNowQueries.at(-1) as { collection_id?: string; favorites?: boolean } | undefined) ?? {};
+
+beforeEach(resetLiveTVHarness);
+afterEach(cleanupLiveTVHarness);
+
+describe("coming back to Live", () => {
+  it("keeps standalone browsing in history but Back after Stop cannot retune a docked station", async () => {
+    const view = mount("/live?view=on-now");
+    await card("The Glass Horizon");
+    fireEvent.click(screen.getByRole("link", { name: "Watch 2 Prestige Drama" }));
+    await waitFor(() => expect(router.pathname).toBe("/live/watch/ch-2"));
+    // As the player docks, then stops, it replaces its own entry each time.
+    await act(async () => router.navigate!("/live/watch/ch-2?dock=1", { replace: true }));
+    fireEvent.click(
+      within(await card("The Glass Horizon")).getByRole("link", { name: "Watch 1 Cinema One" }),
+    );
+    await waitFor(() => expect(router.pathname).toBe("/live/watch/ch-1"));
+    await act(async () => router.navigate!("/live", { replace: true }));
+    await act(async () => router.navigate!(-1));
+    expect(router.pathname).toBe("/live");
+    expect(view.search()).toBe("?view=on-now");
+  });
+
+  it("opens in the view, and on the collection, the profile left it in", async () => {
+    const first = renderPage();
+    await card("The Glass Horizon");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    fireEvent.click(viewButton("Full Guide"));
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    first.unmount();
+
+    renderPage();
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+  });
+
+  it("is each profile's own", async () => {
+    const first = mount();
+    await card("The Glass Horizon");
+    fireEvent.click(viewButton("Full Guide"));
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    // Another profile, in the same tab, with the page still open.
+    server.profileId = "profile-2";
+    first.rerender(first.tree());
+    await waitFor(() => expect(viewButton("On Now")).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(layoutButton("List"));
+    // And back: the first profile's own view, and none of the second's layout.
+    server.profileId = "profile-1";
+    first.rerender(first.tree());
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(viewButton("On Now"));
+    await card("The Glass Horizon");
+    expect(layoutButton("Cards")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("asks only for the collection it was left on: never every channel first", async () => {
+    const first = renderPage();
+    await card("The Glass Horizon");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(lastCollection().collection_id).toBe("col-1"));
+    first.unmount();
+    server.onNowQueries = [];
+    renderPage();
+    await waitFor(() => expect(server.onNowQueries.length).toBeGreaterThan(0));
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    expect(
+      (server.onNowQueries as { collection_id?: string }[]).map((query) => query.collection_id),
+    ).toEqual(Array(server.onNowQueries.length).fill("col-1"));
+    // The first paint already had the collection: "All" was never the pressed one.
+    expect(chip(/^All/)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("follows the address when it changes its mind about the view, and drops it once the viewer chooses", async () => {
+    const view = mount("/live?view=grid");
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    // Back or forward to an address that asks for the other view.
+    await view.go("/live?view=on-now");
+    await waitFor(() => expect(viewButton("On Now")).toHaveAttribute("aria-pressed", "true"));
+    // The viewer's own choice clears what the address asked for, so a reload keeps it.
+    fireEvent.click(viewButton("Full Guide"));
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    expect(view.search()).not.toContain("view=");
+  });
+
+  it("still comes back to a collection whose hiding failed", async () => {
+    server.setHidden.mockRejectedValueOnce(new Error("down"));
+    const first = renderPage();
+    await card("The Glass Horizon");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    fireEvent.click(await screen.findByRole("button", { name: "Hide collection" }));
+    await waitFor(() => expect(server.toastError).toHaveBeenCalled());
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    first.unmount();
+    renderPage();
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+  });
+
+  it("gives way to what the address asks for: a view, a collection, or favorites", async () => {
+    const first = renderPage();
+    await card("The Glass Horizon");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    fireEvent.click(viewButton("Full Guide"));
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    first.unmount();
+
+    // A link to On Now with favorites: neither the kept view nor the kept collection is put back.
+    const linked = renderPage("/live?view=on-now&show=favorites");
+    await waitFor(() => expect(chip(/^Favorites/)).toHaveAttribute("aria-pressed", "true"));
+    expect(viewButton("On Now")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(inUse()).toBeNull());
+    linked.unmount();
+
+    // A link said nothing lasting: the next plain visit is as the viewer left it.
+    renderPage("/live?view=grid");
+    await waitFor(() => expect(viewButton("Full Guide")).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+  });
+
+  it("forgets a collection once the viewer goes back to every channel, and one that is gone", async () => {
+    const first = renderPage();
+    await card("The Glass Horizon");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(lastCollection().collection_id).toBe("col-1"));
+    fireEvent.click(chip(/^All/));
+    await waitFor(() => expect(chip(/^All/)).toHaveAttribute("aria-pressed", "true"));
+    first.unmount();
+    const second = renderPage();
+    await card("The Glass Horizon");
+    expect(chip(/^All/)).toHaveAttribute("aria-pressed", "true");
+    await pickInControl(/^Movies/);
+    await waitFor(() => expect(inUse()).toBe("Movies"));
+    second.unmount();
+
+    // The collection is no longer offered to the profile.
+    server.collections = [];
+    renderPage();
+    await card("The Glass Horizon");
+    await waitFor(() => expect(chip(/^All/)).toHaveAttribute("aria-pressed", "true"));
+    expect(inUse()).toBeNull();
+  });
+});
+
+describe("the On Now list's numbers", () => {
+  it("draws each channel's number once, in a column wide enough to leave the name its room", async () => {
+    renderPage();
+    await card("The Glass Horizon");
+    fireEvent.click(layoutButton("List"));
+    const row = await card("The Glass Horizon");
+    const numbers = within(row).getAllByTestId("channel-number");
+    expect(numbers).toHaveLength(1);
+    expect(numbers[0]).toHaveTextContent(/^1$/);
+    expect(numbers[0]!.closest("div")).toHaveClass("sm:w-60", "lg:w-64");
+  });
+
+  it("keeps the numbers' column from the start when a channel further down the lineup has one", async () => {
+    const now = Date.now();
+    // Forty channels with nothing on and no number, then one with a number: past the first screenful.
+    server.onNow = [
+      [
+        ...Array.from({ length: 40 }, (_, index) => ({
+          channel: { ...channel(`plain-${index}`, `Plain ${index}`, ""), number: undefined },
+          now: slot(`Show ${index}`, now - MINUTE, now + 30 * MINUTE),
+        })),
+        {
+          channel: channel("numbered", "Numbered", "101"),
+          now: slot("Late Show", now - MINUTE, now + 30 * MINUTE),
+        },
+      ],
+    ];
+    renderPage();
+    await screen.findByRole("group", { name: "Layout" });
+    fireEvent.click(layoutButton("List"));
+    const list = (await screen.findByRole("article", { name: "Show 0" })).closest("ul")!;
+    expect(screen.queryByRole("article", { name: "Late Show" })).toBeNull();
+    expect(list).toHaveAttribute("data-numbered");
+  });
+});
+
+describe("another profile in the same tab", () => {
+  it("finds none of the search and filters of the one before, now or on the way back", async () => {
+    const page = mount("/live");
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
+    await waitFor(() => expect(page.search()).toContain("q=private+words"));
+    await page.go("/live?group=News");
+    await waitFor(() => expect(screen.getByRole("searchbox")).toHaveValue(""));
+
+    server.profileId = "profile-2";
+    page.rerender(page.tree());
+    await act(async () => void (await router.navigate!(-1)));
+    await waitFor(() => expect(page.search()).not.toContain("private"));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(JSON.stringify([server.guideQueries, server.onNowQueries].flat().slice(-2))).not.toMatch(
+      /private/,
+    );
+  });
+
+  it("finds none of its filters in the guide opened from a later program either", async () => {
+    for (const item of server.onNow[0] as TVOnNowItem[]) item.channel.group = "News";
+    const start = Date.now() + 3 * 60 * MINUTE;
+    server.found.set("ch-1", {
+      by: "upcoming",
+      program_id: "p-later",
+      program_title: "Velvet Meridian",
+      program_start_at: new Date(start).toISOString(),
+      program_end_at: new Date(start + 60 * MINUTE).toISOString(),
+    });
+    const page = mount("/live?group=News");
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "velvet" } });
+    fireEvent.click(await screen.findByTestId("upcoming-match"));
+    await waitFor(() => expect(page.search()).toContain("channel=ch-1"));
+    expect(page.search()).toContain("group=News");
+    server.profileId = "profile-2";
+    page.rerender(page.tree());
+    await waitFor(() => expect(page.search()).not.toContain("News"));
+  });
+
+  it("starts clean when it takes over the page as it is", async () => {
+    const page = mount("/live");
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
+    await waitFor(() => expect(page.search()).toContain("q=private+words"));
+    server.profileId = "profile-2";
+    page.rerender(page.tree());
+    expect(await screen.findByRole("searchbox")).toHaveValue("");
+    expect(page.search()).not.toContain("private");
+  });
+});

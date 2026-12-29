@@ -11,6 +11,7 @@ import {
 
 import type { AdminPlaybackHistoryItem, AdminSession } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
 import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
@@ -307,6 +308,7 @@ export function SessionDetailSheet({
                 {formatDecisionLabel(session.play_method)}
               </span>
               <JellyfinSessionPill session={session} />
+              <TvOriginPill origin={session.origin} />
               <Badge
                 variant={session.completed ? "default" : "outline"}
                 className="text-[0.6875rem]"

@@ -112,6 +112,10 @@ func (c *syncCore) LeaseDownloadBudget(context.Context, nodecontrol.DownloadBudg
 	return nil, errors.New("not served")
 }
 
+func (c *syncCore) HoldDownloadTransfer(context.Context, nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
+	return nil, errors.New("not served")
+}
+
 func (c *syncCore) set(fn func(c *syncCore)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

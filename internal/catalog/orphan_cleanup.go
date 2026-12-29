@@ -10,6 +10,21 @@ import (
 
 const defaultOrphanedProvisionalCleanupBatchSize = 1000
 
+// HasVideoPlaybackSQL checks the media_items row mi. A series delete also
+// cascades to its episodes, whose IDs are recorded instead of the series ID.
+// The trash sweep uses the same test so it can discard the expired file rows
+// while leaving the title available to history.
+const HasVideoPlaybackSQL = `(mi.type IN ('movie', 'series') AND EXISTS (
+	SELECT 1 FROM (
+		SELECT mi.content_id
+		UNION ALL
+		SELECT e.content_id FROM episodes e WHERE e.series_id = mi.content_id
+	) target
+	WHERE EXISTS (SELECT 1 FROM admin_playback_history h WHERE h.media_item_id = target.content_id)
+	   OR EXISTS (SELECT 1 FROM user_watch_history h WHERE h.media_item_id = target.content_id)
+	   OR EXISTS (SELECT 1 FROM user_watch_progress p WHERE p.media_item_id = target.content_id)
+))`
+
 const orphanedMediaItemSafetyConditions = `NOT EXISTS (
 	SELECT 1 FROM public.media_item_libraries mil
 	WHERE mil.content_id = mi.content_id

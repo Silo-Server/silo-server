@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -448,6 +449,46 @@ func TestImageCacheProcessorDefersJobsWhileStorageIsFull(t *testing.T) {
 	}
 	if len(cacher.reqs) != 1 {
 		t.Fatalf("CacheImage called %d times, want 1", len(cacher.reqs))
+	}
+}
+
+// While a storage change waits for a restart, artwork stays queued untouched
+// so the next start copies it at once. A job claimed before the change was
+// saved meets it at the write and must not lose an attempt.
+// Another server can also restart first and record the new location.
+func TestImageCacheProcessorWaitsForStorageRestart(t *testing.T) {
+	for _, held := range []error{blobstore.ErrLocationPending, blobstore.ErrLocationMoved} {
+		t.Run(held.Error(), func(t *testing.T) { testProcessorWaitsForStorage(t, held) })
+	}
+}
+
+func testProcessorWaitsForStorage(t *testing.T, held error) {
+	newProcessor := func(cacher *fakeImageCacher) (*ImageCacheProcessor, *deferringImageCacheJobs) {
+		jobs := &deferringImageCacheJobs{fakeImageCacheJobs: fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{
+			testSeriesPosterJob(41, "tmdb://poster/a.jpg"),
+		}}}
+		resolver := &fakeImageResolver{url: "https://image.tmdb.org/t/p/original/poster.jpg"}
+		return NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{Items: &fakeItemArtworkUpdater{updated: true}}), jobs
+	}
+
+	cacher := &fakeImageCacher{}
+	processor, _ := newProcessor(cacher)
+	processor.SetStorageCheck(func(context.Context) error { return held })
+	stats, err := processor.RunOnce(t.Context(), "test-worker", 10, 1)
+	if err != nil || stats.Claimed != 0 || len(cacher.reqs) != 0 {
+		t.Fatalf("RunOnce() claimed %d, cached %d, error %v; want the job left in the queue", stats.Claimed, len(cacher.reqs), err)
+	}
+	if work, err := processor.HasDrainWork(t.Context()); work || err != nil {
+		t.Fatalf("HasDrainWork() = %v, %v; want no run while storage waits", work, err)
+	}
+	if err := processor.CopyLocalArtwork(t.Context(), nil); !errors.Is(err, blobstore.ErrLocationPending) {
+		t.Fatalf("CopyLocalArtwork() error = %v, want the artwork left to the queue", err)
+	}
+
+	processor, jobs := newProcessor(&fakeImageCacher{err: fmt.Errorf("imagecache: upload poster: %w", held)})
+	stats, err = processor.RunOnce(t.Context(), "test-worker", 10, 1)
+	if err != nil || stats.Failed != 0 || len(jobs.deferredIDs) != 1 {
+		t.Fatalf("RunOnce() failed %d, deferred %v, error %v; want the job deferred", stats.Failed, jobs.deferredIDs, err)
 	}
 }
 

@@ -68,6 +68,8 @@ type playbackSessionRow struct {
 	// does not carry them.
 	DeviceID       string `json:"-"`
 	DevicePlatform string `json:"-"`
+	// Origin is native-only too: "tv", or empty for a library play.
+	Origin string `json:"-"`
 	// LifecycleSeq is the sequence number of the session's last lifecycle
 	// transition, in the native projection; nil before it had one.
 	LifecycleSeq      *int64 `json:"-"`
@@ -378,6 +380,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			COALESCE(s.stream_location, ''),
 			COALESCE(s.device_id, ''),
 			COALESCE(s.device_platform, ''),
+			COALESCE(s.origin, ''),
 			COALESCE(s.adaptation_reasons, '{}'),
 			s.subtitle,
 			` + projection.positionUpdatedAt + `,
@@ -466,7 +469,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
 			&s.MediaTransport,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
-			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
+			&s.DeviceID, &s.DevicePlatform, &s.Origin, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scanning playback session: %w", err)
 		}

@@ -35,7 +35,7 @@ func (m *memStore) Status(context.Context, []int, string) (map[int]Row, time.Tim
 	return map[int]Row{}, time.Now(), nil
 }
 
-func (m *memStore) Claim(context.Context, Key, string, Identity, Source) (bool, error) {
+func (m *memStore) Claim(context.Context, Key, string, Identity, Source, time.Time) (bool, error) {
 	return true, nil
 }
 
