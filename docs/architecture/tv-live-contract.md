@@ -387,7 +387,7 @@ change. Removing a group from this setting leaves existing switches alone.
 Known and returning channels keep their switches. A channel that goes
 absent leaves viewer lists immediately. A refresh of an enabled source
 sends one set of changes and asks the guides for the channels it added or
-that came back, through `GuideRequests.RequestAll`. A refresh while the source is off defers the viewer cue
+that came back, through `GuideRequests.RequestServing`. A refresh while the source is off defers the viewer cue
 and guide work to activation. A switch or a followed group uses
 `Parts.ChannelsTurnedOn`. Each affected guide receives one coalesced request.
 
@@ -471,8 +471,10 @@ dropped. Titles and subtitles are cut at 500 characters, descriptions at
 `livetv.MatchGuide` considers every imported live channel, including
 disabled channels. It applies the following order.
 
-1. Preserve `override` and `off`. An override survives a missing guide key.
-2. Keep a match belonging to another guide. A station has one guide.
+1. Preserve `override` and `off`. An override survives a missing guide key
+   and an edit of the scope. Match no other station outside the guide's scope.
+2. Keep a match belonging to another guide, unless this one goes before it
+   ([guide scope](#guide-scope)). A station has one guide.
    A `shared_id` left unmatched can still find a match on another guide.
    A station whose guide only keeps its listings can be taken by another,
    as described below.
@@ -484,6 +486,47 @@ disabled channels. It applies the following order.
 5. Leave the station `none` when there is no match. A guide channel with
    `NoPrograms` takes no new matches. A prior mapping survives a dark
    channel. The source's published channel list omits such entries.
+
+#### Guide scope
+
+`tv_epg_sources.scope` is `all` or `sources`; `tv_epg_source_scope` links a
+limited guide to its live sources. `Mappable` reads the limited guides in the
+snapshot it reads the stations in, as `MappableChannel.Scopes`.
+
+- A limited guide never matches a station of another live source. One it
+  holds there, as an older server may have left it, goes back to `none` at
+  its next refresh, before anything is kept.
+- For its live sources an enabled limited guide goes before one that serves
+  all (`GuideScopes.First`). It takes a station that guide holds, by ID or by
+  name, when it has programs ahead. The result does not depend on which guide
+  was read first.
+- The guide that serves all does not take such a station back while the
+  limited one holds it by ID or name, even while its listings are only kept: a
+  gap in the right guide must not bring back the wrong one. Once the limited
+  guide's misses are over the station is open again under the rules below.
+  Meanwhile the station still counts among those that share its guide ID in
+  the other guide, so a neighbor is not trusted for being alone on it.
+- A disabled limited guide has no precedence. Two limited guides, or two that
+  serve all, are equals.
+
+An edit of the scope releases, in its transaction, the stations the guide
+held automatically outside the new one: their match, its future programs and
+its misses go, and the program on air ends. Then the guide itself is asked for
+a refresh when it is on, with every guide that serves a live source that lost
+stations or that the guide no longer goes first for. The guide's
+`config_generation` stays: it is the same address, and what is published
+stands. Turning a limited guide on asks for its refresh too.
+
+`SetMatched` locks the guides a match maps to and takes from, and answers
+`ErrStale` when the scope of one is not the one the match read. The refresher
+then matches once more from the document it holds. It does so too when a
+limited guide lost stations to another server's refresh between its match and
+its write. Writes lock live sources, then guide sources, then stations.
+Deleting a live source gives the guides limited to it a new revision.
+
+While servers are being upgraded, one that does not know scopes can still
+match outside them. The next refresh by an upgraded server puts that right,
+but an override made through the old server stays.
 
 #### Guide channels missing from a document
 
@@ -576,10 +619,11 @@ recover coverage after restart.
   `MatchGuide` over the stored guide channels (`TVLiveGuide.matchNow`).
 - An override asks its guide for a refresh. Resetting to automatic and
   importing new or returning stations on an enabled source ask every
-  enabled guide. `off` asks none.
+  enabled guide that serves the station's source. `off` asks none.
 - For individual channel activation, `epg.Store.GuideSourcesFor` asks the
   mapped source or, for unmatched channels, guides that have yet to publish
-  their current configuration and guides listing the ID in any case.
+  their current configuration and guides listing the ID in any case, of
+  those that serve the channel's source.
   Activating a source with unmatched channels also asks every enabled
   guide. Its last document may predate a station imported while the
   playlist was off, including one that can match only by name.
@@ -2185,6 +2229,8 @@ and `tv_epg_source_channels` keep guide metadata and declarations.
 `tv_epg_programs` stores `xmltv` rows alongside scheduled rows, and may
 still hold `placeholder` rows of an older server. Live rows have no library
 file. Guide rows identify their source and `epg_generation`.
+`tv_epg_source_scope` holds the live sources of a limited guide and is part
+of a backup.
 `tv_channel_guide_misses` counts the refreshes that left a station's guide
 channel out. It is rebuilt from refreshes and left out of backups.
 

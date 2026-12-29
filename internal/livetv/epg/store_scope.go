@@ -78,15 +78,16 @@ func (s *Store) changeScope(ctx context.Context, tx pgx.Tx, id string, before, a
 	if err != nil {
 		return change, err
 	}
-	var channel, source string
-	if _, err := pgx.ForEachRow(rows, []any{&channel, &source}, func() error {
-		change.Released = append(change.Released, channel)
-		if !slices.Contains(change.Freed, source) {
-			change.Freed = append(change.Freed, source)
-		}
-		return nil
-	}); err != nil {
+	type released struct{ ID, Live string }
+	left, err := pgx.CollectRows(rows, pgx.RowToStructByPos[released])
+	if err != nil {
 		return change, err
+	}
+	for _, channel := range left {
+		change.Released = append(change.Released, channel.ID)
+		if !slices.Contains(change.Freed, channel.Live) {
+			change.Freed = append(change.Freed, channel.Live)
+		}
 	}
 	now := s.now()
 	for _, write := range []struct {
