@@ -47,6 +47,7 @@ import { ChannelsOffConfirm } from "./LiveNotices";
 import {
   daysUntilRemoved,
   followJob,
+  jobRunning,
   JobStillRunning,
   SOURCE_CHANNEL_STATES,
   sourceChannelQuery,
@@ -71,8 +72,10 @@ const PAGE_SIZE = 50;
 const ALL_GROUPS = "\u0000all";
 /** How long typing pauses before the server is asked. */
 const SEARCH_WAIT_MS = 300;
-/** How many guide refreshes are started and followed at once: the server runs one at a time. */
+/** How many guide refreshes are asked for, and then followed, at once: the server runs one at a time. */
 const GUIDES_AT_ONCE = 4;
+/** The least time one request for a refresh takes: 400 guides stay under the server's rate limit. */
+const GUIDE_START_MS = 50;
 
 const STATE_TEXT: Record<SourceChannelState, MessageKey> = {
   all: "web.admin.tv.live.channels.state.all",
@@ -253,35 +256,42 @@ export function SourceChannelsPanel({
   );
   const leaving = useRef<AbortController | null>(null);
   useEffect(() => () => leaving.current?.abort(), []);
-  /** Refreshes every guide source that is on, waits for the jobs, and reads the channels again. */
+  /**
+   * Asks the server to refresh every guide source that is on, then follows the
+   * jobs and reads the channels again. Leaving the page stops only the
+   * following: a guide not asked for would stay as it is for hours.
+   */
   const refreshGuide = () =>
     guideRefresh.run(async () => {
       const controller = new AbortController();
       leaving.current = controller;
       const authority = captureAdminTvAuthority();
-      const refresh = async (guide: AdminTvGuideSource) => {
-        // Once the page is left, no further refresh is started.
-        controller.signal.throwIfAborted();
-        return followJob(
-          await refreshAdminTvGuideSource(guide.id, authority),
-          (id, signal) => getAdminTvJob(id, authority, signal),
-          { signal: controller.signal },
-        );
-      };
-      const ended = await mapLimit(refreshable, GUIDES_AT_ONCE, async (guide) => {
-        const [result] = await Promise.allSettled([refresh(guide)]);
-        return result;
+      const started = await mapLimit(refreshable, GUIDES_AT_ONCE, async (guide) => {
+        const [job] = await Promise.all([
+          refreshAdminTvGuideSource(guide.id, authority).catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, GUIDE_START_MS)),
+        ]);
+        return job;
+      });
+      let gaveUp = false;
+      const jobs = await mapLimit(started, GUIDES_AT_ONCE, async (job) => {
+        // The guides are read in turn: past one still running, the others wait too.
+        if (!job || gaveUp || controller.signal.aborted) return job;
+        try {
+          return await followJob(job, (id, signal) => getAdminTvJob(id, authority, signal), {
+            signal: controller.signal,
+          });
+        } catch (error) {
+          if (!(error instanceof JobStillRunning)) return null;
+          gaveUp = true;
+          return error.job;
+        }
       });
       if (controller.signal.aborted) return;
-      const running = (result: PromiseSettledResult<unknown>) =>
-        result.status === "rejected" && result.reason instanceof JobStillRunning;
-      const stillRunning = ended.some(running);
-      const jobs = ended
-        .filter((result) => !running(result))
-        .map((result) => (result.status === "fulfilled" ? result.value : null));
+      const stillRunning = jobs.some((job) => job && jobRunning(job));
       // A held refresh succeeds as a job and publishes nothing: the guide is as it was.
       const held = jobs.flatMap((job) => job?.held ?? []);
-      if (jobs.some((job) => job?.state !== "succeeded"))
+      if (jobs.some((job) => !job || (job.state !== "succeeded" && !jobRunning(job))))
         toast.error(t("web.admin.tv.live.channels.guideRefreshFailed"));
       else if (stillRunning) toast.info(t("web.admin.tv.live.channels.guideRefreshRunning"));
       else if (held.length === 0) {

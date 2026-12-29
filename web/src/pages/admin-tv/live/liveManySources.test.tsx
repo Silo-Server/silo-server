@@ -68,6 +68,17 @@ async function fillPlaylist() {
   return dialog;
 }
 
+async function fillGuide() {
+  const [add] = await screen.findAllByRole("button", { name: "Add guide source" });
+  fireEvent.click(add!);
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "One more" } });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
+    target: { value: "https://example.test/guide.xml" },
+  });
+  return dialog;
+}
+
 it("says the server's limit as it is now, links to it, and clears it once there is room", async () => {
   let most = 20;
   let reads = 0;
@@ -123,12 +134,7 @@ it("says a guide's limit in the server's words when the settings cannot be read"
     },
   });
   open("/admin/live/sources?tab=guides");
-  fireEvent.click(await screen.findByRole("button", { name: "Add guide source" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "One more" } });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
-    target: { value: "https://example.test/guide.xml" },
-  });
+  const dialog = await fillGuide();
   const add = within(dialog).getByRole("button", { name: "Add" });
   fireEvent.click(add);
   expect(await within(dialog).findByText(/Your server allows 10 guide sources/)).toBeVisible();
@@ -149,37 +155,129 @@ const pending = (guides: ReturnType<typeof guidesNamed>, extra: Parameters<typeo
 const guideJob = (state: "running" | "succeeded", id: string) =>
   job(state, { id, kind: "guide_refresh", target_id: id });
 
-it("refreshes many guides four at a time, and starts no more once the page is left", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  const done = new Set<string>();
-  pending(guidesNamed(9), {
-    [REFRESH_GUIDE]: ({ path }) => guideJob("running", path!.guide_source_id!),
-    [JOB]: ({ path }) => guideJob(done.has(path!.job_id!) ? "succeeded" : "running", path!.job_id!),
-  });
-  const router = open("/admin/live/sources/s1");
+/** Counts what is asked for and not yet answered, each answer taking `ms`. */
+function inFlight(ms: number) {
+  let now = 0;
+  const seen = { most: 0 };
+  const answer = async <T,>(body: () => T) => {
+    seen.most = Math.max(seen.most, ++now);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    now -= 1;
+    return body();
+  };
+  return { seen, answer };
+}
+const pressRefresh = async () =>
   fireEvent.click(await screen.findByRole("button", { name: "Refresh guide now" }));
-  await vi.advanceTimersByTimeAsync(10_000);
+
+it("asks for every guide at once, four at a time, and then follows four at a time", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const asks = inFlight(200);
+  const polls = inFlight(200);
+  let done = false;
+  pending(guidesNamed(9), {
+    [REFRESH_GUIDE]: ({ path }) => asks.answer(() => guideJob("running", path!.guide_source_id!)),
+    [JOB]: ({ path }) =>
+      polls.answer(() => guideJob(done ? "succeeded" : "running", path!.job_id!)),
+  });
+  open("/admin/live/sources/s1");
+  const button = await screen.findByRole("button", { name: "Refresh guide now" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  // No job has ended, and every guide has been asked for, once.
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(new Set(calls(REFRESH_GUIDE).map(({ path }) => path!.guide_source_id)).size).toBe(9);
+  expect(calls(REFRESH_GUIDE)).toHaveLength(9);
+  expect(asks.seen.most).toBe(4);
+  expect(screen.getByRole("button", { name: "Refreshing guide" })).toBeDisabled();
+
+  done = true;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(polls.seen.most).toBe(4);
+  expect(toast.success).toHaveBeenCalledTimes(1);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["the button", false],
+  ["a source just added", true],
+])("started by %s, goes on asking when the page is left, and follows none", async (_, added) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const asks = inFlight(1_000);
+  pending(guidesNamed(9), {
+    [REFRESH_GUIDE]: ({ path }) => asks.answer(() => guideJob("running", path!.guide_source_id!)),
+    [JOB]: ({ path }) => guideJob("running", path!.job_id!),
+  });
+  const router = open(added ? "/admin/live/sources" : "/admin/live/sources/s1");
+  if (added)
+    await act(() => router.navigate("/admin/live/sources/s1", { state: { justAdded: true } }));
+  else await pressRefresh();
+  await vi.advanceTimersByTimeAsync(500);
   expect(calls(REFRESH_GUIDE)).toHaveLength(4);
-  done.add("g1");
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(calls(REFRESH_GUIDE)).toHaveLength(5);
 
   await act(() => router.navigate("/admin/live/sources"));
   await screen.findByRole("tab", { name: /Guide/ });
-  for (let i = 1; i <= 9; i++) done.add(`g${i}`);
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(calls(REFRESH_GUIDE)).toHaveLength(5);
-  expect(toast.error).not.toHaveBeenCalled();
+  expect(calls(REFRESH_GUIDE)).toHaveLength(9);
+  expect(calls(JOB)).toHaveLength(0);
+  for (const say of [toast.error, toast.success, toast.info]) expect(say).not.toHaveBeenCalled();
+});
+
+it("asks for 400 guides without passing the server's rate limit", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const at: number[] = [];
+  pending(guidesNamed(400), {
+    [REFRESH_GUIDE]: ({ path }) => {
+      at.push(Date.now());
+      return guideJob("succeeded", path!.guide_source_id!);
+    },
+  });
+  open("/admin/live/sources/s1");
+  await pressRefresh();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(at).toHaveLength(400);
+  // The server takes 120 requests a second from one address, and 120 at once.
+  const busiest = Math.max(
+    ...at.map((from) => at.filter((t) => t >= from && t < from + 1000).length),
+  );
+  expect(busiest).toBeLessThanOrEqual(100);
+});
+
+it("says a refresh failed when one guide's could not be started, and reads the others", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  pending(guidesNamed(6), {
+    [REFRESH_GUIDE]: ({ path }) => {
+      if (path!.guide_source_id === "g2") throw v2Problem(500, "internal", "No.");
+      return guideJob("succeeded", path!.guide_source_id!);
+    },
+  });
+  open("/admin/live/sources/s1");
+  await pressRefresh();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(calls(REFRESH_GUIDE)).toHaveLength(6);
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Refresh guide now" })).toBeEnabled();
+});
+
+it("offers no refresh, and starts none, while no guide is on", async () => {
+  pending([guideSource({ enabled: false })], {});
+  const router = open("/admin/live/sources");
+  await act(() => router.navigate("/admin/live/sources/s1", { state: { justAdded: true } }));
+  await screen.findByText("Channel 1");
+  expect(screen.queryByRole("button", { name: "Refresh guide now" })).toBeNull();
+  expect(calls(REFRESH_GUIDE)).toHaveLength(0);
 });
 
 it("does not call a guide refresh failed while the server is still at it", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  pending(guidesNamed(1), {
-    [REFRESH_GUIDE]: () => guideJob("running", "g1"),
-    [JOB]: () => guideJob("running", "g1"),
+  // More than are followed at once: the page waits once, not once for every four.
+  pending(guidesNamed(9), {
+    [REFRESH_GUIDE]: ({ path }) => guideJob("running", path!.guide_source_id!),
+    [JOB]: ({ path }) => guideJob("running", path!.job_id!),
   });
   open("/admin/live/sources/s1");
-  fireEvent.click(await screen.findByRole("button", { name: "Refresh guide now" }));
+  await pressRefresh();
   await vi.advanceTimersByTimeAsync(11 * 60_000);
   expect(toast.info).toHaveBeenCalledWith(
     "Guide refresh is still running. Listings appear when it finishes.",
