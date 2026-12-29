@@ -148,11 +148,6 @@
       "count": 1
     }
   },
-  "src/pages/setup-wizard/steps/SubtitlesStep.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/pages/watchtogether/StartPartySheet.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
