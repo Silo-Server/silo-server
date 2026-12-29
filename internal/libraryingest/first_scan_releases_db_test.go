@@ -20,8 +20,9 @@ import (
 
 // scanServer is a server that scans: its own connections and executor.
 type scanServer struct {
-	pool *pgxpool.Pool
-	exec *Executor
+	pool     *pgxpool.Pool
+	exec     *Executor
+	detector *notifications.AvailabilityDetector
 	// scanned runs when a full scan is stored as done, just before what is
 	// available is recorded.
 	scanned func()
@@ -58,6 +59,7 @@ func firstScanSchema(t *testing.T) (schema string) {
 	if _, err := admin.Exec(t.Context(), `
 		CREATE SCHEMA `+schema+`;
 		SET search_path = `+schema+`, public;
+		CREATE TABLE notification_first_scans (LIKE public.notification_first_scans INCLUDING ALL);
 		CREATE TABLE notification_library_seed_state (LIKE public.notification_library_seed_state INCLUDING ALL);
 		CREATE TABLE notification_content_seed_state (LIKE public.notification_content_seed_state INCLUDING ALL);`); err != nil {
 		t.Fatal(err)
@@ -85,7 +87,8 @@ func newScanServer(t *testing.T, schema string, conns int32) *scanServer {
 		folders: s,
 		now:     time.Now,
 	}
-	s.exec.SetAvailabilityDetector(notifications.NewAvailabilityDetector(notifications.NewReleaseRepository(pool)))
+	s.detector = notifications.NewAvailabilityDetector(notifications.NewReleaseRepository(pool))
+	s.exec.SetAvailabilityDetector(s.detector)
 	return s
 }
 
@@ -257,7 +260,7 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			l.expect("a new file", "a")
 
 			// A year later only the 14 days before a match count.
-			l.exec(`UPDATE `+kind.seedTable+` SET first_scan_ended_at = now() - interval '1 year' WHERE library_id = $1`, l.folder.ID)
+			l.exec(`UPDATE notification_first_scans SET ended_at = now() - interval '1 year' WHERE library_id = $1`, l.folder.ID)
 			l.addFile("b", 5)
 			l.addFile("c", 15)
 			l.match("b")
@@ -276,7 +279,9 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 				var err error
 				if busy, err = slow.pool.Acquire(t.Context()); err != nil {
 					t.Error(err)
+					return
 				}
+				t.Cleanup(busy.Release)
 			}
 			firstRecorded := l.scan(slow, true)
 			l.addFile("a", 0)
@@ -299,7 +304,9 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 					IF nextval('seed_writes') = 1 THEN RAISE EXCEPTION 'write failed'; END IF;
 					RETURN NEW;
 				END $$`)
-			l.exec(`CREATE TRIGGER fail_first BEFORE INSERT ON ` + kind.seedTable + ` FOR EACH ROW EXECUTE FUNCTION fail_first_seed_write()`)
+			for _, table := range []string{"notification_first_scans", kind.seedTable} {
+				l.exec(`CREATE TRIGGER fail_first BEFORE INSERT ON ` + table + ` FOR EACH ROW EXECUTE FUNCTION fail_first_seed_write()`)
+			}
 			t.Cleanup(func() {
 				if _, err := l.pool.Exec(context.WithoutCancel(t.Context()), `DROP FUNCTION fail_first_seed_write CASCADE; DROP SEQUENCE seed_writes`); err != nil {
 					t.Error(err)
@@ -312,6 +319,60 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			l.match("waiting")
 			l.scan(server, true)()
 			l.expect("a write that failed once", "a")
+		})
+
+		// Another server scans a folder while the first full scan is still
+		// storing its end.
+		t.Run(kind.library+"/files during the write", func(t *testing.T) {
+			l := newLibrary(t)
+			held, err := l.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = held.Rollback(context.WithoutCancel(t.Context())) })
+			var holder int
+			if err := held.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&holder); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := held.Exec(t.Context(), `LOCK TABLE notification_first_scans IN SHARE MODE`); err != nil {
+				t.Fatal(err)
+			}
+			first := newScanServer(t, schema, 1)
+			recorded := make(chan func(), 1)
+			go func() {
+				defer close(recorded) // also when the scan fails the test
+				recorded <- l.scan(first, true)
+			}()
+			for deadline, waiting := time.After(20*time.Second), false; !waiting; {
+				if err := l.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-deadline:
+					t.Fatal("the first scan did not store its end")
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+			l.addFile("a", 0)
+			l.addFile("b", 0)
+			l.match("b")
+			kinds := notifications.AvailabilityKinds{
+				Episodes: kind.itemType == "episode", Movies: kind.itemType == "movie",
+				Audiobooks: kind.itemType == "audiobook", Ebooks: kind.itemType == "ebook",
+			}
+			server.detector.HandleIngestCompleted(t.Context(), l.folder.ID, false, l.folder.Paths, kinds)
+			if err := held.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			wait, ok := <-recorded
+			if !ok {
+				t.FailNow()
+			}
+			wait()
+			l.match("a")
+			l.match("waiting")
+			l.scan(server, true)()
+			l.expect("files added while the first scan was being stored", "a", "b")
 		})
 
 		// Older builds marked a library after recording it, up to two minutes

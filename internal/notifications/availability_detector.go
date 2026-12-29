@@ -65,45 +65,45 @@ type availabilityKindOps struct {
 	recordForPaths   func(ctx context.Context, libraryID int, scopePaths []string, emitEvents bool) (int, int, error)
 }
 
-// MarkFullScan marks the library's kinds seeded as of now, the end of a full
-// scan, unless an earlier scan did. The ingest calls it before it reports the
-// scan completed and fails the scan with it: a first scan that counts as done
-// without its end stored would let the next one take its place, and titles that
-// arrived in between would never be announced. A write that fails is retried
-// with the same end.
+// MarkFullScan stores that a full scan of the library ends now, unless an
+// earlier one did. The ingest calls it before it reports the scan completed and
+// fails the scan with it: a first scan that counts as done without its end
+// stored would let the next one take its place, and titles that arrived in
+// between would never be announced. A write that fails is retried with the same
+// end.
 func (d *AvailabilityDetector) MarkFullScan(ctx context.Context, libraryID int, kinds AvailabilityKinds) error {
-	if d == nil || d.releases == nil {
+	if d == nil || d.releases == nil || !kinds.Any() {
 		return nil
 	}
-	ended := time.Now()
-	ctx, cancel := context.WithTimeout(ctx, markFullScanTimeout)
-	defer cancel()
+	var names []string
 	if kinds.Episodes {
-		if err := d.markFirstScanEnded(ctx, libraryID, EventKindEpisode, ended); err != nil {
-			return err
-		}
+		names = append(names, EventKindEpisode)
 	}
 	for _, k := range flatItemKinds {
 		if k.Selected(kinds) {
-			if err := d.markFirstScanEnded(ctx, libraryID, k.Kind, ended); err != nil {
-				return err
-			}
+			names = append(names, k.Kind)
 		}
 	}
-	return nil
-}
-
-func (d *AvailabilityDetector) markFirstScanEnded(ctx context.Context, libraryID int, kind string, ended time.Time) error {
+	markCtx, cancel := context.WithTimeout(ctx, markFullScanTimeout)
+	defer cancel()
+	var ended time.Time
 	for {
-		err := d.releases.MarkFirstScanEnded(ctx, libraryID, kind, ended)
+		var err error
+		if ended.IsZero() {
+			ended, err = d.releases.ScanClock(markCtx)
+		}
+		if err == nil {
+			err = d.releases.MarkFirstScanEnded(markCtx, libraryID, names, ended)
+		}
 		// The foreign key refuses a library that was deleted during its scan.
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); err == nil || (ok && pgErr.Code == "23503") {
 			return err
 		}
-		d.logger.WarnContext(ctx, "storing the end of a full scan failed",
-			"library_id", libraryID, "kind", kind, "error", err)
+		d.logger.WarnContext(ctx, "storing the end of a full scan failed", "library_id", libraryID, "error", err)
 		select {
 		case <-ctx.Done():
+			return ctx.Err()
+		case <-markCtx.Done():
 			return err
 		case <-time.After(markFullScanPause):
 		}
@@ -115,11 +115,11 @@ func (d *AvailabilityDetector) markFirstScanEnded(ctx context.Context, libraryID
 // detection, and the scan that seeds a new library) from subtree/file scans
 // (path-bounded detection).
 //
-// Seeding semantics: a library without a seed marker records availability
-// silently — "newly available" means newly released to this server, not newly
-// seen by the notifications feature. MarkFullScan writes the marker before the
-// first full scan completes, so that scan and later ones emit release events,
-// but only for titles whose files arrived after it (newReleaseWindow).
+// Seeding semantics: nothing is recorded until the library's first full scan
+// has ended (MarkFullScan) — "newly available" means newly released to this
+// server, not newly seen by the notifications feature. From then on every scan
+// records what it finds, and only titles whose files arrived after that scan
+// are releases (newReleaseWindow).
 func (d *AvailabilityDetector) HandleIngestCompleted(ctx context.Context, libraryID int, fullLibrary bool, scopePaths []string, kinds AvailabilityKinds) {
 	if d == nil || d.releases == nil {
 		return
@@ -164,19 +164,31 @@ func (d *AvailabilityDetector) runKind(ctx context.Context, libraryID int, fullL
 			"library_id", libraryID, "kind", ops.kind, "error", err)
 		return
 	}
-	// An unseeded library records availability silently. A subtree/file
-	// ingest never marks it: only a successful full scan proves the back
-	// catalog has been captured.
+	// Only a full scan proves the back catalog has been captured. A title
+	// recorded before that would be silent for good, so leave it to the first
+	// full scan, which can tell whether it arrived after its end.
+	if !seeded {
+		return
+	}
 	var inserted, events int
 	if fullLibrary {
-		inserted, events, err = ops.recordForLibrary(ctx, libraryID, seeded)
+		inserted, events, err = ops.recordForLibrary(ctx, libraryID, true)
 	} else {
-		inserted, events, err = ops.recordForPaths(ctx, libraryID, scopePaths, seeded)
+		inserted, events, err = ops.recordForPaths(ctx, libraryID, scopePaths, true)
 	}
 	if err != nil {
 		d.logger.WarnContext(ctx, "availability detection failed",
 			"library_id", libraryID, "kind", ops.kind, "error", err)
 		return
+	}
+
+	// Older builds emit events for every title of a library with this mark, so
+	// it follows the back catalog. This build doesn't depend on it.
+	if fullLibrary {
+		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind); err != nil {
+			d.logger.WarnContext(ctx, "seed marker write failed",
+				"library_id", libraryID, "kind", ops.kind, "error", err)
+		}
 	}
 
 	if inserted > 0 || events > 0 {
