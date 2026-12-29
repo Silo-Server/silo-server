@@ -14,7 +14,8 @@ import (
 // An imported collection's sort and sync source are decoded into their
 // types and stored as the editors encode them, never as the document's
 // bytes: a field either type lacks is refused, and so is a list URL its
-// editor would not store.
+// editor would not store. A sort that names no field selects none, so it is
+// stored as {} whatever else it holds.
 
 // maxSourceText bounds each text field of an imported sync source, as the
 // collection's source URL is bounded.

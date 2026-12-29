@@ -1738,7 +1738,8 @@ counting the ones it has (read under the account's import lock): past
 these, a collection is left out or created without its schedule, and the
 result says so. An imported collection's sort and sync source are decoded
 into their types, refusing members they lack, and stored as the editors
-encode them; each list URL its sync fetches goes through its editor's
+encode them (a sort that names no field is stored as `{}`, without its
+other members); each list URL its sync fetches goes through its editor's
 canonicalizer (`collectionutil.CanonicalCollectionSource`), and a document
 with any other is refused. The
 collection editor has no such limit. From a backup this server cannot
