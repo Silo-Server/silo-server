@@ -22,10 +22,11 @@ type SubtitleCue = subtitles.SubtitleCue
 // pipeline.
 type Translator interface {
 	// Translate returns translated cues with the same count and order as the
-	// input. onBatch, when non-nil, is called after each batch with that batch's
-	// translated cues and overall progress (done/total cues), so callers can both
-	// report progress and stream cues as they land. Implementations must honor
-	// ctx cancellation.
+	// input. onBatch, when non-nil, is called as cues are translated, one or more
+	// times per batch, with those cues and overall progress (done/total cues), so
+	// callers can both report progress and stream cues as they land. Every cue is
+	// passed once, not necessarily in input order: a repeated text can fill later
+	// cues early. Implementations must honor ctx cancellation.
 	Translate(ctx context.Context, req TranslateRequest, onBatch func(batch []SubtitleCue, done, total int)) ([]SubtitleCue, error)
 }
 

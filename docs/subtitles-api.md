@@ -376,6 +376,21 @@ replacing the media file starts a new translation. The returned job's
 translation. A transcription request never reuses a completed job; one with the
 same file, kind, `source_index`, target language and model as an active job
 returns that job.
+
+A `translate` job leaves out cues that hold only ASS vector drawing commands,
+which converted anime subtitles contain by the thousand and players show as
+text. It sends a text that repeats within 30 seconds of its previous appearance
+to the model once and uses the translation for each of those cues, which keep
+their own timing. A repeat further apart is translated again, because a short
+line can need another wording in a later scene. `total_cues` and `total` in the
+live events count the cues of the translated track, without the drawings, and
+one event carries at most 200 cues. A repeated text can deliver cues ahead of
+their turn, so clients place live cues by time, not by arrival. A track with
+nothing but drawings fails as a track with no lines. One translation sends at
+most 10,000 texts and 500,000 characters, counted once repeats are merged. A
+feature film has about 2,000 lines. A larger track fails before the first model
+request, with a reason that tells the viewer to choose another track.
+
 Clients should poll the returned job or refresh the file's subtitle inventory.
 
 Creation is `non_retryable`: send once, with no automatic authentication replay

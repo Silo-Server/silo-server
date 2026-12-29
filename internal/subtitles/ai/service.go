@@ -400,6 +400,12 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		s.finishWithError(ctx, job, err)
 		return
 	}
+	// Players show drawing commands as text, so the translated track omits them.
+	cues = withoutDrawings(cues)
+	if len(cues) == 0 {
+		s.finishWithError(ctx, job, fmt.Errorf("%w: every cue is a drawing", errSourceEmpty))
+		return
+	}
 	if job.SourceLanguage == "" {
 		job.SourceLanguage = normalizeOptionalLanguageCode(sourceLang)
 	}
