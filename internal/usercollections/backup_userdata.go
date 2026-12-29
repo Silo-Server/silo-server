@@ -52,9 +52,10 @@ type collectionsDocument struct {
 }
 
 type personalCollection struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description" bound:"8192"`
+	ID string `json:"id"`
+	// The editor limits each request to 1 MiB and can update these separately.
+	Name        string   `json:"name" bound:"1048576"`
+	Description string   `json:"description" bound:"1048576"`
 	Type        string   `json:"type"`
 	IsShared    bool     `json:"is_shared"`
 	SharedWith  []string `json:"shared_with"`
@@ -225,8 +226,7 @@ func decodeCollections(data json.RawMessage) (collectionsDocument, userdata.Summ
 	seen := map[string]bool{}
 	for i := range doc.Collections {
 		c := &doc.Collections[i]
-		if !userdata.ValidContentID(c.ID) || seen[c.ID] || strings.TrimSpace(c.Name) == "" || !userdata.ValidText(c.Name, 512) ||
-			!userdata.ValidText(c.Description, 8192) || !collectionTypes[c.Type] {
+		if !userdata.ValidContentID(c.ID) || seen[c.ID] || strings.TrimSpace(c.Name) == "" || !collectionTypes[c.Type] {
 			return doc, sum, fmt.Errorf("personal collection %q is not valid", c.ID)
 		}
 		seen[c.ID] = true
