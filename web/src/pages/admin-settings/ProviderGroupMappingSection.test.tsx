@@ -39,7 +39,8 @@ const mapping = {
   current_source: "oidc:abc",
   rules: [{ provider_group_id: "patreon_gold", provider_group_name: "Gold", access_group_id: "2" }],
   seen_groups: [],
-  managed_accounts: 3,
+  managed_accounts: 5,
+  release_accounts: 3,
   pinned_accounts: 1,
 } as unknown as GroupMapping;
 

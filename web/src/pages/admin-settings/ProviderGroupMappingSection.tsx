@@ -445,7 +445,11 @@ export function ProviderGroupMappingSection({
             onOpenChange={setConfirmOff}
             title={t("web.admin.settings.signIn.groupMapping.offConfirmTitle")}
             description={t("web.admin.settings.signIn.groupMapping.offConfirmDescription", {
-              count: mapping.managed_accounts,
+              // Accounts already in the saved fallback group don't move.
+              count:
+                draft.fallback === mapping.fallback_access_group_id
+                  ? (mapping.release_accounts ?? mapping.managed_accounts)
+                  : mapping.managed_accounts,
               group: groupName(draft.fallback, groups),
             })}
             confirmLabel={t("web.admin.settings.signIn.groupMapping.offConfirmAction")}

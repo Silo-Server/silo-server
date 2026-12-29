@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { PluginInstallation } from "@/api/types";
-import { v2ErrorText } from "@/api/v2/request";
+import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import {
   groupMappingQuery,
-  useGroupMapping,
   useSaveGroupMapping,
   type GroupMappingEditor,
 } from "@/hooks/queries/admin/groupMapping";
@@ -21,7 +20,9 @@ import { authProviderLabel } from "@/lib/externalSignInAdmin";
  */
 export function useSignInProviderImpact(installationId: number, open: boolean) {
   const t = useT();
-  const query = useGroupMapping(open ? installationId : null);
+  // Keeps this installation's answer once closed, so the text doesn't change
+  // while the confirmation animates out.
+  const query = useQuery({ ...groupMappingQuery(installationId), enabled: open });
   const groups = useAccessGroups({ enabled: open });
   // After a failed read the cache still holds the previous answer; don't show it.
   const mapping = query.isError ? undefined : query.data?.mapping;
@@ -62,19 +63,25 @@ export function useGroupRulesOffer(installation: PluginInstallation) {
   const [error, setError] = useState<string | null>(null);
 
   async function check() {
+    setError(null);
+    setOffer(await readOffer());
+  }
+
+  /** The saved mapping to offer, or null when there is nothing to turn back on. */
+  async function readOffer(): Promise<GroupMappingEditor | null> {
     try {
       const read = await queryClient.fetchQuery(groupMappingQuery(installation.id));
       const { supported, provider_active, state, rules, source, current_source } = read.mapping;
-      if (!supported || !provider_active || state !== "off") return;
+      if (!supported || !provider_active || state !== "off") return null;
       // A mapping can hold only a fallback group; its source shows it was saved.
-      if (rules.length === 0 && source === "") return;
+      if (rules.length === 0 && source === "") return null;
       // Rules for other provider groups place nobody until an administrator
       // confirms the new source in Sign-in settings.
-      if (source !== "" && current_source !== "" && source !== current_source) return;
-      setError(null);
-      setOffer(read);
+      if (source !== "" && current_source !== "" && source !== current_source) return null;
+      return read;
     } catch {
       // Only an offer: the rules can still be turned on in Sign-in settings.
+      return null;
     }
   }
 
@@ -95,6 +102,16 @@ export function useGroupRulesOffer(installation: PluginInstallation) {
       setOffer(null);
       toast.success(t("web.admin.settings.signIn.groupMapping.saved"));
     } catch (err) {
+      if (err instanceof V2ProblemError && err.status === 412) {
+        // Another administrator saved meanwhile: offer what is saved now, or
+        // close when there is nothing left to turn on.
+        const changed = t("web.admin.settings.requests.system.conflict");
+        const latest = await readOffer();
+        setOffer(latest);
+        if (latest) setError(changed);
+        else toast.error(changed);
+        return;
+      }
       setError(v2ErrorText(err, t("web.admin.settings.signIn.groupMapping.saveFailed")));
     }
   }
