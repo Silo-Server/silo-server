@@ -7,39 +7,55 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // firstScanLibrary adds files and titles to a library as scans and matching do.
 type firstScanLibrary struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	id     int
-	series string
-	prefix string
+	t                    *testing.T
+	pool                 *pgxpool.Pool
+	id                   int
+	kind, series, prefix string
 }
 
 func newFirstScanLibrary(t *testing.T, pool *pgxpool.Pool, libraryType string) *firstScanLibrary {
 	t.Helper()
-	nonce := time.Now().UnixNano()
-	l := &firstScanLibrary{t: t, pool: pool, prefix: fmt.Sprintf("first-scan-%d", nonce)}
-	l.series = l.prefix + "-series"
-	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`,
-		libraryType, l.prefix).Scan(&l.id); err != nil {
-		t.Fatal(err)
+	prefix := fmt.Sprintf("first-scan-%d", time.Now().UnixNano())
+	l := &firstScanLibrary{t: t, pool: pool, kind: libraryType, prefix: prefix, series: prefix + "-series"}
+	l.create()
+	return l
+}
+
+func (l *firstScanLibrary) create() {
+	l.t.Helper()
+	if err := l.pool.QueryRow(l.t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`,
+		l.kind, l.prefix).Scan(&l.id); err != nil {
+		l.t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		ctx := context.WithoutCancel(t.Context())
+	id := l.id
+	l.t.Cleanup(func() {
+		ctx := context.WithoutCancel(l.t.Context())
 		for _, table := range []string{"release_events", "episode_availability", "movie_availability", "item_availability"} {
-			_, _ = pool.Exec(ctx, `DELETE FROM `+table+` WHERE library_id = $1`, l.id)
+			_, _ = l.pool.Exec(ctx, `DELETE FROM `+table+` WHERE library_id = $1`, id)
 		}
-		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, l.prefix)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, l.id)
+		_, _ = l.pool.Exec(ctx, `DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, l.prefix)
+		_, _ = l.pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, id)
 		// Triggers write these for every row above, deleted ones included.
-		_, _ = pool.Exec(ctx, `DELETE FROM catalog_item_change_events WHERE library_id = $1`, l.id)
+		_, _ = l.pool.Exec(ctx, `DELETE FROM catalog_item_change_events WHERE library_id = $1`, id)
 	})
 	l.exec(`INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'series', 'Show', '{}')`, l.series)
-	l.exec(`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1 || '-s1', $1, 1)`, l.series)
-	return l
+	l.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, l.series, l.id)
+	l.exec(`INSERT INTO seasons (content_id, series_id, season_number, poster_path) VALUES ($1 || '-s1', $1, 1, '')`, l.series)
+}
+
+// comeBack is an administrator deleting the library and adding it again.
+func (l *firstScanLibrary) comeBack() {
+	l.t.Helper()
+	if err := catalog.NewFolderRepository(l.pool).Delete(l.t.Context(), l.id); err != nil {
+		l.t.Fatal(err)
+	}
+	l.create()
 }
 
 func (l *firstScanLibrary) exec(query string, args ...any) {
@@ -59,7 +75,7 @@ func (l *firstScanLibrary) addFile(name string) {
 func (l *firstScanLibrary) matchEpisode(name string, number int) {
 	l.t.Helper()
 	episode := fmt.Sprintf("%s-e%d", l.prefix, number)
-	l.exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $2 || '-s1', 1, $3, 'Episode')`,
+	l.exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, still_path) VALUES ($1, $2, $2 || '-s1', 1, $3, 'Episode', '')`,
 		episode, l.series, number)
 	l.exec(`WITH linked AS (
 			UPDATE media_files SET content_id = $1, episode_id = $2 WHERE file_path = $3 RETURNING media_folder_id, created_at
@@ -157,15 +173,19 @@ func TestTitlesOfTheFirstScanAreNeverReleasesDB(t *testing.T) {
 				detector.HandleIngestCompleted(t.Context(), l.id, false, []string{"/" + l.prefix}, tc.kinds)
 			}
 
-			l.addFile("matched")
-			l.addFile("waiting")
-			tc.match(l, "matched", 1)
-			l.whileRecording(fullScan, func() { l.addFile("just after") })
-			tc.match(l, "waiting", 2)
-			fullScan()
-			if got := l.events(); got != 0 {
-				t.Errorf("a title of the first scan that matched after it made %d release events, want none", got)
+			firstScans := func(library string) {
+				t.Helper()
+				l.addFile("matched")
+				l.addFile("waiting")
+				tc.match(l, "matched", 1)
+				l.whileRecording(fullScan, func() { l.addFile("just after") })
+				tc.match(l, "waiting", 2)
+				fullScan()
+				if got := l.events(); got != 0 {
+					t.Errorf("%s: a title of the first scan that matched after it made %d release events, want none", library, got)
+				}
 			}
+			firstScans("a new library")
 
 			before := l.events()
 			tc.match(l, "just after", 3)
@@ -197,11 +217,14 @@ func TestTitlesOfTheFirstScanAreNeverReleasesDB(t *testing.T) {
 				t.Errorf("files added 20 and 5 days before their match made %d release events, want 1", got)
 			}
 
+			l.comeBack()
+			firstScans("a library deleted and added again")
+
 			// Two first scans can be recorded at once. The one that ended a
 			// minute earlier counts, though its mark is written last.
 			two := newFirstScanLibrary(t, pool, tc.library)
-			for _, took := range []time.Duration{0, time.Minute} {
-				if err := detector.releases.MarkContentSeeded(t.Context(), two.id, tc.kind, took); err != nil {
+			for _, ago := range []time.Duration{0, time.Minute} {
+				if err := detector.releases.MarkContentSeeded(t.Context(), two.id, tc.kind, time.Now().Add(-ago)); err != nil {
 					t.Fatal(err)
 				}
 			}

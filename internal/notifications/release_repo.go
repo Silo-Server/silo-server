@@ -37,15 +37,27 @@ func (r *ReleaseRepository) IsLibrarySeeded(ctx context.Context, libraryID int) 
 }
 
 // MarkLibrarySeeded records that availability seeding completed for the
-// library. The mark is the time seeding started, took ago: a file added since
-// can still be a release (newReleaseWindow). When the seedings of two scans
-// overlap, the earlier time stays, whichever ends first.
-func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int, took time.Duration) error {
-	_, err := r.pool.Exec(ctx, `
+// library. The mark is the time seeding started: a file added since can still
+// be a release (newReleaseWindow). When the seedings of two scans overlap, the
+// earlier time stays, whichever ends first.
+func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int, started time.Time) error {
+	return r.markSeeded(ctx, started, `
 		INSERT INTO notification_library_seed_state (library_id, seeded_at)
 		VALUES ($1, now() - ($2 * interval '1 second'))
 		ON CONFLICT (library_id) DO UPDATE
-		SET seeded_at = LEAST(notification_library_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, took.Seconds())
+		SET seeded_at = LEAST(notification_library_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID)
+}
+
+// markSeeded runs a query that takes the seconds since started as its last
+// argument. The database's clock counts back from there, as it dates files too.
+func (r *ReleaseRepository) markSeeded(ctx context.Context, started time.Time, query string, args ...any) error {
+	// Waiting for a connection must not move the mark.
+	conn, err := r.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	_, err = conn.Exec(ctx, query, append(args, time.Since(started).Seconds())...)
 	return err
 }
 
@@ -231,16 +243,15 @@ func (r *ReleaseRepository) IsContentSeeded(ctx context.Context, libraryID int, 
 }
 
 // MarkContentSeeded is MarkLibrarySeeded for the library and content kind.
-func (r *ReleaseRepository) MarkContentSeeded(ctx context.Context, libraryID int, kind string, took time.Duration) error {
+func (r *ReleaseRepository) MarkContentSeeded(ctx context.Context, libraryID int, kind string, started time.Time) error {
 	if kind == EventKindEpisode {
-		return r.MarkLibrarySeeded(ctx, libraryID, took)
+		return r.MarkLibrarySeeded(ctx, libraryID, started)
 	}
-	_, err := r.pool.Exec(ctx, `
+	return r.markSeeded(ctx, started, `
 		INSERT INTO notification_content_seed_state (library_id, kind, seeded_at)
 		VALUES ($1, $2, now() - ($3 * interval '1 second'))
 		ON CONFLICT (library_id, kind) DO UPDATE
-		SET seeded_at = LEAST(notification_content_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, kind, took.Seconds())
-	return err
+		SET seeded_at = LEAST(notification_content_seed_state.seeded_at, EXCLUDED.seeded_at)`, libraryID, kind)
 }
 
 // RecordItemAvailabilityForLibrary inserts availability rows for every item

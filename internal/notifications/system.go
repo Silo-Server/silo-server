@@ -614,7 +614,7 @@ func (s *System) SeedAvailability(ctx context.Context, progress func(percent int
 			if err != nil {
 				return fmt.Errorf("seed library %d (%s): %w", libraryID, pass.kind, err)
 			}
-			if err := s.Releases.MarkContentSeeded(ctx, libraryID, pass.kind, time.Since(started)); err != nil {
+			if err := s.Releases.MarkContentSeeded(ctx, libraryID, pass.kind, started); err != nil {
 				return fmt.Errorf("mark library %d seeded (%s): %w", libraryID, pass.kind, err)
 			}
 			totalSeeded += inserted

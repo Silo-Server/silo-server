@@ -129,7 +129,7 @@ func (d *AvailabilityDetector) runKind(ctx context.Context, started time.Time, l
 	}
 
 	if fullLibrary && !seeded {
-		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind, time.Since(started)); err != nil {
+		if err := d.releases.MarkContentSeeded(ctx, libraryID, ops.kind, started); err != nil {
 			d.logger.WarnContext(ctx, "seed marker write failed",
 				"library_id", libraryID, "kind", ops.kind, "error", err)
 		} else {
