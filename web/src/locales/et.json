@@ -182436,6 +182436,44 @@
       "value": "AI-funktsioonid"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käivitub kell 04:00 serveri ajavööndis, säilitab 7 koopiat ja teeb varukoopia enne versiooniuuendusi."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varundab andmebaasi ning üleslaaditud pildid, avatarid ja subtiitrid, kuid mitte teie meediafaile. Ajakava saate hiljem muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Serveri varukoopiate seadete laadimine ebaõnnestus."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Kasutatakse ämbrit "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Varundage oma serverit regulaarselt"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -182488,6 +182526,12 @@
       "value": "Serveri seadete laadimine ebaõnnestus."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Sisestage täielik aadress ilma teeta, näiteks http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -182515,7 +182559,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOS-i ja Androidi rakendusteni jõudmiseks saadab Silo päringu Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa kunagi pealkirju, sõnumite teksti ega nimesid. Rakendus laadib sisu teie enda serverist."
+      "value": "Kasutab teenust Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -182527,7 +182571,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Kas lubada telefoni ja tahvelarvuti teavitused?"
+      "value": "Tõuketeavituste lubamine"
     }
   ],
   "web.setup.choices.reload": [
@@ -182978,10 +183022,40 @@
       "value": "Teie meediakogud"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Pealkirjad ja pildid"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Milliste teenusepakkujate poole Silo pöördub, mis järjekorras ja kas lugeda teie meedia kõrvale salvestatud faile."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Uus meediakogu"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Muudatusi ei saa jälgida"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Eelvaated ja vahelejäetavate osade tuvastamine"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Peatükkide pisipildid, kerimise eelvaated ja vahelejäetavate osade leidmine. Need töötavad taustal protsessoril."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -183048,6 +183122,12 @@
     {
       "type": 0,
       "value": "Lisage oma meedia"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Muudatusi jälgitakse"
     }
   ],
   "web.setup.media.addFailed": [
@@ -183158,6 +183238,18 @@
     {
       "type": 0,
       "value": "Meediakausta ei leitud"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muud keeled"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varukeel, kui pealkiri puudub, ja lisakeeled, mida esimesel skannimisel salvestada."
     }
   ],
   "web.setup.media.overlaps": [
@@ -183712,6 +183804,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varukoopiad"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183904,6 +184002,24 @@
     {
       "type": 0,
       "value": "Teie pealkirjade otsimine…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Seadista Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Laske Sonarril, Radarril ja teistel rakendustel Silole teada anda, kui saabuvad uued failid"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Kinnita varukoopia võti"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -184724,6 +184840,180 @@
     {
       "type": 0,
       "value": "Salvestatud kasutajanime säilitamiseks jätke väli tühjaks."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Kontrollimine, kas Silo saab neid kaustu jälgida…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo värskendab seda meediakogu mõne sekundi jooksul, kui faile lisatakse, ümber nimetatakse või eemaldatakse."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ei saa kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " jälgida."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Öine skannimine leiab uued failid siiski üles. Et need kiiremini kätte saada, seadistage pärast häälestust Autoscan, et Sonarr, Radarr ja teised rakendused annaksid Silole teada, kui failid saabuvad."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Selle serveri jälgitavate kaustade piirang on täis, seega ei saa Silo kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " jälgida."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Kaust "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " asub võrgukettal ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), mis ei teavita Silot muudatustest, seega ei saa Silo seda jälgida."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Möödus minut ja Silo ei näinud kaustas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ühtegi muudatust."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Uusi faile leiavad ainult öine skannimine, Autoscan või nupp „Skanni kohe“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "See server lubab Silol neid kaustu jälgida. Testige, et olla kindel, et muudatused jõuavad kohale."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Muudatuste jälgimine"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testi jälgimist"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testi uuesti"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Arvesse läheb iga muudatus otse selles kaustas. Silo ootab ühe minuti ja värskendab siin olekut kohe, kui muudatust näeb."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo ei saanud testi käivitada."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Looge kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " uus kaust"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Kaust "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " asub koond- või jagatud kettal ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Väljaspool seda ühenduspunkti tehtud muudatused ei pruugi Siloni jõuda, seega testige, et olla kindel."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo nägi muudatust kaustas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", seega jälgimine töötab. Kui lõite testkausta, võite selle nüüd kustutada."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
