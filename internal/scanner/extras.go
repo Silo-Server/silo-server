@@ -811,27 +811,37 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 			}
 		}
 		for batch := range slices.Chunk(sameFile, extraBatchSize) {
-			stillSources, err := s.unchangedExtras(ctx, batch, existingByPath)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				slog.WarnContext(ctx, "scanner: checking unchanged extras failed", "component", "scanner", "folder_id", folderID, "error", err)
-			}
-			var changed []extraCandidate
-			for _, lookup := range batch {
-				path := lookup.candidate.Path
-				if stillSource, ok := stillSources[path]; ok {
-					s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSource, stillDirs)
+			// Writing the changed ones takes time too, so check the rest again
+			// after it.
+			for len(batch) > 0 {
+				stillSources, err := s.unchangedExtras(ctx, batch, existingByPath)
+				if err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "scanner: checking unchanged extras failed", "component", "scanner", "folder_id", folderID, "error", err)
+				}
+				var unchanged []extraParentLookup
+				for _, lookup := range batch {
+					if ctx.Err() != nil {
+						return
+					}
+					if _, ok := stillSources[lookup.candidate.Path]; ok {
+						unchanged = append(unchanged, lookup)
+					} else if !yield(lookup.candidate) {
+						return
+					}
+				}
+				if len(unchanged) < len(batch) {
+					batch = unchanged
+					continue
+				}
+				for _, lookup := range batch {
+					if ctx.Err() != nil {
+						return
+					}
+					path := lookup.candidate.Path
+					s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSources[path], stillDirs)
 					stats.Unchanged++
-				} else {
-					changed = append(changed, lookup.candidate)
 				}
-			}
-			for _, candidate := range changed {
-				if !yield(candidate) {
-					return
-				}
+				break
 			}
 		}
 	}

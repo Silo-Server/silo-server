@@ -235,32 +235,49 @@ func TestRescanOfUnchangedExtrasDB(t *testing.T) {
 		t.Errorf("owners after the rematch = %v, want %s for both extras", got, second)
 	}
 
-	// A rematch while the scan is still busy with a changed extra.
-	trailer := filepath.Join(lib.root, film+"-trailer.mkv")
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(trailer, later, later); err != nil {
-		t.Fatal(err)
-	}
-	third := fmt.Sprintf("extras-%d-third", lib.folder.ID)
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, third) })
-	lock, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := lock.Exec(t.Context(), `SELECT 1 FROM media_extras WHERE content_id = (SELECT extra_id FROM media_files WHERE file_path = $1) FOR UPDATE`, trailer); err != nil {
-		t.Fatal(err)
-	}
-	scanned := make(chan error, 1)
-	go func() {
-		_, err := lib.scanner.ScanFolder(t.Context(), lib.folder)
-		scanned <- err
-	}()
-	waitForBlockedBy(t, pool, int(lock.Conn().PgConn().PID()))
-	match(third)
-	if err := errors.Join(lock.Rollback(t.Context()), <-scanned); err != nil {
-		t.Fatal(err)
-	}
-	if got := lib.lines("rematched during the scan", `SELECT e.parent_id FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1 AND f.file_path LIKE '%/making-of.mkv'`); !slices.Equal(got, []string{third}) {
-		t.Errorf("owner of the unchanged extra = %v, want %s", got, third)
+	// A rematch while the scan is still busy with an extra that changed.
+	trailer, featurette := filepath.Join(lib.root, film+"-trailer.mkv"), filepath.Join(lib.root, "Film (2020)/Extras/making-of.mkv")
+	for i, tc := range []struct {
+		name, changed, other string
+		change               func()
+	}{
+		{"file", trailer, featurette, func() {
+			later := time.Now().Add(time.Hour)
+			if err := os.Chtimes(trailer, later, later); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"title", featurette, trailer, func() {
+			exec(`UPDATE media_extras SET title = 'Old' WHERE content_id = (SELECT extra_id FROM media_files WHERE file_path = $1)`, featurette)
+		}},
+	} {
+		lib.scan("before a changed " + tc.name)
+		tc.change()
+		item := fmt.Sprintf("extras-%d-during-%d", lib.folder.ID, i)
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+		lock, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = lock.Rollback(context.Background()) })
+		if _, err := lock.Exec(t.Context(), `SELECT 1 FROM media_extras WHERE content_id = (SELECT extra_id FROM media_files WHERE file_path = $1) FOR UPDATE`, tc.changed); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		t.Cleanup(cancel)
+		scanned := make(chan error, 1)
+		go func() {
+			_, err := lib.scanner.ScanFolder(ctx, lib.folder)
+			scanned <- err
+		}()
+		waitForBlockedBy(t, pool, int(lock.Conn().PgConn().PID()))
+		match(item)
+		if err := errors.Join(lock.Rollback(t.Context()), <-scanned); err != nil {
+			t.Fatal(err)
+		}
+		if got := lib.lines(tc.name, `SELECT e.parent_id FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id
+			WHERE f.media_folder_id = $1 AND f.file_path = '`+tc.other+`'`); !slices.Equal(got, []string{item}) {
+			t.Errorf("changed %s: owner of the other extra = %v, want %s", tc.name, got, item)
+		}
 	}
 }
