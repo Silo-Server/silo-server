@@ -102,7 +102,7 @@ func extractPathEvidence(filePath string, libraryType string, libraryRoots ...st
 	parentBase := filepath.Base(parentDir)
 	dirParts := directorySegmentsWithinRoot(cleanFilePath, libraryRoot)
 	episode, hasEpisodePattern := parseEpisodeToken(nameNoExt, dirParts, libraryRoot != "", false)
-	hasSeasonStructure, _ := detectSeasonStructure(dirParts, nameNoExt, episode.seriesTitle, hasEpisodePattern, libraryRoot != "")
+	hasSeasonStructure, _, _ := scanSeasonStructure(dirParts, nameNoExt, episode.seriesTitle, hasEpisodePattern, libraryRoot != "")
 	parentTitle, parentYear, parentTrusted := parseInferFolderTitleYear(parentBase)
 	if parentDir == libraryRoot {
 		parentTitle, parentYear, parentTrusted = "", 0, false
