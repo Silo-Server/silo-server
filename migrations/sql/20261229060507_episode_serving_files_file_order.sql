@@ -8,9 +8,8 @@
 --
 -- Partial indexes over multi-episode anchors and parked episodes keep ordinary
 -- series inserts, updates, and deletes free of table scans or neighbor
--- refreshes. A BEFORE DELETE trigger on episodes unlinks only multi-episode
--- files anchored on the deleted episode while its row is still visible so
--- trg_episode_catalog_entries_media_files_update clears spanned entries cleanly.
+-- refreshes. Record disappearing spans before the foreign key clears the
+-- anchor, then refresh their remaining members after the episode is gone.
 
 CREATE INDEX IF NOT EXISTS idx_media_files_multi_episode_anchor
     ON public.media_files (episode_id, media_folder_id)
@@ -40,6 +39,10 @@ CREATE TABLE IF NOT EXISTS public.episode_catalog_span_reconcile (
 
 CREATE INDEX IF NOT EXISTS idx_episode_catalog_span_reconcile_folder
     ON public.episode_catalog_span_reconcile (media_folder_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_episode_catalog_span_deleted_anchor
+    ON public.episode_catalog_span_reconcile (episode_id)
+    WHERE episode_id IS NOT NULL AND file_season IS NOT NULL;
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.episode_serving_files(p_episode_id text, p_media_folder_id integer)
@@ -310,22 +313,20 @@ $$;
 CREATE OR REPLACE FUNCTION public.episode_catalog_entries_episodes_before_delete_trigger()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    -- Unlink multi-episode files anchored on OLD before OLD disappears from
-    -- episodes (instead of letting FK ON DELETE SET NULL run after OLD is gone)
-    -- so trg_episode_catalog_entries_media_files_update refreshes spanned rows.
-    -- Uses idx_media_files_multi_episode_anchor; ordinary episodes take one
-    -- empty index probe.
-    IF EXISTS (
-        SELECT 1
-        FROM public.media_files mf
-        WHERE mf.episode_id = OLD.content_id
-          AND mf.multi_episode_end > mf.multi_episode_start
-    ) THEN
-        UPDATE public.media_files
-        SET episode_id = NULL
-        WHERE episode_id = OLD.content_id
-          AND multi_episode_end > multi_episode_start;
-    END IF;
+    -- Leave unlinking to ON DELETE SET NULL. Doing it here can make the
+    -- missing-entry refresh publish a new version of OLD during its own
+    -- deletion (27000). Save the range while the link is still visible.
+    INSERT INTO public.episode_catalog_span_reconcile (
+        media_folder_id, series_id, episode_id, file_season, span_start, span_end
+    )
+    SELECT DISTINCT mf.media_folder_id, OLD.series_id, OLD.content_id,
+           COALESCE(OLD.file_season_number, OLD.season_number),
+           GREATEST(mf.multi_episode_start, COALESCE(OLD.file_episode_number, OLD.episode_number) + 1),
+           LEAST(mf.multi_episode_end, COALESCE(OLD.file_episode_number, OLD.episode_number) + 10)
+    FROM public.media_files mf
+    JOIN public.media_folders f ON f.id = mf.media_folder_id
+    WHERE mf.episode_id = OLD.content_id
+      AND mf.multi_episode_end > mf.multi_episode_start;
     RETURN OLD;
 END;
 $$;
@@ -358,25 +359,31 @@ DECLARE
 BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM public.episode_catalog_entries WHERE episode_id = OLD.content_id;
-        -- Uses idx_episodes_parked_file_place; ordinary series with no parked
-        -- rows pay one empty index probe and zero neighbor refreshes.
-        IF NOT OLD.unlisted THEN
-            old_file_season := COALESCE(OLD.file_season_number, OLD.season_number);
-            old_file_episode := COALESCE(OLD.file_episode_number, OLD.episode_number);
-            FOR rec IN
-                SELECT DISTINCT el.episode_id, el.media_folder_id
-                FROM public.episodes e
-                JOIN public.episode_libraries el ON el.episode_id = e.content_id
-                WHERE e.series_id = OLD.series_id
-                  AND e.unlisted
-                  AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
-                  AND COALESCE(e.file_season_number, e.season_number) = old_file_season
-                  AND COALESCE(e.file_episode_number, e.episode_number) = old_file_episode
-                ORDER BY el.episode_id, el.media_folder_id
-            LOOP
-                PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
-            END LOOP;
-        END IF;
+        -- Refresh disappearing spans and newly uncovered parked episodes
+        -- together in the same entry lock order as a file edit.
+        FOR rec IN
+            SELECT el.episode_id, el.media_folder_id
+            FROM public.episode_catalog_span_reconcile m
+            JOIN public.episodes e ON e.series_id = m.series_id
+                 AND COALESCE(e.file_season_number, e.season_number) = m.file_season
+                 AND COALESCE(e.file_episode_number, e.episode_number) BETWEEN m.span_start AND m.span_end
+            JOIN public.episode_libraries el ON el.episode_id = e.content_id
+                 AND el.media_folder_id = m.media_folder_id
+            WHERE m.episode_id = OLD.content_id AND m.file_season IS NOT NULL
+            UNION
+            SELECT el.episode_id, el.media_folder_id
+            FROM public.episodes e
+            JOIN public.episode_libraries el ON el.episode_id = e.content_id
+            WHERE NOT OLD.unlisted
+              AND e.series_id = OLD.series_id
+              AND e.unlisted
+              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+              AND COALESCE(e.file_season_number, e.season_number) = COALESCE(OLD.file_season_number, OLD.season_number)
+              AND COALESCE(e.file_episode_number, e.episode_number) = COALESCE(OLD.file_episode_number, OLD.episode_number)
+            ORDER BY episode_id, media_folder_id
+        LOOP
+            PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
+        END LOOP;
         RETURN OLD;
     END IF;
 
@@ -441,22 +448,22 @@ BEGIN
     IF NOT span_state_changed THEN
         PERFORM public.refresh_episode_catalog_entries_for_episode(NEW.content_id);
     ELSIF NOT direct_catalog_changed AND NOT file_place_changed THEN
-        -- Unlisted/parked-only transitions (such as default-order relisting
-        -- before RefreshSeriesAirDates locks the parent media_items row) must
-        -- not synchronously lock episode_catalog_entries ahead of media_items;
-        -- record uncontended span-reconcile markers only when a present
-        -- multi-episode file exists in the series and folder.
+        -- Relisting must not lock entries before RefreshSeriesAirDates locks
+        -- the parent. Mark just this file position in each affected folder.
+        -- A concurrent file restore can have its own marker consumed before
+        -- this change commits, even if no file is visible here. Coverage is
+        -- determined by the anchor episode, independent of media_files.content_id.
         INSERT INTO public.episode_catalog_span_reconcile (
-            media_folder_id, series_id, episode_id, file_season, span_start, span_end
+            media_folder_id, series_id, file_season, span_start, span_end
         )
-        SELECT DISTINCT m.media_folder_id, NEW.series_id, m.episode_id,
-               NULL::integer, NULL::integer, NULL::integer
+        SELECT DISTINCT m.media_folder_id, NEW.series_id, new_file_season,
+               new_file_episode, new_file_episode
         FROM (
-            SELECT el.media_folder_id, NEW.content_id AS episode_id
+            SELECT el.media_folder_id
             FROM public.episode_libraries el
             WHERE el.episode_id = NEW.content_id
             UNION ALL
-            SELECT el.media_folder_id, e.content_id AS episode_id
+            SELECT el.media_folder_id
             FROM public.episodes e
             JOIN public.episode_libraries el ON el.episode_id = e.content_id
             WHERE e.content_id <> NEW.content_id
@@ -466,15 +473,7 @@ BEGIN
               AND COALESCE(e.file_season_number, e.season_number) = new_file_season
               AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
         ) m
-        JOIN public.media_folders f ON f.id = m.media_folder_id
-        WHERE EXISTS (
-            SELECT 1
-            FROM public.media_files mf
-            WHERE mf.media_folder_id = m.media_folder_id
-              AND mf.content_id = NEW.series_id
-              AND mf.missing_since IS NULL
-              AND mf.multi_episode_end > mf.multi_episode_start
-        );
+        JOIN public.media_folders f ON f.id = m.media_folder_id;
     ELSE
         -- Arms 2 and 3 probe idx_media_files_multi_episode_anchor and
         -- idx_episodes_parked_file_place, keeping ordinary renumbers cheap

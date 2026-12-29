@@ -352,6 +352,10 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 			t.Fatalf("applied %d episode sort migrations, want %d, err = %v", got, want, err)
 		}
 	}
+	// An entry writer defers the optional direct sort keys while allowing
+	// the required migrations on media_files and media_items to finish.
+	// Then exercise the file writer with only the sort pending.
+	boot("LOCK episode_catalog_entries IN ROW EXCLUSIVE MODE", 0, StartupOptions{})
 	const writer = "LOCK media_files IN ROW EXCLUSIVE MODE"
 	boot(writer, 0, StartupOptions{})
 	// On another busy boot, avoid a redundant pre-upgrade backup.

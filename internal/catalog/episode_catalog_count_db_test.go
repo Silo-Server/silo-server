@@ -858,6 +858,12 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		if !slices.Equal(got, want) || !slices.Equal(got, expected) {
 			t.Fatalf("SpannedEpisodeIDsSQL = %v, SpannedEpisodesSQL = %v, want %v", got, want, expected)
 		}
+
+		// This anchor has a file but no library membership. Refreshing the
+		// missing entry during BEFORE DELETE would update the row being deleted.
+		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, altShow+"-f1"); err != nil {
+			t.Fatalf("delete anchor without membership: %v", err)
+		}
 	})
 
 	// Alternate-order multi-episode parity: S02E01-E02 displayed as S01E10-E11
@@ -896,7 +902,7 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			  VALUES($1,$5,1,10,2,1,false,'provider','First','2026-01-01'),
 			        ($2,$5,1,11,2,2,false,'provider','Next','2026-01-02'),
 			        ($3,$5,2,2,-1,-1,false,'provider','Unmapped','2026-01-03'),
-			        ($4,$5,9,99,2,2,true,'provider','Parked','2026-01-04')`,
+			        ($4,$5,9,99,2,2,true,'provider','A Parked','2026-01-04')`,
 				[]any{firstID, nextID, unmappedID, parkedID, altOrderShow}},
 			{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at)
 			  VALUES($1,$5,'2026-01-01 00:00:00+00'),
@@ -973,6 +979,66 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 					t.Fatalf("%s (%s) PreviewPage total=%d items=%v; want %d (%v)", tc.name, sort.Field, total, got, len(want), want)
 				}
 			}
+		}
+
+		// A file writer can commit and have its marker consumed while the
+		// listed rival's unlisting is still invisible. The parked episode then
+		// inherits the file and wins the title tie on the very first page.
+		for _, tc := range []struct {
+			name      string
+			contentID string
+			missing   bool
+		}{
+			{"restore missing span", altOrderShow, true},
+			{"restore span with mismatched content ID", showID, true},
+			{"edit present span with mismatched content ID", showID, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = CASE WHEN $3 THEN NOW() END,
+					content_id = $2, bitrate = 1000 WHERE episode_id = $1`, firstID, tc.contentID, tc.missing); err != nil {
+					t.Fatal(err)
+				}
+				tx, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback(context.Background()) }()
+				if _, err := tx.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, nextID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NULL, bitrate = 2000 WHERE episode_id = $1`, firstID); err != nil {
+					t.Fatal(err)
+				}
+				if err := altExec.reconcileEpisodeCatalogSpans(ctx, altLib); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+
+				def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{altLib}, Sort: QuerySort{Field: "bitrate", Order: "desc"}}
+				items, _, _, err := altExec.PreviewPage(ctx, def, altAccess, 1, 0, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cached, live string
+				if err := pool.QueryRow(ctx, `SELECT COALESCE(max_bitrate::text, 'NULL'),
+					COALESCE((SELECT MAX(bitrate)::text FROM episode_serving_files($1, $2)), 'NULL')
+					FROM episode_catalog_entries WHERE episode_id = $1 AND media_folder_id = $2`, parkedID, altLib).Scan(&cached, &live); err != nil {
+					t.Fatal(err)
+				}
+				if got := contentIDs(items); !slices.Equal(got, []string{parkedID}) || live != "2000" || cached != live {
+					t.Errorf("first by bitrate = %v, cached = %v, live = %v, want %s at 2000", got, cached, live, parkedID)
+				}
+				if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = false WHERE content_id = $1`, nextID); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = $2 WHERE episode_id = $1`, firstID, altOrderShow); err != nil {
+			t.Fatal(err)
 		}
 
 		// Trigger check: parking nextID (unlisted=true) removes the listed rival
@@ -1734,8 +1800,7 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatalf("expected 0 markers after multi-batch reconcile drain, got %d", remainingBatchMarkers)
 		}
 
-		// Verify deleting the anchor episode (BEFORE DELETE unlinks the
-		// multi-episode file before OLD disappears) clears 720p from nextID's
+		// Verify deleting the anchor episode clears 720p from nextID's
 		// episode_catalog_entries row as well as all query paths.
 		if _, err := pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, firstID); err != nil {
 			t.Fatal(err)
