@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -59,6 +60,9 @@ type File struct {
 		Credits *Artifact `json:"credits"`
 		Tail    *Artifact `json:"tail"`
 	} `json:"artifacts"`
+	// MovieSilences are the silences of a movie's tail window, null when they
+	// were not recorded.
+	MovieSilences []Range `json:"movie_silences"`
 }
 
 // Range is a start and an end in seconds.
@@ -166,9 +170,23 @@ func (s *Season) replayFiles(mode Mode) []intromarkers.ReplayFile {
 			Intro:     f.Artifacts.Intro.artifact(f.File),
 			Credits:   f.Artifacts.Credits.artifact(f.File),
 			Tail:      f.Artifacts.Tail.artifact(f.File),
+
+			MovieSilences: intervals(f.MovieSilences),
 		}
 	}
 	return files
+}
+
+// intervals converts ranges, keeping nil, which means not recorded.
+func intervals(ranges []Range) []mediasample.Interval {
+	if ranges == nil {
+		return nil
+	}
+	converted := make([]mediasample.Interval, len(ranges))
+	for i, r := range ranges {
+		converted[i] = mediasample.Interval{Start: r[0], End: r[1]}
+	}
+	return converted
 }
 
 func (f *File) namedChapters(title func(i int) string) []models.MediaChapter {

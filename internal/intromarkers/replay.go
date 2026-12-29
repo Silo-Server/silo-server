@@ -8,13 +8,15 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Replay runs detection over evidence read from somewhere other than the
 // database, for cmd/markerbench. It calls the functions the analyzer calls and
 // reads no media, so what the analyzer would read again is missing: a chapter
-// intro keeps its authored end, and a movie's start is not moved to a silence.
+// intro keeps its authored end, and a movie's start moves to a silence only when
+// ReplayFile.MovieSilences holds the silences of its tail.
 
 // ReplayFile is a candidate with its stored artifacts, payloads still packed.
 // A nil artifact is one the database does not hold.
@@ -23,6 +25,10 @@ type ReplayFile struct {
 	Intro     *mediaartifact.Artifact
 	Credits   *mediaartifact.Artifact
 	Tail      *mediaartifact.Artifact
+	// MovieSilences are the silences of a movie's whole tail window. The
+	// server reads only those around the start it placed and stores none. Nil
+	// means nobody recorded them.
+	MovieSilences []mediasample.Interval
 }
 
 // ReplayPlacement is the marker detection gives one file and the evidence it
@@ -233,13 +239,34 @@ func ReplayMovie(file ReplayFile) ReplayPlacement {
 	}
 	evidence := creditsEvidence{Keyframes: classifyKeyframes(tail.Frames, false)}
 	p.describe(candidate, evidence, false, false)
-	// Without a silence reader the only error placeMovieCredits returns, the
-	// reader's, cannot occur.
-	p.Segment, p.Placed, _ = placeMovieCredits(candidate, evidence.Keyframes, nil)
+	var silences func(fingerprintWindow) ([]mediasample.Interval, error)
+	if file.MovieSilences != nil && candidate.hasAudio() {
+		p.Silences = true
+		silences = func(window fingerprintWindow) ([]mediasample.Interval, error) {
+			return silencesWithin(file.MovieSilences, window), nil
+		}
+	}
+	// The only error placeMovieCredits returns is the reader's, and this one
+	// has none.
+	p.Segment, p.Placed, _ = placeMovieCredits(candidate, evidence.Keyframes, silences)
 	if p.Placed {
 		p.StartFrom = creditsStartFrom(p.Segment.Start, evidence)
 	}
 	return p
+}
+
+// silencesWithin returns the silences a read of window alone would report: a
+// silence cut by the window counts from the cut, if what is left is still long
+// enough to be one.
+func silencesWithin(silences []mediasample.Interval, window fingerprintWindow) []mediasample.Interval {
+	var within []mediasample.Interval
+	for _, silence := range silences {
+		start, end := math.Max(silence.Start, window.Start), math.Min(silence.End, window.End)
+		if end-start >= tailSilenceSeconds {
+			within = append(within, mediasample.Interval{Start: start, End: end})
+		}
+	}
+	return within
 }
 
 // replayTail returns a candidate's tail pass, or nil when there is none

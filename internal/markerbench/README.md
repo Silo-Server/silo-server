@@ -44,9 +44,10 @@ on the server.
 The tool calls the functions the analyzer calls, but some production steps read
 the media again:
 
-- **Movie starts are scored without their last refinement.** The server reads
-  the audio near the start it placed and may move the start to the end of a
-  silence. That read is not cached.
+- The server reads the audio near a movie's placed start and may move the start
+  to the end of a silence. That read is not cached. `movie_silences` in the
+  export, the silences of the whole tail window, stands in for it. Without that
+  field the movie is scored where video put the start.
 - A chapter intro keeps its authored end. The server may extend it to a silence
   (`chapter:silence:v2`).
 - Markers copied from another version of an episode are not replayed.

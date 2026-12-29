@@ -106,3 +106,46 @@ func TestReplayPlacesWhatTheAnalyzerWrites(t *testing.T) {
 		t.Fatalf("credits of file %d start from %q, want the chapter edge", credits[2].FileID, credits[2].StartFrom)
 	}
 }
+
+// The server reads only the audio around the start it placed. A replay cuts
+// that read out of the recorded silences of the whole tail, so a silence that
+// began before it must look cut there too.
+func TestReplayMovieReadsRecordedSilences(t *testing.T) {
+	const duration = 7200.0
+	candidate := Candidate{FileID: 1, DurationSeconds: duration, CodecVideo: "h264", CodecAudio: "aac"}
+	spec := movieTailSpec(candidate)
+	var tail creditsTail
+	for _, at := range movieTailSamples(spec.window) {
+		frame := stats(0, 0, 5, [5]float32{16, 40, 90, 160, 235}, [4]float32{5, 40, 60, 90})
+		if at >= 6600 {
+			frame = stats(90, 92, 94, [5]float32{16, 16, 25, 18, 235}, [4]float32{0, 0, 1, 2})
+		}
+		frame.Seconds = at
+		tail.Frames = append(tail.Frames, frame)
+	}
+	repo := &fakeIntroRepository{}
+	analyzer := &Analyzer{repo: repo, logger: slog.New(slog.DiscardHandler)}
+	if err := analyzer.storeCreditsTail(context.Background(), candidate, spec, tail); err != nil {
+		t.Fatal(err)
+	}
+	artifact := repo.artifact(1, ArtifactKindCreditsTail)
+	video := ReplayMovie(ReplayFile{Candidate: candidate, Tail: &artifact})
+	if !video.Placed {
+		t.Fatal("no credits placed from video")
+	}
+	at := video.Segment.Start
+	for _, tt := range []struct {
+		name     string
+		silences []mediasample.Interval
+		want     float64
+	}{
+		{"none in the tail", []mediasample.Interval{}, at},
+		{"between the story and the credits", []mediasample.Interval{{Start: at - 2, End: at - 1}}, at - 1},
+		{"begun before the read", []mediasample.Interval{{Start: at - 60, End: at - 1}}, at},
+	} {
+		got := ReplayMovie(ReplayFile{Candidate: candidate, Tail: &artifact, MovieSilences: tt.silences})
+		if !got.Placed || math.Abs(got.Segment.Start-tt.want) > 1e-6 || !got.Silences {
+			t.Errorf("%s: start %v (placed %v), want %v", tt.name, got.Segment.Start, got.Placed, tt.want)
+		}
+	}
+}
