@@ -78,7 +78,7 @@ func seedBoxSets(t *testing.T) boxSetFixture {
 		{"second", "Alpha Kappa Two", "PG", 2003, 102, 102, f.franchise},
 		{"first", "Zulu Kappa One", "PG", 2001, 101, 101, f.franchise},
 		{"third", "Mike Three", "PG", 2005, 103, 103, f.franchise},
-		{"hidden", "Bravo Four", "R", 2007, 104, 104, f.franchise},
+		{"hidden", "Bravo Three Four", "R", 2007, 104, 104, f.franchise},
 		{"stale", "Charlie Stale", "PG", 2009, 105, 999, f.franchise},
 		{"lonely", "Lonely Kappa Sequel", "PG", 2010, 201, 201, f.single},
 		{"solo", "Standalone", "PG", 2012, 301, 301, 0},
@@ -169,5 +169,48 @@ func TestMovieBoxSetDB(t *testing.T) {
 	}
 	if got, ok := lookup("second", 0); ok {
 		t.Fatalf("box set with box sets off = %+v, want none", got)
+	}
+}
+
+// TestBoxSetSearchDB checks a search that first narrows to matching
+// collections: it finds a box set by its name or by two of its titles, and a
+// title the viewer cannot see counts for neither.
+func TestBoxSetSearchDB(t *testing.T) {
+	f := seedBoxSets(t)
+	ctx := t.Context()
+	minTitles := boxSetSearchMinTitles
+	boxSetSearchMinTitles = 0
+	t.Cleanup(func() { boxSetSearchMinTitles = minTitles })
+	// A search narrows only when under a tenth of the collections match.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tmdb_movie_collections (tmdb_collection_id, name) SELECT $1::bigint + n, 'Filler ' || n FROM generate_series(1, 40) n`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tmdb_movie_collections WHERE tmdb_collection_id > $1 AND tmdb_collection_id <= $1::bigint + 40`, f.single)
+	})
+	executor := &QueryExecutor{Pool: f.pool}
+	kappa := []string{"%kappa%"}
+	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []int{f.lib}, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
+		t.Fatalf("matches = %v, narrow = %v, %v; want the franchise, narrowed", ids, narrow, err)
+	}
+	everything := AccessFilter{AllowedLibraryIDs: []int{f.lib}}
+	for _, tc := range []struct {
+		name, query string
+		viewer      AccessFilter
+		want        []int64
+	}{
+		{"name with a suffix word", f.prefix + " saga box set", f.viewer, []int64{f.franchise}},
+		{"names of two sets, shorter first", f.prefix, f.viewer, []int64{f.franchise, f.single}},
+		{"two visible titles", "kappa", f.viewer, []int64{f.franchise}},
+		{"one of two matching titles hidden", "three", f.viewer, nil},
+		{"both titles visible", "three", everything, []int64{f.franchise}},
+	} {
+		got, err := executor.searchBoxSetCollections(ctx, tc.query, []int{f.lib}, tc.viewer, 50, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: search = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

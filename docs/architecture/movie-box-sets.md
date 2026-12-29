@@ -57,6 +57,21 @@ change. A run stops after 25 failed TMDB calls; the next run resumes.
 them: collections with at least `box_set_min_movies` movies in that library
 that pass the viewer's access filter. The box set page and search read it.
 
+## Search
+
+`CatalogResolver.SearchBoxSetCollectionIDs` first narrows to stored collections
+whose name or at least two movie titles match, then runs the final query on
+their movies only. The first step applies no access rules, so the final query
+must keep deciding access, order, paging, and the two-visible-movies rule.
+
+Narrowing uses `idx_media_items_movie_title_trgm` on lower-cased movie titles;
+it stores three-character pieces and serves one `LIKE` per word, not `LIKE ALL`.
+Search reads every visible box set movie instead when narrowing will not pay:
+(1) the searched libraries the viewer can open hold 20,000 titles or fewer
+(narrowing reads the whole server, slowing a small library beside a large one);
+(2) no word has three `a-z`/`0-9` characters in a row (it would read the whole
+index); or (3) over a tenth of stored collections match, as for "the".
+
 ## Movie page
 
 `CatalogResolver.MovieBoxSet` picks the box set a movie's page shows: the
