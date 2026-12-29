@@ -63,7 +63,7 @@ export default function Home({
   const { cardPresentation } = useUICustomization();
   const sectionTitle = useSectionTitle();
   const t = useT();
-  const onNowItems = useHomeOnNowRows();
+  const { items: onNowItems, isPending: onNowPending } = useHomeOnNowRows();
   const [rowRestorationReady, setRowRestorationReady] = useState(
     () => !shouldWaitForSidebarReturn(),
   );
@@ -285,7 +285,15 @@ export default function Home({
 
   // An idle callback can run while the browser is waiting for rows. A single
   // route import can then fill every HTTP/1.1 connection with its dependencies.
-  const canPrefetch = layout.length > 0 && !isFetching && !isError && rowsSettled;
+  // On Now rows start reading as they approach the viewport. On those pages
+  // leave prefetching to the links the viewer interacts with.
+  const canPrefetch =
+    layout.length > 0 &&
+    !isFetching &&
+    !isError &&
+    rowsSettled &&
+    !onNowPending &&
+    onNowItems.length === 0;
   useEffect(() => {
     if (canPrefetch && routesToPrefetch) return prefetchHomeRoutes(routesToPrefetch, queryClient);
   }, [canPrefetch, queryClient, routesToPrefetch]);

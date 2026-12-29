@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "./Home";
 import type { HomeSectionItemsResponse } from "@/api/types";
-import { tvKeys } from "@/hooks/queries/tvKeys";
+import { sectionKeys } from "@/hooks/queries/keys";
 import { ROUTE_CHUNK_IDLE_TIMEOUT_MS, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import {
   CATALOG_INVALIDATION_WINDOW_MS,
@@ -147,7 +147,7 @@ describe("Home rows", () => {
     expect(preload).toHaveBeenCalledOnce();
   });
 
-  it("yields to an On Now read and stops when the next route suspends over Home", async () => {
+  it("yields to a partial row read and stops when the next route suspends over Home", async () => {
     vi.useFakeTimers();
     showLayout([homeLayout("first")]);
     const requests = deferSectionRequests();
@@ -158,11 +158,11 @@ describe("Home rows", () => {
     await renderHome(client, [first, next]);
     await act(async () => requests[0]!.resolve("ready"));
     let finish!: () => void;
-    const block = new Promise<boolean>((resolve) => {
-      finish = () => resolve(true);
+    const block = new Promise<HomeSectionItemsResponse>((resolve) => {
+      finish = () => resolve(homeSection("first", "complete"));
     });
     const read = client.fetchQuery({
-      queryKey: tvKeys.onNowBlocks("viewer"),
+      queryKey: sectionKeys.homeItems("first"),
       queryFn: () => block,
     });
     await runIdleWindow();
