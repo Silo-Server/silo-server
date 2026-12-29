@@ -4999,6 +4999,8 @@ export interface AdminServerStatus {
 export interface AdminArtworkStorageStatus {
   backend?: string;
   locked: boolean;
+  /** False when the lock state could not be read; then `locked: false` permits nothing. */
+  status_known?: boolean;
   private_locked?: boolean;
 }
 
