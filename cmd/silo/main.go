@@ -2622,6 +2622,14 @@ func main() {
 			mwForReload.SetConcurrency(updated.Matcher.Workers, updated.Matcher.BatchSize)
 		})
 		matchWorker.SetRealtimeHub(deps.RealtimeHub)
+		if metadataImageCacheProcessor != nil {
+			metadataImageCacheProcessor.SetLocalArtworkCopied(func(ctx context.Context, contentID string) {
+				mwForReload.AnnounceLocalArtwork(ctx, contentID, func() {
+					sections.EvictResolvedListItems(contentID)
+					_ = deps.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogItemChanged, Payload: contentID})
+				})
+			})
+		}
 		if movieQueueRepo != nil {
 			matchWorker.SetMovieFileClaimer(movieQueueRepo)
 		}

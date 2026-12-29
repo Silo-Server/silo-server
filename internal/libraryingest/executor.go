@@ -523,10 +523,11 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	}
 
 	if e.shouldPublish(scanCtx, folder.ID, changeBefore, result) {
+		// Set first: a scan of the same library that is cut off meanwhile clears it.
+		e.setAnnounced(folder.ID, true)
 		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
 			return result, err
 		}
-		e.setAnnounced(folder.ID, true)
 	}
 	completed = true
 

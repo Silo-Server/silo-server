@@ -208,6 +208,9 @@ type ImageCacheProcessor struct {
 	// wall-clock step does not stretch the pause.
 	storageFullAt atomic.Pointer[time.Time]
 
+	// localArtworkCopied is SetLocalArtworkCopied's.
+	localArtworkCopied func(ctx context.Context, contentID string)
+
 	// storageCheck is SetStorageCheck's; nil never holds a job.
 	storageCheck func(context.Context) error
 
@@ -1505,6 +1508,15 @@ func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job
 	}
 	p.markSucceeded(ctx, job)
 	processResult.outcome = "succeeded"
+	if p.localArtworkCopied != nil && job.TargetType == ImageCacheTargetItem && isLocalImageSourcePath(job.SourcePath) {
+		p.localArtworkCopied(ctx, job.TargetContentID)
+	}
+}
+
+// SetLocalArtworkCopied sets a function to call after an item's row took a
+// stored copy of its sidecar artwork. Set it before any job runs.
+func (p *ImageCacheProcessor) SetLocalArtworkCopied(copied func(ctx context.Context, contentID string)) {
+	p.localArtworkCopied = copied
 }
 
 func (p *ImageCacheProcessor) updateTargetArtwork(ctx context.Context, job *models.MetadataImageCacheJob, cachedPath, thumbhash string) (bool, error) {

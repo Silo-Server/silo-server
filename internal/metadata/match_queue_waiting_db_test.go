@@ -44,11 +44,11 @@ func (p *lateProvider) GetMetadata(_ context.Context, req metadata.MetadataReque
 	return &metadata.MetadataResult{HasMetadata: true, Title: "Waiting Title", Year: 2020, ProviderIDs: map[string]string{"tmdb": p.id}}, nil
 }
 
-// noImageCacheJobs drops the copies of artwork that a match asks for.
-type noImageCacheJobs struct{ metadata.ImageCacheJobEnqueuer }
+// pathImageCacher stores nothing and answers with the key the image would have.
+type pathImageCacher struct{ metadata.ImageCacher }
 
-func (noImageCacheJobs) EnqueueBatch(context.Context, []metadata.EnqueueImageCacheJobInput) (int, error) {
-	return 0, nil
+func (pathImageCacher) CacheImageBytes(_ context.Context, _ []byte, req metadata.CacheImageRequest) (*metadata.CacheImageResult, error) {
+	return &metadata.CacheImageResult{BasePath: "local/test/" + req.ContentID + "/" + req.KeyDiscriminator, Ext: ".webp"}, nil
 }
 
 // A scan must not repeat the search for a title that waits in its match queue,
@@ -79,7 +79,11 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			h.service.SetStaticProviders("en", local, provider)
 			// Local artwork is only looked for when it can be cached.
 			h.service.SetAutoCacheImages(true)
-			h.service.SetImageCacheJobEnqueuer(noImageCacheJobs{})
+			jobs := metadata.NewImageCacheJobRepository(h.pool)
+			copier := metadata.NewImageCacheProcessorWithTargets(jobs, pathImageCacher{}, nil, metadata.ImageCacheProcessorTargets{Items: h.items})
+			copier.SetLibraryRootResolver(h.folders)
+			h.service.SetImageCacheJobEnqueuer(jobs)
+			h.service.SetLocalArtworkCopier(copier)
 
 			root := t.TempDir()
 			title := filepath.Join(root, "Waiting Title (2020)")
@@ -98,6 +102,9 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			bus.ObservePublishes(func(_ string, event cache.Event) { published = append(published, event.Type) })
 			hub := notifications.NewHub("test", nil)
 			h.worker.SetRealtimeHub(hub)
+			copier.SetLocalArtworkCopied(func(ctx context.Context, contentID string) {
+				h.worker.AnnounceLocalArtwork(ctx, contentID, func() {})
+			})
 			ingest := libraryingest.NewExecutor(h.scan, h.worker, h.folders, nil, bus, hub)
 			events, unsubscribe := hub.EventsHub().Subscribe()
 			defer unsubscribe()
@@ -111,8 +118,15 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				if _, err := ingest.IngestFolder(ctx, folder); err != nil {
 					t.Fatal(err)
 				}
-				for len(events) > 0 {
-					published = append(published, (<-events).Event)
+				// New artwork is announced once its copy is stored.
+				for timeout := time.After(10 * time.Second); len(events) > 0 || len(published) < len(wantEvents); {
+					select {
+					case event := <-events:
+						published = append(published, event.Event)
+						continue
+					case <-timeout:
+					}
+					break
 				}
 				if !slices.Equal(published, wantEvents) {
 					t.Errorf("%s: published %v, want %v", when, published, wantEvents)
