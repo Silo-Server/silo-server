@@ -1099,9 +1099,10 @@ and copies of local artwork found next to media files. `0`, the default, runs
 one encode per CPU core.
 Each encode is single-threaded in libvips, so the pool is the only source of
 parallelism; a lower value keeps a shared household server responsive during a
-first scan, a higher one finishes the backlog sooner. The value is capped by the
-process memory limit at one worker per 512 MiB and applies to the next run
-without a restart.
+first scan, a higher one finishes the backlog sooner. On Linux, background
+encodes run at a lower CPU priority (`nice 10`) than the rest of Silo, while a
+manual refresh keeps normal priority. The value is capped by the process memory
+limit at one worker per 512 MiB and applies to the next run without a restart.
 
 `metadata.fallback_language` is the language metadata refreshes use when
 providers have no title, description, or episode text in a library's metadata
