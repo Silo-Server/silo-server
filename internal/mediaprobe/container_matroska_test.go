@@ -197,19 +197,23 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
 			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
 		}
-		// FFmpeg takes the service from every packet it reads.
-		later := bytes.Clone(frame)
-		later[6] = 0x08
-		f := mkvProbeFile{r: bytes.NewReader(append(later, frame...)), tracks: []mkvProbeTrack{
+	}
+	// FFmpeg takes the service and sample rate from every packet it reads.
+	frame[6] = 0x08
+	commentary, lowerRate := bytes.Clone(frame), bytes.Clone(frame)
+	commentary[6] |= 5
+	lowerRate[4] |= 0x40
+	for name, last := range map[string][]byte{"": frame, "commentary": commentary, "44.1 kHz": lowerRate} {
+		f := mkvProbeFile{r: bytes.NewReader(slices.Concat(frame, last)), tracks: []mkvProbeTrack{
 			{entry: matroska.TrackEntry{Type: matroska.TrackTypeVideo}},
 			{entry: matroska.TrackEntry{Type: matroska.TrackTypeAudio, CodecID: codecEAC3}},
 		}}
 		for at := int64(0); at < 2; at++ {
 			block := byteSpan{at * int64(len(frame)), (at + 1) * int64(len(frame))}
-			f.readOpening(&f.tracks[1], block, block, 0)
+			f.readOpening(&f.tracks[1], block, block, 0, 0)
 		}
-		if ok := f.tracks[1].ac3.CodecName != ""; ok != want {
-			t.Fatalf("E-AC-3 changing to service %d read=%v, want %v", service, ok, want)
+		if ok := f.tracks[1].ac3.CodecName != ""; ok != (name == "") {
+			t.Fatalf("E-AC-3 changing to %q read=%v", name, ok)
 		}
 	}
 }
