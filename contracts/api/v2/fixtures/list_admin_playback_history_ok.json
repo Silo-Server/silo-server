@@ -28,6 +28,7 @@
       "client_ip": "2001:db8::7",
       "device_id": "iphone-1",
       "device_platform": "iOS",
+      "origin": "library",
       "client_name": null,
       "client_version": null,
       "video_decision": "direct",

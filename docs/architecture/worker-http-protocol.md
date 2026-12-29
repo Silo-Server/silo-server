@@ -444,6 +444,31 @@ deadlines and stream accounting remain unchanged; a later read failure can
 truncate committed bytes without a new status. No transfer receipt, worker
 reconstruction or new native route is introduced.
 
+## Live TV
+
+The API owner signs all five live requests with the transcode node's key.
+The node serves these routes only on the worker listener. During an upgrade
+a worker without the routes refuses the start. The planner can try another
+executor subject to the configured execution and egress policies.
+
+- `POST /live/start` reserves one ordinary job slot for an HLS rendition
+  and returns its ID. The worker uses its own FFmpeg, devices and storage. A
+  worker that reads HEVC sources says so in the reply (`HEVC`). An older one
+  would accept such a channel and then call it unsupported, so the API ends the
+  job and tries the next executor.
+- `POST /live/{job_id}/feed` takes a sequence number starting at zero,
+  the scratch budget in bytes and up to 5,000 transport packets. An empty
+  batch keeps the job alive during a source reconnect. The reply includes
+  the current epoch, master, progress, usage and any terminal outcome.
+  The worker rejects repeated or out of order sequences. After 15 seconds
+  without a valid batch, the job expires even if players keep reading it.
+- `GET /live/{job_id}/playlist` reads the requested epoch with the viewing
+  session's rewind window. `GET /live/{job_id}/segment` serves a named
+  segment and supports byte ranges. The API checks media access before
+  forwarding a request.
+- `DELETE /live/{job_id}` stops the job and waits for release. Force reload
+  and shutdown also stop jobs. Draining lets current jobs finish.
+
 ## Authentication
 
 API servers and proxies sign every call to a worker's node bearer routes;

@@ -1,0 +1,19 @@
+{
+  "id": "ch-new",
+  "etag": "\"37513457268c24e3487a598d.1thian9i4xlxh\"",
+  "number": "9",
+  "name": "News",
+  "mode": "scheduled",
+  "enabled": true,
+  "tags": [
+    "live"
+  ],
+  "schedule": {},
+  "collection_ids": [],
+  "guide_min_duration_seconds": 300,
+  "created_at": "2026-01-02T09:00:00.000Z",
+  "updated_at": "2026-01-02T09:00:00.000Z",
+  "number_in_use": false,
+  "number_used_by": [],
+  "warnings": []
+}

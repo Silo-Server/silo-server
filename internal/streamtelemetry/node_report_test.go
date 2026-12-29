@@ -23,7 +23,7 @@ func nodeReportSnapshot(at time.Time) Snapshot {
 				Routes: []RouteActivityView{{Method: "GET", Pattern: "/transcode/{session_id}/segment/{name}", Requests: 4, BytesAccepted: 4096, LastByteAccepted: at.Add(-time.Second)}}},
 			{SessionID: "s2", Subject: UserSubject(4), LastObservationEnd: at.Add(-2 * time.Second)},
 		},
-		Transfers: []TransferView{{ID: "t1", Subject: UserSubject(3), MediaFileID: 9, Method: "GET", Pattern: "/downloads/artifacts/{artifact_id}", BytesAccepted: 10, LastByteAccepted: at}},
+		Transfers: []TransferView{{ID: "t1", Subject: UserSubject(3), MediaFileID: 9, Method: "GET", Pattern: "/downloads/artifacts/{artifact_id}", StartedAt: at, BytesAccepted: 10, LastByteAccepted: at}},
 	}
 }
 

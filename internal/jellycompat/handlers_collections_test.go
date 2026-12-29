@@ -126,7 +126,7 @@ func (f *fakeBatchItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]
 	return f.byIDs(contentIDs), nil
 }
 
-func (f *fakeBatchItemRepo) GetByIDsWithAccess(_ context.Context, contentIDs []string, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
+func (f *fakeBatchItemRepo) GetListedByIDsWithAccess(_ context.Context, contentIDs []string, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
 	return f.byIDs(contentIDs), nil
 }
 

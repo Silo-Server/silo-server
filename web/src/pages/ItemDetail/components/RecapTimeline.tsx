@@ -40,6 +40,7 @@ function timelineEntries(
 function Stop({ current = false, children }: { current?: boolean; children: ReactNode }) {
   return (
     <li
+      data-standing={current || undefined}
       className={cn(
         "before:bg-border after:border-muted-foreground/60 after:bg-background relative ps-7 pb-4 before:absolute before:start-[5px] before:top-4 before:-bottom-2 before:w-0.5 after:absolute after:start-0 after:top-2 after:size-3 after:rounded-full after:border-2 last:before:hidden",
         current && "after:border-foreground after:bg-foreground pb-1",

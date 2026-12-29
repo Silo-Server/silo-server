@@ -457,6 +457,7 @@ type progressiveRemuxRequest struct {
 
 // Server is the HTTP handler for transcode mode.
 type Server struct {
+	live liveJobs
 	// watcher is the node's configuration and registered identity, read
 	// from the core.
 	watcher RuntimeConfig
@@ -1269,6 +1270,11 @@ func (s *Server) router() chi.Router {
 		r.Get("/downloads/prepare/{artifact_id}/progress", s.handleDownloadPrepareProgress)
 		r.Delete("/downloads/artifacts/{artifact_id}", s.handleDeleteDownloadArtifact)
 		r.Get("/downloads/artifacts", s.handleListDownloadArtifacts)
+		r.Post("/live/start", s.handleLiveStart)
+		r.Post("/live/{job_id}/feed", s.handleLiveFeed)
+		r.Get("/live/{job_id}/playlist", observeNode(s.telemetry, http.MethodGet, "/live/{job_id}/playlist", s.handleLivePlaylist))
+		r.Get("/live/{job_id}/segment", observeNode(s.telemetry, http.MethodGet, "/live/{job_id}/segment", s.handleLiveSegment))
+		r.Delete("/live/{job_id}", s.handleLiveStop)
 		r.Post("/transcode/start", s.handleStart)
 		r.Delete("/transcode/{session_id}", s.handleStop)
 		r.Get("/transcode/{session_id}/output-bound", s.handleOutputBound)
@@ -1302,6 +1308,8 @@ func (s *Server) router() chi.Router {
 func skipTranscodeNodeMediaCompression(r *http.Request) bool {
 	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	switch {
+	case len(p) == 3 && p[0] == "live" && p[2] == "segment":
+		return true
 	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
 		return true
 	case len(p) == 2 && p[0] == "remux":
@@ -1595,7 +1603,7 @@ var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 // sits under the same root, as it does by default. The comparison ignores case
 // because a macOS node's volume usually does.
 func (s *Server) validSessionID(sessionID string) bool {
-	if !sessionIDPattern.MatchString(sessionID) {
+	if !sessionIDPattern.MatchString(sessionID) || playback.LiveScratchContainer(s.transcodeDir, sessionID) {
 		return false
 	}
 	reserved := s.artifactContainerName()
@@ -2784,6 +2792,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return nil
 	}
 	s.shuttingDown = true
+	liveErr := s.live.close(ctx)
 
 	type victim struct {
 		id      string
@@ -2822,7 +2831,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(liveErr, errors.Join(errs...))
 }
 
 // acquireReconstructSlot blocks until a reconstruct slot is free or the request
@@ -3495,6 +3504,7 @@ func (s *Server) teardownForForceReload(ctx context.Context) error {
 		}
 	}
 
+	authorityErr = errors.Join(authorityErr, s.live.close(ctx))
 	type forceReloadVictim struct {
 		id      string
 		session *playback.TranscodeSession

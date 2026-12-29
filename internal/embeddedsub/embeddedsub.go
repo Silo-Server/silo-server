@@ -95,9 +95,7 @@ type Completeness string
 const (
 	// CompletenessComplete: the cue count equals the NUMBER_OF_FRAMES tag.
 	CompletenessComplete Completeness = "complete"
-	// CompletenessUnknown: the track has cues but no NUMBER_OF_FRAMES tag to
-	// check them against. FFmpeg never writes the tag, and FFmpeg-muxed
-	// files cue every subtitle packet.
+	// CompletenessUnknown: the track has cues but no frame count to check against.
 	CompletenessUnknown Completeness = "unknown"
 	// CompletenessIncomplete: the cue count differs from NUMBER_OF_FRAMES.
 	CompletenessIncomplete Completeness = "incomplete"
@@ -184,9 +182,12 @@ type Track struct {
 	// Cues are a Matroska track's index entries, in file order. An MP4
 	// track's sample table lives unexported in the track.
 	Cues CueList
-	// FrameCount is the NUMBER_OF_FRAMES statistics tag, or -1; for MP4
+	// FrameCount is the NUMBER_OF_FRAMES tag or -1. For MP4 it is
 	// the sample count.
 	FrameCount int64
+	// FrameCountCopied means FFmpeg carried another writer's count into
+	// this file. It may be stale, but that doesn't prove every packet has a cue.
+	FrameCountCopied bool
 	// Completeness rates the cues against FrameCount. An MP4 track's sample
 	// table lists every sample, so it is complete when it has any.
 	Completeness Completeness

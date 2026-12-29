@@ -534,7 +534,7 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 				continue
 			}
 			if !mf.missing {
-				if err := s.fileRepo.MarkMissing(ctx, mf.id, mf.path, now); err != nil {
+				if err := s.fileRepo.MarkMissing(ctx, folder.ID, mf.id, mf.path, now); err != nil {
 					if errors.Is(err, ErrFileNotFound) {
 						// Another scan relinked or deleted the row since
 						// it was read.
