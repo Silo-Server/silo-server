@@ -1220,28 +1220,39 @@ func (s *PostgresUserStore) ListCompletedProgressSince(ctx context.Context, prof
 	return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), nextSecond(until), limit)
 }
 
-// ListProgressPage pages by keyset. The column keeps microseconds but the
-// WatchProgress.UpdatedAt string the key is built from is whole seconds
-// (timeToString), so both the sort and the comparison run on
-// date_trunc('second', updated_at): the key then round-trips exactly and a
-// sub-second neighbor is never skipped or repeated. Ties within a second are
-// broken by media_item_id, which the primary key makes unique per profile.
+// ListProgressPage orders by the whole second the cursor can represent, then
+// by item ID. Sorting that expression over a whole profile on every page
+// makes a full sync quadratic.
+//
+// Find the page's time range in the raw timestamp index, then sort only that
+// range. Include the entire oldest second because an earlier timestamp within
+// it can still have a higher ID. Both reads apply the same cursor and
+// visibility conditions. NOT MATERIALIZED lets each read use the time index.
 func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, status string, after *userstore.ProgressKey, limit int) ([]userstore.WatchProgress, error) {
 	args := []any{s.userID, profileID}
-	query := progressListSelect + progressStatusPredicate(status)
+	visible := progressListSelect + progressStatusPredicate(status)
 	if after != nil {
 		updatedAt, err := time.Parse(time.RFC3339Nano, after.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("parsing progress key: %w", err)
 		}
 		args = append(args, updatedAt, after.MediaItemID)
-		query += fmt.Sprintf(`
-		  AND (date_trunc('second', updated_at), media_item_id) < ($%d::timestamptz, $%d)`, len(args)-1, len(args))
+		// Seek directly to the cursor's second, then skip the IDs already read.
+		visible += `
+		  AND updated_at < $3::timestamptz + interval '1 second'
+		  AND (date_trunc('second', updated_at), media_item_id) < ($3::timestamptz, $4)`
 	}
 	args = append(args, limit)
-	query += fmt.Sprintf(`
+	query := fmt.Sprintf(`
+		WITH visible AS NOT MATERIALIZED (%[1]s),
+		bounds AS (
+		    SELECT date_trunc('second', MIN(updated_at)) AS oldest, MAX(updated_at) AS newest
+		    FROM (SELECT updated_at FROM visible ORDER BY updated_at DESC LIMIT $%[2]d) page
+		)
+		SELECT * FROM visible
+		WHERE updated_at BETWEEN (SELECT oldest FROM bounds) AND (SELECT newest FROM bounds)
 		ORDER BY date_trunc('second', updated_at) DESC, media_item_id DESC
-		LIMIT $%d`, len(args))
+		LIMIT $%[2]d`, visible, len(args))
 	return s.queryProgressRows(ctx, query, args...)
 }
 
