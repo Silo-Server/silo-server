@@ -225,3 +225,147 @@ func TestHistoryWithoutLibraryDB(t *testing.T) {
 		t.Errorf("detail after removing from History: %v", err)
 	}
 }
+
+// The first chronological page should read recent plays even for a viewer
+// with a long history. A later page can need an older play after episode
+// rollup and rewatches, and must still find it.
+func TestHistoryCursorRecentPlaysDB(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := t.Context()
+	key := fmt.Sprint(time.Now().UnixNano())
+	series, anchored := "series-tvdb-"+key, "episode-tvdb-"+key+"-1-1"
+	legacy := "legacy-episode-" + key
+	third, fourth := "episode-tvdb-"+key+"-1-3", "episode-tvdb-"+key+"-1-4"
+	movies := []string{"movie-0-" + key, "movie-a-" + key, "movie-b-" + key}
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, series).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = ANY($1)`, append(movies, series))
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title)
+		SELECT id, 'movie', id FROM unnest($1::text[]) id UNION ALL SELECT $2, 'series', $2`, movies, series)
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		VALUES ($1, $2, 1, 2, 'Second chapter'), ($3, $2, 1, 3, 'Third chapter'), ($4, $2, 1, 4, 'Fourth chapter')`, legacy, series, third, fourth)
+	snapshot := time.Now().UTC().Add(time.Minute).Truncate(time.Second)
+	// The first two plays belong to the same series. The tied movies cross
+	// the cursor, and a rewatch newer than the snapshot must not move the
+	// oldest movie to the front.
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
+		SELECT n::text, $1, 'p', CASE n WHEN 1 THEN $2 WHEN 2 THEN $3 WHEN 4 THEN $4
+			WHEN 0 THEN $5 WHEN 2048 THEN $5 WHEN 5 THEN $8 WHEN 6 THEN $9 ELSE $6 END,
+			$7::timestamptz - (CASE n WHEN 0 THEN -1 WHEN 4 THEN 3 ELSE n END) * interval '1 second'
+		FROM generate_series(0,2048) n`, user, anchored, legacy, movies[2], movies[0], movies[1], snapshot, third, fourth)
+
+	viewer := AccessFilter{UserID: user, ProfileID: "p"}
+	req := CatalogRequest{Source: CatalogSourceHistory, Limit: 2, UseSourceOrder: true, CursorPaging: true, SnapshotAt: &snapshot}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(postgresCatalogStateProvider{})
+	check := func(want []string, more bool) *QueryCursor {
+		t.Helper()
+		page, err := resolver.Resolve(ctx, req, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, want) || page.HasMore != more || !page.TotalExact || page.Total != 4 {
+			t.Fatalf("got %v, more=%t, total=%d exact=%t, want %v, more=%t, total=4 exact", got, page.HasMore, page.Total, page.TotalExact, want, more)
+		}
+		return page.Next
+	}
+	req.After = check([]string{series, movies[1]}, true)
+	check([]string{movies[2], movies[0]}, false)
+	req.After = nil
+	assertHistoryPageReads(t, pool, req, viewer, 512)
+
+	episodeReq := req
+	episodeReq.Query.MediaScope = "episode"
+	// Allow a lookahead for WITH TIES and the play after the snapshot.
+	assertHistoryPageReads(t, pool, episodeReq, viewer, 1024+2)
+	episodeReq.SearchQuery = "chapter"
+	episodePage, err := resolver.Resolve(ctx, episodeReq, viewer)
+	if err != nil || !episodePage.HasMore || !episodePage.TotalExact || episodePage.Total != 3 ||
+		!slices.Equal(contentIDsFromMediaItems(episodePage.Items), []string{legacy, third}) {
+		t.Fatalf("recent episodes: %+v, %v", episodePage, err)
+	}
+
+	// The only allowed title is beyond all the recent plays. An empty
+	// prefix must not end a traversal, even without a count.
+	limited := viewer
+	limited.AllowedContentIDs = movies[:1]
+	req.SkipTotal = true
+	page, err := resolver.Resolve(ctx, req, limited)
+	if err != nil || page.HasMore || page.TotalExact || page.Total != 0 || !slices.Equal(contentIDsFromMediaItems(page.Items), movies[:1]) {
+		t.Fatalf("filtered page after rewatches: %+v, %v", page, err)
+	}
+
+	// With the last episode beyond the prefix, a continuation still has
+	// to find it when the client stops asking for the total.
+	batchEquivExec(t, pool, `UPDATE user_watch_history SET watched_at=$3 WHERE user_id=$1 AND media_item_id=$2`,
+		user, fourth, snapshot.Add(-time.Hour))
+	episodeReq.After, episodeReq.SkipTotal = episodePage.Next, true
+	last, err := resolver.Resolve(ctx, episodeReq, viewer)
+	if err != nil || last.HasMore || !slices.Equal(contentIDsFromMediaItems(last.Items), []string{fourth}) {
+		t.Fatalf("older episode after rewatches: %+v, %v", last, err)
+	}
+
+	// A whole import can have one timestamp. The last play in insertion
+	// order is the first movie by ID, ahead of every other tied title.
+	batchEquivExec(t, pool, `UPDATE user_watch_history SET watched_at=$2 WHERE user_id=$1 AND id <> '0'`, user, snapshot)
+	req.SkipTotal = false
+	check(movies[:2], true)
+
+	episodeReq.After = nil
+	tied, err := resolver.Resolve(ctx, episodeReq, viewer)
+	if err != nil || tied.Next == nil || !slices.Equal(contentIDsFromMediaItems(tied.Items), []string{third, fourth}) {
+		t.Fatalf("tied episodes: %+v, %v", tied, err)
+	}
+	episodeReq.After = tied.Next
+	last, err = resolver.Resolve(ctx, episodeReq, viewer)
+	if err != nil || last.HasMore || !slices.Equal(contentIDsFromMediaItems(last.Items), []string{legacy}) {
+		t.Fatalf("tied episode continuation: %+v, %v", last, err)
+	}
+}
+
+func assertHistoryPageReads(t *testing.T, pool *pgxpool.Pool, req CatalogRequest, viewer AccessFilter, budget int) {
+	t.Helper()
+	ctx := t.Context()
+	executor := newScopeQueryExecutor(pool, req.Query.MediaScope, req.SnapshotAt)
+	applyHistoryCursorSource(executor, req, viewer, *req.SnapshotAt)
+	plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, req.Query, viewer, req.Limit, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, args, err := plan.cursorSQL(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The test table is small enough for a sequential scan even with a
+	// usable profile index. Exercise the indexed plan.
+	if _, err := tx.Exec(ctx, "SET LOCAL jit=off; SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off"); err != nil {
+		t.Fatal(err)
+	}
+	var plans []struct{ Plan playableTargetPlan }
+	if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sql, args...).Scan(&plans); err != nil {
+		t.Fatal(err)
+	}
+	var reads float64
+	var walk func(playableTargetPlan)
+	walk = func(n playableTargetPlan) {
+		if n.Relation == "user_watch_history" {
+			reads += (n.Rows + n.FilterRows) * n.Loops
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	walk(plans[0].Plan)
+	if reads == 0 || reads > float64(budget) {
+		t.Errorf("%q history page read %.0f plays, want at most %d", req.Query.MediaScope, reads, budget)
+	}
+}

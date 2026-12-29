@@ -68,21 +68,23 @@ func (r *CatalogResolver) resolvePersonalCursor(ctx context.Context, req Catalog
 // applyHistoryCursorSource projects the profile's watch history once and joins
 // it, rather than re-running it per candidate row.
 func applyHistoryCursorSource(executor *QueryExecutor, req CatalogRequest, access AccessFilter, snapshot time.Time) {
-	// The history base query aggregates the profile's whole watch history, so it
-	// must be evaluated once, not once per candidate row. Project it as a CTE
-	// joined on display_id — the same shape the offset path uses
-	// (buildHistoryPreviewPagePlan) — and take both membership and the
-	// viewed-at ordering key from that join. DISTINCT ON (display_id) makes the
-	// join a semi-join, so it filters exactly like the previous EXISTS did.
-	base, args := buildHistoryDisplayBaseQuery(access, &snapshot, isEpisodeCatalogScope(req.Query.MediaScope))
 	executor.historySource = true
-	executor.SourceArgs = args
+	executor.SourceCTE, executor.SourceArgs = historyCursorProjection(access, &snapshot, req.Query.MediaScope, 0)
 	executor.SourceWhere = ""
-	executor.SourceCTE = historyCursorCTE + " AS (" + base + ")"
 	executor.SourceJoin = "JOIN " + historyCursorCTE + " " + historyCursorAlias + " ON " + historyCursorAlias + ".display_id = mi.content_id"
 	if req.UseSourceOrder || req.Query.Sort.Field == historyDateViewedSort {
 		executor.SourceOrder = personalSourceOrder(historyCursorAlias+".watched_at", !historyDateViewedAscending(req))
 	}
+}
+
+func historyCursorProjection(access AccessFilter, snapshot *time.Time, scope string, playLimit int) (string, []any) {
+	if isEpisodeCatalogScope(scope) {
+		// An episode card and its parent have separate access checks.
+		base, args := buildHistoryDisplayBaseQuery(access, snapshot, true, playLimit)
+		return historyCursorCTE + " AS (" + base + ")", args
+	}
+	plays, args := historyPlaysQuery(access, snapshot, playLimit)
+	return historyTitleCursorCTE(plays), args
 }
 
 // Available episodes and completion match WatchlistVisibility: a series with

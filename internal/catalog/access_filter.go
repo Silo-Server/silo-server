@@ -387,8 +387,8 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 
 // Only use this without a library restriction. History joins the viewer's
 // own plays, so a removed video may still appear there, even during grace.
-func listingMembershipWhere(history bool) string {
-	membership := InSomeLibraryWhere("mi.content_id")
+func listingMembershipWhere(history bool, contentIDExpr string) string {
+	membership := InSomeLibraryWhere(contentIDExpr)
 	if history {
 		return "(mi.type IN ('movie', 'series') OR " + membership + ")"
 	}

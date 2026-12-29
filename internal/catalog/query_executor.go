@@ -585,7 +585,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	} else if baseRelation == mediaItemsBaseRelation {
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, listingMembershipWhere(e.historySource))
+		memberID := "mi.content_id"
+		if e.historySource && sourceJoin != "" {
+			// Test the equal history key so a count can join the narrow
+			// catalog index before checking library membership.
+			memberID = historyCursorAlias + ".display_id"
+		}
+		conditions = append(conditions, listingMembershipWhere(e.historySource, memberID))
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
