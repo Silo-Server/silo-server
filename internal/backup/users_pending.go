@@ -65,7 +65,7 @@ func (p *pendingItems) ResolveAll(ctx context.Context, ids []string) (map[string
 			return nil, fmt.Errorf("checking access to items: %w", err)
 		}
 		for id := range ok {
-			p.visible[id] = ok[id]
+			p.visible[id] = ok[id] && !p.known.conflicts[id]
 		}
 		for _, id := range todo {
 			if _, matchable := matchRecord(p.known.refs[id]); !p.visible[id] && !p.known.present[id] && matchable {
@@ -323,6 +323,17 @@ func (u *userPlanner) profilePending(ctx context.Context, plan *accountPlan, pp 
 		n := res.Changes()
 		dt.Pending = &n
 		total += n
+	}
+	// A direct comparison can find newer progress on the wrong episode
+	// and skip ResolveAll. Keep the profile selectable for the actual match.
+	if total == 0 && items.unmatched == 0 && len(known.conflicts) > 0 {
+		for _, sum := range pp.entry.validated {
+			for _, id := range sum.Items {
+				if known.conflicts[id] && known.matched[id] != "" {
+					return 0, 1, nil
+				}
+			}
+		}
 	}
 	return total, items.unmatched, nil
 }

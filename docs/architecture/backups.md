@@ -1488,8 +1488,13 @@ nothing else can hold the locks of an id its transaction has not committed.
 
 **Items** are named by content id; each document lists every item its data
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
-with its series' ids and numbers). A content id this catalog holds is the same
-item. Every other one the document lists is matched up front, before any
+with its series' ids and numbers). Servers that first numbered a series in
+different orders can assign the same content id to different episodes. If
+both know an episode's id from the same provider and the ids disagree,
+the resolver accepts only a unique match by episode provider id. This
+can be the original episode if another provider still identifies it. It
+skips the season and episode number fallback in that case. Other direct
+matches stand. Every missing item is matched up front, before any
 data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
 follows the history import matching rules and still matches retained items
 without library membership. Its provider-id lookups are collected for all
@@ -1613,7 +1618,9 @@ entries that would change are resolved through the profile's visibility
 (`userdata.SettleChanged`), so a comparison that finds nothing to change
 asks the catalog about nothing. Items resolve by content id and visibility
 only, without the provider-id fallback an import has, so on another server
-an item only that fallback finds counts as not here. A setting here is
+an item only that fallback finds counts as not here. When a conflicting
+episode id maps to another episode, the profile stays selectable even if
+the episode at the original id already has newer progress. A setting here is
 compared as the settings contract normalizes it, as the backup's value is
 (a stored `"eng"` and a normalized `"en"` are the same value, and the import
 does not rewrite it either), and a page layout here is compared without the

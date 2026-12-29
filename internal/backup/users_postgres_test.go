@@ -1064,6 +1064,31 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
 		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
 	}
+
+	// Different initial orders can mint the same content ID for different
+	// episodes. A number match must not undo a provider ID conflict.
+	library := testLibrary(t, pool, "episodes-"+suffix)
+	dbExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, library)
+	dbExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, second, third, library)
+	dbExec(t, pool, `UPDATE episodes SET tvdb_id = content_id, tmdb_id = 'tmdb-' || content_id WHERE series_id = $1`, series)
+	for _, scope := range []itemScope{listedItems, includeRetainedItems} {
+		for _, tc := range []struct{ provider, tmdb, want string }{
+			{second, "", second}, {"missing-" + suffix, "", ""}, {"", "", third},
+			// A corrected provider ID can leave the original episode as
+			// the only match. Two different matches are still ambiguous.
+			{third, "old-" + suffix, third}, {third, "tmdb-" + second, ""},
+		} {
+			ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: tc.provider, TMDBID: tc.tmdb, Season: 2, Episode: 3,
+				Series: &SeriesRef{ContentID: series, TVDBID: tvdb}}
+			resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok != (tc.want != "") || got != tc.want {
+				t.Errorf("scope %d TVDB %q TMDB %q resolved to %q, %v, %v, want %q", scope, tc.provider, tc.tmdb, got, ok, err, tc.want)
+			}
+		}
+	}
 }
 
 // A saved profile export may outlive a library. Neither a direct ID nor

@@ -629,6 +629,9 @@ Interactive `POST /api/v2/profile/import` matches only current library items
 for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
 missing titles. Admin backup restores still match retained titles.
+In both cases, when an episode ID conflicts with a provider ID, only a
+unique match by episode provider ID can receive the record. Otherwise
+the episode appears in `unmatched`.
 
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,

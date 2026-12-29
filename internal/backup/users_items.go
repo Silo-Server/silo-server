@@ -22,23 +22,22 @@ const (
 	includeRetainedItems
 )
 
-// itemResolver maps a document's content ids to this server's catalog. A
-// content id this catalog holds is the same item (content ids are
-// deterministic); any other is matched by the provider ids the document
-// recorded, through the history import matcher. Items it cannot map are
-// recorded by title for the report.
+// itemResolver maps a document's content ids to this server's catalog.
+// Missing IDs and episodes whose provider IDs disagree go through the
+// history import matcher. Items it cannot map are reported by title.
 type itemResolver struct {
 	scope     itemScope
 	refs      map[string]ItemRef
 	present   map[string]bool
+	conflicts map[string]bool
 	matched   map[string]string
 	unmatched map[string]string
 	hidden    map[string]string
 }
 
-// newItemResolver checks every ID in one read, then batches provider
-// lookups for remaining refs. Both use q so a transaction never waits on
-// a second connection from the same pool.
+// newItemResolver checks IDs and batches provider lookups for remaining
+// refs. All reads use q so a transaction never waits on a second connection
+// from the same pool.
 func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope) (*itemResolver, error) {
 	r := &itemResolver{scope: scope, refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
@@ -54,6 +53,9 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 		return r, nil
 	}
 	if err := r.findPresent(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+		return nil, err
+	}
+	if err := r.checkEpisodeIDs(ctx, q); err != nil {
 		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
@@ -85,12 +87,57 @@ func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string)
 	return nil
 }
 
-// matchAll matches every ref the catalog does not hold by its provider
-// ids; one without any matches nothing.
+// Two servers can first number a series in different orders and mint the
+// same content ID for different episodes. Compare only IDs both know.
+func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer) error {
+	var ids []string
+	for id, ref := range r.refs {
+		if r.present[id] && ref.Kind == historyimport.KindEpisode && (ref.TVDBID != "" || ref.TMDBID != "" || ref.IMDbID != "") {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT content_id, COALESCE(tvdb_id, ''), COALESCE(tmdb_id, ''), COALESCE(imdb_id, '')
+		FROM episodes WHERE content_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return fmt.Errorf("checking episode IDs: %w", err)
+	}
+	defer rows.Close()
+	r.conflicts = map[string]bool{}
+	disagree := func(a, b string) bool { return a != "" && b != "" && a != b }
+	for rows.Next() {
+		var id, tvdb, tmdb, imdb string
+		if err := rows.Scan(&id, &tvdb, &tmdb, &imdb); err != nil {
+			return err
+		}
+		ref := r.refs[id]
+		if disagree(ref.TVDBID, tvdb) || disagree(ref.TMDBID, tmdb) || disagree(ref.IMDbID, imdb) {
+			delete(r.present, id)
+			r.conflicts[id] = true
+		}
+	}
+	return rows.Err()
+}
+
 func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	var sources []string
 	var records []historyimport.Record
 	for _, source := range slices.Sorted(maps.Keys(r.refs)) {
+		if r.conflicts[source] {
+			// Ask each provider separately so the matches must agree. Never
+			// fall back to the episode number that caused the collision.
+			ref := r.refs[source]
+			for _, rec := range []historyimport.Record{{TVDBID: ref.TVDBID}, {TMDBID: ref.TMDBID}, {IMDbID: ref.IMDbID}} {
+				if rec.TVDBID != "" || rec.TMDBID != "" || rec.IMDbID != "" {
+					rec.Kind = historyimport.KindEpisode
+					sources, records = append(sources, source), append(records, rec)
+				}
+			}
+			continue
+		}
 		if r.present[source] {
 			continue
 		}
@@ -112,10 +159,27 @@ func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	if err != nil {
 		return fmt.Errorf("matching items: %w", err)
 	}
+	ambiguous := map[string]bool{}
 	for i, source := range sources {
-		r.matched[source] = ""
-		if matches[i] != nil {
-			r.matched[source] = matches[i].MediaItemID
+		if matches[i] == nil {
+			continue
+		}
+		id := matches[i].MediaItemID
+		if previous := r.matched[source]; previous != "" && previous != id {
+			ambiguous[source] = true
+		}
+		r.matched[source] = id
+	}
+	for source := range ambiguous {
+		delete(r.matched, source)
+	}
+	// An ID can be corrected in place. If the only provider match is the
+	// original episode, preview and restore can both use its local ID.
+	for source := range r.conflicts {
+		if r.matched[source] == source {
+			r.present[source] = true
+			delete(r.conflicts, source)
+			delete(r.matched, source)
 		}
 	}
 	return nil
