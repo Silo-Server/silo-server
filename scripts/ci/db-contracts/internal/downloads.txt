@@ -3,6 +3,9 @@
 ./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
 # A missing transcode node exhausts retries before a remote-only job can start.
 ./internal/downloads TestRemoteOnlyPreparationWaitsForPlacementDB
+# Downloading both movie cards on one device blocks merging duplicates, or the
+# merge loses a removal the device has not confirmed.
+./internal/downloads TestMergeDuplicateDeviceDownloadsDB
 # An app plays any number of files at once through download URLs.
 ./internal/downloads TestTransferAdmissionHoldsTheAccountToItsLimitsDB
 # A download refused for the account's limits still sends the file, or a
