@@ -1,7 +1,7 @@
 // The Seasons & episodes tab of the Edit Metadata workspace: season strip,
 // season summary card, episode list, episode edit dialog, and still lock toggle.
 import { memo, useDeferredValue, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,9 +12,10 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { EpisodeListItem } from "@/api/types";
+import type { EpisodeListItem, ItemDetail } from "@/api/types";
 import { catalogKeys } from "@/hooks/queries/keys";
 import {
+  fetchCatalogItemDetail,
   fetchCatalogSeasonEpisodes,
   prefetchCatalogItemDetail,
   useCatalogItemDetail,
@@ -40,37 +41,78 @@ import { numberText, useT } from "@/i18n";
 import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { EPISODES_PER_PAGE, findEpisodes } from "@/pages/ItemDetail/seriesNavigation";
+import { EPISODES_PER_PAGE } from "@/pages/ItemDetail/seriesNavigation";
 import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./metadataControls";
 
 const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
 const EMPTY_EPISODES: EpisodeListItem[] = [];
+const EPISODE_CODE_RE = /^(?:s(\d+)\s*)?(?:e(?:p(?:isode)?)?\.?|#)?\s*(\d+)$/i;
 
 interface EpisodeRowEntry {
   content_id: string;
+  season_number: number;
   episode_number: number;
   title: string;
   overview: string;
+  air_date: string | null;
   still_url: string;
+  is_spanned: boolean;
 }
 
 function expandEpisodeEntries(episodes: EpisodeListItem[]): EpisodeRowEntry[] {
-  if (!episodes.some((ep) => ep.spanned_episodes?.length)) return episodes;
+  const seen = new Set<string>();
   const rows: EpisodeRowEntry[] = [];
   for (const ep of episodes) {
-    rows.push(ep);
+    if (!seen.has(ep.content_id)) {
+      seen.add(ep.content_id);
+      rows.push({
+        content_id: ep.content_id,
+        season_number: ep.season_number,
+        episode_number: ep.episode_number,
+        title: ep.title,
+        overview: ep.overview,
+        air_date: ep.air_date,
+        still_url: ep.still_url,
+        is_spanned: false,
+      });
+    }
     for (const part of ep.spanned_episodes ?? []) {
+      if (seen.has(part.content_id)) continue;
+      seen.add(part.content_id);
       rows.push({
         content_id: part.content_id,
+        season_number: ep.season_number,
         episode_number: part.episode_number,
         title: part.title,
         overview: part.overview ?? "",
-        still_url: ep.still_url,
+        // Spanned episodes in the season list payload do not include their own
+        // air_date or still_url; never inherit the first episode's values.
+        air_date: null,
+        still_url: "",
+        is_spanned: true,
       });
     }
   }
   return rows;
+}
+
+function filterEpisodeEntries(entries: EpisodeRowEntry[], query: string): EpisodeRowEntry[] {
+  const term = query.trim().toLowerCase();
+  if (!term) return entries;
+  const code = EPISODE_CODE_RE.exec(term);
+  const searchText = !code || /^\d+$/.test(term);
+  const exact: EpisodeRowEntry[] = [];
+  const matches: EpisodeRowEntry[] = [];
+  for (const entry of entries) {
+    if (code?.[1] && Number(code[1]) !== entry.season_number) continue;
+    const byNumber = Boolean(code && entry.episode_number === Number(code[2]));
+    const byDate = Boolean(searchText && entry.air_date?.toLowerCase().includes(term));
+    const byTitle = Boolean(searchText && entry.title?.toLowerCase().includes(term));
+    if (byNumber) exact.push(entry);
+    else if (byDate || byTitle) matches.push(entry);
+  }
+  return exact.concat(matches);
 }
 
 export const SeasonsEditor = memo(function SeasonsEditor({
@@ -401,28 +443,8 @@ function EpisodeList({
   const isPaged = allEntries.length > EPISODES_PER_PAGE;
   const filteredEpisodes = useMemo<EpisodeRowEntry[]>(() => {
     if (!isPaged || !trimmedQuery) return allEntries;
-    const seen = new Set<string>();
-    const rows: EpisodeRowEntry[] = [];
-    for (const match of findEpisodes(episodes, trimmedQuery)) {
-      if (seen.has(match.content_id)) continue;
-      seen.add(match.content_id);
-      if (match.content_id === match.row.content_id) {
-        rows.push(match.row);
-      } else {
-        const spanned = match.row.spanned_episodes?.find(
-          (part) => part.content_id === match.content_id,
-        );
-        rows.push({
-          content_id: match.content_id,
-          episode_number: match.episode_number,
-          title: match.title,
-          overview: spanned?.overview ?? "",
-          still_url: match.row.still_url,
-        });
-      }
-    }
-    return rows;
-  }, [allEntries, episodes, isPaged, trimmedQuery]);
+    return filterEpisodeEntries(allEntries, trimmedQuery);
+  }, [allEntries, isPaged, trimmedQuery]);
   const initialPage = useMemo(() => {
     if (!initialTargetId) return 0;
     const index = allEntries.findIndex((entry) => entry.content_id === initialTargetId);
@@ -558,7 +580,11 @@ function EpisodeList({
                 >
                   <div className="flex flex-col gap-3 p-3 @lg/seasons:flex-row @lg/seasons:items-start @lg/seasons:gap-4">
                     <div className="bg-muted relative aspect-video w-full shrink-0 overflow-hidden rounded-md @lg/seasons:w-48 @3xl/seasons:w-56">
-                      <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
+                      {ep.is_spanned ? (
+                        <SpannedEpisodeStill libraryId={libraryId} contentId={ep.content_id} />
+                      ) : (
+                        <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
+                      )}
                       {opened.includes(ep.content_id) && (
                         <EpisodeStillLock
                           libraryId={libraryId}
@@ -728,6 +754,20 @@ function EpisodeEditDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+// Shows a spanned episode's own still once its detail is already cached (from
+// hover/focus prefetch or opening its editor), without triggering unbounded
+// per-row fetches or copying the first episode's still.
+function SpannedEpisodeStill({ libraryId, contentId }: { libraryId?: number; contentId: string }) {
+  const { data: episode } = useQuery<ItemDetail>({
+    queryKey: catalogKeys.itemDetail(contentId, libraryId),
+    queryFn: ({ signal }) => fetchCatalogItemDetail(contentId, libraryId, { signal }),
+    enabled: false,
+  });
+  const stillUrl =
+    episode && episode.poster_is_episode_still !== false ? episode.poster_url : undefined;
+  return <ArtworkImg src={stillUrl} className="h-full w-full object-cover" />;
 }
 
 // The still's own lock, on the episode row. A series' "Lock all artwork"

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
+import { FIELD_STILL } from "@/components/EditMetadataDialog.form";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { EPISODES_PER_PAGE } from "@/pages/ItemDetail/seriesNavigation";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
@@ -56,6 +57,8 @@ function makeEpisodes(seasonNumber: number, count: number, combine51And52 = fals
         episode_number_end: 52,
         title: "Combined Part One",
         overview: "Overview for combined episode 51.",
+        air_date: "2020-02-20",
+        still_url: "/media/stills/ep-51.jpg",
         files: [],
         spanned_episodes: [
           {
@@ -115,6 +118,8 @@ function setupSeries({
     }),
   };
 
+  const lockedById = new Map<string, number[]>();
+
   v2Recorder.answer("GET /api/v2/catalog/items/{id}", (call: RecordedCall) => {
     const id = call.path.split("/").at(-1) ?? "";
     if (itemsById[id]) return itemsById[id];
@@ -136,6 +141,13 @@ function setupSeries({
         series_id: "series-1",
         season_number: seasonNumber,
         episode_number: episodeNumber,
+        locked_fields: lockedById.get(id) ?? [],
+        ...(combine51And52 && seasonNumber === 1 && episodeNumber === 51
+          ? { poster_url: "/media/stills/ep-51.jpg", poster_is_episode_still: true }
+          : {}),
+        ...(combine51And52 && seasonNumber === 1 && episodeNumber === 52
+          ? { poster_url: "/media/stills/ep-52.jpg", poster_is_episode_still: true }
+          : {}),
       });
     }
     throw new Error(`Unexpected item id: ${id}`);
@@ -165,7 +177,7 @@ function setupSeries({
       episodes: season1Episodes,
     });
   }
-  return { client };
+  return { client, lockedById };
 }
 
 function selectTab(name: string) {
@@ -307,23 +319,29 @@ describe("ItemWorkspace", () => {
     expect(screen.getByRole("button", { name: "Lock still" })).toBeInTheDocument();
   });
 
-  it("preserves matched spanned episode identity for search, editing, and still locks", async () => {
-    const { client } = setupSeries({
+  it("preserves matched spanned episode identity, artwork, air-date isolation, editing, and still locks", async () => {
+    const { client, lockedById } = setupSeries({
       episodeCount: 120,
       preloadSeasonCache: true,
       combine51And52: true,
     });
-    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", (call: RecordedCall) =>
-      makeItemDetail({
-        content_id: call.path.split("/").at(-2),
+    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", (call: RecordedCall) => {
+      const id = call.path.split("/").at(-2) ?? "";
+      const body = call.body as { lock_fields?: number[] } | undefined;
+      const nextLocks = body?.lock_fields ?? [];
+      lockedById.set(id, nextLocks);
+      return makeItemDetail({
+        content_id: id,
         type: "episode",
         title: "Combined Part Two",
         series_id: "series-1",
         season_number: 1,
         episode_number: 52,
-        locked_fields: [12],
-      }),
-    );
+        poster_url: "/media/stills/ep-52.jpg",
+        poster_is_episode_still: true,
+        locked_fields: nextLocks,
+      });
+    });
 
     render(
       <QueryClientProvider client={client}>
@@ -332,27 +350,55 @@ describe("ItemWorkspace", () => {
     );
 
     const searchInput = await screen.findByRole("searchbox", { name: "Search" });
-    fireEvent.change(searchInput, { target: { value: "S01E52" } });
 
+    // Searching E51's air date matches E51 only; E52 does not inherit E51's air date.
+    fireEvent.change(searchInput, { target: { value: "2020-02-20" } });
+    expect(await screen.findByText("Combined Part One")).toBeInTheDocument();
+    expect(screen.queryByText("Combined Part Two")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Combined Part One").closest("li")?.querySelector("img"),
+    ).toHaveAttribute("src", "/media/stills/ep-51.jpg");
+
+    // Searching S01E52 returns E52 without copying E51's still or fetching E52 eagerly.
+    fireEvent.change(searchInput, { target: { value: "S01E52" } });
     expect(await screen.findByText("E52")).toBeInTheDocument();
     expect(screen.getByText("Combined Part Two")).toBeInTheDocument();
     expect(screen.getByText("Overview for combined episode 52.")).toBeInTheDocument();
     expect(screen.queryByText("Combined Part One")).not.toBeInTheDocument();
+    const e52RowBeforeOpen = screen.getByText("Combined Part Two").closest("li");
+    expect(e52RowBeforeOpen?.querySelector("img")).toBeNull();
+    expect(
+      v2Recorder
+        .callsOf("GET /api/v2/catalog/items/{id}")
+        .filter((call) => call.path.endsWith("/ep-s1-52")),
+    ).toHaveLength(0);
 
-    // Edit episode opens E52 (ep-s1-52), not E51 (ep-s1-51).
+    // Edit episode opens E52 (ep-s1-52), not E51 (ep-s1-51), and caches E52's own still.
     fireEvent.click(screen.getByRole("button", { name: "Edit episode" }));
     expect(await screen.findByDisplayValue("Combined Part Two")).toBeInTheDocument();
 
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // Still lock toggle targets ep-s1-52.
-    fireEvent.click(await screen.findByRole("button", { name: "Lock still" }));
+    // After E52's detail loads, E52's row shows E52's own artwork URL (not E51's).
+    const e52RowAfterOpen = screen.getByText("Combined Part Two").closest("li");
+    expect(e52RowAfterOpen?.querySelector("img")).toHaveAttribute("src", "/media/stills/ep-52.jpg");
+
+    // Still lock toggle sends FIELD_STILL (17) to ep-s1-52 and flips to pressed.
+    const lockButton = await screen.findByRole("button", { name: "Lock still" });
+    expect(lockButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(lockButton);
     await vi.waitFor(() =>
       expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
     );
-    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.path).toBe(
-      "/api/v2/admin/items/ep-s1-52/metadata",
+    const patchCall = v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0];
+    expect(patchCall?.path).toBe("/api/v2/admin/items/ep-s1-52/metadata");
+    expect(patchCall?.body).toEqual({ lock_fields: [FIELD_STILL] });
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Lock still" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
     );
   });
 
