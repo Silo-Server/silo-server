@@ -639,8 +639,8 @@ recover coverage after restart.
   their current configuration and guides listing the ID in any case, of
   those that serve the channel's source.
   Activating a source with unmatched channels also asks every enabled
-  guide. Its last document may predate a station imported while the
-  playlist was off, including one that can match only by name.
+  guide that serves it. Its last document may predate a station imported
+  while the playlist was off, including one that can match only by name.
 - `GuideRequests.RequestSettled` waits five quiet seconds, at most 30
   seconds from the first request. The server requests a refresh at most
   once per guide every five minutes (`GuideRequestFloor`). It retains
@@ -648,7 +648,7 @@ recover coverage after restart.
   the new station, so a trailing request retries every 15 seconds until
   one starts. Explicit admin refreshes bypass the floor.
 - The collector checks time coverage before dropping unmapped data. The
-  refresher rereads the lineup after parsing, and `SetMappingsFrom` changes
+  refresher rereads the lineup after parsing, and `SetMatched` changes
   only mappings that still match the values read. An admin edit or a
   competing guide can win. Mapping changes take guide locks before channel
   locks, in ID order.

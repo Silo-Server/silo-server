@@ -281,7 +281,7 @@ func TestPublishFollowsTheMappingDB(t *testing.T) {
 	}
 	// The document no longer names west's guide channel: the refresh's
 	// matching unmaps it, from the mapping it read.
-	if err := f.store.SetMappingsFrom(ctx, map[string]livetv.GuideMapping{west: mapped(f, west)},
+	if _, err := f.store.SetMatched(ctx, []livetv.MappableChannel{{ID: west, Current: mapped(f, west)}},
 		map[string]livetv.GuideMapping{west: {Match: livetv.GuideMatchNone}}); err != nil {
 		t.Fatal(err)
 	}

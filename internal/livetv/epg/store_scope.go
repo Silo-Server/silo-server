@@ -183,9 +183,9 @@ func (s *Store) mappable(ctx context.Context, guideSourceID string) ([]livetv.Ma
 }
 
 // SetMatched stores the mappings MatchGuide gave for the lineup a refresh
-// read, as SetMappingsFrom does, unless the scope of a guide source it maps to
-// or takes a channel from has changed since (livetv.ErrStale). It reports how
-// many channels were left as another writer had made them meanwhile.
+// read (writeMappings), unless the scope of a guide source it maps to or takes
+// a channel from has changed since (livetv.ErrStale). It reports how many
+// channels were left as another writer had made them meanwhile.
 func (s *Store) SetMatched(ctx context.Context, lineup []livetv.MappableChannel, mappings map[string]livetv.GuideMapping) (lost int, err error) {
 	from := make(map[string]livetv.GuideMapping, len(lineup))
 	var scopes livetv.GuideScopes

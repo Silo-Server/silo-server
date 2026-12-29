@@ -582,9 +582,9 @@ func (s *Store) scanMappable(row pgx.CollectableRow) (livetv.MappableChannel, er
 // counts for the channels of its live sources alone.
 //
 // When a whole source comes on, it may have imported new channels while
-// off, when imports ask for no guide refresh. Give all enabled guides a
-// chance to match those channels by name. An individual switch needs no
-// such pass, since guides also match channels that are off.
+// off, when imports ask for no guide refresh. Give every enabled guide that
+// serves it a chance to match those channels by name. An individual switch
+// needs no such pass, since guides also match channels that are off.
 func (s *Store) GuideSourcesFor(ctx context.Context, channelIDs []string, wholeSource bool) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT source_id, COALESCE(guide_source_id, ''), guide_match = 'none',
@@ -662,17 +662,19 @@ func (s *Store) LiveSourcesOf(ctx context.Context, channelIDs []string) ([]strin
 	return ids, storeError(err)
 }
 
-// SetMappings is SetMappingsFrom for a caller that did not read the mappings
-// it replaces: it takes no channel that another guide
-// source holds, and so cannot set a mapped channel back to none either,
-// since it cannot tell which source asks. A refresh uses SetMappingsFrom.
+// SetMappings stores mappings for a caller that did not read the ones it
+// replaces: it takes no channel that another guide source holds, and so cannot
+// set a mapped channel back to none either, since it cannot tell which source
+// asks. It read no scopes either: a limited guide source among those it maps to
+// is refused. A refresh uses SetMatched.
 func (s *Store) SetMappings(ctx context.Context, mappings map[string]livetv.GuideMapping) error {
-	return s.SetMappingsFrom(ctx, nil, mappings)
+	_, err := s.writeMappings(ctx, nil, nil, mappings)
+	return err
 }
 
-// SetMappingsFrom stores the mappings MatchGuide gave from the lineup a
-// refresh read (from, by channel id), under the rule that keeps one guide
-// source a channel:
+// writeMappings stores the mappings MatchGuide gave from the lineup a refresh
+// read (from, by channel id, and the scopes read with it), under the rule that
+// keeps one guide source a channel:
 //
 //   - an administrator's choice (override, off) is never written over;
 //   - a channel is written only if it still has the mapping the refresh
@@ -680,21 +682,16 @@ func (s *Store) SetMappings(ctx context.Context, mappings map[string]livetv.Guid
 //     was reading its document keeps that mapping, and this refresh
 //     publishes nothing to it;
 //   - with no from (SetMappings), a channel another source holds is not
-//     taken.
+//     taken;
+//   - nothing is written when a guide source it maps to or takes a channel
+//     from has another scope than the one read (livetv.ErrStale).
 //
 // It writes only a channel whose mapping differs, and refers to no guide
 // source that is gone. It writes mappingChunk channels a transaction, in id
 // order, so that the first refresh of a guide over a lineup of tens of
 // thousands of channels holds none of them for long; each channel is
-// decided by the rule above whichever transaction writes it.
-//
-// It is for a caller that read no scopes: a limited guide source among those
-// it maps to or takes from is refused (SetMatched).
-func (s *Store) SetMappingsFrom(ctx context.Context, from, mappings map[string]livetv.GuideMapping) error {
-	_, err := s.writeMappings(ctx, from, nil, mappings)
-	return err
-}
-
+// decided by the rules above whichever transaction writes it. It reports how
+// many channels were left as another writer had made them.
 func (s *Store) writeMappings(ctx context.Context, from map[string]livetv.GuideMapping, scopes livetv.GuideScopes,
 	mappings map[string]livetv.GuideMapping) (lost int, err error) {
 	ids := make([]string, 0, len(mappings))
@@ -707,7 +704,7 @@ func (s *Store) writeMappings(ctx context.Context, from map[string]livetv.GuideM
 		for _, id := range chunk {
 			part[id] = mappings[id]
 		}
-		left, err := s.setMappingsFrom(ctx, from, scopes, part)
+		left, err := s.writeMappingChunk(ctx, from, scopes, part)
 		if err != nil {
 			return lost, err
 		}
@@ -716,11 +713,10 @@ func (s *Store) writeMappings(ctx context.Context, from map[string]livetv.GuideM
 	return lost, nil
 }
 
-// mappingChunk is how many channels one transaction of SetMappingsFrom
-// writes.
+// mappingChunk is how many channels one transaction of writeMappings writes.
 const mappingChunk = 2000
 
-func (s *Store) setMappingsFrom(ctx context.Context, from map[string]livetv.GuideMapping, scopes livetv.GuideScopes,
+func (s *Store) writeMappingChunk(ctx context.Context, from map[string]livetv.GuideMapping, scopes livetv.GuideScopes,
 	mappings map[string]livetv.GuideMapping) (lost int, err error) {
 	var ids, sources, keys, matches, fromSources, fromKeys, fromMatches []string
 	var checked []bool
