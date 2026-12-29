@@ -4240,8 +4240,8 @@ type itemWriteSteps struct {
 	movieFileID int
 	fieldsOnly  bool
 	// sidecar, when set, stores the sidecar record of the files an initial match
-	// read, in the transaction that moves the item to matched, when the row was
-	// absent or a skeleton (writeItemWithMatchRecord).
+	// read, in the transaction that moves the item to matched
+	// (writeItemWithMatchRecord).
 	sidecar        *matchSidecars
 	identityChosen bool
 	// clearLocalizations empties the localized text and artwork a correction
@@ -4440,7 +4440,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	recorded := false
 	if steps.sidecar != nil {
-		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
+		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), steps.sidecar.isSeries, upsertItem)
 		if err != nil {
 			return fmt.Errorf("upserting item: %w", err)
 		}

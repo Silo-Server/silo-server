@@ -314,17 +314,26 @@ const localSidecarReplace = `DO UPDATE SET
 			checked_at = EXCLUDED.checked_at`
 
 // writeItemWithMatchRecord runs upsert, the write that moves an item to
-// matched, and stores record in the same transaction when the item was absent
-// or a skeleton (pending or unmatched). It reports whether it stored the
+// matched, and stores record in the same transaction. It reports whether the
+// item was absent or a skeleton (pending or unmatched) and record is now its
 // record. A scan lists only matched items, so the record is committed before
 // any scan can see the item, and no scan has stored one for a skeleton:
-// replacing is safe. A row that was already matched keeps its records, which a
-// scan may have advanced past what this match read. An existing row is read
-// under the row lock the upsert takes anyway, so no other writer changes its
-// status between the read and the write. An absent row has nothing to lock, so
-// a writer that inserts it between the read and the write is not excluded; every
-// caller of an initial match passes a skeleton's ID, so the row exists.
-func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, upsert func() error) (bool, error) {
+// replacing is safe.
+//
+// An item that was already matched keeps its records, which a scan may have
+// advanced past what this match read. A film without one in this library, such
+// as a film of a library that was removed and added again, gets record: the
+// match may have run before the scan saved the film's folder and so have missed
+// its files, and the next check applies them only if it has a record to compare
+// with. A series gets none, because the check would then also apply the files of
+// its unrecorded seasons and episodes.
+//
+// An existing row is read under the row lock the upsert takes anyway, so no
+// other writer changes its status between the read and the write. An absent row
+// has nothing to lock, so a writer that inserts it between the read and the
+// write is not excluded; every caller of an initial match passes a skeleton's
+// ID, so the row exists.
+func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, isSeries bool, upsert func() error) (bool, error) {
 	var status string
 	var skeleton bool
 	switch err := tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, record.ContentID).Scan(&status); {
@@ -338,13 +347,17 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 	if err := upsert(); err != nil {
 		return false, err
 	}
+	onConflict := localSidecarReplace
 	if !skeleton {
-		return false, nil
+		if isSeries {
+			return false, nil
+		}
+		onConflict = `DO NOTHING`
 	}
-	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, onConflict); err != nil {
 		return false, err
 	}
-	return true, nil
+	return skeleton, nil
 }
 
 // storeRecords inserts records, resolving a conflict with onConflict.
