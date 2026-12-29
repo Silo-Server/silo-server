@@ -546,13 +546,13 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 // localMarkerCandidateSQL is one branch of CandidateLocalMarkerFiles, whose
 // parameters it reads: the id and confidence of each media file mf that joins
 // reach the media_items row named item, that meets itemFilter, and whose local
-// marker some provider would submit. One part of a split movie or episode is
-// left out: its times are not the whole item's, as detection and lookups
-// agree. item_ids.ids holds the item's non-blank TMDB, TVDB, and IMDb IDs.
-// The target key follows contributionTargetKey:
-// kind, the provider's first required ID or else TMDB, TVDB, then IMDb, the
-// item's coordinates (season and episode), then the detector that placed the
-// marker. An amend provider's is amendTargetKey.
+// marker some provider would submit. One part of a split movie or episode, or a
+// combined episode file, is left out: its times are not one whole item's, as
+// detection and lookups agree. item_ids.ids holds the item's non-blank TMDB,
+// TVDB, and IMDb IDs. The target key follows contributionTargetKey: kind, the
+// provider's first required ID or else TMDB, TVDB, then IMDb, the item's
+// coordinates (season and episode), then the detector that placed the marker.
+// An amend provider's is amendTargetKey.
 func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) string {
 	return `
 		    SELECT mf.id AS id, seg.confidence AS confidence
