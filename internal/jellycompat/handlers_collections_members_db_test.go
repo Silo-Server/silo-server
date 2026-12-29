@@ -101,6 +101,22 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 			t.Fatalf("children%s = %+v (total %d), want %+v (total 2)", query, got, result.TotalRecordCount, want)
 		}
 	}
+	// Jellyfin apps load a collection as one row per type, and Android TV loads
+	// everything but its movies and series as one.
+	for query, wantRow := range map[string][]boxSetChild{
+		"&IncludeItemTypes=Episode":                  want[:1],
+		"&IncludeItemTypes=Season&SortBy=SortName":   want[1:],
+		"&IncludeItemTypes=Season&Recursive=true":    want[1:],
+		"&ExcludeItemTypes=Movie,Series":             want,
+		"&ExcludeItemTypes=Season":                   want[:1],
+		"&IncludeItemTypes=Series":                   {},
+		"&IncludeItemTypes=Episode&MediaTypes=Audio": {},
+	} {
+		result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+query)
+		if got := boxSetChildren(result.Items); fmt.Sprint(got) != fmt.Sprint(wantRow) || result.TotalRecordCount != len(wantRow) {
+			t.Errorf("children%s = %+v (total %d), want %+v", query, got, result.TotalRecordCount, wantRow)
+		}
+	}
 	// A season without its own poster advertises none: the image endpoint
 	// serves a season's own poster, never its series'.
 	jellyfin12Exec(t, pool, `UPDATE seasons SET poster_path = '' WHERE content_id = $1`, season)

@@ -653,17 +653,25 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 	// directly, so neither path loads every member to serve one page.
 	if !catalog.IsLiveQueryType(collection.CollectionType) {
 		pool := h.compatPool()
-		if query.sortExplicit && !query.hasItemTypeFilter && !query.hasMemberFilters() && pool != nil {
+		var memberTypes []string // nil lists every type
+		if query.hasItemTypeFilter {
+			memberTypes = query.memberTypes
+		}
+		// Clients ask for a collection's episodes and seasons by type, or by
+		// excluding movies and series.
+		admitsMembers := !query.hasItemTypeFilter || (query.allowsVideo() &&
+			(slices.Contains(memberTypes, compatEpisodeType) || slices.Contains(memberTypes, compatCatalogTypeSeason)))
+		if (query.sortExplicit || query.hasItemTypeFilter) && admitsMembers && !query.hasMemberFilters() && pool != nil {
 			// Catalog browse reads titles only, so a collection that holds
 			// episodes or seasons keeps its curated order rather than lose
-			// them to a client's sort.
+			// them to a client's sort or type filter.
 			holds, err := catalog.LibraryCollectionHoldsEpisodesOrSeasons(r.Context(), pool, collection.ID)
 			if err != nil {
 				writeCompatUpstreamError(w, err)
 				return
 			}
 			if holds {
-				h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID)
+				h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID, memberTypes)
 				return
 			}
 		}
@@ -674,7 +682,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if pool != nil {
-			h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID)
+			h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID, nil)
 			return
 		}
 	}
@@ -746,9 +754,10 @@ func (h *ItemsHandler) writeCollectionBrowsePage(w http.ResponseWriter, r *http.
 }
 
 // writeStoredCollectionPage writes one page of a stored collection in curated
-// order, paged in SQL over the members the viewer can see.
-func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, routeID string, pool *pgxpool.Pool, collectionID string) {
-	pageIDs, total, err := h.storedCollectionContentIDPage(r.Context(), session, pool, collectionID, query.startIndex, query.limit)
+// order, paged in SQL over the members the viewer can see. memberTypes narrows
+// them as in storedCollectionContentIDPage.
+func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, routeID string, pool *pgxpool.Pool, collectionID string, memberTypes []string) {
+	pageIDs, total, err := h.storedCollectionContentIDPage(r.Context(), session, pool, collectionID, memberTypes, query.startIndex, query.limit)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -772,12 +781,19 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 // count only members the viewer can see, with the same access rules as
 // loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
 // shifts later pages. Episode and season members count as the native
-// collection page shows them. limit <= 0 means no cap.
-func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
+// collection page shows them. memberTypes, unless nil, keeps only members of
+// those types. limit <= 0 means no cap.
+func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, memberTypes []string, offset, limit int) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
-	conditions := []string{"lci.collection_id = $1"}
+	memberMatch := "lci.collection_id = $1"
 	args := []any{collectionID}
 	argIdx := 2
+	if memberTypes != nil {
+		args = append(args, memberTypes)
+		memberMatch += " AND mi.type = ANY($2)"
+		argIdx++
+	}
+	conditions := []string{memberMatch}
 	if !applyCompatLibraryAccess(&access, nil, "mi.content_id", &conditions, &args, &argIdx) {
 		return nil, 0, nil
 	}
@@ -788,7 +804,7 @@ func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, sessio
 	const memberColumns = "lci.member_id, lci.position, lci.source_rank"
 	from := "(SELECT " + memberColumns + " FROM library_collection_items lci JOIN media_items mi ON mi.content_id = lci.media_item_id WHERE " +
 		strings.Join(conditions, " AND ") +
-		catalog.CollectionEpisodeAndSeasonMembersSQL(memberColumns, "lci.collection_id = $1", access, &args, &argIdx) + ") lci"
+		catalog.CollectionEpisodeAndSeasonMembersSQL(memberColumns, memberMatch, access, &args, &argIdx) + ") lci"
 
 	offset = max(offset, 0)
 	var limitArg any // NULL is LIMIT ALL

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ type itemsQuery struct {
 	specificIDs            []string
 	specificCollectionIDs  []string
 	itemTypes              []string
+	memberTypes            []string // like itemTypes, for a stored collection, which can also list seasons
 	genreName              string
 	genres                 []string
 	years                  []int
@@ -218,6 +220,7 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	rawExcludedItemTypes := q.Values("ExcludeItemTypes")
 	result.hasItemTypeFilter = hasNonEmptyValues(rawItemTypes) || hasNonEmptyValues(rawExcludedItemTypes)
 	result.itemTypes = effectiveItemTypes(rawItemTypes, rawExcludedItemTypes)
+	result.memberTypes = collectionMemberTypes(rawItemTypes, rawExcludedItemTypes)
 	result.wantsBoxSets = includeItemTypesContain(rawItemTypes, "boxset")
 	result.wantsViews = includeItemTypesContain(rawItemTypes, "collectionfolder")
 	includedTypes := mapIncludeItemTypes(rawItemTypes)
@@ -651,6 +654,18 @@ func effectiveItemTypes(rawIncluded, rawExcluded []string) []string {
 		result = append(result, itemType)
 	}
 	return result
+}
+
+// collectionMemberTypes is effectiveItemTypes for a stored collection's
+// members. Those can be seasons, which catalog browse never lists, so a filter
+// that only excludes types starts from seasons too.
+func collectionMemberTypes(rawIncluded, rawExcluded []string) []string {
+	types := mapIncludeItemTypes(rawIncluded)
+	if !hasNonEmptyValues(rawIncluded) {
+		types = append(slices.Clone(compatVideoTypeList), compatCatalogTypeSeason)
+	}
+	excluded := mapIncludeItemTypes(rawExcluded)
+	return slices.DeleteFunc(types, func(itemType string) bool { return slices.Contains(excluded, itemType) })
 }
 
 func hasNonEmptyValues(values []string) bool {

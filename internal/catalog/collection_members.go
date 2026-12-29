@@ -260,12 +260,12 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 // CollectionEpisodeAndSeasonMembersSQL returns UNION ALL branches that
 // select selectList (over lci, library_collection_items, and mi, the member
 // in an item's shape) for each stored episode and season member matching
-// collectionMatch, a condition on lci, that the viewer sees. The branches
+// memberMatch, a condition on lci and mi, that the viewer sees. The branches
 // read only non-title rows, through their partial index. Appended to a
 // select of a collection's title members in the same columns, it lists every
 // member the collection's page shows.
-func CollectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch string, access AccessFilter, args *[]any, argIdx *int) string {
-	return collectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch, "", access, args, argIdx)
+func CollectionEpisodeAndSeasonMembersSQL(selectList, memberMatch string, access AccessFilter, args *[]any, argIdx *int) string {
+	return collectionEpisodeAndSeasonMembersSQL(selectList, memberMatch, "", access, args, argIdx)
 }
 
 // collectionEpisodeAndSeasonMembersSQL ends each branch with tail, an ORDER BY
