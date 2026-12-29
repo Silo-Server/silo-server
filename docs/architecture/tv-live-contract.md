@@ -68,8 +68,8 @@ prevent a tune. Shutdown clears readiness before draining the hub.
 - `tv.max_live_sources` (default 20, 1 to 200) and `tv.max_guide_sources`
   (default 10, 1 to 400) bound what a create may add. The create reads the
   limit in its own transaction, after the lock that orders creates. Lowering a
-  limit deletes and disables nothing. `MaxSources` (200) and
-  `MaxGuideSources` (400) are the bounds of the settings. They were measured
+  limit deletes and disables nothing. `tv.MaxLiveSources` (200) and
+  `tv.MaxGuideSources` (400) are the bounds of the settings. They were measured
   on a single server: 200 playlists with 200,000 channels in all, and 400
   guides. Streams from that many sources were not. During a rolling upgrade,
   servers not upgraded yet keep 20 and 10.

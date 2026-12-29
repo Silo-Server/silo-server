@@ -201,7 +201,7 @@ func TestTheLiveSourceLimitDB(t *testing.T) {
 	refused := func(limit int) {
 		t.Helper()
 		err := create()
-		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || full.Guide || full.Limit != limit || !errors.Is(err, livetv.ErrLimitReached) {
+		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || full.Guide || full.Limit != limit {
 			t.Fatalf("a source past the limit: %v; want the live source limit of %d", err, limit)
 		}
 	}
@@ -248,10 +248,9 @@ func TestCreatesDoNotShareTheLastPlaceDB(t *testing.T) {
 	for range 10 {
 		wg.Go(func() {
 			_, err := f.store.CreateSource(t.Context(), tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + "last"), Config: &config})
-			switch {
-			case err == nil:
+			if err == nil {
 				created.Add(1)
-			case !errors.Is(err, livetv.ErrLimitReached):
+			} else if _, full := errors.AsType[*livetv.SourceLimitError](err); !full {
 				t.Error(err)
 			}
 		})

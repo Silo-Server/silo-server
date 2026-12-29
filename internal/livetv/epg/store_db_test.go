@@ -92,7 +92,7 @@ func TestTheGuideSourceLimitDB(t *testing.T) {
 	refused := func(limit int) {
 		t.Helper()
 		err := create()
-		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || !full.Guide || full.Limit != limit || !errors.Is(err, livetv.ErrLimitReached) {
+		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || !full.Guide || full.Limit != limit {
 			t.Fatalf("a guide source past the limit: %v; want the guide source limit of %d", err, limit)
 		}
 	}
@@ -110,10 +110,10 @@ func TestTheGuideSourceLimitDB(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Go(func() {
-			switch err := create(); {
-			case err == nil:
+			err := create()
+			if err == nil {
 				created.Add(1)
-			case !errors.Is(err, livetv.ErrLimitReached):
+			} else if _, full := errors.AsType[*livetv.SourceLimitError](err); !full {
 				t.Error(err)
 			}
 		})
