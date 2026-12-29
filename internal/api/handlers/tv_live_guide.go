@@ -280,6 +280,9 @@ func (g *TVLiveGuide) matchNow(ctx context.Context, channelID string) (*livetv.S
 				}
 			}
 		}
+		if len(guide) == 0 {
+			continue // nothing here to match: no walk over the lineup
+		}
 		if mapping := livetv.MatchGuide(source.ID, lineup, guide)[channelID]; rank[mapping.Match] > rank[best.Match] {
 			best = mapping
 		}

@@ -5,12 +5,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/epg"
 	"github.com/Silo-Server/silo-server/internal/secret"
@@ -360,5 +362,74 @@ func TestAChannelSetBackToAutomaticIsMatchedInEachGuideDB(t *testing.T) {
 	matched, err := (&TVLiveGuide{Store: store}).matchNow(ctx, channel)
 	if err != nil || matched == nil || matched.Guide.GuideSourceID != alone || matched.Guide.ChannelKey != "b-0" {
 		t.Fatalf("matched = %+v, %v; want the one channel of its name in the second guide", matched, err)
+	}
+}
+
+// TestAGuideWithNothingForTheChannelCostsNoLineupPassDB sets a channel back to
+// automatic among many guides that know neither its id nor its name: none of
+// them walks the lineup, which a server with hundreds of guides would do
+// hundreds of times for one click.
+func TestAGuideWithNothingForTheChannelCostsNoLineupPassDB(t *testing.T) {
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dbtest.Own(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New(bytes.Repeat([]byte{5}, secret.MinMasterKeyLen))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := epg.NewStore(pool, cipher)
+	if _, err := pool.Exec(ctx, `INSERT INTO tv_sources (id, kind, name) VALUES ('lineup', 'playlist', 'lineup')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tv_channels (id, source_id, source_channel_id, name, source_name, guide_id)
+		SELECT 'ch-' || n, 'lineup', n, 'Harbor ' || n, 'Harbor ' || n, 'harbor.' || n FROM generate_series(1, 5000) n`); err != nil {
+		t.Fatal(err)
+	}
+	guides := func(count int) {
+		t.Helper()
+		for i := range count {
+			source, err := store.CreateGuideSource(ctx, livetv.GuideSourceEdit{Name: new(fmt.Sprintf("guide %d", i)), Enabled: new(true),
+				Config: &livetv.GuideSourceConfig{Location: livetv.Location{File: "guide.xml"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.ReplaceGuideChannels(ctx, source.ID, source.ConfigGeneration, []livetv.GuideChannel{
+				{Key: "meadow", DisplayNames: []string{"Meadow"}, Declarations: 1, Declared: []string{"Meadow"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.RecordPublished(ctx, source.ID, source.ConfigGeneration, livetv.GuideStats{Channels: 1}, livetv.PublishResult{}, livetv.GuideEarly{}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	allocated := func(work func()) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		work()
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	match := func() uint64 {
+		t.Helper()
+		return allocated(func() {
+			if matched, err := (&TVLiveGuide{Store: store}).matchNow(ctx, "ch-1"); err != nil || matched != nil {
+				t.Fatalf("matched = %+v, %v; want nothing", matched, err)
+			}
+		})
+	}
+	lineup, err := store.Mappable(ctx)
+	if err != nil || len(lineup) != 5000 {
+		t.Fatalf("%d channels, %v", len(lineup), err)
+	}
+	pass := allocated(func() { livetv.MatchGuide("guide", lineup, nil) })
+	guides(1)
+	one := match()
+	guides(8)
+	nine := match()
+	if more := max(nine, one) - one; more > 2*pass {
+		t.Errorf("8 more guides without the channel allocated %d KiB more, and one pass over the lineup %d KiB", more>>10, pass>>10)
 	}
 }
