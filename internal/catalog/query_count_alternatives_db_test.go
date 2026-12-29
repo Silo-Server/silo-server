@@ -62,24 +62,28 @@ func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
 		INSERT INTO episode_libraries (episode_id, media_folder_id)
 		SELECT e.content_id, mil.media_folder_id FROM episodes e JOIN media_item_libraries mil ON mil.content_id = e.series_id
 		WHERE e.series_id LIKE $1 || '-%'`, prefix)
-	// Two files a movie and one an episode. Movies numbered 7, 17, 27 and 37
-	// have none.
+	// Two files a movie; for episodes, e1 is a two-episode file spanning e1-e2
+	// and e3 has its own file. Movies numbered 7, 17, 27 and 37 have none.
 	batchEquivExec(t, pool, `
-		INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, hdr, bitrate, audio_tracks, external_subtitles, video_tracks, missing_since)
+		INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, hdr, bitrate, audio_tracks, external_subtitles, video_tracks, missing_since, multi_episode_start, multi_episode_end)
 		SELECT f.content_id, f.episode_id, f.folder, '/' || $1 || '/' || f.n || '.mkv',
 			(ARRAY['1080p', '4K', NULL])[1 + n % 3], n % 4 = 0, n * 100,
 			CASE WHEN n % 5 <> 0 THEN jsonb_build_array(jsonb_build_object('language', (ARRAY['te', 'en', 'fr'])[1 + n % 3])) END,
 			CASE WHEN n % 7 = 0 THEN '[{"language":"TE","path":"a.srt"}]'::jsonb END,
 			CASE WHEN n % 6 = 0 THEN '[{"dolby_vision":"Profile 8.1"}]'::jsonb END,
-			CASE WHEN n % 9 = 0 THEN NOW() END
+			CASE WHEN n % 9 = 0 THEN NOW() END,
+			f.multi_start, f.multi_end
 		FROM (
-			SELECT content_id, episode_id, folder, row_number() OVER (ORDER BY content_id, episode_id, copy) AS n FROM (
-				SELECT mi.content_id, NULL::text AS episode_id, (SELECT max(media_folder_id) FROM media_item_libraries WHERE content_id = mi.content_id) AS folder, copy
+			SELECT content_id, episode_id, folder, multi_start, multi_end, row_number() OVER (ORDER BY content_id, episode_id, copy) AS n FROM (
+				SELECT mi.content_id, NULL::text AS episode_id, (SELECT max(media_folder_id) FROM media_item_libraries WHERE content_id = mi.content_id) AS folder, copy,
+					NULL::int AS multi_start, NULL::int AS multi_end
 				FROM media_items mi, generate_series(1, 2) copy
 				WHERE mi.content_id LIKE $1 || '-%' AND mi.type = 'movie' AND mi.content_id NOT LIKE '%7'
 				UNION ALL
-				SELECT e.series_id, e.content_id, (SELECT max(media_folder_id) FROM episode_libraries WHERE episode_id = e.content_id), 1
-				FROM episodes e WHERE e.series_id LIKE $1 || '-%'
+				SELECT e.series_id, e.content_id, (SELECT max(media_folder_id) FROM episode_libraries WHERE episode_id = e.content_id), 1,
+					CASE WHEN e.episode_number = 1 THEN 1 END,
+					CASE WHEN e.episode_number = 1 THEN 2 END
+				FROM episodes e WHERE e.series_id LIKE $1 || '-%' AND e.episode_number <> 2
 			) placed
 		) f`, prefix)
 	// A title with Telugu audio on one file and Dolby Vision on the other, for

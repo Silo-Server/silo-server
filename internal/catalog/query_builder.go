@@ -50,6 +50,10 @@ type QueryBuilder struct {
 	// readsFilesOnce is set while building a group whose file rules
 	// WithListedTitles changes.
 	readsFilesOnce bool
+	// fileRuleInDisjunction is set while building a group whose rules sit
+	// inside an OR (match-any top level with multiple non-empty groups, or a
+	// match-any group with multiple rules).
+	fileRuleInDisjunction bool
 }
 
 type QuerySortPlan struct {
@@ -140,13 +144,23 @@ func (qb *QueryBuilder) Build(input any) (string, []any, error) {
 	// linear membership test for every candidate instead of an index lookup.
 	perRow := qb.perRowCompletion
 	defer func() { qb.perRowCompletion = perRow }()
-	anyGroup := normalized.Match == "any" && len(normalized.Groups) > 1
+	nonEmptyGroups := 0
+	for _, group := range normalized.Groups {
+		if len(group.Rules) > 0 {
+			nonEmptyGroups++
+		}
+	}
+	anyGroup := normalized.Match == "any" && nonEmptyGroups > 1
 	listed := slices.IndexFunc(normalized.Groups, QueryGroup.isSplit)
-	defer func() { qb.readsFilesOnce = false }()
+	defer func() {
+		qb.readsFilesOnce = false
+		qb.fileRuleInDisjunction = false
+	}()
 	var groupClauses []string
 	for i, group := range normalized.Groups {
 		qb.readsFilesOnce = qb.listedTitles && (normalized.Match == "any" || i == listed)
-		qb.perRowCompletion = perRow || anyGroup || (group.Match == "any" && len(group.Rules) > 1)
+		qb.fileRuleInDisjunction = anyGroup || (group.Match == "any" && len(group.Rules) > 1)
+		qb.perRowCompletion = perRow || qb.fileRuleInDisjunction
 		clause, err := qb.buildGroup(group)
 		if err != nil {
 			return "", nil, err
@@ -653,14 +667,7 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, normalizeResolutionValue(value))
-	clause := fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, normalizedResolutionExpr("mf.resolution"), qb.argIdx)
+	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", normalizedResolutionExpr("mf.resolution"), qb.argIdx))
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -671,14 +678,7 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 func (qb *QueryBuilder) buildMediaFileEqualityClause(column string, rule QueryRule) (string, error) {
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, rule.Value)
-	clause := fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx)
+	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", column, qb.argIdx))
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -688,40 +688,11 @@ func (qb *QueryBuilder) buildMediaFileEqualityClause(column string, rule QueryRu
 
 func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule QueryRule) (string, error) {
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
-	switch rule.Op {
-	case "gt", "gte", "lt", "lte":
-		operator := map[string]string{"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[rule.Op]
-		qb.args = append(qb.args, rule.Value)
-		clause := fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE %s
-			  AND mf.missing_since IS NULL
-			  AND %s
-			  AND %s %s $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, operator, qb.argIdx)
-		qb.argIdx++
-		return clause, nil
-	case "between":
-		values, err := toBetweenValues(rule.Value)
-		if err != nil {
-			return "", fmt.Errorf("between requires [min, max] array: %w", err)
-		}
-		qb.args = append(qb.args, values[0], values[1])
-		clause := fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE %s
-			  AND mf.missing_since IS NULL
-			  AND %s
-			  AND %s >= $%d
-			  AND %s <= $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx, column, qb.argIdx+1)
-		qb.argIdx += 2
-		return clause, nil
-	default:
-		return "", fmt.Errorf("unsupported operator %q for media file comparison", rule.Op)
+	predicate, err := qb.buildMediaFileInlineComparisonPredicate(column, rule)
+	if err != nil {
+		return "", err
 	}
+	return qb.hasFile(rule.Op, scopeClause, predicate), nil
 }
 
 func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
@@ -737,15 +708,51 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 // hasFile tests whether the title has a present file that passes scopeClause
 // and predicate, for a rule with op. A negated rule keeps the correlated form:
 // NOT IN is not true where a file has no episode.
+//
+// For episodes, a multi-episode file links only to its first episode but serves
+// every episode in its range, so episode file rules check served files
+// (ServedEpisodeIDsSQL / SpannedEpisodeIDsSQL):
+//   - under readsFilesOnce (when listed_matches narrowed candidates), read
+//     ServedEpisodeIDsSQL once;
+//   - inside an OR (fileRuleInDisjunction), keep the per-episode linked lookup
+//     and add an uncorrelated IN over SpannedEpisodeIDsSQL so PostgreSQL hashes
+//     the spanned set once instead of scanning it per episode;
+//   - otherwise (required rule), use EXISTS over ServedEpisodeIDsSQL so
+//     PostgreSQL plans it as a semi-join or anti-join without a SubPlan.
 func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
+	condition := scopeClause + "\n\t\t  AND " + predicate
+	if isEpisodeCatalogScope(qb.mediaScope) {
+		if qb.readsFilesOnce && op != "is_not" {
+			return fmt.Sprintf(`%s.content_id IN (
+		%s
+	)`, qb.alias, ServedEpisodeIDsSQL(condition))
+		}
+		if qb.fileRuleInDisjunction {
+			return fmt.Sprintf(`(EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE %s
+		  AND mf.missing_since IS NULL
+		  AND %s
+	) OR %s.content_id IN (
+		%s
+	))`, qb.mediaFileJoinCondition("mf"), condition, qb.alias, SpannedEpisodeIDsSQL(condition))
+		}
+		return fmt.Sprintf(`EXISTS (
+		SELECT 1
+		FROM (
+			%s
+		) served
+		WHERE served.content_id = %s.content_id
+	)`, ServedEpisodeIDsSQL(condition), qb.alias)
+	}
 	if qb.readsFilesOnce && op != "is_not" {
 		return fmt.Sprintf(`%s.content_id IN (
 		SELECT %s
 		FROM media_files mf
 		WHERE mf.missing_since IS NULL
 		  AND %s
-		  AND %s
-	)`, qb.alias, qb.mediaFileGroupExpr("mf"), scopeClause, predicate)
+	)`, qb.alias, qb.mediaFileGroupExpr("mf"), condition)
 	}
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
@@ -753,8 +760,7 @@ func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
-		  AND %s
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, predicate)
+	)`, qb.mediaFileJoinCondition("mf"), condition)
 }
 
 // Keep the predicates in sync with their expression and partial indexes.

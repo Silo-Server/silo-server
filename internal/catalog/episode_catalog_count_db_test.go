@@ -73,6 +73,17 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 		{name: "episodes excluded", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.ExcludedMediaTypes = []string{"episode"}; return a }, want: 0},
 		{name: "audio language", rules: []QueryRule{{Field: "audio_language", Op: "is", Value: "EN"}}, want: 1},
 		{name: "padded audio language", rules: []QueryRule{{Field: "audio_language", Op: "is_not", Value: " en "}}, want: 8},
+		{name: "spanned resolution", rules: []QueryRule{{Field: "resolution", Op: "is", Value: "720p"}}, want: 2},
+		{name: "spanned resolution is not", rules: []QueryRule{{Field: "resolution", Op: "is_not", Value: "720p"}}, want: 6},
+		{name: "ordinary resolution", rules: []QueryRule{{Field: "resolution", Op: "is", Value: "1080p"}}, want: 1},
+		{name: "ordinary resolution is not", rules: []QueryRule{{Field: "resolution", Op: "is_not", Value: "1080p"}}, want: 7},
+		{name: "spanned audio language", rules: []QueryRule{{Field: "audio_language", Op: "is", Value: "fr"}}, want: 2},
+		{name: "spanned audio language is not", rules: []QueryRule{{Field: "audio_language", Op: "is_not", Value: "fr"}}, want: 6},
+		{name: "spanned subtitle language", rules: []QueryRule{{Field: "subtitle_language", Op: "is", Value: "de"}}, want: 2},
+		{name: "spanned subtitle language is not", rules: []QueryRule{{Field: "subtitle_language", Op: "is_not", Value: "de"}}, want: 6},
+		{name: "spanned bitrate", rules: []QueryRule{{Field: "bitrate", Op: "gt", Value: 1500}}, want: 3},
+		{name: "spanned hdr false", rules: []QueryRule{{Field: "hdr", Op: "is", Value: false}}, want: 2},
+		{name: "spanned dolby vision false", rules: []QueryRule{{Field: "dolby_vision", Op: "is", Value: false}}, want: 2},
 		{name: "type", rules: []QueryRule{{Field: "type", Op: "is", Value: "episode"}}, want: 8},
 		{name: "mixed-case type", rules: []QueryRule{{Field: "type", Op: "is_not", Value: "Episode"}}, want: 8},
 		// The renderer trims and ignores case: " APPLE " names alpha's apple.
@@ -377,11 +388,19 @@ func seedEpisodeCountLibrary(t *testing.T, pool *pgxpool.Pool) episodeCountLibra
 			}
 		}
 	}
-	// apple has an English audio track and fig a French one.
-	for _, file := range []struct{ series, title, language string }{{alpha, "apple", "en"}, {bravo, "fig", "fr"}} {
-		if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,audio_tracks) VALUES($1,$2,$3,$4,jsonb_build_array(jsonb_build_object('language',$5::text)))`, file.series, id(file.title), library, id(file.title)+".mkv", file.language); err != nil {
-			t.Fatal(err)
-		}
+	// apple has an ordinary 1080p HDR/DV English file; fig's 720p French file
+	// with a German sidecar subtitle spans fig (ep 6) and grape (ep 7).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,video_tracks)
+		VALUES($1,$2,$3,$4,'1080p',true,5000,'[{"language":"en"}]'::jsonb,'[{"dolby_vision":"Profile 8.1"}]'::jsonb)`,
+		alpha, id("apple"), library, id("apple")+".mkv"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,external_subtitles,multi_episode_start,multi_episode_end)
+		VALUES($1,$2,$3,$4,'720p',false,2000,'[{"language":"fr"}]'::jsonb,'[{"language":"de","path":"fig.srt"}]'::jsonb,6,7)`,
+		bravo, id("fig"), library, id("fig")+".mkv"); err != nil {
+		t.Fatal(err)
 	}
 	// apple is watched; cherry finished through progress; banana is half
 	// watched; date was watched before the profile hid its history.
@@ -462,4 +481,268 @@ func checkEpisodeCountPaths(t *testing.T, executor *QueryExecutor, def QueryDefi
 			t.Fatalf("sort %q: jump to %d listed %v, want %s", def.Sort.Field, index, got, listed[index])
 		}
 	}
+}
+
+// Multi-episode files link to their first episode only, so every positive and
+// negative file rule in QueryBuilder must see later spanned episodes too,
+// across single-library, multi-library, unscoped, same-file, and match-any
+// queries, while respecting library scope, missing files, ordinary episodes,
+// and non-episode scopes.
+func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("multi-ep-rules-%d", time.Now().UnixNano())
+
+	var libA, libB, libMovie int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, prefix+"-a").Scan(&libA); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, prefix+"-b").Scan(&libB); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`, prefix+"-m").Scan(&libMovie); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{libA, libB, libMovie})
+	})
+
+	showID := prefix + "-show"
+	movieID := prefix + "-movie"
+	ep := func(n int) string { return fmt.Sprintf("%s-e%d", prefix, n) }
+
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Multi Ep Show','matched',ARRAY['Drama'])`, []any{showID}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2),($1,$3)`, []any{showID, libA, libB}},
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'movie','Single 720p Film','matched',ARRAY['Drama'])`, []any{movieID}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{movieID, libMovie}},
+		{`INSERT INTO media_files(content_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks) VALUES($1,$2,$3,'720p',false,2000,'[{"language":"fr"}]'::jsonb)`, []any{movieID, libMovie, "/" + movieID + ".mkv"}},
+		// 8 episodes in libA; E2 is also present in libB with its own 1080p file.
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+		  SELECT $1 || '-e' || n, $2, 1, n, 'Episode ' || n FROM generate_series(1,8) n`, []any{prefix, showID}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id)
+		  SELECT $1 || '-e' || n, $2 FROM generate_series(1,8) n`, []any{prefix, libA}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)`, []any{ep(2), libB}},
+		// E1-E2: 720p non-HDR non-DV, 2000 kbps, fr audio, de sidecar sub (in libA).
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,external_subtitles,multi_episode_start,multi_episode_end)
+		  VALUES($1,$2,$3,$4,'720p',false,2000,'[{"language":"fr"}]'::jsonb,'[{"language":"de","path":"s01e01-e02.srt"}]'::jsonb,1,2)`,
+			[]any{showID, ep(1), libA, "/" + prefix + "/s01e01-e02.mkv"}},
+		// E2 direct file in libB: 1080p HDR+DV, 6000 kbps, en audio, es embedded sub.
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,subtitle_tracks,video_tracks)
+		  VALUES($1,$2,$3,$4,'1080p',true,6000,'[{"language":"en"}]'::jsonb,'[{"language":"es"}]'::jsonb,'[{"dolby_vision":"Profile 8.1"}]'::jsonb)`,
+			[]any{showID, ep(2), libB, "/" + prefix + "/s01e02-libB.mkv"}},
+		// E3-E4: 720p non-HDR non-DV, 2000 kbps, fr audio, de embedded sub (in libA only).
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,subtitle_tracks,multi_episode_start,multi_episode_end)
+		  VALUES($1,$2,$3,$4,'720p',false,2000,'[{"language":"fr"}]'::jsonb,'[{"language":"de"}]'::jsonb,3,4)`,
+			[]any{showID, ep(3), libA, "/" + prefix + "/s01e03-e04.mkv"}},
+		// E5: ordinary 480p non-HDR non-DV, 800 kbps, en audio (in libA).
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks)
+		  VALUES($1,$2,$3,$4,'480p',false,800,'[{"language":"en"}]'::jsonb)`,
+			[]any{showID, ep(5), libA, "/" + prefix + "/s01e05.mkv"}},
+		// E6: ordinary 1080p HDR+DV, 5000 kbps, en audio (in libA).
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,video_tracks)
+		  VALUES($1,$2,$3,$4,'1080p',true,5000,'[{"language":"en"}]'::jsonb,'[{"dolby_vision":"Profile 8.1"}]'::jsonb)`,
+			[]any{showID, ep(6), libA, "/" + prefix + "/s01e06.mkv"}},
+		// E7-E8: missing 720p multi-episode file in libA (must match neither positive nor exclude is_not).
+		{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,hdr,bitrate,audio_tracks,multi_episode_start,multi_episode_end,missing_since)
+		  VALUES($1,$2,$3,$4,'720p',false,2000,'[{"language":"fr"}]'::jsonb,7,8,NOW())`,
+			[]any{showID, ep(7), libA, "/" + prefix + "/s01e07-e08-missing.mkv"}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rule := func(field, op string, value any) QueryRule { return QueryRule{Field: field, Op: op, Value: value} }
+	allGroup := func(rules ...QueryRule) []QueryGroup { return []QueryGroup{{Match: "all", Rules: rules}} }
+	anyGroup := func(rules ...QueryRule) []QueryGroup { return []QueryGroup{{Match: "any", Rules: rules}} }
+	epIDs := func(nums ...int) []string {
+		out := make([]string, len(nums))
+		for i, n := range nums {
+			out[i] = ep(n)
+		}
+		return out
+	}
+
+	accessAll := AccessFilter{AllowedLibraryIDs: []int{libA, libB}}
+	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
+
+	for _, tc := range []struct {
+		name    string
+		libs    []int
+		match   string
+		groups  []QueryGroup
+		wantIDs []string
+	}{
+		// Single-library (libA): E1..E4 share 720p/fr/de/2000kbps/non-HDR/non-DV files;
+		// E2's 1080p file in libB must not leak into libA.
+		{name: "libA resolution is 720p", libs: []int{libA}, match: "all", groups: allGroup(rule("resolution", "is", "720p")), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "libA resolution is_not 720p", libs: []int{libA}, match: "all", groups: allGroup(rule("resolution", "is_not", "720p")), wantIDs: epIDs(5, 6, 7, 8)},
+		{name: "libA resolution is 1080p", libs: []int{libA}, match: "all", groups: allGroup(rule("resolution", "is", "1080p")), wantIDs: epIDs(6)},
+		{name: "libA resolution is_not 1080p", libs: []int{libA}, match: "all", groups: allGroup(rule("resolution", "is_not", "1080p")), wantIDs: epIDs(1, 2, 3, 4, 5, 7, 8)},
+		{name: "libA audio is fr", libs: []int{libA}, match: "all", groups: allGroup(rule("audio_language", "is", "fr")), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "libA audio is_not fr", libs: []int{libA}, match: "all", groups: allGroup(rule("audio_language", "is_not", "fr")), wantIDs: epIDs(5, 6, 7, 8)},
+		{name: "libA subtitle is de", libs: []int{libA}, match: "all", groups: allGroup(rule("subtitle_language", "is", "de")), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "libA subtitle is_not de", libs: []int{libA}, match: "all", groups: allGroup(rule("subtitle_language", "is_not", "de")), wantIDs: epIDs(5, 6, 7, 8)},
+		{name: "libA bitrate gt 1500", libs: []int{libA}, match: "all", groups: allGroup(rule("bitrate", "gt", 1500)), wantIDs: epIDs(1, 2, 3, 4, 6)},
+		{name: "libA bitrate between", libs: []int{libA}, match: "all", groups: allGroup(rule("bitrate", "between", []any{1500, 3000})), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "libA hdr true", libs: []int{libA}, match: "all", groups: allGroup(rule("hdr", "is", true)), wantIDs: epIDs(6)},
+		{name: "libA hdr false", libs: []int{libA}, match: "all", groups: allGroup(rule("hdr", "is", false)), wantIDs: epIDs(1, 2, 3, 4, 5)},
+		{name: "libA dolby_vision true", libs: []int{libA}, match: "all", groups: allGroup(rule("dolby_vision", "is", true)), wantIDs: epIDs(6)},
+		{name: "libA dolby_vision false", libs: []int{libA}, match: "all", groups: allGroup(rule("dolby_vision", "is", false)), wantIDs: epIDs(1, 2, 3, 4, 5)},
+
+		// Single-library (libB): libA's 720p multi-episode file must not match in libB.
+		{name: "libB resolution is 720p", libs: []int{libB}, match: "all", groups: allGroup(rule("resolution", "is", "720p")), wantIDs: nil},
+		{name: "libB resolution is_not 720p", libs: []int{libB}, match: "all", groups: allGroup(rule("resolution", "is_not", "720p")), wantIDs: epIDs(2)},
+		{name: "libB resolution is 1080p", libs: []int{libB}, match: "all", groups: allGroup(rule("resolution", "is", "1080p")), wantIDs: epIDs(2)},
+
+		// Unscoped across both libraries (general query for both Count and pages):
+		// same-file conjunctions, OR groups, top-level OR, and negated rules in OR.
+		{name: "unscoped resolution is 720p", match: "all", groups: allGroup(rule("resolution", "is", "720p")), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "unscoped resolution is_not 720p", match: "all", groups: allGroup(rule("resolution", "is_not", "720p")), wantIDs: epIDs(5, 6, 7, 8)},
+		{name: "unscoped resolution is 1080p", match: "all", groups: allGroup(rule("resolution", "is", "1080p")), wantIDs: epIDs(2, 6)},
+		{name: "unscoped same-file mismatch", match: "all", groups: allGroup(rule("resolution", "is", "720p"), rule("audio_language", "is", "en")), wantIDs: nil},
+		{name: "unscoped same-file match", match: "all", groups: allGroup(rule("resolution", "is", "720p"), rule("audio_language", "is", "fr")), wantIDs: epIDs(1, 2, 3, 4)},
+		{name: "unscoped group OR", match: "all", groups: anyGroup(rule("audio_language", "is", "fr"), rule("resolution", "is", "1080p")), wantIDs: epIDs(1, 2, 3, 4, 6)},
+		{name: "unscoped top-level OR", match: "any", groups: []QueryGroup{
+			{Match: "all", Rules: []QueryRule{rule("resolution", "is", "720p")}},
+			{Match: "all", Rules: []QueryRule{rule("resolution", "is", "480p")}},
+		}, wantIDs: epIDs(1, 2, 3, 4, 5)},
+		{name: "unscoped OR with negated file rule", match: "all", groups: anyGroup(rule("resolution", "is_not", "720p"), rule("audio_language", "is", "en")), wantIDs: epIDs(2, 5, 6, 7, 8)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			def := QueryDefinition{
+				MediaScope: "episode",
+				LibraryIDs: tc.libs,
+				Match:      tc.match,
+				Groups:     tc.groups,
+				Sort:       QuerySort{Field: "title", Order: "asc"},
+			}
+			count, err := executor.Count(ctx, def, accessAll)
+			if err != nil {
+				t.Fatalf("Count: %v", err)
+			}
+			page, err := executor.PreviewCursorPage(ctx, def, accessAll, 20, nil, true)
+			if err != nil {
+				t.Fatalf("PreviewCursorPage: %v", err)
+			}
+			got := contentIDs(page.Items)
+			slices.Sort(got)
+			want := slices.Clone(tc.wantIDs)
+			slices.Sort(want)
+			if count != len(want) || page.Total != len(want) || !slices.Equal(got, want) {
+				t.Fatalf("count=%d page.Total=%d listed=%v; want %d (%v)", count, page.Total, got, len(want), want)
+			}
+		})
+	}
+
+	// Non-episode scopes (movie, series) stay unaffected.
+	movieAccess := AccessFilter{AllowedLibraryIDs: []int{libMovie}}
+	movieExec := &QueryExecutor{Pool: pool, Scope: "movie"}
+	for _, tc := range []struct {
+		op   string
+		want []string
+	}{
+		{"is", []string{movieID}},
+		{"is_not", nil},
+	} {
+		def := QueryDefinition{
+			MediaScope: "movie",
+			LibraryIDs: []int{libMovie},
+			Match:      "all",
+			Groups:     allGroup(rule("resolution", tc.op, "720p")),
+		}
+		page, err := movieExec.PreviewCursorPage(ctx, def, movieAccess, 20, nil, true)
+		if err != nil {
+			t.Fatalf("movie %s: %v", tc.op, err)
+		}
+		if got := contentIDs(page.Items); !slices.Equal(got, tc.want) {
+			t.Fatalf("movie resolution %s = %v, want %v", tc.op, got, tc.want)
+		}
+	}
+	seriesExec := &QueryExecutor{Pool: pool, Scope: "series"}
+	for _, tc := range []struct {
+		op   string
+		want []string
+	}{
+		{"is", []string{showID}},
+		{"is_not", nil},
+	} {
+		def := QueryDefinition{
+			MediaScope: "series",
+			LibraryIDs: []int{libA},
+			Match:      "all",
+			Groups:     allGroup(rule("resolution", tc.op, "720p")),
+		}
+		page, err := seriesExec.PreviewCursorPage(ctx, def, accessAll, 20, nil, true)
+		if err != nil {
+			t.Fatalf("series %s: %v", tc.op, err)
+		}
+		if got := contentIDs(page.Items); !slices.Equal(got, tc.want) {
+			t.Fatalf("series resolution %s = %v, want %v", tc.op, got, tc.want)
+		}
+	}
+
+	// SpannedEpisodeIDsSQL must match SpannedEpisodesSQL across normal,
+	// alternate-order (file_season_number/file_episode_number), unlisted
+	// scanner_fallback, and parked provider rows colliding with listed rows.
+	t.Run("SpannedEpisodeIDsSQL matches SpannedEpisodesSQL", func(t *testing.T) {
+		altShow := prefix + "-alt"
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Alt Order Show','matched','{}'::text[])`, []any{altShow}},
+			{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{altShow, libA}},
+			// S02E01-E03 in file order: shown at S01E10 (first), S01E11 (listed covered),
+			// parked provider row colliding with S02E02 (excluded), scanner_fallback unlisted S02E03 (included),
+			// and S02E04 outside the range (excluded).
+			{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,unlisted,metadata_source,title)
+			  VALUES($1||'-f1',$1,1,10,2,1,false,'provider','First'),
+			        ($1||'-f2',$1,1,11,2,2,false,'provider','Listed Second'),
+			        ($1||'-parked',$1,9,99,2,2,true,'provider','Parked Collision'),
+			        ($1||'-fallback',$1,2,3,2,3,true,'scanner_fallback','Fallback Third'),
+			        ($1||'-f4',$1,2,4,2,4,false,'provider','Outside Range')`, []any{altShow}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,multi_episode_start,multi_episode_end)
+			  VALUES($1,$1||'-f1',$2,'/'||$1||'/s02e01-e03.mkv','720p',1,3)`, []any{altShow, libA}},
+		} {
+			if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		pred := "mf.media_folder_id = $1"
+		readIDs := func(sql string) []string {
+			rows, err := pool.Query(ctx, sql, libA)
+			if err != nil {
+				t.Fatalf("query %s: %v", sql, err)
+			}
+			defer rows.Close()
+			var ids []string
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, id)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(ids)
+			return ids
+		}
+		got := readIDs("SELECT DISTINCT content_id FROM (" + SpannedEpisodeIDsSQL(pred) + ") s")
+		want := readIDs("SELECT content_id FROM (" + SpannedEpisodesSQL(pred) + ") s")
+		expected := []string{ep(2), ep(4), altShow + "-f2", altShow + "-fallback"}
+		slices.Sort(expected)
+		if !slices.Equal(got, want) || !slices.Equal(got, expected) {
+			t.Fatalf("SpannedEpisodeIDsSQL = %v, SpannedEpisodesSQL = %v, want %v", got, want, expected)
+		}
+	})
 }

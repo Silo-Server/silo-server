@@ -2,6 +2,8 @@
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# File rules on episode views and smart collections skip later episodes of a multi-episode file or include them under is_not.
+./internal/catalog TestEpisodeMultiEpisodeFileRulesDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

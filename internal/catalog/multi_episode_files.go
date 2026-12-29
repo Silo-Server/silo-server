@@ -141,6 +141,55 @@ func SpannedEpisodesSQL(filePredicate string) string {
 		WHERE ` + filePredicate
 }
 
+// SpannedEpisodeIDsSQL selects the content_id of each later episode spanned by
+// a present multi-episode file mf matching fileCondition. It selects the same
+// episodes as SpannedEpisodesSQL, including the parked-episode check, stated as
+// a top-level NOT EXISTS so PostgreSQL can plan it as an anti-join without a
+// SubPlan. Multiple matching files can span the same episode, so callers use it
+// in membership tests (EXISTS, IN, UNION).
+func SpannedEpisodeIDsSQL(fileCondition string) string {
+	return fmt.Sprintf(`SELECT covered.content_id
+		FROM media_files mf
+		JOIN episodes first ON first.content_id = mf.episode_id
+		JOIN episodes covered ON covered.series_id = first.series_id
+		     AND %[2]s = %[3]s
+		     AND %[4]s BETWEEN %[5]s + 1 AND %[5]s + %[1]d
+		     AND %[4]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+		WHERE mf.episode_id IS NOT NULL
+		  AND mf.missing_since IS NULL
+		  AND mf.multi_episode_end > mf.multi_episode_start
+		  AND (%[6]s)
+		  AND NOT EXISTS (
+		      SELECT 1 FROM episodes listed
+		      WHERE covered.unlisted
+		        AND covered.metadata_source IS DISTINCT FROM 'scanner_fallback'
+		        AND listed.series_id = covered.series_id
+		        AND listed.content_id <> covered.content_id
+		        AND NOT listed.unlisted
+		        AND %[7]s = %[2]s
+		        AND %[8]s = %[4]s
+		  )`, MaxEpisodeSpan,
+		EpisodeFileSeasonSQL("covered"), EpisodeFileSeasonSQL("first"),
+		EpisodeFileEpisodeSQL("covered"), EpisodeFileEpisodeSQL("first"),
+		fileCondition,
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"))
+}
+
+// ServedEpisodeIDsSQL selects the content_id of every episode served by a
+// present file mf matching fileCondition: directly linked episodes UNION ALL
+// later episodes spanned by multi-episode files (SpannedEpisodeIDsSQL).
+// Multiple matching files can serve the same episode, so callers use it in
+// membership tests (EXISTS, IN, UNION).
+func ServedEpisodeIDsSQL(fileCondition string) string {
+	return `SELECT mf.episode_id AS content_id
+		FROM media_files mf
+		WHERE mf.episode_id IS NOT NULL
+		  AND mf.missing_since IS NULL
+		  AND (` + fileCondition + `)
+		UNION ALL
+		` + SpannedEpisodeIDsSQL(fileCondition)
+}
+
 // SpanReachSQL selects the episodes in the text[] parameter param and the ones
 // a multi-episode file linked to one of them could span. Membership cleanup
 // after a file changes checks them all.

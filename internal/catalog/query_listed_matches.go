@@ -254,12 +254,14 @@ func (r QueryRule) listsFiles() bool {
 
 // matchingFilesSQL selects the content ID of each present file that passes the
 // rules group needs one file to pass, or "" when no index holds those files.
+// For episodes, a multi-episode file serves later episodes in its range as well
+// as its linked first episode (ServedEpisodeIDsSQL).
 func matchingFilesSQL(group QueryGroup, scope string) (string, []any, error) {
 	if !slices.ContainsFunc(group.Rules, QueryRule.listsFiles) {
 		return "", nil, nil
 	}
 	builder := NewQueryBuilder("mi")
-	sql := fmt.Sprintf("SELECT %s AS content_id FROM media_files mf WHERE mf.missing_since IS NULL", catalogMediaFileGroupExprForScope(scope, "mf"))
+	var predicates []string
 	for _, rule := range group.Rules {
 		if !isSameFileTechnicalRule(rule) {
 			continue
@@ -268,6 +270,13 @@ func matchingFilesSQL(group QueryGroup, scope string) (string, []any, error) {
 		if err != nil {
 			return "", nil, err
 		}
+		predicates = append(predicates, predicate)
+	}
+	if isEpisodeCatalogScope(scope) {
+		return ServedEpisodeIDsSQL(strings.Join(predicates, " AND ")), builder.args, nil
+	}
+	sql := fmt.Sprintf("SELECT %s AS content_id FROM media_files mf WHERE mf.missing_since IS NULL", catalogMediaFileGroupExprForScope(scope, "mf"))
+	for _, predicate := range predicates {
 		sql += " AND " + predicate
 	}
 	return sql, builder.args, nil
