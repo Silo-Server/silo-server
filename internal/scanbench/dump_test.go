@@ -83,6 +83,7 @@ func TestCompareRuns(t *testing.T) {
 		{"one of two head runs is wrong, and all count", []string{run("m1", "A"), run("m1", "A")}, []string{run("m1", "A"), run("m2", "A")}, true, "same in 1 of 2 head runs"},
 		{"the base varies in the same table", []string{run("m1", "A"), run("m2", "A")}, []string{run("m3", "A")}, false, "inconclusive"},
 		{"the head also differs elsewhere", []string{run("m1", "A"), run("m2", "A")}, []string{run("m3", "B")}, false, "DIFFERENT"},
+		{"a later head run also differs elsewhere", []string{run("m1", "A"), run("m2", "A")}, []string{run("m3", "A"), run("m3", "B")}, false, "DIFFERENT"},
 		{"no head run agrees, and all count", []string{run("m1", "A"), run("m1", "A")}, []string{run("m2", "A"), run("m2", "A")}, true, "DIFFERENT"},
 		{"each table is what some base run gave", []string{run("m1", "A"), run("m2", "B")}, []string{run("m1", "B")}, true, "same"},
 		{"the base never varies", []string{run("m1", "A"), run("m1", "A")}, []string{run("m2", "A")}, false, "DIFFERENT"},

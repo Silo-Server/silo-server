@@ -303,7 +303,8 @@ func compareRuns(base, head []string, all bool) (*RunDiff, error) {
 		return nil, errors.New("no catalogs to compare")
 	}
 	result := &RunDiff{Runs: len(head)}
-	var first, unmatched *DumpDiff
+	var first *DumpDiff
+	var unmatched []*DumpDiff
 	for _, h := range head {
 		var closest *DumpDiff
 		matched := false
@@ -331,18 +332,23 @@ func compareRuns(base, head []string, all bool) (*RunDiff, error) {
 		case len(differs) == 0:
 			result.Matched++
 			result.Pieced++
-		case unmatched == nil:
-			unmatched = closest
+		default:
+			unmatched = append(unmatched, closest)
 		}
 	}
 	if result.Same = result.Matched == result.Runs || (!all && result.Matched > 0); result.Same {
 		result.Diff = first
 		return result, nil
 	}
-	result.Diff = unmatched
-	var err error
-	result.Unstable, err = coversDiff(base, result.Diff)
-	return result, err
+	// One run that differs where the base never does is enough to tell.
+	for _, diff := range unmatched {
+		var err error
+		result.Diff = diff
+		if result.Unstable, err = coversDiff(base, diff); err != nil || !result.Unstable {
+			return result, err
+		}
+	}
+	return result, nil
 }
 
 // ParityResult is one seed's comparison.

@@ -217,13 +217,13 @@ func allIDs(t *stubTitle) map[string]string {
 // later requests with the same key share the first answer.
 func (s *stubServer) upstream(ctx context.Context, kind, key string) error {
 	key = kind + ":" + key
-	s.mu.Lock()
-	hit := s.cached[key]
-	s.mu.Unlock()
-	if hit {
-		return nil
-	}
 	_, err, _ := s.flights.Do(key, func() (any, error) {
+		s.mu.Lock()
+		hit := s.cached[key]
+		s.mu.Unlock()
+		if hit {
+			return nil, nil
+		}
 		if err := s.uncached(ctx, kind, key); err != nil {
 			return nil, err
 		}

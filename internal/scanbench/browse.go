@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,6 +43,7 @@ type poolWatch struct {
 	pool          *pgxpool.Pool
 	own           *pgxpool.Pool // nil without viewers
 	cancel        context.CancelFunc
+	paused        atomic.Bool // between two scans of a pass
 	wg            sync.WaitGroup
 	waits         int64
 	waited        time.Duration
@@ -69,8 +71,8 @@ func (b *bench) watchPool(ctx context.Context, folderID int) (*poolWatch, error)
 		w.wg.Go(func() { w.lockWait, w.errs[2] = sampleLocks(ctx, b.control) })
 	}
 	if w.own != nil {
-		w.wg.Go(func() { w.cost.PagesMS, w.errs[0] = readPages(ctx, w.pool, folderID) })
-		w.wg.Go(func() { w.cost.OwnPagesMS, w.errs[1] = readPages(ctx, w.own, folderID) })
+		w.wg.Go(func() { w.cost.PagesMS, w.errs[0] = w.readPages(ctx, w.pool, folderID) })
+		w.wg.Go(func() { w.cost.OwnPagesMS, w.errs[1] = w.readPages(ctx, w.own, folderID) })
 	}
 	return w, nil
 }
@@ -89,6 +91,9 @@ func (w *poolWatch) sample(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if w.paused.Load() {
+				continue
+			}
 			used := w.pool.Stat().AcquiredConns()
 			w.samples++
 			w.cost.Busiest = max(w.cost.Busiest, used)
@@ -134,18 +139,20 @@ func sampleLocks(ctx context.Context, pool *pgxpool.Pool) (time.Duration, error)
 	}
 }
 
-// readPages reads one page after another and returns how long each took, and
-// why it stopped: the end of ctx, or a page that failed.
-func readPages(ctx context.Context, pool *pgxpool.Pool, folderID int) ([]float64, error) {
+// readPages reads one page after another while a scan runs and returns how long
+// each took, and why it stopped: the end of ctx, or a page that failed.
+func (w *poolWatch) readPages(ctx context.Context, pool *pgxpool.Pool, folderID int) ([]float64, error) {
 	ctx = context.WithValue(ctx, phaseKey{}, phaseBrowse)
 	browse, items := catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)
 	var took []float64
 	for {
-		start := time.Now()
-		if err := readPage(ctx, browse, items, folderID); err != nil {
-			return took, cmp.Or(ctx.Err(), err)
+		if !w.paused.Load() {
+			start := time.Now()
+			if err := readPage(ctx, browse, items, folderID); err != nil {
+				return took, cmp.Or(ctx.Err(), err)
+			}
+			took = append(took, float64(time.Since(start).Microseconds())/1000)
 		}
-		took = append(took, float64(time.Since(start).Microseconds())/1000)
 		if err := sleepContext(ctx, pageEvery); err != nil {
 			return took, err
 		}

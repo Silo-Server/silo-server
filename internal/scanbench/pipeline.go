@@ -208,6 +208,7 @@ type PipelineConfigSummary struct {
 	SecondServer string         `json:"second_server,omitempty"`
 	Share        bool           `json:"share,omitempty"` // scanned through a mount
 	IdleSeconds  float64        `json:"idle_seconds,omitempty"`
+	Browse       bool           `json:"browse,omitempty"`
 	Workers      int            `json:"workers"`
 	MatchWorkers int            `json:"match_workers"`
 	FFprobe      string         `json:"ffprobe"`
@@ -515,7 +516,8 @@ func RunPipelineBenchmark(ctx context.Context, cfg PipelineConfig) (_ *PipelineR
 
 	report := &PipelineReport{Config: PipelineConfigSummary{
 		Library: cfg.Library, Profiles: cfg.Profiles, Plays: cfg.Plays, Seed: cfg.Seed, Provider: cfg.Provider, Settled: cfg.Settled,
-		Prepared: cfg.FromDatabase != "", SecondServer: cfg.SecondServer, Share: cfg.LibraryView != "", IdleSeconds: cfg.Idle.Seconds(), Workers: cfg.Workers, MatchWorkers: cfg.MatchWorkers, FFprobe: ffprobe,
+		Prepared: cfg.FromDatabase != "", SecondServer: cfg.SecondServer, Share: cfg.LibraryView != "", IdleSeconds: cfg.Idle.Seconds(), Browse: cfg.Browse,
+		Workers: cfg.Workers, MatchWorkers: cfg.MatchWorkers, FFprobe: ffprobe,
 	}}
 	if err := sampler.QueryRow(ctx, `SELECT current_setting('server_version'), datcollate FROM pg_database WHERE datname = current_database()`).
 		Scan(&report.Config.Postgres, &report.Config.Collation); err != nil {
@@ -736,9 +738,11 @@ func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []
 	defer func() { _ = stopProfile() }()
 	for i := range scopes {
 		if i > 0 {
+			watch.paused.Store(true)
 			if err := prepare(); err != nil {
 				return res, err
 			}
+			watch.paused.Store(false)
 		}
 		start := time.Now()
 		ingested, returned, err := b.scanTogether(ctx, kinds, scopes[i])
