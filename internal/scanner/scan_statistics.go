@@ -89,6 +89,8 @@ func (s *ImportStatistics) Watch(ctx context.Context) (stop func()) {
 				return
 			case <-ticker.C:
 				s.refresh(ctx)
+				// After a long refresh a stop goes before the next tick.
+				ticker.Reset(importStatisticsInterval)
 			}
 		}
 	})
