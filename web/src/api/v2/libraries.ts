@@ -50,6 +50,7 @@ export function libraryFromV2(library: LibraryV2): Library {
     trickplay_enabled: library.trickplay_enabled,
     trickplay_generate: library.trickplay_generate,
     trickplay_supported: library.trickplay_supported,
+    dialogue_processing_enabled: library.dialogue_processing_enabled,
     box_sets_enabled: library.box_sets_enabled,
     box_set_min_movies: library.box_set_min_movies,
     box_sets_in_search: library.box_sets_in_search,
@@ -87,6 +88,9 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
     ...(body.trickplay_generate === undefined
       ? {}
       : { trickplay_generate: body.trickplay_generate }),
+    ...(body.dialogue_processing_enabled === undefined
+      ? {}
+      : { dialogue_processing_enabled: body.dialogue_processing_enabled }),
     ...(body.box_sets_enabled === undefined ? {} : { box_sets_enabled: body.box_sets_enabled }),
     ...(body.box_set_min_movies === undefined
       ? {}

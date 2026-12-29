@@ -545,7 +545,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if limit <= 0 {
 		limit = 20
 	}
-	continueType := ContinueTypeFromConfig(resolved.Config)
+	scope := continueProgressScope{kind: ContinueTypeFromConfig(resolved.Config), itemTypes: resolved.ResumeItemTypes}
 
 	cfgFilters := ParseConfigFilters(resolved.Config)
 	configLibraryIDs := cfgFilters.LibraryIDs()
@@ -564,8 +564,8 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// watch-progress store, so reading sections pull from that table and skip
 	// the next-up handling below. In-progress chapters of one manga collapse
 	// to one card while paging, as episodes do.
-	if continueType == ContinueTypeReading {
-		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta,
+	if scope.kind == ContinueTypeReading {
+		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
 				if err != nil {
@@ -584,7 +584,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		}, nil
 	}
 
-	combined := ContinueTypeAllowsNextUp(continueType) && !resolved.SuppressNextUp &&
+	combined := ContinueTypeAllowsNextUp(scope.kind) && !resolved.SuppressNextUp &&
 		NextUpMode(ctx, store, f.AdminDefaults, profileID) == NextUpModeCombined
 
 	// Home rows show one card per series, separate or combined with next up.
@@ -593,10 +593,10 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// Only an episode belongs to a dropped series, so a row that never shows
 	// episodes (Continue Listening) skips reading the drops.
 	var dropped catalog.DroppedSeriesSet
-	if ContinueTypeMatchesItem(continueType, "episode") {
+	if scope.matches("episode") {
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
-	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta,
+	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			if err != nil {
@@ -651,6 +651,15 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	}, nil
 }
 
+type continueProgressScope struct {
+	kind      ContinueType
+	itemTypes map[string]bool
+}
+
+func (s continueProgressScope) matches(itemType string) bool {
+	return ContinueTypeMatchesItem(s.kind, itemType) && (len(s.itemTypes) == 0 || s.itemTypes[itemType])
+}
+
 // collectContinueProgressItems pages through in-progress entries from
 // listPage, drops dismissed entries and episodes of dropped series, resolves
 // the remainder to media items,
@@ -666,7 +675,7 @@ func (f *Fetcher) collectContinueProgressItems(
 	profileID string,
 	dismissals catalog.HomeDismissalIndex,
 	dropped catalog.DroppedSeriesSet,
-	continueType ContinueType,
+	scope continueProgressScope,
 	libraryID *int,
 	libraryIDs []int,
 	filter catalog.AccessFilter,
@@ -704,12 +713,12 @@ func (f *Fetcher) collectContinueProgressItems(
 			progressEntries = filtered
 		}
 
-		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter)
+		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, scope, libraryID, libraryIDs, filter)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(itemMeta, pageMeta)
-		if continueType == ContinueTypeReading {
+		if scope.kind == ContinueTypeReading {
 			// Manga chapters are ebooks; link each to its series so the
 			// collapse below groups them like a series' episodes.
 			f.applyMangaChapterSeriesMeta(ctx, pageItems, itemMeta)
@@ -829,7 +838,7 @@ const (
 	continueProgressMaxScanned = 1000
 )
 
-func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, scope continueProgressScope, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(entries) == 0 {
 		return nil, map[string]SectionItemMeta{}, nil
 	}
@@ -861,7 +870,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 	hasEpisodeEntries := false
 	for _, entry := range entries {
 		item, ok := itemByID[entry.MediaItemID]
-		if !ok || !ContinueTypeMatchesItem(continueType, item.Type) {
+		if !ok || !scope.matches(item.Type) {
 			continue
 		}
 		if item.Type == "episode" {
@@ -869,7 +878,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		}
 		matchingEntries = append(matchingEntries, entry)
 	}
-	if ContinueTypeAllowsNextUp(continueType) && hasEpisodeEntries {
+	if ContinueTypeAllowsNextUp(scope.kind) && hasEpisodeEntries {
 		supersededEpisodeProgress, err := f.progressFilter.SupersededEpisodeProgressIDs(ctx, store, profileID, matchingEntries)
 		if err != nil {
 			return nil, nil, err
@@ -2769,6 +2778,11 @@ func (f *Fetcher) fetchRecentTVItems(ctx context.Context, tvLibraryIDs []int, li
 	if err != nil {
 		return nil, false, err
 	}
+	for _, item := range episodeItems {
+		if parent := item.ParentArtwork; parent != nil {
+			catalog.UseSeriesPoster(item, parent.SeriesPosterPath, parent.SeriesPosterThumbhash)
+		}
+	}
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))
 	for _, item := range append(seriesItems, episodeItems...) {
 		itemByKey[item.Type+"\x00"+item.ContentID] = item
@@ -3578,7 +3592,7 @@ func itemColumnsList(alias string) []string {
 		"content_rating", "runtime", "overview", "tagline",
 		// Localizing a card compares its target language with these, and keeps
 		// a locked title.
-		"default_metadata_language", "original_language", "locked_fields",
+		"default_metadata_language", "original_language", "locked_fields", "overview_language", "tagline_language",
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -3658,7 +3672,7 @@ func scanMediaItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 		err := rows.Scan(
 			&item.ContentID, &item.Type, &item.Title, &item.SortTitle, &item.OriginalTitle,
 			&item.Year, &item.Genres, &item.ContentRating, &item.Runtime, &item.Overview, &item.Tagline,
-			&item.DefaultMetadataLanguage, &item.OriginalLanguage, &item.LockedFields,
+			&item.DefaultMetadataLanguage, &item.OriginalLanguage, &item.LockedFields, &item.OverviewLanguage, &item.TaglineLanguage,
 			&item.RatingIMDB, &item.RatingTMDB, &item.RatingRTCritic, &item.RatingRTAudience,
 			&item.ImdbID, &item.TmdbID, &item.TvdbID,
 			&item.PosterPath, &item.PosterThumbhash, &item.BackdropPath, &item.BackdropThumbhash, &item.LogoPath,
@@ -3846,6 +3860,11 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 	args = append(args, scope.interval)
 	argIdx++
 	conditions = append(conditions, catalog.HistoryCountsAsWatchedSQL("uwh"))
+	if scope.rank == rankByViewers || scope.rank == rankByPlays {
+		// Rank by plays finished on this server, the rows the top-activity stats
+		// count. The profile feed still includes marks and imports.
+		conditions = append(conditions, "uwh.completed AND COALESCE(uwh.source, 'legacy') IN ('legacy', 'playback')")
+	}
 
 	if scope.userID > 0 {
 		conditions = append(conditions, fmt.Sprintf("uwh.user_id = $%d", argIdx))

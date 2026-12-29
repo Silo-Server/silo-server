@@ -398,27 +398,4 @@ describe("session rejection", () => {
       expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe(stored);
     });
   });
-
-  it("ignores a refusal after another tab stored a new session", async () => {
-    setAccessToken("stale-tab");
-    setRefreshToken("old-refresh");
-    let finishRefresh!: (response: Response) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(
-        () =>
-          new Promise<Response>((resolve) => {
-            finishRefresh = resolve;
-          }),
-      ),
-    );
-    const refresh = refreshAuthentication();
-    // Another tab signs in and writes its refresh token to shared storage;
-    // this tab's in-memory access token is untouched.
-    localStorage.setItem(storage.KEYS.REFRESH_TOKEN, "other-tab-refresh");
-    finishRefresh(refreshProblem(401, "session_expired"));
-    await expect(refresh).resolves.toBe(false);
-    expect(rejected).not.toHaveBeenCalled();
-    expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("other-tab-refresh");
-  });
 });

@@ -244,9 +244,7 @@ func (a *RelayPermits) artifactTarget(proxyID int, req RelayPermitRequest) (rela
 	if err != nil || claims == nil {
 		return relayTarget{}, errRelayInvalidToken
 	}
-	switch claims.PlayMethod {
-	case streamtoken.PlayMethodDownload, streamtoken.PlayMethodToneMapDownload:
-	default:
+	if !claims.AuthorizesDownload() {
 		return relayTarget{}, errRelayInvalidToken
 	}
 	if downloadTokenProxy(claims) != proxyID {
@@ -270,7 +268,7 @@ func (a *RelayPermits) tokenTarget(ctx context.Context, proxyID int, req RelayPe
 		return relayTarget{}, errRelayInvalidToken
 	}
 	switch claims.PlayMethod {
-	case streamtoken.PlayMethodDownload, streamtoken.PlayMethodToneMapDownload,
+	case streamtoken.PlayMethodDownload, streamtoken.PlayMethodToneMapDownload, streamtoken.PlayMethodHeldDownload,
 		streamtoken.PlayMethodBandwidthProbe, streamtoken.PlayMethodConnectionReceipt:
 		return relayTarget{}, errRelayInvalidToken
 	}

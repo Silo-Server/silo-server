@@ -416,6 +416,326 @@ accepts a request without `X-Profile-Id` only while no profile on the account
 is PIN-protected or access-restricted; otherwise it answers `422
 validation_failed` at `header.x-profile-id`.
 
+## Watch Companion
+
+The Watch Companion shows what a viewer needs while watching. It follows the
+`understory.enabled` server setting, off by default and applied without a restart. The `/api/v2/watch/` reads and the recap request below
+answer `503 dependency_unavailable` with `Retry-After` when the database cannot answer for a
+passing reason, such as a lost connection or a timeout.
+
+`GET /api/v2/capabilities/watch-companion` (`getWatchCompanionCapability`) is the
+capability document of the profile's session: `state` is `available`, `disabled` while the
+setting is off, or `not_configured` when the server cannot serve it.
+`just_said` is `true` when `state` is `available`. `recaps` is `true` when `state` is
+`available`, an AI text provider is set and working, and the session may ask for a recap (a
+granted app may not). `ask` is `true` under the same conditions for a question; see "Ask" below.
+`text_provider` says whether the server has a provider, for clients that disclose what recaps
+and questions send: `none` (the settings were read and name no usable text provider: none is
+selected, or the selected one lacks a model or endpoint, so no subtitle text is sent), `set`
+(one is selected, including a ChatGPT account that is usage-paused, needs sign-in or is
+plan-ineligible, so `recaps` and `ask` can be `false`) or `unknown` (the provider settings
+could not be read; disclose as for `set`). The response carries a weak `ETag` and answers `304`
+to `If-None-Match`.
+A granted app may read it.
+
+`GET /api/v2/watch/{id}/dialogue/lines?file_id=&at=&language=` (`getWatchDialogueLines`)
+answers "Just said": the last three lines of the playing file's transcript that ended in the 30
+seconds before the playhead `at` (seconds), oldest first, a line that repeats the one before
+it shown once. A player replays a line by seeking to one second before its `start_seconds`.
+`{id}` is the movie or episode playing, or its series. `file_id` must be a file the viewer may
+play under `{id}`: a file the viewer's library access, quality ceiling or probe rejection
+excludes, or one that belongs to another title, answers `404`, as does an `{id}` the viewer's
+rating ceiling hides. The server answers before it reads or queues any transcript. The
+read sends nothing to an AI provider, and a granted app may use it.
+
+Watch Companion reads text subtitles. If a Matroska file has English subtitles only as pictures
+(PGS) and the server has Tesseract (included in Silo's images), it reads them as English text.
+Reading a file's subtitles for the first time answers `preparing`; pictures can take a minute or
+more.
+
+`language` is the BCP 47 tag of the active subtitle track. The server reads the first of
+these with subtitles on the file that it can read: `language`, the profile's subtitle
+language, or the file's recap language. Among those subtitles, the recap language is English,
+else the title's original language, else the language that translates best.
+`language` in the body names the one read, and `fallback` is `true` when it is not the viewer's
+own first choice: the profile's language after an asked one with no subtitles, or the recap
+language when neither has any. A client that shows the language, such as "From English
+subtitles", reads it from `language` when `fallback` is `true`. The body is
+`{state, lines, language, fallback}`:
+
+| `state` | Meaning |
+| --- | --- |
+| `ready` | `lines` holds `{text, start_seconds, end_seconds}`, possibly none |
+| `preparing` | The server is reading the file's subtitles; ask again soon. `lines` is empty |
+| `failed` | The file's subtitles could not be read; the server tries again later. `lines` is empty |
+| `no_subtitles` | The file has no subtitles in the language that the server can read. `lines` is empty |
+
+A server whose build queue is full answers `503 dependency_unavailable` with `Retry-After`
+when the transcript is missing. With `state` other than `available` in the capability the read
+answers `409` (`capability_disabled` or `capability_not_configured`). A missing `file_id` or
+`at`, or an `at` outside 0 to 1000000, or a `language` that is not a BCP 47 tag, answers
+`422`.
+
+`GET /api/v2/watch/{id}/companion?file_id=&title_page=&open=&at=&app_language=&original=` (`getWatchCompanion`) reads the viewer's
+recaps for the playing file, as stored for the viewer's own sources. It sends nothing to an AI
+provider and starts nothing. `{id}` and `file_id` follow the access rule of `just_said`: a title
+or file the viewer may not play answers `404` before anything is read. Without `file_id`, or
+with `title_page=true`, it is the title page's read; see "Title Page" below. The body is
+`{target, chip_hidden, earlier_available, previously, last_season, so_far}`. `chip_hidden` is `true` when
+the viewer finished the previous episode in the last 12 hours. `earlier_available` is `true` when
+an episode before "Previously on" has a stored digest or a synopsis to show. `previously` covers
+the nearest six earlier episodes of the playing season, and `last_season` the closing episodes
+of the nearest earlier season on a season's first episode. Each section is
+`{state, reason, retry_after_seconds, language, bullets, range}`; `last_season` carries
+`bullets` only with `open=last_season`. `so_far` is present only when the request names `at`
+(or, on the title page, when the resume point allows it); see "So Far" and "Title Page" below.
+A ready section carries `translation` when the recap is in another language than the viewer's
+app language; see "Translation" below.
+
+| `state` | Meaning |
+| --- | --- |
+| `not_started` | Nothing is stored for the viewer's sources and none is being written |
+| `preparing` | A recap is being written; ask again soon |
+| `ready` | `bullets` holds four to six `{text, episode, line}`; `line` is absent for a bullet that rests on an episode synopsis |
+| `empty` | The playing file has no earlier episode to recap, or on `so_far` has no subtitles the server can read. `reason` is `nothing_earlier`, `not_an_episode`, `not_a_premiere` or `no_subtitles` |
+| `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
+| `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
+
+`GET /api/v2/watch/{id}/companion/earlier?file_id=&cursor=&limit=&recapped=&app_language=&original=` (`listWatchCompanionEarlier`)
+lists the episodes of the playing season before the six "Previously on" shows, newest first,
+at most `limit` (1 to 6, default 6) per page. Each item is `{episode, events, synopsis}`: the
+events of a stored digest whose subtitles still match the file, else the episode's synopsis. An
+episode the viewer has no file to play, and one with neither, is left out. A library that is off
+returns no items. The cursor is bound to the viewer, title, file and language. The read sends
+nothing to an AI provider.
+
+With `recapped=true`, it lists the episodes "Previously on" covers instead, so a client can show
+each episode's stored events. Each `episode` carries its `title`. Events written in another
+language than the viewer's app language carry `translation` `{state, language}`, and `app_language`
+and `original=true` work as they do on `getWatchCompanion`; see "Translation" below.
+
+`POST /api/v2/watch/{id}/companion/recaps` (`requestWatchCompanionRecap`) asks for a recap. The
+body is `{file_id, kind, episode_id, playback_attempt_id, at_seconds, app_language}` with `kind`
+`previously`, `last_season`, `so_far` or `episode`; `at_seconds` is for `so_far` only,
+`episode_id` is for `episode` only (see "Translation" below), and `app_language`
+is the interface language the client shows (see "Translation" below).
+A player's request carries `playback_attempt_id`, which must be the viewer's own live playback
+attempt at `file_id`, one that has reported progress; any other answers `422` at
+`body.playback_attempt_id`, and a missing `file_id` answers `422` at `body.file_id` with code
+`required`. A request with no `playback_attempt_id` is the title page's; see "Title Page" below.
+The request answers
+`200` with the section when it is `ready`, `empty` or `failed`, and spends nothing. Otherwise it starts one and answers `202` with `state` `preparing` and
+`Retry-After`; a client asks again with `getWatchCompanion`. A failed recap waits 15 minutes
+before another is written. A request counts against a per-account limit of 5 a second and 30 a
+minute, a stored match too; beyond it the answer is `429` with `Retry-After`. A server that
+holds eight waiting recaps, or whose subtitle queue is full, answers `503 dependency_unavailable`
+with `Retry-After`. A library that is disabled or not opted in answers `409 capability_disabled`,
+and no AI provider, or a selected ChatGPT account that is usage-paused, needs sign-in or is
+plan-ineligible, `409 capability_not_configured`. A granted app answers `403` before any work.
+The recap stops, with nothing more sent, when the library is turned off, the provider is
+removed or a source file goes away while it is written.
+
+### So Far
+
+"So far" recaps what happened in the playing file up to a pause: two to five events, each
+resting on a subtitle line. It works on movies and episodes, and on the file playing, so a film
+split across files gets the part playing. The server writes it only for a request that asks
+(`kind` `so_far`), never ahead of a pause, and a request spends nothing when the point is stored.
+
+The point is the position rounded down to 30 seconds and, when the file's duration is known,
+to the duration rounded down to 30 seconds. Everyone who plays the file shares the stored
+point. One call reads every line that ended by the point, with the intro recap and preview
+spans cut, the last 80000 characters of them. A point before two minutes is refused with `422`
+at `body.at_seconds` (a read: `query.at`) with code `out_of_range`.
+
+`POST` with `kind` `so_far` needs `at_seconds`, the paused position in seconds. It must lie
+within 30 seconds of the last progress report the attempt accepted, before or after it. Another
+position answers `422` at `body.at_seconds` with code `invalid`, and a missing one with code
+`required`; both answer before anything is claimed, queued or sent. The answer is a `so_far`
+section as described below: `202` with `state` `preparing` while the point is written (its
+events come with a later read), else `200`.
+
+`GET .../companion` with `at` (seconds, whole or with up to three decimals) adds `so_far`:
+`{state, reason, retry_after_seconds, language, up_to_seconds, exact, events}`. `state` is the state
+of the point asked for, with the values of the table above. `events` holds `{text, line}`
+with `line` `{text, start_seconds}`. When that point is stored, `events` shows it, `up_to_seconds`
+is the point and `exact` is `true`. Otherwise the nearest earlier stored point of the same file
+and language, written from the file's current subtitles, stands in: `up_to_seconds` is that
+earlier point, `exact` is `false`, and `state` stays the state of the point asked for
+(`preparing`, `not_started` or `failed`). When the playing file has no subtitles the server can read,
+including image-only files, `state` is `empty` with `reason` `no_subtitles`, and `POST` answers
+`200` without starting a recap or cooldown. Temporary read failures on listed text subtitles still
+follow the normal failure path. With nothing stored for the file, or when `state` is `empty`,
+`events`, `up_to_seconds` and `exact` are absent.
+
+### Title Page
+
+A title page opens no playback attempt, so its requests name no position. The server takes the
+resume point for the acting profile, the way Play does. A request may name the version the page
+will play with `file_id`; without one the server takes the version Play starts.
+
+`GET .../companion` without `file_id`, or with `title_page=true`, answers for one file under
+`{id}`, which is a movie, an episode or a series, and returns it as `target`: `{content_id,
+file_id, resume_seconds, catch_up_suggested}`. `catch_up_suggested` is `true` when the profile
+started the title and has not watched it for three days, so the page may offer the recap; for an
+episode, a play of any episode in its season or the season before counts. When the request is for an
+episode itself, `catch_up_suggested` is `true` only if the profile stopped partway through that
+episode, or finished the episode shown just before it and has not finished this one. Otherwise it is
+`false`, so an episode ahead of the viewer does not suggest a recap of unseen events. `content_id` is the movie or episode Play starts: for a series, the
+episode its Play button opens (the newest one the profile has in progress, else the first it has
+not finished, else the first). `file_id` is the `file_id` the request names, else the version the
+web player starts: the one the profile last played while it is still listed, else the default
+file of the recommended edition. `resume_seconds` is the profile's resume point in `content_id`,
+0 with none. It is also 0 when the file is one of several parts of a movie or episode, whose resume
+point is saved on the whole title (see
+[multipart progress](architecture/multipart-progress.md)), and for every version, a whole file
+included, while the saved point names a place inside a part, as it can once a scan has left one
+file. The sections are those of that file.
+`so_far` is present when the resume point, rounded down to 30 seconds and to the file's duration,
+is at least two minutes in, and absent before that. An `at` on a title page read answers `422` at `query.at`
+(`invalid`), so a client cannot believe its point was used. A `file_id` without `title_page=true`
+is a player's read, as before.
+
+The access rule runs on `{id}` first. A `file_id` must be a version of `content_id`, the movie or
+episode Play starts, that the viewer may read under `{id}` (library, quality ceiling and probe
+acceptance). A file of another episode or title, or one the viewer may not read, answers `404`
+before the watch detail, a plan, a stored recap, the limiter or a queue is touched. Without a
+`file_id`, a version the viewer may not read is dropped and the read answers `404`, with no other
+version taken in its place, since the resume point belongs to the version Play starts. A title
+with nothing to play answers `404` too.
+
+`POST .../companion/recaps` with no `playback_attempt_id` takes the same file and, for `so_far`,
+the same resume point, and counts against the account's limit like any request. A body that
+carries `file_id` names the version the page will play, with the rules above. A body that carries
+`at_seconds` answers `422` at `body.at_seconds` with code `invalid`, before anything is read,
+claimed, queued or sent. A `so_far` request whose resume point is before two minutes answers `422`
+at `body.kind` with code `out_of_range`.
+
+### Translation
+
+A recap is stored once, in the language of its subtitles (`language` on the section). A viewer
+whose app language is another language reads it translated: the server translates each stored
+recap once per language, in one AI call, and every profile of that language reads the stored
+translation. The app language is the profile's effective `ui.app_language`; when the profile has
+none, it is `app_language` of the request, a BCP 47 tag. The tag is canonicalized as AI
+description translation canonicalizes its target, so `pt-BR` stays `pt-BR`.
+
+The section has no `translation` member when the viewer needs none: no app language, one no
+translation can be written into (the `en-XA` pseudo-locale, a malformed tag), the recap's own
+language (`pt-BR` on a `pt` recap, compared by language and script, not region), or a read with
+`original=true`. Otherwise a `ready` section carries `translation` `{state, language}`, with
+`language` the canonical target and `state`:
+
+| `state` | Meaning |
+| --- | --- |
+| `not_started` | Nothing is stored for the recap as it stands now and none is being written; a `POST` starts it |
+| `preparing` | The translation is being written; ask again soon |
+| `ready` | `bullets` (`events` on `so_far`) hold the translated `text`; each cited `line`, its time and `episode` are the recap's |
+| `failed` | The last attempt failed; the server waits 15 minutes before another. The section shows the recap as written |
+
+`POST .../companion/recaps` for a ready recap with `translation.state` `not_started` starts the
+translation and answers `202` with `Retry-After`, the section `ready` and its translation
+`preparing`. It is one call for the whole recap and takes an AI slot in the
+[slot order](architecture/watch-companion.md#spend-and-order), under the same limit, queue,
+library and provider checks, claim, consent gate and cooldown as a recap. A reply that is not
+exactly one translated item for each bullet is a failed call. A stored translation answers `200`
+and spends nothing.
+
+A translation is read only while its recap is the one it was translated from. When a recap is
+written again, its old translation is not shown (`translation.state` is `not_started`) and a
+translation in flight for it is dropped and its claim released. `original=true` shows the recap
+as written whatever is stored. "Just said", the earlier pages without `recapped` and a `so_far`
+earlier point that stands in for the one asked for are never translated.
+
+`POST .../companion/recaps` with `kind` `episode` and an `episode_id` from the `recapped=true` list
+translates that episode's stored events in one call, which later reads in that language reuse. It
+answers `202` with `Retry-After` while the translation is being written and `200` otherwise. It
+never generates new events; an episode with no stored digest answers `not_started`. A missing
+`episode_id`, an episode outside the `recapped=true` list, or an `episode_id` sent with another
+`kind` answers `422` at `body.episode_id`.
+
+### Ask
+
+`POST /api/v2/watch/{id}/companion/ask` (`askWatchCompanion`) answers a question about the story
+up to the playhead. It sends the question and subtitle text up to that point, of the playing file
+and of the earlier episodes, or a split movie's earlier parts, to the AI provider. For an episode
+split across several files it reads the playing part and the earlier episodes, not that episode's
+earlier parts. Neither the question nor the answer is stored. A client offers it while the
+capability's `ask` is `true`. How the server chooses what to read is in
+[Watch Companion](architecture/watch-companion.md#ask).
+
+A client drops an answer when a seek of the viewer's, or a Watch Party that moves back, takes
+playback to before the asked moment (the answer's own replays aside), when it learns that the
+account's access changed, and on another profile, playback attempt or file. Automatic intro and
+recap skips keep it, and so does a reconnect: an access change made while the connection was down
+does not clear an answer already on screen.
+
+`{id}` is the movie or episode playing, or its series. The body is `{file_id,
+playback_attempt_id, at_seconds, question}`, and every member is required:
+
+| Member | Rule |
+| --- | --- |
+| `file_id` | The file playing, one the viewer may play under `{id}` by the access rule of `just_said` |
+| `playback_attempt_id` | The viewer's own live playback attempt at `file_id`, one that has reported progress; 1 to 200 characters |
+| `at_seconds` | The playhead in seconds, 0 to 1000000. It must not be ahead of the last progress report the attempt accepted, nor more than 30 seconds behind it |
+| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8. A control character, line breaks included, counts as a space |
+
+A client that asks at the current position reports progress there first, because a playhead even
+slightly ahead of the last report is refused. The rule holds for a repeated request too: after
+`preparing`, while playback goes on, the first `at_seconds` is refused once it is more than 30
+seconds behind.
+
+The answer is `200` with `{state, retry_after_seconds, answer, sources, coverage}`:
+
+| `state` | Meaning |
+| --- | --- |
+| `ready` | The server has finished with the question. `retry_after_seconds` is `null` |
+| `preparing` | The server is reading the playing file's subtitles and has sent nothing to the AI provider. Send the question again after `retry_after_seconds` (3). `answer` is `null` and `sources` is empty |
+
+`answer` is plain text. The model is asked to write it in the question's language. Each claim ends
+with its pins, such as `[1]` or `[1][2]`, before the closing punctuation, and each pin is the `n` of
+one entry in `sources`. `answer` is `null` when the lines do not answer the question or there is
+nothing to read; `sources` is then empty, never `null`.
+
+`sources` holds `{n, file_id, content_id, season, episode, part, start_seconds, text}` for each
+cited line, in the order first cited, with `n` from 1. `file_id` is the file the line is in, which
+can be an earlier episode's, and `start_seconds` is when the line appears in that file. `content_id`
+is the episode that file plays, or the movie. `season` and `episode` are absent for a movie, and
+`part` is present only when the movie is split across files. `text` is the line as it was sent to
+the provider, markup removed.
+
+`coverage` is `{episodes_total, episodes_read, partial, playing_subtitles}`. `episodes_total`
+counts the earlier regular episodes of the series, in every season, that have a file the viewer may
+play in the playing file's library; for a split movie, its earlier parts. It is 0 for a movie in one
+file. `episodes_read` counts those with at least one line or stored summary sent to the provider for
+this question, less any whose subtitles turned out to have changed since the server read them.
+`partial` is `true` when it is below `episodes_total`. While `state` is `preparing` both counts are
+0 and say nothing about the series. `playing_subtitles` is the state of the playing file's
+subtitles: `ready`, `preparing`, `none` (it has none the server can read) or `failed` (they could not be
+read). With `none` or `failed`, `state` is `ready` and the answer rests on earlier episodes or parts
+alone.
+
+A question counts against a per-account limit of 2 a second and 10 a minute, and a `preparing`
+answer against a separate one of 5 a second and 30 a minute. A question that has been counted stays
+counted when it fails or its `answer` is `null`.
+
+| Status | When |
+| --- | --- |
+| `403 permission_denied` | A granted app asks |
+| `404 not_found` | The viewer may not play the title or the file |
+| `409 capability_disabled` | The operator left the Watch Companion off, or the library is disabled or not opted in |
+| `409 capability_not_configured` | The server cannot serve the Watch Companion, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
+| `422 validation_failed` | A member breaks its rule. A position outside the window answers at `body.playback_attempt_id`, as a refused attempt does |
+| `429 rate_limited` | The limit is spent; `Retry-After` says when to ask again |
+| `503 dependency_unavailable` | The server cannot answer now: it already holds eight questions, its subtitle queue is full, the provider failed or was changed, a source file went away, the database could not answer for a passing reason, or the answer took more than 60 seconds. `Retry-After` gives the seconds to wait |
+| `500 internal_error` | A failure that does not pass by itself, such as a read the database refuses |
+
+A question counts against no limit when it is refused for its title, file, library, provider or
+attempt, or because the server holds eight questions or its subtitle queue is full. The library and
+the provider are checked again at each send, so a `409` can also end a question that was counted. The
+operation is not safe to repeat automatically after a lost response: each request is a new question
+and is paid for again.
+
 ## Start
 
 When `playback.allow_hevc_encoding` is enabled, video adaptation may encode
@@ -515,6 +835,29 @@ version with a potentially different timeline. Omitted or `true` retains the
 existing alternate-version behavior. The choice is persisted with the attempt
 and cannot be relaxed by a replan. A multipart resume can open another part of the
 same version ([multipart video](progress-api.md#multipart-video)).
+
+The optional start field `origin` says what the play came from: `library`, or
+`tv` for a play a client started from a TV channel after `POST
+/api/v2/tv/channels/{channel_id}/tune`. Omitted means `library`, and a start
+that omits it is stored exactly as it was before the field existed. It is a
+label. The admin session rows and playback history carry it as `origin`. The
+file's access check, the stream limits and the quality and transcode decisions
+are those of the same start without it. The search for another version reads it
+([how](tv-api.md#playing-a-tuned-channel)), and a start whose file may only be
+out of reach answers a retryable `503`, so a client that sends `origin: "tv"`
+for a file it did not tune gets nothing it would not otherwise get. A value
+other than `library` or `tv` is refused. The value is what the client declared
+and the server does not verify it, so nothing may use it to exclude or hide a
+play (in Insights or a parental view, for example) without a source the server
+verified.
+
+`origin: "tv"` requires `progress_persistence: "client"`, and therefore a
+`start_position`. A channel plays a file from wherever its schedule is, so the
+position it stops at is not a resume point, and the start is refused rather
+than allowed to write one. `StartPlaybackV2` reports both refusals as a bad
+request; `/api/v2/playback/start` answers `422 validation_failed`, as it does
+for its other validation failures. [Playing a tuned channel](tv-api.md#playing-a-tuned-channel)
+says which version a TV client asks for.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

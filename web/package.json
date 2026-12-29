@@ -11,11 +11,11 @@
     "build": "node scripts/typecheck.mjs && vite build",
     "budget:check": "node scripts/check-bundle-budget.mjs && node scripts/check-player-licenses.mjs",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "node scripts/cached-check.mjs eslint .",
     "lint:fix": "eslint . --fix",
     "lint:prune": "eslint . --prune-suppressions",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "format:check": "node scripts/cached-check.mjs prettier --check \"src/**/*.{ts,tsx,css}\"",
     "generate:apiv2": "node scripts/generate-apiv2.mjs"
   },
   "dependencies": {

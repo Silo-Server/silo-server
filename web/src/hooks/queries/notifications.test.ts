@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup } from "@testing-library/react";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
-import { notificationInboxKeys, applyNotificationRead } from "./notifications";
+import { notificationInboxKeys, applyNotificationRead, notificationToast } from "./notifications";
 const row = {
   id: "delivery-1",
   type: "episode.available",
@@ -65,4 +65,11 @@ it("preserves single-item and legacy all-read reducers and ignores another profi
       },
     ],
   });
+});
+it("leaves the server's default episode title out of the toast", () => {
+  const episode = { ...row, series_title: "Paper Lanterns", season_number: 1, episode_number: 2 };
+  expect(notificationToast({ ...episode, episode_title: "Episode 2" })?.description).toBe("S1E2");
+  expect(notificationToast({ ...episode, episode_title: "Low Tide" })?.description).toBe(
+    "S1E2 — Low Tide",
+  );
 });

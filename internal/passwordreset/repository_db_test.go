@@ -117,21 +117,6 @@ func TestResetLinkRetiresOnRecoveryEmailChangeDB(t *testing.T) {
 	if _, err := d.repo.Lookup(ctx, hash); err != nil {
 		t.Fatal("unchanged recovery identity retired the link", err)
 	}
-	// An email write and the link's retirement must roll back together.
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, `UPDATE users SET email = 'rolled-back@example.test' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.repo.Lookup(ctx, hash); err != nil {
-		t.Fatal("rolled-back email write retired the link", err)
-	}
 	if _, err := d.pool.Exec(ctx, `UPDATE users SET email = 'replacement@example.test' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,2 @@
+# A scoped scan announces the newly playable episode of a shared file exactly once.
+./internal/notifications TestScopedReleaseOfSpannedEpisodeDB

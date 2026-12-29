@@ -864,13 +864,13 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 	report(0, 0, "Checking target storage")
 	if publicChanged {
 		if err := target.Probe(ctx); err != nil {
-			return nil, fmt.Errorf("target storage is unavailable: %w", err)
+			return nil, newTargetCheckError(target, fmt.Errorf("target storage is unavailable: %w", err))
 		}
 	}
 	result := Result{Policy: req.Policy, SourceIdentity: s.source.Identity(), TargetIdentity: target.Identity(), RestartRequired: true, OldStorageRetained: true}
 	if targetPrivate != nil && privateChanged {
 		if err := targetPrivate.Probe(ctx); err != nil {
-			return nil, fmt.Errorf("target private storage is unavailable: %w", err)
+			return nil, newTargetCheckError(targetPrivate, fmt.Errorf("target private storage is unavailable: %w", err))
 		}
 	}
 	if req.Policy != PolicyFresh {
@@ -901,18 +901,24 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 		if req.Policy == PolicyFresh && (!publicChanged || !privateChanged) && !storageNamespacesOverlap(target.Identity(), targetPrivate.Identity()) && len(namespaceProbes(target.Identity(), targetPrivate.Identity())) != 0 {
 			return nil, errUnverifiedTargetNamespace
 		}
-		if err := ensureNamespacesDistinct(ctx, target, targetPrivate, "target public and private storage locations overlap"); err != nil {
+		err := ensureNamespacesDistinct(ctx, target, targetPrivate, "target public and private storage locations overlap")
+		if failure, ok := errors.AsType[*targetCheckError](err); ok && !privateChanged {
+			// The check writes to the private store, which here is in use and
+			// not the destination.
+			return nil, failure.error
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
 	if publicChanged {
 		if err := probeTargetStorage(ctx, target); err != nil {
-			return nil, fmt.Errorf("target storage is unavailable: %w", err)
+			return nil, newTargetCheckError(target, fmt.Errorf("target storage is unavailable: %w", err))
 		}
 	}
 	if targetPrivate != nil && privateChanged {
 		if err := probeTargetStorage(ctx, targetPrivate); err != nil {
-			return nil, fmt.Errorf("target private storage is unavailable: %w", err)
+			return nil, newTargetCheckError(targetPrivate, fmt.Errorf("target private storage is unavailable: %w", err))
 		}
 	}
 	var sameRunListings map[string]objectListing
@@ -1038,12 +1044,7 @@ func (s *Service) copyTransitionData(ctx context.Context, staged stagedTarget, p
 			}
 		}
 	}
-	copyScope := func(scope string, source, destination blobstore.Store, prefix string, excluded ...string) error {
-		// Backups never move with storage: local ones hold unencrypted dumps
-		// that must not reach a bucket, and a bucket's are tied to their
-		// destination. Every pass, public or private, leaves them out.
-		excluded = append(excluded, blobstore.BackupNamespace)
-		copied, bytes, skipped, err := s.copyPrefixPass(ctx, staged.ID, scope, source, destination, prefix, progress, pass.objects, runID, sameRunListings, finalPass, excluded...)
+	record := func(copied int, bytes int64, skipped []string, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1052,26 +1053,43 @@ func (s *Service) copyTransitionData(ctx context.Context, staged stagedTarget, p
 		pass.skipped = append(pass.skipped, skipped...)
 		return nil
 	}
+	copyScope := func(scope string, source, destination blobstore.Store, prefix string, excluded ...string) error {
+		// Backups never move with storage: local ones hold unencrypted dumps
+		// that must not reach a bucket, and a bucket's are tied to their
+		// destination. Every pass, public or private, leaves them out.
+		excluded = append(excluded, blobstore.BackupNamespace)
+		return record(s.copyPrefixPass(ctx, staged.ID, scope, source, destination, prefix, progress, pass.objects, runID, sameRunListings, finalPass, excluded...))
+	}
 	if publicChanged {
 		prefixes := []string{""}
 		if policy == PolicyPreserveUploads {
 			prefixes = append([]string(nil), preservedAssetPrefixes...)
+		}
+		// Operational blobs follow the operational store, never the public
+		// tree. A local root and a legacy shared bucket hold both under one
+		// namespace, including when private storage is nested under a prefix.
+		excluded := append([]string(nil), operationalPrefixes...)
+		if sourcePrivateIsPublic {
+			if privatePrefix, nested := nestedS3Prefix(s.source.Identity(), storeIdentity(s.private)); nested && privatePrefix != "" {
+				excluded = append(excluded, privatePrefix)
+			}
 		}
 		for _, prefix := range prefixes {
 			scope := "public:"
 			if prefix != "" {
 				scope += prefix
 			}
-			// Operational blobs follow the operational store, never the public
-			// tree. A local root and a legacy shared bucket hold both under one
-			// namespace, including when private storage is nested under a prefix.
-			excluded := append([]string(nil), operationalPrefixes...)
-			if sourcePrivateIsPublic {
-				if privatePrefix, nested := nestedS3Prefix(s.source.Identity(), storeIdentity(s.private)); nested && privatePrefix != "" {
-					excluded = append(excluded, privatePrefix)
-				}
-			}
 			if err := copyScope(scope, s.source, target, prefix, excluded...); err != nil {
+				return pass, err
+			}
+		}
+		if policy == PolicyPreserveUploads {
+			directories, err := s.uploadedArtworkDirectories(ctx)
+			if err != nil {
+				return pass, err
+			}
+			excluded = append(excluded, blobstore.BackupNamespace)
+			if err := record(s.copyListedPass(ctx, staged.ID, uploadedArtworkScope, s.source, target, directoryLister(s.source, directories, s.copyWorkers), progress, pass.objects, runID, sameRunListings, finalPass, excluded...)); err != nil {
 				return pass, err
 			}
 		}
@@ -1128,9 +1146,11 @@ var operationalArtifactPrefixes = []string{"diagnostics", "catalog-seeds"}
 // operationalPrefixes are every namespace the operational store owns.
 var operationalPrefixes = append(append([]string(nil), operationalArtifactPrefixes...), avatarPrefix)
 
-// preservedAssetPrefixes are the assets preserve_uploads copies: uploads that
-// cannot be downloaded again from a provider.
-var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles"}
+// preservedAssetPrefixes are the prefixes preserve_uploads copies whole:
+// uploads that cannot be downloaded again from a provider. Artwork uploaded for
+// a title or person shares its prefix with sidecar copies, so the database
+// names it instead; see uploadedArtworkDirectories.
+var preservedAssetPrefixes = []string{"branding", "collection-images", "user-collection-images", "library-posters", "overlay-images", "subtitles", "tv-channel-images"}
 
 // operationalStore mirrors blobstore.Open: a private bucket owns diagnostics,
 // job artifacts, and avatars whatever the backend is, a local backend without
@@ -1249,10 +1269,22 @@ type namespaceProbe struct {
 	sourceKey string
 }
 
+// sentinelError is a failure to write or remove a namespace probe's sentinel.
+// It keeps that error apart from one on the store the probe reads from.
+type sentinelError struct{ error }
+
+func (e *sentinelError) Unwrap() error { return e.error }
+
+// ensureNamespacesDistinct writes its sentinel to target, so it reports a
+// sentinel failure as target's. Only that error decides the reason.
 func ensureNamespacesDistinct(ctx context.Context, source, target blobstore.Store, message string) error {
 	overlap, err := namespacesOverlapObserved(ctx, source, target)
 	if err != nil {
-		return fmt.Errorf("verify distinct storage namespaces: %w", err)
+		wrapped := fmt.Errorf("verify distinct storage namespaces: %w", err)
+		if failure, ok := errors.AsType[*sentinelError](err); ok {
+			return &targetCheckError{error: wrapped, reason: targetFailureReason(target, failure)}
+		}
+		return wrapped
 	}
 	if overlap {
 		return errors.New(message)
@@ -1304,7 +1336,7 @@ func namespaceProbes(sourceIdentity, targetIdentity string) []namespaceProbe {
 
 func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, probe namespaceProbe) (visible bool, resultErr error) {
 	if err := target.Put(ctx, probe.targetKey, []byte("silo storage namespace probe")); err != nil {
-		return false, fmt.Errorf("write target sentinel: %w", err)
+		return false, &sentinelError{fmt.Errorf("write target sentinel: %w", err)}
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1314,7 +1346,7 @@ func runNamespaceProbe(ctx context.Context, source, target blobstore.Store, prob
 			cleanupErr = fmt.Errorf("deleted %d of 1 target sentinels", deleted)
 		}
 		if cleanupErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("target sentinel cleanup failed; delete permission is required: %w", cleanupErr))
+			resultErr = errors.Join(resultErr, &sentinelError{fmt.Errorf("target sentinel cleanup failed; delete permission is required: %w", cleanupErr)})
 		}
 	}()
 	if _, err := source.Stat(ctx, probe.sourceKey); err == nil {
@@ -1362,6 +1394,14 @@ func probeTargetStorage(ctx context.Context, target blobstore.Store) (resultErr 
 }
 
 func (s *Service) copyPrefixPass(ctx context.Context, transitionID, scope string, source, target blobstore.Store, prefix string, progress func(int, int, string), offset int, runID string, sameRunListings map[string]objectListing, finalPass bool, excludedPrefixes ...string) (int, int64, []string, error) {
+	list := func(ctx context.Context, cursor string) ([]blobstore.ObjectInfo, string, error) {
+		return source.List(ctx, prefix, cursor, 250)
+	}
+	return s.copyListedPass(ctx, transitionID, scope, source, target, list, progress, offset, runID, sameRunListings, finalPass, excludedPrefixes...)
+}
+
+// copyListedPass copies the source objects list returns, page by page.
+func (s *Service) copyListedPass(ctx context.Context, transitionID, scope string, source, target blobstore.Store, list objectLister, progress func(int, int, string), offset int, runID string, sameRunListings map[string]objectListing, finalPass bool, excludedPrefixes ...string) (int, int64, []string, error) {
 	state, err := s.loadCursor(ctx, transitionID, scope)
 	if err != nil {
 		return 0, 0, nil, err
@@ -1383,7 +1423,15 @@ func (s *Service) copyPrefixPass(ctx context.Context, transitionID, scope string
 		memorySeen = make(map[string]struct{})
 	}
 	for {
-		objects, next, err := source.List(ctx, prefix, cursor, 250)
+		objects, next, err := list(ctx, cursor)
+		for attempt := 0; errors.Is(err, blobstore.ErrThrottled) && !finalPass && attempt < throttleRetries; attempt++ {
+			delay := throttleDelay(attempt)
+			progress(offset+copied, 0, fmt.Sprintf("Storage provider is rate limiting requests; retrying in %s", delay.Round(time.Second)))
+			if err := sleepContext(ctx, delay); err != nil {
+				return copied, bytes, skipped, err
+			}
+			objects, next, err = list(ctx, cursor)
+		}
 		if err != nil {
 			return copied, bytes, skipped, fmt.Errorf("list source storage: %w", err)
 		}
@@ -2482,11 +2530,11 @@ func describe(current, target storageLocation, policy string) Preflight {
 		provider = "Provider cache is not copied; paths return to saved provider URLs and can be rebuilt with Backfill Metadata Images."
 		switch {
 		case operationalMoves:
-			uploads = "Branding, collection and library posters, profile avatars, and downloaded subtitles are copied."
+			uploads = "Branding, uploaded title and person images, collection and library posters, profile avatars, and downloaded subtitles are copied."
 		case current.operational == "":
-			uploads = "Branding, collection and library posters, and downloaded subtitles are copied."
+			uploads = "Branding, uploaded title and person images, collection and library posters, and downloaded subtitles are copied."
 		default:
-			uploads = "Branding, collection and library posters, and downloaded subtitles are copied; profile avatars stay in their current storage."
+			uploads = "Branding, uploaded title and person images, collection and library posters, and downloaded subtitles are copied; profile avatars stay in their current storage."
 		}
 	}
 	if !assetsMove {

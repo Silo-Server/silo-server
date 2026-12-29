@@ -1,0 +1,70 @@
+{
+  "dry_run": false,
+  "items": [
+    {
+      "number": "6",
+      "number_in_use": false,
+      "number_used_by": [],
+      "warnings": [],
+      "channel": {
+        "id": "ch-new-0",
+        "etag": "\"178c5920a5a2264446fd8e03.22defn5fw0cek\"",
+        "number": "6",
+        "name": "A",
+        "mode": "scheduled",
+        "enabled": true,
+        "tags": [],
+        "schedule_rule": {
+          "sources": {
+            "match": "any",
+            "library_collection_ids": [],
+            "series_ids": [
+              "series-9"
+            ]
+          },
+          "filter": {
+            "media_scope": "video",
+            "library_ids": [],
+            "match": "all",
+            "groups": []
+          },
+          "selector": {},
+          "ordering": "shuffle",
+          "seed": 7,
+          "anchor_at": "2026-01-02T09:00:00.000Z"
+        },
+        "schedule": {},
+        "collection_ids": [],
+        "guide_min_duration_seconds": 300,
+        "created_at": "2026-01-02T09:00:00.000Z",
+        "updated_at": "2026-01-02T09:00:00.000Z",
+        "number_in_use": false,
+        "number_used_by": [],
+        "warnings": []
+      }
+    },
+    {
+      "number": "7",
+      "number_in_use": false,
+      "number_used_by": [],
+      "warnings": [],
+      "channel": {
+        "id": "ch-new-1",
+        "etag": "\"6aad74d43808601703ca29fb.3lzn8yw0vhn67\"",
+        "number": "7",
+        "name": "B",
+        "mode": "scheduled",
+        "enabled": true,
+        "tags": [],
+        "schedule": {},
+        "collection_ids": [],
+        "guide_min_duration_seconds": 300,
+        "created_at": "2026-01-02T09:00:00.000Z",
+        "updated_at": "2026-01-02T09:00:00.000Z",
+        "number_in_use": false,
+        "number_used_by": [],
+        "warnings": []
+      }
+    }
+  ]
+}

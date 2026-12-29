@@ -107,23 +107,25 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 	}
 	for _, input := range inputs {
 		id, recap := input.Candidate.FileID, input.Candidate.recap
-		if recap.prefix == 0 {
-			// An anchor can repeat the displaced timing. Only a strong
-			// direct match can establish or revise a correction.
-			direct := segments[id]
-			if complete && input.canCorrectChapter(direct, g.OpeningNamed) {
-				direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
-				if input.Candidate.correctsCopy() {
-					direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
-				}
-				segments[id] = direct
-			} else if anchor, ok := placed[id]; ok {
-				segments[id] = anchor
+		if recap.prefix != 0 {
+			if corrected, ok := recap.correct(segments[id]); ok {
+				segments[id] = corrected
+			} else if corrected, ok := recap.correct(placed[id]); ok {
+				segments[id] = corrected
 			}
-		} else if corrected, ok := recap.correct(segments[id]); ok {
-			segments[id] = corrected
-		} else if corrected, ok := recap.correct(placed[id]); ok {
-			segments[id] = corrected
+			continue
+		}
+		// An anchor can repeat the displaced timing. Only a strong
+		// direct match can establish or revise a correction.
+		direct := segments[id]
+		if complete && input.canCorrectChapter(direct, g.OpeningNamed) {
+			direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
+			if input.Candidate.correctsCopy() {
+				direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+			}
+			segments[id] = direct
+		} else if anchor, ok := placed[id]; ok {
+			segments[id] = anchor
 		}
 	}
 	return segments

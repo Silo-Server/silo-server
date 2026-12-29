@@ -17,12 +17,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-type listingCountTracer struct{ counts atomic.Int64 }
+type listingCountTracer struct {
+	counts atomic.Int64
+	// sent keeps each statement and its arguments, for EXPLAIN.
+	sent []pgx.TraceQueryStartData
+}
 
 func (t *listingCountTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	if strings.HasPrefix(data.SQL, "SELECT COUNT(*)") {
 		t.counts.Add(1)
 	}
+	t.sent = append(t.sent, data)
 	return ctx
 }
 
@@ -458,6 +463,12 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			_, _ = pool.Exec(cleanup, `DELETE FROM people WHERE id=$1`, personID)
 		})
 		exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movieIDs[0])
+		// An unlisted episode shows only while a library holds its file.
+		filed, fileless := prefix+"-unlisted-filed", prefix+"-unlisted"
+		for i, id := range []string{filed, fileless} {
+			exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,air_date,unlisted) VALUES($1,$2,9,$3,'Unlisted','2025-01-01',true)`, id, seriesID, 100+i)
+		}
+		exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, filed, libraryID)
 		for _, includeTotal := range []bool{true, false} {
 			tracer.counts.Store(0)
 			upcoming, total, err := NewEpisodeRepository(tracked).ListUpcoming(ctx, time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), seriesID, "", libraryID, 1, 1, access, includeTotal)
@@ -466,7 +477,7 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 			wantTotal, wantQueries := 0, int64(0)
 			if includeTotal {
-				wantTotal, wantQueries = 5, 1
+				wantTotal, wantQueries = 6, 1
 			}
 			if total != wantTotal || tracer.counts.Load() != wantQueries || len(upcoming) != 1 || upcoming[0].ContentID != episodeIDs[0] {
 				t.Fatalf("upcoming includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), upcoming)
@@ -493,6 +504,38 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 			if total != wantTotal || tracer.counts.Load() != wantQueries || len(page) != 1 || page[0].ContentID != episodeIDs[1] {
 				t.Fatalf("composed episode page includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), page)
+			}
+		}
+		tracer.sent = nil
+		upcoming, _, err := NewEpisodeRepository(tracked).ListUpcoming(ctx, time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), seriesID, "", libraryID, 10, 0, access, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, len(upcoming))
+		for i, episode := range upcoming {
+			got[i] = episode.ContentID
+		}
+		if want := []string{episodeIDs[3], episodeIDs[0], episodeIDs[1], episodeIDs[2], episodeIDs[4], filed}; !slices.Equal(got, want) {
+			t.Fatalf("upcoming=%v want %v", got, want)
+		}
+		// With index scans off and fresh statistics, PostgreSQL hashes
+		// episode_libraries for an unfenced EXISTS on this fixture.
+		exec(`ANALYZE episode_libraries`)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SET LOCAL enable_indexscan = off; SET LOCAL enable_indexonlyscan = off; SET LOCAL enable_bitmapscan = off`); err != nil {
+			t.Fatal(err)
+		}
+		// The count and the page sent above.
+		if len(tracer.sent) != 2 {
+			t.Fatalf("captured %d upcoming statements, want 2", len(tracer.sent))
+		}
+		for _, sent := range tracer.sent {
+			if plan := explainText(t, tx, sent.SQL, sent.Args); !strings.Contains(plan, "episode_libraries") || strings.Contains(plan, "hashed SubPlan") {
+				t.Fatalf("upcoming plans a hashed subplan or no episode_libraries lookup:\n%s", plan)
 			}
 		}
 	})

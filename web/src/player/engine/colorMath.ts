@@ -192,17 +192,3 @@ export function chromaOrigin(
   const y = subsampleY === 2 && siting !== "top-left" ? 0.5 : 0;
   return [x, y];
 }
-
-/**
- * The chroma-texel coordinate (texel centres at integers) under a point of the
- * picture given in normalized coordinates. Mirrors `chromaTexel` in the
- * shader; working from luma pixels keeps it right for odd picture sizes.
- */
-export function chromaTexel(
-  uv: number,
-  lumaSize: number,
-  origin: number,
-  subsample: 1 | 2,
-): number {
-  return (uv * lumaSize - 0.5 - origin) / subsample;
-}

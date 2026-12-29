@@ -43,6 +43,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingsmigrate"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -159,6 +160,9 @@ type ImpersonationService interface {
 // AdminHandler handles admin-only HTTP endpoints for user management,
 // session listing, unmatched files, and system stats.
 type AdminHandler struct {
+	// TVAccess is told when an account's access group or role changes,
+	// which changes the Live TV allowances its profiles hold. Optional.
+	TVAccess TVAccessNotifier
 	// BaseContext is the server's lifetime context for background work the
 	// handler starts, such as a Jellyfin Web install. Nil means
 	// context.Background().
@@ -285,6 +289,9 @@ type AdminUserView struct {
 	LibraryIDs                 []int               `json:"library_ids"`
 	MaxPlaybackQuality         *string             `json:"max_playback_quality"`
 	MaxStreams                 *int                `json:"max_streams"`
+	ReservedLiveStreams        int                 `json:"reserved_live_streams"`
+	ConditionalLiveStreams     *int                `json:"conditional_live_streams"`
+	LiveStreamPriority         int                 `json:"live_stream_priority"`
 	MaxTranscodes              *int                `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps *int                `json:"-"`
 	MaxLocalStreamBitrateKbps  *int                `json:"-"`
@@ -318,6 +325,7 @@ type EffectivePolicyView struct {
 	LibraryIDs                 []int    `json:"library_ids"`
 	MaxPlaybackQuality         string   `json:"max_playback_quality"`
 	MaxStreams                 int      `json:"max_streams"`
+	ConditionalLiveStreams     int      `json:"conditional_live_streams"`
 	MaxTranscodes              int      `json:"max_transcodes"`
 	MaxRemoteStreamBitrateKbps int      `json:"-"`
 	MaxLocalStreamBitrateKbps  int      `json:"-"`
@@ -355,6 +363,9 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 		LibraryIDs:                 cloneIntSlice(u.LibraryIDs),
 		MaxPlaybackQuality:         normalizedQualityPtr(u.MaxPlaybackQuality),
 		MaxStreams:                 clonePtr(u.MaxStreams),
+		ReservedLiveStreams:        u.ReservedLiveStreams,
+		ConditionalLiveStreams:     clonePtr(u.ConditionalLiveStreams),
+		LiveStreamPriority:         u.LiveStreamPriority,
 		MaxTranscodes:              clonePtr(u.MaxTranscodes),
 		MaxRemoteStreamBitrateKbps: clonePtr(u.MaxRemoteStreamBitrateKbps),
 		MaxLocalStreamBitrateKbps:  clonePtr(u.MaxLocalStreamBitrateKbps),
@@ -374,6 +385,7 @@ func toAdminUserResponse(u *models.User, group *access.GroupPolicy) AdminUserVie
 			LibraryIDs:                 effective.LibraryIDs,
 			MaxPlaybackQuality:         effective.MaxPlaybackQuality,
 			MaxStreams:                 effective.MaxStreams,
+			ConditionalLiveStreams:     effective.ConditionalLiveStreams,
 			MaxTranscodes:              effective.MaxTranscodes,
 			MaxRemoteStreamBitrateKbps: effective.MaxRemoteStreamBitrateKbps,
 			MaxLocalStreamBitrateKbps:  effective.MaxLocalStreamBitrateKbps,
@@ -803,6 +815,10 @@ type UpdateItemMetadataRequest struct {
 	SeasonNumber     *int      `json:"season_number"`
 	EpisodeNumber    *int      `json:"episode_number"`
 	LockedFields     *[]int    `json:"locked_fields"`
+	// LockFields and UnlockFields add and remove single locks. Like
+	// CustomTags, only v2 sets them.
+	LockFields   []int `json:"-"`
+	UnlockFields []int `json:"-"`
 	// CustomTags replaces a movie's or series' custom tags. /api/v1 is
 	// frozen, so only v2 sets it (json:"-").
 	CustomTags *[]string `json:"-"`
@@ -918,6 +934,23 @@ func artworkIdentityInputs(effective map[string]string) (backend string, inputs 
 		inputs[s3PrivateKeyPrefixKey] = s3client.NormalizeKeyPrefix(effective[s3PrivateKeyPrefixKey])
 	}
 	return backend, inputs
+}
+
+// StorageLocationChanged reports whether the saved settings place artwork or
+// private objects somewhere other than running, the settings a process started
+// with. Saved values count even where this process's environment overrides
+// them: another server can start on them.
+func StorageLocationChanged(running, saved map[string]string) bool {
+	runningBackend, runningInputs := artworkIdentityInputs(config.EffectiveAdminSettings(running))
+	backend, inputs := artworkIdentityInputs(config.EffectiveAdminSettings(saved))
+	if backend != runningBackend {
+		return true
+	}
+	if backend == blobstore.BackendLocal &&
+		blobstore.SameLocalRoot(assetsIdentity(backend, runningInputs), assetsIdentity(backend, inputs)) {
+		inputs[artworkLocalPathKey] = runningInputs[artworkLocalPathKey]
+	}
+	return !maps.Equal(inputs, runningInputs)
 }
 
 // rejectArtworkIdentityChange refuses a write that would move artwork storage
@@ -1318,6 +1351,9 @@ func (h *AdminHandler) normalizeBatchSetting(
 	if strings.HasPrefix(key, "ratelimit.") {
 		return "", "bad_request", fmt.Errorf("%s is managed by /admin/rate-limits/config", key)
 	}
+	if strings.HasPrefix(key, tv.SettingPrefix) {
+		return "", "bad_request", fmt.Errorf("%s is managed by /admin/tv/settings", key)
+	}
 	normalized, err := config.NormalizeAdminSetting(key, value)
 	if err != nil {
 		return "", "bad_request", err
@@ -1413,6 +1449,7 @@ var adminSettingDependencyGroups = [][]string{
 	{"matcher.enable_tv_series_root_queue", "matcher.enable_tv_series_group_queue"},
 	{"ai.max_concurrent_jobs", "subtitle_ai.max_concurrent_jobs"},
 	{"ai.chat_model", "subtitle_ai.chat_model", "ai.reasoning_effort"}, //nolint:goconst // Keep the complete setting dependency explicit.
+	{config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey},
 	// A provider binding is checked against the registry it names, and the
 	// text binding against the auth mode that can leave it idle.
 	append([]string{config.AIProvidersSettingKey, config.AIAuthModeSettingKey}, config.AIProviderBindingKeys()...),
@@ -1769,6 +1806,9 @@ func (h *AdminHandler) settingLeadingChecks(key, value string) error {
 	if strings.HasPrefix(key, "ratelimit.") {
 		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/rate-limits/config"}
 	}
+	if strings.HasPrefix(key, tv.SettingPrefix) {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/tv/settings"}
+	}
 	return nil
 }
 
@@ -2010,7 +2050,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "clientip.trusted_proxies must be a comma-separated list of CIDRs: " + err.Error()}
 		}
 		req.Value = normalized
-	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model":
+	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model", config.UnderstoryChatModelSettingKey:
 		req.Value = strings.TrimSpace(req.Value)
 	case "metadata_ai.on_view":
 		switch req.Value {
@@ -2231,6 +2271,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 			// A provider binding is checked against the registry the dependency
 			// group pulls in, as the batch write does.
 			if isPlaybackRoutingPairSetting(key) || key == adminAIChatModelKey || key == adminAILegacyChatModelKey || key == adminAIReasoningEffortKey ||
+				key == config.UnderstoryChatModelSettingKey || key == config.UnderstoryReasoningEffortSettingKey ||
 				slices.Contains(config.AIProviderBindingKeys(), key) {
 				changed := map[string]string{key: req.Value}
 				validationSnapshot := adminSettingsValidationSnapshot(h.activeAdminSettings(prospective), changed)

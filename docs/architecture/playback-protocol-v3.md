@@ -150,6 +150,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `progressive_range_refusal_v1` | Sent by the client in `deliveries.progressive.features` rather than `client_features`. The client reopens a progressive remux at its current position when the stream refuses a mid-stream range. Its `server_remux_progressive` URLs then carry `remux_range=refuse`, except one served by a proxy that does not advertise `remux_range_refusal_v1` (§4.1), and a GET whose `Range` starts past byte 0, or is a suffix range, answers `409` before the remux starts instead of streaming from the origin, which a browser would read again from byte zero ([playback API](../playback-api.md#delivery)) |
 | `surround_bitstream_conversion_v1` | Advertised only. A client whose exact audio evidence shows it would decode a surround track to PCM, while its sink validates E-AC-3 or AC-3 5.1 but not the source codec, may receive a copy-video `server_remux_hls` that converts the track to that codec (`decision_reason: surround_bitstream_conversion`, §11) |
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
+| `hls_client_cache_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client keeps the HLS segments it downloads. The server then asks for a keyframe plan on a copy remux regardless of `playback.copy_keyframe_playlist`, and plans a resume from the source's start so the whole title is one timeline (§5). Because the client cannot keep the bytes of `original_http` or `server_remux_progressive`, the server also chooses an HLS copy over either route when the copy converts only what that route would convert the same way. A copy of a source without a usable keyframe index resumes as it does without the feature |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
@@ -503,10 +504,12 @@ Both can answer these errors:
 Progress and stop work on any API replica: both run against the attempt row.
 Only the replica that holds the session in memory counts a progress sample as
 activity, and that replica still ends the session when its own window runs
-out. `replan` and the control socket see only the sessions held in memory by
-the API process that answers, so a deployment with several API replicas needs
-session affinity for them and for progress; the reconstruction in §4.1 covers
-media requests only. The control socket frames below have no JSON Schema under
+out. `replan` sees only the sessions held in memory by the API process that
+answers, so a deployment with several API replicas needs session affinity for it
+and for progress. The reconstruction in §4.1 covers media requests. A control
+ticket or handshake restores the owner's live session from its stored session
+recipe as a control-only copy, so `replan` still answers `404` until a media
+request rebuilds the session. The control socket frames below have no JSON Schema under
 `docs/design/schemas/playback-v3/`; this section is their contract.
 
 **Control socket.** `GET /playback/sessions/{session_id}/control/ws` is
@@ -872,9 +875,15 @@ Because `original_http` carries the complete source file, a client may put
 `client_selected_audio_track_v1` in that delivery's `validated_claims`. The
 claim says it maps `selected_tracks.audio.index` onto its probed source
 inventory, so selecting a non-default audio track does not by itself require
-the server to remux the file. Without the claim, the historical default-track
-gate remains. A claiming client that cannot honor the identity reports a typed
-playback failure so the bounded replan ladder can choose a packaged route.
+the server to remux the file. Without the claim, the server sends the
+original only when the selected track is the container default. For platform
+`web` it must also be the first audio track: Chromium ignores the default
+flag in Matroska and WebM, and Firefox in every container; both play the
+first track. A browser that starts an MP4 on its default track, as Chromium
+has since version 115, adds `native_mp4_default_audio_v1` to the same list
+and also gets an MP4 whose default track comes later. A client that claims
+track selection but cannot honor the identity reports a typed playback
+failure so the bounded replan ladder can choose a packaged route.
 
 A `server_remux_progressive` stream is forward-only: it has no byte ranges, and
 a request for it always starts at the plan's position. The server closes it
@@ -924,8 +933,8 @@ same feature name. When only the native player accepts High 10, the web
 client adds `native_only_h264_high10_v1` to the original's validated claims.
 It adds `native_only_hevc_v1` when the media element decodes HEVC and
 WebCodecs does not, as in Firefox. Such an original must use a native
-container, native audio and the default audio track. Otherwise the planner
-starts with a remux that copies the video. Servers that do not know the
+container, native audio and an audio track the browser starts on by itself.
+Otherwise the planner starts with a remux that copies the video. Servers that do not know the
 HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.
@@ -1432,7 +1441,8 @@ A copy remux the server plans from the source's keyframe index serves one
 complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
 `#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
 asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
-by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
+by default, is on ([transcode node API](../transcode-node-api.md)) or the
+client's hls delivery lists `hls_client_cache_v1`. Its segments are
 cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
 listed bytes. Once the executor reports that it serves the plan, the timeline
 says so:
@@ -1443,6 +1453,12 @@ says so:
 | Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
 | From the start, but the playlist is more than one segment shorter than the source (audio starts early or ends late) | The resume shape, with the window from 0 to the playlist's length |
 | Not planned | The open window above |
+
+With `hls_client_cache_v1`, a resume is planned from the source's start and takes
+the first or third row: the session begins at
+the source's start and the player seeks to `player_start`, where the executor
+restarts FFmpeg. If the executor reports no plan, the server stops that
+transport and starts an ordinary resume at the requested position.
 
 Both shapes need the playlist's length, which a transcode node reports as
 `keyframe_plan_seconds`; a copy on a node that predates the field keeps the
@@ -2150,7 +2166,7 @@ Native embedded selection requires `embedded_subtitles_v1` in `client_features` 
 
 `track_identity` is either `ffmpeg_stream_index` (the absolute probed AVStream index) or `container_track_id` (the canonical positive decimal container track ID, when available from probing). Neither is a combined subtitle ordinal. Missing or ambiguous identity metadata disqualifies the native route.
 
-The scanner records `container_track_id` as the MP4 track ID (`tkhd`) that FFprobe reports and, for Matroska, as the TrackEntry's `TrackNumber`, which FFprobe does not report. The scanner reads the Matroska `Tracks` element itself and maps each entry to its FFmpeg stream the way FFmpeg's demuxer creates streams. It records a number only when the per-type stream counts, the subtitle positions, and the subtitle codecs all agree with the probe. A track number is often not stream index + 1, because remuxes keep the original numbers. Tracks with the legacy codec IDs `S_ASS` and `S_SSA` get no ID: FFmpeg reports them as `ass`, but Media3 drops them, so a client could not resolve the number and its capability cannot exclude them. Files probed before Matroska numbers were recorded get them from the `backfill_matroska_track_numbers` task, which reads only the `Tracks` element and writes only when the file and the row still match the stored probe. It reads only files with a SubRip or ASS track lacking an ID, the codecs a client currently plays by track number, or a track with no codec (below), and records each file it reads in `matroska_track_backfill_checks` against the file's size, mtime and stored tracks. A recorded file is read again only after one of those changes or the matching rules do; a file storage could not open, or that differs on disk from its row until a scan rewrites it, is retried on the next start. A file skipped for its codecs, such as a PGS-only one, gets an ID from its next reprobe, or from the backfill once its codec is added to that list.
+The scanner records `container_track_id` as the MP4 track ID (`tkhd`) that FFprobe reports and, for Matroska, as the TrackEntry's `TrackNumber`, which FFprobe does not report. The scanner reads the Matroska `Tracks` element itself and maps each entry to its FFmpeg stream the way FFmpeg's demuxer creates streams. It records a number only when the per-type stream counts, the subtitle positions, and the subtitle codecs all agree with the probe. A track number is often not stream index + 1, because remuxes keep the original numbers. Tracks with the legacy codec IDs `S_ASS` and `S_SSA` get no ID: FFmpeg reports them as `ass`, but Media3 drops them, so a client could not resolve the number and its capability cannot exclude them. Files probed before Matroska numbers were recorded get them from the `backfill_matroska_track_numbers` task, which reads only the `Tracks` element and writes only when the file and the row still match the stored probe. It reads only files with a track lacking an ID that is SubRip or ASS, the codecs a client currently plays by track number; PGS, whose windows the server reads through the file's index only by track number (without one, a kept copy or the cached `.sup` can still answer the window, and the server demuxes the source only when neither can); or a track with no codec (below). It records each file it reads in `matroska_track_backfill_checks` against the file's size, mtime and stored tracks. A recorded file is read again only after one of those changes or the matching rules do; a file storage could not open, or that differs on disk from its row until a scan rewrites it, is retried on the next start. A file skipped for its codecs, such as a VobSub-only one, gets an ID from its next reprobe, or from the backfill once its codec is added to that list.
 
 FFmpeg doesn't recognize Matroska's own WebVTT CodecID, `S_TEXT/WEBVTT`, so FFprobe reports the track with no codec and FFmpeg can't demux it. The server reads it through the file's index instead (`internal/embeddedsub`), so the scanner and the backfill record such a track with codec `webvtt`, its `container_track_id`, and `index_only: true` on the stored track. Reading through the index, the server rewrites each cue in the WebM layout FFmpeg reads (`D_WEBVTT/SUBTITLES`, with the cue identifier and settings moved from the block's addition into the block) and converts that, so sidecars, server conversion, kept tracks, and on-demand HLS renditions carry it like any WebVTT track. Every route that demuxes the source with FFmpeg is closed to it: native embedded selection (a client's demuxer can't read it either), burn-in, and the single pipeline HLS rendition. FFmpeg's WebVTT encoder writes no cue settings, so positioning from the source is lost in conversion, as it is for every WebVTT source. Container and codec support must match; authored ASS preservation additionally requires styling and font support. The old `embedded_text` flag alone never authorizes native selection. Text sidecar rendering depends on `sidecar_text`, regardless of the source being embedded or external.
 
@@ -2711,8 +2727,9 @@ own. A client on `auto` whose playback keeps rebuffering sends a
 re-runs `auto` against the lower estimate. With slow-link evidence the replan
 also carries `bandwidth_estimate_source: "observed_rebuffer"`, and the server
 records a learned limit (see [Buffering quality](#buffering-quality-native-v2));
-without it the replan has no source and records nothing. The
-[buffering-quality design](../design/2026-10-17-buffering-quality.md) defines
+without it the replan has no source and records nothing. The web player also
+sends the source for media the browser loads itself, which the player cannot
+measure. The [buffering-quality design](../design/2026-10-17-buffering-quality.md) defines
 when every client does this: after two stalls of at least a second within two
 minutes, or one stall of six seconds. Stall time in the first ten seconds of a
 plan does not count, and buffering caused by a seek, pause or source reload is

@@ -43,6 +43,20 @@ func (s CursorScope) key() string {
 	return strings.Join([]string{s.OperationID, s.Security, s.Filter, s.Sort, s.Tiebreaker}, "\x00")
 }
 
+// cursorFilter builds CursorScope.Filter from named fields. Each is written
+// as name=length:value, so the whole reads back one way only: no field's
+// text, whatever it holds, can pass for another field or for the boundary
+// between two, and two queries share a filter only when they name the same
+// fields with the same values. A field left out differs from one with an
+// empty value.
+type cursorFilter []string
+
+func (f *cursorFilter) add(name, value string) {
+	*f = append(*f, name+"="+strconv.Itoa(len(value))+":"+value)
+}
+
+func (f *cursorFilter) String() string { return strings.Join(*f, ";") }
+
 // viewerScopeDigest is a stable digest of the visibility-affecting fields of
 // the request's effective access policy (policy revision, whether library
 // access is restricted at all, allowed and disabled library IDs,

@@ -5,7 +5,10 @@
 
 package imageutil
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // errNodeBuild is what every processing function returns in a node build.
 var errNodeBuild = errors.New("imageutil: image processing is not part of a transcode node build")
@@ -65,3 +68,21 @@ func CropToPoster([]byte) ([]byte, error) { return nil, errNodeBuild }
 
 // Thumbhash fails in a node build.
 func Thumbhash([]byte) (string, error) { return "", errNodeBuild }
+
+// Reservation has no use in a node build.
+type Reservation struct{}
+
+// Reserve fails in a node build.
+func Reserve(context.Context, []byte) (*Reservation, error) { return nil, errNodeBuild }
+
+// Release does nothing in a node build.
+func (*Reservation) Release() {}
+
+// EncodeWebPLadder fails in a node build.
+func (*Reservation) EncodeWebPLadder([]int) ([][]byte, error) { return nil, errNodeBuild }
+
+// ProcessingAvailable is false in a node build: it processes no image.
+const ProcessingAvailable = false
+
+// Size fails in a node build.
+func Size([]byte) (width, height int, err error) { return 0, 0, errNodeBuild }
