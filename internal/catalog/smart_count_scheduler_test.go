@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -94,29 +95,50 @@ func TestSmartCountsRestWhileMembersFollowEveryScan(t *testing.T) {
 	}
 	for i := range changes {
 		library, change := changedLibrary(i), begin.Add(time.Duration(i)*changeEvery)
-		// A change can come during a refresh, which ends first.
-		if waited := covered(library, change, false); waited > cost+10*time.Second {
-			t.Errorf("change %d: members of library %d refreshed after %v, want at most %v", i, library, waited, cost+10*time.Second)
+		// A change can come during a refresh of the members, which ends first,
+		// but it never waits for a count.
+		if waited := covered(library, change, false); waited > 11*time.Second {
+			t.Errorf("change %d: members of library %d refreshed after %v, want at most 11s", i, library, waited)
 		}
 		if waited := covered(library, change, true); waited > smartCountRest*cost+20*time.Second {
 			t.Errorf("change %d: library %d counted after %v, want at most %v", i, library, waited, smartCountRest*cost+20*time.Second)
 		}
 	}
 
-	// All changes are counted by now, so the quiet hour has no refresh, and the
-	// one change after it is counted at once.
+	// All changes are counted by now, so the quiet hour has no refresh. The one
+	// change after it is counted at once, and its members are refreshed at once
+	// and a last time after twice the count.
 	quiet := begin.Add(changes*changeEvery + smartCountRest*cost + 20*time.Second)
-	for i, r := range refreshes {
-		if !r.at.After(quiet) {
-			continue
-		}
-		if since := r.at.Sub(last); i != len(refreshes)-1 || !r.counts || since != 10*time.Second {
-			t.Fatalf("refresh %d of %d came %v after the change that followed a quiet hour (counts: %v), want one with counts after 10s", i+1, len(refreshes), since, r.counts)
+	var got []string
+	for _, r := range refreshes {
+		if r.at.After(quiet) {
+			got = append(got, fmt.Sprintf("%v counts=%v", r.at.Sub(last), r.counts))
 		}
 	}
-	if !refreshes[len(refreshes)-1].at.After(last) {
-		t.Error("the change after a quiet hour was never counted")
+	slices.Sort(got)
+	if want := []string{"10s counts=false", "10s counts=true", "26s counts=false"}; !slices.Equal(got, want) {
+		t.Errorf("refreshes after the change that followed a quiet hour: %v, want %v", got, want)
 	}
+}
+
+// Counting is slow, so a count after a scan also picks up a title edited while
+// it runs. While counting rests, the members must still pick that edit up, or a
+// restricted profile could keep a title until the rest ends.
+func TestSmartMembersFollowAnEditAfterAScanWhileCountsRest(t *testing.T) {
+	const cost, changes = 60 * time.Second, 20
+	begin, _, refreshes := runSmartCounts(t, cost, changes)
+	// The first count ends 70 seconds after the first change, and counting
+	// rests for 10 minutes.
+	edited := begin.Add((changes-1)*changeEvery + 10*time.Second + cost - time.Second)
+	for _, r := range refreshes {
+		if r.at.After(edited) && slices.Contains(r.library, 1) {
+			if waited := r.at.Sub(edited); waited > cost {
+				t.Errorf("members refreshed %v after the edit, want at most %v", waited, cost)
+			}
+			return
+		}
+	}
+	t.Error("members were never refreshed after the edit")
 }
 
 // A refresh that times out on every collection must not stop counting for
