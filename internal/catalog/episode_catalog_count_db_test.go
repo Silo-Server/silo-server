@@ -505,8 +505,12 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		cleanup := context.Background()
-		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{libA, libB, libMovie})
+		if _, err := pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%"); err != nil {
+			t.Errorf("cleanup media_items: %v", err)
+		}
+		if _, err := pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{libA, libB, libMovie}); err != nil {
+			t.Errorf("cleanup media_folders: %v", err)
+		}
 	})
 
 	showID := prefix + "-show"
@@ -758,7 +762,9 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, altLib)
+			if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, altLib); err != nil {
+				t.Errorf("cleanup altLib: %v", err)
+			}
 		})
 
 		altOrderShow := prefix + "-abs"
@@ -1255,7 +1261,9 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, sortLib)
+			if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, sortLib); err != nil {
+				t.Errorf("cleanup sortLib: %v", err)
+			}
 		})
 		sortShow := prefix + "-sort-show"
 		sFirst := sortShow + "-first"
@@ -1335,6 +1343,209 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 					}
 				}
 			}
+		}
+
+		// Disappearing-coverage regression: TxA marks the shared 2160p/9000
+		// file missing (or shrinks multi_episode_end to 1) while TxB moves
+		// sNext into the span and commits, an intervening preview consumes
+		// TxB's marker before TxA commits, and then TxA commits leaving no
+		// present multi-episode span. Subsequent previews must still reconcile
+		// sNext back to its live direct 720p/2000 so sMiddle outranks sNext.
+		for _, disappearMode := range []string{"missing", "shrink"} {
+			func() {
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NULL, multi_episode_end = 2 WHERE episode_id = $1`, sFirst); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 3 WHERE content_id = $1`, sNext); err != nil {
+					t.Fatal(err)
+				}
+				// Drain any setup markers first.
+				if _, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+					MediaScope: "episode", LibraryIDs: []int{sortLib}, Match: "all",
+					Sort: QuerySort{Field: "resolution", Order: "desc"},
+				}, sortAccess, 10, 0, true); err != nil {
+					t.Fatal(err)
+				}
+
+				txDisappear, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = txDisappear.Rollback(context.Background()) }()
+				if disappearMode == "missing" {
+					if _, err := txDisappear.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, sFirst); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					if _, err := txDisappear.Exec(ctx, `UPDATE media_files SET multi_episode_end = 1 WHERE episode_id = $1`, sFirst); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				// TxB moves sNext into span and commits while TxA is uncommitted.
+				if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, sNext); err != nil {
+					t.Fatal(err)
+				}
+				// Intervening preview consumes TxB's marker BEFORE TxA commits.
+				if _, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+					MediaScope: "episode", LibraryIDs: []int{sortLib}, Match: "all",
+					Sort: QuerySort{Field: "resolution", Order: "desc"},
+				}, sortAccess, 10, 0, true); err != nil {
+					t.Fatal(err)
+				}
+				// Now TxA commits; no present multi-episode span remains.
+				if err := txDisappear.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+
+				for _, sortField := range []string{"resolution", "bitrate"} {
+					for _, withPred := range []bool{false, true} {
+						def := QueryDefinition{
+							MediaScope: "episode",
+							LibraryIDs: []int{sortLib},
+							Match:      "all",
+							Sort:       QuerySort{Field: sortField, Order: "desc"},
+						}
+						if withPred {
+							def.Groups = allGroup(rule("bitrate", "gt", 1000))
+						}
+						items, total, _, err := altExec.PreviewPage(ctx, def, sortAccess, 10, 0, true)
+						if err != nil {
+							t.Fatalf("disappear (%s) %s pred=%v full: %v", disappearMode, sortField, withPred, err)
+						}
+						var wantOrder []string
+						if disappearMode == "missing" {
+							if withPred {
+								wantOrder = []string{sMiddle, sNext}
+							} else {
+								wantOrder = []string{sMiddle, sNext, sFirst}
+							}
+						} else {
+							wantOrder = []string{sFirst, sMiddle, sNext}
+						}
+						if total != len(wantOrder) || !slices.Equal(contentIDs(items), wantOrder) {
+							t.Fatalf("disappear (%s) %s pred=%v full = total %d %v, want %d %v", disappearMode, sortField, withPred, total, contentIDs(items), len(wantOrder), wantOrder)
+						}
+						offItems, offTotal, _, err := altExec.PreviewPage(ctx, def, sortAccess, 1, 1, true)
+						if err != nil {
+							t.Fatalf("disappear (%s) %s pred=%v offset 1: %v", disappearMode, sortField, withPred, err)
+						}
+						if offTotal != len(wantOrder) || !slices.Equal(contentIDs(offItems), []string{wantOrder[1]}) {
+							t.Fatalf("disappear (%s) %s pred=%v offset 1 = total %d %v, want %d [%s]", disappearMode, sortField, withPred, offTotal, contentIDs(offItems), len(wantOrder), wantOrder[1])
+						}
+					}
+				}
+			}()
+		}
+
+		// Deadlock regression (40P01): a concurrent renumber updating episodes
+		// in display order opposite ascending content_id order (epZ first, then
+		// epA) while a preview reconciles span markers for both must not
+		// deadlock because preview reconciliation refreshes one entry per tx.
+		var dlLib int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, prefix+"-dl-lib").Scan(&dlLib); err != nil {
+			t.Fatal(err)
+		}
+		dlShow := prefix + "-dl-show"
+		dlAnchor := dlShow + "-0-anchor"
+		dlEpZ := dlShow + "-z-first-display"
+		dlEpA := dlShow + "-a-second-display"
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series','Deadlock Show','matched',ARRAY['Drama'])`, []any{dlShow}},
+			{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{dlShow, dlLib}},
+			{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,title)
+			  VALUES($1,$4,1,1,1,1,'Anchor'),
+			        ($2,$4,1,2,1,2,'Display First (Z)'),
+			        ($3,$4,1,3,1,3,'Display Second (A)')`, []any{dlAnchor, dlEpZ, dlEpA, dlShow}},
+			{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at)
+			  VALUES($1,$4,NOW()),($2,$4,NOW()),($3,$4,NOW())`, []any{dlAnchor, dlEpZ, dlEpA, dlLib}},
+			{`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,bitrate,multi_episode_start,multi_episode_end)
+			  VALUES($1,$2,$3,$4,'1080p',5000,1,3)`, []any{dlShow, dlAnchor, dlLib, "/" + dlShow + "/S01E01-E03.mkv"}},
+		} {
+			if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dlAccess := AccessFilter{AllowedLibraryIDs: []int{dlLib}}
+
+		txRen, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = txRen.Rollback(context.Background()) }()
+		var renPID int
+		if err := txRen.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&renPID); err != nil {
+			t.Fatal(err)
+		}
+		// Lock epZ's catalog entry first (display order, opposite content_id order).
+		if _, err := txRen.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, dlEpZ); err != nil {
+			t.Fatal(err)
+		}
+		prevDone := make(chan error, 1)
+		go func() {
+			_, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+				MediaScope: "episode", LibraryIDs: []int{dlLib}, Match: "all",
+				Sort: QuerySort{Field: "resolution", Order: "desc"},
+			}, dlAccess, 10, 0, true)
+			prevDone <- err
+		}()
+
+		// Wait until preview reconciliation has refreshed epA and is waiting on
+		// txRen's lock on epZ (in the old single-tx function, txRen updating
+		// epA next immediately triggered 40P01).
+		dlDeadline := time.Now().Add(5 * time.Second)
+		dlTicker := time.NewTicker(5 * time.Millisecond)
+		defer dlTicker.Stop()
+		for {
+			var blocked bool
+			if err := pool.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT 1
+					FROM pg_stat_activity
+					WHERE state = 'active'
+					  AND $1 = ANY(pg_blocking_pids(pid))
+				)`, renPID).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				break
+			}
+			if time.Now().After(dlDeadline) {
+				t.Fatal("timed out waiting for preview reconciliation to block on txRen")
+			}
+			select {
+			case err := <-prevDone:
+				t.Fatalf("preview finished before blocking on txRen (err=%v)", err)
+			case <-ctx.Done():
+				t.Fatalf("context cancelled waiting for preview block: %v", ctx.Err())
+			case <-dlTicker.C:
+			}
+		}
+		if _, err := txRen.Exec(ctx, `UPDATE episodes SET file_season_number = 2 WHERE content_id = $1`, dlEpA); err != nil {
+			t.Fatalf("txRen second episode update deadlocked or failed: %v", err)
+		}
+		if err := txRen.Commit(ctx); err != nil {
+			t.Fatalf("txRen commit: %v", err)
+		}
+		if err := <-prevDone; err != nil {
+			t.Fatalf("concurrent preview reconciliation failed: %v", err)
+		}
+
+		// Cascading folder delete regression (23503): deleting a media_folder
+		// containing a multi-episode file must not fail inserting a marker for
+		// the disappearing folder.
+		if _, err := pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, dlLib); err != nil {
+			t.Fatalf("deleting media_folder with multi-episode file failed: %v", err)
+		}
+		var leftoverMarkers int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1`, dlLib).Scan(&leftoverMarkers); err != nil {
+			t.Fatal(err)
+		}
+		if leftoverMarkers != 0 {
+			t.Fatalf("expected 0 leftover reconcile markers for deleted folder %d, got %d", dlLib, leftoverMarkers)
 		}
 
 		// Verify deleting the anchor episode (BEFORE DELETE unlinks the
