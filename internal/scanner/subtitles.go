@@ -232,14 +232,14 @@ func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubti
 			if err != nil {
 				return results, err
 			}
-			addNamed(videoDir, own.candidates)
 			for _, candidate := range own.candidates {
-				if named(candidate) {
-					continue
+				// Every file here is the video's, even one that another
+				// video's name also matches. A name that isn't a descriptor
+				// just leaves the language unknown.
+				tags, ok := naming.SidecarSubtitleTags(mediaFilePath, candidate.name)
+				if !ok {
+					tags, _ = naming.SubtitleDescriptorTags(candidate.base)
 				}
-				// Every file here is the video's; a name that isn't a
-				// descriptor just leaves the language unknown.
-				tags, _ := naming.SubtitleDescriptorTags(candidate.base)
 				add(videoDir, candidate, tags)
 			}
 		}
