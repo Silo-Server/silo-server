@@ -96,10 +96,14 @@ type scanPresence struct {
 	MissingSince *time.Time
 }
 
+// scanPresenceColumns selects the path as the listings sort it, so a sort holds
+// each path once instead of twice.
+const scanPresenceColumns = `id, file_path COLLATE "C" AS file_path, missing_since`
+
 // ListScanPresenceByFolderAndPathPrefix snapshots the same files as
 // GetScanStateByFolderAndPathPrefix, in the same order.
 func (r *FileRepository) ListScanPresenceByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (*scanInventory, error) {
-	query, args := folderPathPrefixQuery(`id, file_path, missing_since`, folderID, pathPrefix)
+	query, args := folderPathPrefixQuery(scanPresenceColumns, folderID, pathPrefix)
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying scan presence by folder and path prefix: %w", err)
@@ -123,13 +127,13 @@ func (s *Scanner) scanInventoryTime(ctx context.Context) (time.Time, error) {
 }
 
 // ListScanPresenceWrittenBefore returns the presence rows of a folder subtree
-// that no write has touched at or after before. A scan passes the database
-// time it began walking, so rows another scan wrote since stay that scan's.
+// that no write has touched at or after before, in no particular order. A scan
+// passes the database time it began walking, so rows another scan wrote since
+// stay that scan's.
 func (r *FileRepository) ListScanPresenceWrittenBefore(ctx context.Context, folderID int, pathPrefix string, before time.Time) ([]scanPresence, error) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{pathPrefix}, 3)
 	query := `SELECT id, file_path, missing_since FROM media_files
-		WHERE media_folder_id = $1 AND updated_at < $2 AND (` + strings.Join(clauses, " OR ") + `)
-		ORDER BY file_path ASC`
+		WHERE media_folder_id = $1 AND updated_at < $2 AND (` + strings.Join(clauses, " OR ") + `)`
 	rows, err := r.pool.Query(ctx, query, append([]any{folderID, before}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("querying scan presence written before %s: %w", before, err)
@@ -241,8 +245,8 @@ func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
 
 // unseenScanPresence consumes the snapshot, preserving its count, and returns
 // cataloged files the walk missed in query order.
-// One root's walk is sorted bytewise. Try the next entry first, then search
-// the entire walk on a mismatch: the database collation can differ from Go's.
+// Both sides are sorted bytewise, so try the next entry first. Search the
+// entire walk on a mismatch, which a missing or a new file causes.
 func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPresence {
 	if !slices.IsSorted(walkedPaths) {
 		// Multiple walk roots are sorted individually. Preserve their
@@ -276,7 +280,7 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 	return unseen
 }
 
-// Compare directly so a collation mismatch doesn't allocate a string per row.
+// Compare directly so a mismatch doesn't allocate a string per row.
 func compareWalkPath(name string, path []byte) int {
 	if name < string(path) {
 		return -1

@@ -6584,6 +6584,26 @@
       "body_file": "check_library_mount_ok.json"
     },
     {
+      "name": "check_realtime_monitoring_folder_missing",
+      "operation_id": "checkRealtimeMonitoringFolder",
+      "scenario": "The folder is not on the answering server.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/realtime-monitoring/check?path=/silo-fixture-missing",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RealtimeMonitoringCheck",
+      "body_file": "check_realtime_monitoring_folder_missing.json"
+    },
+    {
       "name": "clear_device_settings_ok",
       "operation_id": "clearDeviceSettings",
       "scenario": "Clear device overrides while retaining its registry entry.",

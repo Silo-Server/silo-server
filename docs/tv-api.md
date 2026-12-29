@@ -2920,7 +2920,10 @@ need `allow_private` for private networks, while loopback, link-local and
 metadata addresses stay refused. A manual tuner, or a URL playlist or guide
 with `allow_private`, may connect to this server only on its configured host
 and explicit port across all fetches, excluding Silo, database and cache
-ports. File sources have no exception.
+ports. File sources have no exception. A playlist channel whose HTTPS address
+redirects to HTTP plays, but from there on, including what an HLS playlist
+lists, only public addresses are reached, even with `allow_private`. Other
+requests refuse that redirect.
 
 A guide source read from a file or URL accepts plain XML or gzip (`.xml.gz`)
 and needs no compression setting. The server detects gzip from the content
