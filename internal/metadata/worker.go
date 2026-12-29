@@ -1985,17 +1985,12 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 		return 0, 0, err
 	}
 
+	var waiting map[string]struct{}
 	if len(contentIDs) > 0 {
-		var tried bool
-		retried, tried, err = w.retryWaitingMatches(ctx, folderID, pathPrefix)
+		processed, tried, retryErr := w.retryWaitingMatches(ctx, folderID, pathPrefix)
+		retried = processed
 		if ctx.Err() != nil {
 			return retried, 0, ctx.Err()
-		}
-		if err != nil {
-			// The titles it did not get to are due now, so they are retried one
-			// by one below.
-			slog.WarnContext(ctx, "metadata: retrying queued titles failed", "component", "metadata",
-				"folder_id", folderID, "path_prefix", pathPrefix, "error", err)
 		}
 		if tried {
 			// A match can change the item's ID. Get a fresh list.
@@ -2004,8 +1999,14 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 				return retried, 0, err
 			}
 		}
+		if retryErr == nil {
+			waiting = w.waitingItems(ctx, folderID, contentIDs)
+		} else {
+			// A title that changed may still be waiting: try every item.
+			slog.WarnContext(ctx, "metadata: retrying queued titles failed; retrying every unmatched item", "component", "metadata",
+				"folder_id", folderID, "path_prefix", pathPrefix, "error", retryErr)
+		}
 	}
-	waiting := w.waitingItems(ctx, folderID, contentIDs)
 	for _, contentID := range contentIDs {
 		if _, ok := waiting[contentID]; ok {
 			stillUnmatched++

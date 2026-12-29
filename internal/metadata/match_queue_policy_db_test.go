@@ -9,7 +9,8 @@ import (
 
 // A library without a provider chain of its own asks every installed provider,
 // so a title that waits in its queue must become due when one of those changes.
-// The providers of other libraries must not wake a library that has a chain.
+// The same goes for a chain that has no provider for the title's level. The
+// providers of other libraries must not wake a library that has a chain.
 func TestMatchQueueFingerprintFollowsFallbackProvidersDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -49,24 +50,32 @@ func TestMatchQueueFingerprintFollowsFallbackProvidersDB(t *testing.T) {
 	const insertFolder = `INSERT INTO media_folders (name, type) VALUES ($1, 'movies') RETURNING id`
 	withoutChain := queryInt(insertFolder, "Fingerprint without a chain")
 	withChain := queryInt(insertFolder, "Fingerprint with a chain")
-	exec(`DELETE FROM library_provider_chains WHERE media_folder_id = ANY($1)`, []int{withoutChain, withChain})
-	exec(`INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, content_level, priority) VALUES ($1, $2, 'main', 'movie', 1)`,
-		withChain, install("test.fingerprint.chain"))
+	otherLevel := queryInt(insertFolder, "Fingerprint with a chain for episodes")
+	exec(`DELETE FROM library_provider_chains WHERE media_folder_id = ANY($1)`, []int{withoutChain, withChain, otherLevel})
+	const insertChain = `INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, content_level, priority) VALUES ($1, $2, 'main', $3, 1)`
+	chainPlugin := install("test.fingerprint.chain")
+	exec(insertChain, withChain, chainPlugin, "movie")
+	exec(insertChain, otherLevel, chainPlugin, "episode")
 
 	fingerprint := func(folderID int) (sum string) {
 		t.Helper()
-		if err := tx.QueryRow(ctx, `SELECT `+matchQueueInputFingerprintSQL(`'/films/a.mkv'`, `'movies'`, `$1::integer`, `''`, movieMatcherRevision), folderID).Scan(&sum); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+matchQueueInputFingerprintSQL(`'/films/a.mkv'`, `'movie'`, `$1::integer`, `''`, movieMatcherRevision), folderID).Scan(&sum); err != nil {
 			t.Fatal(err)
 		}
 		return sum
 	}
-	free, chained := fingerprint(withoutChain), fingerprint(withChain)
+	free, other, chained := fingerprint(withoutChain), fingerprint(otherLevel), fingerprint(withChain)
 	changed := func(what string) {
 		t.Helper()
 		if now := fingerprint(withoutChain); now == free {
 			t.Errorf("%s: the library without a chain kept its fingerprint", what)
 		} else {
 			free = now
+		}
+		if now := fingerprint(otherLevel); now == other {
+			t.Errorf("%s: the library with a chain for episodes only kept its fingerprint", what)
+		} else {
+			other = now
 		}
 		if fingerprint(withChain) != chained {
 			t.Errorf("%s: the library with a chain got another fingerprint", what)

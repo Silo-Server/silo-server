@@ -134,6 +134,11 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			nfoFile := filepath.Join(title, tc.nfo+".nfo")
+			if err := os.WriteFile(nfoFile, fmt.Appendf(nil, "<%[1]s><title>Other Title</title><imdbid>tt0000001</imdbid></%[1]s>", tc.nfo), 0); err != nil {
+				t.Fatal(err)
+			}
+			scan("NFO that cannot be read", 0, "unmatched")
 			if _, err := h.pool.Exec(ctx, `
 				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
 				SELECT mi.content_id, mi.type, 'imdb', $2 FROM media_items mi
@@ -143,8 +148,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			// A match by an ID that finds nothing also asks for the other type.
 			scan("ID entered by an admin", 2, "unmatched")
 			scan("same ID", 0, "unmatched")
-			nfoFile := filepath.Join(title, tc.nfo+".nfo")
-			if err := os.WriteFile(nfoFile, fmt.Appendf(nil, "<%[1]s><title>Other Title</title><imdbid>tt0000001</imdbid></%[1]s>", tc.nfo), 0o644); err != nil {
+			if err := os.Chmod(nfoFile, 0o644); err != nil {
 				t.Fatal(err)
 			}
 			scan("NFO of another title", 2, "unmatched")

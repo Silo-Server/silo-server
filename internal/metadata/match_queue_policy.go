@@ -85,8 +85,8 @@ const matchQueuePluginConfigSQL = `COALESCE((
 				WHERE config.plugin_installation_id = installation.id
 			), '')`
 
-// matchQueueFallbackChainSQL sums up the providers of a library that has none
-// enabled in a chain of its own, which are all that are installed (see
+// matchQueueFallbackChainSQL sums up the providers of a library whose chain has
+// none enabled for the title's level, which are all that are installed (see
 // ResolveChain).
 const matchQueueFallbackChainSQL = `COALESCE((
 			SELECT '|fallback:' || string_agg(
@@ -102,7 +102,8 @@ const matchQueueFallbackChainSQL = `COALESCE((
 
 // matchQueueInputFingerprintSQL returns a deterministic SQL expression for
 // inputs that can change a result without changing the queue key. Arguments
-// are internal SQL expressions selected by repository code, never user input.
+// are internal SQL expressions selected by repository code, never user input;
+// typeExpression is the content level the title is matched at.
 //
 // The english-titles mark wakes the rows rejected before matching fell back to
 // English titles. It is limited to the libraries that fallback applies to, so
@@ -117,7 +118,7 @@ func matchQueueInputFingerprintSQL(pathExpression, typeExpression, folderIDExpre
 			chain.enabled::text || ':' || installation.enabled::text || ':' || installation.version || ':' ||
 			%[6]s,
 			'|' ORDER BY chain.priority, installation.id, chain.capability_id, chain.content_level
-		) || CASE WHEN bool_or(chain.enabled) THEN '' ELSE %[7]s END
+		) || CASE WHEN bool_or(chain.enabled AND chain.content_level = %[2]s) THEN '' ELSE %[7]s END
 		FROM library_provider_chains chain
 		JOIN plugin_installations installation ON installation.id = chain.plugin_installation_id
 		WHERE chain.media_folder_id = %[5]s

@@ -50,12 +50,17 @@ const matchQueueWaitingSQL = `(
 		AND (q.state = 'parked' OR q.available_at > NOW())
 	  )`
 
+// matchQueueOverdueSQL holds for a waiting row (q) that a scan tries although
+// nothing about its title changed.
+var matchQueueOverdueSQL = `(
+		(q.failure_kind = 'provider_transient' AND q.available_at > NOW() + '` + intervalLiteral(matchQueueSoon) + `'::interval)
+		OR COALESCE(q.parked_at < NOW() - '` + intervalLiteral(matchQueueParkedRecheck) + `'::interval, false)
+	  )`
+
 // waitingMatch is a queued title that waits for its next attempt.
 type waitingMatch struct {
-	key string
-	// overdue is set when a scan tries the title although nothing about it
-	// changed.
-	overdue bool
+	key     string
+	overdue bool // see matchQueueOverdueSQL
 	// inputDigest is the matchInputDigest of the last attempt, and the rest is
 	// what it takes to compute it again.
 	inputDigest string
@@ -75,9 +80,7 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 	}
 	pathPrefix = filepath.Clean(pathPrefix)
 	rows, err := q.pool.Query(ctx, `
-		SELECT q.`+q.key+`::text,
-		       (q.failure_kind = 'provider_transient' AND q.available_at > NOW() + $4::interval)
-		         OR COALESCE(q.parked_at < NOW() - $5::interval, false),
+		SELECT q.`+q.key+`::text, `+matchQueueOverdueSQL+`,
 		       COALESCE(q.failure_detail->>'local_digest', ''),
 		       COALESCE(ids.stored, '{}'), mf.file_path, COALESCE(l.observed_root_path, ''),
 		       COALESCE(mf.group_key_version, 0), COALESCE(mf.content_group_key, ''),
@@ -93,7 +96,7 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 		WHERE q.media_folder_id = $1 AND mf.media_folder_id = $1 AND `+scope+`
 		  AND `+matchQueueWaitingSQL+`
 		ORDER BY q.`+q.key+`, mf.file_path
-	`, folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), intervalLiteral(matchQueueSoon), intervalLiteral(matchQueueParkedRecheck))
+	`, folderID, pathPrefix, pathscope.PrefixLike(pathPrefix))
 	if err != nil {
 		return nil, fmt.Errorf("listing waiting titles in %s: %w", q.table, err)
 	}
@@ -137,8 +140,8 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 // after one attempt. It returns when it woke them, by the clock that dates their
 // attempts.
 //
-// A row that another worker tried since it was read is woken too: that attempt
-// may have read the files as they were before the change.
+// A row that another worker tried since it was read is woken too if its files
+// changed: that attempt may have read them as they were before.
 func (q matchQueue) wakeWaiting(ctx context.Context, folderID int, waiting []waitingMatch) (woken time.Time, err error) {
 	for batch := range slices.Chunk(waiting, waitingMatchBatchSize) {
 		keys := make([]string, len(batch))
@@ -153,7 +156,7 @@ func (q matchQueue) wakeWaiting(ctx context.Context, folderID int, waiting []wai
 					deterministic_attempt_count = CASE WHEN due.overdue THEN q.deterministic_attempt_count ELSE 0 END
 				FROM unnest($2::text[], $3::boolean[]) AS due(key, overdue)
 				WHERE q.media_folder_id = $1 AND q.`+q.key+` = due.key::`+q.keyType+`
-				  AND `+matchQueueWaitingSQL+`
+				  AND `+matchQueueWaitingSQL+` AND (NOT due.overdue OR `+matchQueueOverdueSQL+`)
 			)
 			SELECT NOW()`, folderID, keys, overdue).Scan(&woken); err != nil {
 			return time.Time{}, fmt.Errorf("waking waiting titles in %s: %w", q.table, err)
@@ -190,11 +193,18 @@ func (q matchQueue) waitingContentIDs(ctx context.Context, contentIDs []string) 
 	return waiting, nil
 }
 
-// matchInputDigest sums up what a match takes from outside the queue's input
-// fingerprint: the title's NFO and artwork files, and the provider IDs of its
-// item, which an admin can edit. It begins with the type the title was matched
-// as, which decides which files count and which a group override can force.
-func (s *MetadataService) matchInputDigest(ctx context.Context, folderID int, contentType string, files, folders []string, storedIDs map[string]string) (string, error) {
+// matchInputDigest is what a queue row remembers of the inputs of a match that
+// the queue's input fingerprint does not cover: the provider IDs of the title's
+// item, which an admin can edit, and its NFO and artwork files (localFilesDigest,
+// empty when they could not be read). It begins with the type the title was
+// matched as, which decides which files count and which a group override can
+// force.
+func matchInputDigest(contentType string, storedIDs map[string]string, filesDigest string) string {
+	return contentType + ":" + hashSidecarEntries([]string{fmt.Sprintf("%v", storedIDs)}) + ":" + filesDigest
+}
+
+// localFilesDigest sums up the NFO and artwork files of a title.
+func (s *MetadataService) localFilesDigest(ctx context.Context, folderID int, contentType string, files, folders []string) (string, error) {
 	var sources localSources
 	if s.chainRepo != nil || len(s.staticProviders) > 0 {
 		var err error
@@ -210,7 +220,7 @@ func (s *MetadataService) matchInputDigest(ctx context.Context, folderID int, co
 	if err != nil {
 		return "", err
 	}
-	entries := []string{fingerprint, fmt.Sprintf("%v", storedIDs)}
+	entries := []string{fingerprint}
 	for _, source := range sources {
 		search, ok := source.(SearchProvider)
 		if !ok {
@@ -226,29 +236,35 @@ func (s *MetadataService) matchInputDigest(ctx context.Context, folderID int, co
 			entries = append(entries, fmt.Sprintf("%s\x00%s\x00%d\x00%v", result.Provider, result.Name, result.Year, result.ProviderIDs))
 		}
 	}
-	return contentType + ":" + hashSidecarEntries(entries), nil
+	return hashSidecarEntries(entries), nil
 }
 
 // failedMatchDigest is the matchInputDigest of a match that req asked for, which
-// failed for a queue row that covers files. It is empty, which the next scan
-// takes for a change, when the files changed under the match.
+// failed for a queue row that covers files. It leaves the files out, which the
+// next scan takes for a change, when they changed under the match.
 func (s *MetadataService) failedMatchDigest(ctx context.Context, folderID int, req ProcessRequest, files []string, decision *MatchDecision) string {
-	digest, err := s.matchInputDigest(ctx, folderID, req.Hints.Type, files, req.Hints.PrimarySidecarSearchPaths, decision.storedIDs)
+	contentType := req.Hints.Type
+	filesDigest, err := s.localFilesDigest(ctx, folderID, contentType, files, req.Hints.PrimarySidecarSearchPaths)
 	if err != nil || decision.sidecars.itemChanged(ctx) {
-		return ""
+		filesDigest = ""
 	}
-	return digest
+	return matchInputDigest(contentType, decision.storedIDs, filesDigest)
 }
 
 // matchInputsChanged reports whether what a waiting title's match would read
 // differs from what its last attempt read. Files that cannot be read prove
 // nothing.
-func (s *MetadataService) matchInputsChanged(ctx context.Context, folderID int, contentType string, title waitingMatch) bool {
-	if matchedAs, _, ok := strings.Cut(title.inputDigest, ":"); ok {
-		contentType = matchedAs
+func (s *MetadataService) matchInputsChanged(ctx context.Context, folderID int, title waitingMatch) bool {
+	last := strings.Split(title.inputDigest, ":")
+	if len(last) != 3 {
+		return true // written by an older version
 	}
-	digest, err := s.matchInputDigest(ctx, folderID, contentType, title.files, title.folders, title.storedIDs)
-	return err == nil && digest != title.inputDigest
+	contentType, lastFiles := last[0], last[2]
+	if matchInputDigest(contentType, title.storedIDs, lastFiles) != title.inputDigest {
+		return true
+	}
+	filesDigest, err := s.localFilesDigest(ctx, folderID, contentType, title.files, title.folders)
+	return err == nil && filesDigest != lastFiles
 }
 
 // waitingMatchQueue is implemented by both match queues.
@@ -258,24 +274,18 @@ type waitingMatchQueue interface {
 	waitingContentIDs(ctx context.Context, contentIDs []string) ([]string, error)
 }
 
-// titleQueue is a match queue and the type of title it holds.
-type titleQueue struct {
-	waitingMatchQueue
-	contentType string
-}
-
 // waitingQueues returns the match queues a library uses.
-func (w *MatchWorker) waitingQueues(ctx context.Context, folderID int) ([]titleQueue, error) {
+func (w *MatchWorker) waitingQueues(ctx context.Context, folderID int) ([]waitingMatchQueue, error) {
 	useSeriesQueue, useMovieQueue, err := w.queueUsageForFolder(ctx, folderID)
 	if err != nil {
 		return nil, err
 	}
-	var queues []titleQueue
+	var queues []waitingMatchQueue
 	if queue, ok := w.seriesClaimer.(waitingMatchQueue); ok && useSeriesQueue {
-		queues = append(queues, titleQueue{queue, matchContentTypeSeries})
+		queues = append(queues, queue)
 	}
 	if queue, ok := w.movieClaimer.(waitingMatchQueue); ok && useMovieQueue {
-		queues = append(queues, titleQueue{queue, matchContentTypeMovie})
+		queues = append(queues, queue)
 	}
 	return queues, nil
 }
@@ -308,7 +318,7 @@ func (w *MatchWorker) retryWaitingMatches(ctx context.Context, folderID int, pat
 // wakeWaitingMatches makes the waiting titles of a subtree due that are overdue
 // or whose own files or IDs changed. It returns when it did, or a zero time when
 // there were none.
-func (w *MatchWorker) wakeWaitingMatches(ctx context.Context, queue titleQueue, folderID int, pathPrefix string) (time.Time, error) {
+func (w *MatchWorker) wakeWaitingMatches(ctx context.Context, queue waitingMatchQueue, folderID int, pathPrefix string) (time.Time, error) {
 	waiting, err := queue.waitingInScope(ctx, folderID, pathPrefix)
 	if err != nil {
 		return time.Time{}, err
@@ -318,7 +328,7 @@ func (w *MatchWorker) wakeWaitingMatches(ctx context.Context, queue titleQueue, 
 		if err := ctx.Err(); err != nil {
 			return time.Time{}, err
 		}
-		if title.overdue || w.service.matchInputsChanged(ctx, folderID, queue.contentType, title) {
+		if title.overdue || w.service.matchInputsChanged(ctx, folderID, title) {
 			due = append(due, title)
 		}
 	}
@@ -329,9 +339,6 @@ func (w *MatchWorker) wakeWaitingMatches(ctx context.Context, queue titleQueue, 
 // queues will come back to by itself. When it cannot tell, it leaves the item
 // out, and the scan tries it.
 func (w *MatchWorker) waitingItems(ctx context.Context, folderID int, contentIDs []string) map[string]struct{} {
-	if len(contentIDs) == 0 {
-		return nil
-	}
 	waiting := make(map[string]struct{})
 	queues, err := w.waitingQueues(ctx, folderID)
 	for _, queue := range queues {
