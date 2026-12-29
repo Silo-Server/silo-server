@@ -1,3 +1,5 @@
+# Resume omits the shared higher-resolution source for an episode.
+./internal/jellycompat TestResumeSharedEpisodeSourcesDB
 # An episode in a Jellyfin app shows the wrong season, or the name of a season
 # from a series the viewer can't open.
 ./internal/jellycompat TestEpisodeNamesItsOwnSeasonDB
