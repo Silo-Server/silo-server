@@ -93,7 +93,7 @@ func (e watchHiddenEntry) removedBefore() pgtype.Timestamptz {
 
 // watchHistoryWriter writes a watchHistoryDocument one entry at a time, byte
 // for byte as json.Marshal writes the whole. Years of imported plays decode
-// to several times their JSON, so an export never holds them as entries.
+// to several times their JSON, so writing one never holds them as entries.
 type watchHistoryWriter struct {
 	buf      bytes.Buffer
 	enc      *json.Encoder

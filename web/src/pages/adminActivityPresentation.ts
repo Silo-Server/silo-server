@@ -2,6 +2,7 @@ import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
 import { formatClientVersion } from "@/lib/appVersion";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatLanguage } from "@/lib/languageNames";
 import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -727,9 +728,8 @@ export function getPlaybackSessionSubtitle(session: AdminSession): string | null
       season: codeNumber(session.season_number),
       episode: codeNumber(session.episode_number),
     });
-    return session.media_title
-      ? t("web.common.activity.subtitle.episodeTitle", { code, title: session.media_title })
-      : code;
+    const title = episodeOwnTitle(session.episode_number, session.media_title);
+    return title ? t("web.common.activity.subtitle.episodeTitle", { code, title }) : code;
   }
   if (session.media_type === "series" || session.media_type === "episode") {
     return t("web.common.activity.subtitle.series");

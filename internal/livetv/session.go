@@ -342,6 +342,9 @@ type Session struct {
 	// a heartbeat. A session never seen is one its player may not know of.
 	Seen      bool
 	ExpiresAt time.Time
+	// Direct is set once the session is ready, for one that is given the stream
+	// as it came (StreamPath) and has no playlist. It never changes.
+	Direct bool
 	// NotGivenHEVC is why its player was not given the channel's H.265 as it
 	// came (ReasonNotGivenHEVC's value); "" when it was, or there is none.
 	NotGivenHEVC string
@@ -480,6 +483,9 @@ type Sessions interface {
 	// Stop ends the session, and a start still on its way with it. Stopping
 	// one that is gone is not an error.
 	Stop(ctx context.Context, viewer Viewer, id string) error
+	// Release is Stop for a player that goes to another channel: the source's
+	// connection is not kept for a while when nobody else watches.
+	Release(ctx context.Context, viewer Viewer, id string) error
 	// EndFor ends every session a filter matches: a profile switched away
 	// from on one player, a login session that ended, a channel whose source
 	// changed. It reports how many it ended.

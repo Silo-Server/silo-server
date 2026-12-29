@@ -328,8 +328,8 @@ The admin-only `downloads` channel carries `download.changed` for managed
 again at a new revision (preparation finishing or failing, the device's own
 status reports, a revocation), when a catalog merge moves it to another
 title or episode, and when it is removed (the device
-deletes it, a revoked row is purged, or its account, profile or title is
-deleted). `GET /api/v2/admin/downloads/storage/capabilities` reports
+deletes it, a revoked row is purged, a merge of two movies the device holds
+keeps the other entry, or its account, profile or title is deleted). `GET /api/v2/admin/downloads/storage/capabilities` reports
 `change_events: true` when the server sends them. Ephemeral web downloads, which
 no administrator route lists, send none. The per-user `download` event on
 `user_state` is unchanged.
@@ -340,7 +340,7 @@ no administrator route lists, send none. The per-user `download` event on
 
 `data` holds identifiers and state only, every id a string: `download_id`,
 `user_id`, `profile_id`, `device_id`, `content_id` (the movie, or the series of
-an episode), `episode_id` (absent for a movie), `status` (as the admin download
+an episode; after a merge, a revoked entry's may name no title), `episode_id` (absent for a movie), `status` (as the admin download
 rows report it; for `removed`, the status the row had), `change` (`created`,
 `changed` or `removed`) and `at`, when the change was written, UTC milliseconds.
 A failure is `changed` with `status: "failed"` and a revocation `changed` with
@@ -854,7 +854,7 @@ The handler closes the underlying socket at the earlier of five minutes, access 
 
 After the upgrade, Connect, Disconnect(false), initial snapshots, attach-session/transport/state-report/ready/buffering messages and ping/pong run through the room service. A client message larger than 64 KiB closes the connection with `1009` (message too big) and runs the disconnect callback. There is no leave message. Membership and readiness are shared through the room coordinator. Cancellation closes the transport so a blocked read releases and executes the existing disconnect callback. These raw frame shapes are not the typed HTTP room snapshot schema. No playback/provider operation is implied by obtaining a ticket.
 
-The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, sends no authentication retry, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current; it does not replay a refused ticket request. Terminal ticket refusals stop reconnecting; transient failures retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
+The actual web room/player hook obtains a fresh credential for each reconnect. It captures original room proof and profile authority, uses no URL credentials, checks the negotiated protocol, and suppresses old sockets' messages/results after authority or room replacement. It subscribes to the existing AuthProvider so same-profile PIN replacement rebinds even when room props do not change. A fresh reconnect uses an already-rotated access token only while the original logical authority remains current. When the access token has expired or still carries the account's old role, the hook refreshes it and retries the ticket request once with the same profile and room proof. Terminal ticket refusals, including a `401` that remains after the refresh, stop reconnecting; transient failures, including a refresh the server could not answer, retain the existing bounded reconnect delay. Room-proof expiry ends access; it is not automatically renewed or rebound. Ticket consumption handles socket admission; the room coordinator handles membership and playback synchronization.
 
 ### Replaced room connections
 

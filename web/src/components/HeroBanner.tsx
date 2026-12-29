@@ -29,6 +29,7 @@ import { markPlaybackIntent } from "@/player/first-frame";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useTitleLogo } from "@/hooks/useTitleArt";
+import { episodeName, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { isEpisodeStill, isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
@@ -357,8 +358,11 @@ export default function HeroBanner({
   ) : null;
 
   const series = seriesHeading(current);
-  const heading = series || current.title;
-  const episodeTitle = series && series !== current.title.trim() ? current.title : undefined;
+  const heading = series || episodeName(t, current.episode_number, current.title);
+  const underSeries = Boolean(series) && series !== current.title.trim();
+  const episodeTitle = underSeries
+    ? episodeOwnTitle(current.episode_number, current.title)
+    : undefined;
   const metadata = formatHeroMetadata(current);
 
   const slideCount = slides.length;
@@ -574,7 +578,9 @@ export default function HeroBanner({
 
       {/* Live region for screen readers */}
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {episodeTitle ? joinList([heading, episodeTitle]) : heading}
+        {underSeries
+          ? joinList([heading, episodeName(t, current.episode_number, current.title)])
+          : heading}
       </div>
 
       {/* Slide controls. They sit in a band the content's padding keeps

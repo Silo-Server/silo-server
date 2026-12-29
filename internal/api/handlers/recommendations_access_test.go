@@ -42,7 +42,7 @@ func (f *fakeRecsEngine) BecauseYouWatched(_ context.Context, _ int, _, _ string
 	return f.items, nil
 }
 
-func (f *fakeRecsEngine) GetTasteProfileSummary(context.Context, int, string) (*recommendations.TasteProfileSummary, error) {
+func (f *fakeRecsEngine) GetTasteProfileSummary(context.Context, int, string, catalog.AccessFilter) (*recommendations.TasteProfileSummary, error) {
 	return nil, nil
 }
 

@@ -461,21 +461,7 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if strings.EqualFold(detail.Type, "episode") && detail.SeriesID != "" {
-		seriesImgCache := make(map[string]seriesImageSet)
-		h.enrichEpisodeSeriesImages(r.Context(), session, &dto, detail.SeriesID, seriesImgCache)
-		if detail.SeasonNumber != nil {
-			season, seasonErr := h.content.GetSeason(r.Context(), session, detail.SeriesID, *detail.SeasonNumber, nil)
-			if seasonErr == nil && season != nil {
-				dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
-				dto.SeasonName = season.Title
-				dto.ParentID = dto.SeasonID
-				h.mapper.applySeasonPrimaryImage(&dto, seriesImageSet{
-					ContentID:  season.ContentID,
-					PosterURL:  season.PosterURL,
-					PosterPath: season.PosterPath,
-				})
-			}
-		}
+		h.applyEpisodeParents(r.Context(), session, &dto, detail)
 	}
 	writeJSONWithETag(w, r, dto)
 }
@@ -3803,20 +3789,6 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		typeSet[strings.ToLower(t)] = true
 	}
 
-	// Fast path: when the native sections subsystem is wired, serve Continue
-	// Watching through the hard-capped continue-watching fetcher instead of
-	// loadProgressPage's unbounded scan. loadProgressPage re-paginates the
-	// entire in-progress list (and re-derives superseded/completed history per
-	// batch) whenever EnableTotalRecordCount=true or the visible count is under
-	// the limit; the fetcher caps scanning at continueProgressMaxScanned and
-	// filters via the indexed home-dismissal index. The native "watching" scope
-	// returns movies+episodes, so we take the fast path whenever the request is
-	// unconstrained OR asks for Movie/Episode (which covers the dominant traffic
-	// — clients overwhelmingly send IncludeItemTypes including Movie+Episode);
-	// loadResumeViaSections applies the IncludeItemTypes set as a post-filter so
-	// narrower requests are still honored. Requests scoped only to types the
-	// watching scope cannot serve (e.g. Series/Season-only) fall through to
-	// loadProgressPage below.
 	// A series or season ParentId reads that series' episodes, not the
 	// profile's recent progress, so an episode watched long ago still resumes.
 	if query.scopesProgressToParent() {
@@ -3835,6 +3807,8 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// The capped Continue Watching scan handles movies and episodes. Apply
+	// IncludeItemTypes while filling the row so other types cost no page slots.
 	if h.sectionsFetcher != nil && (len(typeSet) == 0 || typeSet["episode"] || typeSet["movie"]) {
 		items, total, err := h.loadResumeViaSections(r.Context(), session, query, typeSet)
 		if err == nil {
@@ -3918,12 +3892,13 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 
 	filter := h.resolveAccessFilter(ctx, session)
 	resolved := sections.ResolvedSection{
-		ID:             "compat-resume",
-		SectionType:    sections.SectionContinueWatching,
-		Title:          "Continue Watching",
-		ItemLimit:      fetchLimit,
-		Config:         sections.ContinueTypeConfig(sections.ContinueTypeWatching),
-		SuppressNextUp: true,
+		ID:              "compat-resume",
+		SectionType:     sections.SectionContinueWatching,
+		Title:           "Continue Watching",
+		ItemLimit:       fetchLimit,
+		Config:          sections.ContinueTypeConfig(sections.ContinueTypeWatching),
+		SuppressNextUp:  true,
+		ResumeItemTypes: typeSet,
 	}
 
 	libraryID := libraryIDPtr(query.parentLibraryID)
@@ -3942,13 +3917,6 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 		// SuppressNextUp already prevents next-up injection upstream; this
 		// guards against any other source slipping in.
 		if meta.ItemSource != "" && meta.ItemSource != "in_progress" {
-			continue
-		}
-		// Honor IncludeItemTypes the same way loadProgressPage does. The
-		// watching scope only emits movies/episodes, so this trims to a narrower
-		// request (e.g. Movie-only); applying it before the StartIndex slice and
-		// the page cap keeps paging correct.
-		if len(typeSet) > 0 && !typeSet[strings.ToLower(mi.Type)] {
 			continue
 		}
 		entry := upstreamProgress{MediaItemID: mi.ContentID}
@@ -4600,31 +4568,44 @@ func sliceBaseItems(items []baseItemDTO, startIndex, limit int) []baseItemDTO {
 	return slicePage(items, startIndex, limit)
 }
 
-// enrichEpisodeSeriesImages looks up the parent series poster/backdrop and
-// applies them to an episode DTO. The cache avoids repeated lookups when
-// multiple episodes belong to the same series.
-func (h *ItemsHandler) enrichEpisodeSeriesImages(ctx context.Context, session *Session, dto *baseItemDTO, seriesContentID string, cache map[string]seriesImageSet) {
-	if seriesContentID == "" || dto.SeriesID == "" {
+// applyEpisodeParents points an episode DTO at its series' artwork and at its
+// season, from what the episode's own detail already loaded.
+func (h *ItemsHandler) applyEpisodeParents(ctx context.Context, session *Session, dto *baseItemDTO, detail *upstreamItemDetail) {
+	h.mapper.applySeriesImages(dto, seriesImageSet{
+		ContentID:    detail.SeriesID,
+		PosterURL:    detail.SeriesPosterURL,
+		PosterPath:   detail.SeriesPosterPath,
+		BackdropURL:  detail.BackdropURL,
+		BackdropPath: detail.BackdropPath,
+		LogoURL:      compatPresignImage(h.detailSvc, ctx, detail.SeriesLogoPath, "logo", ""),
+		LogoPath:     detail.SeriesLogoPath,
+		ThumbPath:    detail.SeriesThumbPath,
+	})
+	if detail.SeasonNumber == nil {
 		return
 	}
-	imgs, ok := cache[seriesContentID]
-	if !ok {
-		detail, err := h.content.GetItemDetail(ctx, session, seriesContentID, nil)
-		if err == nil {
-			imgs = seriesImageSet{
-				ContentID:    detail.ContentID,
-				PosterURL:    detail.PosterURL,
-				PosterPath:   detail.PosterPath,
-				BackdropURL:  detail.BackdropURL,
-				BackdropPath: detail.BackdropPath,
-				LogoURL:      detail.LogoURL,
-				LogoPath:     detail.LogoPath,
-				ThumbPath:    detail.ThumbPath,
-			}
+	season := detail.Season
+	// An episode moved to a season that has no row keeps the season it came
+	// from, so a stored season counts only under the episode's own number.
+	// GetSeason stands in for a season without a row.
+	if season == nil || season.SeasonNumber != *detail.SeasonNumber {
+		var err error
+		season, err = h.content.GetSeason(ctx, session, detail.SeriesID, *detail.SeasonNumber, nil)
+		if err != nil || season == nil {
+			return
 		}
-		cache[seriesContentID] = imgs
+	} else {
+		// At GetSeason's size: an artwork plugin may not answer for every size.
+		season.PosterURL = compatPresignImage(h.detailSvc, ctx, season.PosterPath, "poster", compatCardImageSize)
 	}
-	h.mapper.applySeriesImages(dto, imgs)
+	dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
+	dto.SeasonName = season.Title
+	dto.ParentID = dto.SeasonID
+	h.mapper.applySeasonPrimaryImage(dto, seriesImageSet{
+		ContentID:  season.ContentID,
+		PosterURL:  season.PosterURL,
+		PosterPath: season.PosterPath,
+	})
 }
 
 func max(value, fallback int) int {

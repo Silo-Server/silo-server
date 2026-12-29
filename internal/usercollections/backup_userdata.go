@@ -52,9 +52,10 @@ type collectionsDocument struct {
 }
 
 type personalCollection struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description" bound:"8192"`
+	ID string `json:"id"`
+	// The editor limits each request to 1 MiB and can update these separately.
+	Name        string   `json:"name" bound:"1048576"`
+	Description string   `json:"description" bound:"1048576"`
 	Type        string   `json:"type"`
 	IsShared    bool     `json:"is_shared"`
 	SharedWith  []string `json:"shared_with"`
@@ -72,7 +73,8 @@ type personalCollection struct {
 	// WatchFilter and MediaFilter are checked by the table's constraints.
 	// Poster is as stored: an uploaded image's key under
 	// user-collection-images/<id>/, or a URL or provider path.
-	Poster          string   `json:"poster"`
+	// A list import stores its poster URL under the same request limit.
+	Poster          string   `json:"poster" bound:"1048576"`
 	PosterThumbhash string   `json:"poster_thumbhash"`
 	Items           []string `json:"items"`
 }
@@ -225,8 +227,7 @@ func decodeCollections(data json.RawMessage) (collectionsDocument, userdata.Summ
 	seen := map[string]bool{}
 	for i := range doc.Collections {
 		c := &doc.Collections[i]
-		if !userdata.ValidContentID(c.ID) || seen[c.ID] || strings.TrimSpace(c.Name) == "" || !userdata.ValidText(c.Name, 512) ||
-			!userdata.ValidText(c.Description, 8192) || !collectionTypes[c.Type] {
+		if !userdata.ValidContentID(c.ID) || seen[c.ID] || c.Name == "" || !collectionTypes[c.Type] {
 			return doc, sum, fmt.Errorf("personal collection %q is not valid", c.ID)
 		}
 		seen[c.ID] = true
@@ -324,7 +325,7 @@ func (BackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.Target,
 			}
 			if problem != "" {
 				res.LeftOut++
-				res.Notes = append(res.Notes, fmt.Sprintf("The collection %q was left out: %s.", c.Name, problem))
+				res.Notes = append(res.Notes, fmt.Sprintf("The collection %q was left out: %s.", noteName(c.Name), problem))
 				continue
 			}
 			res.Added++
@@ -348,7 +349,7 @@ func (BackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.Target,
 			}
 		default:
 			res.LeftOut++
-			res.Notes = append(res.Notes, fmt.Sprintf("%d of this profile's collections are named %q; that collection was left out.", len(existing), c.Name))
+			res.Notes = append(res.Notes, fmt.Sprintf("%d of this profile's collections are named %q; that collection was left out.", len(existing), noteName(c.Name)))
 		}
 	}
 	if unmatched > 0 {
@@ -362,6 +363,16 @@ func (BackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	}
 	res.Notes = append(res.Notes, quota.notes()...)
 	return res, nil
+}
+
+// noteName is a collection's name as notes and errors quote it: a name can
+// be 1 MiB, and restore reports store their notes.
+func noteName(name string) string {
+	const most = 100
+	if r := []rune(name); len(r) > most {
+		return string(r[:most]) + "…"
+	}
+	return name
 }
 
 // The most personal collections, and scheduled ones, a profile has after an
@@ -520,7 +531,7 @@ func createCollection(ctx context.Context, tx pgx.Tx, target userdata.Target, c 
 		id, target.UserID, target.ProfileID, c.Name, c.Description, c.Type, c.IsShared, c.IncludeInServerCollections,
 		def.query, displayArg, def.sort, c.SourceURL, def.source, schedule,
 		InitialNextSyncAt(schedule), c.WatchFilter, c.MediaFilter, poster, thumb, group); err != nil {
-		return "", fmt.Errorf("creating personal collection %q: %w", c.Name, err)
+		return "", fmt.Errorf("creating personal collection %q: %w", noteName(c.Name), err)
 	}
 	if _, err := addMissingItems(ctx, tx, target.UserID, id, items); err != nil {
 		return "", err
@@ -787,11 +798,11 @@ func pendingCollectionChanges(ctx context.Context, tx pgx.Tx, target userdata.Ta
 			WHERE i.user_id = $1 AND i.collection_id = $2 AND i.media_item_id = x.item AND i.sub_item_id = '')`,
 		target.UserID, collectionID, c.Items)
 	if err != nil {
-		return false, fmt.Errorf("comparing personal collection %q: %w", c.Name, err)
+		return false, fmt.Errorf("comparing personal collection %q: %w", noteName(c.Name), err)
 	}
 	missing, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return false, fmt.Errorf("comparing personal collection %q: %w", c.Name, err)
+		return false, fmt.Errorf("comparing personal collection %q: %w", noteName(c.Name), err)
 	}
 	if len(missing) > 0 {
 		here, err := userdata.ResolveAll(ctx, target.Items, missing)
@@ -814,7 +825,7 @@ func pendingCollectionChanges(ctx context.Context, tx pgx.Tx, target userdata.Ta
 			OR ($4 AND EXISTS (SELECT 1 FROM user_personal_collections WHERE user_id = $1 AND id = $2 AND group_id IS NULL))`,
 		target.UserID, collectionID, shares, c.Group != nil).Scan(&changes)
 	if err != nil {
-		return false, fmt.Errorf("comparing personal collection %q: %w", c.Name, err)
+		return false, fmt.Errorf("comparing personal collection %q: %w", noteName(c.Name), err)
 	}
 	return changes, nil
 }

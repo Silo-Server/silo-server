@@ -52,7 +52,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number, unlisted`
+	provider_season_number, provider_episode_number, unlisted, overview_language`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -276,6 +276,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
 		&ep.Unlisted,
+		&ep.OverviewLanguage,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -366,6 +367,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
 			&ep.Unlisted,
+			&ep.OverviewLanguage,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -562,14 +564,14 @@ func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(
 			rating_imdb, rating_tmdb,
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source, overview_language
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21
+			$19, $20, $21, $22
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -620,6 +622,7 @@ func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
 				ep.MetadataSource,
+				ep.OverviewLanguage,
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -817,6 +820,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	metaS3Paths := make([]string, len(episodes))
 	metaEtags := make([]string, len(episodes))
 	metaSources := make([]string, len(episodes))
+	overviewLanguages := make([]string, len(episodes))
 
 	for i, ep := range episodes {
 		contentIDs[i] = ep.ContentID
@@ -842,6 +846,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		metaS3Paths[i] = ep.MetadataS3Path
 		metaEtags[i] = ep.MetadataEtag
 		metaSources[i] = ep.MetadataSource
+		overviewLanguages[i] = ep.OverviewLanguage
 	}
 
 	query := `
@@ -851,7 +856,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		rating_imdb, rating_tmdb,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
-		metadata_s3_path, metadata_etag, metadata_source
+		metadata_s3_path, metadata_etag, metadata_source, overview_language
 	)
 	SELECT * FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
@@ -859,7 +864,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$11::float8[], $12::float8[],
 		$13::text[], $14::text[], $15::text[],
 		$16::text[], $17::text[], $18::text[],
-		$19::text[], $20::text[], $21::text[]
+		$19::text[], $20::text[], $21::text[], $22::text[]
 	)
 	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
@@ -890,7 +895,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources,
+		metaS3Paths, metaEtags, metaSources, overviewLanguages,
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)
@@ -1638,6 +1643,9 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnSortTitle, upd.SortTitle)
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
+	if upd.Overview != nil {
+		setClauses = append(setClauses, keepTextLanguageSQL(childColumnOverviewLanguage, childColumnOverview, argIdx-1))
+	}
 	addString(childColumnTagline, upd.Tagline)
 	if upd.changesLocks() {
 		var clause string

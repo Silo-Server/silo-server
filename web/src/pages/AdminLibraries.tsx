@@ -517,6 +517,11 @@ function LibrariesPage() {
         <TabsContent value="health" className="pt-4">
           <LibraryCatalogHealthPanel
             libraries={libraries}
+            supportsUnlinkedFiles={
+              libraryCapabilities?.state === "available" &&
+              libraryCapabilities.allowed &&
+              libraryCapabilities.unlinked_episode_files === true
+            }
             unmatchedCount={unmatchedTotal}
             unmatchedError={unmatchedQuery.isError && unmatchedQuery.data === undefined}
             matcherCount={matcherTotal}

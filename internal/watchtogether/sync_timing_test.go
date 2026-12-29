@@ -116,6 +116,36 @@ func TestPlayAndResumeAnchorTheRoomAtExecution(t *testing.T) {
 	f.now = f.now.Add(2 * time.Second)
 	f.resumeAll()
 	assertAnchoredAtExecution("resume")
+
+	// The host seeks again while still paused for the seek before. The request
+	// can arrive before the scheduled play runs, or just after when it left the
+	// host earlier. Either way the room should play at the new target.
+	target = 530
+	for _, arrival := range []time.Duration{-time.Millisecond, 200 * time.Millisecond} {
+		f.now = f.repo.room.AnchorUpdatedAt.Add(arrival)
+		f.hostRequest(TransportRequest{Action: TransportActionSeek, PositionSeconds: &target, IsPaused: true})
+		f.now = f.now.Add(2 * time.Second)
+		f.resumeAll()
+		if command := lastTransport(t, f.conns["guest"]); command.Action != TransportActionPlay || command.PositionSeconds != target {
+			t.Fatalf("seek arriving %v from the play resumed with %+v, want play at %v", arrival, command, target)
+		}
+		target += 30
+	}
+
+	// Long after the room's play, a host whose stream re-attaches is paused
+	// until its own sync runs, so its seek is no pause for the room either.
+	f.now = f.now.Add(10 * time.Second)
+	f.s.syncMemberToRoomLocked(f.s.rooms[f.repo.room.ID], "host-session")
+	f.hostRequest(TransportRequest{Action: TransportActionSeek, PositionSeconds: &target, IsPaused: true})
+	f.now = f.now.Add(2 * time.Second)
+	f.resumeAll()
+
+	// tvOS pauses the room to scrub and resumes with an unpaused seek, which
+	// can arrive before the pause has run.
+	f.hostRequest(TransportRequest{Action: TransportActionPause})
+	f.hostRequest(TransportRequest{Action: TransportActionSeek, PositionSeconds: &target})
+	f.now = f.now.Add(2 * time.Second)
+	f.resumeAll()
 }
 
 func TestReportNamingItsCommandWaitsForAnUndeliveredRoomCommand(t *testing.T) {

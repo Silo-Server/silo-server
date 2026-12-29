@@ -629,9 +629,8 @@ const listPrimaryVideoWidthSQL = "CASE WHEN jsonb_typeof(mf.video_tracks->0->'wi
 // of accessible, present versions. Width, Height, and IsHD (quality badges and
 // sorting in clients that sync a whole library) come from the first video
 // track of the version the detail path lists first, so list and detail agree.
-// It reads the same files the detail path lists as versions: a movie's files
-// by content_id, an episode's by episode_id. One query per kind covers the
-// whole page; any failure keeps the list default.
+// A multi-episode file serves each episode it spans. One query per kind
+// covers the whole page. A failed query leaves the list defaults in place.
 func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session, items []baseItemDTO, query itemsQuery) {
 	fields := query.requestedFields
 	wantCount := fields["mediasourcecount"]
@@ -646,35 +645,38 @@ func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session
 	byKind := map[string][]string{}
 	indexes := map[string][]int{}
 	for i, dto := range items {
-		var column string
-		switch dto.Type {
-		case compatDTOTypeMovie:
-			column = "content_id"
-		case compatDTOTypeEpisode:
-			column = "episode_id"
-		default:
+		if dto.Type != compatDTOTypeMovie && dto.Type != compatDTOTypeEpisode {
 			continue
 		}
 		contentID, err := decodeItemID(h.codec, dto.ID)
 		if err != nil || contentID == "" {
 			continue
 		}
-		byKind[column] = append(byKind[column], contentID)
-		indexes[column+"\x00"+contentID] = append(indexes[column+"\x00"+contentID], i)
+		byKind[dto.Type] = append(byKind[dto.Type], contentID)
+		indexes[dto.Type+"\x00"+contentID] = append(indexes[dto.Type+"\x00"+contentID], i)
 	}
 	access := h.resolveAccessFilter(ctx, session)
-	for column, ids := range byKind {
+	for kind, ids := range byKind {
 		args := []any{ids}
 		conditions, args := catalog.MediaFileAccessSQL("mf", access, args)
-		conditions = append([]string{"mf." + column + " = ANY($1)", "mf.missing_since IS NULL"}, conditions...)
-		where := " FROM media_files mf WHERE " + strings.Join(conditions, " AND ")
-		sql := "SELECT mf." + column + ", COUNT(*), NULL::jsonb" + where + " GROUP BY mf." + column
+		itemID := "mf.content_id"
+		from := " FROM media_files mf"
+		if kind == compatDTOTypeEpisode {
+			itemID = "served.episode_id"
+			from = " FROM (" + catalog.ServedEpisodeFilesSQL + ") served(episode_id, file_id) JOIN media_files mf ON mf.id = served.file_id"
+		} else {
+			conditions = append(conditions, "mf.content_id = ANY($1)", "mf.missing_since IS NULL")
+		}
+		if len(conditions) > 0 {
+			from += " WHERE " + strings.Join(conditions, " AND ")
+		}
+		sql := "SELECT " + itemID + ", COUNT(*), NULL::jsonb" + from + " GROUP BY " + itemID
 		if wantVideo {
 			// DISTINCT ON keeps the version itemDetailToUpstream puts first:
 			// widest first track, ties in file id order. The window count is
 			// taken over every matching file before that.
-			sql = "SELECT DISTINCT ON (mf." + column + ") mf." + column + ", COUNT(*) OVER (PARTITION BY mf." + column + "), mf.video_tracks->0" +
-				where + " ORDER BY mf." + column + ", " + listPrimaryVideoWidthSQL + " DESC, mf.id"
+			sql = "SELECT DISTINCT ON (" + itemID + ") " + itemID + ", COUNT(*) OVER (PARTITION BY " + itemID + "), mf.video_tracks->0" +
+				from + " ORDER BY " + itemID + ", " + listPrimaryVideoWidthSQL + " DESC, mf.id"
 		}
 		rows, err := pool.Query(ctx, sql, args...)
 		if err != nil {
@@ -701,7 +703,7 @@ func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session
 		// rather than keeping the mapper's single-source assumption.
 		for _, contentID := range ids {
 			row := found[contentID]
-			for _, i := range indexes[column+"\x00"+contentID] {
+			for _, i := range indexes[kind+"\x00"+contentID] {
 				if wantCount {
 					items[i].MediaSourceCount = row.count
 				}

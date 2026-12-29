@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -342,7 +343,7 @@ func (f *recapFixture) harness(t *testing.T, kinds ...string) *recapHarness {
 	h.svc = NewService(Config{
 		Node: "node-a", Stop: root.Done(), Store: f.store,
 		Status: text, Sources: text, Transcripts: text, Chat: client,
-		Consent: Consent{Libraries: h.library, Files: filesFake{f.files}},
+		Consent: Consent{Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: h.library, Files: filesFake{f.files}},
 		Slots:   NewSlots(root, make(chan struct{}, 4)),
 		Poll:    10 * time.Millisecond, RenewEvery: 20 * time.Millisecond, SettleTimeout: time.Minute,
 	})
@@ -411,34 +412,46 @@ func TestARecapThatOutlivesOneLeaseIsNotTakenOverDB(t *testing.T) {
 // A change that is no change of destination, such as a rotated key, goes on.
 func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		change  func(cfg llm.Config, next string) llm.Config
-		wantEnd string
+		name   string
+		change func(cfg llm.Config, next string) llm.Config
+		// answered is set when the old provider answers the first digest, so that
+		// the change meets the one waiting for its slot and not a retry.
+		answered bool
+		wantEnd  string
 	}{
-		{"another endpoint", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, ""},
-		{"another model", func(c llm.Config, _ string) llm.Config { c.ChatModel = "other-model"; return c }, ""},
-		{"another service tier", func(c llm.Config, _ string) llm.Config { c.ServiceTier = "priority"; return c }, ""},
-		{"another registered provider", func(c llm.Config, _ string) llm.Config { c.ProviderID = "other-provider"; return c }, ""},
+		{"another endpoint", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, false, ""},
+		{"another endpoint while a digest waits for its slot", func(c llm.Config, next string) llm.Config { c.BaseURL = next; return c }, true, ""},
+		{"another model", func(c llm.Config, _ string) llm.Config { c.ChatModel = "other-model"; return c }, false, ""},
+		{"another service tier", func(c llm.Config, _ string) llm.Config { c.ServiceTier = "priority"; return c }, false, ""},
+		{"another registered provider", func(c llm.Config, _ string) llm.Config { c.ProviderID = "other-provider"; return c }, false, ""},
 		{"another auth mode", func(c llm.Config, _ string) llm.Config {
 			c.AuthMode = llm.AuthModeChatGPT
 			c.ChatGPTTokenSource = func(context.Context) (func(context.Context) (string, error), error) { return nil, errors.New("unused") }
 			return c
-		}, ""},
-		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, "complete"},
+		}, false, ""},
+		{"a rotated key", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, false, "complete"},
+		{"a rotated key while a digest waits for its slot", func(c llm.Config, _ string) llm.Config { c.APIKey = "rotated"; return c }, true, "complete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRecapFixture(t, "", "", "")
 			h := f.harness(t, "ready", "ready")
+			// One slot, so the second digest waits for it while the first is being stopped.
+			h.svc.cfg.Slots = NewSlots(t.Context(), make(chan struct{}, 1))
 			next := newFakeProvider(t)
 
 			// The old provider fails its first request and, before answering,
 			// the admin switches: the client then waits to retry.
-			var hits atomic.Int32
+			var hits, staleKeys atomic.Int32
 			old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if hits.Add(1) == 1 {
 					h.client.UpdateConfig(tc.change(h.client.Config(), next.url))
-					http.Error(w, "overloaded", http.StatusServiceUnavailable)
-					return
+					if !tc.answered {
+						http.Error(w, "overloaded", http.StatusServiceUnavailable)
+						return
+					}
+				}
+				if tc.answered && r.Header.Get("Authorization") != "Bearer rotated" && hits.Load() > 1 {
+					staleKeys.Add(1)
 				}
 				h.provider.serve(w, r)
 			}))
@@ -455,6 +468,9 @@ func TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB(t *testing.T) {
 			}
 			if tc.wantEnd == "" && hits.Load() != 1 {
 				t.Fatalf("old provider received %d requests, want only the one before the switch", hits.Load())
+			}
+			if n := staleKeys.Load(); n != 0 {
+				t.Fatalf("%d requests after the key was rotated carried another key", n)
 			}
 			if n := len(next.sent()); n != 0 {
 				t.Fatalf("the new provider received %d requests from a run pinned to the old one", n)
@@ -513,6 +529,74 @@ func TestARecapFallsBackToTheSynopsisOfAnUnusableTranscriptDB(t *testing.T) {
 			}
 			if b := got.Bullets[1]; b.Line != nil || b.EpisodeID == nil || *b.EpisodeID != f.episodes[1] {
 				t.Fatalf("second bullet = %+v, want one that rests on the synopsis of episode 2", b)
+			}
+		})
+	}
+}
+
+// TestARecapReadsItsEpisodesSideBySideDB: the digests of a recap are called for
+// at the same time. When one fails, the recap fails and the other digest, cut
+// short through no fault of its own, is left with no cooldown.
+func TestARecapReadsItsEpisodesSideBySideDB(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		firstFails bool
+		wantRecap  string
+		wantRows   map[string]int
+	}{
+		{"both answer", false, "complete", map[string]int{"complete": 2}},
+		{"one fails while the other is in flight", true, "failed", map[string]int{"failed": 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRecapFixture(t, "", "", "")
+			h := f.harness(t, "ready", "ready")
+			var digests atomic.Int32
+			both, stop := make(chan struct{}), make(chan struct{})
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if n := digests.Add(1); n <= 2 {
+					if n == 2 {
+						close(both)
+					}
+					select {
+					case <-both:
+					case <-stop:
+						return
+					}
+					if tc.firstFails && n == 1 {
+						http.Error(w, "refused", http.StatusBadRequest)
+						return
+					}
+					if tc.firstFails {
+						<-stop
+						return
+					}
+				}
+				h.provider.serve(w, r)
+			}))
+			t.Cleanup(provider.Close)
+			t.Cleanup(func() { close(stop) })
+			h.client.UpdateConfig(llm.Config{BaseURL: provider.URL, ChatModel: "fake-model"})
+
+			if _, err := h.svc.Request(t.Context(), h.plan); err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			waitUntil(t, "the recap to end", func() bool { return f.status(t) == tc.wantRecap })
+
+			rows, err := f.pool.Query(t.Context(), `SELECT status FROM dialogue_digests WHERE media_file_id = ANY($1)`,
+				[]int{f.files[0].ID, f.files[1].ID})
+			if err != nil {
+				t.Fatalf("read digests: %v", err)
+			}
+			statuses, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatalf("read digests: %v", err)
+			}
+			got := map[string]int{}
+			for _, status := range statuses {
+				got[status]++
+			}
+			if !maps.Equal(got, tc.wantRows) {
+				t.Fatalf("digest rows %v, want %v", got, tc.wantRows)
 			}
 		})
 	}

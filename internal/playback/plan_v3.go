@@ -120,6 +120,9 @@ type PlannerInputV3 struct {
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
 	SubtitleTrackFacts SubtitleTrackFactsV3
+	// IgnoreClientCache plans as if the client did not list
+	// hls_client_cache_v1, for a fallback from a refused optional route.
+	IgnoreClientCache bool
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
 	LocalNetwork bool
@@ -248,6 +251,16 @@ type PlannerResultV3 struct {
 	// (4K transcoding, tone mapping). A caller that could not load the settings
 	// planned without them, so it reports such a refusal as temporary.
 	SettingsDependentRefusal bool
+	// ClientCacheCopy marks an HLS copy chosen over a direct route only so
+	// the client can keep its segments (cacheableHLSCopyV3). The direct route
+	// still plays, so a server that cannot run the copy plans again without it.
+	ClientCacheCopy bool
+}
+
+// OptionalRoute reports a plan that improves on a route the client can
+// already play, so its refusal must not fail playback.
+func (r PlannerResultV3) OptionalRoute() bool {
+	return r.Plan != nil && (r.ClientCacheCopy || IsSurroundBitstreamConversionV3(r.Plan))
 }
 
 // hlsToneMapCapabilities resolves the lazy pooled inventory when present and
@@ -1530,15 +1543,28 @@ func selectedTracksForPlanV3(file *models.MediaFile, audioIndex int, subtitle Su
 	return selected
 }
 
-// audioSelectionUsesContainerDefaultV3 reports whether an untouched source
-// stream can realize the selected audio track without client-side selection.
-// Clients that explicitly claim client_selected_audio_track_v1 on
-// original_http may select another stream after probing the complete source.
-func audioSelectionUsesContainerDefaultV3(file *models.MediaFile, audioIndex int) bool {
-	if file == nil || len(file.AudioTracks) == 0 {
-		return true
+// untouchedOriginalPlaysAudioV3 reports whether the client's default player,
+// given the source file as it is, plays the selected audio track. Browsers
+// disagree about the default flag: Chromium ignores it in Matroska and WebM,
+// and Firefox everywhere, and both then play the first track. On web the track
+// must therefore be the container default and the first one, unless the browser
+// claims that it starts an MP4 on the default.
+func untouchedOriginalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	played := playedAudioIndexV3(file, audioIndex)
+	if played != playedAudioIndexV3(file, -1) {
+		return false
 	}
-	return playedAudioIndexV3(file, audioIndex) == playedAudioIndexV3(file, -1)
+	claims := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	return !webPlaybackV3(request) || played <= 0 ||
+		strings.EqualFold(source.Container, "mp4") && containsFoldV3(claims, ClaimNativeMP4DefaultAudioV3)
+}
+
+// originalPlaysAudioV3 adds the clients that select the planned track in the
+// original themselves. The web engine cannot do so for a video that only the
+// browser's media element decodes.
+func originalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	return untouchedOriginalPlaysAudioV3(file, source, audioIndex, request) ||
+		clientSelectsOriginalAudioTrackV3(request) && !webNativeOnlyVideoV3(source, request)
 }
 
 // playedAudioIndexV3 is the audio ordinal a plan selecting audioIndex plays:
