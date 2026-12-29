@@ -161,7 +161,7 @@ const scanProgressLogInterval = 10 * time.Second
 // MetadataQueueProducer enqueues durable initial metadata work rows after a
 // successful scan upsert.
 type MetadataQueueProducer interface {
-	EnqueueMovieFile(ctx context.Context, fileID int) error
+	EnqueueMovieFiles(ctx context.Context, fileIDs []int) error
 	EnqueueSeriesRoot(ctx context.Context, folderID int, observedRootPath string) error
 }
 
@@ -1227,7 +1227,7 @@ func (s *Scanner) scanPaths(
 	// Phase 2: Process files concurrently with a worker pool.
 	ctx, stopWrites := s.batchScanWrites(ctx)
 	defer stopWrites()
-	ctx, flushSeries := s.batchSeriesQueue(ctx, folder, firstScope(reconcileRoots))
+	ctx, flushQueues := s.batchMetadataQueues(ctx, folder, firstScope(reconcileRoots))
 	var wg sync.WaitGroup
 	var conflicts scanWriteConflicts
 	pathCh := make(chan string, s.workerCount())
@@ -1327,7 +1327,7 @@ func (s *Scanner) scanPaths(
 		observedAt, err = s.scanInventoryTime(ctx)
 		if err != nil {
 			stopProgress()
-			return nil, err
+			return nil, errors.Join(err, flushQueues())
 		}
 		recheck = s.fullScanInProgress(ctx, folder.ID)
 	}
@@ -1379,7 +1379,7 @@ func (s *Scanner) scanPaths(
 		}
 	}
 	stopProgress()
-	if err := flushSeries(); err != nil {
+	if err := flushQueues(); err != nil {
 		return nil, err
 	}
 
@@ -3937,7 +3937,7 @@ func (s *Scanner) processFile(
 	if upsertErr != nil {
 		return 0, nil, fmt.Errorf("upserting file %s: %w", filePath, upsertErr)
 	}
-	if err := s.enqueueMetadataWork(ctx, folder, upserted); err != nil {
+	if err := s.enqueueNewFile(ctx, folder, upserted); err != nil {
 		return 0, nil, fmt.Errorf("enqueueing metadata work for file %s: %w", filePath, err)
 	}
 	if markers != nil {
@@ -4390,6 +4390,17 @@ func persistIdentityUpdate(
 	return true, nil
 }
 
+// enqueueNewFile queues a file the scan has just inserted. Only new films go
+// into the scan's batch: a matcher may hold the queue row of a film it already
+// knows, and a batch locks many rows at once.
+func (s *Scanner) enqueueNewFile(ctx context.Context, folder *models.MediaFolder, file *models.MediaFile) error {
+	if films, ok := ctx.Value(movieQueueBatchKey{}).(*movieQueueBatch); ok {
+		films.add(file.ID)
+		return nil
+	}
+	return s.enqueueMetadataWork(ctx, folder, file)
+}
+
 func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaFolder, file *models.MediaFile) error {
 	if s == nil || s.metadataQueue == nil || folder == nil || file == nil {
 		return nil
@@ -4397,7 +4408,7 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 
 	switch strings.ToLower(strings.TrimSpace(folder.Type)) {
 	case "movie", "movies":
-		if err := s.metadataQueue.EnqueueMovieFile(ctx, file.ID); err != nil {
+		if err := s.metadataQueue.EnqueueMovieFiles(ctx, []int{file.ID}); err != nil {
 			return err
 		}
 		slog.DebugContext(ctx, "metadata queue: movie file enqueued", "component", "scanner",

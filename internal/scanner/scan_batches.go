@@ -118,7 +118,7 @@ func (run *scopeRun) progress(phase, message string) ProgressUpdate {
 func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primaryPaths []string) error {
 	ctx, stopWrites := s.batchScanWrites(ctx)
 	defer stopWrites()
-	ctx, flushSeries := s.batchSeriesQueue(ctx, run.folder, run.scope)
+	ctx, flushQueues := s.batchMetadataQueues(ctx, run.folder, run.scope)
 	var wg sync.WaitGroup
 	jobs := make(chan scanJob, s.workerCount())
 	for range s.workerCount() {
@@ -163,11 +163,107 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
-	// Queue the scope's series before the last statistics refresh, so the
+	// Queue the scope's titles before the last statistics refresh, so the
 	// matcher never waits for it and the refresh counts their rows.
-	flushErr := flushSeries()
+	flushErr := flushQueues()
 	stopStatistics()
 	return errors.Join(loadErr, flushErr)
+}
+
+// batchMetadataQueues has the scope's workers queue series and new films in
+// batches instead of one at a time. The caller must call flush once they are
+// done, also after a cancellation.
+func (s *Scanner) batchMetadataQueues(ctx context.Context, folder *models.MediaFolder, scope string) (_ context.Context, flush func() error) {
+	ctx, flushSeries := s.batchSeriesQueue(ctx, folder, scope)
+	ctx, flushMovies := s.batchMovieQueue(ctx, folder)
+	return ctx, func() error {
+		flushMovies()
+		return flushSeries()
+	}
+}
+
+// movieQueueInterval is how long new films gather before they are queued
+// together. The matcher polls every two seconds during a scan. A killed server
+// can leave the films stored since the last batch without a queue row. They get
+// one when a server starts or at the end of the library's next scan.
+const movieQueueInterval = 100 * time.Millisecond
+
+type movieQueueBatchKey struct{}
+
+// movieQueueBatch gathers the films a scan has stored but not queued yet.
+type movieQueueBatch struct {
+	producer MetadataQueueProducer
+	folderID int
+	added    chan struct{} // holds one signal after films were added
+	mu       sync.Mutex
+	pending  []int
+}
+
+func (b *movieQueueBatch) add(fileID int) {
+	b.mu.Lock()
+	b.pending = append(b.pending, fileID)
+	b.mu.Unlock()
+	select {
+	case b.added <- struct{}{}:
+	default:
+	}
+}
+
+// queue hands over the pending films. When that fails they stay pending until
+// the next film or the flush. The queue sync at the end of a scan picks up what
+// could not be queued before.
+func (b *movieQueueBatch) queue(ctx context.Context) {
+	b.mu.Lock()
+	fileIDs := slices.Clone(b.pending)
+	b.mu.Unlock()
+	if len(fileIDs) == 0 {
+		return
+	}
+	if err := b.producer.EnqueueMovieFiles(ctx, fileIDs); err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "scanner: queueing new films failed", "component", "scanner",
+				"folder_id", b.folderID, "films", len(fileIDs), "error", err)
+		}
+		return
+	}
+	b.mu.Lock()
+	b.pending = b.pending[len(fileIDs):]
+	b.mu.Unlock()
+}
+
+// batchMovieQueue queues the first new film at once, so a scan of a single one
+// waits for nothing, and later ones every movieQueueInterval.
+func (s *Scanner) batchMovieQueue(ctx context.Context, folder *models.MediaFolder) (_ context.Context, flush func()) {
+	if s.metadataQueue == nil || !librarykind.IsMovie(folder.Type) {
+		return ctx, func() {}
+	}
+	batch := &movieQueueBatch{producer: s.metadataQueue, folderID: folder.ID, added: make(chan struct{}, 1)}
+	scanning, stop := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-scanning.Done():
+				return
+			case <-batch.added:
+			}
+			batch.queue(ctx)
+			select {
+			case <-scanning.Done():
+				return
+			case <-time.After(movieQueueInterval):
+			}
+		}
+	}()
+	return context.WithValue(ctx, movieQueueBatchKey{}, batch), func() {
+		stop()
+		<-stopped
+		// As for series, a canceled scan still queues the films it stored.
+		queueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		batch.queue(queueCtx)
+	}
 }
 
 type seriesQueueBatchKey struct{}

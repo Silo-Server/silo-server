@@ -20,14 +20,11 @@ func NewMatchQueueCoordinator(movieRepo *MovieMatchQueueRepository, seriesRepo *
 	}
 }
 
-func (c *MatchQueueCoordinator) EnqueueMovieFile(ctx context.Context, fileID int) error {
+func (c *MatchQueueCoordinator) EnqueueMovieFiles(ctx context.Context, fileIDs []int) error {
 	if c == nil || c.movieRepo == nil {
 		return nil
 	}
-	if fileID <= 0 {
-		return fmt.Errorf("file id must be positive")
-	}
-	return c.movieRepo.EnqueueMovieFile(ctx, fileID)
+	return c.movieRepo.EnqueueMovieFiles(ctx, fileIDs)
 }
 
 func (c *MatchQueueCoordinator) EnqueueSeriesRoot(ctx context.Context, folderID int, observedRootPath string) error {
