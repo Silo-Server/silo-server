@@ -99,9 +99,13 @@ func (s *Service) UpdateSubscriptionMonitor(ctx context.Context, userID int, pro
 		if !locked.UpdatedAt.Equal(current.UpdatedAt) {
 			return ErrStatusConflict
 		}
+		// A sync can save the season without moving updated_at, so an edit
+		// that keeps the mode keeps the stored season.
+		if locked.Mode != candidate.Mode {
+			locked.TargetSeason = candidate.TargetSeason
+		}
 		locked.Mode = candidate.Mode
 		locked.SeasonNumbers = candidate.SeasonNumbers
-		locked.TargetSeason = candidate.TargetSeason
 		locked.DeleteWatched = candidate.DeleteWatched
 		locked.MaxStorageBytes = candidate.MaxStorageBytes
 		locked.Quality = candidate.Quality

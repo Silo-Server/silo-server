@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -10,8 +11,9 @@ import (
 )
 
 type fakeProfileTransfer struct {
-	exports []string
-	imports []backup.ProfileImportScope
+	exports   []string
+	imports   []backup.ProfileImportScope
+	exportErr error
 	// busy refuses every transfer slot.
 	busy bool
 }
@@ -27,6 +29,9 @@ func (f *fakeProfileTransfer) Capability() backup.ProfileExportCapability { pani
 
 func (f *fakeProfileTransfer) Export(_ context.Context, scope backup.ProfileImportScope) ([]byte, error) {
 	f.exports = append(f.exports, scope.ProfileID)
+	if f.exportErr != nil {
+		return nil, f.exportErr
+	}
 	return []byte(`{"format":"silo-profile-export","version":1}`), nil
 }
 
@@ -66,6 +71,26 @@ func TestProfileTransferActsOnTheVerifiedProfile(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/profile/import", doc, with(bearer(memberToken), "X-Profile-Id", "p-owner")), TypeConflict)
 	if len(f.imports) != 1 {
 		t.Fatalf("an import refused for a busy server reached the service: %+v", f.imports)
+	}
+}
+
+func TestProfileExportReportsDataTypeWithoutPrivateValues(t *testing.T) {
+	// Use the same validation error an export gets for a malformed collection.
+	_, err := backup.ParseProfileExport([]byte(`{"format":"silo-profile-export","version":2,
+		"data":{"collections":{"collections":[{"id":"private-collection"}]}}}`))
+	if err == nil || !strings.Contains(err.Error(), "private-collection") {
+		t.Fatalf("expected a validation error naming the collection, got %v", err)
+	}
+	deps := requestDeps(fixtureRequests())
+	deps.ProfileTransfer = &fakeProfileTransfer{exportErr: err}
+	logs := captureLogs(t)
+	rec := do(t, NewHandler(deps), http.MethodGet, Prefix+"/profile/export", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+	problem := requireProblem(t, rec, TypeConflict)
+	if !strings.Contains(problem.Detail, "collections") || !strings.Contains(logs.String(), "collections") {
+		t.Errorf("missing data type in export failure: %q, %s", problem.Detail, logs)
+	}
+	if strings.Contains(rec.Body.String(), "private-collection") || strings.Contains(logs.String(), "private-collection") {
+		t.Error("export failure exposed a collection ID")
 	}
 }
 
