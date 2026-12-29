@@ -346,18 +346,57 @@ type MappableChannel struct {
 	// TakenFrom is the guide source another took the channel from in that
 	// way, which has it back once it lists it again.
 	TakenFrom string
+	// Scopes are the limited guide sources, one map for the whole lineup,
+	// read with it. Nil when every guide source serves every live source.
+	Scopes GuideScopes
+}
+
+// GuideScopes are the guide sources limited to some live sources, by id. One
+// that is not in it serves every live source.
+type GuideScopes map[string]LimitedGuide
+
+// LimitedGuide is a guide source limited to some live sources.
+type LimitedGuide struct {
+	Enabled   bool
+	SourceIDs []string
+}
+
+func (s GuideScopes) serves(guideSourceID, liveSourceID string) bool {
+	limited, ok := s[guideSourceID]
+	return !ok || slices.Contains(limited.SourceIDs, liveSourceID)
+}
+
+// First reports whether a guide source goes before those that serve every
+// live source: it is on, and limited to live sources that include this one.
+func (s GuideScopes) First(guideSourceID, liveSourceID string) bool {
+	return s[guideSourceID].Enabled && s.serves(guideSourceID, liveSourceID)
 }
 
 // OpenTo reports whether a refresh of a guide source may match the channel
 // by its guide id, and by its name (rules 1 and 2 of MatchGuide).
 func (c MappableChannel) OpenTo(guideSourceID string) (byID, byName bool) {
 	switch current := c.Current; {
-	case current.Match == GuideMatchOverride, current.Match == GuideMatchOff:
+	case current.Match == GuideMatchOverride, current.Match == GuideMatchOff, !c.Scopes.serves(guideSourceID, c.SourceID), c.reserved(guideSourceID):
 		return false, false
 	case current.GuideSourceID == "", current.GuideSourceID == guideSourceID, c.TakenFrom == guideSourceID, current.Match == GuideMatchSharedID:
 		return true, true
+	case c.Scopes.First(guideSourceID, c.SourceID) && !c.limited(current.GuideSourceID):
+		return true, true
 	}
 	return c.Kept, false
+}
+
+func (c MappableChannel) limited(guideSourceID string) bool {
+	_, ok := c.Scopes[guideSourceID]
+	return ok
+}
+
+// reserved reports a channel that a guide source limited to its live source
+// holds against one that serves every live source, until its guide channel
+// has been missing for so long that the holder gives it up.
+func (c MappableChannel) reserved(guideSourceID string) bool {
+	return (c.Current.Match == GuideMatchID || c.Current.Match == GuideMatchName) && !c.LastMiss &&
+		!c.limited(guideSourceID) && c.Scopes.First(c.Current.GuideSourceID, c.SourceID)
 }
 
 // SharedIDAbsentFor is how long a channel its source no longer lists still
@@ -369,7 +408,10 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 // same in a refresh and in the admin mapping preview:
 //
 //  1. A channel whose mapping is an override or off keeps it, whatever the
-//     document says, an override whose guide channel is gone included.
+//     document says, an override whose guide channel is gone or whose guide
+//     source does not serve the channel's live source included. No other
+//     channel is matched outside the guide source's scope (Scopes), and one
+//     it holds there goes back to none at once.
 //  2. A channel mapped to another guide source keeps that mapping, unless
 //     that source only keeps what the channel had (Kept) and this one lists
 //     its guide id with programs ahead. Its name is not enough: that is
@@ -377,6 +419,14 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 //     back to the source it was taken from once that lists it again with
 //     programs ahead (TakenFrom), so one short document moves nothing for
 //     good.
+//     A guide source that is on and limited to the channel's live source
+//     goes before one that serves every live source (GuideScopes.First). It
+//     takes the channel from that one by guide id or by name, if it has
+//     programs ahead; by name too, since the result must not depend on which
+//     was refreshed first. That one does not take it back, even while it is
+//     Kept, until the misses of the limited one are over (LastMiss): a gap in
+//     the right guide must not bring back the wrong one. Two limited guide
+//     sources, or two that serve every live source, are equals.
 //  3. Otherwise the channel's guide id, if a guide channel has exactly that
 //     key, or the same key without regard to case when exactly one does.
 //     Several channels may share one guide channel: each gets its programs,
@@ -385,7 +435,10 @@ const SharedIDAbsentFor = 7 * 24 * time.Hour
 //     guide channel keep it (guide_shared.go); the rest are shared_id,
 //     unmatched, and are not matched by name either. Channels of other
 //     sources, overrides, off and channels their source has not listed for
-//     SharedIDAbsentFor (Absent) do not count towards the two. An Absent
+//     SharedIDAbsentFor (Absent) do not count towards the two. A channel
+//     that rule 2 reserves for a limited guide source does: it is judged
+//     with the others and keeps its own mapping, or the neighbor it leaves
+//     would be alone on the id and trusted. An Absent
 //     channel left shared_id by an earlier refresh stays so while it is
 //     absent: it is not given the id back for lack of the others.
 //     A guide channel whose id the guide declared again and again for
@@ -438,6 +491,14 @@ func MatchGuide(guideSourceID string, channels []MappableChannel, guide []GuideC
 	// match (OpenTo): they stay as they were if it does not.
 	var elsewhere []int
 	for i, c := range channels {
+		if c.Current.GuideSourceID == guideSourceID && c.Current.Match != GuideMatchOverride && !c.Scopes.serves(guideSourceID, c.SourceID) {
+			out[c.ID] = GuideMapping{Match: GuideMatchNone, Placeholder: c.Current.Placeholder}
+			continue
+		}
+		if key := x.reach(c.GuideID); key != "" && !c.Absent && c.reserved(guideSourceID) {
+			k := shareKey{c.SourceID, key}
+			byID[k] = append(byID[k], i)
+		}
 		mapping := x.match(guideSourceID, c)
 		if x.weaker(mapping, c.Current) && x.keeps(guideSourceID, c) {
 			// Judged when its guide channel was last listed: there is
@@ -472,8 +533,7 @@ func MatchGuide(guideSourceID string, channels []MappableChannel, guide []GuideC
 			names[j] = channels[i].Name
 		}
 		for j, kept := range x.keepOnID(k.key, names) {
-			if !kept {
-				id := channels[members[j]].ID
+			if id := channels[members[j]].ID; !kept && out[id].GuideSourceID == guideSourceID {
 				m := out[id]
 				m.Match, m.Missing = GuideMatchSharedID, false
 				out[id] = m
@@ -533,6 +593,18 @@ func newGuideIndex(guide []GuideChannel) guideIndex {
 	return x
 }
 
+// reach is the key of the guide channel a guide id names, "" for none.
+func (x guideIndex) reach(guideID string) string {
+	id := BoundKey(strings.TrimSpace(guideID))
+	if id == "" || x.byKey[id] != "" {
+		return id
+	}
+	if folded := x.byFolded[strings.ToLower(id)]; len(folded) == 1 {
+		return folded[0]
+	}
+	return ""
+}
+
 // match is a channel's mapping by rules 1 to 4, before the shared-id rule.
 func (x guideIndex) match(guideSourceID string, c MappableChannel) GuideMapping {
 	mapping := c.Current
@@ -541,13 +613,10 @@ func (x guideIndex) match(guideSourceID string, c MappableChannel) GuideMapping 
 		return mapping
 	}
 	mapping.GuideSourceID, mapping.ChannelKey, mapping.Match = "", "", GuideMatchNone
-	id := BoundKey(strings.TrimSpace(c.GuideID))
 	name := NormalizeGuideName(c.Name)
-	switch {
-	case id != "" && x.byKey[id] != "":
-		mapping.GuideSourceID, mapping.ChannelKey, mapping.Match = guideSourceID, id, GuideMatchID
-	case id != "" && len(x.byFolded[strings.ToLower(id)]) == 1:
-		mapping.GuideSourceID, mapping.ChannelKey, mapping.Match = guideSourceID, x.byFolded[strings.ToLower(id)][0], GuideMatchID
+	switch key := x.reach(c.GuideID); {
+	case key != "":
+		mapping.GuideSourceID, mapping.ChannelKey, mapping.Match = guideSourceID, key, GuideMatchID
 	case byName && name != "" && len(x.byName[name]) == 1:
 		mapping.GuideSourceID, mapping.ChannelKey, mapping.Match = guideSourceID, x.byName[name][0], GuideMatchName
 	}
