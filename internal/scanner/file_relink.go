@@ -717,8 +717,8 @@ func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedF
 // step for step, with the provider IDs the scan stores on the file's group
 // (naming.GroupIdentity, the same evidence matching reads):
 //
-//  1. a confirmed claim by a title of the same type on the new content group,
-//     then on the new content root, names the title;
+//  1. a confirmed claim on the new content group, then on the new content
+//     root, names the title, if its type fits the file (see ClaimedContentID);
 //  2. for a series, a title already linked to another file under the new
 //     observed root;
 //  3. otherwise the tagged IDs: the first catalog item they name
@@ -741,11 +741,11 @@ func (s *Scanner) matchKeepsLinkedTitle(ctx context.Context, moved *scanStateFil
 	if override, err := s.groupOverrideRepo.Get(ctx, next.MediaFolderID, next.GroupKeyVersion, next.ContentGroupKey); err != nil || override != nil {
 		return false, err
 	}
-	itemType := strings.ToLower(strings.TrimSpace(group.BaseType))
-	resolved, err := s.fileRepo.ClaimedContentID(ctx, next.MediaFolderID, next.GroupKeyVersion, next.ContentGroupKey, next.CanonicalRootPath, itemType)
+	resolved, err := s.fileRepo.ClaimedContentID(ctx, next)
 	if err != nil || resolved != "" {
 		return resolved == moved.ContentID, err
 	}
+	itemType := strings.ToLower(strings.TrimSpace(group.BaseType))
 	if itemType == seriesBaseType {
 		if filepath.Clean(next.ObservedRootPath) == filepath.Clean(next.FilePath) {
 			return false, nil

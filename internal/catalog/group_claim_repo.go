@@ -14,10 +14,12 @@ import (
 )
 
 // groupClaimedByOtherKindSQL holds, while a claim (EXCLUDED) meets a stored one,
-// when the stored owner is a title of another kind. Such a title never owned the
-// group rightly, so it gives way. Otherwise the first owner keeps the claim.
-const groupClaimedByOtherKindSQL = `(SELECT type FROM media_items WHERE content_id = media_item_groups.content_id)
-			<> (SELECT type FROM media_items WHERE content_id = EXCLUDED.content_id)`
+// when only the new owner is a title of the group's kind. The stored one, such as
+// a show that claimed the group of a film in its folder, gives way. Otherwise
+// the first owner keeps the claim.
+const groupClaimedByOtherKindSQL = `(SELECT stored.type <> new.type AND new.type = split_part(EXCLUDED.content_group_key, '|', 2)
+			FROM media_items stored, media_items new
+			WHERE stored.content_id = media_item_groups.content_id AND new.content_id = EXCLUDED.content_id)`
 
 type GroupClaimRepository struct {
 	pool *pgxpool.Pool

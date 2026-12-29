@@ -49,3 +49,6 @@
 ./internal/metadata TestFilmInShowFolderKeepsBothTitlesDB
 # Matching a film turns a show that holds the film's ID into an unmatched film.
 ./internal/metadata TestFilmLeavesShowOnItsIDAloneDB
+# A sample or a loose episode in a show's folder becomes a film, and the show's
+# trailers and featurettes wait for it or go to a film in that folder.
+./internal/metadata TestStrayVideosAndExtrasStayWithShowDB

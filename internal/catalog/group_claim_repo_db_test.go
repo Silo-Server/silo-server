@@ -8,8 +8,9 @@ import (
 )
 
 // A content group keeps its first owner, so that a second title can't take its
-// files. A title of another kind never owned it rightly: older servers let a
-// show claim the group of a film in its folder, and the film must get it back.
+// files. Only a title of the group's own kind takes it from another kind: a show
+// can claim the group of a film-like video in its folder, and the film with that
+// title must get the group and keep it.
 func TestClaimGroupTakesOverOnlyFromAnotherKindDB(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := t.Context()
@@ -28,7 +29,7 @@ func TestClaimGroupTakesOverOnlyFromAnotherKindDB(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{show, film, other})
 	})
 	repo := NewGroupClaimRepository(pool)
-	for _, step := range []struct{ claimant, want string }{{show, show}, {film, film}, {other, film}} {
+	for _, step := range []struct{ claimant, want string }{{show, show}, {film, film}, {other, film}, {show, film}} {
 		if err := repo.ClaimGroup(ctx, folderID, 1, "v1|movie|film|2001", step.claimant); err != nil {
 			t.Fatal(err)
 		}

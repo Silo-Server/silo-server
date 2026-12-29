@@ -3474,22 +3474,53 @@ func (r *FileRepository) ListByGroupKey(ctx context.Context, folderID int, group
 	return scanMediaFiles(rows)
 }
 
-// ownFilmSQL holds for a media_files row (mf) that is a film of its own in a
-// mixed library, where a film can lie in a show's folder and share its root.
-// Work on a show leaves these files out. A group override can make a file part
-// of a series without changing its base_type.
-const ownFilmSQL = `(lower(trim(mf.base_type)) = 'movie'
+// mixedFilmSQL holds for a media_files row (mf) of a mixed library that is no
+// episode by its name. It can be a film, or a stray video of the show whose
+// folder it lies in. A group override can make it part of a series without
+// changing its base_type.
+const mixedFilmSQL = `(lower(trim(mf.base_type)) = 'movie'
 	AND EXISTS (
 		SELECT 1 FROM media_folders folder
 		WHERE folder.id = mf.media_folder_id AND lower(trim(folder.type)) = 'mixed'
 	)
-	AND NOT EXISTS (
+	AND NOT EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'series'))`
+
+const groupOverrideSQL = `
 		SELECT 1 FROM media_group_overrides o
 		WHERE o.media_folder_id = mf.media_folder_id
 		  AND o.group_key_version = mf.group_key_version
-		  AND o.content_group_key = mf.content_group_key
-		  AND o.forced_type = 'series'
-	))`
+		  AND o.content_group_key = mf.content_group_key`
+
+// ownFilmSQL narrows mixedFilmSQL to the films of their own, which work on the
+// show in the same folder leaves out. An admin can say so. Otherwise the name
+// must, with a provider ID its folder doesn't have or with a title and year.
+// The folder's own title and year count only when nothing follows them, as
+// "Show (2005) - Pilot" is the show's. A stray video (a sample, a number, an
+// episode code beside a film-like name) stays with the show.
+const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
+	mf.identity_json ? 'identity_override'
+	OR EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'movie')
+	OR (mf.identity_json->>'has_episode_shape' = 'false' AND (
+		strpos(regexp_replace(mf.file_path, '[^/]*$', ''),
+			substring(mf.file_path from '(?i)[[{](?:tmdb|imdb|tvdb)(?:id)?[-=]([^]}/]+)[]}][^/]*$')) = 0
+		OR (mf.identity_json->>'stem_title' <> '' AND (mf.identity_json->>'stem_year')::int > 0 AND (
+			mf.identity_json->>'stem_remainder' = ''
+			OR lower(mf.identity_json->>'stem_title') <> lower(mf.identity_json->>'parent_title')
+			OR (mf.identity_json->>'parent_year')::int NOT IN (0, (mf.identity_json->>'stem_year')::int)
+		))
+	)), false))`
+
+// IsStrayVideo reports whether a mixed library's file is neither an episode nor
+// a film of its own (see ownFilmSQL).
+func (r *FileRepository) IsStrayVideo(ctx context.Context, fileID int) (bool, error) {
+	var stray bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM media_files mf WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`)`, fileID).Scan(&stray)
+	if err != nil {
+		return false, fmt.Errorf("checking whether file %d is a stray video: %w", fileID, err)
+	}
+	return stray, nil
+}
 
 // ListSeriesFilesByObservedRootPath is ListByObservedRootPath without the
 // films that share the show's folder.
@@ -3508,13 +3539,13 @@ func (r *FileRepository) ListSeriesFilesByObservedRootPath(ctx context.Context, 
 	return scanMediaFiles(rows)
 }
 
-// ListSeriesFilesByPathPrefix is GetByFolderAndPathPrefix without the films
-// below the show's folder.
+// ListSeriesFilesByPathPrefix is GetByFolderAndPathPrefix without the films and
+// stray videos of a mixed library.
 func (r *FileRepository) ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
 	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{pathPrefix}, 2)
 	rows, err := r.pool.Query(ctx, `SELECT `+mfFileColumns+` FROM media_files mf
 		WHERE mf.media_folder_id = $1 AND (`+strings.Join(clauses, " OR ")+`)
-		  AND NOT `+ownFilmSQL+`
+		  AND NOT `+mixedFilmSQL+`
 		ORDER BY mf.file_path ASC`, append([]any{folderID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("querying series files by path prefix: %w", err)
@@ -3746,20 +3777,21 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 // match job that can still run holds it: the matcher leaves a skipped file,
 // such as a stray episode, unlinked for good. Other libraries queue later or
 // not at all, and the stem lookup always counts unlinked files, so a new
-// movie's own trailer waits for its match. Rows at excludePaths are ignored:
-// they are extras still carrying a primary link from before they were
-// classified.
+// movie's own trailer waits for its match. A film in the folder of a mixed
+// library's show doesn't count, as the folder's extras are the show's. Rows at
+// excludePaths are ignored: they are extras still carrying a primary link from
+// before they were classified.
 func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
 	}
-	// Three distinct rows suffice for two known owners plus a possible NULL.
 	var parent extraParent
 	err := db.QueryRow(ctx, `
 		WITH candidates AS (
-			SELECT DISTINCT `+extraParentID+` AS owner
+			SELECT DISTINCT `+extraParentID+` AS owner, `+ownFilmSQL+` AS own_film, item.type = 'series' AS of_show
 			FROM media_files mf
 			LEFT JOIN episodes e ON e.content_id = mf.episode_id
+			LEFT JOIN media_items item ON item.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
 			  AND mf.file_path LIKE $2 ESCAPE '\'
 			  AND mf.file_path <> ALL($3::text[])
@@ -3768,10 +3800,10 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
 				OR EXISTS (SELECT 1 FROM movie_match_queue q
 					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
-			LIMIT 3
 		)
 		SELECT `+extraParentSelection+`
-		FROM candidates`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
+		FROM candidates
+		WHERE NOT (own_film AND EXISTS (SELECT 1 FROM candidates WHERE of_show))`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
 	if err != nil {
 		return extraParent{}, fmt.Errorf("finding parent by dir: %w", err)
 	}
@@ -4010,7 +4042,7 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, "", false)
+	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, "", "")
 	if err != nil {
 		return 0, err
 	}
@@ -4023,7 +4055,7 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // ClearSeriesForRefresh verifies the queued owner before clearing claims or
 // links. Lock files in the same order as Match Item. The snapshot also keeps
 // a newly scanned file out of the later UPDATE if it was not checked here.
-// A film a mixed library keeps below the show's folder has its own item, so it
+// A film or stray video with an item of its own below a mixed library's show
 // neither counts against the owner nor loses its link.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
@@ -4044,7 +4076,7 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 			SELECT content_id, refresh_unlink_job_id FROM media_files mf
 			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
 			  AND (file_path=$2 OR file_path LIKE $3)
-			  AND NOT `+ownFilmSQL+`
+			  AND NOT (content_id IS DISTINCT FROM $4 AND `+mixedFilmSQL+`)
 			ORDER BY id FOR UPDATE
 		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID, jobID).Scan(&owned, &resumable)
 	if err != nil {
@@ -4061,13 +4093,15 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 	if err := catalog.ClearSeriesClaimsTx(ctx, tx, folderID, pathPrefix, root, seriesID); err != nil {
 		return err
 	}
-	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, jobID, true); err != nil {
+	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, jobID, seriesID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, jobID string, keepFilms bool) (int, error) {
+// clearContentLinksByPathPrefix clears the links below pathPrefix. With a
+// seriesID, a mixed library's films and stray videos linked elsewhere keep theirs.
+func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, jobID, seriesID string) (int, error) {
 	var cleared int
 	var oldEpisodeIDs []string
 	var affectedSeriesIDs []string
@@ -4078,7 +4112,7 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 			WHERE media_folder_id = $1
 			  AND missing_since IS NULL
 			  AND (file_path = $2 OR file_path LIKE $3 ESCAPE '\')
-			  AND NOT ($5 AND `+ownFilmSQL+`)
+			  AND NOT ($5::text <> '' AND content_id IS DISTINCT FROM $5 AND `+mixedFilmSQL+`)
 			  AND (
 				content_id IS NOT NULL OR
 				episode_id IS NOT NULL OR
@@ -4110,7 +4144,7 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 		FROM cleared c
 		JOIN previous p ON p.id = c.id
 		LEFT JOIN episodes e ON e.content_id = p.old_episode_id
-	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), jobID, keepFilms).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
+	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), jobID, seriesID).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
 	if err != nil {
 		return 0, fmt.Errorf("clearing media file content links by path prefix: %w", err)
 	}

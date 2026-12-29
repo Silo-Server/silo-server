@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -318,12 +319,18 @@ func (p *showAndFilmTMDB) Search(ctx context.Context, query metadata.SearchQuery
 	if query.ContentType != "movie" {
 		return p.stubTVDB.Search(ctx, query)
 	}
+	if query.Title != p.film {
+		return nil, nil
+	}
 	return []metadata.SearchResult{{Name: p.film, Year: p.filmYear, ProviderIDs: p.filmIDs, Provider: "tvdb"}}, nil
 }
 
 func (p *showAndFilmTMDB) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
 	if req.ContentType != "movie" {
 		return p.stubTVDB.GetMetadata(ctx, req)
+	}
+	if req.ProviderIDs["tmdb"] != p.filmIDs["tmdb"] {
+		return &metadata.MetadataResult{}, nil
 	}
 	return &metadata.MetadataResult{HasMetadata: true, Title: p.film, Year: p.filmYear, ReleaseDate: fmt.Sprintf("%d-01-01", p.filmYear), ProviderIDs: p.filmIDs}, nil
 }
@@ -337,6 +344,10 @@ func (h *seriesRefreshHarness) addAndMatch(t *testing.T, folder *models.MediaFol
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path, []byte("video "+path), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// A scan recognizes a renamed file only from this size on.
+		if err := os.Truncate(path, 1<<17); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -547,6 +558,107 @@ func TestFileForcedIntoShowStaysWithItDB(t *testing.T) {
 		t.Fatalf("complete refresh: %v", err)
 	}
 	check("after a complete refresh")
+}
+
+// A video in a show's folder can look like a film without being one: an episode
+// that also carries film-like words, a sample, a number. Whichever the scans
+// find first, it stays with the show, and so do the folder's extras, even with a
+// real film in there. That film keeps its item and its own trailer.
+func TestStrayVideosAndExtrasStayWithShowDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	const (
+		show    = "Shared Show (2020)"
+		first   = "Season 01/Shared Show - S01E01.mkv"
+		numbers = show + " - S01E02 - Title [2160p].mkv"
+		skipped = show + ".skip.mkv"
+		sample  = "Sample/sample.mkv"
+		film    = "Another Film (2001) {tmdb-ID}.mkv"
+
+		showTrailer = show + "-trailer.mkv"
+		featurette  = "Featurettes/Making Of.mkv"
+		filmTrailer = "Another Film (2001) {tmdb-ID}-trailer.mkv"
+	)
+	others := []string{numbers, skipped, "003.mkv", film, showTrailer, featurette, filmTrailer}
+	nonce := time.Now().UnixNano() % 100_000_000
+	for i, tc := range []struct {
+		name, tag string
+		scans     [][]string // the files each scan finds first
+	}{
+		{"found together", " {tvdb-ID}", [][]string{slices.Concat([]string{first, sample}, others)}},
+		{"strays first", " {tvdb-ID}", [][]string{slices.Concat([]string{sample}, others), {first}}},
+		{"show first", " {tvdb-ID}", [][]string{{first}, slices.Concat([]string{sample}, others)}},
+		// Without a tag, a sample's own folder is no part of the show.
+		{"untagged folder", "", [][]string{slices.Concat([]string{first}, others)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			id := strconv.FormatInt(750_000_000+nonce+int64(i), 10)
+			h := newSeriesRefreshHarness(t, dsn, &showAndFilmTMDB{
+				stubTVDB: stubTVDB{tvdb: id, title: "Shared Show", year: 2020}, film: "Another Film", filmYear: 2001, filmIDs: map[string]string{"tmdb": id}})
+			ctx := t.Context()
+			withID := func(name string) string { return strings.Replace(name, "ID", id, 1) }
+			root := filepath.Join(t.TempDir(), "mixed")
+			dir := filepath.Join(root, withID(show+tc.tag))
+			if err := os.MkdirAll(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Strays in show " + id, Type: "mixed", Paths: []string{root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			seriesID, movieID := "series-tvdb-"+id, "movie-tmdb-"+id
+			t.Cleanup(func() {
+				cleanup := context.Background()
+				_, _ = h.pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id IN (
+					SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID)
+				_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+			})
+			for _, found := range tc.scans {
+				var paths []string
+				for _, name := range found {
+					paths = append(paths, filepath.Join(dir, withID(name)))
+				}
+				h.addAndMatch(t, folder, root, paths...)
+			}
+			// The next scan gives waiting extras their owner.
+			h.addAndMatch(t, folder, root)
+
+			got := map[string]string{}
+			if err := h.pool.QueryRow(ctx, `
+				SELECT json_object_agg(regexp_replace(mf.file_path, '^.*/', ''), COALESCE(extra.parent_id, mf.content_id, ''))
+				FROM media_files mf LEFT JOIN media_extras extra ON extra.content_id = mf.extra_id
+				WHERE mf.media_folder_id = $1`, folder.ID).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{}
+			for _, name := range slices.Concat(tc.scans...) {
+				want[filepath.Base(withID(name))] = seriesID
+			}
+			want[withID(film)], want[withID(filmTrailer)] = movieID, movieID
+			if !maps.Equal(got, want) {
+				t.Errorf("files belong to %v, want %v", got, want)
+			}
+
+			// A rename in place keeps the links without matching again.
+			before := h.links(t, folder.ID)[numbers]
+			if err := os.Rename(filepath.Join(dir, numbers), filepath.Join(dir, strings.Replace(numbers, "2160p", "1080p", 1))); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			after := h.links(t, folder.ID)[strings.Replace(numbers, "2160p", "1080p", 1)]
+			if after != before {
+				t.Errorf("the renamed episode is linked to %v, want %v", after, before)
+			}
+			if want := "episode-tvdb-" + id + "-1-2"; tc.name != "show first" && after[1] != want {
+				t.Errorf("the numbered episode is linked to %q, want %q", after[1], want)
+			}
+		})
+	}
 }
 
 // Content IDs are global and derived from a path or its tags, and older servers

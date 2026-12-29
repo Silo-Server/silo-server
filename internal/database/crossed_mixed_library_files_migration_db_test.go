@@ -11,7 +11,9 @@ import (
 
 // The migration unlinks only files whose title is of the other kind, only in
 // mixed libraries, and never where an admin forced the kind or ignored the title.
-// It drops the claims that would link them back, and queues only those files.
+// A video on a show must also be a film by its name: an episode or a sample that
+// the scanner types as a film keeps its link, as nothing would bring it back. It
+// drops the claims that would link them back, and queues only those files.
 func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 	const before, migration = 20261228181333, 20261229061008
 	ctx := t.Context()
@@ -44,6 +46,17 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			(901, '/Show/Ignored.mkv', 'movie', 'ignored', 'ignored'),
 			(901, '/Show/New.mkv', 'movie', 'new', NULL),
 			(902, '/Show/Stale.mkv', 'movie', 'stale', 'show')) AS file(folder, path, kind, grp, item);
+		-- What a scan stores about each name.
+		UPDATE media_files SET identity_json = '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Film", "stem_year": 1995, "stem_remainder": ""}'
+			WHERE base_type = 'movie';
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, base_type, content_group_key, group_key_version, content_id, file_size, identity_json)
+		SELECT 901, '/901/Show/' || name, '/901/Show', 'movie', 'v1|movie|' || name, 1, 'show', 1, evidence::jsonb
+		FROM (VALUES
+			('Tagged {tmdb-5}.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
+			('Show (2005) - S03E03 [2160p].mp4', '{"has_episode_shape": true, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2005, "stem_remainder": "- S03E03 [2160p]"}'),
+			('Show (2005).skip.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "Show", "stem_year": 2005, "stem_remainder": "skip"}'),
+			('Sample/sample.mkv', '{"has_episode_shape": false, "parent_title": "Show", "parent_year": 2005, "stem_title": "", "stem_year": 0, "stem_remainder": ""}'),
+			('Unknown.mkv', '{}')) AS file(name, evidence);
 		INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type)
 			VALUES (901, 1, 'v1|movie|forced', 'series');
 		INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_type)
@@ -84,6 +97,8 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 		{"file links", `SELECT file_path, COALESCE(content_id, '') FROM media_files`, map[string]string{
 			"/901/Show/E01.mkv": "show", "/901/Show/E02.mkv": "", "/901/Other/E03.mkv": "", "/901/Parked/E04.mkv": "", "/901/Other/Other.mkv": "", "/901/Show/Film.mkv": "", "/901/Show/Own.mkv": "film",
 			"/901/Show/Forced.mkv": "show", "/901/Show/Split.mkv": "show", "/901/Show/Ignored.mkv": "ignored", "/901/Show/New.mkv": "",
+			"/901/Show/Tagged {tmdb-5}.mkv": "", "/901/Show/Show (2005) - S03E03 [2160p].mp4": "show", "/901/Show/Show (2005).skip.mkv": "show",
+			"/901/Show/Sample/sample.mkv": "show", "/901/Show/Unknown.mkv": "show",
 			"/902/Show/Stale.mkv": "show"}},
 		{"group claims", `SELECT content_group_key, content_id FROM media_item_groups`, map[string]string{
 			"v1|movie|own": "film", "v1|movie|forced": "show", "v1|movie|ignored": "ignored"}},
@@ -91,7 +106,7 @@ func TestUnlinkCrossedMixedLibraryFilesMigrationDB(t *testing.T) {
 			UNION ALL SELECT mf.file_path, (q.state = 'pending' AND q.available_at <= NOW())::text
 			FROM movie_match_queue q JOIN media_files mf ON mf.id = q.media_file_id`, map[string]string{
 			"/901/Show": "true", "/901/Other": "true", "/901/Parked": "true", "/901/Elsewhere": "false",
-			"/901/Show/Film.mkv": "true", "/901/Other/Other.mkv": "true", "/901/Show/New.mkv": "false"}},
+			"/901/Show/Film.mkv": "true", "/901/Show/Tagged {tmdb-5}.mkv": "true", "/901/Other/Other.mkv": "true", "/901/Show/New.mkv": "false"}},
 	} {
 		if got := read(check.query); !maps.Equal(got, check.want) {
 			t.Errorf("%s: got %v, want %v", check.what, got, check.want)

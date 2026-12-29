@@ -1914,26 +1914,28 @@ func (w *MatchWorker) claimScopedFiles(ctx context.Context, folderID int, pathPr
 	}
 }
 
+// selectRepresentativeGroupFile returns the file a show is matched by: the
+// oldest unlinked one, else the oldest. A stray video in the show's folder
+// doesn't identify the show, so it counts only when there is no episode.
 func selectRepresentativeGroupFile(groupFiles []*models.MediaFile) *models.MediaFile {
-	var (
-		firstUnlinked *models.MediaFile
-		firstAny      *models.MediaFile
-	)
+	var best *models.MediaFile
+	bestRank := 0
 	for _, file := range groupFiles {
 		if file == nil {
 			continue
 		}
-		if firstAny == nil || file.ID < firstAny.ID {
-			firstAny = file
+		rank := 0
+		if strings.TrimSpace(file.ContentID) != "" {
+			rank++
 		}
-		if strings.TrimSpace(file.ContentID) == "" && (firstUnlinked == nil || file.ID < firstUnlinked.ID) {
-			firstUnlinked = file
+		if strings.EqualFold(strings.TrimSpace(file.BaseType), matchContentTypeMovie) {
+			rank += 2
+		}
+		if best == nil || rank < bestRank || (rank == bestRank && file.ID < best.ID) {
+			best, bestRank = file, rank
 		}
 	}
-	if firstUnlinked != nil {
-		return firstUnlinked
-	}
-	return firstAny
+	return best
 }
 
 func hasUnlinkedGroupFile(groupFiles []*models.MediaFile) bool {

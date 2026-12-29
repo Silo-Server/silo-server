@@ -1,5 +1,6 @@
 # The migration that counts source removals does not rewrite every channel.
 ./internal/database TestTVSourceRemovalMigrationRewritesNoChannelDB
 # An upgrade unlinks files whose kind an admin forced or whose title they ignored,
-# or leaves shows that lost their episodes to a film without them.
+# or a show's own samples and loose episodes, or leaves shows that lost their
+# episodes to a film without them.
 ./internal/database TestUnlinkCrossedMixedLibraryFilesMigrationDB

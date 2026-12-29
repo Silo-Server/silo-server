@@ -45,6 +45,7 @@ type FileContentUpdater interface {
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
+	IsStrayVideo(ctx context.Context, fileID int) (bool, error)
 }
 
 // EpisodeLinker extends FileContentUpdater with episode linking.
@@ -10191,6 +10192,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
+	var folderOwnerID string
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
 		claimedGroup, err := s.groupClaimRepo.Get(ctx, folderID, groupKeyVersion, contentGroupKey)
 		if err != nil {
@@ -10204,6 +10206,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				res.ContentID = existing.ContentID
 				return res, nil
 			}
+			folderOwnerID = claimedGroup.ContentID
 		}
 	}
 
@@ -10223,6 +10226,25 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 					s.logLibraryMembershipError("upserting confirmed root membership", existing.ContentID, folderID, err)
 				}
 				res.ContentID = existing.ContentID
+				return res, nil
+			}
+			folderOwnerID = claimedRoot.ContentID
+		}
+	}
+
+	// Dedup 2b: a stray video, such as a sample, follows the show that claims
+	// its folder. Its group can hold another title's files, so leave those.
+	if res.Type == matchContentTypeMovie && folderOwnerID != "" {
+		if show, ok := s.confirmedOwnershipItem(ctx, folderOwnerID, matchContentTypeSeries); ok {
+			stray, err := s.fileRepo.IsStrayVideo(ctx, file.ID)
+			if err != nil {
+				return nil, err
+			}
+			if stray {
+				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, show.ContentID); linkErr != nil {
+					return nil, fmt.Errorf("linking stray video to its show: %w", linkErr)
+				}
+				res.ContentID = show.ContentID
 				return res, nil
 			}
 		}
