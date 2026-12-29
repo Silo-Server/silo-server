@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,6 +16,10 @@ const (
 	episodeSortKeysVersion    = 20261228094857
 	episodeSortIndexesVersion = 20261229182459
 )
+
+// Goose passes the ApplyVersion context to RunDB. Limit index lock waits
+// only for a boot that can actually defer the build.
+type deferEpisodeIndexesKey struct{}
 
 var errEpisodeIndexBusy = errors.New("episode sort index lock unavailable")
 
@@ -63,19 +68,21 @@ func episodeFileSortIndexesMigration() *goose.Migration {
 				return err
 			}
 			defer func() { _ = conn.Close() }()
-			var prior string
-			if err := conn.QueryRowContext(ctx, "SHOW lock_timeout").Scan(&prior); err != nil {
-				return err
-			}
-			defer func() {
-				reset, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				defer cancel()
-				if _, err := conn.ExecContext(reset, "SELECT set_config('lock_timeout', $1, false)", prior); err != nil {
-					retErr = errors.Join(retErr, err)
+			if ctx.Value(deferEpisodeIndexesKey{}) != nil {
+				var prior string
+				if err := conn.QueryRowContext(ctx, "SHOW lock_timeout").Scan(&prior); err != nil {
+					return err
 				}
-			}()
-			if _, err := conn.ExecContext(ctx, "SET lock_timeout = '1s'"); err != nil {
-				return err
+				defer func() {
+					reset, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+					defer cancel()
+					if _, err := conn.ExecContext(reset, "SELECT set_config('lock_timeout', $1, false)", prior); err != nil {
+						retErr = errors.Join(retErr, err)
+					}
+				}()
+				if _, err := conn.ExecContext(ctx, "SET lock_timeout = '1s'"); err != nil {
+					return err
+				}
 			}
 			for _, index := range indexes {
 				build := fmt.Sprintf(`CREATE INDEX CONCURRENTLY %s ON public.episode_catalog_entries (
@@ -110,6 +117,18 @@ func episodeIndexError(err error) error {
 	return err
 }
 
+// CanDeferMigrations reports whether a server can start and accept writes
+// without applying any of these pending versions. In that case the same
+// pending versions on the next start do not prove a failed upgrade.
+func CanDeferMigrations(pending []int64) bool {
+	for _, v := range pending {
+		if v != episodeSortKeysVersion && v != episodeSortIndexesVersion {
+			return false
+		}
+	}
+	return len(pending) != 0
+}
+
 // A deferred upgrade keeps its pre-upgrade backup until it completes.
 // Avoid accumulating another dump on every busy restart when only the
 // episode sort is pending. This probe never authorizes a migration: a
@@ -119,21 +138,13 @@ func onlyBusyEpisodeSort(ctx context.Context, p *migrationProvider) (bool, error
 	if err != nil {
 		return false, err
 	}
-	var keys, indexes bool
+	var pending []int64
 	for _, s := range statuses {
-		if s.State != goose.StatePending {
-			continue
-		}
-		switch s.Source.Version {
-		case episodeSortKeysVersion:
-			keys = true
-		case episodeSortIndexesVersion:
-			indexes = true
-		default:
-			return false, nil
+		if s.State == goose.StatePending {
+			pending = append(pending, s.Source.Version)
 		}
 	}
-	if !keys && !indexes {
+	if !CanDeferMigrations(pending) {
 		return false, nil
 	}
 	tx, err := p.db.BeginTx(ctx, nil)
@@ -141,7 +152,7 @@ func onlyBusyEpisodeSort(ctx context.Context, p *migrationProvider) (bool, error
 		return false, err
 	}
 	probe := "LOCK TABLE public.episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE NOWAIT"
-	if keys {
+	if slices.Contains(pending, episodeSortKeysVersion) {
 		probe = `LOCK TABLE public.media_files, public.episodes, public.media_items IN SHARE MODE NOWAIT;
 			LOCK TABLE public.episode_libraries IN SHARE ROW EXCLUSIVE MODE NOWAIT;
 			LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE NOWAIT`

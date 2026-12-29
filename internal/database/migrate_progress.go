@@ -86,8 +86,12 @@ func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger 
 				"progress", progress,
 				"elapsed", elapsed)
 		})
-		result, err := runner.ApplyVersion(ctx, next.Version, true)
-		for !deferBusySort && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
+		stepCtx := ctx
+		if deferBusySort && next.Version == episodeSortIndexesVersion {
+			stepCtx = context.WithValue(ctx, deferEpisodeIndexesKey{}, true)
+		}
+		result, err := runner.ApplyVersion(stepCtx, next.Version, true)
+		for !deferBusySort && next.Version == episodeSortKeysVersion && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
 			// Explicit migrations keep waiting within the configured budget.
 			result, err = runner.ApplyVersion(ctx, next.Version, true)
 		}
