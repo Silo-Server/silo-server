@@ -20,7 +20,7 @@ type SmartCountRefresher struct {
 }
 
 func (r *SmartCountRefresher) RefreshAll(ctx context.Context) (refreshed int, errs int) {
-	refreshed, errs = r.refreshMatching(ctx, nil)
+	refreshed, errs = r.refreshMatching(ctx, nil, true)
 	if r != nil && r.Pool != nil {
 		if err := r.pruneOrphanedSmartMembers(ctx); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: prune stale smart members failed", "component", "catalog", "error", err)
@@ -67,16 +67,17 @@ func (r *SmartCountRefresher) pruneOrphanedSmartMembers(ctx context.Context) err
 // RefreshLibraries refreshes the smart collections whose rules draw from any
 // of libraryIDs, including those that draw from every library. A scan that
 // adds or removes a library's titles calls it through SmartCountScheduler.
-func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs []int) (refreshed int, errs int) {
+// Without counts it refreshes only the stored members (RefreshSmartMembers).
+func (r *SmartCountRefresher) RefreshLibraries(ctx context.Context, libraryIDs []int, counts bool) (refreshed int, errs int) {
 	if len(libraryIDs) == 0 {
 		return 0, 0
 	}
-	return r.refreshMatching(ctx, libraryIDs)
+	return r.refreshMatching(ctx, libraryIDs, counts)
 }
 
 // refreshMatching refreshes every smart collection when libraryIDs is nil,
 // and otherwise only those drawing from one of them.
-func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []int) (refreshed int, errs int) {
+func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []int, counts bool) (refreshed int, errs int) {
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
 	}
@@ -113,7 +114,12 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 
 	for _, e := range batch {
-		if err := r.refreshOne(ctx, e.id, e.def, true); err != nil {
+		if counts {
+			err = r.refreshOne(ctx, e.id, e.def, true)
+		} else {
+			err = r.RefreshSmartMembers(ctx, e.id)
+		}
+		if err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: collection failed", "component", "catalog", "collection_id", e.id, "error", err)
 			errs++
 			continue
