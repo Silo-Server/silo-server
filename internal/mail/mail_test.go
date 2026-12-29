@@ -5,8 +5,12 @@ import (
 	"errors"
 	"net"
 	"net/textproto"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 type mapSettings map[string]string
@@ -108,5 +112,75 @@ func TestSendReportsWhetherTheServerAcceptedTheMessage(t *testing.T) {
 				t.Fatalf("Send = %v, want an error that leaves delivery uncertain", err)
 			}
 		})
+	}
+}
+
+// A password file keeps everything but its final line ending, and the sender
+// must sign in with exactly that. The other settings are still trimmed.
+func TestLoadConfigKeepsSpacesInThePassword(t *testing.T) {
+	for name, tt := range map[string]struct{ file, want string }{
+		"LF":   {" synthetic  value \n", " synthetic  value "},
+		"CRLF": {" synthetic  value \r\n", " synthetic  value "},
+		"none": {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{}
+			if tt.file != "" {
+				path := filepath.Join(t.TempDir(), "smtp-password")
+				if err := os.WriteFile(path, []byte(tt.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				env["SILO_SMTP_PASSWORD_FILE"] = path
+			}
+			fromEnv, err := config.ReadEnvSettings(func(name string) string { return env[name] },
+				map[string]bool{SettingSMTPPassword: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings := mapSettings(fromEnv.All())
+			settings[SettingEnabled] = " true "
+			settings[SettingSMTPHost] = " smtp.example.com "
+			settings[SettingSMTPPort] = " 2525 "
+			settings[SettingFromAddress] = "silo@example.com"
+
+			cfg, err := NewSMTPSender(settings).loadConfig(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.password != tt.want {
+				t.Errorf("password differs from the file: %d bytes, want %d", len(cfg.password), len(tt.want))
+			}
+			if cfg.host != "smtp.example.com" || cfg.port != 2525 {
+				t.Errorf("host and port = %q, %d, want them trimmed", cfg.host, cfg.port)
+			}
+		})
+	}
+}
+
+// failingSettings fails to read one setting.
+type failingSettings struct {
+	mapSettings
+	key string
+	err error
+}
+
+func (f failingSettings) Get(ctx context.Context, key string) (string, error) {
+	if key == f.key {
+		return "", f.err
+	}
+	return f.mapSettings.Get(ctx, key)
+}
+
+func TestLoadConfigReportsAPasswordItCannotRead(t *testing.T) {
+	unavailable := errors.New("settings unavailable")
+	_, err := NewSMTPSender(failingSettings{
+		mapSettings: mapSettings{
+			SettingEnabled: "true", SettingSMTPHost: "smtp.example.com", SettingFromAddress: "silo@example.com",
+		},
+		key: SettingSMTPPassword,
+		err: unavailable,
+	}).loadConfig(t.Context())
+	if !errors.Is(err, unavailable) {
+		t.Fatalf("loadConfig = %v, want the read error", err)
 	}
 }
