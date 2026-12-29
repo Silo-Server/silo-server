@@ -18,6 +18,7 @@ import {
   restoreLibraryPages,
   type AdminSectionDeleteTarget,
 } from "@/api/adminSections";
+import { invalidateOnNowRows } from "@/hooks/queries/onNowRowsRefresh";
 import { sectionFromV2 } from "@/api/v2/catalog";
 import type {
   HomeLayoutResponse,
@@ -294,6 +295,7 @@ export function useDeleteSection() {
     mutationFn: deleteAdminSection,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: sectionKeys.all });
+      void invalidateOnNowRows(qc);
       void invalidateAdminCollectionQueries(qc);
     },
   });
@@ -359,6 +361,7 @@ export function useDeleteSections() {
       }
       await Promise.all([
         qc.invalidateQueries({ queryKey: sectionKeys.all }),
+        invalidateOnNowRows(qc),
         invalidateAdminCollectionQueries(qc),
       ]);
     },
@@ -453,6 +456,7 @@ export function useRestoreDefaultSections() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: sectionKeys.all });
+      void invalidateOnNowRows(qc);
     },
   });
 }

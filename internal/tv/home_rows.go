@@ -1,11 +1,13 @@
 package tv
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -259,6 +261,66 @@ func (r *Repository) ReplaceAdminHomeRows(ctx context.Context, revision string, 
 		_, err = tx.db.Exec(ctx, `DELETE FROM tv_home_rows WHERE profile_id IS NULL AND NOT (id = ANY($1))`, kept)
 		return err
 	})
+}
+
+// MoveAdminHomeRows moves the administrator's rows off Home sections that the
+// caller's transaction deletes. page is the Home sections as they stood, in
+// order, and to names, for each deleted one, the section its rows go after
+// (nil for the top). Moved rows come after the rows already there, in the
+// order the page showed them. Every other row, and what profiles added or
+// placed themselves, stays as it is.
+//
+// It takes the lock of ReplaceAdminHomeRows and then the rows, so a save of
+// rows read before the move is ErrStaleRevision. In a serializable
+// transaction, a save of these rows committed after its snapshot fails it with
+// 40001, for the caller to retry.
+func MoveAdminHomeRows(ctx context.Context, tx pgx.Tx, page []string, to map[string]*string) error {
+	if len(to) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, 0)`, homeRowsLockClass); err != nil {
+		return fmt.Errorf("locking On Now rows: %w", err)
+	}
+	// NO KEY UPDATE: a profile saving a choice about a row does not wait.
+	rows, err := queryAll(ctx, tx, scanHomeRow, `SELECT `+homeRowColumns+` FROM tv_home_rows
+		WHERE profile_id IS NULL ORDER BY sort_order, id FOR NO KEY UPDATE`)
+	if err != nil {
+		return fmt.Errorf("reading On Now rows: %w", err)
+	}
+	// A row after no section of the page stands at the top.
+	place := func(after *string) int {
+		if after == nil {
+			return -1
+		}
+		return slices.Index(page, *after)
+	}
+	slices.SortStableFunc(rows, func(a, b HomeRow) int { return cmp.Compare(place(a.After), place(b.After)) })
+	last := map[string]int{} // the last sort order after each section; "" is the top
+	for _, row := range rows {
+		after, moved := row.After, false
+		if place(after) < 0 {
+			after = nil
+		} else if target, gone := to[*after]; gone {
+			after, moved = target, true
+		}
+		section := ""
+		if after != nil {
+			section = *after
+		}
+		order := row.SortOrder
+		if prior, some := last[section]; some && moved {
+			order = max(order, prior+1)
+		}
+		last[section] = order
+		if !moved {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tv_home_rows SET after_section = $2, sort_order = $3, updated_at = now() WHERE id = $1`,
+			row.ID, after, order); err != nil {
+			return fmt.Errorf("moving On Now row: %w", err)
+		}
+	}
+	return nil
 }
 
 // HomeRowsRevision is the revision of a list of rows as read: it moves with

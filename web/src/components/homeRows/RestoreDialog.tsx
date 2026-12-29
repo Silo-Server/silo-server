@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { CircleAlert, Library, RotateCcw, Rows3, Trash2, type LucideIcon } from "lucide-react";
+import { CircleAlert, Library, RotateCcw, Rows3, Trash2, Tv, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -132,6 +132,7 @@ export function RestoreDialog({
   otherLibraryLabels,
   rowCount,
   collectionRowTitles,
+  hasOnNowRows,
   restoreAll,
   onRestoreAllChange,
   resetSupported,
@@ -153,6 +154,8 @@ export function RestoreDialog({
   rowCount: number;
   /** Titles of the page's collection rows. */
   collectionRowTitles: string[];
+  /** The page has On Now rows, which a restore keeps. */
+  hasOnNowRows: boolean;
   /** Also restore every library page in `otherLibraryLabels`. */
   restoreAll: boolean;
   onRestoreAllChange: (restoreAll: boolean) => void;
@@ -173,6 +176,7 @@ export function RestoreDialog({
   const bullets: Array<[LucideIcon, string | null]> = [
     [Rows3, rowsLine(t, rowCount, page, pageLabel)],
     [Trash2, collectionLine(t, collectionRowTitles)],
+    [Tv, hasOnNowRows ? t("web.home.rows.restore.onNowKept") : null],
     [Library, otherPagesLine(t, page, otherLibraryLabels, all)],
   ];
   const reset = resetSupported && resetProfiles;
