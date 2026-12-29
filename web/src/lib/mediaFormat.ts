@@ -93,7 +93,7 @@ export function mapAudioLabel(codec: string, atmosEvidence?: string): string {
   return codec.toUpperCase();
 }
 
-/** The audio track fields that can identify a codec and Atmos. */
+/** The audio track fields used for format labels. */
 export interface AudioTrackFormat {
   codec?: string;
   profile?: string;
@@ -105,7 +105,7 @@ export interface AudioTrackFormat {
  * Text beyond the codec that can name Atmos: the FFprobe profile, and the
  * track titles, which some releases tag "Atmos" when the profile is empty.
  */
-export function audioTrackAtmosEvidence(track: AudioTrackFormat): string {
+function audioTrackAtmosEvidence(track: AudioTrackFormat): string {
   return [track.profile, track.title, track.embedded_title].filter(Boolean).join(" ");
 }
 
@@ -115,8 +115,18 @@ export function audioTrackHasAtmos(track: AudioTrackFormat): boolean {
   return codec ? namesAtmos(codec, audioTrackAtmosEvidence(track)) : false;
 }
 
+// A DTS core track can retain a DTS:X title after conversion. Match only
+// FFprobe's profiles, as the server does in overlays.audioTrackLabel.
+export function audioTrackHasDTSX(track: AudioTrackFormat): boolean {
+  return (
+    track.codec?.trim().toLowerCase() === "dts" &&
+    /^DTS-HD (?:MA|HRA) \+ DTS:X(?: IMAX)?$/i.test(track.profile?.trim() ?? "")
+  );
+}
+
 /** Audio-family label for one track ("DD+ Atmos", "TrueHD", …), or "" without a codec. */
 export function audioTrackLabel(track: AudioTrackFormat): string {
+  if (audioTrackHasDTSX(track)) return "DTS:X";
   return track.codec ? mapAudioLabel(track.codec, audioTrackAtmosEvidence(track)) : "";
 }
 
@@ -142,13 +152,14 @@ const TITLE_SEPARATORS = /[\s()·,]+/;
  * numbers alone ("1", "2") is a real title. Each word is looked up on its own,
  * so the check is linear in the title's length.
  */
-export function titleOnlyNamesAudioFormat(title?: string): boolean {
+export function titleOnlyNamesAudioFormat(title?: string, displayedCodec?: string): boolean {
   let namesFormat = false;
   for (const word of (title ?? "").toLowerCase().split(TITLE_SEPARATORS)) {
     if (word === "") {
       continue;
     }
-    if (FORMAT_WORDS.has(word)) {
+    // Keep a title's DTS:X hint unless the same track already shows the badge.
+    if (FORMAT_WORDS.has(word) || (word === "dts:x" && displayedCodec === "DTS:X")) {
       namesFormat = true;
     } else if (!FORMAT_NUMBER.test(word)) {
       return false;

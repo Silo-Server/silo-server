@@ -128,7 +128,9 @@ function AudioTracksPopover({
           const title = language || fallbackTitle;
           const embeddedTitle = track.title?.trim() || track.embedded_title?.trim() || "";
           const meta = [
-            embeddedTitle && embeddedTitle !== title && !titleOnlyNamesAudioFormat(embeddedTitle)
+            embeddedTitle &&
+            embeddedTitle !== title &&
+            !titleOnlyNamesAudioFormat(embeddedTitle, codec)
               ? embeddedTitle
               : "",
             compactAudioMeta(track),

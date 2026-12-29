@@ -299,6 +299,14 @@ const audioAtmos = "Atmos"
 // A conversion can keep the old track title. Let a title refine a known
 // codec only when the two formats are compatible.
 func audioTrackLabel(track models.AudioTrack) string {
+	// A DTS core track can keep the title of its DTS:X source. Only the
+	// matching stream's FFprobe profile confirms the extension.
+	if strings.EqualFold(strings.TrimSpace(track.Codec), "dts") {
+		switch strings.ToUpper(strings.TrimSpace(track.Profile)) {
+		case "DTS-HD MA + DTS:X", "DTS-HD MA + DTS:X IMAX", "DTS-HD HRA + DTS:X", "DTS-HD HRA + DTS:X IMAX":
+			return "DTS:X"
+		}
+	}
 	if strings.Contains(strings.ToLower(track.Profile), "atmos") {
 		return audioAtmos
 	}
