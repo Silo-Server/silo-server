@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
@@ -50,48 +53,86 @@ func TestRebindMovesMemberPickedMeanwhileDB(t *testing.T) {
 	}
 }
 
-// Picking a season or episode after its series' merge has read the selections
-// waits for the merge and then answers that it isn't there, rather than
-// reporting success for a pick the merge deletes, or an internal error.
+// mergeDuplicateEpisode adds a second row for the first episode and returns it
+// with the change that merges the first row into it.
+func (f seasonPickFixture) mergeDuplicateEpisode(t *testing.T) (into string, merge func(context.Context, *pgxpool.Pool) error) {
+	t.Helper()
+	into = f.series + "-e2"
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+		VALUES ($1, $2, $3, 1, 2, 'One')`, into, f.series, f.season(1)); err != nil {
+		t.Fatal(err)
+	}
+	return into, func(ctx context.Context, pool *pgxpool.Pool) error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			return applyEpisodeMerges(ctx, tx, f.series, []episodeMerge{{From: f.episode(), Into: into}})
+		})
+	}
+}
+
+// An episode picked while a duplicate of it is merged within its series
+// follows to the surviving row.
+func TestDuplicateMergeMovesEpisodePickedMeanwhileDB(t *testing.T) {
+	f := newSeasonPickFixture(t, 1)
+	into, merge := f.mergeDuplicateEpisode(t)
+	f.pickDuring(t, "episode_id", f.episode(), func(ctx context.Context) error { return merge(ctx, f.pool) })
+	f.expectPicks(t, into)
+}
+
+// Picking a season or episode after a merge has read the selections waits for
+// the merge and then answers that it isn't there, rather than reporting
+// success for a pick the merge deletes, or an internal error.
 func TestPickOfAMemberBeingMergedAwayIsNotFoundDB(t *testing.T) {
 	t.Run("season", func(t *testing.T) {
 		f := newSeasonPickFixture(t, 2)
-		f.expectPickDuringMergeNotFound(t, f.season(1))
+		f.expectPickDuringMergeNotFound(t, f.season(1), "DELETE FROM media_items", f.mergeSeries(t))
 	})
 	t.Run("episode", func(t *testing.T) {
 		f := newSeasonPickFixture(t, 2)
-		f.expectPickDuringMergeNotFound(t, f.episode())
+		f.expectPickDuringMergeNotFound(t, f.episode(), "DELETE FROM media_items", f.mergeSeries(t))
+	})
+	t.Run("duplicate episode", func(t *testing.T) {
+		f := newSeasonPickFixture(t, 1)
+		_, merge := f.mergeDuplicateEpisode(t)
+		f.expectPickDuringMergeNotFound(t, f.episode(), "DELETE FROM episodes", merge)
 	})
 }
 
-// expectPickDuringMergeNotFound adds id just before the merge deletes its
-// series.
-func (f seasonPickFixture) expectPickDuringMergeNotFound(t *testing.T, id string) {
+// mergeSeries returns the change that merges the series into another.
+func (f seasonPickFixture) mergeSeries(t *testing.T) func(context.Context, *pgxpool.Pool) error {
 	t.Helper()
 	target, _, _ := f.rebindTarget(t)
+	return func(ctx context.Context, pool *pgxpool.Pool) error {
+		return (&MetadataService{dbPool: pool}).rebindItemOnto(ctx, f.series, target, false)
+	}
+}
+
+// expectPickDuringMergeNotFound adds id just before merge runs deleteSQL,
+// which takes id away.
+func (f seasonPickFixture) expectPickDuringMergeNotFound(t *testing.T, id, deleteSQL string, merge func(context.Context, *pgxpool.Pool) error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	added := make(chan error, 1)
-	var rebindPID uint32
+	var mergePID uint32
 	started := false
-	rebindPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
-		if started || !strings.Contains(sql, "DELETE FROM media_items") {
+	mergePool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if started || !strings.Contains(sql, deleteSQL) {
 			return
 		}
 		started = true
 		go func() {
 			added <- catalog.NewLibraryCollectionRepository(f.pool).AddItemIfAbsent(ctx, f.manual, id, 0)
 		}()
-		if err := waitForBlockedBy(ctx, f.pool, rebindPID, added); err != nil {
+		if err := waitForBlockedBy(ctx, f.pool, mergePID, added); err != nil {
 			t.Errorf("adding the member: %v", err)
 			cancel()
 		}
 	}))
-	// The pool's one connection runs the rebind.
-	if err := rebindPool.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&rebindPID); err != nil {
+	// The pool's one connection runs the merge.
+	if err := mergePool.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&mergePID); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&MetadataService{dbPool: rebindPool}).rebindItemOnto(ctx, f.series, target, false); err != nil {
+	if err := merge(ctx, mergePool); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-added; !errors.Is(err, catalog.ErrLibraryCollectionItemNotFound) {

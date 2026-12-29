@@ -337,10 +337,19 @@ func HasUserStateSQL(idExpr string) string {
 // MovePairs moves all episode-level user state for each pair on the caller's
 // transaction, for episodes merged within one series (an episode order
 // change finding two rows for one episode). Run covers moves between items.
+// The caller then deletes the From episodes, so they are locked first: a member
+// being added to a collection is seen, and a later add waits and finds none.
 func MovePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair) (*Report, error) {
 	report := &Report{}
 	if len(pairs) == 0 {
 		return report, nil
+	}
+	from := make([]string, len(pairs))
+	for i, pair := range pairs {
+		from[i] = pair.From
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, from); err != nil {
+		return nil, fmt.Errorf("reattribute: locking episodes: %w", err)
 	}
 	if err := movePairs(ctx, tx, pairs, report); err != nil {
 		return nil, err
