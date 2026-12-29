@@ -229,8 +229,8 @@ func TestALimitedGuideGivesAChannelUpAfterItsThirdMissDB(t *testing.T) {
 				f.refresh(guide)
 			}
 			read(own, full)
-			for _, hours := range []time.Duration{1, 12} {
-				f.now = f.now.Add(hours * time.Hour)
+			for _, later := range []time.Duration{time.Hour, 12 * time.Hour} {
+				f.now = f.now.Add(later)
 				read(own, missing)
 			}
 			f.now = f.now.Add(13 * time.Hour)
