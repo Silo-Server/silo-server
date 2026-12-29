@@ -26,6 +26,7 @@ import {
   breakGlassRequiredText,
   primarySignInInstallations,
 } from "@/lib/externalSignInAdmin";
+import { LOCAL_LOGIN_KEY, SIGNUP_KEY } from "@/lib/signupAvailability";
 import { SaveBar } from "@/components/SaveBar";
 
 import { APP_KEY_SIGN_IN_KEY, AppKeysGroup } from "./AppKeysGroup";
@@ -37,12 +38,11 @@ import { ProviderGroupMappingSection } from "./ProviderGroupMappingSection";
 import { SignInProviderSlot } from "./SignInProviderSlot";
 import { useSignInProviderDrafts } from "./useSignInProviderDrafts";
 
-export const LOCAL_LOGIN_KEY = "auth.local_password_login";
 export const EMAIL_MATCH_KEY = "auth.email_auto_match";
 export const USER_API_KEYS_KEY = "auth.user_api_keys";
 // Both only work for Silo-password accounts: the server refuses a signup while
 // password sign-in is off, and a reset needs a local password to replace.
-const PASSWORD_ACCOUNT_KEYS = ["signup.enabled", "password_reset.self_service_enabled"];
+const PASSWORD_ACCOUNT_KEYS = [SIGNUP_KEY, "password_reset.self_service_enabled"];
 // What a new Silo password must contain (auth.PasswordPolicy on the server).
 const PASSWORD_MIN_LENGTH_KEY = "auth.password_min_length";
 const PASSWORD_UPPERCASE_KEY = "auth.password_require_uppercase";
@@ -344,13 +344,20 @@ export default function SignInSettings() {
           ) : null}
           <SettingField
             label={t("web.admin.settings.signIn.page.publicSignupsLabel")}
-            dirty={form.isDirty("signup.enabled")}
+            dirty={form.isDirty(SIGNUP_KEY)}
             type="toggle"
             description={t("web.admin.settings.signIn.page.publicSignupsDescription")}
-            value={form.getValue("signup.enabled")}
-            onChange={(v) => form.setValue("signup.enabled", v)}
-            restartRequired={restartKeys.has("signup.enabled")}
-            managedByEnv={form.envVar("signup.enabled")}
+            value={form.getValue(SIGNUP_KEY)}
+            onChange={(v) => form.setValue(SIGNUP_KEY, v)}
+            restartRequired={restartKeys.has(SIGNUP_KEY)}
+            managedByEnv={form.envVar(SIGNUP_KEY)}
+            status={
+              localLoginOn ? undefined : (
+                <SettingFieldStatus tone="warn">
+                  {t("web.admin.settings.signIn.page.publicSignupsNeedPasswords")}
+                </SettingFieldStatus>
+              )
+            }
           />
           <SettingField
             label={t("web.admin.settings.signIn.page.passwordResetLabel")}

@@ -102,6 +102,8 @@ const TIER_LABELS: Record<string, MessageKey> = {
 
 const AUTH_ENDPOINT_LABELS: Record<string, MessageKey> = {
   login: "web.admin.settings.security.endpoint.login",
+  // Its own budget. A server that doesn't return one gets no row.
+  demo_login: "web.admin.settings.signIn.page.demoGroup",
   signup: "web.admin.settings.security.endpoint.signup",
   setup: "web.admin.settings.security.endpoint.setup",
   password_change: "web.admin.settings.security.endpoint.passwordChange",
@@ -113,6 +115,10 @@ const AUTH_ENDPOINT_LABELS: Record<string, MessageKey> = {
   key_sign_in: "web.admin.settings.security.endpoint.keySignIn",
   profile_set: "web.admin.settings.security.endpoint.profileSet",
   autoscan_webhook: "web.admin.settings.security.endpoint.autoscanWebhook",
+};
+
+const AUTH_ENDPOINT_DESCRIPTIONS: Record<string, MessageKey> = {
+  login: "web.admin.settings.security.endpoint.loginDescription",
 };
 
 interface RateLimitField {
@@ -350,10 +356,12 @@ export default function SecurityAccessSettings() {
   function endpointRateRow(endpoint: string, label: MessageKey) {
     const budget = config.auth_endpoints[endpoint];
     if (!budget) return null;
+    const description = AUTH_ENDPOINT_DESCRIPTIONS[endpoint];
     return (
       <RateTriadRow
         key={endpoint}
         label={t(label)}
+        description={description && t(description)}
         disabled={updateConfig.isPending}
         perMinute={{
           value: budget.requests_per_minute,

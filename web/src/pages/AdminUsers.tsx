@@ -80,6 +80,7 @@ import { CreateUserDialogContent } from "@/components/admin/users/CreateUserForm
 import { useAdminUserRows } from "@/components/admin/users/useAdminUserRows";
 import { useT } from "@/i18n";
 import { emailDir } from "@/lib/direction";
+import { signupAvailability } from "@/lib/signupAvailability";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE_OPTIONS = ["25", "50", "100"] as const;
@@ -110,7 +111,7 @@ function AdminUsersPage() {
   const busy = useRef(false);
   const formBusy = useRef(false);
   const { data: serverSettings } = useAdminServerSettings();
-  const signupsEnabled = serverSettings?.["signup.enabled"] === "true";
+  const signups = signupAvailability(serverSettings);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = normalizeAdminUsersTab(searchParams.get("tab"));
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -251,21 +252,21 @@ function AdminUsersPage() {
         actions={
           // Below lg the actions take the full width and Add User its own row.
           <div className="flex flex-wrap items-center gap-2 max-lg:w-full">
-            {serverSettings !== undefined && (
+            {signups && (
               <Link
                 to="/admin/settings/sign-in"
                 // The badge keeps its size; the link around it is the 44px target.
                 className="inline-flex w-fit items-center gap-1 hover:opacity-80 max-lg:min-h-11"
               >
                 <Badge
-                  variant={signupsEnabled ? "outline" : "secondary"}
+                  variant={signups.signupsOpen ? "outline" : "secondary"}
                   className={
-                    signupsEnabled
+                    signups.signupsOpen
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
                       : undefined
                   }
                 >
-                  {signupsEnabled
+                  {signups.signupsOpen
                     ? t("web.admin.users.list.signupsOn")
                     : t("web.admin.users.list.signupsOff")}
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -123,5 +123,34 @@ describe("SecurityAccessSettings", () => {
         }),
       ),
     );
+  });
+
+  it("edits the sign-in limit without touching the demo limit beside it", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue(undefined);
+    updateRateLimitMock.mockReturnValue({ mutateAsync, isPending: false });
+    const demo_login = { requests_per_minute: 25, burst: 7 };
+    rateLimitConfigMock.mockReturnValue({
+      data: {
+        ...SERVER_CONFIG,
+        etag: '"a"',
+        auth_endpoints: { ...SERVER_CONFIG.auth_endpoints, demo_login },
+      },
+      isLoading: false,
+    });
+    render(<SecurityAccessSettings />);
+    expect(screen.getByLabelText("Demo mode")).toHaveValue(25);
+    fireEvent.change(screen.getByLabelText("Sign in"), { target: { value: "40" } });
+    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0]![0].config.auth_endpoints).toMatchObject({
+      login: { requests_per_minute: 40, burst: 10 },
+      demo_login,
+    });
+  });
+
+  it("offers no demo limit when the server returns none", () => {
+    render(<SecurityAccessSettings />);
+    expect(screen.getByLabelText("Sign in")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Demo mode")).not.toBeInTheDocument();
   });
 });

@@ -29,6 +29,7 @@ import {
 import { AlertTriangle, MailPlus } from "lucide-react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { signupAvailability } from "@/lib/signupAvailability";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
 import { useMounted } from "@/hooks/useMounted";
@@ -61,6 +62,10 @@ function InvitationManager() {
   const serverSettings = useAdminServerSettings().data;
   const publicURLMissing =
     serverSettings !== undefined && (serverSettings["server.public_url"] ?? "").trim() === "";
+  // Claiming an invitation creates a password account, so the server refuses to
+  // create or replace one while password sign-in is off.
+  const passwordsOff = signupAvailability(serverSettings)?.localLoginOn === false;
+  const inviteBlocked = publicURLMissing || passwordsOff;
   const invitations = history.data?.pages.flatMap((page) => page.items) ?? [];
   const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
@@ -259,7 +264,7 @@ function InvitationManager() {
           }}
         >
           <DialogTrigger asChild>
-            <Button size="sm" className={TOUCH_PRIMARY_ACTION_CLASS} disabled={publicURLMissing}>
+            <Button size="sm" className={TOUCH_PRIMARY_ACTION_CLASS} disabled={inviteBlocked}>
               <MailPlus className="me-1 h-4 w-4" />
               {t("web.admin.settings.invitations.invite.button")}
             </Button>
@@ -295,6 +300,16 @@ function InvitationManager() {
           </DialogContent>
         </Dialog>
       </div>
+      {passwordsOff && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <p className="text-[0.8125rem] leading-relaxed">
+            {t("web.admin.settings.invitations.passwordsOff", {
+              link: (chunks) => <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>,
+            })}
+          </p>
+        </div>
+      )}
       {publicURLMissing && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
@@ -347,7 +362,7 @@ function InvitationManager() {
             emailDelivery={emailDelivery}
             viewerIsOwner={viewerIsOwner}
             resending={resend.isPending || revoke.isPending || !!resendError}
-            resendBlocked={publicURLMissing}
+            resendBlocked={inviteBlocked}
             onResend={(inv, delivery) => void handleResend(inv.id, delivery)}
             onRevoke={(inv) => {
               if (busy.current) return;

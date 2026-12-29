@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   reset: vi.fn(),
   rows: [] as object[],
   groups: undefined as object[] | undefined,
+  settings: {} as Record<string, string>,
 }));
 // The claim link box renders its URL folder by folder, so match its whole text.
 function claimLinkText(url: string) {
@@ -50,9 +51,7 @@ vi.mock("@/hooks/queries/admin/invitations", () => ({
   useRevokeInvitation: () => ({ mutateAsync: vi.fn(), reset: mocks.reset }),
 }));
 vi.mock("@/hooks/queries/admin/settings", () => ({
-  useAdminServerSettings: () => ({
-    data: { "server.public_url": "https://media.example.test" },
-  }),
+  useAdminServerSettings: () => ({ data: mocks.settings }),
 }));
 vi.mock("@/hooks/queries/admin/accessGroups", () => ({
   useAccessGroups: () => ({ data: mocks.groups }),
@@ -72,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.rows = [row];
   mocks.groups = [];
+  mocks.settings = { "server.public_url": "https://media.example.test" };
   localStorage.clear();
   sessionStorage.clear();
   setAccessToken("account");
@@ -160,4 +160,24 @@ it("names an invitation's access group and calls it default only when that is kn
   mocks.groups = undefined;
   view.rerender(<InvitationsTab />);
   expect(groups()).toEqual(["Unknown group", "—", "Unknown group", "—", "—"]);
+});
+
+it("blocks new and replacement invitations only while password sign-in is off", () => {
+  mocks.settings["auth.local_password_login"] = "false";
+  const page = () => (
+    <MemoryRouter>
+      <InvitationsTab />
+    </MemoryRouter>
+  );
+  const { rerender } = render(page());
+  const invite = () => screen.getByRole("button", { name: "Invite someone" });
+  const replace = () => screen.getByRole("button", { name: "Email a new link" });
+  expect(invite()).toBeDisabled();
+  expect(replace()).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Revoke invitation" })).toBeEnabled();
+
+  mocks.settings = { ...mocks.settings, "auth.local_password_login": "true" };
+  rerender(page());
+  expect(invite()).toBeEnabled();
+  expect(replace()).toBeEnabled();
 });
