@@ -723,7 +723,7 @@ func (r *ImageCacheJobRepository) claimDue(ctx context.Context, workerID, target
 	}
 	args := []any{limit, workerID}
 	if targetContentID != "" {
-		args = append(args, targetContentID)
+		args = append(args, targetContentID, imageCacheStorageWaits)
 	}
 	rows, err := r.pool.Query(ctx, claimDueQuery(targetContentID != ""), args...)
 	if err != nil {
@@ -733,7 +733,7 @@ func (r *ImageCacheJobRepository) claimDue(ctx context.Context, workerID, target
 }
 
 // claimDueQuery claims up to $1 due jobs for worker $2, within target scope
-// $3 when targeted.
+// $3 when targeted, leaving out jobs whose last error is one of $4.
 func claimDueQuery(targeted bool) string {
 	due := "next_attempt_at <= NOW()"
 	if targeted {
@@ -748,7 +748,11 @@ func claimDueQuery(targeted bool) string {
 			  AND ` + due + `
 	`
 	if targeted {
-		query += " AND " + imageCacheTargetScope("$3")
+		// retryTargetNow cleared the waits of earlier attempts, so a job that
+		// waits for the artwork store has had its try in this refresh. Taking
+		// it again whenever it is due would keep the refresh going for as long
+		// as an outage lasts.
+		query += " AND " + imageCacheTargetScope("$3") + " AND last_error <> ALL($4)"
 	}
 	return query + `
 			ORDER BY next_attempt_at ASC, id ASC

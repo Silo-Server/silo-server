@@ -454,6 +454,12 @@ func (p *ImageCacheProcessor) CacheTargetArtwork(ctx context.Context, targetCont
 			// job waits for a server that can see its library root; the
 			// check after the loop finds it.
 			failed += stats.Failed
+			// While storage does not answer, every further page would hold the
+			// refresh, and the admin jobs behind it, for up to a job's time.
+			if stats.Deferred > 0 && p.outage.unsettled() {
+				pending = true
+				break
+			}
 			// A page that went back to the queue unstarted (no worker or
 			// budget slot in time) leaves the rest to the background drain
 			// rather than claiming it again.
@@ -596,7 +602,9 @@ type imageCacheStoreItem struct {
 	job      *models.MetadataImageCacheJob
 	deadline time.Time
 	encoded  *EncodedImage
-	lease    *artworkByteLease
+	// encodedAt is when the wait on storage began.
+	encodedAt time.Time
+	lease     *artworkByteLease
 }
 
 // startImageCachePipeline starts a run's pipeline with concurrency encoders,
@@ -872,12 +880,16 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 	// encode while this one's writes wait. Replace the raw source byte reserve
 	// with the encoded WebP size before handing the lease to a store worker.
 	release()
+	if err == nil && ctx.Err() == nil {
+		// Storage never saw an image whose encode took all of the job's time.
+		err = jobCtx.Err()
+	}
 	if err != nil {
 		tally.record(p.finishCachedSource(ctx, item.job, nil, err))
 		return
 	}
 	encodedBytes := encodedImageBytes(encoded)
-	storeItem := imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded, lease: item.lease}
+	storeItem := imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded, encodedAt: time.Now(), lease: item.lease}
 	if item.lease != nil && !item.lease.tryAdjustWithinLimit(encodedBytes) {
 		// Encoded variants grew past the pipeline byte budget: account for the
 		// bytes to pause prefetching and store synchronously instead of
@@ -893,9 +905,8 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 
 // storeEncoded stores an encoded image and finishes its job, within the job's
 // deadline. Run cancellation, before or during the store, requeues the job; a
-// storage error records a failed attempt with backoff. A deadline that passes
-// here was spent waiting on storage, behind other images or on this one, so it
-// counts as storage not answering (storageDown).
+// storage error records a failed attempt with backoff, unless it says that
+// storage does not answer (storageWaitError, storageDown).
 func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVariantEncoder, item imageCacheStoreItem) {
 	defer func() {
 		item.lease.release()
@@ -907,7 +918,7 @@ func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVar
 		if ctx.Err() != nil {
 			item.page.tally.leave(item.job)
 		} else {
-			item.page.tally.record(p.finishCachedSource(ctx, item.job, nil, storageWaitError(jobCtx.Err())))
+			item.page.tally.record(p.finishCachedSource(ctx, item.job, nil, storageWaitError(jobCtx.Err(), item.encodedAt)))
 		}
 		return
 	}
@@ -918,7 +929,7 @@ func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVar
 		item.page.tally.leave(item.job)
 		return
 	}
-	item.page.tally.record(p.finishCachedSource(jobCtx, item.job, result, storageWaitError(err)))
+	item.page.tally.record(p.finishCachedSource(jobCtx, item.job, result, storageWaitError(err, item.encodedAt)))
 }
 
 // DrainUntilIdle processes only jobs that have already been queued by scans,
@@ -1468,10 +1479,19 @@ func (p *ImageCacheProcessor) fetchSource(ctx context.Context, job *models.Metad
 func (p *ImageCacheProcessor) cacheSource(ctx context.Context, job *models.MetadataImageCacheJob, src imageCacheSource) imageCacheProcessResult {
 	var result *CacheImageResult
 	var err error
-	if src.byteCacher != nil {
+	encoder, split := p.cacher.(ImageVariantEncoder)
+	switch {
+	case src.byteCacher != nil && split:
+		// In two steps, to tell a slow encode from storage not answering.
+		var encoded *EncodedImage
+		if encoded, err = encoder.EncodeImageBytes(src.data, src.req); err == nil {
+			encodedAt := time.Now()
+			result, err = encoder.StoreEncodedImage(ctx, encoded)
+			err = storageWaitError(err, encodedAt)
+		}
+	case src.byteCacher != nil:
 		result, err = src.byteCacher.CacheImageBytes(ctx, src.data, src.req)
-		err = storageWaitError(err)
-	} else {
+	default:
 		result, err = p.cacher.CacheImage(ctx, src.req)
 	}
 	return p.finishCachedSource(ctx, job, result, err)
@@ -2269,6 +2289,9 @@ const (
 	// fails on from holding up the others.
 	imageCacheStorageDownRetry       = 2 * time.Minute
 	imageCacheStorageDownRepeatRetry = 10 * time.Minute
+	// imageCacheStorageStall is how long storage must have had an image for a
+	// deadline that passes there to say that it does not answer.
+	imageCacheStorageStall = 30 * time.Second
 )
 
 // errArtworkStorageDown is the last_error of a job whose image could not be
@@ -2280,11 +2303,14 @@ var errArtworkStorageDown = errors.New("artwork storage is not available; waitin
 // artwork store.
 var imageCacheStorageWaits = []string{imageCacheStorageFullError, errArtworkStorageDown.Error()}
 
-// storageWaitError is err from storing an image, marked when the job's deadline
-// passed. Storing is waiting on the store, behind other images or for this one,
-// so a deadline that passes there says the store does not answer.
-func storageWaitError(err error) error {
-	if errors.Is(err, context.DeadlineExceeded) {
+// storageWaitError is err from storing an image encoded at encodedAt, marked
+// when the job's deadline passed after storage had the image for
+// imageCacheStorageStall, behind other images or for this one. With less time
+// than that, the download or the encode used up the job, which is an ordinary
+// failure: deferring it would repeat it forever and pause artwork while storage
+// is fine.
+func storageWaitError(err error, encodedAt time.Time) error {
+	if errors.Is(err, context.DeadlineExceeded) && time.Since(encodedAt) >= imageCacheStorageStall {
 		return fmt.Errorf("%w: %w", errArtworkStorageDown, err)
 	}
 	return err
@@ -2352,10 +2378,10 @@ func (o *storageOutage) over() {
 func (o *storageOutage) explain(err error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.failures == 0 {
+	if o.failures == 0 || !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return storageWaitError(err)
+	return fmt.Errorf("%w: %w", errArtworkStorageDown, err)
 }
 
 func (o *storageOutage) paused() bool {
