@@ -62,10 +62,11 @@ class NetworkLoader {
 function start(limitBytes: number, segments: number) {
   const { fragments, hls } = stream(segments);
   const buffer = new DiskBuffer(limitBytes);
+  const video = { currentTime: 0, playbackRate: 1 } as HTMLVideoElement;
   const attach = () =>
     buffer.attach({
       hls: hls as never,
-      video: { currentTime: 0, playbackRate: 1 } as HTMLVideoElement,
+      video,
       maxAheadSeconds: Infinity,
       onChange: () => {},
       onDownload: () => {},
@@ -82,7 +83,7 @@ function start(limitBytes: number, segments: number) {
     );
     return onSuccess;
   };
-  return { attach, buffer, hls, load };
+  return { attach, buffer, hls, load, video };
 }
 
 describe("DiskBuffer", () => {
@@ -144,6 +145,73 @@ describe("DiskBuffer", () => {
       expect(puts).toHaveLength(0);
     } finally {
       buffer.destroy();
+    }
+  });
+
+  it("skips a marked segment and resumes prefetch on the next idle check after a backward seek", async () => {
+    const startUrl = "https://silo.test/0.m4s";
+    const endUrl = "https://silo.test/1.m4s";
+    const fetch = vi
+      .fn(
+        async (url: string) =>
+          new Response(new ArrayBuffer(1), {
+            headers: url === endUrl ? streamEndHeaders : undefined,
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, video } = start(500 * MIB, 2);
+    video.currentTime = 10;
+    try {
+      await vi.advanceTimersByTimeAsync(2_010);
+      expect(fetch.mock.calls).toEqual([
+        [endUrl, expect.anything()],
+        [endUrl, expect.anything()],
+      ]);
+      expect(puts).toHaveLength(0);
+
+      video.currentTime = 0;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fetch).toHaveBeenLastCalledWith(startUrl, expect.anything());
+      expect(puts).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      buffer.destroy();
+      warn.mockRestore();
+    }
+  });
+
+  it("ignores a marked prefetch response that arrives after detaching", async () => {
+    const fetch = vi
+      .fn(async () => new Response(new ArrayBuffer(1)))
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(new ArrayBuffer(1), { headers: streamEndHeaders });
+      })
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    const { attach, buffer, video } = start(500 * MIB, 1);
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetch).toHaveBeenCalledOnce();
+      buffer.detach();
+      video.currentTime = 10;
+      attach();
+      await vi.advanceTimersByTimeAsync(30);
+
+      video.currentTime = 0;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(puts).toHaveLength(1);
+    } finally {
+      buffer.destroy();
+      warn.mockRestore();
     }
   });
 
