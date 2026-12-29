@@ -52,7 +52,7 @@ func (r *LibraryItemRepository) WithRemovalGrace(grace time.Duration) *LibraryIt
 
 // WithScanInventory lets a full folder scan retire pending moves that
 // predate its inventory. Partial scans cannot determine abandonment.
-// Include titles of missing files already deleted from confirmed empty roots.
+// Include titles of missing files already deleted from removed or confirmed empty roots.
 func (r *LibraryItemRepository) WithScanInventory(at time.Time, deletedContentIDs []string) *LibraryItemRepository {
 	cp := *r
 	cp.moveInventory = at
@@ -592,7 +592,7 @@ func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx p
 	// may just have lost its last file.
 	onlyFileless := mode != reconcileMissingFiles
 	orphanCandidates := removedContentIDs
-	// Confirmed empty roots directly delete files. A previously held title
+	// Removed and confirmed empty roots delete files. A previously held title
 	// can then have neither a membership nor a file to find it by.
 	if contentIDs == nil && len(r.deletedContentIDs) > 0 {
 		orphanCandidates = appendUniqueStrings(orphanCandidates, r.deletedContentIDs...)

@@ -3412,24 +3412,20 @@ func (r *FileRepository) listIDsOutsideRoots(ctx context.Context, folderID int, 
 	return ids, nil
 }
 
-// deleteOutsideRoots transfers or deletes the rows listIDsOutsideRoots returned.
+// retireOutsideRoots transfers, hides or deletes the rows listIDsOutsideRoots returned.
 // It repeats the listing's conditions, because by now an edit may
 // have added the path that holds a row, or a scan may have moved the row to a
 // file inside roots.
-func (r *FileRepository) deleteOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string) (int, error) {
+func (r *FileRepository) retireOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string, grace time.Duration) (catalog.LibraryFileRemoval, error) {
 	if len(ids) == 0 {
-		return 0, nil
+		return catalog.LibraryFileRemoval{}, nil
 	}
 	filter, args, err := outsideRootsFilter(roots, loadedPaths)
 	if err != nil {
-		return 0, fmt.Errorf("deleting files outside roots: %w", err)
+		return catalog.LibraryFileRemoval{}, err
 	}
 	filter += ` AND NOT (identity_json ? 'pending_departure')`
-	deleted, err := catalog.RemoveLibraryFiles(ctx, r.pool, folderID, ids, filter, args...)
-	if err != nil {
-		return 0, fmt.Errorf("deleting files outside roots: %w", err)
-	}
-	return deleted, nil
+	return catalog.RemoveLibraryFiles(ctx, r.pool, folderID, ids, grace, filter, args...)
 }
 
 // GetByFolderAndPathPrefix returns all files for a folder that live under a
