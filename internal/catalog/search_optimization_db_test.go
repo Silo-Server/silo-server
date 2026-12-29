@@ -83,3 +83,62 @@ func TestSearchUsesCustomPlansPostgres(t *testing.T) {
 		t.Fatalf("ranked search retained %d named statements eligible for generic plans", namedSearchPlans)
 	}
 }
+
+// A page full of higher-ranked media titles needs episode matches only for
+// the exact total. Without a total, it should not open the episode index.
+func TestMixedSearchFirstPageDB(t *testing.T) {
+	tracer := &listingCountTracer{}
+	pool := searchOptimizationPool(t, tracer)
+	library, id := seedSearchRelevanceFixture(t, pool)
+	// The same episode is available in a second library. Its indexed
+	// title can differ during a refresh. It still counts only once.
+	var second int
+	if err := pool.QueryRow(t.Context(), "INSERT INTO media_folders(type,name) VALUES('series',$1) RETURNING id", id("second")).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { batchEquivExec(t, pool, "DELETE FROM media_folders WHERE id=$1", second) })
+	batchEquivExec(t, pool, "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES ($1,$2)", id("bts-pilot"), second)
+	batchEquivExec(t, pool, "UPDATE episode_catalog_entries SET title='BTS Alternate' WHERE episode_id=$1 AND media_folder_id=$2", id("bts-pilot"), second)
+	repo := NewItemRepository(pool)
+	filter := AccessFilter{AllowedLibraryIDs: []int{library, second}}
+	// Six media titles leave the seventh (lookahead) row to an episode.
+	page, err := repo.SearchCursorPage(t.Context(), "BTS", nil, 6, nil, filter, true)
+	if err != nil || !page.HasMore || page.Total != 9 || !page.TotalExact {
+		t.Errorf("mixed page total = %d (exact=%v, more=%v), want 9: %v", page.Total, page.TotalExact, page.HasMore, err)
+	}
+	for _, count := range []bool{true, false} {
+		tracer.sent = nil
+		page, err := repo.SearchCursorPage(t.Context(), "BTS", nil, 2, nil, filter, count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !page.HasMore || page.Next == nil || !slices.Equal(contentIDsFromMediaItems(page.Items), []string{id("bts"), id("bts-year")}) {
+			t.Fatalf("first page with count=%t: %+v", count, page)
+		}
+		if page.TotalExact != count || count && page.Total != 9 {
+			t.Errorf("count=%t: total=%d, exact=%t", count, page.Total, page.TotalExact)
+		}
+		if n := len(tracer.sent); n != 1 {
+			t.Errorf("count=%t: search sent %d statements, want one", count, n)
+			continue
+		}
+		if count {
+			continue
+		}
+		stmt := tracer.sent[0]
+		var plans []struct{ Plan playableTargetPlan }
+		if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&plans); err != nil {
+			t.Fatal(err)
+		}
+		var check func(playableTargetPlan)
+		check = func(node playableTargetPlan) {
+			if node.Relation == "episode_catalog_entries" && node.Loops > 0 {
+				t.Errorf("a full title page read episodes %.0f times", node.Loops)
+			}
+			for _, child := range node.Children {
+				check(child)
+			}
+		}
+		check(plans[0].Plan)
+	}
+}
