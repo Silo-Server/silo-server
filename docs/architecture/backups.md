@@ -1040,9 +1040,9 @@ grouped by the admin page that edits each key: a key or prefix with its class.
   one gets the environment's value back at the next start anyway; a
   process one (`scanner.workers`, `matcher.workers`) is never stored, so
   the row stays as other API servers read it. The preview compares the
-  backup with the environment's value (`RestoreTargets.EnvironmentValue`),
-  marks a difference `managed_by_environment`, and restores the rest of the
-  page. An outside-service connection the environment sets any setting of
+  backup with the stored value, or with the environment's value for a process
+  setting (`RestoreTargets.EnvironmentValue`), marks a difference
+  `managed_by_environment`, and restores the rest of the page. An outside-service connection the environment sets any setting of
   (`outboundBundles`, the units the full restore carries) keeps every
   setting of it as it is (`keepEnvironmentBundles`), so a restore never
   pairs the environment's SMTP transport, address, or password with the
