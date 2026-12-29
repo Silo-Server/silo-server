@@ -262,10 +262,12 @@ Blob keys come from the snapshot's references, never from listing the store:
 A backup taken with `backup.include_subtitles` off still dumps every
 `downloaded_subtitles` row. Before writing the files, a full restore checks
 the subtitle keys in `blobs.tar` and, in swap mode, in the live store.
-It removes non-upload tracks missing from both so players can only select
-tracks with files. Older backups could omit generated tracks along with
-downloads. Restoring those tracks requires a new transcription or translation
-job if the files are gone.
+It removes non-upload tracks missing from both, so players don't list
+downloaded or generated tracks that have no file. A before-upgrade backup
+holds no files, so restoring one removes no tracks. Older backups could omit
+generated tracks along with downloads. Restoring those tracks requires a new
+transcription or translation job if the files are gone. Uploading or
+downloading a subtitle again writes back a missing file under its existing row.
 
 For an artwork original (`.../original[.<revision>].<ext>`) the copy also
 takes the stored variants of the same revision in its directory. Only the

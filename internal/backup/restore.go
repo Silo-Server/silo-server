@@ -854,8 +854,9 @@ func RestoreSeparate(ctx context.Context, src *Source, loader DatabaseLoader, op
 		return RestoreReport{}, err
 	}
 	// The copy's files land in an empty directory, so a subtitle the backup
-	// left out is nowhere.
-	if !opts.DatabaseOnly {
+	// left out is nowhere. A database-only backup says nothing about files,
+	// so its rows stay.
+	if !opts.DatabaseOnly && hasBlobs {
 		if err := post.step(stepSubtitles, src.dropOmittedSubtitles(ctx, loader, opts.Into, nil, out)); err != nil {
 			return RestoreReport{}, err
 		}
