@@ -1,4 +1,27 @@
 -- +goose Up
+-- The foreign keys and triggers need these locks. A scan can write the
+-- tables in a different order. Release the whole set on a short wait so
+-- the scan can finish, then retry within the normal migration deadline.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    previous_timeout text := current_setting('lock_timeout');
+BEGIN
+    SET LOCAL lock_timeout = '100ms';
+    LOOP
+        BEGIN
+            LOCK TABLE public.media_files, public.episodes, public.scan_runs, public.episode_libraries
+                IN SHARE ROW EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            PERFORM pg_sleep(0.05);
+        END;
+    END LOOP;
+    PERFORM set_config('lock_timeout', previous_timeout, true);
+END;
+$$;
+-- +goose StatementEnd
+
 -- media_files holds the first episode's date. Later episodes can have
 -- different dates, and each can return on its own while the file is missing.
 CREATE TABLE public.spanned_episode_holds (
@@ -121,6 +144,22 @@ FOR EACH ROW WHEN (
 ) EXECUTE FUNCTION public.drop_spanned_episode_holds();
 
 -- +goose Down
+-- The previous schema has nowhere to keep later episodes' dates. Drain
+-- writers before checking, including a scan committing while we wait.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+SET LOCAL lock_timeout = '2s';
+LOCK TABLE public.media_files, public.episode_libraries, public.spanned_episode_holds
+    IN ACCESS EXCLUSIVE MODE;
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.spanned_episode_holds) THEN
+        RAISE EXCEPTION 'Cannot roll back while missing files hold episode dates. Retry after the episodes return or the missing files expire.';
+    END IF;
+END;
+$$;
+-- +goose StatementEnd
+
 DROP TRIGGER media_files_drop_spanned_episode_holds ON public.media_files;
 DROP TRIGGER episode_libraries_consume_spanned_first_seen ON public.episode_libraries;
 DROP TRIGGER episode_libraries_restore_spanned_first_seen ON public.episode_libraries;

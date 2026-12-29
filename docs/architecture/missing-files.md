@@ -103,6 +103,11 @@ item is deleted: a later item with the same content ID is a new arrival. Only
 removals that leave a missing file behind are held, so relinking a present
 file to another title does not carry the old date over.
 
+The migration for spanned episodes retries short lock waits so a scan can
+finish during an upgrade. Its rollback refuses to drop the table while
+it holds dates. The previous schema can store only the first episode's
+date. Retry once the episodes return or the missing rows are purged.
+
 The trash sweep (`FileRepository.DeleteMissingByFolder`) keeps the rows of an
 item that exists without any membership, whatever their age, except for movies
 and series retained for playback history (`HasVideoPlaybackSQL`).
