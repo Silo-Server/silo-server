@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginInstallation } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 import { groupMappingKeys } from "@/hooks/queries/admin/groupMapping";
+import { useT } from "@/i18n";
 
 import AdminPluginDetail from "./AdminPluginDetail";
 
@@ -124,7 +125,11 @@ describe("AdminPluginDetail", () => {
 
   describe("uninstalling a sign-in plugin", () => {
     const mapping = { state: "on", fallback_access_group_id: "1", rules: [] };
-    const keepLinks = /To keep the links, turn the plugin off instead/;
+    // Read from the catalog, so a wording change there doesn't fail this test.
+    const keepLinks = () =>
+      renderHook(() => useT()).result.current("web.admin.plugins.detail.uninstallKeepLinks", {
+        name: "authentik",
+      });
     const unknown = /couldn’t check how many accounts/;
 
     async function openUninstall() {
@@ -155,7 +160,7 @@ describe("AdminPluginDetail", () => {
       const dialog = await openUninstall();
       expect(dialog).toHaveTextContent("6 accounts lose their link to authentik");
       expect(dialog).toHaveTextContent("4 accounts move to Free now");
-      expect(dialog).toHaveTextContent(keepLinks);
+      expect(dialog).toHaveTextContent(keepLinks());
       expect(dialog).not.toHaveTextContent(unknown);
     });
 
@@ -166,7 +171,7 @@ describe("AdminPluginDetail", () => {
       vi.mocked(v2).mockImplementation(answer as never);
       const dialog = await openUninstall();
       expect(dialog).toHaveTextContent(unknown);
-      expect(dialog).toHaveTextContent(keepLinks);
+      expect(dialog).toHaveTextContent(keepLinks());
       expect(dialog).not.toHaveTextContent(/lose their link|accounts move/);
     });
   });
