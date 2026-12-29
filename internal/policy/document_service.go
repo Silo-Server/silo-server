@@ -65,6 +65,11 @@ func (s *DocumentService) SetEnabled(ctx context.Context, id int64, enabled bool
 			if witness == AnyDocumentRevision {
 				witness = snapshot.Document.Revision
 			}
+		} else {
+			var err error
+			if checked, err = s.guardTurnOff(ctx, id); err != nil {
+				return DocumentMutation{}, err
+			}
 		}
 		return s.store.setEnabled(ctx, id, enabled, &witness, checked, s.system.EvalTimeout())
 	})
@@ -89,16 +94,12 @@ func (s *DocumentService) applyChecked(ctx context.Context, mutate func() (Docum
 
 // guardManagementAccess refuses version when the policy it would produce denies
 // the current administrator the requests that manage policies, including the one
-// that would turn it off again. The candidate runs in a throwaway engine with
-// the other enabled sources; nothing is logged as a decision. It returns the
-// policy generation it checked against, for the write to hold on to. A version
-// that does not compile is left to the store, which refuses it.
+// that would turn it off again. It returns the policy generation it checked
+// against, for the write to hold on to. A version that does not compile is left
+// to the store, which refuses it.
 func (s *DocumentService) guardManagementAccess(ctx context.Context, domain string, version Version) (*int64, error) {
 	if !version.CompiledOK {
 		return nil, nil
-	}
-	if s.access == nil {
-		return nil, errors.New("policy management access check unavailable")
 	}
 	sources, generation, err := simulationSources(ctx, s.store)
 	if err != nil {
@@ -108,6 +109,34 @@ func (s *DocumentService) guardManagementAccess(ctx context.Context, domain stri
 		return nil, err
 	}
 	sources[domain] = ActiveSource{DocumentID: version.DocumentID, VersionID: version.ID, Source: version.RegoSource}
+	return s.checkManagementAccess(ctx, sources, generation)
+}
+
+// guardTurnOff is guardManagementAccess for turning a document off: another
+// override may allow administrators only while this one defines something. The
+// document's own source is never compiled, so a broken one can be turned off,
+// and one that isn't running is not judged.
+func (s *DocumentService) guardTurnOff(ctx context.Context, id int64) (*int64, error) {
+	sources, generation, err := simulationSources(ctx, s.store)
+	if err != nil {
+		return nil, err
+	}
+	for domain, source := range sources {
+		if source.DocumentID == id {
+			delete(sources, domain)
+			return s.checkManagementAccess(ctx, sources, generation)
+		}
+	}
+	return &generation, nil
+}
+
+// checkManagementAccess decides the current administrator's own request with
+// sources in a throwaway engine; nothing is logged as a decision. It returns
+// generation when they keep access to policy management.
+func (s *DocumentService) checkManagementAccess(ctx context.Context, sources map[string]ActiveSource, generation int64) (*int64, error) {
+	if s.access == nil {
+		return nil, errors.New("policy management access check unavailable")
+	}
 	engine, err := NewEngineWithCustom(ctx, sources, WithRevision(generation), WithEvalTimeout(s.system.EvalTimeout()))
 	if err != nil {
 		return nil, err

@@ -89,7 +89,7 @@ func adminPolicyError(err error) *Problem {
 	case errors.Is(err, policy.ErrDomainAlreadyEnabled):
 		return NewProblem(TypeConflict, "Another document is enabled for this policy domain.")
 	case errors.Is(err, policy.ErrPolicyLocksOutAdmin):
-		return NewProblem(TypePolicyLockout, "This override would stop you from managing policies, so it was not applied.")
+		return NewProblem(TypePolicyLockout, "This change would stop you from managing policies, so it was not saved.")
 	case errors.Is(err, policy.ErrDocumentHasActiveVersion):
 		return NewProblem(TypeConflict, "A document with an active version cannot be deleted.")
 	case errors.Is(err, policy.ErrVersionNotCompiled), errors.Is(err, policy.ErrCompileFailed), errors.Is(err, policy.ErrPolicySlowEval), errors.Is(err, policy.ErrPolicyEvalFailed), errors.Is(err, policy.ErrUnsupportedDomain), errors.Is(err, policy.ErrUnknownDecision):

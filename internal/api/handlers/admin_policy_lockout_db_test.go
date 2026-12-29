@@ -120,6 +120,83 @@ func TestPolicyOverridesCannotLockOutTogetherDB(t *testing.T) {
 	}
 }
 
+// TestPolicyOverrideTurnOffCannotLockOutItsAdminDB: turning off an override
+// that another one needs in order to allow administrators is refused, also when
+// the other is applied during the check. Turning off stays possible for an
+// override that denies the administrator or no longer compiles.
+func TestPolicyOverrideTurnOffCannotLockOutItsAdminDB(t *testing.T) {
+	const (
+		denyUnlessOpen = `override(_, i) := {"allowed": false} if {
+	i.permission == "acting_admin"
+	not data.silo_custom.scope.open
+}`
+		open = "open := true\n\noverride(_, _) := {}"
+	)
+	setup := func(t *testing.T, permissionBody, scopeBody string) (f *policyLockoutFixture, ctx context.Context, scope policy.Document, applyPermission func()) {
+		t.Helper()
+		f, ctx = newPolicyLockoutFixture(t)
+		h := f.handler(f.access)
+		permission, deny := f.document(ctx, h, policy.DomainPermission, permissionBody)
+		scope, version := f.document(ctx, h, policy.DomainScope, scopeBody)
+		if _, err := f.store.Activate(ctx, scope.ID, version.ID, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		return f, ctx, scope, func() {
+			t.Helper()
+			if _, err := h.ActivateAdminPolicyVersion(ctx, permission.ID, deny.ID, policy.AnyDocumentRevision); err != nil {
+				t.Fatalf("activating the permission override: %v", err)
+			}
+		}
+	}
+	requireRefused := func(t *testing.T, f *policyLockoutFixture, ctx context.Context, scope policy.Document, err error) {
+		t.Helper()
+		if !errors.Is(err, policy.ErrPolicyLocksOutAdmin) {
+			t.Errorf("turning off the scope override: %v, want ErrPolicyLocksOutAdmin", err)
+		}
+		if doc, err := f.store.GetDocument(ctx, scope.ID); err != nil || !doc.Enabled {
+			t.Errorf("the scope override = %+v, %v; want it still on", doc, err)
+		}
+		if allowed, err := f.access(ctx, f.system.PDP()); err != nil || !allowed {
+			t.Errorf("the administrator can manage policies = %v, %v; want true", allowed, err)
+		}
+	}
+
+	t.Run("needed by another", func(t *testing.T) {
+		f, ctx, scope, applyPermission := setup(t, denyUnlessOpen, open)
+		applyPermission()
+		_, err := f.handler(f.access).SetAdminPolicyEnabled(ctx, scope.ID, false, policy.AnyDocumentRevision)
+		requireRefused(t, f, ctx, scope, err)
+	})
+	t.Run("needed by one applied meanwhile", func(t *testing.T) {
+		f, ctx, scope, applyPermission := setup(t, denyUnlessOpen, open)
+		checks := 0
+		h := f.handler(func(ctx context.Context, pdp *policy.PDP) (bool, error) {
+			allowed, err := f.access(ctx, pdp)
+			if checks++; checks == 1 {
+				applyPermission()
+			}
+			return allowed, err
+		})
+		_, err := h.SetAdminPolicyEnabled(ctx, scope.ID, false, policy.AnyDocumentRevision)
+		requireRefused(t, f, ctx, scope, err)
+	})
+	for name, body := range map[string]string{
+		"harmful": `override(_, _) := {"profile_verified": false}`,
+		"broken":  `override(_, _) := {}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ctx, scope, _ := setup(t, denyUnlessOpen, body)
+			if name == "broken" {
+				f.exec(`UPDATE policy_document_versions SET rego_source = 'broken' WHERE document_id = $1`, scope.ID)
+			}
+			result, err := f.handler(f.access).SetAdminPolicyEnabled(ctx, scope.ID, false, policy.AnyDocumentRevision)
+			if err != nil || result.Document.Enabled || result.Application.Err() != nil {
+				t.Errorf("turning it off = %+v, %v; want it off and loaded", result, err)
+			}
+		})
+	}
+}
+
 // policyLockoutFixture is the policy store an administrator's requests write to
 // and the check they pass. newPolicyLockoutFixture also returns the context of
 // one such request, made on the administrator's primary profile.

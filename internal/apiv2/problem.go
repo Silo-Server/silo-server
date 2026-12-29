@@ -82,8 +82,8 @@ var TypeBackupUnauthenticated = ProblemType{"backup_unauthenticated", http.Statu
 // restart the API servers first.
 var TypeNodeDeploymentManaged = ProblemType{"node_deployment_managed", http.StatusConflict, "Node managed by deployment configuration"}
 
-// TypePolicyLockout: activating or enabling this policy override would deny the
-// administrator making the request access to policy management, so nothing was
+// TypePolicyLockout: activating this policy override, or turning it on or off,
+// would deny the administrator making the request access to policy management, so nothing was
 // changed.
 var TypePolicyLockout = ProblemType{"policy_lockout", http.StatusConflict, "Policy would lock you out"}
 

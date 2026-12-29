@@ -55,6 +55,9 @@
 # An administrator must not be able to apply a policy override that closes the policy editor to them.
 ./internal/api/handlers TestPolicyOverrideCannotLockOutItsAdminDB
 
+# Turning off a policy override that another one needs must not close the policy editor to the administrator.
+./internal/api/handlers TestPolicyOverrideTurnOffCannotLockOutItsAdminDB
+
 # Two overrides applied at the same time must not together close the policy editor to every administrator.
 ./internal/api/handlers TestPolicyOverridesCannotLockOutTogetherDB
 
