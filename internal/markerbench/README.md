@@ -24,9 +24,10 @@ To compare a change to the detector, build the tool before and after the change
 and run both over the same input. `run.json` holds a digest of every line a run
 included, also for files that are not scored, because those still take part in
 their season's comparison. `compare` refuses runs with different digests, modes
-or labels, and run directories written before the digest existed. `-series FILE` limits `run`, `score` and
-`compare` to the series listed in `FILE`, one per line. `-seasons` and `-movies`
-can be repeated. `score -cases FILE` also writes each file's result and cause.
+or labels, and run directories written before the digest existed.
+
+`-series FILE` limits `run`, `score` and `compare` to the series listed in
+`FILE`, one per line. `-seasons` and `-movies` can be repeated. `score -cases FILE` also writes each file's result and cause.
 The same input gives byte-identical output for any `-workers` value.
 
 ## Modes
@@ -95,11 +96,40 @@ Times are in seconds and IDs are random.
   chapter titles (`generic_chapter_titles`) are not scored unless a label keeps
   them.
 
+## Making an export
+
+The repository has no exporter because an export describes a real library. Read
+in small batches with a statement timeout; `media_files` and
+`media_intro_fingerprints` are large.
+
+- Take whole seasons and every file admitted by `baseCandidateWhere` and
+  `movieCandidateWhere` in `internal/intromarkers`. From `media_files`, read
+  duration, chapters, stored markers, codecs, audio tracks and edition; from
+  `episodes`, read the season; from `media_intro_fingerprints`, read `points`
+  (payload) and `fingerprint_format` (format), mapping `kind`
+  `intro_fingerprint` to `artifacts.intro`, `credits_fingerprint` to
+  `artifacts.credits` and `credits_tail` to `artifacts.tail`. Where a file has
+  several `config_hash` rows per `kind`, take the current one from the key
+  functions in `internal/intromarkers`.
+- Compute chapter classes, `opening_named`, `recap_prefix`, `truth_intro` and
+  `truth_credits` with the production functions on the real chapter titles
+  before dropping them. Leave out all titles, paths and people. Replace every ID
+  with a random one, keeping file and episode ID order within a season because
+  the matcher breaks ties by it.
+- The server skips the tail pass on files with a credits chapter, so files with
+  credits truth have no stored tail. To score video credits, run
+  `creditsTailRequest` (`movieTailRequest` for movies) in
+  `internal/intromarkers` on those files and export the result.
+- Only fingerprints cached since silences were added carry them
+  (`chromaprint+silence:v1`); score files with and without silences separately
+  (`score` prints both). Hold some series back before tuning, splitting by
+  series and never by episode.
+
 ## Labels
 
-Without `-labels`, the exported `truth_intro` and `truth_credits` are the truth. A labels file corrects
-them without touching the export. `markerbench labels RUN > labels.csv` writes
-one to start from.
+Without `-labels`, the exported `truth_intro` and `truth_credits` are the truth.
+A labels file corrects them without touching the export.
+`markerbench labels RUN > labels.csv` writes one to start from.
 
 | Column | Meaning |
 |---|---|
@@ -111,10 +141,10 @@ one to start from.
 | `status` | `keep`, `fix` or `drop`. |
 | `reason` | Free text. Not read. |
 
-- `keep` uses the times given, or the exported range without them. For an intro
-  with neither, it confirms that the file has none.
-- `fix` uses the times given. Without times, it says the file has no intro. For
-  credits, that leaves the file out, as `drop` does.
+- `keep` uses the times given, or the exported range when none are given. For an
+  intro with neither, it confirms that the file has none.
+- `fix` uses the times given. Without times, for an intro it says the file has
+  none; for credits it leaves the file out, as `drop` does.
 - `drop` leaves the file and kind out of every number.
 
 Files not mentioned in the labels file keep the exported truth, and `score` and
@@ -123,8 +153,8 @@ Files not mentioned in the labels file keep the exported truth, and `score` and
 ## Scores
 
 Intros, files without an intro, episode credits and movie credits are scored
-separately. The denominator is every file with truth, found or not, and for
-files without an intro, every such file.
+separately. The denominator is every file with truth, found or not; for files without an
+intro, it is every file known to have none.
 
 | Measure | Meaning |
 |---|---|
@@ -133,7 +163,7 @@ files without an intro, every such file.
 | wrong | The marker does not overlap the truth. Such a marker counts as neither early nor over. |
 | early | It starts more than 5 seconds before the truth. For credits with a `visible_start`, only when it also starts before that. |
 | early unchecked | The part of `early` that has no `visible_start` and is counted as `early` to err on the safe side. |
-| over | It ends more than 5 seconds after the truth. For credits, only when `bounded` is true. |
+| over | It ends more than 5 seconds after the truth. For credits, only when `bounded` is `true`. |
 | short | It ends more than 5 seconds before the truth ends, and is not wrong. It skips no story and is not part of harmful. |
 | harmful | Any of wrong, early and over. |
 | false intro | An intro on a file that has none. |
