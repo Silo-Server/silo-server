@@ -119,7 +119,7 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 		WITH scoped AS MATERIALIZED (
 			SELECT mf.id, mf.episode_id, mf.multi_episode_end > mf.multi_episode_start AS spans
 			FROM media_files mf
-			WHERE mf.media_folder_id = $1
+			WHERE ` + catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]") + `
 			  AND mf.missing_since IS NULL
 			  AND mf.episode_id IS NOT NULL
 			  AND (` + strings.Join(scopeConds, " OR ") + `)
@@ -290,10 +290,10 @@ func (r *ReleaseRepository) RecordItemAvailabilityForPaths(ctx context.Context, 
 	}
 	query := `
 		INSERT INTO ` + k.AvailabilityTable + ` ` + insertCols + `
-		SELECT DISTINCT mf.media_folder_id, mi.content_id` + selectExtra + `
+		SELECT DISTINCT $1::int, mi.content_id` + selectExtra + `
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id AND mi.type = $2
-		WHERE mf.media_folder_id = $1
+		WHERE ` + catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]") + `
 		  AND mf.missing_since IS NULL
 		  AND mf.episode_id IS NULL
 		  AND mf.content_id IS NOT NULL
