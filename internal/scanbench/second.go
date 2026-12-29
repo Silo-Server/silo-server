@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
 
 // A second server is another process of this binary on the same database, with
@@ -260,7 +261,7 @@ func (w *secondWorker) rest() (int, error) {
 	return task.rest()
 }
 
-// matchTask runs what the server's match task runs, over and over.
+// matchTask runs the server's match task over and over, as its trigger does.
 type matchTask struct {
 	stop    chan struct{}
 	done    sync.WaitGroup
@@ -268,8 +269,20 @@ type matchTask struct {
 	err     error
 }
 
+// Report adds up the files of the runs that ended.
+func (t *matchTask) Report(percent float64, message string) {
+	var files int
+	if n, _ := fmt.Sscanf(message, "Processed %d files", &files); n == 1 && percent == 100 {
+		t.matched += files
+	}
+}
+
+func (t *matchTask) SetResultData(json.RawMessage) {}
+
 func startMatchTask(ctx context.Context, b *bench) *matchTask {
 	t := &matchTask{stop: make(chan struct{})}
+	task := tasks.NewMatchMediaTask(b.matcher)
+	ctx = context.WithValue(ctx, phaseKey{}, "match task")
 	t.done.Go(func() {
 		for {
 			select {
@@ -277,11 +290,9 @@ func startMatchTask(ctx context.Context, b *bench) *matchTask {
 				return
 			case <-time.After(cmp.Or(b.cfg.MatchTaskEvery, matchTaskEvery)):
 			}
-			due, err := b.matcher.HasWork(ctx)
+			due, err := task.ShouldRun(ctx)
 			if err == nil && due {
-				var matched int
-				matched, err = b.matcher.ProcessBatch(context.WithValue(ctx, phaseKey{}, "match task"))
-				t.matched += matched
+				err = task.Execute(ctx, t)
 			}
 			if err != nil {
 				t.err = err
