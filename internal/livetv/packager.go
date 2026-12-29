@@ -235,8 +235,9 @@ type Playlist struct {
 	Hold time.Duration
 	// HoldBack is how far from live a player that comes now is to stay, where the target
 	// duration in Body is longer than the channel's; 0 elsewhere. It can change, and what a
-	// player was told may not (HoldBackAt).
-	HoldBack time.Duration
+	// player was told may not (HoldBackAt). A worker never says one: a QuickRendition is not
+	// packaged there.
+	HoldBack time.Duration `json:"-"`
 }
 
 // Segment is one segment's bytes.
