@@ -40,11 +40,12 @@ func makeTestJPEG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// mockS3 records all Put calls for test assertions.
+// mockS3 records all Put calls and content lookups for test assertions.
 type mockS3 struct {
-	mu     sync.Mutex
-	puts   []string
-	bucket string
+	mu      sync.Mutex
+	puts    []string
+	lookups int
+	bucket  string
 }
 
 type trackedRevision struct {
@@ -57,6 +58,11 @@ type recordingRevisionTracker struct {
 	mu    sync.Mutex
 	calls []trackedRevision
 	err   error
+}
+
+func (t *recordingRevisionTracker) StartArtworkRevision(ctx context.Context, originalPath, imageType string) (bool, error) {
+	known := slices.ContainsFunc(t.recorded(), func(call trackedRevision) bool { return call.originalPath == originalPath })
+	return !known, t.TrackArtworkRevision(ctx, originalPath, imageType, nil)
 }
 
 func (t *recordingRevisionTracker) TrackArtworkRevision(_ context.Context, originalPath, imageType string, objectKeys []string) error {
@@ -87,7 +93,12 @@ func (m *mockS3) Put(_ context.Context, key string, _ []byte) error {
 
 func (m *mockS3) Bucket() string { return m.bucket }
 
-func (m *mockS3) Matches(context.Context, string, []byte) (bool, error) { return false, nil }
+func (m *mockS3) Matches(_ context.Context, key string, _ []byte) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lookups++
+	return slices.Contains(m.puts, key), nil
+}
 
 func (m *mockS3) keys() []string {
 	m.mu.Lock()
@@ -131,6 +142,32 @@ func TestCacheBytesTracksPendingThenExactRevision(t *testing.T) {
 	sort.Strings(wantKeys)
 	if !slices.Equal(calls[1].objectKeys, wantKeys) {
 		t.Fatalf("completed keys = %v, want %v", calls[1].objectKeys, wantKeys)
+	}
+}
+
+// A revision nobody uploaded before is stored without asking the store for each
+// size first. One on record is compared, and not uploaded again.
+func TestCacheBytesLooksUpOnlyKnownRevisions(t *testing.T) {
+	s3 := &mockS3{bucket: "artwork"}
+	cacher := newWithHTTPClient(s3, nil)
+	cacher.SetArtworkRevisionTracker(&recordingRevisionTracker{})
+	data := makeTestJPEG(t)
+	req := CacheRequest{ProviderID: testTMDBProviderID, ContentType: testMoviesContentType, ContentID: "335984", ImageType: metadata.ImagePoster}
+
+	first, err := cacher.CacheBytes(t.Context(), data, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes := len(first.VariantPaths)
+	if s3.lookups != 0 || first.UploadedVariants != sizes {
+		t.Errorf("new revision: %d lookups and %d uploads, want 0 and %d", s3.lookups, first.UploadedVariants, sizes)
+	}
+	again, err := cacher.CacheBytes(t.Context(), data, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s3.lookups != sizes || again.ExistingVariants != sizes || len(s3.puts) != sizes {
+		t.Errorf("known revision: %d lookups, %d reused, %d uploads in all, want %d each", s3.lookups, again.ExistingVariants, len(s3.puts), sizes)
 	}
 }
 
