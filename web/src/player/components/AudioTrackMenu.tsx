@@ -38,10 +38,11 @@ function describeTrack(t: Translate, track: PlayerAudioTrack, index: number): Tr
   // than a run-together "en aac 5.1".
   const streamTitle = track.title || track.embedded_title || "";
   const codec = audioTrackLabel(track);
+  const repeatsFormat =
+    (language || codec === "DTS:X") && titleOnlyNamesAudioFormat(streamTitle, codec);
   const title =
-    (streamTitle && !(language && titleOnlyNamesAudioFormat(streamTitle, codec))
-      ? streamTitle
-      : language) || t("web.player.audioMenu.trackFallback", { number: index + 1 });
+    (streamTitle && !repeatsFormat ? streamTitle : language) ||
+    t("web.player.audioMenu.trackFallback", { number: index + 1 });
   // Codec and layout are what tell two tracks in the same language apart; the
   // bitrate and sample detail stay in Playback info.
   const metaParts = [
