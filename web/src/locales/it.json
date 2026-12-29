@@ -196073,6 +196073,44 @@
       "value": "Funzionalità IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Viene eseguito alle 04:00 nel fuso orario del server, conserva 7 copie ed esegue un backup prima degli aggiornamenti."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo esegue il backup del database e di immagini, avatar e sottotitoli caricati, non dei tuoi file multimediali. Puoi modificare la pianificazione in seguito in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le impostazioni di backup del server."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket in uso: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Tieni il server al sicuro con i backup"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196125,6 +196163,12 @@
       "value": "Impossibile caricare le impostazioni del server."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Inserisci un indirizzo completo, ad esempio http://192.168.1.20:8080, senza percorso."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -196152,7 +196196,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Per raggiungere le app iOS e Android, Silo invia una richiesta tramite il relay push del progetto Silo e poi tramite Apple o Google. Il relay non riceve mai titoli, testi dei messaggi o nomi. L’app recupera i contenuti dal tuo server."
+      "value": "Usa il servizio Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196164,7 +196208,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Consentire le notifiche su telefono e tablet?"
+      "value": "Attiva le notifiche push"
     }
   ],
   "web.setup.choices.reload": [
@@ -196615,10 +196659,40 @@
       "value": "Le tue librerie"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titoli e immagini"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Quali provider interroga Silo, in che ordine e se leggere i file salvati accanto ai tuoi contenuti."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nuova libreria"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Impossibile monitorare le modifiche"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Anteprime e rilevamento delle parti da saltare"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniature dei capitoli, anteprime di scorrimento e individuazione delle parti da saltare. Queste operazioni vengono eseguite dal processore in background."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196697,6 +196771,12 @@
     {
       "type": 0,
       "value": "Aggiungi i tuoi contenuti"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Monitoraggio delle modifiche attivo"
     }
   ],
   "web.setup.media.addFailed": [
@@ -196803,6 +196883,18 @@
     {
       "type": 0,
       "value": "Nessuna cartella multimediale trovata"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Altre lingue"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Lingua di riserva quando manca un titolo e lingue aggiuntive da salvare durante la prima scansione."
     }
   ],
   "web.setup.media.overlaps": [
@@ -197353,6 +197445,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197545,6 +197643,24 @@
     {
       "type": 0,
       "value": "Ricerca dei tuoi titoli…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configura Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Consenti a Sonarr, Radarr e altre app di avvisare Silo all’arrivo di nuovi file"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Conferma la chiave di backup"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -198377,6 +198493,168 @@
     {
       "type": 0,
       "value": "Lascia vuoto per mantenere il nome utente salvato."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Silo sta verificando se può monitorare queste cartelle…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo aggiorna questa libreria in pochi secondi quando vengono aggiunti, rinominati o rimossi dei file."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo non può monitorare "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "La scansione notturna troverà comunque i nuovi file. Per rilevarli prima, al termine della configurazione iniziale imposta Autoscan, così Sonarr, Radarr e altre app avviseranno Silo all’arrivo dei file."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Questo server ha raggiunto il limite di cartelle monitorate, quindi Silo non può monitorare "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " si trova su un’unità di rete ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), che non comunica le modifiche a Silo, quindi Silo non può monitorare questa cartella."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "È passato un minuto e Silo non ha rilevato alcuna modifica in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Solo la scansione notturna, Autoscan o “Analizza ora” troveranno i nuovi file."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Questo server consente a Silo di monitorare queste cartelle. Fai un test per assicurarti che le modifiche vengano rilevate."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Monitora le modifiche"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testa il monitoraggio"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Ripeti il test"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Vale qualsiasi modifica fatta direttamente in quella cartella. Silo attenderà un minuto e aggiornerà questa pagina non appena ne rileva una."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile eseguire il test."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Crea una nuova cartella in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " si trova su un’unità condivisa o in pool ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Le modifiche fatte al di fuori di questo punto di montaggio potrebbero non arrivare a Silo, quindi fai un test per averne la certezza."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo ha rilevato la modifica in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", quindi il monitoraggio funziona. Se hai creato una cartella di prova, ora puoi eliminarla."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

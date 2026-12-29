@@ -181688,6 +181688,44 @@
       "value": "Tính năng AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Chạy lúc 04:00 theo múi giờ của máy chủ, giữ 7 bản sao và sao lưu trước khi nâng cấp."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sao lưu cơ sở dữ liệu cùng hình ảnh, ảnh đại diện và phụ đề đã tải lên, không sao lưu các tệp nội dung của bạn. Bạn có thể thay đổi lịch sao lưu sau, trong trang Quản trị."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt sao lưu của máy chủ."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Đang dùng bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Luôn sao lưu máy chủ của bạn"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181740,6 +181778,12 @@
       "value": "Không thể tải cài đặt của máy chủ."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ đầy đủ, chẳng hạn http://192.168.1.20:8080, không kèm đường dẫn."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181767,7 +181811,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Để gửi thông báo đến ứng dụng iOS và Android, Silo gửi yêu cầu qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi qua Apple hoặc Google. Dịch vụ chuyển tiếp không bao giờ nhận tựa phim, nội dung tin nhắn hay tên. Ứng dụng lấy nội dung từ chính máy chủ của bạn."
+      "value": "Dùng dịch vụ Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181779,7 +181823,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Cho phép thông báo trên điện thoại và máy tính bảng?"
+      "value": "Bật thông báo đẩy"
     }
   ],
   "web.setup.choices.reload": [
@@ -182230,10 +182274,40 @@
       "value": "Thư viện của bạn"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Tựa đề và hình ảnh"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo hỏi những nhà cung cấp nào, theo thứ tự nào và có đọc các tệp lưu cạnh nội dung của bạn hay không."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Thư viện mới"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Không thể theo dõi thay đổi"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Bản xem trước và phát hiện đoạn cần bỏ qua"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Hình thu nhỏ chương, bản xem trước khi tua và tìm các đoạn cần bỏ qua. Các tác vụ này chạy nền trên bộ xử lý."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182300,6 +182374,12 @@
     {
       "type": 0,
       "value": "Thêm nội dung của bạn"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Đang theo dõi thay đổi"
     }
   ],
   "web.setup.media.addFailed": [
@@ -182406,6 +182486,18 @@
     {
       "type": 0,
       "value": "Không tìm thấy thư mục nội dung"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ khác"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ dự phòng khi thiếu tiêu đề, và các ngôn ngữ bổ sung sẽ lưu trong lần quét đầu tiên."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182960,6 +183052,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sao lưu"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183152,6 +183250,24 @@
     {
       "type": 0,
       "value": "Đang tìm tựa phim của bạn…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Thiết lập Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Để Sonarr, Radarr và các ứng dụng khác báo cho Silo khi có tệp mới"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Xác nhận khóa sao lưu"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183972,6 +184088,168 @@
     {
       "type": 0,
       "value": "Để trống để giữ tên người dùng đã lưu."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra xem Silo có thể theo dõi các thư mục này không…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo cập nhật thư viện này trong vài giây khi có tệp được thêm, đổi tên hoặc xóa."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo không thể theo dõi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Lượt quét hằng đêm vẫn sẽ tìm thấy tệp mới. Để nhận tệp sớm hơn, thiết lập Autoscan sau khi hoàn tất thiết lập để Sonarr, Radarr và các ứng dụng khác báo cho Silo khi có tệp mới."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Máy chủ này đã đạt giới hạn số thư mục được theo dõi, nên Silo không thể theo dõi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nằm trên ổ đĩa mạng ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), loại ổ này không báo cho Silo về các thay đổi, nên Silo không thể theo dõi thư mục này."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Đã qua một phút nhưng Silo không thấy thay đổi nào trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Chỉ lượt quét hằng đêm, Autoscan hoặc “Quét ngay” mới tìm thấy tệp mới."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Máy chủ này cho phép Silo theo dõi các thư mục này. Kiểm tra để chắc chắn các thay đổi được ghi nhận."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Theo dõi thay đổi"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Kiểm tra theo dõi"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Kiểm tra lại"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Mọi thay đổi trực tiếp trong thư mục đó đều được tính. Silo sẽ chờ một phút và cập nhật tại đây ngay khi thấy thay đổi."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo không thể chạy bài kiểm tra."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Tạo thư mục mới trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nằm trên ổ đĩa gộp hoặc ổ đĩa dùng chung ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Các thay đổi thực hiện bên ngoài điểm gắn kết này có thể không đến được Silo, nên cần kiểm tra để chắc chắn."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo đã thấy thay đổi trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", nên tính năng theo dõi hoạt động. Nếu đã tạo thư mục kiểm tra, bạn có thể xóa thư mục đó ngay bây giờ."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
