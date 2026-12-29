@@ -498,6 +498,23 @@ func (m *TranscodeManager) RestartSegmentLocked(
 	return target, ok, err
 }
 
+// RecoverCleanupLocked retries a failed stale-output cleanup on ts under the
+// per-session lifecycle lock with a bounded timeout so playlist-only retries
+// recover once directory permissions are restored.
+func (m *TranscodeManager) RecoverCleanupLocked(ctx context.Context, sessionID string, ts *TranscodeSession) error {
+	if m == nil || ts == nil || !ts.NeedsCleanupRecovery() {
+		return nil
+	}
+	return m.restartSessionLocked(sessionID, ts, func() error {
+		if !ts.NeedsCleanupRecovery() {
+			return nil
+		}
+		recoverCtx, cancel := context.WithTimeout(ctx, cleanupRecoveryTimeout)
+		defer cancel()
+		return ts.RecoverPendingCleanup(recoverCtx)
+	})
+}
+
 func (m *TranscodeManager) restartSessionLocked(sessionID string, ts *TranscodeSession, restart func() error) error {
 	unlock := m.LockSessionLifecycle(sessionID)
 	defer unlock()

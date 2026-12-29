@@ -1207,6 +1207,9 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 	ffprobePath := filepath.Join(binDir, "ffprobe")
 	ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
 	ffmpegScript := "#!/bin/sh\n" +
+		"start_num=0\n" +
+		"prev=''\n" +
+		"last=''\n" +
 		"for arg in \"$@\"; do\n" +
 		"  case \"$arg\" in\n" +
 		"    -h) exit 0;;\n" +
@@ -1215,7 +1218,14 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 		"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
 		"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
 		"  esac\n" +
+		"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+		"  prev=\"$arg\"\n" +
+		"  last=\"$arg\"\n" +
 		"done\n" +
+		"dir=$(dirname \"$last\")\n" +
+		"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+		"printf 'clean-64-45' > \"$dir/$seg\" 2>/dev/null || true\n" +
+		"printf '#EXTM3U\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:%s\\n#EXTINF:2,\\n%s\\n' \"$start_num\" \"$seg\" > \"$last\" 2>/dev/null || true\n" +
 		"exit 0\n"
 	if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
 		t.Fatal(err)
@@ -1280,18 +1290,14 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 			if err := os.Chmod(outDir, mode.perm); err != nil {
 				t.Fatalf("chmod %o: %v", mode.perm, err)
 			}
-			if mode.perm == 0o300 {
-				if err := session.Restart(context.Background(), 4.0, 2); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
-					t.Fatalf("seed pending cleanup under 0300 = %v, want ErrTranscodeCleanupFailed", err)
-				}
-			}
 
 			s.mu.Lock()
 			s.sessions[transportID] = session
 			s.mu.Unlock()
 
-			// Request segment 2 (< StartSegmentNumber 3 so it is not past EOF)
-			// to trigger restartSegmentLocked -> incompatible cleanup failure.
+			// Direct initial segment request with NO seeded failure:
+			// - under 0500: missing seg_00002.ts triggers restartSegmentLocked -> ErrTranscodeCleanupFailed -> 503.
+			// - under 0300: os.OpenRoot fails with EACCES -> ErrSegmentDirUnavailable -> 503 (for both seg_00002.ts and stale seg_00004.ts).
 			segReq := withNodeRouteParams(
 				httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00002.ts", nil),
 				map[string]string{"session_id": transportID, "name": "seg_00002.ts"},
@@ -1299,21 +1305,25 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 			rec := httptest.NewRecorder()
 			s.handleSegment(rec, segReq)
 			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("node handleSegment under %o status = %d body=%q, want 503", mode.perm, rec.Code, rec.Body.String())
+				t.Fatalf("node initial handleSegment under %o status = %d body=%q, want 503", mode.perm, rec.Code, rec.Body.String())
+			}
+			if mode.perm == 0o300 {
+				staleReq := withNodeRouteParams(
+					httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00004.ts", nil),
+					map[string]string{"session_id": transportID, "name": "seg_00004.ts"},
+				)
+				staleRec := httptest.NewRecorder()
+				s.handleSegment(staleRec, staleReq)
+				if staleRec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("node initial stale handleSegment under 0300 status = %d body=%q, want 503", staleRec.Code, staleRec.Body.String())
+				}
 			}
 
-			// Restore permissions and verify recovery succeeds cleanly.
+			// Restore permissions and verify direct segment retry recovers
+			// cleanly without manual Restart(), purging stale seg_00004.ts.
 			if err := os.Chmod(outDir, 0o700); err != nil {
 				t.Fatalf("restore chmod 0700: %v", err)
 			}
-			if err := session.Restart(context.Background(), 4.0, 2); err != nil {
-				t.Fatalf("recovery Restart(2) error: %v", err)
-			}
-			<-session.Done()
-			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
 			okReq := withNodeRouteParams(
 				httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00002.ts", nil),
 				map[string]string{"session_id": transportID, "name": "seg_00002.ts"},
@@ -1322,6 +1332,9 @@ func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
 			s.handleSegment(okRec, okReq)
 			if okRec.Code != http.StatusOK {
 				t.Fatalf("post-recovery node handleSegment status = %d body=%q, want 200", okRec.Code, okRec.Body.String())
+			}
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00004.ts")); !os.IsNotExist(statErr) {
+				t.Fatalf("stale seg_00004.ts survived node recovery under %o, stat err = %v", mode.perm, statErr)
 			}
 		})
 	}

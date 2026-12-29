@@ -905,7 +905,49 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 			if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			ffmpegPath, _ := writeFakeVTTools(t)
+			binDir := t.TempDir()
+			ffmpegPath := filepath.Join(binDir, "ffmpeg")
+			ffprobePath := filepath.Join(binDir, "ffprobe")
+			probeEntered := filepath.Join(binDir, "probe-entered")
+			probeRelease := filepath.Join(binDir, "probe-release")
+
+			// Fake ffmpeg writes a valid manifest + segment when invoked for a
+			// real encode so playlist-only recovery succeeds without any manual
+			// Restart() or manual file writes.
+			ffmpegScript := "#!/bin/sh\n" +
+				"start_num=0\n" +
+				"prev=''\n" +
+				"last=''\n" +
+				"for arg in \"$@\"; do\n" +
+				"  case \"$arg\" in\n" +
+				"    -h) exit 0;;\n" +
+				"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+				"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+				"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+				"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+				"  esac\n" +
+				"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+				"  prev=\"$arg\"\n" +
+				"  last=\"$arg\"\n" +
+				"done\n" +
+				"dir=$(dirname \"$last\")\n" +
+				"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+				"printf 'clean-64-45' > \"$dir/$seg\"\n" +
+				"printf '#EXTM3U\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:%s\\n#EXTINF:2,\\n%s\\n' \"$start_num\" \"$seg\" > \"$last\"\n" +
+				"exit 0\n"
+			if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			// Gated ffprobe pauses on the first invocation while probeRelease
+			// does not exist so we can observe an active orientation probe
+			// during a restart deterministically.
+			ffprobeScript := "#!/bin/sh\n" +
+				"if [ ! -f " + probeRelease + " ]; then\n" +
+				"  touch " + probeEntered + "\n" +
+				"  while [ ! -f " + probeRelease + " ]; do sleep 0.01; done\n" +
+				"fi\n" +
+				"printf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
 
 			const (
 				playSessionID     = "play-vt-manifest"
@@ -915,19 +957,10 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 			if err := os.MkdirAll(outDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
-
-			// Start an initial uncertain-orientation session (ffprobe missing
-			// initially), then restore ffprobe so the next restart becomes
-			// incompatible (uncertain -> 64/45).
-			ffprobePath := filepath.Join(filepath.Dir(ffmpegPath), "ffprobe")
-			ffprobeBytes, err := os.ReadFile(ffprobePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(ffprobePath); err != nil {
-				t.Fatal(err)
-			}
+			t.Cleanup(func() {
+				_ = os.WriteFile(probeRelease, []byte("go"), 0o644)
+				_ = os.Chmod(outDir, 0o700)
+			})
 
 			version := testCompatVersion()
 			version.Duration = 0 // unknown duration uses real on-disk manifest
@@ -964,6 +997,7 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 				StartSegmentNumber:     3,
 				HWAccel:                "videotoolbox",
 			}
+			// Initial start without ffprobe produces uncertain orientation.
 			liveSession, err := playback.StartTranscode(context.Background(), opts)
 			if err != nil {
 				t.Fatalf("StartTranscode() error: %v", err)
@@ -977,17 +1011,11 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 			if err := os.WriteFile(filepath.Join(outDir, "stream.m3u8"), []byte(staleManifest), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(ffprobePath, ffprobeBytes, 0o755); err != nil {
+			if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chmod(outDir, mode.perm); err != nil {
 				t.Fatalf("chmod %o: %v", mode.perm, err)
-			}
-
-			// Trigger incompatible restart under restricted directory so
-			// staleCleanupPending is set while stale stream.m3u8 remains on disk.
-			if restartErr := liveSession.Restart(context.Background(), 20.0, 10); !errors.Is(restartErr, playback.ErrTranscodeCleanupFailed) {
-				t.Fatalf("Restart under %o = %v, want ErrTranscodeCleanupFailed", mode.perm, restartErr)
 			}
 
 			card := playback.NewRecipeCard(7, "profile-1", version.FileID, "", opts)
@@ -1019,8 +1047,53 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 			}
 			compatSession := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
 
-			// Real-manifest fetch must reject the stale playlist advertising
-			// blocked seg_00011.ts and preserve the play session for retry.
+			// Start an incompatible restart and hold it inside the orientation
+			// probe. A playlist request arriving during that active restart
+			// must get ErrManifestRestartInProgress (503) and preserve the play.
+			restartErrCh := make(chan error, 1)
+			go func() {
+				restartErrCh <- liveSession.Restart(context.Background(), 20.0, 10)
+			}()
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				if _, statErr := os.Stat(probeEntered); statErr == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("orientation probe did not start")
+				}
+				waitTimer := time.NewTimer(10 * time.Millisecond)
+				<-waitTimer.C
+				waitTimer.Stop()
+			}
+
+			duringManifest, duringErr := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+			if !errors.Is(duringErr, playback.ErrManifestRestartInProgress) {
+				t.Errorf("ensureTranscodeManifest during active restart under %o = (%q, %v), want ErrManifestRestartInProgress", mode.perm, string(duringManifest), duringErr)
+			}
+			if ps, ok := store.Get(playSessionID); !ok || ps.Recipe == nil {
+				t.Errorf("play session/recipe torn down during active restart under %o: ok=%v recipe=%v", mode.perm, ok, ps.Recipe)
+			}
+			duringRec := httptest.NewRecorder()
+			writeCompatTranscodeError(duringRec, duringErr)
+			if duringRec.Code != http.StatusServiceUnavailable {
+				t.Errorf("writeCompatTranscodeError(active restart) status = %d, want 503", duringRec.Code)
+			}
+
+			// Release the probe so the restart hits the failing cleanup.
+			if err := os.WriteFile(probeRelease, []byte("go"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if restartErr := <-restartErrCh; !errors.Is(restartErr, playback.ErrTranscodeCleanupFailed) {
+				t.Fatalf("Restart under %o = %v, want ErrTranscodeCleanupFailed", mode.perm, restartErr)
+			}
+			if t.Failed() {
+				t.FailNow()
+			}
+
+			// While permissions stay restricted, playlist retries fail with
+			// ErrTranscodeCleanupFailed (503), never advertise blocked
+			// seg_00011.ts, and preserve play state for retry.
 			manifest, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
 			if !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
 				t.Fatalf("ensureTranscodeManifest under %o = (%q, %v), want ErrTranscodeCleanupFailed", mode.perm, string(manifest), err)
@@ -1034,29 +1107,23 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 				t.Fatalf("writeCompatTranscodeError status = %d, want 503", rec.Code)
 			}
 
-			// Restore permissions, complete recovery restart, write fresh
-			// playlist, and verify retry succeeds.
+			// Restore 0700 and issue playlist-only retries with NO manual
+			// Restart() and NO manual manifest writes: RecoverCleanupLocked
+			// must purge stale seg_00011.ts and recover on the playlist alone.
 			if err := os.Chmod(outDir, 0o700); err != nil {
 				t.Fatalf("restore chmod 0700: %v", err)
 			}
-			if err := liveSession.Restart(context.Background(), 4.0, 2); err != nil {
-				t.Fatalf("recovery Restart(2) error: %v", err)
+			for attempt := 1; attempt <= 3; attempt++ {
+				gotManifest, retryErr := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+				if retryErr != nil {
+					t.Fatalf("playlist-only retry %d after 0700 restore failed: %v", attempt, retryErr)
+				}
+				if !strings.Contains(string(gotManifest), "seg_00010.ts") || strings.Contains(string(gotManifest), "seg_00011.ts") {
+					t.Fatalf("playlist-only retry %d manifest = %q, want seg_00010.ts without seg_00011.ts", attempt, string(gotManifest))
+				}
 			}
-			<-liveSession.Done()
-
-			freshManifest := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:2\n#EXTINF:2,\nseg_00002.ts\n"
-			if err := os.WriteFile(filepath.Join(outDir, "seg_00002.ts"), []byte("clean-64-45"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(outDir, "stream.m3u8"), []byte(freshManifest), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			gotManifest, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
-			if err != nil {
-				t.Fatalf("retry ensureTranscodeManifest after restore: %v", err)
-			}
-			if !strings.Contains(string(gotManifest), "seg_00002.ts") || strings.Contains(string(gotManifest), "seg_00011.ts") {
-				t.Fatalf("retry manifest = %q, want seg_00002.ts without seg_00011.ts", string(gotManifest))
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00011.ts")); !os.IsNotExist(statErr) {
+				t.Fatalf("stale seg_00011.ts survived playlist-only recovery, stat err = %v", statErr)
 			}
 		})
 	}

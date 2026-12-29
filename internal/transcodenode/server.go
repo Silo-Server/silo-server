@@ -915,6 +915,31 @@ func (s *Server) restartSegmentLocked(
 	return session.RestartSegmentSince(ctx, segNum, seenGeneration)
 }
 
+const nodeCleanupRecoveryTimeout = 10 * time.Second
+
+// recoverCleanupLocked retries a failed stale-output cleanup on session under
+// the node's lifecycle lock so playlist-only retries recover once directory
+// permissions are restored.
+func (s *Server) recoverCleanupLocked(ctx context.Context, sessionID string, session *playback.TranscodeSession) error {
+	if !session.NeedsCleanupRecovery() {
+		return nil
+	}
+	unlock := s.lockSessionLifecycle(sessionID)
+	defer unlock()
+	s.mu.RLock()
+	live, ok := s.sessions[sessionID]
+	s.mu.RUnlock()
+	if !ok || live != session {
+		return playback.ErrSessionSuperseded
+	}
+	if !session.NeedsCleanupRecovery() {
+		return nil
+	}
+	recoverCtx, cancel := context.WithTimeout(ctx, nodeCleanupRecoveryTimeout)
+	defer cancel()
+	return session.RecoverPendingCleanup(recoverCtx)
+}
+
 // NewServer creates a new transcode server. watcher must have loaded its
 // configuration: the transcode and artifact directories are read once, here,
 // and a change to either applies at the next restart.
@@ -3289,6 +3314,14 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachTelemetrySession(r, sessionID)
 
+	if session.NeedsCleanupRecovery() {
+		if err := s.recoverCleanupLocked(r.Context(), sessionID, session); err != nil {
+			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "recover transcode cleanup before manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
+			http.Error(w, "transcode output cleanup unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
+
 	var manifest []byte
 	var err error
 	if r.URL.Query().Get(playback.SourceTimelineQueryParam) == "1" {
@@ -3374,8 +3407,8 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 			writeToneMapRecipeError(w, err)
 			return
 		}
-		if errors.Is(err, playback.ErrTranscodeCleanupFailed) {
-			http.Error(w, "transcode output cleanup unavailable", http.StatusServiceUnavailable)
+		if errors.Is(err, playback.ErrTranscodeCleanupFailed) || errors.Is(err, playback.ErrSegmentDirUnavailable) {
+			http.Error(w, "transcode output unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		http.Error(w, "segment not found", http.StatusNotFound)

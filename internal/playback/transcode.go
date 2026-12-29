@@ -428,6 +428,19 @@ const (
 // playback state.
 var ErrTranscodeCleanupFailed = errors.New("clean transcode output failed")
 
+// ErrManifestRestartInProgress wraps ErrManifestNotReady when a manifest read
+// arrives while a generation restart is actively in flight so callers answer
+// 503 without tearing down the playback session.
+var ErrManifestRestartInProgress = fmt.Errorf("%w: restart in progress", ErrManifestNotReady)
+
+// ErrSegmentDirUnavailable reports that the transcode output directory is
+// temporarily inaccessible (for example due to directory permissions on
+// OpenRoot), so segment handlers answer with a retryable 503 instead of a 404
+// or generic 500.
+var ErrSegmentDirUnavailable = errors.New("transcode output directory unavailable")
+
+const cleanupRecoveryTimeout = 10 * time.Second
+
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
 	high10Frame          *boundedTailBuffer
@@ -470,7 +483,12 @@ type TranscodeSession struct {
 	// fails (for example due to directory permissions) so segment reads refuse
 	// uncleaned stale files and subsequent restarts retry cleanup until it
 	// succeeds.
-	staleCleanupPending bool
+	staleCleanupPending  bool
+	pendingCleanupTarget bool
+	pendingCleanupSeek   float64
+	pendingCleanupStart  int
+	pendingCleanupOrigin float64
+	pendingCleanupAnchor bool
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -4644,7 +4662,7 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	defer s.mu.Unlock()
 
 	if s.restarting != nil {
-		return nil, ErrManifestNotReady
+		return nil, ErrManifestRestartInProgress
 	}
 	if s.staleCleanupPending {
 		if errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
@@ -5029,7 +5047,7 @@ func (s *TranscodeSession) BuildSourceAlignedPlaybackManifestContext(ctx context
 	opts, generation, restarting := s.opts, s.segmentGeneration, s.restarting != nil
 	s.mu.Unlock()
 	if restarting {
-		return nil, ErrManifestNotReady
+		return nil, ErrManifestRestartInProgress
 	}
 	manifest, err := s.buildPlaybackManifest(ctx, segPrefix, rawQuery)
 	if err != nil {
@@ -5924,6 +5942,9 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		if os.IsNotExist(err) {
 			return nil, false, "", ErrSegmentNotFound
 		}
+		if errors.Is(err, os.ErrPermission) {
+			return nil, false, "", fmt.Errorf("%w: open segment directory: %w", ErrSegmentDirUnavailable, err)
+		}
 		return nil, false, "", fmt.Errorf("open segment directory: %w", err)
 	}
 	// Files opened through a Root hold their own descriptor and stay valid
@@ -6355,6 +6376,7 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 			clear(s.segmentRecipes)
 			s.mu.Lock()
 			s.staleCleanupPending = false
+			s.pendingCleanupTarget = false
 			s.mu.Unlock()
 			return needsCleanup, nil
 		}
@@ -6405,6 +6427,7 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 		}
 		s.mu.Lock()
 		s.staleCleanupPending = false
+		s.pendingCleanupTarget = false
 		s.mu.Unlock()
 		return true, nil
 	}
@@ -6454,6 +6477,7 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 	if pendingCleanup {
 		s.mu.Lock()
 		s.staleCleanupPending = false
+		s.pendingCleanupTarget = false
 		s.mu.Unlock()
 	}
 	return cleaned || !prevRecipe.compatibleWith(nextRecipe) || pendingCleanup, nil
@@ -6483,8 +6507,47 @@ func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) (bool
 	s.segmentAudioRecipe = current
 	s.mu.Lock()
 	s.staleCleanupPending = false
+	s.pendingCleanupTarget = false
 	s.mu.Unlock()
 	return true, nil
+}
+
+// NeedsCleanupRecovery reports whether this session is stopped with a pending
+// stale-output cleanup failure that a lifecycle-locked restart can retry.
+func (s *TranscodeSession) NeedsCleanupRecovery() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.staleCleanupPending && !s.running && s.restarting == nil && !s.closing
+}
+
+// RecoverPendingCleanup retries the failed restart whose stale-output cleanup
+// was blocked, using the previously requested target position (or the current
+// session start position when unset). Callers hold the per-session lifecycle
+// lock around this call.
+func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	if !s.staleCleanupPending || s.running || s.restarting != nil || s.closing {
+		s.mu.Unlock()
+		return nil
+	}
+	seekSeconds := s.opts.SeekSeconds
+	startSegment := s.opts.StartSegmentNumber
+	streamOrigin := s.opts.StreamOriginSeconds
+	copyAnchor := s.opts.CopySeekAnchorResolved
+	if s.pendingCleanupTarget {
+		seekSeconds = s.pendingCleanupSeek
+		startSegment = s.pendingCleanupStart
+		streamOrigin = s.pendingCleanupOrigin
+		copyAnchor = s.pendingCleanupAnchor
+	}
+	s.mu.Unlock()
+	return s.restart(ctx, seekSeconds, startSegment, streamOrigin, copyAnchor)
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6837,6 +6900,11 @@ func (s *TranscodeSession) restart(
 	if cleanErr != nil {
 		wrapped := fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
 		s.mu.Lock()
+		s.pendingCleanupTarget = true
+		s.pendingCleanupSeek = seekSeconds
+		s.pendingCleanupStart = startSegment
+		s.pendingCleanupOrigin = streamOriginSeconds
+		s.pendingCleanupAnchor = copySeekAnchorResolved
 		flight.err = wrapped
 		s.restarting = nil
 		s.waitErr = wrapped
