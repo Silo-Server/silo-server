@@ -384,10 +384,12 @@ text. A track with nothing but drawings fails as a track with no lines.
 Jobs that translate send a text that repeats within 5 seconds of its previous
 appearance to the model once and use the translation for each of those cues,
 which keep their own timing. A repeat further apart is translated again, because
-a short line can need another wording later. `total_cues` and `total` in the
-live events of a `translate` job count the cues of the translated track, without
-the drawings. One event carries at most 200 cues. A repeated text can deliver
-cues ahead of their turn, so clients place live cues by time, not by arrival.
+a short line can need another wording later. A live `transcribe_translate` job
+translates one audio chunk at a time and merges repeats only within a chunk.
+`total_cues` and `total` in the live events of a `translate` job count the cues
+of the translated track, without the drawings. One event carries at most 200
+cues. A repeated text can deliver cues ahead of their turn, so clients place
+live cues by time, not by arrival.
 
 One job translates at most 10,000 texts and 500,000 characters of source text,
 counted once repeats are merged. Context lines and retries of an unusable reply
