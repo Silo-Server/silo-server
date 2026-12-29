@@ -369,8 +369,9 @@ func (in *hlsInput) request(ctx context.Context, u *url.URL, timeout time.Durati
 			return nil, nil, err
 		}
 	}
-	sameOrigin := livetv.SameOrigin(in.src.origin, u)
-	if in.downgraded.Load() && !sameOrigin {
+	// The channel's own address is the administrator's, and renew asks for it
+	// as the open did. Compared as a pointer: one a playlist lists is not it.
+	if in.downgraded.Load() && u != in.src.origin {
 		ctx = livetv.PublicOnly(ctx)
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, in.src.requestTimeout(timeout))
@@ -380,7 +381,7 @@ func (in *hlsInput) request(ctx context.Context, u *url.URL, timeout time.Durati
 		return nil, nil, livetv.ErrBlockedAddress
 	}
 	headers := in.src.headers
-	if !sameOrigin {
+	if !livetv.SameOrigin(in.src.origin, u) {
 		headers = clientName(headers)
 	}
 	setSourceHeaders(req, headers)

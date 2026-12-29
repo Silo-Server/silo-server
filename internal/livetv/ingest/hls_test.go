@@ -1244,22 +1244,25 @@ func TestHLSHeadersNeverFollowASchemeChange(t *testing.T) {
 
 // A playlist that came by a redirect from https to http cannot lead the server
 // into its private networks, though the source allows them: each address it
-// lists is a request of its own, which no redirect led to.
+// lists is a request of its own, which no redirect led to. Being on the
+// channel's own host makes no difference.
 func TestAPlaylistReachedInClearListsNoPrivateAddress(t *testing.T) {
-	first := httptest.NewRequest(http.MethodGet, "https://provider.test/live.m3u8", nil)
+	first := httptest.NewRequest(http.MethodGet, "https://10.255.255.1/live.m3u8", nil)
 	redirected := httptest.NewRequest(http.MethodGet, "http://edge.test/live.m3u8", nil)
 	redirected.Response = &http.Response{Request: first}
-	const playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://10.255.255.1/1.ts\n"
 	src := &hlsSource{origin: first.URL, timeout: time.Second}
 	client := makeClients(livetv.AddressPolicy{AllowPrivate: true}, time.Second).stream
-	r, err := src.openHLS(t.Context(), client, &http.Response{Request: redirected, Body: http.NoBody}, bufio.NewReader(strings.NewReader(playlist)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = r.Close() }()
-	_, _ = io.Copy(io.Discard, r)
-	if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
-		t.Errorf("a private segment address: %v, want it refused", err)
+	for _, segment := range []string{"http://10.255.255.2/1.ts", "https://10.255.255.1/1.ts"} {
+		playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n" + segment + "\n"
+		r, err := src.openHLS(t.Context(), client, &http.Response{Request: redirected, Body: http.NoBody}, bufio.NewReader(strings.NewReader(playlist)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, r)
+		if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
+			t.Errorf("a segment at %s: %v, want it refused", segment, err)
+		}
+		_ = r.Close()
 	}
 }
 
