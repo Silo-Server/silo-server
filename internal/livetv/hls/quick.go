@@ -165,14 +165,25 @@ func (r *rendition) playlistHold() time.Duration {
 	return time.Duration(r.quickTarget()) * time.Second * 3 / 5
 }
 
-// quickTarget is the target duration that a playlist with parts names. It may not
-// change, and a copy's is not known before its first segment is whole. One with a lead
-// can be that much longer than any is by itself.
+// quickTarget is the target duration that the playlist of a player that takes parts
+// names. It may not change, and a copy's is not known before its first segment is whole,
+// or for H.265 before its keyframes are. So it is the longest there could be, and nobody
+// else's is settled by it. One with a lead can be that much longer than any is by itself.
 func (r *rendition) quickTarget() int {
-	if r.req.Plan.VideoCopy {
-		return copyTargetMax + 1
+	switch {
+	case !r.req.Plan.VideoCopy:
+		return transcodeTarget
+	case r.req.Plan.Output() == livetv.OutputHEVC:
+		return copyTargetMax
 	}
-	return transcodeTarget
+	return copyTargetMax + 1
+}
+
+// quickEdge is the least that such a playlist lists: three of the target durations it
+// names are left once its oldest segment goes (RFC 8216, 6.2.2), which can come to one
+// segment less than what a window is of.
+func (r *rendition) quickEdge(ep *epochState) time.Duration {
+	return time.Duration(3*r.quickTarget()+2*max(ep.target, copyCut)) * time.Second
 }
 
 // QuickPlaylist is livetv.QuickRendition.QuickPlaylist.
@@ -275,12 +286,6 @@ func (r *rendition) quickPlaylistLocked(ep *epochState, window time.Duration) li
 	if window > 0 && r.capWindow > 0 {
 		window = min(window, r.capWindow)
 	}
-	if r.req.Plan.Output() == livetv.OutputHEVC {
-		// Whole segments, and held all the same.
-		out := r.playlistLocked(ep, window)
-		out.Body = bytes.Replace(out.Body, []byte(targetTag), []byte("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n"+targetTag), 1)
-		return out
-	}
 	now := time.Now()
 	r.quickAt.Store(&now)
 	g := ep.grownParts()
@@ -293,13 +298,21 @@ func (r *rendition) quickPlaylistLocked(ep *epochState, window time.Duration) li
 	if out, ok := ep.quick[window]; ok {
 		return out
 	}
-	segs, start := ep.viewOf(window, true)
+	segs, start := ep.viewOf(window, r.quickEdge(ep), true)
 	out := livetv.Playlist{StartOffset: start, Hold: time.Duration(ep.hold) * time.Second}
 	if len(segs) > 0 {
 		out.WindowStart, out.LiveEdge = segs[0].date(), segs[len(segs)-1].date()
 	}
-	segs = forParts(segs)
 	behind := max(3*max(ep.target, copyCut), ep.hold)
+	if r.req.Plan.Output() == livetv.OutputHEVC {
+		// Whole segments, and held all the same. How far behind its player stays goes by
+		// how long they are, and not by the target duration.
+		control := fmt.Sprintf("#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=%d.0\n", behind)
+		out.Body = bytes.Replace(renderPlaylist(segs, r.quickTarget(), start), []byte(targetTag), []byte(control+targetTag), 1)
+		ep.quick[window] = out
+		return out
+	}
+	segs = forParts(segs)
 	if ep.split && (len(segs) == 0 || segs[0].seq == 1) {
 		start = startOnKeyframe(segs, g, start, time.Duration(behind)*time.Second)
 		out.StartOffset = start

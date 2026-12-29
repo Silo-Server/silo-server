@@ -454,11 +454,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.stream(w, r, hub, session)
 		return
 	}
+	var rendition livetv.Rendition
+	var refusal answer
+	var refused bool
 	if req.master && session.Quick && h.hold(session.ID) {
 		awaitBegun(r.Context(), hub, session)
 		h.release(session.ID)
+		session, rendition, refusal, refused = h.afterHold(r.Context(), hub, session, true)
+	} else {
+		rendition, refusal, refused = h.renditionOf(r.Context(), hub, session, req.master)
 	}
-	rendition, refusal, refused := h.renditionOf(r.Context(), hub, session, req.master)
 	if refused {
 		h.refuse(w, r, refusal)
 		return
@@ -473,8 +478,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// renditionOf is what a session watches now, or why it is refused. A request that was
-// held asks again: its session can have ended meanwhile, on a channel that others watch.
+// afterHold is a session, and what it watches, once a request of its was held, or why it
+// is refused now. It can have ended meanwhile, on a channel that others watch, or its
+// viewer may look back less far than when they asked.
+func (h *Handler) afterHold(ctx context.Context, hub livetv.Hub, asked livetv.Session, master bool) (session livetv.Session, rendition livetv.Rendition, refusal answer, refused bool) {
+	session, err := h.Guard.Recheck(ctx, asked.ID)
+	switch {
+	case errors.Is(err, livetv.ErrCheckUnavailable):
+		h.warn(ctx, "check", asked.ID, err)
+		return asked, nil, answerUnavailable, true
+	case err != nil:
+		return asked, nil, answerSessionEnded, true
+	}
+	rendition, refusal, refused = h.renditionOf(ctx, hub, session, master)
+	return session, rendition, refusal, refused
+}
+
+// renditionOf is what a session watches now, or why it is refused.
 func (h *Handler) renditionOf(ctx context.Context, hub livetv.Hub, session livetv.Session, master bool) (rendition livetv.Rendition, refusal answer, refused bool) {
 	rendition, err := hub.SessionRendition(session.ID)
 	switch {
@@ -569,10 +589,15 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request, hub livetv.Hub, 
 	}
 	playlist, err := session.Playlist(r.Context(), rendition, req.epoch, at)
 	if at.Set {
-		if _, refusal, refused := h.renditionOf(r.Context(), hub, session, false); refused {
+		now, _, refusal, refused := h.afterHold(r.Context(), hub, session, false)
+		if refused {
 			h.refuse(w, r, refusal)
 			return
 		}
+		if now.Timeshift != session.Timeshift && err == nil {
+			playlist, err = now.Playlist(r.Context(), rendition, req.epoch, livetv.Await{})
+		}
+		session = now
 	}
 	if answer, failed := h.readFailed(r.Context(), session.ID, err); failed {
 		h.refuse(w, r, answer)
@@ -615,10 +640,12 @@ func (h *Handler) segment(w http.ResponseWriter, r *http.Request, hub livetv.Hub
 	if !init && !listed(playlist.Body, name) {
 		came := hinted(r.Context(), rendition, req.epoch, name)
 		// It can have been waited for, also when it didn't come.
-		if _, refusal, refused := h.renditionOf(r.Context(), hub, session, false); refused {
+		now, _, refusal, refused := h.afterHold(r.Context(), hub, session, false)
+		if refused {
 			h.refuse(w, r, refusal)
 			return
 		}
+		session = now
 		if !came && !h.wasShown(session, req.epoch, sound, name) {
 			h.refuse(w, r, answerNotFound)
 			return

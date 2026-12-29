@@ -177,13 +177,13 @@ func HoldBackAt(master []byte, start time.Duration) []byte {
 
 // WithHoldBack is a media playlist with the hold-back its address names, said
 // for as long as the playlist gives a start position. An address that names
-// none, or none HoldBackAt writes, says none.
+// none, or none HoldBackAt writes, says none, and one that has its own keeps it.
 func WithHoldBack(playlist []byte, query url.Values) []byte {
 	seconds, err := strconv.Atoi(query.Get(HoldBackParam))
 	if err != nil || seconds <= 0 || seconds > maxHoldBack {
 		return playlist
 	}
-	if !bytes.Contains(playlist, []byte(startTag)) {
+	if !bytes.Contains(playlist, []byte(startTag)) || bytes.Contains(playlist, []byte("HOLD-BACK=")) {
 		return playlist
 	}
 	if bytes.Contains(playlist, []byte(controlTag)) { // a playlist has one

@@ -1302,9 +1302,10 @@ session has been `ready` and the channel is being set up anew (hls.js waits
 longer after each `503`), for up to six seconds (`livetv.QuickWait`). Before a
 session is `ready`, a master request gets `503` at once. A session can have four
 playlist requests held at once; another is answered immediately. When a held
-request for a playlist or a hinted part stops waiting, delivery asks the hub for
-the session again before answering, so a session that ended meanwhile gets `410`
-even when others still watch the channel.
+request stops waiting, delivery checks the session again before answering
+(`FetchGuard.Recheck`), so a session that ended meanwhile gets `410` even when
+others still watch the channel, and one whose rewind window shrank gets the
+smaller window.
 
 The quick playlist follows five rules required by hls.js 1.7:
 
@@ -1410,6 +1411,11 @@ starts a new epoch. If a run ends before its first segment reaches a keyframe,
 what is left of it does not set the target; the next run's first whole segment
 does.
 
+A player that also declares `direct` and is given the stream as it came has no
+playlist, and so no parts: `direct` comes first. A part player that was let in
+counts as having seen what the source opened with: if the channel is set up anew
+before it is ready, the next packager begins at the newest keyframe.
+
 A session with a delay from live or extra buffer does not get parts, even if the
 player declared `quick_start`: it has to wait for that buffer anyway. On a
 channel known to arrive unevenly, no player starts until the channel holds
@@ -1419,8 +1425,11 @@ six-second keyframe spacing look uneven. The packager therefore measures arrival
 timing from parts and records a segment gap only when parts also had a gap.
 
 The HEVC output has whole segments only. A player that declared `quick_start`
-starts on the first segment and still has its playlist requests held; while an
-HEVC copy is starting, a player that set `max_bitrate` waits until this copy's
+starts on the first segment and still has its playlist requests held. It can
+read a playlist before the keyframe spacing is known, so its playlist names the
+six-second cap as the target duration and says the distance from live in
+`HOLD-BACK`. That leaves the target duration of everyone else open until one of
+them reads a playlist. While an HEVC copy is starting, a player that set `max_bitrate` waits until this copy's
 bitrate is measured (when it is ready for whole-segment players), because an
 earlier copy's bitrate can be lower than the new one's and a viewer is not moved
 once let in. A copy that replaces a running one after a stream change is not
@@ -1450,7 +1459,9 @@ than the longest segment (counting the one still being written) and at least
 five seconds (`lib/tv/liveStart.ts`). Until then it sends about eight requests a
 second, one after the other. It therefore declares `quick_start` only when the
 server's API answered one of its recent requests within 100 ms (or no timing is
-available). It switches to whole segments if it stays on parts for five minutes
+available), and never where the browser has `ManagedMediaSource` (Safari, and
+every browser on an iPhone): hls.js prefers that, and the browser may evict from
+it at any time, which stalls hls.js while it loads parts. It switches to whole segments if it stays on parts for five minutes
 straight, or if it is at least a second behind the playlist and within three
 seconds makes up less than a second, measured against the playlist's end or
 against playing speed, whichever is easier: a source that sends several seconds

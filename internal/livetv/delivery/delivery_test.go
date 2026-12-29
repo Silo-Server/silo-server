@@ -1420,3 +1420,79 @@ func TestASessionsHeldPlaylistsAreBounded(t *testing.T) {
 		}
 	})
 }
+
+// What a held request is answered with goes by what its session is then: it can have ended
+// with the hub not told yet, and its viewer may look back less far than when they asked.
+func TestARequestThatWasHeldGoesByItsSessionNow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		meanwhile func(w *world, id string) error
+		code      int
+		window    time.Duration
+	}{
+		"nothing happened": {func(*world, string) error { return nil }, http.StatusOK, time.Hour},
+		"it ended": {func(w *world, id string) error {
+			return w.parts.SessionStore.End(w.t.Context(), id, livetv.EndStopped)
+		}, http.StatusGone, 0},
+		"it may look back no more": {func(w *world, _ string) error {
+			w.access.set(func(a *allowed) { a.timeshift = 0 })
+			return nil
+		}, http.StatusOK, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.access.set(func(a *allowed) { a.timeshift = time.Hour })
+				hub, master := w.startQuick(true)
+				close(hub.setUp)
+				close(hub.segments.opened)
+				windows := &windowsAsked{}
+				w.parts.Hub = windowHub{waitingHub{hub, new(atomic.Int32), nil}, windows}
+				answered := make(chan int, 1)
+				go func() {
+					answered <- w.status(strings.TrimSuffix(master, livetv.MasterName) + "e/1/" + livetv.MediaName + "?_HLS_msn=9&_HLS_part=2")
+				}()
+				synctest.Wait()
+				sessions, err := w.parts.SessionStore.List(t.Context(), livetv.SessionFilter{})
+				if err != nil || len(sessions) != 1 {
+					t.Fatalf("%d sessions, %v", len(sessions), err)
+				}
+				if err := tc.meanwhile(w, sessions[0].ID); err != nil {
+					t.Fatal(err)
+				}
+				close(hub.segments.third)
+				if code := <-answered; code != tc.code {
+					t.Errorf("answered %d, want %d", code, tc.code)
+				}
+				if last := windows.last.Load(); tc.code == http.StatusOK && time.Duration(last) != tc.window {
+					t.Errorf("given a window of %v, want %v", time.Duration(last), tc.window)
+				}
+			})
+		})
+	}
+}
+
+// windowsAsked is the window that was last asked of a rendition.
+type windowsAsked struct{ last atomic.Int64 }
+
+type windowHub struct {
+	waitingHub
+	asked *windowsAsked
+}
+
+type windowSegments struct {
+	waitingSegments
+	asked *windowsAsked
+}
+
+func (h windowHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	r, err := h.waitingHub.SessionRendition(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return windowSegments{r.(waitingSegments), h.asked}, nil
+}
+
+func (s windowSegments) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, at livetv.Await) (livetv.Playlist, error) {
+	s.asked.last.Store(int64(window))
+	return s.waitingSegments.QuickPlaylist(ctx, epoch, window, at)
+}

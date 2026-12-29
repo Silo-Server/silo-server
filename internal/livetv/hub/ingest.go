@@ -277,7 +277,8 @@ func (r *runner) start(ctx context.Context) bool {
 			h.mu.Unlock()
 			return false
 		}
-		if measured && o.kind == livetv.OutputHEVC {
+		// None is said by a worker from before a burst was measured too.
+		if measured && stats.OutputBitrate > 0 && o.kind == livetv.OutputHEVC {
 			h.rememberRateLocked(in, stats.OutputBitrate)
 		}
 		in.startClosed, in.packaged = true, true

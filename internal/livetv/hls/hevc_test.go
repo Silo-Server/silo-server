@@ -1415,3 +1415,37 @@ func TestRealFFmpegToneMapsHDR(t *testing.T) {
 		})
 	}
 }
+
+// A player that begins on the first segment of an H.265 copy reads a playlist before
+// anybody knows how far apart the keyframes are. What it is told must not be what the
+// others are held to: a longer segment would begin the packager again for all of them.
+func TestRealFFmpegAnEarlyPlayerSettlesNoTarget(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := hevcStream(t, ffmpeg, "25", "17", "keyint=2000:min-keyint=1:open-gop=0",
+		"-s", "160x90", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-force_key_frames", "0,1,2,5,8,11,14")
+	r, ring := startHEVC(t, ffmpeg, stream)
+	early := make(chan string, 1)
+	go func() {
+		<-r.Opened()
+		out, _ := r.QuickPlaylist(t.Context(), r.Epoch(), 0, livetv.Await{})
+		early <- string(out.Body)
+	}()
+	writePaced(t, ring, stream, 17, 3)
+	waitFor(t, "the last segments", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.cur != nil && r.cur.media > 12
+	})
+	if body := <-early; !strings.Contains(body, "#EXT-X-TARGETDURATION:6\n") || !strings.Contains(body, "CAN-BLOCK-RELOAD=YES,HOLD-BACK=6.0\n") {
+		t.Errorf("it is told:\n%s", body)
+	}
+	late, err := r.QuickPlaylist(t.Context(), r.Epoch(), 0, livetv.Await{})
+	if err != nil || !strings.Contains(string(late.Body), "#EXT-X-TARGETDURATION:6\n") {
+		t.Errorf("the target duration changed: %v\n%s", err, late.Body)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nextRun != 1 || r.cur.target < 3 {
+		t.Errorf("%d runs and a target duration of %d s, want 1 and room for 3", r.nextRun, r.cur.target)
+	}
+}

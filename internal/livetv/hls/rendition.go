@@ -1668,21 +1668,22 @@ func (e *epochState) past(window time.Duration) int {
 // position is fitted into it instead, where the next burst still leaves the
 // player inside.
 func (e *epochState) view(window time.Duration) (segs []segment, start time.Duration) {
-	return e.viewOf(window, false)
+	return e.viewOf(window, 0, false)
 }
 
-// viewOf is view, with the tails among the segments or without them.
-func (e *epochState) viewOf(window time.Duration, tails bool) (segs []segment, start time.Duration) {
+// viewOf is view, with the tails among the segments or without them, and never less than
+// least where there is so much.
+func (e *epochState) viewOf(window, least time.Duration, tails bool) (segs []segment, start time.Duration) {
 	if window > 0 {
 		window = max(window, e.edge())
 	}
-	if segs = e.segs[e.past(window):]; !tails {
+	if segs = e.segs[e.past(max(window, least)):]; !tails {
 		segs = e.wholesOf(segs)
 	}
 	if window > 0 {
 		return segs, startOffset(segs, e.hold, e.target)
 	}
-	edge := edgeOf(e.target)
+	edge := max(edgeOf(e.target), least)
 	if n := len(segs); n > 0 {
 		oldest := segs[n-1].end().Add(-edge - time.Second)
 		for i, s := range slices.Backward(segs) {
@@ -1732,7 +1733,7 @@ func (r *rendition) keepWindowLocked() time.Duration {
 // pruneLocked takes the segments that fell out of the window out of the
 // playlist; their files go after the grace.
 func (r *rendition) pruneLocked(ep *epochState) {
-	r.leaveLocked(ep, ep.past(max(r.keepWindowLocked(), ep.edge())))
+	r.leaveLocked(ep, ep.past(max(r.keepWindowLocked(), ep.edge(), r.quickEdge(ep))))
 }
 
 // leaveLocked takes the n oldest segments out of the playlist, to be
@@ -2160,7 +2161,7 @@ func (r *rendition) shed(want int64) (freed int64) {
 	if ep == nil || r.ended {
 		return 0
 	}
-	most, drop := ep.past(ep.edge()), 0
+	most, drop := ep.past(max(ep.edge(), r.quickEdge(ep))), 0
 	for drop < most && freed < want {
 		freed += ep.segs[drop].onDisk()
 		drop++

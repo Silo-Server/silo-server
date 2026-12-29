@@ -21,13 +21,14 @@ type byParts struct {
 
 func (p *byParts) Start(ctx context.Context, req livetv.PackageRequest) (livetv.Rendition, error) {
 	r, err := p.Packager.Start(ctx, req)
-	made := &inParts{Rendition: r, opened: make(chan struct{}), ready: make(chan struct{}), done: make(chan struct{})}
+	made := &inParts{Rendition: r, input: req.Input, opened: make(chan struct{}), ready: make(chan struct{}), done: make(chan struct{})}
 	p.made <- made
 	return made, err
 }
 
 type inParts struct {
 	livetv.Rendition
+	input               func() livetv.RingReader
 	opened, ready, done chan struct{}
 
 	mu  sync.Mutex
@@ -303,5 +304,108 @@ func TestAPlayerWithALimitWaitsForTheRateOfTheCopy(t *testing.T) {
 	}
 	if output, why := f.hub.SessionOutput("limited"); output != livetv.OutputCommon || why != livetv.NotThatFast {
 		t.Errorf("given %s (%q), of 15 Mbit/s with a limit of 8", output, why)
+	}
+}
+
+// One that is set up anew under somebody who was let in goes on from the newest start:
+// they have seen what the source opened with.
+func TestWhoWasLetInIsNotGivenTheOpeningTwice(t *testing.T) {
+	for name, letIn := range map[string]bool{"somebody was let in": true, "nobody was": false} {
+		t.Run(name, func(t *testing.T) {
+			ring := NewRingOf(livetv.RingBytes)
+			f := newFixture(t, Config{NewRing: func() livetv.Ring { return ring }})
+			packager := &byParts{made: make(chan *inParts, 2)}
+			f.parts.Packager = packager
+			quick := f.joinWith(t, "quick", f.source(t, 1), true)
+			first := <-packager.made
+			groups(t, ring, 0, 20)
+			if got, _ := drain(t, first.input()); pictures(got) != 20 {
+				t.Fatalf("the first reads %d pictures of 20", pictures(got))
+			}
+			want := 20
+			if letIn {
+				want = 1
+				close(first.opened)
+				if got := <-quick; got.err != nil {
+					t.Fatal(got.err)
+				}
+			}
+			first.fail(livetv.ErrStreamChanged)
+			again := <-packager.made
+			if got, _ := drain(t, again.input()); pictures(got) != want {
+				t.Errorf("the next begins %d pictures back, want %d", pictures(got), want)
+			}
+			close(again.opened)
+			close(again.ready)
+		})
+	}
+}
+
+// A player that goes to another channel gives this one's connection back at once, also
+// when it was let in and the channel is not ready yet.
+func TestAChannelIsReleasedBeforeItIsReady(t *testing.T) {
+	f := newFixture(t, Config{})
+	packager := &byParts{made: make(chan *inParts, 1)}
+	f.parts.Packager = packager
+	quick := f.joinWith(t, "quick", f.source(t, 1), true)
+	close((<-packager.made).opened)
+	if got := <-quick; got.err != nil {
+		t.Fatal(got.err)
+	}
+	if err := f.hub.Abandon(t.Context(), "quick"); err != nil {
+		t.Fatal(err)
+	}
+	if left := f.hub.Ingests(); len(left) != 0 {
+		t.Errorf("%d channels are kept", len(left))
+	}
+	waitFor(t, func() bool { return f.owners.Usage().Claims == 0 })
+}
+
+// A player that takes the stream as it came is given that, whatever else it takes.
+func TestAStreamAsItCameComesBeforeParts(t *testing.T) {
+	f := newDirectFixture(t, Config{})
+	caps := takesDirect
+	caps.QuickStart = true
+	if got, err := f.tune(t.Context(), "both", "c1", caps); err != nil || !got.Direct || got.InParts || got.RenditionID != "" {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if n := f.p.count(); n != 0 {
+		t.Errorf("%d packagers were started for it", n)
+	}
+}
+
+// A transcode server from before a burst was measured says that a copy has no rate. That
+// says nothing of whether a player with a limit takes it.
+func TestARateThatIsNotKnownIsNotRemembered(t *testing.T) {
+	f := newHEVCFixture(t, Config{Grace: time.Millisecond})
+	packager := &ratedParts{byParts: byParts{made: make(chan *inParts, 4)}, bitrate: 15_000_000}
+	f.parts.Packager = packager
+	limited := takesHEVC
+	limited.QuickStart, limited.MaxBitrate = true, 8_000_000
+	for _, tc := range []struct {
+		session string
+		caps    livetv.ClientCapabilities
+		bitrate int64
+		want    livetv.Output
+	}{{"measures", takesHEVC, 15_000_000, livetv.OutputHEVC}, {"does not", takesHEVC, 0, livetv.OutputHEVC}, {"limited", limited, 0, livetv.OutputCommon}} {
+		packager.bitrate = tc.bitrate
+		joined := make(chan error, 1)
+		go func() {
+			_, err := f.tune(t.Context(), tc.session, "c1", tc.caps)
+			joined <- err
+		}()
+		made := <-packager.made
+		if got := made.Plan().Output(); got != tc.want {
+			t.Errorf("%s: given %s, want %s", tc.session, got, tc.want)
+		}
+		close(made.opened)
+		close(made.ready)
+		if err := <-joined; err != nil {
+			t.Fatal(err)
+		}
+		if err := f.hub.Leave(t.Context(), tc.session); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, func() bool { return len(f.hub.Ingests()) == 0 })
 	}
 }

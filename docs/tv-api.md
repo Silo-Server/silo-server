@@ -1423,7 +1423,8 @@ first segment, and its media playlist lists new media in parts as it is written:
 `EXT-X-PART`, `EXT-X-PRELOAD-HINT`, and `CAN-BLOCK-RELOAD=YES`, as defined in
 RFC 8216bis. The session's `quick_start` field reports whether the session uses
 parts. It is `false` when the viewer or administrator has set a distance from
-live.
+live, and for a session with `delivery: "direct"`, which comes first when a
+player declares both.
 
 Declare `quick_start: true` only for a player that:
 

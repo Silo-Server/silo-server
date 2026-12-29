@@ -1792,3 +1792,22 @@ func TestQuickNamesOpenNothingElse(t *testing.T) {
 		}
 	}
 }
+
+// A playlist lets a segment go only when three target durations are left, by the one it
+// names. That is the most there could be where players take parts, and not the epoch's.
+func TestAWindowGoesByTheTargetThatIsNamed(t *testing.T) {
+	r, _ := quickCopy(t)
+	for length := 2; length <= copyTargetMax; length++ {
+		ep := &epochState{target: length}
+		for seq := int64(1); seq <= 30; seq++ {
+			ep.segs = append(ep.segs, segment{seq: seq, duration: float64(length)})
+		}
+		segs, _ := ep.viewOf(0, r.quickEdge(ep), true)
+		if left := durationOf(segs[1:]); left < 3*time.Duration(r.quickTarget())*time.Second {
+			t.Errorf("segments of %d s: %v are left once the oldest is gone, with a target duration of %d s", length, left, r.quickTarget())
+		}
+		if whole, _ := ep.view(0); durationOf(whole) > edgeOf(length) {
+			t.Errorf("segments of %d s: another player is given %v", length, durationOf(whole))
+		}
+	}
+}
