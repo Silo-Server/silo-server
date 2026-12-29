@@ -3,6 +3,7 @@ package metadata_test
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -323,6 +324,57 @@ func TestSecondServerJoinsANewMovieAtOnceDB(t *testing.T) {
 	}
 	if n := second.count(t, `SELECT COUNT(*) FROM movie_match_queue WHERE media_folder_id = $1`, folder.ID); n != 0 {
 		t.Errorf("%d versions still wait for a match", n)
+	}
+}
+
+// TestNewVersionMovesWithTheMovieItJoinsDB covers a new version that joins a
+// movie while an admin's Identify gives that movie another ID. A version left on
+// the old ID would be in no library, and no match looks at it again.
+func TestNewVersionMovesWithTheMovieItJoinsDB(t *testing.T) {
+	movie := catalogMovie{tmdb: "9490013", imdb: "tt9490013", title: "Leaving Hotel", year: 2013}
+	corrected := catalogMovie{tmdb: "9490014", imdb: "tt9490014", title: "Arriving India", year: 2013}
+	tmdb := &interruptedTMDB{stubTMDB: &stubTMDB{movies: []catalogMovie{movie, corrected}}}
+	h := newIngestHarness(t, tmdb)
+	folder := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+	hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Leaving Hotel (2013)"), "Leaving Hotel (2013).mkv")
+	h.ingest(t, folder)
+	wrong := h.expectMatched(t, hd, movie).contentID
+	uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Leaving Hotel (2013)"), "Leaving Hotel (2013).mkv")
+
+	// Hold the membership table, so the match stops after it linked the file and
+	// before it commits. Let the Identify get as far as it can, then let go.
+	identified := make(chan error, 1)
+	tmdb.meanwhile = func() {
+		tx, err := h.pool.Begin(context.Background())
+		if err == nil {
+			_, err = tx.Exec(context.Background(), `LOCK TABLE media_item_libraries IN SHARE MODE`)
+		}
+		if err != nil {
+			identified <- err
+			return
+		}
+		go func() {
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			h.waitForBlocked(t, 1)
+			go func() {
+				_, err := h.service.Process(context.Background(), metadata.ProcessRequest{
+					ContentID: wrong, FolderID: strconv.Itoa(folder.ID), ProviderIDs: map[string]string{"tmdb": corrected.tmdb}, Mode: metadata.ModeIdentify,
+				})
+				identified <- err
+			}()
+			h.waitForBlocked(t, 2)
+		}()
+	}
+	h.ingest(t, folder)
+	if tmdb.meanwhile != nil {
+		t.Fatal("the match never asked for the movie")
+	}
+	if err := <-identified; err != nil {
+		t.Fatal(err)
+	}
+	h.expectMatched(t, hd, corrected)
+	if n := h.count(t, `SELECT COUNT(*) FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id AND mi.status = 'matched' WHERE mf.file_path = $1`, uhd); n != 1 {
+		t.Errorf("the new version is on %+v, which is not a movie", h.itemOf(t, uhd))
 	}
 }
 

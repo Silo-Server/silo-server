@@ -150,16 +150,16 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 		return err
 	}
 
+	// Lock the item before moving what names it. A new file joining the item
+	// holds a key-share lock on this row, as does a scan inserting a season or
+	// episode under a series: one already in flight commits first and moves
+	// along. A later one waits and then finds the item gone, instead of
+	// landing on the old ID.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, from); err != nil {
+		return fmt.Errorf("lock %s for rename: %w", from, err)
+	}
 	sources, targets := []string{from}, []string{to}
 	if withSeriesChildren {
-		// Lock the series row before listing its children. A scan inserting a
-		// season or episode under it holds a key-share lock on this row, so an
-		// insert already in flight commits before the listing, and a later one
-		// waits and then fails its FK check against the moved id instead of
-		// landing under the new series with an old-anchor id.
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, from); err != nil {
-			return fmt.Errorf("lock series %s for rename: %w", from, err)
-		}
 		childSources, childTargets, err := seriesChildRenames(ctx, tx, from, to)
 		if err != nil {
 			return err

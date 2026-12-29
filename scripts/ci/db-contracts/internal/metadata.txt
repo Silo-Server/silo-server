@@ -23,6 +23,9 @@
 # Two servers match one movie at once, and the later one wipes what an admin
 # locked or wrote on it.
 ./internal/metadata TestMatchLeavesAMovieStoredMeanwhileAloneDB
+# A new version joins a movie an Identify is just moving, and is lost for good:
+# in no library, and never matched again.
+./internal/metadata TestNewVersionMovesWithTheMovieItJoinsDB
 # In a mixed library, or with the TV queue off, another job takes a film's file
 # while the film matches.
 ./internal/metadata TestMovieIsLinkedBeforeItsMatchWhereOthersTakeItsFileDB
@@ -45,6 +48,9 @@
 ./internal/metadata TestReferenceCheckCoversQueuedMoviesDB
 # A movie that comes back with its library loses the favorites it had.
 ./internal/metadata TestReturningMovieKeepsItsFavoriteDB
+# Two servers match two versions of a new movie at once, and one version and its
+# trailer stay out of the library until a retry after the scan.
+./internal/metadata TestSecondServerJoinsANewMovieAtOnceDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

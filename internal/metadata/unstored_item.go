@@ -41,7 +41,7 @@ type unstoredItem struct {
 var (
 	errUnstoredFileLinked  = errors.New("media file was linked to another item while it was matched")
 	errUnstoredFileMissing = errors.New("media file went missing while it was matched")
-	errUnstoredIDTaken     = errors.New("another match stored the item first")
+	errUnstoredIDChanged   = errors.New("the item at the movie's ID was stored, moved or deleted while it was matched")
 	errUnstoredIDUsed      = errors.New("something came to refer to the movie's local ID while it was matched")
 )
 
@@ -246,9 +246,9 @@ func (s *MetadataService) persistMatch(
 	}
 	result, err := persist()
 	switch {
-	case errors.Is(err, errUnstoredIDTaken):
-		// Another server stored the movie since placeUnstored looked. Now
-		// placeUnstored finds it and links the file to it.
+	case errors.Is(err, errUnstoredIDChanged):
+		// placeUnstored looks again: it links the file to the movie another
+		// server stored, or finds the ID free when the movie there went away.
 	case errors.Is(err, errUnstoredIDUsed):
 		// Only a stored movie can be renamed, which carries what refers to it.
 		if err := s.storeUnmatched(ctx, req); err != nil {
@@ -276,7 +276,7 @@ func (s *MetadataService) placeUnstored(ctx context.Context, u *unstoredItem, pr
 			return "", false, err
 		}
 		if !contentid.IsProviderAnchored(target) {
-			return u.skeleton.ContentID, false, nil
+			target = u.skeleton.ContentID
 		}
 		owner, err = s.itemRepo.GetByID(ctx, target)
 		if errors.Is(err, catalog.ErrItemNotFound) {
@@ -299,6 +299,16 @@ func (s *MetadataService) attachUnstored(ctx context.Context, u *unstoredItem, c
 		return pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
 			if err := lockUnstoredFile(ctx, tx, u, contentID); err != nil {
 				return err
+			}
+			// Until this lock the item can still be renamed, as by an Identify,
+			// or deleted. The file would stay on an ID without an item, which
+			// no match looks at again.
+			tag, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR KEY SHARE`, contentID)
+			if err != nil {
+				return fmt.Errorf("locking the item: %w", err)
+			}
+			if tag.RowsAffected() == 0 {
+				return errUnstoredIDChanged
 			}
 			if err := linkUnstoredFile(ctx, tx, u, contentID); err != nil {
 				return err

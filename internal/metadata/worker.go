@@ -897,7 +897,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 		req.movieFileID, req.unstored = file.ID, skeleton.unstored
 		result, processErr := w.service.Process(ctx, req)
-		if processErr != nil && !errors.Is(processErr, errMovieConverted) && !errors.Is(processErr, errUnstoredIDTaken) {
+		if processErr != nil && !errors.Is(processErr, errMovieConverted) && !errors.Is(processErr, errUnstoredIDChanged) {
 			// A new movie the failed match did not store shows as unmatched
 			// until its retry.
 			if err := w.service.storeUnmatched(ctx, &req); err != nil {

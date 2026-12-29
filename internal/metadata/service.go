@@ -4398,7 +4398,7 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 		// Another match stored the movie since placeUnstored looked. item was
 		// not merged with that row, so writing it there would replace the row's
 		// text, IDs and locked values. persistMatch joins the row instead.
-		return "", errUnstoredIDTaken
+		return "", errUnstoredIDChanged
 	}
 	item.ContentID = reboundTo
 	clearDroppedIdentityColumns(item, dropped)
@@ -4487,7 +4487,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 			// joins it; writing here would drop what its match stored.
 			inserted, err := itemRepo.InsertIfAbsentTx(ctx, tx, item)
 			if err == nil && !inserted {
-				err = errUnstoredIDTaken
+				err = errUnstoredIDChanged
 			}
 			return err
 		}
