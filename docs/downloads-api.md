@@ -391,7 +391,10 @@ unless a `quality` preset brings the download under the ceiling.
 
 A client that shows a version to the user should send its `media_file_id`, so
 the download is the file the user saw. An explicit `episode_id` or
-`media_file_id` must belong to the title named by `content_id`.
+`media_file_id` must belong to the title named by `content_id`. A single download can name
+any file serving the requested episode, including a combined file that starts
+at an earlier episode. The entry keeps the requested episode ID. Season and
+series batches register a combined file once under its first episode.
 
 On a managed single item, `expected_revision: 0` requires that no entry exists
 for the title on this device. A positive value with `expected_download_id` names

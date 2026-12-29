@@ -6,3 +6,5 @@
 # A download refused for the account's limits still sends the file, or a
 # finished one keeps its slot and blocks the next.
 ./internal/downloads TestSendingAFileHoldsASlotUntilItIsDeliveredDB
+# A combined file cannot be downloaded for its second episode.
+./internal/downloads TestDownloadSpannedEpisodeDB
