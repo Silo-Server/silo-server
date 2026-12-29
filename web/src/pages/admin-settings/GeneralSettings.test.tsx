@@ -6,10 +6,17 @@ import { afterEach, expect, it, vi } from "vitest";
 import GeneralSettings from "./GeneralSettings";
 
 const { save, peers } = vi.hoisted(() => ({ save: vi.fn(), peers: vi.fn() }));
+let managedByEnv: Record<string, string> | undefined;
 const data = { "redis.db": "0" };
 vi.mock("@/hooks/queries/admin/settings", () => ({
   useAdminServerSettings: () => ({ data }),
-  useAdminSensitiveStatus: () => ({ data: { configured: ["redis.url"], managed_by_env: [] } }),
+  useAdminSensitiveStatus: () => ({
+    data: {
+      configured: ["redis.url"],
+      managed_by_env: Object.keys(managedByEnv ?? {}),
+      managed_by_env_vars: managedByEnv,
+    },
+  }),
   useAdminRestartKeys: () => ({}),
   useCheckAdminSettingsConnection: () => ({}),
   useUpdateServerSettings: () => ({ mutateAsync: save }),
@@ -18,6 +25,7 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
 
 afterEach(() => {
   cleanup();
+  managedByEnv = undefined;
   vi.resetAllMocks();
 });
 
@@ -64,4 +72,17 @@ it("asks before replacing a saved URL if the peer check is unavailable", async (
   expect(dialog.textContent).toMatch(/couldn’t check/);
   expect(dialog.textContent).toMatch(/different Redis/);
   expect(save).not.toHaveBeenCalled();
+});
+
+it("skips the warning when REDIS_URL takes over a pending database reset", async () => {
+  const user = userEvent.setup();
+  peers.mockResolvedValue(true);
+  save.mockResolvedValue({ values: {} });
+  const page = render(<GeneralSettings />);
+  await user.clear(screen.getByLabelText(/Database number/));
+  managedByEnv = { "redis.url": "REDIS_URL", "redis.db": "REDIS_URL" };
+  page.rerender(<GeneralSettings />);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(peers).not.toHaveBeenCalled();
+  expect(save).toHaveBeenCalledWith({ "redis.db": "" });
 });

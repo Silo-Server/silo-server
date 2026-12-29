@@ -76,6 +76,7 @@ export default function GeneralSettings() {
   const [warning, setWarning] = useState<"peers" | "unknown" | null>(null);
   const changingRedis =
     !form.sensitiveStatusError &&
+    !form.envVar("redis.url") &&
     form.sensitiveConfigured.includes("redis.url") &&
     anyDirty(REDIS_KEYS);
   if (warning && !changingRedis) setWarning(null);
