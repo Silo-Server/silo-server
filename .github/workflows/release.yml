@@ -342,7 +342,8 @@ jobs:
                 echo
                 if grep -q '[^[:space:]]' "$RUNNER_TEMP/generated.md"; then
                   # GitHub refuses a release body over 125,000 characters.
-                  head -c 120000 "$RUNNER_TEMP/generated.md" | iconv -c -f UTF-8 -t UTF-8
+                  python3 -c 'import sys; print(open(sys.argv[1], encoding="utf-8", errors="replace").read()[:120000])' \
+                    "$RUNNER_TEMP/generated.md"
                 else
                   echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$NOTES_TAG...$TAG"
                 fi

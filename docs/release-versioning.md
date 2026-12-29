@@ -94,8 +94,8 @@ out the notes from GitHub's generated list of merged pull requests:
 4. **All changes**, sorted by the `feat`, `fix` or `perf` that opens each title.
    Labels don't matter.
 
-An `X.Y.0` release's notes start at the last `X.Y.0` release, so a weekly
-release covers the whole week, patch releases included. Any other release's
+An `X.Y.0` release's notes start at the last `X.Y.0` release (the newest stable
+release when there is none), so a weekly release covers the whole week, patch releases included. Any other release's
 notes start at the previous release.
 
 **The summary.** For an `X.Y.0` release, weekly or by hand, Release asks Claude
