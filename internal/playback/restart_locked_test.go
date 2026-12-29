@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -129,6 +130,128 @@ exec sleep 30
 				time.Sleep(time.Millisecond) //nolint:forbidigo // Polls observable state: the fake FFmpeg writes its arguments from its own process.
 			}
 		})
+	}
+}
+
+// The caller holds one reference. Additional references prove the other
+// requests have passed their cancellation checks and reached the lock.
+func waitForLifecycleRefs(t *testing.T, m *TranscodeManager, id string, want int) {
+	t.Helper()
+	poll := time.NewTicker(time.Millisecond)
+	defer poll.Stop()
+	deadline := time.After(2 * time.Second)
+	for {
+		m.lifecycleMu.Lock()
+		refs := m.lifecycleLocks[id].refs
+		m.lifecycleMu.Unlock()
+		if refs == want {
+			return
+		}
+		select {
+		case <-poll.C:
+		case <-deadline:
+			t.Fatalf("lifecycle references = %d, want %d", refs, want)
+		}
+	}
+}
+
+// A partial cleanup can delete the only playlist that maps a copy seek to
+// its earlier keyframe. A segment-only retry must still use that mapping.
+func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
+	s := newFakeFFmpegSession(t)
+	dir, id := s.outputDir, s.opts.SessionID
+	s.opts.TargetCodecVideo, s.opts.TargetCodecAudio = "copy", "copy"
+	s.opts.CopyVideoMPEGTS = true
+	s.opts.SegmentDuration = 2
+	s.opts.InputPath = "/media/movie.mkv"
+	s.generationStartedAt = time.Now().Add(-time.Minute)
+	m := NewTranscodeManager()
+	m.RegisterTranscodeSession(id, s)
+	t.Cleanup(func() { m.CloseTranscodeSession(id, "") })
+
+	// Removing a nonempty directory fails even when the tests run as root.
+	obstruction := filepath.Join(dir, "seg_00011.ts")
+	if err := os.Mkdir(obstruction, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"seg_00011.ts/child": "obstruction",
+		"stream.m3u8":        "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:9\n#EXTINF:2.669,\nseg_00009.ts\n#EXTINF:1.669,\nseg_00010.ts\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.opts.StartSegmentNumber = 9
+	s.opts.StreamOriginSeconds, s.opts.CopySeekAnchorResolved = 18, true
+	script := `#!/bin/sh
+case "$*" in
+  *framecrc*) printf '%s\n' '#tb 0: 1/1000' '0, 18000, 18000, 41, 1024, 0x12345678'; exit 0 ;;
+esac
+echo launch >> launches
+printf fresh > seg_00010.ts
+exec sleep 30
+`
+	if err := os.WriteFile(s.opts.FFmpegPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	open := func(ctx context.Context) error {
+		lease, err := OpenSegmentWithRecovery(ctx, s, "seg_00010.ts", SegmentRecoveryOptions{
+			Restart: func(ctx context.Context, n int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
+				return m.RestartSegmentLocked(ctx, id, s, n, seen)
+			},
+		})
+		if err != nil {
+			return err
+		}
+		body, err := io.ReadAll(lease.File)
+		if closeErr := lease.Close(); closeErr != nil {
+			return closeErr
+		}
+		if err != nil || string(body) != "fresh" {
+			return errors.New("retry served stale or unreadable bytes")
+		}
+		return nil
+	}
+	if err := open(t.Context()); !errors.Is(err, ErrTranscodeCleanupFailed) {
+		t.Fatalf("initial seek = %v, want cleanup failure", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "stream.m3u8")); !os.IsNotExist(err) {
+		t.Fatalf("manifest survived partial cleanup: %v", err)
+	}
+	if err := os.RemoveAll(obstruction); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "seg_00010.ts"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	canceled := make(chan error, 1)
+	retries := make(chan error, 2)
+	func() {
+		unlock := m.LockSessionLifecycle(id)
+		defer unlock()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { canceled <- open(ctx) }()
+		for range cap(retries) {
+			go func() { retries <- open(t.Context()) }()
+		}
+		waitForLifecycleRefs(t, m, id, 4)
+	}()
+	if err := <-canceled; !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled retry = %v", err)
+	}
+	for range cap(retries) {
+		if err := <-retries; err != nil {
+			t.Errorf("first segment retry: %v", err)
+		}
+	}
+	opts := s.Opts()
+	if math.Abs(opts.SeekSeconds-20.669) > 0.0001 || opts.StreamOriginSeconds != 18 || opts.StartSegmentNumber != 9 || !opts.CopySeekAnchorResolved {
+		t.Errorf("lost saved seek: seek=%v origin=%v start=%d", opts.SeekSeconds, opts.StreamOriginSeconds, opts.StartSegmentNumber)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "launches")); err != nil || string(b) != "launch\n" {
+		t.Fatalf("launches = %q, %v, want one replacement", b, err)
 	}
 }
 

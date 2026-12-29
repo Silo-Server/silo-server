@@ -599,7 +599,11 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			"hw_accel", opts.HWAccel, "output", outputPath, "error", err)
 		logs.event("retrying with CPU decoding", "")
 		for {
-			err = runOnce(decodeRetry.Current())
+			retryOpts, probeErr := resolveVideoToolboxSAROrientationContext(ctx, decodeRetry.Current())
+			if probeErr != nil {
+				return fmt.Errorf("prepare-file: %w", probeErr)
+			}
+			err = runOnce(retryOpts)
 			// Only an attempt that died while starting says the hardware
 			// path is unusable. One that had written output got past
 			// encoder startup, and its failure (a full disk, say) would

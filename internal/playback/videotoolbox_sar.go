@@ -170,6 +170,12 @@ func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
 // autorotation uses the rotated post-scale SAR and uncertain orientation safely
 // omits the bitstream filter instead of injecting an inverted SAR.
 func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
+	// Prepared retries can keep the encoder but switch to CPU decode.
+	// Revalidate the frame geometry only when leaving hardware surfaces.
+	if opts.vtOrientationFromSurface && !videoToolboxDecodesHardwareSurface(opts) {
+		opts.vtOrientation = vtOrientationUnset
+		opts.vtOrientationFromSurface = false
+	}
 	if !needsVideoToolboxSAROrientationProbe(opts) {
 		return opts, nil
 	}
@@ -185,6 +191,7 @@ func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts Transcod
 		orientation = vtOrientationUncertain
 	}
 	opts.vtOrientation = orientation
+	opts.vtOrientationFromSurface = videoToolboxDecodesHardwareSurface(opts)
 	return opts, nil
 }
 

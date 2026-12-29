@@ -216,6 +216,8 @@ type TranscodeOpts struct {
 	// h264_videotoolbox encodes so quarter-turn autorotation adjusts SAR and
 	// uncertain orientation omits the override. Derived on every start.
 	vtOrientation vtSourceOrientation
+	// A surface probe skips the geometry check required for CPU autorotation.
+	vtOrientationFromSurface bool
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -483,11 +485,7 @@ type TranscodeSession struct {
 	// succeeds.
 	staleCleanupPending  bool
 	pendingCleanupSince  time.Time
-	pendingCleanupTarget bool
-	pendingCleanupSeek   float64
-	pendingCleanupStart  int
-	pendingCleanupOrigin float64
-	pendingCleanupAnchor bool
+	pendingCleanupTarget *SegmentRecoveryTarget
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -6522,7 +6520,7 @@ func (s *TranscodeSession) markStaleCleanupPendingLocked() {
 func (s *TranscodeSession) clearStaleCleanupPendingLocked() {
 	s.staleCleanupPending = false
 	s.pendingCleanupSince = time.Time{}
-	s.pendingCleanupTarget = false
+	s.pendingCleanupTarget = nil
 }
 
 func (s *TranscodeSession) pendingCleanupExpired(now time.Time, maxAge time.Duration) bool {
@@ -6552,36 +6550,40 @@ func (s *TranscodeSession) NeedsCleanupRecovery() bool {
 // lock around this call. Check cancellation before committing to the restart.
 // Once started, the shared restart outlives the request and its deadline.
 func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
+	_, _, err := s.recoverPendingCleanup(ctx)
+	return err
+}
+
+// recoverPendingCleanup returns the saved target when it takes the restart.
+// The caller holds the lifecycle lock, just as for an ordinary seek.
+func (s *TranscodeSession) recoverPendingCleanup(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
 	if s == nil {
-		return nil
+		return SegmentRecoveryTarget{}, false, nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	s.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return SegmentRecoveryTarget{}, false, err
+	}
 	if !s.staleCleanupPending || s.running || s.restarting != nil || s.closing {
 		s.mu.Unlock()
-		return nil
+		return SegmentRecoveryTarget{}, false, nil
 	}
-	if err := ctx.Err(); err != nil {
-		s.mu.Unlock()
-		return err
+	target := SegmentRecoveryTarget{
+		SeekSeconds:            s.opts.SeekSeconds,
+		StartSegmentNumber:     s.opts.StartSegmentNumber,
+		StreamOriginSeconds:    s.opts.StreamOriginSeconds,
+		CopySeekAnchorResolved: s.opts.CopySeekAnchorResolved,
 	}
-	seekSeconds := s.opts.SeekSeconds
-	startSegment := s.opts.StartSegmentNumber
-	streamOrigin := s.opts.StreamOriginSeconds
-	copyAnchor := s.opts.CopySeekAnchorResolved
-	if s.pendingCleanupTarget {
-		seekSeconds = s.pendingCleanupSeek
-		startSegment = s.pendingCleanupStart
-		streamOrigin = s.pendingCleanupOrigin
-		copyAnchor = s.pendingCleanupAnchor
+	if s.pendingCleanupTarget != nil {
+		target = *s.pendingCleanupTarget
 	}
 	s.mu.Unlock()
-	return s.restart(context.WithoutCancel(ctx), seekSeconds, startSegment, streamOrigin, copyAnchor)
+	err := s.restart(context.WithoutCancel(ctx), target.SeekSeconds, target.StartSegmentNumber, target.StreamOriginSeconds, target.CopySeekAnchorResolved)
+	return target, true, err
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6641,11 +6643,19 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	if s.pastEndOfStream(segNum) {
 		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
 	}
-	restartAt := segNum
-	if !s.IsCopyVideo() {
-		if !seenGeneration.IsZero() && s.encodedRunCoversSince(segNum, seenGeneration) {
-			return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
+	copyVideo := s.IsCopyVideo()
+	if copyVideo && s.copyPlan == nil {
+		// Partial cleanup can remove the only playlist mapping the seek
+		// to a keyframe. Restore that run before looking for a new target.
+		if target, retried, err := s.recoverPendingCleanup(ctx); retried || err != nil {
+			return target, retried, err
 		}
+	}
+	if s.copyPlan == nil && !seenGeneration.IsZero() && s.runCoversSince(segNum, seenGeneration) {
+		return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
+	}
+	restartAt := segNum
+	if !copyVideo {
 		restartAt = s.lowestWaitingSegment(segNum)
 	}
 	target, ok, err := s.ResolveSegmentRecoveryTarget(ctx, restartAt)
@@ -6938,11 +6948,12 @@ func (s *TranscodeSession) restart(
 		wrapped := fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
 		s.mu.Lock()
 		s.markStaleCleanupPendingLocked()
-		s.pendingCleanupTarget = true
-		s.pendingCleanupSeek = seekSeconds
-		s.pendingCleanupStart = startSegment
-		s.pendingCleanupOrigin = streamOriginSeconds
-		s.pendingCleanupAnchor = copySeekAnchorResolved
+		s.pendingCleanupTarget = &SegmentRecoveryTarget{
+			SeekSeconds:            seekSeconds,
+			StartSegmentNumber:     startSegment,
+			StreamOriginSeconds:    streamOriginSeconds,
+			CopySeekAnchorResolved: copySeekAnchorResolved,
+		}
 		flight.err = wrapped
 		s.restarting = nil
 		s.waitErr = wrapped

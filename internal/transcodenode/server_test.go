@@ -1483,17 +1483,35 @@ func TestNodeRecoverCleanupLockedRespectsCancellationAndIdleReap(t *testing.T) {
 		t.Fatalf("recoverCleanupLocked(canceled) = %v, want context.Canceled", err)
 	}
 
-	unlock := s.lockSessionLifecycle(transportID)
-	waitCtx, cancelWait := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
-	go func() {
-		errCh <- s.recoverCleanupLocked(waitCtx, transportID, session)
+	func() {
+		unlock := s.lockSessionLifecycle(transportID)
+		defer unlock()
+		waitCtx, cancelWait := context.WithCancel(t.Context())
+		defer cancelWait()
+		go func() {
+			errCh <- s.recoverCleanupLocked(waitCtx, transportID, session)
+		}()
+
+		// Our reference keeps the lock alive. The second reference means
+		// recovery passed its first cancellation check and reached the lock.
+		poll := time.NewTicker(time.Millisecond)
+		defer poll.Stop()
+		deadline := time.After(2 * time.Second)
+		for {
+			s.lifecycleMu.Lock()
+			refs := s.lifecycleLocks[transportID].refs
+			s.lifecycleMu.Unlock()
+			if refs == 2 {
+				return
+			}
+			select {
+			case <-poll.C:
+			case <-deadline:
+				t.Fatalf("lifecycle references = %d, want 2", refs)
+			}
+		}
 	}()
-	waitTimer := time.NewTimer(30 * time.Millisecond)
-	<-waitTimer.C
-	waitTimer.Stop()
-	cancelWait()
-	unlock()
 
 	if err := <-errCh; !errors.Is(err, context.Canceled) {
 		t.Fatalf("recoverCleanupLocked(canceled while waiting on lock) = %v, want context.Canceled", err)

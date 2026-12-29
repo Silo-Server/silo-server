@@ -156,14 +156,22 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 	return segNum < start && segNum >= start-prefetchReorderSegments
 }
 
-// encodedRunCoversSince reports whether a request that decided to restart
+// runCoversSince reports whether a request that decided to restart
 // FFmpeg for segNum, while the run started at seenGeneration was running, no
 // longer needs to: the session can serve the segment or a newer run will
 // write it soon enough for the request to wait.
-func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
+func (s *TranscodeSession) runCoversSince(segNum int, seenGeneration time.Time) bool {
+	s.mu.Lock()
+	opts, started := s.opts, s.generationStartedAt
+	s.mu.Unlock()
+	// Only join another request's copy restart. The current playlist may
+	// still be needed to place a missing segment on its variable timeline.
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") && started.Equal(seenGeneration) {
+		return false
+	}
 	// A failed cleanup can leave a nonempty file that OpenSegment blocks.
 	// Use the same pending-cleanup check before joining the run.
-	if _, err := s.GetSegment(segmentFilename(segNum, s.Opts())); err == nil {
+	if _, err := s.GetSegment(segmentFilename(segNum, opts)); err == nil {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

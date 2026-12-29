@@ -490,6 +490,51 @@ func TestBuildPrepareFileArgsVideoToolboxH264SAR(t *testing.T) {
 	}
 }
 
+func TestPrepareFileVideoToolboxDecodeRetryChecksGeometry(t *testing.T) {
+	fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+	dir := filepath.Dir(fake.path)
+	input := filepath.Join(dir, "rotated.mp4")
+	if err := os.WriteFile(input, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probe := `#!/bin/sh
+echo '{"streams":[{"width":720,"height":576,"side_data_list":[{"side_data_type":"Display Matrix","rotation":90}]}],"frames":[{}]}'
+`
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(probe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := resolveVideoToolboxSAROrientationContext(t.Context(), TranscodeOpts{
+		FFmpegPath: fake.path, InputPath: input, HWAccel: transcodeHWVideoToolbox,
+		SourceVideoCodec: "h264", SourceVideoBitDepth: 8, SourceVideoProgressive: true,
+		SourceVideoWidth: 720, SourceVideoHeight: 576, SourceVideoAspectRatio: "16:9",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "480p",
+		preparedFileEncode: true,
+	})
+	if err != nil || opts.vtOrientation != vtOrientationQuarterTurn || !videoToolboxDecodesHardwareSurface(opts) {
+		t.Fatalf("hardware orientation = %v, %v", opts.vtOrientation, err)
+	}
+	output := filepath.Join(dir, "prepared.mp4")
+	const geometryProbe = "-frames:v 1 -f null -"
+	_ = buildPrepareFileArgs(opts, output)
+	if strings.Contains(fakeFFmpegLog(t, fake), geometryProbe) {
+		t.Fatal("hardware surface unexpectedly took the CPU geometry probe")
+	}
+
+	// Exercise the mixed retry directly. The stub supports the encoder but
+	// cannot verify the actual geometry of a software-decoded frame.
+	retry := NewSoftwareDecodeRetryPipeline(opts, ErrHardwareDecodeUnsupported).Current()
+	args := buildPrepareFileArgs(retry, output)
+	if !retry.SoftwareVideoDecode || !strings.Contains(strings.Join(args, " "), "-c:v h264_videotoolbox") {
+		t.Fatalf("expected CPU decode with VideoToolbox encoding: %v", args)
+	}
+	if !strings.Contains(fakeFFmpegLog(t, fake), geometryProbe) {
+		t.Error("CPU decode reused an unverified hardware orientation")
+	}
+	if got, count := findFlagValues(args, "-bsf:v"); count != 0 {
+		t.Errorf("unverified retry supplied a SAR override: %v", got)
+	}
+}
+
 func TestClassifyVideoToolboxOrientation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -1702,8 +1747,7 @@ func TestVideoToolboxCleanupErrorConcurrentWaitersAndRealManifest(t *testing.T) 
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
 			origProbe := probeVideoToolboxSourceOrientation
-			enteredProbe := make(chan struct{})
-			releaseProbe := make(chan struct{})
+			var enteredProbe, releaseProbe chan struct{}
 			var probeOnce sync.Once
 			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
 				probeOnce.Do(func() {
@@ -1762,62 +1806,60 @@ func TestVideoToolboxCleanupErrorConcurrentWaitersAndRealManifest(t *testing.T) 
 				t.Fatalf("chmod %o: %v", mode.perm, err)
 			}
 
-			// Start leader restart and pause it inside the orientation probe so
-			// s.restarting is live while concurrent waiters attach.
-			leaderErrCh := make(chan error, 1)
-			go func() {
-				leaderErrCh <- session.Restart(context.Background(), 20.0, 10)
-			}()
-			<-enteredProbe
-
-			joinerErrCh := make(chan error, 1)
-			go func() {
-				joinerErrCh <- session.Restart(context.Background(), 20.0, 10)
-			}()
-
-			openWaitErrCh := make(chan error, 1)
-			go func() {
-				lease, err := session.WaitForOpenSegmentContext(context.Background(), "seg_00010.ts", 2*time.Second)
-				if lease != nil {
-					_ = lease.Close()
+			synctest.Test(t, func(t *testing.T) {
+				enteredProbe, releaseProbe = make(chan struct{}), make(chan struct{})
+				results := make(map[string]chan error)
+				start := func(label string, call func() error) {
+					ch := make(chan error, 1)
+					results[label] = ch
+					go func() { ch <- call() }()
 				}
-				openWaitErrCh <- err
-			}()
-
-			segWaitErrCh := make(chan error, 1)
-			go func() {
-				_, err := session.WaitForSegment("seg_00010.ts", 2*time.Second)
-				segWaitErrCh <- err
-			}()
-
-			manifestWaitErrCh := make(chan error, 1)
-			go func() {
-				_, err := session.WaitForManifestContext(context.Background(), 2*time.Second)
-				manifestWaitErrCh <- err
-			}()
-
-			// Allow concurrent waiters to enter their wait paths before releasing
-			// the leader into the failing cleanup.
-			waitTimer := time.NewTimer(30 * time.Millisecond)
-			<-waitTimer.C
-			waitTimer.Stop()
-			close(releaseProbe)
-
-			for label, ch := range map[string]chan error{
-				"leader Restart":            leaderErrCh,
-				"concurrent Restart joiner": joinerErrCh,
-				"WaitForOpenSegmentContext": openWaitErrCh,
-				"WaitForSegment":            segWaitErrCh,
-				"WaitForManifestContext":    manifestWaitErrCh,
-			} {
-				err := <-ch
-				if !errors.Is(err, ErrTranscodeCleanupFailed) {
-					t.Errorf("%s under %o = %v, want ErrTranscodeCleanupFailed", label, mode.perm, err)
+				restart := func() error { return session.Restart(t.Context(), 20, 10) }
+				start("leader", restart)
+				select {
+				case <-enteredProbe:
+				case <-time.After(time.Second):
+					t.Fatal("leader never reached orientation probe")
 				}
-			}
-			if t.Failed() {
-				t.FailNow()
-			}
+				start("joiner", restart)
+				start("WaitForOpenSegmentContext", func() error {
+					lease, err := session.WaitForOpenSegmentContext(t.Context(), "seg_00010.ts", 2*time.Second)
+					if lease != nil {
+						_ = lease.Close()
+					}
+					return err
+				})
+				start("WaitForSegment", func() error {
+					_, err := session.WaitForSegment("seg_00010.ts", 2*time.Second)
+					return err
+				})
+				start("WaitForManifestContext", func() error {
+					_, err := session.WaitForManifestContext(t.Context(), 2*time.Second)
+					return err
+				})
+
+				// Both restart channels and the readers' polling timers belong
+				// to this bubble. Wait until every call has blocked, and reject
+				// any call that already returned while the probe was gated.
+				synctest.Wait()
+				for label, ch := range results {
+					if len(ch) != 0 {
+						t.Errorf("%s returned before cleanup", label)
+					}
+				}
+				close(releaseProbe)
+				deadline := time.After(3 * time.Second)
+				for label, ch := range results {
+					select {
+					case err := <-ch:
+						if !errors.Is(err, ErrTranscodeCleanupFailed) {
+							t.Errorf("%s under %o = %v, want ErrTranscodeCleanupFailed", label, mode.perm, err)
+						}
+					case <-deadline:
+						t.Fatalf("%s did not finish after cleanup", label)
+					}
+				}
+			})
 
 			// Direct real-manifest reads must also reject the stale playlist
 			// advertising blocked seg_00011.ts while cleanup is pending.
@@ -2299,17 +2341,17 @@ func TestRecoverCleanupLockedRespectsCancellationAndPreservesInFlight(t *testing
 
 		// Canceled while blocked waiting for the per-session lifecycle lock:
 		// must check ctx.Err() after acquiring the lock and never launch FFmpeg.
-		unlock := m.LockSessionLifecycle(sessionID)
-		waitCtx, cancelWait := context.WithCancel(context.Background())
 		errCh := make(chan error, 1)
-		go func() {
-			errCh <- m.RecoverCleanupLocked(waitCtx, sessionID, session)
+		func() {
+			unlock := m.LockSessionLifecycle(sessionID)
+			defer unlock()
+			waitCtx, cancelWait := context.WithCancel(t.Context())
+			defer cancelWait()
+			go func() {
+				errCh <- m.RecoverCleanupLocked(waitCtx, sessionID, session)
+			}()
+			waitForLifecycleRefs(t, m, sessionID, 2)
 		}()
-		waitTimer := time.NewTimer(30 * time.Millisecond)
-		<-waitTimer.C
-		waitTimer.Stop()
-		cancelWait()
-		unlock()
 
 		if err := <-errCh; !errors.Is(err, context.Canceled) {
 			t.Fatalf("RecoverCleanupLocked(canceled while waiting on lock) = %v, want context.Canceled", err)
