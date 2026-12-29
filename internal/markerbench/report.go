@@ -206,7 +206,7 @@ func WriteFidelity(w io.Writer, run *Run) error {
 		}
 		r.printf("\n== %s\n\n", kind)
 		if kept > 0 {
-			r.printf("%d files left out: the server keeps a correction or a copy that this comparison does not make.\n\n", kept)
+			r.printf("%d files left out: the server keeps a stored marker that this run neither replaces nor withdraws.\n\n", kept)
 		}
 		t := &table{}
 		t.add("stored algorithm", "files", "within 0.05 s", "to 0.5 s, kept by the writer", "to 0.5 s, not kept", "farther", "no marker", "other algorithm")

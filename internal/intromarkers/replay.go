@@ -43,9 +43,9 @@ type ReplayPlacement struct {
 	// that outranks the result, or was cleared by a person. The server keeps
 	// that marker, so nothing is placed.
 	HeldOut bool
-	// Kept reports that Segment is the stored marker itself: a correction the
-	// analyzer keeps although this comparison does not repeat it, or a copy
-	// from another version, which a replay does not make.
+	// Kept reports that Segment is the stored marker itself: one the analyzer
+	// neither replaces nor withdraws although this comparison does not repeat
+	// it, or a copy from another version, which a replay does not make.
 	Kept bool
 	// Episodes is how many episodes the file's season group has, and Partners
 	// how many of the others had a usable fingerprint.
@@ -271,8 +271,8 @@ func (r replay) intros(group candidateGroup, placements []ReplayPlacement) {
 		switch {
 		case current:
 			p.place(chapter)
-		case candidate.effectiveSource(kindIntro) == models.MarkerSourceScanner &&
-			(candidate.holdsDisplacedCorrection() || candidate.holdsRecapCorrection() || copiedMarker(stored)):
+		case candidate.effectiveSource(kindIntro) == models.MarkerSourceScanner && stored.present() && stored.Algorithm != nil:
+			// Neither replaced nor withdrawn above.
 			p.keep(stored)
 		case candidate.effectiveSource(kindIntro) != "" && candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner:
 			p.HeldOut = true
@@ -348,8 +348,18 @@ func (r replay) credits(group candidateGroup, placements []ReplayPlacement) {
 			if placed.Segment.Start != placed.UnsnappedStart {
 				p.StartFrom = ReplayStartChapterEdge
 			}
+		case keepsLocalCredits(candidate):
+			p.keep(stored)
 		}
 	}
+}
+
+// keepsLocalCredits reports stored credits that stay when local analysis places
+// none: it withdraws only what a file's own chapters no longer give.
+func keepsLocalCredits(c Candidate) bool {
+	stored := c.marker(kindCredits)
+	return c.effectiveSource(kindCredits) == models.MarkerSourceScanner && stored.present() && stored.Algorithm != nil &&
+		*stored.Algorithm != CreditsChapterAlgorithm
 }
 
 // ReplayMovie places a movie's credits.
@@ -372,6 +382,9 @@ func ReplayMovie(file ReplayFile) ReplayPlacement {
 	a := &Analyzer{logger: slog.New(slog.DiscardHandler)}
 	tail := a.replayTail(file.Tail, candidate, movieTailSpec(candidate))
 	if tail == nil {
+		if keepsLocalCredits(candidate) {
+			p.keep(candidate.marker(kindCredits))
+		}
 		return p
 	}
 	evidence := creditsEvidence{Keyframes: classifyKeyframes(tail.Frames, false)}
@@ -386,11 +399,14 @@ func ReplayMovie(file ReplayFile) ReplayPlacement {
 	// The only error placeMovieCredits returns is the reader's, and this one
 	// has none.
 	segment, ok, _ := placeMovieCredits(candidate, evidence.Keyframes, silences)
-	if ok && !locallyWritable(candidate, segment) {
+	switch {
+	case ok && !locallyWritable(candidate, segment):
 		p.HeldOut = true
-	} else if ok {
+	case ok:
 		p.place(segment)
 		p.StartFrom = creditsStartFrom(p.Segment.Start, evidence)
+	case keepsLocalCredits(candidate):
+		p.keep(candidate.marker(kindCredits))
 	}
 	return p
 }

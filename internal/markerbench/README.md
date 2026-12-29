@@ -58,16 +58,18 @@ the media again or are not replayed:
 - Markers copied from another version of an episode are not replayed. A file
   that holds one keeps it unless a fresh intro chapter or comparison replaces
   or withdraws it.
-- The server keeps some corrected intros when a later comparison does not
-  repeat them. `replay` makes the same decision, and the file keeps its stored
-  marker.
+- The server keeps some stored markers when later analysis does not repeat
+  them: corrected intros, intros of a season it could not compare in full, and
+  credits placed from audio or video. `replay` makes the same decision, and the
+  file keeps its stored marker.
 - Two provider timings that contradict each other let the server compare a file
   it would otherwise leave alone. The export has no such pairs, so `replay`
   holds these files out.
 
 `fidelity` therefore reports chapter markers separately from the detector's own
-results. It leaves out files that keep a copy or a correction and prints how
-many there are, because comparing a stored marker with itself proves nothing.
+results. It leaves out files that keep their stored marker, including copies
+from another version, and prints how many there are, because comparing a stored
+marker with itself proves nothing.
 
 Otherwise `replay` follows the server's precedence: a chapter rated above a
 provider's marker replaces it, a marker a person set or cleared stays, the

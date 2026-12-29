@@ -106,11 +106,15 @@ func TestReplayPlacesWhatTheAnalyzerWrites(t *testing.T) {
 				c.CreditsStart, c.CreditsEnd, c.CreditsMarkersConfidence = floatPtr(100), floatPtr(200), floatPtr(0.5)
 				c.CreditsMarkersSource = strPtr(models.MarkerSourceOnline)
 				c.Chapters = []models.MediaChapter{{Title: "End Credits", StartSeconds: c.DurationSeconds - 45, EndSeconds: c.DurationSeconds}}
+			case 7:
+				// The match is lost, but a held-out file could confirm it.
+				storeIntro(c, 5, 0.9, models.MarkerSourceScanner, ChromaprintAlgorithm)
+				return false
 			}
 			return true
 		}, []wanted{
 			{algorithm: ChapterAlgorithm}, {algorithm: ChromaprintAnchorAlgorithm}, {algorithm: ChromaprintAnchorAlgorithm}, {heldOut: true},
-			{algorithm: ChapterAlgorithm}, {heldOut: true}, {algorithm: ChromaprintAnchorAlgorithm}, {algorithm: ChromaprintAnchorAlgorithm},
+			{algorithm: ChapterAlgorithm}, {heldOut: true}, {algorithm: ChromaprintAnchorAlgorithm}, {algorithm: ChromaprintAlgorithm},
 		}, []wanted{
 			{algorithm: CreditsAudioVideoAlgorithm}, {algorithm: CreditsAudioVideoAlgorithm}, {algorithm: CreditsAudioVideoAlgorithm}, {algorithm: CreditsAudioVideoAlgorithm},
 			{algorithm: CreditsAudioVideoAlgorithm}, {heldOut: true}, {algorithm: CreditsChapterAlgorithm}, {algorithm: CreditsAudioVideoAlgorithm},
