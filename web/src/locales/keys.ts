@@ -8254,7 +8254,6 @@ export type MessageKey =
   | "web.admin.settings.playback.execution.preferNodes"
   | "web.admin.settings.playback.execution.thisServer"
   | "web.admin.settings.playback.hwAccel.auto"
-  | "web.admin.settings.playback.hwAccel.checkAfterRestart"
   | "web.admin.settings.playback.hwAccel.checkAfterSave"
   | "web.admin.settings.playback.hwAccel.checkFailed"
   | "web.admin.settings.playback.hwAccel.checkFailedNode"

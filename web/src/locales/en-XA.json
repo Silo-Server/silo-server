@@ -85790,16 +85790,10 @@
       "value": "⟦Åûţö~~⟧"
     }
   ],
-  "web.admin.settings.playback.hwAccel.checkAfterRestart": [
-    {
-      "type": 0,
-      "value": "⟦Ñöţ çĥéçķéđ ýéţ. Ŕéšţåŕţ ţĥé šéŕṽéŕ ţö ûšé ţĥé šåṽéđ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
   "web.admin.settings.playback.hwAccel.checkAfterSave": [
     {
       "type": 0,
-      "value": "⟦Ñöţ çĥéçķéđ ýéţ. Šåṽé åñđ ŕéšţåŕţ ţĥé šéŕṽéŕ ţö ûšé ţĥéšé šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ñöţ çĥéçķéđ ýéţ. Šåṽé ţĥéšé šéţţîñĝš ţö çĥéçķ ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.playback.hwAccel.checkFailed": [

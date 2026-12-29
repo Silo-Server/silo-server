@@ -79006,16 +79006,10 @@
       "value": "Auto"
     }
   ],
-  "web.admin.settings.playback.hwAccel.checkAfterRestart": [
-    {
-      "type": 0,
-      "value": "Not checked yet. Restart the server to use the saved settings."
-    }
-  ],
   "web.admin.settings.playback.hwAccel.checkAfterSave": [
     {
       "type": 0,
-      "value": "Not checked yet. Save and restart the server to use these settings."
+      "value": "Not checked yet. Save these settings to check them."
     }
   ],
   "web.admin.settings.playback.hwAccel.checkFailed": [

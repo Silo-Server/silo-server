@@ -67,7 +67,6 @@ import {
 /** What to say while there is no check of the settings on screen. */
 const HW_CHECK_NOTES: Partial<Record<HardwareCheckState, MessageKey>> = {
   draft: "web.admin.settings.playback.hwAccel.checkAfterSave",
-  restart: "web.admin.settings.playback.hwAccel.checkAfterRestart",
   checking: "web.admin.settings.playback.hwAccel.detecting",
 };
 

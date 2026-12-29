@@ -12,8 +12,9 @@ const ACCEL = "playback.hw_accel";
 
 let saved: Record<string, string>;
 let draft: Record<string, string>;
-let status: { started_at: string; restart_required: boolean; restart_required_reasons: string[] };
 let resolved: string;
+let source: string;
+let fail: boolean;
 
 const form = {
   isLoading: false,
@@ -23,6 +24,7 @@ const form = {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
   sessionStorage.clear();
   setAccessToken("synthetic-admin");
@@ -31,25 +33,26 @@ beforeEach(() => {
   setProfileToken("pin-a");
   saved = { [ACCEL]: "auto" };
   draft = {};
-  status = {
-    started_at: "2026-09-01T00:00:00Z",
-    restart_required: false,
-    restart_required_reasons: [],
-  };
   resolved = "qsv";
+  source = "local";
+  fail = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
-      const body = url.includes("/hw-accel")
-        ? {
-            resolved,
-            source: "local",
-            intel_detected: true,
-            render_devices: ["/dev/dri/renderD128"],
-            detected_backends: [{ backend: resolved, verified: true }],
-          }
-        : status;
+      if (url.includes("/server/status"))
+        return Response.json({
+          restart_required: true,
+          restart_required_reasons: [`setting:${ACCEL}`],
+        });
+      if (fail) throw new Error("offline");
+      const body = {
+        resolved,
+        source,
+        intel_detected: true,
+        render_devices: ["/dev/dri/renderD128"],
+        detected_backends: [{ backend: resolved, verified: true }],
+      };
       return new Response(JSON.stringify(body), {
         headers: { "Content-Type": "application/json" },
       });
@@ -60,6 +63,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function openPage() {
@@ -68,7 +72,7 @@ async function openPage() {
     createElement(QueryClientProvider, { client }, children);
   const page = renderHook(() => useHardwareCheck(form), { wrapper });
   await waitFor(() => expect(page.result.current.state).toBe("current"));
-  return { ...page, client };
+  return { ...page, client, reopen: () => renderHook(() => useHardwareCheck(form), { wrapper }) };
 }
 
 it.each([
@@ -86,27 +90,68 @@ it.each([
   expect(result.current.state).toBe("current");
 });
 
-it("waits for the restart, then for a check made after it", async () => {
-  const { result, rerender, client } = await openPage();
-  saved = { [ACCEL]: "nvenc" };
-  status = {
-    ...status,
-    restart_required: true,
-    restart_required_reasons: ["setting:playback.hw_accel"],
-  };
-  await act(() => client.invalidateQueries({ queryKey: adminKeys.serverStatus() }));
-  rerender();
-  await waitFor(() => expect(result.current.state).toBe("restart"));
-  await waitFor(() => expect(result.current.detection.isFetching).toBe(false));
-  expect(result.current.state).toBe("restart");
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// Only playback for Jellyfin apps waits for a restart. The check doesn't, so a
+// restart nobody gets to must not hide its answer.
+it("shows the check of a saved change without a restart", async () => {
+  const { result, rerender } = await openPage();
+  saved = { [ACCEL]: "nvenc" };
   resolved = "nvenc";
-  status = {
-    started_at: "2026-09-01T01:00:00Z",
-    restart_required: false,
-    restart_required_reasons: [],
-  };
-  await act(() => client.invalidateQueries({ queryKey: adminKeys.serverStatus() }));
-  await waitFor(() => expect(result.current.state).toBe("current"));
+  rerender();
+  expect(result.current.state).toBe("checking");
+  await pass(5_000);
+  expect(result.current.state).toBe("current");
   expect(result.current.detection.data?.resolved).toBe("nvenc");
+});
+
+// Nodes poll for their settings, so one can answer for the old ones after a save.
+it("waits for a transcode node to load a saved change", async () => {
+  source = "transcode_node";
+  saved = { [ACCEL]: "nvenc" };
+  resolved = "nvenc";
+  const { rerender, unmount, reopen } = await openPage();
+  saved = { [ACCEL]: "auto" };
+  rerender();
+  await pass(10_000);
+  // Leaving the page and coming back does not skip the wait.
+  unmount();
+  const { result } = reopen();
+  await pass(10_000);
+  expect(result.current.detection.isPlaceholderData).toBe(false);
+  expect(result.current.state).toBe("checking");
+  resolved = "qsv";
+  await pass(20_000);
+  expect(result.current.state).toBe("current");
+  expect(result.current.detection.data?.resolved).toBe("qsv");
+});
+
+it("does not vouch for a chosen backend with a node that runs another one", async () => {
+  source = "transcode_node";
+  const { result, rerender } = await openPage();
+  saved = { [ACCEL]: "nvenc" };
+  rerender();
+  await pass(40_000);
+  expect(result.current.detection.data?.resolved).toBe("qsv");
+  expect(result.current.state).toBe("unknown");
+});
+
+it("does not vouch for an earlier answer once a new check fails", async () => {
+  const { result, client } = await openPage();
+  fail = true;
+  await act(() => client.invalidateQueries({ queryKey: adminKeys.hwAccel() }));
+  await waitFor(() => expect(result.current.state).toBe("unknown"));
+  expect(result.current.detection.data?.render_devices).toEqual(["/dev/dri/renderD128"]);
+});
+
+it("has nothing to check once hardware acceleration is off", async () => {
+  const { result, rerender } = await openPage();
+  draft = { [ACCEL]: "none" };
+  rerender();
+  expect(result.current.state).toBe("unknown");
+  saved = draft;
+  draft = {};
+  rerender();
+  await pass(5_000);
+  expect(result.current.state).toBe("unknown");
 });

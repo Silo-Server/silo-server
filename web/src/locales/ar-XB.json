@@ -83130,16 +83130,10 @@
       "value": "\u200F\u202EAuto\u202C"
     }
   ],
-  "web.admin.settings.playback.hwAccel.checkAfterRestart": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENot checked yet. Restart the server to use the saved settings.\u202C"
-    }
-  ],
   "web.admin.settings.playback.hwAccel.checkAfterSave": [
     {
       "type": 0,
-      "value": "\u200F\u202ENot checked yet. Save and restart the server to use these settings.\u202C"
+      "value": "\u200F\u202ENot checked yet. Save these settings to check them.\u202C"
     }
   ],
   "web.admin.settings.playback.hwAccel.checkFailed": [

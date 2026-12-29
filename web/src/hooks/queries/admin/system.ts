@@ -122,7 +122,8 @@ export function useSystemResources(enabled = true) {
 }
 
 /**
- * `refreshMs` says how soon to check again, given the latest answer.
+ * `refreshMs` says how soon to check again, given the latest answer and when
+ * and how the last check ended.
  *
  * `checkedFor` names what the answer depends on, such as the saved settings. A
  * change asks again, and the last answer stays as placeholder data meanwhile:
@@ -130,7 +131,10 @@ export function useSystemResources(enabled = true) {
  */
 export function useHWAccelDetection(
   enabled = true,
-  refreshMs?: (latest: HWAccelInfo) => number | false,
+  refreshMs?: (
+    latest: HWAccelInfo,
+    check: { dataUpdatedAt: number; status: "pending" | "error" | "success" },
+  ) => number | false,
   checkedFor: readonly string[] = [],
 ) {
   const profileContext = captureProfileRequestContext();
@@ -160,7 +164,7 @@ export function useHWAccelDetection(
     },
     staleTime: 60_000,
     retry: false,
-    refetchInterval: ({ state }) => (state.data && refreshMs?.(state.data)) ?? false,
+    refetchInterval: ({ state }) => (state.data && refreshMs?.(state.data, state)) ?? false,
     enabled: enabled && profileContext !== null,
   });
 }
