@@ -834,7 +834,7 @@ func TestResolveVideoToolboxSAROrientationHonorsContextCancellation(t *testing.T
 		TargetResolution:       "480p",
 		HWAccel:                transcodeHWVideoToolbox,
 	}
-	if _, err := resolveVideoToolboxSAROrientationContext(ctx, opts); err != context.Canceled {
+	if _, err := resolveVideoToolboxSAROrientationContext(ctx, opts); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled context error = %v, want context.Canceled", err)
 	}
 	if called {
@@ -1106,7 +1106,9 @@ func TestTranscodeSessionRestartInvalidatesNonAdjacentStaleEncodedSegments(t *te
 	}
 	if lease, err := session.OpenSegment("seg_00004.ts"); !errors.Is(err, ErrSegmentNotFound) {
 		if lease != nil {
-			lease.Close()
+			if closeErr := lease.Close(); closeErr != nil {
+				t.Errorf("close unexpected segment lease: %v", closeErr)
+			}
 		}
 		t.Fatalf("OpenSegment(seg_00004.ts) = %v, want ErrSegmentNotFound", err)
 	}

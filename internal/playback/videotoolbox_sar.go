@@ -181,8 +181,8 @@ func resolveVideoToolboxSAROrientationContext(ctx context.Context, opts Transcod
 		return opts, ctx.Err()
 	}
 	if err != nil || orientation == vtOrientationUnset {
-		opts.vtOrientation = vtOrientationUncertain
-		return opts, nil
+		// An optional probe failure disables the SAR override for this run.
+		orientation = vtOrientationUncertain
 	}
 	opts.vtOrientation = orientation
 	return opts, nil
