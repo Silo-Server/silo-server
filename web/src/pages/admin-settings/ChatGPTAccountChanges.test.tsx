@@ -1,0 +1,213 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setAccessToken, setProfileId } from "@/api/client";
+import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { ChatGPTConnection } from "./ChatGPTConnection";
+
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toasts }));
+
+const SAVED = {
+  "ai.auth_mode": "chatgpt",
+  "ai.chat_model": "model-a",
+  "ai.reasoning_effort": "high",
+  "understory.chat_model": "model-a",
+};
+const REVIEW = "ChatGPT connected. Review your text model settings.";
+const LOGIN = {
+  attempt_id: "attempt",
+  authorization_url: "https://auth.openai.com/authorize",
+  callback_uri: "http://127.0.0.1:51121/auth/callback",
+};
+
+/** The server: an account change writes `next` over the saved settings. */
+let server: {
+  settings: Record<string, string>;
+  tag: string;
+  beforeTag: string;
+  next: Record<string, string>;
+  refuse: boolean;
+  active: string;
+  connectedAttempt: string;
+  deletes: string[];
+};
+
+function reply(body: unknown, headers: Record<string, string> = {}, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers },
+  });
+}
+
+function activate(clientID: string) {
+  server.active = clientID;
+  server.settings = { ...server.settings, ...server.next };
+  server.tag = '"after"';
+  return {
+    "X-Silo-Settings-Before-ETag": server.beforeTag,
+    "X-Silo-Settings-After-ETag": server.tag,
+  };
+}
+
+function status() {
+  return {
+    active_client_id: server.active,
+    accounts: ["one", "two"].map((id) => ({
+      client_id: id,
+      email: `${id}@example.test`,
+      connected: true,
+    })),
+    login_pending: false,
+    login_result: server.connectedAttempt ? "connected" : "idle",
+    attempt_id: server.connectedAttempt,
+  };
+}
+
+async function handle(input: string, init?: RequestInit) {
+  const path = new URL(String(input), "http://localhost").pathname;
+  if (path.endsWith("/settings/effective")) return reply(server.settings, { ETag: server.tag });
+  if (path.endsWith("/chatgpt/models")) return reply({ models: [] });
+  if (path.endsWith("/chatgpt/login"))
+    return reply({ ...LOGIN, expires_at: new Date(Date.now() + 600_000).toISOString() });
+  if (path.endsWith("/login/complete")) {
+    server.connectedAttempt = LOGIN.attempt_id;
+    return reply({}, activate("two"));
+  }
+  if (path.endsWith("/select"))
+    return server.refuse
+      ? reply({ title: "Unavailable", status: 503 }, {}, 503)
+      : reply(status(), activate("two"));
+  if (init?.method === "DELETE") {
+    server.deletes.push(path.split("/").at(-1)!);
+    return reply({ revocation_confirmed: true });
+  }
+  return reply(status());
+}
+
+function Page() {
+  return useAdminServerSettings().data ? (
+    <ChatGPTConnection model="" onModelChange={vi.fn()} />
+  ) : null;
+}
+
+let client: QueryClient;
+async function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  return screen.findByRole("combobox", { name: "ChatGPT account" });
+}
+
+async function switchAccount() {
+  await userEvent.click(await open());
+  await userEvent.click(await screen.findByRole("option", { name: /two@example\.test/ }));
+}
+
+beforeEach(() => {
+  // Radix's select calls these; jsdom doesn't implement them.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.scrollIntoView = () => {};
+  setAccessToken("test-admin");
+  setProfileId("profile-a");
+  toasts.success.mockReset();
+  toasts.error.mockReset();
+  server = {
+    settings: SAVED,
+    tag: '"before"',
+    beforeTag: '"before"',
+    next: {},
+    refuse: false,
+    active: "one",
+    connectedAttempt: "",
+    deletes: [],
+  };
+  vi.stubGlobal("fetch", vi.fn(handle));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  [
+    "every model setting",
+    { "ai.chat_model": "model-b", "ai.reasoning_effort": "", "understory.chat_model": "" },
+    "The saved text model is now model-b. The saved reasoning level is now Provider default. Understory now uses the text model.",
+  ],
+  [
+    "only the Understory model",
+    { "understory.chat_model": "" },
+    "Understory now uses the text model.",
+  ],
+])("says what a switch changed: %s", async (_name, next, description) => {
+  server.next = next;
+  await switchAccount();
+  await waitFor(() => expect(toasts.success).toHaveBeenCalledOnce());
+  expect(toasts.success).toHaveBeenCalledWith(REVIEW, expect.objectContaining({ description }));
+});
+
+it("asks for a review without naming changes when someone else saved first", async () => {
+  server.next = { "ai.chat_model": "model-b" };
+  server.beforeTag = '"competitor"';
+  await switchAccount();
+  await waitFor(() => expect(toasts.success).toHaveBeenCalledOnce());
+  expect(toasts.success.mock.calls[0]?.[1]).toMatchObject({ description: undefined });
+});
+
+it("stays quiet when a switch keeps the models, and reports only the error when it fails", async () => {
+  await switchAccount();
+  await waitFor(() => expect(screen.getByText(/Using ChatGPT plan · /)).toHaveTextContent("two"));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  cleanup();
+  server.active = "one";
+  server.refuse = true;
+  await switchAccount();
+  await waitFor(() => expect(toasts.error).toHaveBeenCalledOnce());
+  expect(toasts.success).not.toHaveBeenCalled();
+});
+
+it("adds a sign-in's changes to the toast the status poll already showed", async () => {
+  server.next = { "ai.chat_model": "model-b" };
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
+  await userEvent.click(await screen.findByRole("textbox", { name: "Final browser URL" }));
+  await userEvent.paste(`${LOGIN.callback_uri}?state=s&code=c`);
+  await userEvent.click(screen.getByRole("button", { name: "Connect ChatGPT" }));
+  await waitFor(() =>
+    expect(toasts.success).toHaveBeenLastCalledWith(
+      REVIEW,
+      expect.objectContaining({ description: "The saved text model is now model-b." }),
+    ),
+  );
+  // Every call updates the same toast.
+  expect(new Set(toasts.success.mock.calls.map(([, options]) => options.id)).size).toBe(1);
+});
+
+it("disconnects the account in use only after confirmation", async () => {
+  await open();
+  const ask = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    return within(await screen.findByRole("alertdialog"));
+  };
+  await userEvent.click((await ask()).getByRole("button", { name: "Cancel" }));
+  expect(server.deletes).toEqual([]);
+
+  // Another admin switches accounts while the question is open.
+  await ask();
+  server.active = "two";
+  await act(() => client.invalidateQueries());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(server.deletes).toEqual([]);
+
+  await userEvent.click((await ask()).getByRole("button", { name: "Disconnect" }));
+  await waitFor(() => expect(server.deletes).toEqual(["two"]));
+
+  // An account that isn't in use has nothing to interrupt.
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect one@example.test" }));
+  await waitFor(() => expect(server.deletes).toEqual(["two", "one"]));
+});

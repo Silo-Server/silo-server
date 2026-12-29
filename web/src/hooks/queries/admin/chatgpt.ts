@@ -83,7 +83,11 @@ function useConnectionWrite<TInput, TResult>(
   request: (input: TInput, context: ProfileRequestContextSnapshot) => Promise<TResult>,
   options: {
     changesReadiness?: boolean;
-    afterSettingsRefresh?: (result: TResult, settings: SettingsValues | undefined) => void;
+    afterSettingsRefresh?: (
+      result: TResult,
+      settings: SettingsValues | undefined,
+      previous: SettingsValues | undefined,
+    ) => void;
   } = {},
 ) {
   const qc = useQueryClient();
@@ -94,6 +98,7 @@ function useConnectionWrite<TInput, TResult>(
     mutationFn: async (input: TInput) => {
       if (!context || !isCapturedProfileAuthorityActive(context))
         throw new StaleApiRequestContextError();
+      const previous = qc.getQueryData<SettingsValues>(adminSettingsKey(context));
       let result: TResult;
       try {
         result = await request(input, context);
@@ -123,7 +128,11 @@ function useConnectionWrite<TInput, TResult>(
       if (options.afterSettingsRefresh && isCapturedProfileAuthorityActive(context)) {
         await qc.invalidateQueries({ queryKey: adminSettingsKey(context), exact: true });
         if (isCapturedProfileAuthorityActive(context)) {
-          options.afterSettingsRefresh(result, qc.getQueryData(adminSettingsKey(context)));
+          options.afterSettingsRefresh(
+            result,
+            qc.getQueryData(adminSettingsKey(context)),
+            previous,
+          );
         }
       }
       if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
@@ -184,11 +193,14 @@ async function captureActivationChange(
 function retainActivationSnapshot(
   change: ChatGPTSettingsChange,
   settings: SettingsValues | undefined,
+  previous: SettingsValues | undefined,
 ) {
   if (!change.beforeETag || !change.afterETag || !settings) return;
   try {
-    if (captureSettingsBaseline(settings).etag === change.afterETag)
-      change.settingsSnapshot = settings;
+    if (captureSettingsBaseline(settings).etag !== change.afterETag) return;
+    change.settingsSnapshot = settings;
+    if (captureSettingsBaseline(previous).etag === change.beforeETag)
+      change.previousSettings = previous;
   } catch {
     // A missing or stale refresh cannot acknowledge a settings transition.
   }
