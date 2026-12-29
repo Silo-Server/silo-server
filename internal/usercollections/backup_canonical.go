@@ -52,6 +52,17 @@ func canonicalSort(raw json.RawMessage) (json.RawMessage, error) {
 	if emptyJSON(raw) {
 		return json.RawMessage("{}"), nil
 	}
+	// The editor keeps a configuration that names no field as it was sent,
+	// so only one with a field is held to the members this type has.
+	var own struct {
+		Field string `json:"field"`
+	}
+	if err := json.Unmarshal(raw, &own); err != nil {
+		return nil, fmt.Errorf("its sort is %w", errDefinition)
+	}
+	if strings.TrimSpace(own.Field) == "" {
+		return json.RawMessage("{}"), nil
+	}
 	var cfg struct {
 		Field string `json:"field"`
 		Order string `json:"order"`
@@ -59,9 +70,6 @@ func canonicalSort(raw json.RawMessage) (json.RawMessage, error) {
 	}
 	if err := decodeStrictly(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("its sort is %w", errDefinition)
-	}
-	if strings.TrimSpace(cfg.Field) == "" {
-		return json.RawMessage("{}"), nil
 	}
 	qs, ok := catalog.NormalizeCollectionSort(cfg.Field, cfg.Order, true)
 	encoded, err := catalog.EncodeCollectionDefaultSort(qs, ok)

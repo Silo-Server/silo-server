@@ -269,6 +269,10 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 	if doc.Items, err = describeItemRefs(ctx, tx, items, lookup); err != nil {
 		return nil, err
 	}
+	// The checks decode the whole document, so give the connection back first.
+	if err := tx.Rollback(ctx); err != nil {
+		return nil, err
+	}
 	if err := doc.validate(); err != nil {
 		return nil, err
 	}

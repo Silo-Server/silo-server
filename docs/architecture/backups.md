@@ -1708,7 +1708,7 @@ Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a
 string is at most 1 KiB, a map 64 entries, a list `userdata.MaxEntries`,
 and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
-editor's limit (a collection's name, description and rules each 1 MiB,
+editor's limit (a collection's name, description, poster and rules each 1 MiB,
 source URL 2 KiB, a subtitle path 4 KiB, a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
 playback writer encodes them. A new field in an importer's document or an

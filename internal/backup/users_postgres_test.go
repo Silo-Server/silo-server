@@ -1057,6 +1057,18 @@ func TestProfileExportCollectionRoundTripDB(t *testing.T) {
 			WHERE user_id = $1 AND creator_profile_id = $2 AND name = $3 AND description = $4`, user, dst, name, description); n != 1 {
 			t.Fatalf("imported %d collections with the original name and description, want 1", n)
 		}
+		// Restore reports store these notes, so they must not repeat a long name.
+		dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native)
+			VALUES ($1, $2, $3, $3, $4, true)`, "again-"+sfx, user, dst, name)
+		res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range res.Data {
+			if d.Type == userdata.Collections && (len(d.Notes) != 1 || strings.Contains(d.Notes[0], name)) {
+				t.Fatalf("notes for an ambiguous name = %q, want one with the name shortened", d.Notes)
+			}
+		}
 	})
 	// A stale sort that the importer refuses must not produce an unusable file.
 	dbExec(t, pool, `UPDATE user_personal_collections SET name = 'Short', description = '', sort_config = '{"field":"title","order":"asc","unknown":true}' WHERE id = $1`, "pc-"+sfx)
