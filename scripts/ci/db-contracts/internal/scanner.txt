@@ -55,3 +55,5 @@
 
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
+# A chapter that disappeared and returned during a manga rescan stays missing.
+./internal/scanner TestMangaScanIndexesChaptersDroppedMeanwhileDB
