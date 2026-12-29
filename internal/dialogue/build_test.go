@@ -62,7 +62,7 @@ func TestNodeQueueBuildsEachKeyOnceAndRefusesWhenFull(t *testing.T) {
 		root, stop := context.WithCancel(context.Background())
 		defer stop()
 		q := NewNodeQueue(root, h)
-		enqueue := func(id int) error { return q.Enqueue(&models.MediaFile{ID: id}, "en") }
+		enqueue := func(id int) error { return q.Enqueue(&models.MediaFile{ID: id}, "en", false) }
 
 		// The workers take the first two keys; wait until both run.
 		for id := 1; id <= queueWorkers; id++ {
@@ -131,7 +131,7 @@ func (s *recordingStore) Status(_ context.Context, ids []int, _ string) (map[int
 	return rows, time.Now(), nil
 }
 
-func (s *recordingStore) Claim(_ context.Context, _ Key, node string, _ Identity, src Source) (bool, error) {
+func (s *recordingStore) Claim(_ context.Context, _ Key, node string, _ Identity, src Source, _ time.Time) (bool, error) {
 	s.claims = append(s.claims, storeCall{holder: node, src: src})
 	return !s.refuse, nil
 }
@@ -442,4 +442,34 @@ func ensureOversizedSidecar(t *testing.T) {
 	if len(r.store.completes) != 0 || len(r.store.failures) != 1 || !errors.Is(r.store.failures[0].cause, errSidecarTooLarge) {
 		t.Fatalf("completes = %d, failures = %+v, want 0 and one failure caused by errSidecarTooLarge", len(r.store.completes), r.store.failures)
 	}
+}
+
+// TestPictureBuildsLeaveRoomForText: pictures take far longer than text, so
+// however many wait, a file with text is built at once, and one picture build
+// runs at a time.
+func TestPictureBuildsLeaveRoomForText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := &holdingEnsurer{started: make(chan int, 9), finished: make(chan struct{}, 9), release: make(chan struct{}), calls: map[int]int{}}
+		root, stop := context.WithCancel(context.Background())
+		defer stop()
+		q := NewNodeQueue(root, h)
+		for id := 1; id <= 5; id++ {
+			if err := q.Enqueue(&models.MediaFile{ID: id}, "en", true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		if keys, _ := h.builds(1); keys != 1 {
+			t.Fatalf("%d picture builds run at once, want 1", keys)
+		}
+		if err := q.Enqueue(&models.MediaFile{ID: 6}, "en", false); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, text := h.builds(6); text != 1 {
+			t.Fatal("a file with text waits for pictures")
+		}
+		close(h.release)
+		synctest.Wait()
+	})
 }

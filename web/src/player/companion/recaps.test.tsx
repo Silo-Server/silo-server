@@ -441,6 +441,8 @@ describe("recap that is being written", () => {
     await act(() => vi.advanceTimersByTimeAsync(3_000));
 
     expect(await screen.findByText("Mara found the letter.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByText("Getting earlier episodes ready…")).not.toBeInTheDocument();
   });
 
   it("is not read again once the server says the title is gone", async () => {

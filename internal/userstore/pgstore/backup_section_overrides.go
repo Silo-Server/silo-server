@@ -102,7 +102,7 @@ func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner
 // overrides per request, under the API's request body cap, so a page's
 // stored value is never larger; a page has a few dozen sections.
 const (
-	maxOverridesPerPage   = 200
+	maxOverridesPerPage   = userstore.MaxSectionOverridesPerPage
 	maxOverrides          = 5000
 	maxPageOverridesBytes = 1 << 20
 	// maxOverrideItemLimit is maxOverrideItemLimit, the most rows the

@@ -91,7 +91,13 @@ func (h *Hub) SessionReport(sessionID string) (livetv.PlaybackReport, bool) {
 	in := h.sessions[sessionID]
 	if in == nil {
 		left := h.notifying[sessionID]
+		if left.direct {
+			return h.directReportUnlock(left.in, left.given, left.reading)
+		}
 		return h.reportUnlock(left.in, left.on)
+	}
+	if v := in.viewers[sessionID]; v.direct {
+		return h.directReportUnlock(in, *v.given.Load(), v.reading)
 	}
 	return h.reportUnlock(in, in.viewers[sessionID].on)
 }

@@ -27,18 +27,23 @@ interface RecapStartOptions {
   claim: (request: string) => boolean;
 }
 
-/** Names one recap asked for: once per playback attempt, file and kind. */
+/**
+ * Names one recap asked for: once per playback attempt, file, kind and language. The language of a
+ * recap not written yet changes when the server cannot read the subtitles it meant to use and turns
+ * to another language, which is a recap nobody has asked for.
+ */
 export function recapStartKey(
   attemptId: string | null | undefined,
   fileId: number | null | undefined,
   kind: RecapKind,
+  language: string | undefined,
 ): string {
-  return `${attemptId ?? ""}:${fileId ?? ""}:${kind}`;
+  return `${attemptId ?? ""}:${fileId ?? ""}:${kind}:${language ?? ""}`;
 }
 
 /**
  * Asks the server for the recaps of the file playing, once per playback
- * attempt and kind, after the first accepted report of play. A recap the
+ * attempt, kind and language, after the first accepted report of play. A recap the
  * server already holds, is writing or has refused is not asked for again.
  * A refusal is final: the player never sends a request twice for one
  * attempt, and the recap shows as failed, as one does whose writer is lost
@@ -61,7 +66,7 @@ export function useRecapStart({
     if (!playStarted || !attemptId || !read) return;
     for (const kind of START_KINDS) {
       if (read[kind].state !== "not_started") continue;
-      const key = recapStartKey(attemptId, fileId, kind);
+      const key = recapStartKey(attemptId, fileId, kind, read[kind].language);
       if (!claim(key)) continue;
       void requestRecap({ contentId, fileId, attemptId, kind }).then(
         async () => {
@@ -83,7 +88,8 @@ export function useRecapStart({
   );
   useTranslationStart({
     section: read?.previously,
-    key: playStarted && attemptId ? `${attemptId}:${fileId}:previously` : null,
+    // Not the key of a recap: one may have been asked for in the interface's language too.
+    key: playStarted && attemptId ? `${attemptId}:${fileId}:previously:translation` : null,
     send: translate,
     onAnswered,
     claim,

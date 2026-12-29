@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/overlays"
+	"github.com/Silo-Server/silo-server/internal/shuffle"
 )
 
 // A multi-episode file links to its first episode only. Every episode its
@@ -103,6 +104,60 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 	assertEpisodeListFiles(t, ctx, pool, repo, file.ID, episodeIDs)
 
 	assertSpannedEpisodeReaders(t, ctx, pool, file.ID, folderID, episodeIDs[1])
+
+	t.Run("season shuffle follows the visible rows", func(t *testing.T) {
+		ctx := t.Context()
+		owner := shuffle.Owner{ProfileID: seriesID}
+		if err := pool.QueryRow(ctx, `INSERT INTO users (role, username) VALUES ('user', $1) RETURNING id`, seriesID).Scan(&owner.UserID); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM users WHERE id = $1`, owner.UserID) })
+		if _, err := pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Viewer')`, owner.ProfileID, owner.UserID); err != nil {
+			t.Fatal(err)
+		}
+		service := shuffle.NewService(pool, nil)
+		scope := shuffle.Scope{Kind: shuffle.ScopeSeason, ID: seriesID + "-S1"}
+		check := func(wantNext string) {
+			t.Helper()
+			got, err := service.Create(ctx, owner, catalog.AccessFilter{}, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			picks := []string{got.CurrentContentID, got.NextContentID}
+			slices.Sort(picks)
+			if !slices.Equal(picks, []string{episodeIDs[0], wantNext}) {
+				t.Fatalf("shuffle picks = %v, want E01 and %s", picks, wantNext)
+			}
+		}
+		check(episodeIDs[0]) // The only version of E01 also plays E02.
+		// With a standalone E01, E02 has a row of its own even though
+		// the combined file is still its only playable version.
+		if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[0], 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		check(episodeIDs[1])
+		// The season list keeps that row when the standalone E01 is in a
+		// switched-off library, so the shuffle does too.
+		var offID int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, false) RETURNING id`, seriesID+"-off").Scan(&offID); err != nil {
+			t.Fatal(err)
+		}
+		move := func(ctx context.Context, folder int) error {
+			_, err := pool.Exec(ctx, `UPDATE media_files SET media_folder_id = $2 WHERE id = $1`, direct.ID, folder)
+			return err
+		}
+		t.Cleanup(func() {
+			ctx := context.WithoutCancel(ctx)
+			if err := move(ctx, folderID); err != nil {
+				t.Error(err)
+			}
+			_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, offID)
+		})
+		if err := move(ctx, offID); err != nil {
+			t.Fatal(err)
+		}
+		check(episodeIDs[1])
+	})
 
 	if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[1], 1, 2); err != nil {
 		t.Fatalf("link direct file: %v", err)

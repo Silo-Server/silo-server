@@ -13,7 +13,7 @@ import {
   type WebCapabilityProbe,
 } from "./client-context-v3";
 import { readMeasuredBandwidthKbps } from "./bandwidth-probe";
-import { FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 } from "./protocol-v3";
+import { FEATURE_HLS_CLIENT_CACHE_V3, FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 } from "./protocol-v3";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -92,6 +92,17 @@ describe("structured HDR capabilities", () => {
     );
   });
 
+  it("offers the HLS cache only when the disk buffer is on and hls.js plays the stream", () => {
+    const offered = (ua: string, buffersOnDisk: boolean, nativeHLS = false) =>
+      buildDeliveriesV3({ ...probe, nativeHLS }, ua, null, {
+        buffersOnDisk,
+      }).hls?.features.includes(FEATURE_HLS_CLIENT_CACHE_V3);
+
+    expect(offered(chromeUA, true)).toBe(true);
+    expect(offered(chromeUA, false)).toBe(false);
+    expect(offered(safariUA, true, true)).toBe(false);
+  });
+
   it("keeps Chromium native-HLS evidence scoped to its hls.js engine", () => {
     const chromiumProbe = {
       ...probe,
@@ -165,6 +176,17 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.progressive?.audio_decode_codecs).toEqual(["aac", "opus"]);
     expect(deliveries.progressive?.validated_claims).toEqual([]);
     expect(deliveries.hls?.video_codecs).toEqual(["h264", "av1"]);
+  });
+
+  it.each([
+    ["Chrome/114.0.0.0 Safari/537.36", false],
+    ["Chrome/115.0.0.0 Safari/537.36 Edg/115.0.0.0", true],
+    ["Web0S; Linux/SmartTV Chrome/120.0.0.0 Safari/537.36", false],
+  ])("claims MP4 default audio only where the browser honors it: %s", (userAgent, claims) => {
+    for (const engineCapabilities of [engine, null]) {
+      const original = buildDeliveriesV3(probe, userAgent, engineCapabilities).original_http;
+      expect(original?.validated_claims.includes("native_mp4_default_audio_v1")).toBe(claims);
+    }
   });
 
   it("restricts managed HDR on a high-range display to a verified graphics output and tested codecs", () => {
