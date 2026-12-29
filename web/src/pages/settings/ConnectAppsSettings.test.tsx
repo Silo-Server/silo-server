@@ -19,7 +19,7 @@ vi.mock("@/hooks/queries/compat", () => ({
   }),
 }));
 
-it.each(["https://media.example.org:80960", "http://192.168.1.20:0"])(
+it.each(["https://media.example.org:80960", "http://192.168.1.20:0", "http://*:8096"])(
   "never offers %s, which can never work",
   async (address) => {
     info.public_url = address;

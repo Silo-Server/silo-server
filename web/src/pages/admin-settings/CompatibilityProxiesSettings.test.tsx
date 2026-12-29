@@ -22,7 +22,7 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
   useUpdateJellyfinCompatSettings: () => ({}),
 }));
 
-it.each(["https://media.example.org:80960", "http://192.168.1.20:0"])(
+it.each(["https://media.example.org:80960", "http://192.168.1.20:0", "http://*:8096"])(
   "warns about the saved address %s, which can never work",
   (address) => {
     values["jellyfin_compat.public_url"] = address;

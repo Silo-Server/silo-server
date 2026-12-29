@@ -47,13 +47,13 @@ export function isServerOnlyAddress(raw: string): boolean {
 }
 
 /**
- * Whether an address can never work, such as one with an impossible port,
- * which older servers accepted. Blank is not invalid.
+ * Whether an address can never work, such as one with an impossible port or
+ * a wildcard host, which older servers accepted. Blank is not invalid.
  */
 export function isInvalidAddress(raw: string): boolean {
   if (raw.trim() === "") return false;
   const url = parseAddress(raw);
-  return url === null || url.port === "0";
+  return url === null || url.port === "0" || url.hostname.includes("*");
 }
 
 /**
