@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"maps"
+	"slices"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -37,7 +38,7 @@ func startEarlyDetails(ctx context.Context, chain []Provider, req MetadataReques
 	req.ProviderIDs = maps.Clone(req.ProviderIDs)
 	for _, p := range chain {
 		plugin, ok := p.(*PluginProvider)
-		if !ok || plugin.capabilityID != earlyDetailsCapability || plugin.bulkLookupLimit == 0 {
+		if !ok || plugin.capabilityID != earlyDetailsCapability || plugin.bulkLookupLimit == 0 || !slices.Contains(plugin.lookupProviderIDs, "tmdb") {
 			continue
 		}
 		lookupCtx, stop := context.WithCancel(ctx)
