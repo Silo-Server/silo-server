@@ -138,7 +138,7 @@ func TestTasteProfileJobSkipsAProfileRefreshingElsewherePostgres(t *testing.T) {
 	userID, profile := newTasteTestAccount(t, pool, "taste-job-busy-")
 	repo := NewRepo(pool)
 	stored := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
-	if err := repo.UpsertTasteProfile(ctx, userID, profile, axisVector(1800, nil), map[string]int{}, "", stored); err != nil {
+	if err := repo.UpsertTasteProfile(ctx, userID, profile, axisVector(1800, nil), tasteTerms{}, map[string]int{}, "", stored); err != nil {
 		t.Fatal(err)
 	}
 	updatedAt := func() time.Time {
@@ -186,7 +186,7 @@ func TestTasteProfileJobStopsWhenItsLockSessionDiesPostgres(t *testing.T) {
 	repo := NewRepo(pool)
 	for _, name := range []string{"lock-lost-a-", "lock-lost-b-"} {
 		userID, profile := newTasteTestAccount(t, pool, name)
-		if err := repo.UpsertTasteProfile(ctx, userID, profile, axisVector(1800, nil), map[string]int{}, "", time.Now()); err != nil {
+		if err := repo.UpsertTasteProfile(ctx, userID, profile, axisVector(1800, nil), tasteTerms{}, map[string]int{}, "", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

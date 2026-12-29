@@ -27259,7 +27259,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“ (в момента "
+      "value": "Позволява AI обобщения и отговори за тази библиотека. Когато зрителите гледат или използват Understory, Silo изпраща текста на субтитрите, описанията на епизодите и въпросите им на "
     },
     {
       "type": 1,
@@ -27267,39 +27267,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“. Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+      "value": "Позволява AI обобщения и отговори за тази библиотека. Когато зрителите гледат или използват Understory, Silo изпраща текста на субтитрите, описанията на епизодите и въпросите им на доставчика на текстов AI, зададен в „AI услуги“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Обработка на диалога"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, до доставчика на текстов AI, зададен в „AI услуги“ (в момента: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo пише обобщения, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. „Току-що казано“ работи и без това."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, до доставчика на текстов AI, зададен в „AI услуги“. Silo пише обобщения, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. „Току-що казано“ работи и без това."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -50142,13 +50122,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Питане"
+      "value": "Understory: Питане"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Обобщения от Watch Companion"
+      "value": "Understory: обобщения"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70753,7 +70733,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Модел за Watch Companion"
+      "value": "Модел за Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70844,6 +70824,12 @@
       "value": "Превежда съществуващ субтитров запис на друг език при заявка."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70877,7 +70863,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Предоставя на зрителите раздела „Току-що казано“ в плейъра с последните изречени реплики, без ИИ. Обобщенията и въпросите в „Питане“ изискват също текстовия модел и включена опция „Обработка на диалога“ в настройките на всяка библиотека."
+      "value": "Показва обобщения на историята, последните изречени реплики и отговори на въпроси. Използва AI само в библиотеките, в които е включена и опцията Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79392,6 +79378,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Открита е видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", но Silo не може да я използва."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -161484,6 +161484,30 @@
       "value": "Транскодиране"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " напред"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176598,6 +176622,24 @@
       "value": "Запазва се само в този браузър. Другите браузъри и приложения запазват собствения си избор."
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Пази буфер на видеото на диска, така че превъртането в него да е по-бързо, а възпроизвеждането да продължи, ако връзката ви се забави или прекъсне. Изчиства се, когато възпроизвеждането приключи. Някои файлове се буферират по-малко или не го използват. Прилага се от следващото видео, което пуснете."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Изключено"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -181796,10 +181838,126 @@
       "value": "Създайте администраторския акаунт"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Добавя бутон „Превод“ в страниците на заглавията, когато описанието не е на езика на зрителя."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завършване без изчакване"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Свържете OpenAI, Gemini или доставчик, който управлявате сами, например Ollama, след което изберете за какво да го използва Silo. Тази стъпка не е задължителна – можете да я настроите или промените по-късно в администраторския панел."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Изберете модел."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Модели за използване"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Няма свързан доставчик. Можете да завършите настройката и без такъв."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Доставчик на ИИ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Предлага заглавия според това, което гледа всеки човек, като препоръките се подготвят през нощта. Доставчикът получава името, жанровете, актьорския състав и описанието на всяко заглавие, но не и кой какво е гледал."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Премахване на доставчика "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира за няколко секунди, когато настройката завърши. Сканиранията в ход ще продължат след това."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира, за да приложи настройките ви. Настройката ще завърши, когато сървърът е отново на линия."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Прилагат се настройките ви…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функции с ИИ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "За връзките в поканите, имейлите и известията. Оставете празно, ако ще използвате Silo само у дома. Това не отваря Silo към интернет – това правят вашият домейн или обратният прокси сървър."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Въведете пълен адрес, например https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Уеб адрес извън дома"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Използване на "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Завършване на настройката"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Приложения, създадени за Jellyfin, като Infuse и Swiftfin, могат да влизат и да възпроизвеждат от Silo. Включено по подразбиране; собствените приложения на Silo не се нуждаят от това."
     }
   ],
   "web.setup.choices.lede": [
@@ -181826,16 +181984,34 @@
       "value": "Пропускане на интрото и финалните надписи"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Изпраща известия до приложенията за iOS и Android чрез релейната услуга на Silo."
+      "value": "За да достигне до приложенията за iOS и Android, Silo изпраща заявка през релейната услуга за push известия на проекта Silo, а след това през Apple или Google. Релейната услуга никога не получава заглавия, текст на съобщения или имена. Приложението изтегля съдържанието от вашия собствен сървър."
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Мобилни известия"
+      "value": "Изберете дали да разрешите известията на телефони и таблети."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Да се разрешат ли известията на телефони и таблети?"
     }
   ],
   "web.setup.choices.reload": [
@@ -182358,46 +182534,6 @@
       "value": "Добавете медията си"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотека"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотеки"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -182602,6 +182738,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Повечето файлове се възпроизвеждат такива, каквито са. Когато дадено устройство не може да възпроизведе някой файл, Silo го преобразува, докато гледате. С видеокарта това става много по-бързо."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182638,6 +182780,12 @@
       "value": "Разпознава се хардуерът…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Потребителите могат да запазват филми и сериали, за да ги гледат офлайн. Silo създава по-малко или по-съвместимо копие, когато дадено устройство има нужда от такова."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182664,6 +182812,248 @@
       "value": "Още в Администриране › Настройки › Възпроизвеждане."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не всяко устройство може да възпроизвежда 4K файлове. Преобразуването им, докато гледате, е най-тежката работа, която Silo извършва."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ако не го разрешите, 4K файл се възпроизвежда само на устройства, които го поддържат, освен ако нямате и версия с по-ниско качество."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Изберете дали Silo може да преобразува 4K видео."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Да се позволи ли на Silo да преобразува 4K видео?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви прави това приложимо, затова се препоръчва да го разрешите."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без видеокарта повечето сървъри не смогват, така че възпроизвеждането може да прекъсва."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo все още не може да използва видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Проверява се за видеокарта…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Настройките за възпроизвеждане или транскодиращите възли определят как Silo преобразува видеото. Можете да ги промените в „Администриране“ след настройването."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Преобразуването на видео вече е настроено"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Скриване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo открива видеокартата, но тестовото преобразуване е неуспешно. Докато това не бъде отстранено, Silo преобразува видеото с процесора."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Прочетете пълното ръководство"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но драйверът ѝ не работи. Инсталирайте драйвера на "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " в сървъра, след което рестартирайте Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но акаунтът, от чието име работи Silo, няма разрешение да я използва."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo преобразува видеото с процесора. Това работи, макар че при 4K може да има затруднения. Ако в този сървър има видеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "дайте на Silo достъп до нея"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Не е открита видеокарта"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но контейнерът на Silo няма достъп до нея."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo изпълни тестово преобразуване и ще използва видеокартата при преобразуване на видео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " е готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви е готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Във файла docker-compose.yml премахнете знака # пред тези редове. Ако ги няма, добавете ги под услугата на Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "В същата папка изпълнете:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Инсталирайте "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в сървъра."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира и тази страница се обновява автоматично."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не можа да провери за видеокарта"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182686,6 +183076,12 @@
     {
       "type": 0,
       "value": "Все още не е открит проверен хардуерен модул за тонално картографиране; включването тук не вреди."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Настройване на възпроизвеждането"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182786,6 +183182,12 @@
       "value": "Акаунт"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ИИ"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182802,6 +183204,12 @@
     {
       "type": 0,
       "value": "Мултимедия"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждане"
     }
   ],
   "web.setup.rail.account": [
@@ -182870,6 +183278,18 @@
       "value": "Добавяне на библиотека"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Извън дома"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "У дома"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182886,6 +183306,12 @@
     {
       "type": 0,
       "value": "Инсталирайте приложението Silo, въведете този адрес и влезте с акаунта, който току-що създадохте."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Инсталирайте приложението Silo, въведете един от тези адреси и влезте с акаунта, който току-що създадохте."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182912,6 +183338,12 @@
     {
       "type": 0,
       "value": "Към „Начало“"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Заглавията се появяват, докато Silo изтегля плакатите. Можете да започнете да гледате сега."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182944,6 +183376,12 @@
       "value": "Вашите библиотеки"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Търсят се заглавията ви…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -182968,6 +183406,12 @@
       "value": "Silo не откри такава, затова конвертира видеото с процесора"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Докато видеокартата не бъде настроена, Silo преобразува видеото с процесора"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -182990,6 +183434,18 @@
     {
       "type": 0,
       "value": "Дайте на всеки собствен акаунт"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Настройване на известията"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Имейл, Discord, уебхукове и известия в браузъра"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183062,16 +183518,80 @@
       "value": "Сканира се…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Постерите се появяват тук, докато Silo намира заглавията ви."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Започване на гледането"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo проверява bucket, запазва тези настройки и се рестартира автоматично, след което настройката продължава. Ако искате S3, изберете го сега – преместването по-късно означава копиране на файловете."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Оставете публичния достъп изключен. По подразбиране Silo съхранява тук личните файлове и предоставя връзки с ограничен срок на валидност."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефоните, телевизорите и браузърите изтеглят плакатите директно от този адрес. Не използвайте адрес, който е достъпен само за този сървър."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Не е задължително. Silo създава в тази папка една папка за изображенията и една за личните файлове, а ако полето е празно – в корена на bucket."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Въведете ключа за достъп и секретния ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Още опции"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket за лични файлове"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "За профилните снимки и докладите за проблеми; необходим е, ако всеки може да чете основния bucket. Оставете празно, за да се пазят в отделна папка в същия bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Проверката на bucket за лични файлове е неуспешна: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Проверка и използване на S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Запазване на изображенията в S3"
     }
   ],
   "web.setup.server.footnote": [
