@@ -51100,7 +51100,7 @@
   "web.admin.historyImport.sourceDialog.enabledHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ELets admins run imports from this server. People allowed to import from servers you set up can also use it by signing in with their own account.\u202C"
+      "value": "\u200F\u202ELets admins run imports from this server. People allowed to import from servers you set up can also use it with their own Emby sign-in or Plex token.\u202C"
     }
   ],
   "web.admin.historyImport.sourceDialog.enabledHintJellyfin": [
