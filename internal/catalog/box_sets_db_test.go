@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -190,7 +191,7 @@ func TestBoxSetSearchDB(t *testing.T) {
 	})
 	executor := &QueryExecutor{Pool: f.pool}
 	kappa := []string{"%kappa%"}
-	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []int{f.lib}, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
+	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
 		t.Fatalf("matches = %v, narrow = %v, %v; want the franchise, narrowed", ids, narrow, err)
 	}
 	everything := AccessFilter{AllowedLibraryIDs: []int{f.lib}}
@@ -212,5 +213,100 @@ func TestBoxSetSearchDB(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: search = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+type boxSetQueryTrace struct{ pgx.TraceQueryStartData }
+
+func (c *boxSetQueryTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	c.TraceQueryStartData = data
+	return ctx
+}
+
+func (*boxSetQueryTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestBoxSetShortSearchDB(t *testing.T) {
+	f := seedBoxSets(t)
+	ctx := t.Context()
+	minTitles := boxSetSearchMinTitles
+	boxSetSearchMinTitles = 0
+	t.Cleanup(func() { boxSetSearchMinTitles = minTitles })
+	capture := new(boxSetQueryTrace)
+	e := &QueryExecutor{Pool: searchOptimizationPool(t, capture)}
+	search := func(limit, offset int, want ...int64) {
+		t.Helper()
+		got, err := e.searchBoxSetCollections(ctx, "ka", []int{f.lib}, AccessFilter{}, limit, offset)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("short search limit %d offset %d = %v (%v), want %v", limit, offset, got, err, want)
+		}
+	}
+	// Put 512 larger sets ahead of the franchise in the title-only order.
+	// One matching movie per set is insufficient. The two-card page must
+	// keep looking past the initial batch to find both matches.
+	if _, err := f.pool.Exec(ctx, `UPDATE tmdb_movie_collections SET name = 'Kappa Collection' WHERE tmdb_collection_id = $1`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tmdb_movie_collections (tmdb_collection_id, name)
+		SELECT $1::bigint + n, 'Other ' || n FROM generate_series(1, 512) n`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tmdb_movie_collections WHERE tmdb_collection_id > $1 AND tmdb_collection_id <= $1::bigint + 512`, f.single)
+	})
+	if _, err := f.pool.Exec(ctx, `WITH movies AS (
+			INSERT INTO media_items(content_id, type, title, tmdb_id)
+			SELECT $1::text || '-extra-' || n, 'movie', CASE WHEN n % 6 = 0 THEN 'Kappa' ELSE 'Other' END, (9000 + n)::text
+			FROM generate_series(0, 3071) n RETURNING content_id, tmdb_id::bigint AS id
+		), membership AS (
+			INSERT INTO media_item_libraries(content_id, media_folder_id) SELECT content_id, $2 FROM movies
+		)
+		INSERT INTO media_item_tmdb_collections(content_id, checked_tmdb_id, tmdb_collection_id)
+		SELECT content_id, id, $3::bigint + 1 + (id - 9000) / 6 FROM movies`, f.prefix, f.lib, f.single); err != nil {
+		t.Fatal(err)
+	}
+	// Without statistics the planner can estimate one membership for the
+	// seeded library and read all of them to check even a single candidate.
+	if _, err := f.pool.Exec(ctx, "ANALYZE media_items, media_item_libraries, media_item_tmdb_collections, tmdb_movie_collections"); err != nil {
+		t.Fatal(err)
+	}
+	search(2, 0, f.single, f.franchise)
+	search(1, 1, f.franchise)
+	// The larger set by stored links now has the same name but only
+	// two current members. It must lose to the one with three.
+	if _, err := f.pool.Exec(ctx, `UPDATE tmdb_movie_collections SET name = 'Kappa Collection' WHERE tmdb_collection_id = $1`, f.franchise); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_item_tmdb_collections SET tmdb_collection_id = $1 WHERE content_id = ANY($2)`, f.single, []string{f.id("third"), f.id("solo")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_item_tmdb_collections SET checked_tmdb_id = 998 WHERE content_id = $1`, f.id("hidden")); err != nil {
+		t.Fatal(err)
+	}
+	search(1, 0, f.single)
+	// The two name matches settle the page, so the other seeded movies
+	// need no membership checks, even when the first lookup is stale.
+	type plan struct {
+		Relation string  `json:"Relation Name"`
+		Loops    int     `json:"Actual Loops"`
+		Rows     float64 `json:"Actual Rows"`
+		Plans    []plan  `json:"Plans"`
+	}
+	var result []struct{ Plan plan }
+	if err := f.pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+capture.SQL, capture.Args...).Scan(&result); err != nil {
+		t.Fatal(err)
+	}
+	var memberships float64
+	var check func(plan)
+	check = func(p plan) {
+		if p.Relation == "media_item_libraries" {
+			memberships += p.Rows * float64(p.Loops)
+		}
+		for _, child := range p.Plans {
+			check(child)
+		}
+	}
+	check(result[0].Plan)
+	if memberships >= 192 {
+		t.Errorf("first short search match read %g memberships for two name matches", memberships)
 	}
 }

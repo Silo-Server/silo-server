@@ -59,18 +59,25 @@ that pass the viewer's access filter. The box set page and search read it.
 
 ## Search
 
-`CatalogResolver.SearchBoxSetCollectionIDs` first narrows to stored collections
-whose name or at least two movie titles match, then runs the final query on
-their movies only. The first step applies no access rules, so the final query
-must keep deciding access, order, paging, and the two-visible-movies rule.
+`CatalogResolver.SearchBoxSetCollectionIDs` returns collections with a matching
+name and a visible movie in the searched libraries, or at least two visible
+movies matching every query word.
 
-Narrowing uses `idx_media_items_movie_title_trgm` on lower-cased movie titles;
-it stores three-character pieces and serves one `LIKE` per word, not `LIKE ALL`.
-Search reads every visible box set movie instead when narrowing will not pay:
-(1) the searched libraries the viewer can open hold 20,000 titles or fewer
-(narrowing reads the whole server, slowing a small library beside a large one);
-(2) no word has three `a-z`/`0-9` characters in a row (it would read the whole
-index); or (3) over a tenth of stored collections match, as for "the".
+Above 20,000 titles in the viewer's searched libraries, `boxSetSearchMatches`
+narrows candidates using the partial movie-title trigram index
+(`idx_media_items_movie_title_trgm`) when any word outside `commonShortWords`
+has three consecutive ASCII `a-z` or `0-9` characters. Narrowing stops above
+one-tenth of stored collections, and the final query always checks current
+visibility and ranking.
+
+On large scopes without narrowing, first-page queries with no maturity rules or
+content ID allowlist run `firstBroadBoxSetPageSQL`. A guard skips misses unless
+a collection name contains a query word or two movie titles match all words. It
+checks up to `min(12 * limit, 512)` sets in best possible stored-count order,
+keeps up to `2 * limit` qualifying sets, and reranks by visible counts. It
+returns a full page only when its last actual key cannot be overtaken past the
+last checked bound, otherwise falling back via `COALESCE` to full ranking in
+the same snapshot.
 
 ## Movie page
 
