@@ -47,6 +47,14 @@ func TestArtworkPublicationLifecycleDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	collectable := func() (parked, inGrace bool) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT next_attempt_at IS NULL, not_before > NOW() + interval '1 hour'
+			FROM artwork_revision_gc_candidates WHERE original_path = $1`, original).Scan(&parked, &inGrace); err != nil {
+			t.Fatal(err)
+		}
+		return parked, inGrace
+	}
 	// GC registration alone is not evidence of an incomplete publication.
 	if _, err := pool.Exec(ctx, `INSERT INTO artwork_revision_gc_candidates(original_path,image_type,not_before)
         VALUES($1,'poster',NOW())`, original); err != nil {
@@ -63,7 +71,18 @@ func TestArtworkPublicationLifecycleDB(t *testing.T) {
 	if state, known := read(); selectPublishedVariant(large, state, known) != large {
 		t.Fatal("published rung was not advertised")
 	}
+	if parked, _ := collectable(); !parked {
+		t.Fatal("a stored revision waits to be checked again")
+	}
+	// A crash before publication left the revision unreferenced past its grace
+	// period. Storing it again reuses its objects, so they must not be due.
+	if _, err := pool.Exec(ctx, `UPDATE artwork_revision_gc_candidates SET not_before = NOW() - interval '1 day' WHERE original_path = $1`, original); err != nil {
+		t.Fatal(err)
+	}
 	track(nil)
+	if parked, inGrace := collectable(); parked || !inGrace {
+		t.Fatalf("storing again: parked %v, in grace %v; want a new grace period", parked, inGrace)
+	}
 	if state, _ := read(); !slices.Contains(state.Published, large) {
 		t.Fatal("retry discarded publication")
 	}
