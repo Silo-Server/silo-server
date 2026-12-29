@@ -8,6 +8,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// firstScanSeedDB gives the test empty tables of its own: startup seeding visits
+// every library in the database.
+func firstScanSeedDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := schemaDB(t, "first_scan_seed_")
+	for _, table := range []string{
+		"media_folders", "media_items", "media_item_libraries", "media_files", "seasons", "episodes", "episode_libraries",
+		"notification_first_scans", "notification_library_seed_state", "notification_content_seed_state",
+		"episode_availability", "movie_availability", "item_availability", "release_events",
+	} {
+		if _, err := pool.Exec(t.Context(), `CREATE TABLE `+table+` (LIKE public.`+table+` INCLUDING ALL)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pool
+}
+
 func firstScanTestLibrary(t *testing.T, pool *pgxpool.Pool, libraryType string) (id int) {
 	t.Helper()
 	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled, last_scanned_at) VALUES ($1, $2, true, now()) RETURNING id`,
@@ -21,7 +38,7 @@ func firstScanTestLibrary(t *testing.T, pool *pgxpool.Pool, libraryType string) 
 // events. A first scan can end in between, and a title that arrived after it is
 // news even when the startup task records it.
 func TestStartupSeedingKeepsReleasesAddedAfterTheFirstScanDB(t *testing.T) {
-	pool := schemaDB(t, "startup_seed_")
+	pool := firstScanSeedDB(t)
 	repo := NewReleaseRepository(pool)
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -73,7 +90,7 @@ func TestStartupSeedingKeepsReleasesAddedAfterTheFirstScanDB(t *testing.T) {
 // A TV library that becomes a mixed one gets its films from its next full scan.
 // That scan is the films' first, also when the startup task ran in between.
 func TestLibraryTypeChangeGetsItsOwnFirstScanDB(t *testing.T) {
-	pool := schemaDB(t, "type_change_")
+	pool := firstScanSeedDB(t)
 	repo := NewReleaseRepository(pool)
 	detector := NewAvailabilityDetector(repo)
 	library := firstScanTestLibrary(t, pool, "series")
