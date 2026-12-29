@@ -30,11 +30,7 @@ vi.mock("@/hooks/queries/admin/plugins", () => ({
 }));
 
 vi.mock("@/hooks/useSettingsForm", () => ({
-  useSettingsForm: () =>
-    fakeSettingsForm(
-      { "markers.share_by_default": "true" },
-      { sensitiveConfigured: ["mdblist.api_key"] },
-    ),
+  useSettingsForm: () => fakeSettingsForm({}, { sensitiveConfigured: ["mdblist.api_key"] }),
 }));
 
 vi.mock("@/hooks/useRestartKeys", () => ({
@@ -42,6 +38,7 @@ vi.mock("@/hooks/useRestartKeys", () => ({
 }));
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
+  useAdminServerSettings: () => ({ data: { "markers.share_by_default": "true" } }),
   useUpdateServerSettings: () => ({
     mutate: mocks.updateSettings,
     mutateAsync: vi.fn(),

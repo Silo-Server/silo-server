@@ -10,8 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useUpdateServerSettings } from "@/hooks/queries/admin/settings";
-import type { useSettingsForm } from "@/hooks/useSettingsForm";
+import { useAdminServerSettings, useUpdateServerSettings } from "@/hooks/queries/admin/settings";
 import { useT } from "@/i18n";
 import { MARKER_SHARING_DISCLOSURE_KEY } from "@/lib/markers";
 
@@ -25,13 +24,16 @@ const SHARE_BY_DEFAULT_KEY = "markers.share_by_default";
  * sharing switches of every installed plugin that asks to share, and saving
  * "true" again restores none of them, so turning it off asks first.
  */
-export function MarkerShareDefault({ form }: { form: ReturnType<typeof useSettingsForm> }) {
+export function MarkerShareDefault({ managedByEnv }: { managedByEnv?: string }) {
   const t = useT();
-  const updateSettings = useUpdateServerSettings();
+  const { data: settings } = useAdminServerSettings();
+  // Each save is made over the settings the switch shows now, so a change made
+  // elsewhere since the page opened does not refuse it.
+  const updateSettings = useUpdateServerSettings(settings);
   const [confirmingOff, setConfirmingOff] = useState(false);
 
   // An unread setting must not show as off.
-  if (form.loadError) return null;
+  if (!settings) return null;
 
   // The mutation surfaces the API error, and the switch keeps the saved value.
   const save = (value: string) => updateSettings.mutate({ [SHARE_BY_DEFAULT_KEY]: value });
@@ -45,10 +47,10 @@ export function MarkerShareDefault({ form }: { form: ReturnType<typeof useSettin
         status={
           <SettingFieldStatus tone="muted">{t(MARKER_SHARING_DISCLOSURE_KEY)}</SettingFieldStatus>
         }
-        value={form.getPersistedValue(SHARE_BY_DEFAULT_KEY)}
+        value={settings[SHARE_BY_DEFAULT_KEY] ?? ""}
         onChange={(value) => (value === "true" ? save(value) : setConfirmingOff(true))}
         disabled={updateSettings.isPending}
-        managedByEnv={form.envVar(SHARE_BY_DEFAULT_KEY)}
+        managedByEnv={managedByEnv}
       />
       <AlertDialog open={confirmingOff} onOpenChange={setConfirmingOff}>
         <AlertDialogContent>

@@ -782,7 +782,7 @@ export default function ProvidersSettings() {
             )}
           </p>
         </div>
-        <MarkerShareDefault form={form} />
+        <MarkerShareDefault managedByEnv={form.envVar("markers.share_by_default")} />
       </FieldGroup>
 
       {/* An admin looking for metadata providers on a page called Providers
