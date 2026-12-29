@@ -2,6 +2,8 @@ package playback
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"math/big"
 	"os"
@@ -621,14 +623,14 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10",
 		"-metadata:s:v:0", "rotate=90", tagOnlyMKV)
 
-	// Two joined 1s High 10 sequences: unrotated first 1s, 90° H.264 display
-	// orientation SEI only in the second 1s.
+	// Two joined 1s High 10 sequences with B-frames (-bf 3): unrotated first
+	// 1s, 90° H.264 display orientation SEI only in the second 1s.
 	part1TS := filepath.Join(dir, "part1.ts")
 	part2TS := filepath.Join(dir, "part2.ts")
 	run(ffmpegBin, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1,setsar=64/45",
-		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25", part1TS)
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25", "-bf", "3", part1TS)
 	run(ffmpegBin, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25:duration=1,setsar=64/45",
-		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25",
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-profile:v", "high10", "-g", "25", "-bf", "3",
 		"-bsf:v", "h264_metadata=display_orientation=insert:rotate=90", part2TS)
 	joinedMKV := filepath.Join(dir, "joined_sei.mkv")
 	run(ffmpegBin, "-v", "error", "-y", "-i", "concat:"+part1TS+"|"+part2TS, "-c", "copy", joinedMKV)
@@ -639,7 +641,7 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	run(ffmpegBin, "-v", "error", "-y", "-i", joinedMKV, "-c", "copy", "-output_ts_offset", "0.5", joinedOffsetMKV)
 
 	vtFFmpeg := videoToolboxTestFFmpeg(t)
-	newProbeOpts := func(inputPath string, seekSeconds float64, w, h int) TranscodeOpts {
+	newProbeOpts := func(inputPath string, seekSeconds float64, w, h int, targetRes string) TranscodeOpts {
 		return TranscodeOpts{
 			FFmpegPath:             ffmpegBin,
 			InputPath:              inputPath,
@@ -652,15 +654,15 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 			SourceVideoHeight:      h,
 			SourceVideoAspectRatio: "16:9",
 			TargetCodecVideo:       "h264",
-			TargetResolution:       "480p",
+			TargetResolution:       targetRes,
 			TargetBitrateKbps:      2000,
 			HWAccel:                transcodeHWVideoToolbox,
 		}
 	}
 
-	checkCase := func(name, inputPath string, seekSeconds float64, wantOrient vtSourceOrientation, wantBSF, wantProbe string) {
+	checkCase := func(name, inputPath string, seekSeconds float64, targetRes string, wantOrient vtSourceOrientation, wantBSF, wantProbe string) TranscodeOpts {
 		t.Helper()
-		resolved, resErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(inputPath, seekSeconds, 720, 576))
+		resolved, resErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(inputPath, seekSeconds, 720, 576, targetRes))
 		if resErr != nil {
 			t.Fatalf("%s: resolveVideoToolboxSAROrientationContext: %v", name, resErr)
 		}
@@ -676,7 +678,7 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 			if count != 0 {
 				t.Fatalf("%s: got -bsf:v %v, want omitted", name, gotBSF)
 			}
-			return
+			return resolved
 		}
 		if count != 1 || gotBSF[0] != wantBSF {
 			t.Fatalf("%s: args -bsf:v = %v, want [%q]", name, gotBSF, wantBSF)
@@ -686,10 +688,15 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 		outTS := filepath.Join(dir, name+".ts")
 		ffArgs := []string{"-v", "error", "-y"}
 		if seekSeconds > 0 {
-			ffArgs = append(ffArgs, "-fflags", "+genpts+fastseek", "-ss", "1.040")
+			ffArgs = append(ffArgs, "-fflags", "+genpts+fastseek", "-ss", fmt.Sprintf("%.3f", seekSeconds))
 		}
-		ffArgs = append(ffArgs, "-i", inputPath, "-vf", "scale=-2:480,setsar=1",
-			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bsf:v", gotBSF[0], outTS)
+		ffArgs = append(ffArgs, "-i", inputPath, "-map", "0:V:0", "-an", "-sn", "-dn", "-copyts", "-avoid_negative_ts", "disabled")
+		if targetRes == "480p" {
+			ffArgs = append(ffArgs, "-vf", "scale=-2:480,setsar=1")
+		} else {
+			ffArgs = append(ffArgs, "-vf", "setsar=1")
+		}
+		ffArgs = append(ffArgs, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bsf:v", gotBSF[0], outTS)
 		run(ffmpegBin, ffArgs...)
 		gotProbe := run(ffprobeBin, "-v", "error", "-select_streams", "v:0",
 			"-show_entries", "stream=width,height,sample_aspect_ratio,display_aspect_ratio", "-of", "csv=p=0", outTS)
@@ -697,24 +704,42 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 		if firstLine != wantProbe {
 			t.Fatalf("%s: ffprobe = %q, want %q", name, firstLine, wantProbe)
 		}
+		return resolved
 	}
 
-	checkCase("rot0", baseMP4, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase("rot180", rot180MP4, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase("rot90", rot90MP4, 0, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+	checkCase("rot0", baseMP4, 0, "480p", vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("rot180", rot180MP4, 0, "480p", vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("rot90", rot90MP4, 0, "480p", vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
 
-	// Finding 1: tag-only Matroska ROTATE=90 must be uncertain and omit BSF.
-	checkCase("tag_only_mkv", tagOnlyMKV, 0, vtOrientationUncertain, "", "")
+	// Tag-only Matroska ROTATE=90 must be uncertain and omit BSF.
+	checkCase("tag_only_mkv", tagOnlyMKV, 0, "480p", vtOrientationUncertain, "", "")
 
-	// Finding 2: joined sequence starts unrotated at 0s, rotates at 1.04s seek,
-	// including when the container carries a non-zero start_time (+0.5s).
-	checkCase("joined_0s", joinedMKV, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase("joined_seek_1_04s", joinedMKV, 1.04, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
-	checkCase("joined_offset_0s", joinedOffsetMKV, 0, vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
-	checkCase("joined_offset_seek_1_04s", joinedOffsetMKV, 1.04, vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+	// Joined B-frame (-bf 3) sequences at both start_time=0 and +0.5s offset:
+	// - 0s: unrotated 600x480 SAR 64/45 DAR 16:9.
+	// - 1.04s: ffprobe reports 90° SEI while FFmpeg keeps 600x480 SAR 9:20
+	//   DAR 9:16; actual-geometry verification catches the mismatch and omits
+	//   -bsf:v instead of injecting 45/64 (which would corrupt DAR to 225:256).
+	// - 1.50s: FFmpeg outputs rotated 384x480 SAR 45:64 DAR 9:16 and matches.
+	rJoined0 := emittedRecipeOf(checkCase("joined_0s", joinedMKV, 0, "480p", vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9"))
+	rJoined104 := emittedRecipeOf(checkCase("joined_seek_1_04s", joinedMKV, 1.04, "480p", vtOrientationUncertain, "", ""))
+	rJoined150 := emittedRecipeOf(checkCase("joined_seek_1_50s", joinedMKV, 1.50, "480p", vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16"))
+	if rJoined0.compatibleWith(rJoined104) || rJoined104.compatibleWith(rJoined150) || rJoined0.compatibleWith(rJoined150) {
+		t.Fatalf("expected incompatible emitted recipes across 0s/1.04s/1.50s: %+v / %+v / %+v", rJoined0, rJoined104, rJoined150)
+	}
+	if rJoined104.compatibleWith(rJoined104) {
+		t.Fatalf("uncertain geometry recipe should never treat another uncertain run as compatible: %+v", rJoined104)
+	}
 
-	// Finding 3: cached 720x576 entry must reject stale 720x480 recipe on cache hit.
-	staleResolved, staleErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(baseMP4, 0, 720, 480))
+	checkCase("joined_offset_0s", joinedOffsetMKV, 0, "480p", vtOrientationUnrotated, "h264_metadata=sample_aspect_ratio=64/45", "600,480,64:45,16:9")
+	checkCase("joined_offset_seek_1_04s", joinedOffsetMKV, 1.04, "480p", vtOrientationUncertain, "", "")
+	checkCase("joined_offset_seek_1_50s", joinedOffsetMKV, 1.50, "480p", vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "384,480,45:64,9:16")
+
+	// Unscaled (-vf omitted) also catches the 1.04s B-frame mismatch and passes 1.50s.
+	checkCase("joined_unscaled_1_04s", joinedMKV, 1.04, "", vtOrientationUncertain, "", "")
+	checkCase("joined_unscaled_1_50s", joinedMKV, 1.50, "", vtOrientationQuarterTurn, "h264_metadata=sample_aspect_ratio=45/64", "576,720,45:64,9:16")
+
+	// Cached 720x576 entry must reject stale 720x480 recipe on cache hit.
+	staleResolved, staleErr := resolveVideoToolboxSAROrientationContext(context.Background(), newProbeOpts(baseMP4, 0, 720, 480, "480p"))
 	if staleErr != nil {
 		t.Fatalf("stale-dimension cache lookup error: %v", staleErr)
 	}
@@ -725,6 +750,64 @@ func TestResolveVideoToolboxSAROrientationRealFFprobe(t *testing.T) {
 	staleResolved.OutputDir = dir
 	if got, count := findFlagValues(buildFFmpegArgs(staleResolved), "-bsf:v"); count != 0 {
 		t.Fatalf("stale-dimension recipe emitted -bsf:v %v, want omitted", got)
+	}
+}
+
+func TestParseFFmpegNullOutputGeometry(t *testing.T) {
+	tests := []struct {
+		name    string
+		output  string
+		wantOK  bool
+		wantW   int
+		wantH   int
+		wantNum int64
+		wantDen int64
+	}{
+		{
+			name: "b-frame canvas 600x480 SAR 9:20",
+			output: "Input #0, matroska:\n" +
+				"  Stream #0:0: Video: h264 (High 10), yuv420p10le(progressive), 720x576 [SAR 64:45 DAR 16:9]\n" +
+				"Output #0, null, to 'pipe:':\n" +
+				"  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 9:20 DAR 9:16], q=2-31, 200 kb/s, 25 fps, 25 tbn\n",
+			wantOK:  true,
+			wantW:   600,
+			wantH:   480,
+			wantNum: 9,
+			wantDen: 20,
+		},
+		{
+			name: "rotated 384x480 SAR 45:64 with language tag",
+			output: "Output #0, null, to 'pipe:':\n" +
+				"  Stream #0:0(eng): Video: wrapped_avframe, yuv420p(tv, bt709, progressive), 384x480 [SAR 45:64 DAR 9:16], q=2-31\n",
+			wantOK:  true,
+			wantW:   384,
+			wantH:   480,
+			wantNum: 45,
+			wantDen: 64,
+		},
+		{
+			name: "dimensions without SAR",
+			output: "Output #0, null, to 'pipe:':\n" +
+				"  Stream #0:0: Video: wrapped_avframe, yuv420p(progressive), 1280x720, q=2-31\n",
+			wantOK: true,
+			wantW:  1280,
+			wantH:  720,
+		},
+		{
+			name:   "input stream only without Output #0",
+			output: "Input #0, matroska:\n  Stream #0:0: Video: h264, yuv420p, 720x576 [SAR 64:45 DAR 16:9]\n",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h, num, den, ok := parseFFmpegNullOutputGeometry([]byte(tc.output))
+			if ok != tc.wantOK || w != tc.wantW || h != tc.wantH || num != tc.wantNum || den != tc.wantDen {
+				t.Fatalf("parseFFmpegNullOutputGeometry() = (%d,%d,%d:%d,%v), want (%d,%d,%d:%d,%v)",
+					w, h, num, den, ok, tc.wantW, tc.wantH, tc.wantNum, tc.wantDen, tc.wantOK)
+			}
+		})
 	}
 }
 
@@ -839,14 +922,16 @@ func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing
 		name              string
 		nextOrientation   vtSourceOrientation
 		seekSeconds       float64
+		wantSeg0Preserved bool
 		wantSeg1Preserved bool
 		wantManifestKept  bool
 		wantBSF           string
 	}{
 		{
-			name:              "orientation flip 600x480 64/45 to 384x480 45/64 cleans stale segments",
+			name:              "orientation flip 600x480 64/45 to 384x480 45/64 cleans incompatible encoded segments",
 			nextOrientation:   vtOrientationQuarterTurn,
-			seekSeconds:       1.04,
+			seekSeconds:       1.50,
+			wantSeg0Preserved: false,
 			wantSeg1Preserved: false,
 			wantManifestKept:  false,
 			wantBSF:           "-bsf:v h264_metadata=sample_aspect_ratio=45/64",
@@ -855,14 +940,16 @@ func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing
 			name:              "same orientation 600x480 64/45 preserves compatible cached segments",
 			nextOrientation:   vtOrientationUnrotated,
 			seekSeconds:       0.50,
+			wantSeg0Preserved: true,
 			wantSeg1Preserved: true,
 			wantManifestKept:  true,
 			wantBSF:           "-bsf:v h264_metadata=sample_aspect_ratio=64/45",
 		},
 		{
-			name:              "uncertain orientation dropping SAR filter cleans stale segments",
+			name:              "uncertain orientation dropping SAR filter cleans incompatible encoded segments",
 			nextOrientation:   vtOrientationUncertain,
 			seekSeconds:       1.04,
+			wantSeg0Preserved: false,
 			wantSeg1Preserved: false,
 			wantManifestKept:  false,
 			wantBSF:           "",
@@ -920,8 +1007,9 @@ func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing
 			}
 			<-session.done
 
-			if _, err := os.Stat(seg0); err != nil {
-				t.Fatalf("earlier seg_00000.ts should stay intact: %v", err)
+			_, seg0Err := os.Stat(seg0)
+			if (seg0Err == nil) != tc.wantSeg0Preserved {
+				t.Fatalf("seg_00000.ts exists = %v, want %v", seg0Err == nil, tc.wantSeg0Preserved)
 			}
 			_, seg1Err := os.Stat(seg1)
 			if (seg1Err == nil) != tc.wantSeg1Preserved {
@@ -947,6 +1035,110 @@ func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing
 				t.Fatalf("restart cmd missing %q: %s", tc.wantBSF, lastCmd)
 			}
 		})
+	}
+}
+
+func TestTranscodeSessionRestartInvalidatesNonAdjacentStaleEncodedSegments(t *testing.T) {
+	origProbe := probeVideoToolboxSourceOrientation
+	probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+		return vtOrientationUnrotated, nil
+	}
+	t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+	dir := t.TempDir()
+	fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+
+	// Generation 1 starts at segment 3 with a failed/uncertain orientation
+	// probe and leaves segments 3-5 on disk without SAR.
+	writeFiles := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("ts-bytes"), 0o644); err != nil {
+				t.Fatalf("write %s: %v", name, err)
+			}
+		}
+	}
+	writeFiles("seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8")
+
+	session := &TranscodeSession{
+		outputDir: dir,
+		stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+		opts: TranscodeOpts{
+			FFmpegPath:             fake.path,
+			InputPath:              "/media/anamorphic.mkv",
+			OutputDir:              dir,
+			SessionID:              "vt-nonadjacent-cleanup",
+			SourceVideoCodec:       "h264",
+			SourceVideoProfile:     "High 10",
+			SourceVideoBitDepth:    10,
+			SourceVideoProgressive: true,
+			SourceVideoWidth:       720,
+			SourceVideoHeight:      576,
+			SourceVideoAspectRatio: "16:9",
+			TargetCodecVideo:       "h264",
+			TargetCodecAudio:       "aac",
+			TargetResolution:       "480p",
+			TargetBitrateKbps:      2000,
+			SegmentDuration:        2,
+			StartSegmentNumber:     3,
+			HWAccel:                transcodeHWVideoToolbox,
+			vtOrientation:          vtOrientationUncertain,
+		},
+		done: make(chan struct{}),
+	}
+	close(session.done)
+
+	// Generation 2 restarts ahead at segment 10 with a verified SAR recipe
+	// (64/45). Incompatible encoded segments 3-5 must be invalidated immediately
+	// across the retained range so neither backward seeks nor later restarts can
+	// serve stale no-SAR files.
+	if err := session.restart(context.Background(), 20.0, 10, 0, false); err != nil {
+		t.Fatalf("restart(seg 10) error: %v", err)
+	}
+	<-session.done
+
+	for _, stale := range []string{"seg_00003.ts", "seg_00004.ts", "seg_00005.ts", "stream.m3u8"} {
+		if _, err := os.Stat(filepath.Join(dir, stale)); !os.IsNotExist(err) {
+			t.Fatalf("expected stale %s to be removed on restart at segment 10, stat err = %v", stale, err)
+		}
+	}
+	if lease, err := session.OpenSegment("seg_00004.ts"); !errors.Is(err, ErrSegmentNotFound) {
+		if lease != nil {
+			lease.Close()
+		}
+		t.Fatalf("OpenSegment(seg_00004.ts) = %v, want ErrSegmentNotFound", err)
+	}
+
+	// Generation 2 produces compatible segments 10-11 with 64/45.
+	writeFiles("seg_00010.ts", "seg_00011.ts", "stream.m3u8")
+
+	// Generation 3 restarts at segment 2 with the same verified SAR recipe.
+	// Compatible segments 10-11 must be preserved while stale 3-5 stay absent.
+	if err := session.restart(context.Background(), 4.0, 2, 0, false); err != nil {
+		t.Fatalf("restart(seg 2) error: %v", err)
+	}
+	<-session.done
+
+	for _, kept := range []string{"seg_00010.ts", "seg_00011.ts", "stream.m3u8"} {
+		if _, err := os.Stat(filepath.Join(dir, kept)); err != nil {
+			t.Fatalf("expected compatible %s to be preserved on matching restart at segment 2: %v", kept, err)
+		}
+	}
+	if lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00003.ts", SegmentRecoveryOptions{
+		SessionID: session.opts.SessionID,
+	}); !errors.Is(err, ErrSegmentNotFound) {
+		if lease != nil {
+			_ = lease.Close()
+		}
+		t.Fatalf("OpenSegmentWithRecovery(seg_00003.ts) = %v, want ErrSegmentNotFound", err)
+	}
+	// Compatible segment 10 remains directly servable via OpenSegmentWithRecovery.
+	if lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00010.ts", SegmentRecoveryOptions{
+		SessionID: session.opts.SessionID,
+	}); err != nil {
+		t.Fatalf("OpenSegmentWithRecovery(seg_00010.ts) error: %v", err)
+	} else {
+		_ = lease.Close()
 	}
 }
 

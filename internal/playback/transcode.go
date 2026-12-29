@@ -454,6 +454,11 @@ type TranscodeSession struct {
 	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
 	// the restart in flight reads or writes it.
 	segmentAudioRecipe string
+	// segmentRecipes records the emittedStreamRecipe that produced each segment
+	// currently kept on disk in outputDir so restarts invalidate incompatible
+	// encoded segments even across non-adjacent generations while preserving
+	// compatible reuse. Only the active restart flight reads or writes it.
+	segmentRecipes map[int]emittedStreamRecipe
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -6194,6 +6199,7 @@ func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
 		}
 		if segNum >= startSegment {
 			os.Remove(filepath.Join(s.outputDir, name))
+			delete(s.segmentRecipes, segNum)
 		}
 	}
 }
@@ -6204,54 +6210,138 @@ func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
 // seek; any difference makes the older segments wrong-generation media and
 // their manifest a description of a stream that no longer exists.
 type emittedStreamRecipe struct {
-	videoCodec         string
-	bitstreamFilter    string
-	videoToolboxSARBSF string
-	videoToolboxOutW   int
-	videoToolboxOutH   int
-	toneMapMode        tonemap.Mode
-	toneMapFilter      string
-	hwAccel            string
-	softwareEncode     bool
-	nvdecHigh10        bool
+	videoCodec            string
+	bitstreamFilter       string
+	videoToolboxSARBSF    string
+	videoToolboxOutW      int
+	videoToolboxOutH      int
+	videoToolboxOrient    vtSourceOrientation
+	videoToolboxUncertain bool
+	toneMapMode           tonemap.Mode
+	toneMapFilter         string
+	hwAccel               string
+	softwareEncode        bool
+	nvdecHigh10           bool
+}
+
+func (r emittedStreamRecipe) compatibleWith(other emittedStreamRecipe) bool {
+	if r.videoToolboxUncertain || other.videoToolboxUncertain {
+		return false
+	}
+	return r == other
 }
 
 func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
-	vtOutW, vtOutH, vtSARBSF := videoToolboxEmittedGeometry(opts)
+	vtOutW, vtOutH, vtSARBSF, vtOrient, vtUncertain := videoToolboxEmittedGeometry(opts)
 	return emittedStreamRecipe{
-		videoCodec:         strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
-		bitstreamFilter:    strings.TrimSpace(opts.VideoBitstreamFilter),
-		videoToolboxSARBSF: vtSARBSF,
-		videoToolboxOutW:   vtOutW,
-		videoToolboxOutH:   vtOutH,
-		toneMapMode:        opts.ToneMapMode,
-		toneMapFilter:      strings.TrimSpace(opts.ToneMapFilter),
-		hwAccel:            strings.ToLower(strings.TrimSpace(opts.HWAccel)),
-		softwareEncode:     opts.softwareEncode,
-		nvdecHigh10:        opts.nvdecHigh10 != nil,
+		videoCodec:            strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
+		bitstreamFilter:       strings.TrimSpace(opts.VideoBitstreamFilter),
+		videoToolboxSARBSF:    vtSARBSF,
+		videoToolboxOutW:      vtOutW,
+		videoToolboxOutH:      vtOutH,
+		videoToolboxOrient:    vtOrient,
+		videoToolboxUncertain: vtUncertain,
+		toneMapMode:           opts.ToneMapMode,
+		toneMapFilter:         strings.TrimSpace(opts.ToneMapFilter),
+		hwAccel:               strings.ToLower(strings.TrimSpace(opts.HWAccel)),
+		softwareEncode:        opts.softwareEncode,
+		nvdecHigh10:           opts.nvdecHigh10 != nil,
 	}
 }
 
 // cleanStaleOutputForRestart removes output the replacement generation must not
-// inherit. Old segments are only reusable when the previous and next generation
-// emit the same recipe: a recipe change (copy to an encoded target, a tone-map
-// mode or filter switch, a different hardware backend) leaves both
-// wrong-generation segments at or after the restart point and a manifest
-// describing a stream the new process will never produce. Serving either mixes
-// generations, and reading the stale manifest as produced progress makes the
-// throttler pause a process that has not produced anything yet.
+// inherit. Old segments are only reusable when their originating recipe is
+// compatible with the next generation: a recipe change (copy to an encoded
+// target, a tone-map mode or filter switch, a different hardware backend, or a
+// VideoToolbox orientation/SAR change) invalidates wrong-generation segments
+// and the manifest describing a stream the new process will not produce.
 //
-// Copy-mode restarts always clean, recipe change or not: a copy generation's
-// segment boundaries follow source keyframes, so a re-seek re-cuts the timeline
-// even when the recipe is identical.
+// Incompatible encoded segments are invalidated across the entire retained
+// range (not just at/after startSegment) so backward seeks or later restarts
+// cannot serve stale files written by an earlier generation. Pre-start copy
+// segments remain intact across a copy -> encoded switch.
+//
+// Copy-mode restarts always clean at/after startSegment, recipe change or not:
+// a copy generation's segment boundaries follow source keyframes, so a re-seek
+// re-cuts the timeline even when the recipe is identical.
 //
 // It reports whether it cleaned, so callers can log the decision.
 func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOpts, startSegment int) bool {
-	if !strings.EqualFold(next.TargetCodecVideo, "copy") && emittedRecipeOf(previous) == emittedRecipeOf(next) {
+	prevRecipe := emittedRecipeOf(previous)
+	nextRecipe := emittedRecipeOf(next)
+
+	entries, err := os.ReadDir(s.outputDir)
+	if err != nil {
+		if strings.EqualFold(next.TargetCodecVideo, "copy") || !prevRecipe.compatibleWith(nextRecipe) {
+			s.cleanStaleSegments(startSegment)
+			return true
+		}
 		return false
 	}
-	s.cleanStaleSegments(startSegment)
-	return true
+
+	if s.segmentRecipes == nil {
+		s.segmentRecipes = make(map[int]emittedStreamRecipe)
+	}
+	present := make(map[int]struct{}, len(entries))
+	hasManifest := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "stream.m3u8" {
+			hasManifest = true
+			continue
+		}
+		if name == hlsInitSegmentName {
+			continue
+		}
+		segNum, parseErr := ParseSegmentNumber(name)
+		if parseErr != nil {
+			continue
+		}
+		present[segNum] = struct{}{}
+		if _, known := s.segmentRecipes[segNum]; !known {
+			s.segmentRecipes[segNum] = prevRecipe
+		}
+	}
+	for segNum := range s.segmentRecipes {
+		if _, ok := present[segNum]; !ok {
+			delete(s.segmentRecipes, segNum)
+		}
+	}
+
+	if strings.EqualFold(next.TargetCodecVideo, "copy") {
+		s.cleanStaleSegments(startSegment)
+		return true
+	}
+
+	cleaned := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "stream.m3u8" || name == hlsInitSegmentName {
+			continue
+		}
+		segNum, parseErr := ParseSegmentNumber(name)
+		if parseErr != nil {
+			continue
+		}
+		segRecipe := s.segmentRecipes[segNum]
+		if segRecipe.compatibleWith(nextRecipe) {
+			continue
+		}
+		if segNum < startSegment && segRecipe.videoCodec == "copy" {
+			continue
+		}
+		os.Remove(filepath.Join(s.outputDir, name))
+		delete(s.segmentRecipes, segNum)
+		cleaned = true
+	}
+
+	if cleaned || !prevRecipe.compatibleWith(nextRecipe) {
+		if hasManifest {
+			os.Remove(filepath.Join(s.outputDir, "stream.m3u8"))
+		}
+		return true
+	}
+	return false
 }
 
 // cleanSegmentsForAudioSwitch removes the manifest and every segment when next
@@ -6612,7 +6702,7 @@ func (s *TranscodeSession) restart(
 	} else if s.cleanSegmentsForAudioSwitch(opts) {
 		log.Printf("playback: cleaned transcode output of the previous audio track before restart at segment %d", startSegment)
 	} else if s.cleanStaleOutputForRestart(previousOpts, opts, startSegment) {
-		log.Printf("playback: cleaned stale transcode output at/after segment %d before restart (video %q -> %q)",
+		log.Printf("playback: cleaned stale transcode output before restart at segment %d (video %q -> %q)",
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,11 @@ const (
 	// rounded display ratios such as 2.39:1 on 1920x804) untouched so
 	// h264_metadata runs only on genuinely anamorphic inputs.
 	squarePixelSARTolerance = 0.01
+
+	// vtVerifiedSARTolerance allows minor catalog/scaler rounding (e.g. 2.35:1
+	// vs 40:17 or legacy 588 vs 586 width rounding) while rejecting orientation
+	// or canvas-rotation SAR mismatches such as 9:20 vs 45:64 or 64:45.
+	vtVerifiedSARTolerance = 0.02
 
 	// maxH264SARComponent is the 16-bit unsigned range of H.264 VUI
 	// Extended_SAR (sar_width and sar_height).
@@ -49,21 +55,33 @@ const (
 )
 
 type vtOrientationCacheKey struct {
-	ffprobePath string
-	inputPath   string
-	revision    string
-	seekMillis  int64
+	ffprobePath    string
+	inputPath      string
+	revision       string
+	seekMillis     int64
+	targetHeight   int
+	hardwareDecode bool
+	preparedFile   bool
 }
 
 type vtOrientationCacheEntry struct {
-	orientation vtSourceOrientation
-	width       int
-	height      int
+	orientation      vtSourceOrientation
+	width            int
+	height           int
+	frameMatrix      bool
+	geometryVerified bool
+	actualOutW       int
+	actualOutH       int
+	actualSARNum     int64
+	actualSARDen     int64
 }
 
 var (
 	vtOrientationCacheMu sync.RWMutex
 	vtOrientationCache   = map[vtOrientationCacheKey]vtOrientationCacheEntry{}
+
+	ffmpegOutputDimsRe = regexp.MustCompile(`(?:^|,\s*)(\d+)x(\d+)(?:\s|\[|,|$)`)
+	ffmpegOutputSARRe  = regexp.MustCompile(`(?:^|[\s\[,])SAR\s+(\d+):(\d+)(?:[\s\],]|$)`)
 
 	// probeVideoToolboxSourceOrientation is the runtime orientation probe seam;
 	// tests replace it when building args for synthetic non-existent paths.
@@ -84,15 +102,7 @@ func videoToolboxDecodesHardwareSurface(opts TranscodeOpts) bool {
 	return videoToolboxUsesHardwareSurface(opts)
 }
 
-// videoToolboxEmittedGeometry returns the effective post-orientation coded
-// output size and generated SAR bitstream filter for an h264_videotoolbox
-// encode, so restart cleanup detects geometry or SAR changes between
-// generations without affecting other codecs or backends.
-func videoToolboxEmittedGeometry(opts TranscodeOpts) (outW, outH int, sarBSF string) {
-	if opts.softwareEncode || effectiveTargetVideoCodec(opts) != transcodeCodecH264 ||
-		!strings.EqualFold(strings.TrimSpace(opts.HWAccel), transcodeHWVideoToolbox) {
-		return 0, 0, ""
-	}
+func videoToolboxExpectedOutputDimensions(opts TranscodeOpts) (outW, outH int) {
 	effW, effH := opts.SourceVideoWidth, opts.SourceVideoHeight
 	if opts.vtOrientation == vtOrientationQuarterTurn && !videoToolboxDecodesHardwareSurface(opts) {
 		effW, effH = opts.SourceVideoHeight, opts.SourceVideoWidth
@@ -102,7 +112,27 @@ func videoToolboxEmittedGeometry(opts TranscodeOpts) (outW, outH int, sarBSF str
 		outH = targetHeight
 		outW = max(2, scaledEvenWidth(effW, effH, targetHeight))
 	}
-	return outW, outH, videoToolboxH264SARBitstreamFilter(opts)
+	return outW, outH
+}
+
+// videoToolboxEmittedGeometry returns the effective post-orientation coded
+// output size, generated SAR bitstream filter, orientation, and uncertainty
+// flag for an anamorphic h264_videotoolbox encode, so restart cleanup detects
+// geometry, SAR, or unverified-orientation changes between generations without
+// affecting square-pixel sources, other codecs, or other backends.
+func videoToolboxEmittedGeometry(opts TranscodeOpts) (outW, outH int, sarBSF string, orientation vtSourceOrientation, uncertain bool) {
+	if opts.softwareEncode || effectiveTargetVideoCodec(opts) != transcodeCodecH264 ||
+		!strings.EqualFold(strings.TrimSpace(opts.HWAccel), transcodeHWVideoToolbox) {
+		return 0, 0, "", vtOrientationUnset, false
+	}
+	if _, ok := parsePlausibleAnamorphicDAR(opts); !ok {
+		return 0, 0, "", vtOrientationUnset, false
+	}
+	if opts.vtOrientation != vtOrientationUnrotated && opts.vtOrientation != vtOrientationQuarterTurn {
+		return 0, 0, "", vtOrientationUncertain, true
+	}
+	outW, outH = videoToolboxExpectedOutputDimensions(opts)
+	return outW, outH, videoToolboxH264SARBitstreamFilter(opts), opts.vtOrientation, false
 }
 
 func needsVideoToolboxSAROrientationProbe(opts TranscodeOpts) bool {
@@ -170,8 +200,14 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 	if err := ctx.Err(); err != nil {
 		return vtOrientationUncertain, err
 	}
-	ffprobePath := mediaprobe.FFprobePathFromFFmpeg(ResolveFFmpegPath(opts.FFmpegPath))
+	ffmpegPath := ResolveFFmpegPath(opts.FFmpegPath)
+	ffprobePath := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
 	seekMillis := normalizedOrientationSeekMillis(opts.SeekSeconds)
+	hwDecode := videoToolboxDecodesHardwareSurface(opts)
+	targetHeight := 0
+	if sourceNeedsScale(opts) {
+		targetHeight, _ = scaleTargetHeight(opts.TargetResolution)
+	}
 
 	probeCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)
 	defer cancel()
@@ -183,16 +219,19 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 	}
 	if revErr == nil && revision != "" {
 		cacheKey = vtOrientationCacheKey{
-			ffprobePath: ffprobePath,
-			inputPath:   inputPath,
-			revision:    revision,
-			seekMillis:  seekMillis,
+			ffprobePath:    ffprobePath,
+			inputPath:      inputPath,
+			revision:       revision,
+			seekMillis:     seekMillis,
+			targetHeight:   targetHeight,
+			hardwareDecode: hwDecode,
+			preparedFile:   opts.preparedFileEncode,
 		}
 		vtOrientationCacheMu.RLock()
 		cached, ok := vtOrientationCache[cacheKey]
 		vtOrientationCacheMu.RUnlock()
 		if ok {
-			return applyExpectedDimensions(cached, opts.SourceVideoWidth, opts.SourceVideoHeight), nil
+			return applyVideoToolboxOrientationEntry(cached, opts), nil
 		}
 	}
 
@@ -214,6 +253,26 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 		return vtOrientationUncertain, err
 	}
 	entry := classifyVideoToolboxOrientationProbe(data)
+	// When system-memory decode seeks or encounters a display matrix (including
+	// mid-stream H.264 SEI with B-frames), ffprobe +seek%+#1 can land on a
+	// different orientation than FFmpeg's filtergraph initialization. Verify
+	// the actual 1-frame output geometry and SAR with FFmpeg before emitting an
+	// override so mismatches safely omit -bsf:v.
+	if (entry.orientation == vtOrientationUnrotated || entry.orientation == vtOrientationQuarterTurn) &&
+		!hwDecode && (seekMillis > 0 || entry.orientation == vtOrientationQuarterTurn || entry.frameMatrix) {
+		outW, outH, sarNum, sarDen, geoOK, geoErr := probeVideoToolboxFFmpegOutputGeometry(probeCtx, ffmpegPath, opts, seekMillis, targetHeight)
+		if ctx.Err() != nil {
+			return vtOrientationUncertain, ctx.Err()
+		}
+		if geoErr != nil || !geoOK {
+			return vtOrientationUncertain, geoErr
+		}
+		entry.geometryVerified = true
+		entry.actualOutW = outW
+		entry.actualOutH = outH
+		entry.actualSARNum = sarNum
+		entry.actualSARDen = sarDen
+	}
 	if cacheKey.revision != "" &&
 		(entry.orientation == vtOrientationUnrotated || entry.orientation == vtOrientationQuarterTurn) &&
 		entry.width > 0 && entry.height > 0 {
@@ -224,7 +283,135 @@ func probeVideoToolboxSourceOrientationFFprobe(ctx context.Context, opts Transco
 		vtOrientationCache[cacheKey] = entry
 		vtOrientationCacheMu.Unlock()
 	}
-	return applyExpectedDimensions(entry, opts.SourceVideoWidth, opts.SourceVideoHeight), nil
+	return applyVideoToolboxOrientationEntry(entry, opts), nil
+}
+
+func probeVideoToolboxFFmpegOutputGeometry(
+	ctx context.Context,
+	ffmpegPath string,
+	opts TranscodeOpts,
+	seekMillis int64,
+	targetHeight int,
+) (outW, outH int, sarNum, sarDen int64, ok bool, err error) {
+	inputPath := strings.TrimSpace(opts.InputPath)
+	analyzeDuration, probeSize := "3000000", "5000000"
+	if !opts.preparedFileEncode {
+		analyzeDuration, probeSize = inputProbeBudget(inputPath, opts.copyGroupPrefix != "")
+	}
+
+	args := make([]string, 0, 32)
+	args = append(args,
+		"-nostdin",
+		"-hide_banner",
+		"-loglevel", "info",
+		"-fflags", "+genpts+fastseek",
+		"-analyzeduration", analyzeDuration,
+		"-probesize", probeSize,
+		"-threads", "1",
+	)
+	if !opts.preparedFileEncode && seekMillis > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", float64(seekMillis)/1000.0))
+	}
+	if !fspath.IsRelayed(inputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
+	args = append(args,
+		"-i", inputPath,
+		"-map", "0:V:0",
+		"-an", "-sn", "-dn",
+	)
+	if !opts.preparedFileEncode {
+		negativeTS := "disabled"
+		if videoUsesFMP4(opts) {
+			negativeTS = "make_non_negative"
+		}
+		args = append(args, "-copyts", "-avoid_negative_ts", negativeTS)
+	}
+	if targetHeight > 0 {
+		args = append(args, "-vf", fmt.Sprintf("scale=-2:%d", targetHeight))
+	}
+	args = append(args, "-frames:v", "1", "-f", "null", "-")
+
+	out, err := fspath.CommandContext(ctx, ffmpegPath, args...).CombinedOutput()
+	if err != nil {
+		return 0, 0, 0, 0, false, err
+	}
+	outW, outH, sarNum, sarDen, ok = parseFFmpegNullOutputGeometry(out)
+	return outW, outH, sarNum, sarDen, ok, nil
+}
+
+func parseFFmpegNullOutputGeometry(output []byte) (outW, outH int, sarNum, sarDen int64, ok bool) {
+	inOutput := false
+	for _, rawLine := range strings.Split(string(output), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(line, "Output #0") {
+			inOutput = true
+			continue
+		}
+		if !inOutput || !strings.HasPrefix(line, "Stream #0:") {
+			continue
+		}
+		_, afterVideo, found := strings.Cut(line, "Video:")
+		if !found {
+			continue
+		}
+		dims := ffmpegOutputDimsRe.FindStringSubmatch(afterVideo)
+		if len(dims) != 3 {
+			continue
+		}
+		w, errW := strconv.Atoi(dims[1])
+		h, errH := strconv.Atoi(dims[2])
+		if errW != nil || errH != nil || w <= 0 || h <= 0 {
+			continue
+		}
+		if sar := ffmpegOutputSARRe.FindStringSubmatch(afterVideo); len(sar) == 3 {
+			n, errN := strconv.ParseInt(sar[1], 10, 64)
+			d, errD := strconv.ParseInt(sar[2], 10, 64)
+			if errN == nil && errD == nil && n > 0 && d > 0 {
+				sarNum, sarDen = n, d
+			}
+		}
+		return w, h, sarNum, sarDen, true
+	}
+	return 0, 0, 0, 0, false
+}
+
+func applyVideoToolboxOrientationEntry(entry vtOrientationCacheEntry, opts TranscodeOpts) vtSourceOrientation {
+	orient := applyExpectedDimensions(entry, opts.SourceVideoWidth, opts.SourceVideoHeight)
+	if orient != vtOrientationUnrotated && orient != vtOrientationQuarterTurn {
+		return vtOrientationUncertain
+	}
+	if !entry.geometryVerified {
+		return orient
+	}
+	if entry.actualOutW <= 0 || entry.actualOutH <= 0 {
+		return vtOrientationUncertain
+	}
+	probeOpts := opts
+	probeOpts.vtOrientation = orient
+	expW, expH := videoToolboxExpectedOutputDimensions(probeOpts)
+	if expW <= 0 || expH <= 0 || entry.actualOutH != expH || absInt(entry.actualOutW-expW) > 2 {
+		return vtOrientationUncertain
+	}
+	if entry.actualSARNum > 0 && entry.actualSARDen > 0 {
+		expSARNum, expSARDen, ok := videoToolboxH264OutputSAR(probeOpts)
+		if !ok {
+			return vtOrientationUncertain
+		}
+		actualSAR := float64(entry.actualSARNum) / float64(entry.actualSARDen)
+		expectedSAR := float64(expSARNum) / float64(expSARDen)
+		if math.Abs(actualSAR-expectedSAR)/expectedSAR > vtVerifiedSARTolerance {
+			return vtOrientationUncertain
+		}
+	}
+	return orient
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 type vtOrientationProbeOutput struct {
@@ -282,28 +469,31 @@ func classifyVideoToolboxOrientationProbe(data []byte) vtOrientationCacheEntry {
 
 	seenMatrix := false
 	matrixClass := vtOrientationUnrotated
-	checkSideData := func(list []vtOrientationSideData) bool {
+	checkSideData := func(list []vtOrientationSideData) (found bool, ok bool) {
 		for _, sd := range list {
 			if !isDisplayMatrixSideData(sd.SideDataType) {
 				continue
 			}
-			deg, ok := parseJSONRotationDegrees(sd.Rotation)
-			if !ok {
-				return false
+			deg, degOK := parseJSONRotationDegrees(sd.Rotation)
+			if !degOK {
+				return found, false
 			}
 			class := classifyRotationDegrees(deg)
 			if class == vtOrientationUncertain {
-				return false
+				return found, false
 			}
 			if seenMatrix && matrixClass != class {
-				return false
+				return found, false
 			}
 			matrixClass = class
 			seenMatrix = true
+			found = true
 		}
-		return true
+		return found, true
 	}
-	if !checkSideData(stream.SideDataList) || !checkSideData(parsed.Frames[0].SideDataList) {
+	streamHasMatrix, streamOK := checkSideData(stream.SideDataList)
+	frameHasMatrix, frameOK := checkSideData(parsed.Frames[0].SideDataList)
+	if !streamOK || !frameOK {
 		return vtOrientationCacheEntry{orientation: vtOrientationUncertain, width: stream.Width, height: stream.Height}
 	}
 
@@ -339,6 +529,7 @@ func classifyVideoToolboxOrientationProbe(data []byte) vtOrientationCacheEntry {
 		orientation: orientation,
 		width:       stream.Width,
 		height:      stream.Height,
+		frameMatrix: frameHasMatrix && !streamHasMatrix,
 	}
 }
 
