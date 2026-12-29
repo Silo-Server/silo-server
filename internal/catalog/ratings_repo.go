@@ -200,7 +200,7 @@ func ratingsPageSQL(userID int, profileID string, filter AccessFilter, after *Ra
 		args = append(args, after.RatedAt, after.MediaItemID)
 		argIdx += 2
 	}
-	conditions = append(conditions, listedItemAccessConditions(filter, &args, &argIdx)...)
+	conditions = append(conditions, listedItemAccessConditions(filter.ForPersonalRecords(), &args, &argIdx)...)
 	args = append(args, limit)
 	return fmt.Sprintf(`
 		SELECT ur.user_id, ur.profile_id, ur.media_item_id, ur.rating, ur.rated_at

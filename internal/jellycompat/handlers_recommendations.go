@@ -204,11 +204,10 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 		}
 	}
 
-	// Batch fetch media items, applying viewer access in the same query so we
-	// avoid a per-item EnsureAccessible fan-out (audit 2026-05-01 §3.3). The
-	// rows were filtered already; this also applies the compat media-type
-	// exclusions.
-	mediaItems, err := h.items.GetListedByIDsWithAccess(r.Context(), fetchIDs, filter)
+	// The reader has already applied the ceiling to every suggestion. The
+	// watched movie still names the row even if it no longer plays. Check
+	// membership, maturity and media type for both in one batch.
+	mediaItems, err := h.items.GetListedByIDsWithAccess(r.Context(), fetchIDs, filter.ForPersonalRecords())
 	if err != nil {
 		slog.WarnContext(r.Context(), "jellycompat: recommendation items failed", "component", "jellycompat",
 			"user_id", session.StreamAppUserID, "profile_id", session.ProfileID, "error", err)

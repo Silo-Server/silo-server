@@ -70,6 +70,8 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	// Allow only "scanned" for a profile so refresh materializes its members and
 	// leaves unallowed smart collections out of library_collection_smart_members.
 	exec(`INSERT INTO profile_server_collection_allowances(user_id,profile_id,collection_id) VALUES($1,'kid',$2)`, userID, ids["scanned"])
+	// A viewer's quality limit does not make a scan recount every collection.
+	exec(`UPDATE users SET max_playback_quality='1080p' WHERE id=$1`, userID)
 	// -1 marks a count the refresh has not written.
 	for _, id := range ids {
 		exec(`UPDATE library_collections SET item_count_cached=-1 WHERE id=$1`, id)

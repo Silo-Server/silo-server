@@ -2662,7 +2662,7 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	// The maturity limits and ExcludedMediaTypes, which a surface such as
 	// Jellyfin compatibility sets to keep types it does not serve out of
 	// the rows it reads.
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplySectionAccessFilter("mi", filter.CeilingChecked(), &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT mi.content_id

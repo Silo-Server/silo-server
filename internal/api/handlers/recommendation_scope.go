@@ -26,8 +26,8 @@ type TVAccessNotifier interface {
 }
 
 // AccountsScopeNotifier is told when the access scope of every profile on
-// some accounts changed: an account's libraries or access group, or the
-// libraries of its access group. *recommendations.Worker implements it.
+// some accounts changed: an account's libraries, quality ceiling or access
+// group, or the libraries or quality ceiling of its access group. *recommendations.Worker implements it.
 type AccountsScopeNotifier interface {
 	NotifyAccountsScopeChanged(ctx context.Context, userIDs []int)
 }
@@ -47,13 +47,15 @@ func notifyScopeSettingChanged(ctx context.Context, notifier SignalsChangedNotif
 }
 
 // profileScopeSet reports whether an update sets any field of the profile's
-// access scope: its maturity limits or its library restrictions. A value
+// access scope: its maturity limits, its library restrictions or its quality
+// ceiling, which hides movies the profile cannot play. A value
 // equal to the stored one counts too: the stored profile is read outside the
 // update's writer lock, where an overlapping update can change it, and a
 // rebuild of one profile is cheap.
 func profileScopeSet(req ProfileUpdateRequest) bool {
 	return req.MaxContentRating != nil || req.MaxAdvisoryAge != nil || req.RequireAdvisoryAge != nil || req.ExcludedTags != nil ||
-		req.LibraryRestrictionsEnabled != nil || req.AllowedLibraryIDs != nil
+		req.LibraryRestrictionsEnabled != nil || req.AllowedLibraryIDs != nil ||
+		req.MaxPlaybackQuality != nil
 }
 
 // accountTVAccessChanged reports whether an account update can change the
@@ -65,8 +67,8 @@ func accountTVAccessChanged(input models.UpdateUserInput) bool {
 }
 
 // accountScopeChanged reports whether an account update can change its
-// profiles' access scope: its libraries, its access group, or its role, which
-// decides whether an access group applies.
+// profiles' access scope: its libraries, its quality ceiling, its access group,
+// or its role, which decides whether an access group applies.
 func accountScopeChanged(input models.UpdateUserInput) bool {
-	return input.LibraryIDs.Set || input.AccessGroupID.Set || input.Role != nil
+	return input.LibraryIDs.Set || input.MaxPlaybackQuality.Set || input.AccessGroupID.Set || input.Role != nil
 }

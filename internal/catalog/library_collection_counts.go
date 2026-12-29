@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
@@ -19,14 +20,24 @@ import (
 
 // NarrowsCatalog reports whether access can hide a title that an unfiltered
 // read lists: a library allowlist or disabled libraries, a content allowlist,
-// maturity limits, or excluded media types. Without any of them, a server
+// maturity limits, excluded media types, or a playback-quality ceiling, which
+// hides movies with no file within it. Without any of them, a server
 // collection's stored count is already what the viewer opens. Viewer request
 // filters never set a content allowlist; it is listed so that a filter
 // carrying one is never treated as unrestricted.
 func (f AccessFilter) NarrowsCatalog() bool {
 	limits := f.MaturityLimits
 	return f.AllowedLibraryIDs != nil || len(f.DisabledLibraryIDs) > 0 || f.AllowedContentIDs != nil ||
-		limits.Active() || len(f.ExcludedMediaTypes) > 0
+		limits.Active() || len(f.ExcludedMediaTypes) > 0 || access.NormalizePlaybackQuality(f.MaxPlaybackQuality) != ""
+}
+
+// onlyCeiling is f's playback-quality ceiling when nothing else narrows the
+// viewer's catalog, or "".
+func (f AccessFilter) onlyCeiling() string {
+	if f.CeilingChecked().NarrowsCatalog() {
+		return ""
+	}
+	return access.NormalizePlaybackQuality(f.MaxPlaybackQuality)
 }
 
 // ViewerCollectionCount is what one server collection shows a viewer.
@@ -151,17 +162,20 @@ func (r *LibraryCollectionRepository) countUnwatchedMembers(ctx context.Context,
 
 // accessCollectionCounts is ViewerCollectionCounts for a viewer whose access
 // narrows the catalog, before any collection hides watched titles.
+//
+// A collection listed with its PlayableItemCount shows that.
 func (r *LibraryCollectionRepository) accessCollectionCounts(ctx context.Context, collections []*models.LibraryCollection, access AccessFilter) (map[string]ViewerCollectionCount, error) {
 	counts := make(map[string]ViewerCollectionCount, len(collections))
 	var stored []*models.LibraryCollection
 	var smart []*models.LibraryCollection
 	for _, c := range collections {
-		if c == nil {
-			continue
-		}
-		if collectionUsesLiveQuery(c) {
+		switch {
+		case c == nil:
+		case c.PlayableItemCount != nil:
+			counts[c.ID] = ViewerCollectionCount{Count: *c.PlayableItemCount, HidesMembers: *c.PlayableItemCount == 0 && c.ItemCount > 0}
+		case collectionUsesLiveQuery(c):
 			smart = append(smart, c)
-		} else {
+		default:
 			stored = append(stored, c)
 		}
 	}

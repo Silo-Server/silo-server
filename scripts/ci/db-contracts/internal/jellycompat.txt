@@ -10,6 +10,13 @@
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
+
+# Shuffle or Play all on a Jellyfin collection queues a movie above the viewer's quality limit.
+./internal/jellycompat TestStoredCollectionMembersFollowTheQualityCeilingDB
+
+# Jellyfin loses a row of playable suggestions when its watched title exceeds the quality limit.
+./internal/jellycompat TestWatchedMovieNamesRecommendationsAboveLimitDB
+
 # A restricted profile's watched list repeats or drops titles between pages, or
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB

@@ -72,6 +72,7 @@ func TestRatingsPageFollowsAccessDB(t *testing.T) {
 		want   []string
 	}{
 		{"unrestricted", AccessFilter{}, nil, 10, []string{m1, s1, m2}},
+		{"ratings stay when no version plays", AccessFilter{MaxPlaybackQuality: "1080p"}, nil, 10, []string{m1, s1, m2}},
 		{"movies only, first page", AccessFilter{AllowedLibraryIDs: []int{movies}}, nil, 1, []string{m1}},
 		{"movies only, past the hidden series", AccessFilter{AllowedLibraryIDs: []int{movies}}, keyOf(m1, 0), 1, []string{m2}},
 		{"movies only, last page", AccessFilter{AllowedLibraryIDs: []int{movies}}, keyOf(m2, 3), 1, []string{}},

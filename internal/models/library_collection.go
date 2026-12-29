@@ -42,6 +42,10 @@ type LibraryCollection struct {
 	SyncSchedule       *string
 	NextSyncAt         *time.Time
 	ItemCount          int
+	// PlayableItemCount is how many members a viewer limited only by playback
+	// quality can open, when the list was read for one and knows
+	// (catalog.ListLibraryCollectionsOptions.Viewer).
+	PlayableItemCount *int `json:"-"`
 	// HideWatched hides from each viewer the members its profile has
 	// watched. Membership stays shared; the filter applies per viewer.
 	HideWatched bool

@@ -29,12 +29,16 @@ func CheckRuleFunctions(ctx context.Context, pool *pgxpool.Pool) error {
 // can sit beside a parameterized rule, so a statement that carries it is
 // planned per run too. So are a count split into its alternatives
 // (countAlternatives) and a page of listed matches (listingMatches), where a
-// generic plan reads every file for a language that few files have. It tests
-// the final statement text, so a predicate nested in a source predicate, a
-// display filter, or a base relation is seen too. Other statements keep their
-// cached statements and pay nothing.
+// generic plan reads every file for a language that few files have, and a
+// playback-quality ceiling (movieCeilingSQL): how much of a library plays
+// depends on the library, and a generic plan for its total took twice as long.
+// It tests the final statement text, so a predicate nested in a source
+// predicate, a display filter, or a base relation is seen too. Other statements
+// keep their cached statements and pay nothing.
 func ruleQueryArgs(pool *pgxpool.Pool, sql string, args []any) []any {
-	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) && !strings.Contains(sql, countAlternativesAlias) && !strings.Contains(sql, listedMatchesName) {
+	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) &&
+		!strings.Contains(sql, countAlternativesAlias) && !strings.Contains(sql, listedMatchesName) &&
+		!strings.Contains(sql, movie1080pLibrariesColumn) && !strings.Contains(sql, movie2160pLibrariesColumn) {
 		return args
 	}
 	return database.PlanPerRunArgs(pool, args)

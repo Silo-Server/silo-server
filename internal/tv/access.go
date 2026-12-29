@@ -338,7 +338,8 @@ func playableFileSQL(filter catalog.AccessFilter, match string, args []any) (str
 	conditions = append(conditions, fileAccess...)
 	argIdx := len(args) + 1
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	// The file predicate already checks the selected file against the ceiling.
+	catalog.ApplySectionAccessFilter("mi", filter.CeilingChecked(), &conditions, &args, &argIdx)
 
 	// mi is the item playback authorizes: an episode file's series, any
 	// other file's own item. An episode file whose episode is gone joins to

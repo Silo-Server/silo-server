@@ -140,7 +140,7 @@ func (h *PersonsHandler) HandleGetPerson(w http.ResponseWriter, r *http.Request)
 	if service, ok := h.content.(*directContentService); ok {
 		filter = service.resolveFilter(r.Context(), session)
 	}
-	people, _, err := h.personRepo.SearchVisible(r.Context(), name, true, 1, 0, filter, false)
+	people, _, err := h.personRepo.SearchVisible(r.Context(), name, true, 1, 0, filter.ForPersonalRecords(), false)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return

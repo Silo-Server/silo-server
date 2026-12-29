@@ -42,3 +42,14 @@ func TestViewerScopeDigestCoversMaturityLimits(t *testing.T) {
 		t.Error("excluding \"a,b\" and excluding \"a\" and \"b\" must digest differently")
 	}
 }
+
+// A cursor minted under one playback-quality ceiling must not resume under
+// another: the ceiling decides which movies a page holds.
+func TestViewerScopeDigestCoversPlaybackQualityCeiling(t *testing.T) {
+	digest := func(quality string) string {
+		return viewerScopeDigest(access.SetScope(context.Background(), access.Scope{MaxPlaybackQuality: quality}))
+	}
+	if digest("1080p") == digest("") || digest("1080p") == digest("4k") {
+		t.Error("playback-quality ceilings share a cursor scope digest")
+	}
+}

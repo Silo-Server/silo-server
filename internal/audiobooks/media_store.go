@@ -1034,7 +1034,8 @@ func appendAudiobookAccessConditions(alias string, filter catalog.AccessFilter, 
 		*args = append(*args, filter.DisabledLibraryIDs)
 		*argIdx = *argIdx + 1
 	}
-	catalog.ApplySectionAccessFilter(alias, filter, conditions, args, argIdx)
+	// The playback-quality ceiling only hides movies.
+	catalog.ApplySectionAccessFilter(alias, filter.CeilingChecked(), conditions, args, argIdx)
 }
 
 func appendLibraryAccessConditions(alias string, filter catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
@@ -1369,6 +1370,9 @@ func authorCountsViewAllows(libraryID int64, access catalog.AccessFilter) bool {
 	if slices.Contains(access.DisabledLibraryIDs, int(libraryID)) {
 		return false
 	}
+	// The playback-quality ceiling only hides movies, so it never changes
+	// which books the view counts.
+	access.MaxPlaybackQuality = ""
 	var conditions []string
 	var args []any
 	argIdx := 1

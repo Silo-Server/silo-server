@@ -104,3 +104,21 @@ func nonZeroMaturityLimits(t *testing.T) []namedMaturityLimits {
 	}
 	return out
 }
+
+// Under a ceiling, viewers whose own libraries differ count different files
+// for one narrowed listing, so they must not share its cached rows. A shared
+// collection's poster has its own key with the same rule.
+func TestNarrowedScopeKeysSeparateViewerFileLibraries(t *testing.T) {
+	one := AccessFilter{AllowedLibraryIDs: []int{1}, MaxPlaybackQuality: "1080p"}
+	two := AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}
+	owner := AccessFilter{AllowedLibraryIDs: []int{1}}
+	if scopeKey(IntersectAccess(one, owner)) == scopeKey(IntersectAccess(two, owner)) {
+		t.Error("the viewers share a cached listing")
+	}
+	if collageAccessKey(IntersectAccess(one, owner)) == collageAccessKey(IntersectAccess(two, owner)) {
+		t.Error("the viewers share a collection poster")
+	}
+	if searchScopeDigest(CatalogSearchRequest{Access: IntersectAccess(one, owner)}) == searchScopeDigest(CatalogSearchRequest{Access: IntersectAccess(two, owner)}) {
+		t.Error("the viewers share a search's ranking")
+	}
+}

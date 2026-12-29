@@ -6,7 +6,9 @@ import "github.com/Silo-Server/silo-server/internal/userstore"
 // acting as its account: the profile is PIN-protected, has active maturity
 // limits (MaturityLimits.Active, so a stored " " deny-all ceiling counts), or
 // has a library limit (ProfileLibraryLimit). The child flag and the
-// playback-quality ceiling do not count: neither hides a title.
+// playback-quality ceiling do not count: neither is an access boundary. The
+// ceiling leaves movies the profile cannot play out of listings, but they
+// still open by ID.
 //
 // Only the stored columns count. A custom scope policy that narrows one
 // profile through input.profile_id is not consulted: it applies when a
