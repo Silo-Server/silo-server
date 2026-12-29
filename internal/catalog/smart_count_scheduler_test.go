@@ -147,6 +147,16 @@ func TestSmartMembersFollowAnEditAfterAScanWhileCountsRest(t *testing.T) {
 	}
 }
 
+// A short count of one library says nothing about how long a count that covers
+// another, larger one keeps reading titles.
+func TestSmartMembersRepeatAfterTheLongestCount(t *testing.T) {
+	s := newSmartCountScheduler(nil, 0)
+	s.took = map[int]time.Duration{1: 3 * time.Minute, 2: time.Second}
+	if got, want := s.repeatAfter(2), 6*time.Minute; got != want {
+		t.Errorf("members are repeated after %v, want %v", got, want)
+	}
+}
+
 // A refresh that times out on every collection must not stop counting for
 // hours.
 func TestSmartCountRestHasACeiling(t *testing.T) {
