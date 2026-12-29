@@ -769,5 +769,64 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				}
 			})
 		}
+
+		for _, dotdotMode := range []string{"symlink-dotdot-relative", "symlink-dotdot-absolute", "symlink-dotdot-disjoint"} {
+			t.Run(cache.name+"/"+dotdotMode, func(t *testing.T) {
+				root := t.TempDir()
+				tempDir := filepath.Join(root, "temp")
+				storage := filepath.Join(tempDir, cache.name)
+				if dotdotMode == "symlink-dotdot-disjoint" {
+					storage = filepath.Join(root, "work")
+				}
+				actual := filepath.Join(storage, "transcode")
+				configured := filepath.Join(root, "playback")
+				if err := os.MkdirAll(filepath.Join(storage, "current"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join(storage, "current"), filepath.Join(root, "active")); err != nil {
+					t.Fatal(err)
+				}
+				target := "active" + string(filepath.Separator) + ".." + string(filepath.Separator) + "transcode"
+				if dotdotMode == "symlink-dotdot-absolute" {
+					target = root + string(filepath.Separator) + target
+				}
+				if err := os.Symlink(target, configured); err != nil {
+					t.Fatal(err)
+				}
+				segment := filepath.Join("session-1", "seg_000001.ts")
+				if err := os.MkdirAll(filepath.Join(actual, "session-1"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(actual, segment), []byte("seed"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				verify := func(p string) {
+					t.Helper()
+					data, err := os.ReadFile(filepath.Join(p, segment))
+					if err != nil || string(data) != "seed" {
+						t.Errorf("segment unreachable via %s: %v", p, err)
+					}
+				}
+				verify(configured)
+
+				t.Setenv("TMPDIR", tempDir)
+				t.Setenv(cache.env, "")
+				dir, fallbackFn := liveTVImageConfig(cache.env, cache.name, configured)
+				if err := os.WriteFile(dir, []byte("blocked"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				svc := channellogo.New(channellogo.Config{Dir: dir, FallbackDir: fallbackFn, Secret: "fixture"})
+				err := svc.Start(t.Context())
+				if err == nil {
+					t.Cleanup(func() { _ = svc.Close() })
+				}
+				wantStart := dotdotMode == "symlink-dotdot-disjoint"
+				if (err == nil) != wantStart {
+					t.Errorf("cache started=%v (err=%v), want started=%v", err == nil, err, wantStart)
+				}
+				verify(actual)
+				verify(configured)
+			})
+		}
 	}
 }

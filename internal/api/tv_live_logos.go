@@ -99,7 +99,7 @@ func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback 
 	cleanTranscode := filepath.Clean(transcodeDir)
 	dir = filepath.Join(filepath.Dir(cleanTranscode), name)
 	return dir, func() string {
-		return liveTVImageFallbackDir(dir, name, cleanTranscode)
+		return liveTVImageFallbackDir(dir, name, transcodeDir)
 	}
 }
 
@@ -113,7 +113,8 @@ func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback 
 // break the configured playback path). If either path cannot be resolved, it
 // fails closed and returns "".
 func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
-	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
+	rawTempDir := os.TempDir()
+	candidate := filepath.Join(filepath.Clean(rawTempDir), name)
 	if candidate == dir {
 		return ""
 	}
@@ -121,7 +122,8 @@ func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 	if err != nil {
 		return ""
 	}
-	resolvedCandidate, candidateHops, err := walkAndResolvePath(candidate)
+	rawCandidate := rawTempDir + string(filepath.Separator) + name
+	resolvedCandidate, candidateHops, err := walkAndResolvePath(rawCandidate)
 	if err != nil {
 		return ""
 	}
@@ -146,33 +148,57 @@ func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 
 const maxSymlinkHops = 255
 
-// walkAndResolvePath converts p to an absolute path and resolves symlinks
-// component by component, returning the final actual path and every real path
-// hop visited along the way (including symlinks before following them and
-// ordinary absent leaf segments). Dangling symlink components and symlink
-// loops are rejected so fallback checks fail closed.
+// walkAndResolvePath resolves symlinks component by component using POSIX
+// semantics: ".." is applied only after preceding symlinks have been resolved,
+// never collapsed lexically beforehand. It returns the final actual path and
+// every real path hop visited along the way (including symlinks before
+// following them and ordinary absent leaf segments). Dangling symlink
+// components, symlink loops, and ".." through absent directories are rejected
+// so fallback checks fail closed.
 func walkAndResolvePath(p string) (string, []string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", nil, err
+	var cur string
+	var queue []string
+	if filepath.IsAbs(p) {
+		cur, queue = splitRawAbsPath(p)
+	} else {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", nil, err
+		}
+		var cwdSegs []string
+		cur, cwdSegs = splitRawAbsPath(cwd)
+		queue = append(cwdSegs, splitRawRelPath(p)...)
 	}
-	root, queue := splitAbsPath(filepath.Clean(abs))
-	cur := root
 	visited := []string{cur}
 	links := 0
 	for len(queue) > 0 {
 		seg := queue[0]
 		queue = queue[1:]
+		if seg == "" || seg == "." {
+			continue
+		}
+		if seg == ".." {
+			cur = filepath.Dir(cur)
+			visited = append(visited, cur)
+			continue
+		}
 		next := filepath.Join(cur, seg)
 		visited = append(visited, next)
-		info, lstatErr := os.Lstat(next) //nolint:gosec // G703: next is a cleaned operator-configured or os.TempDir path component
+		info, lstatErr := os.Lstat(next) //nolint:gosec // G703: next is a resolved operator-configured or os.TempDir path component
 		if lstatErr != nil {
 			if !errors.Is(lstatErr, fs.ErrNotExist) {
 				return "", nil, lstatErr
 			}
-			// Ordinary absent leaf: remaining segments cannot exist under it.
+			// Ordinary absent leaf: remaining segments cannot exist under it,
+			// and ".." through an absent directory is not a valid POSIX path.
 			cur = next
 			for _, rem := range queue {
+				if rem == "" || rem == "." {
+					continue
+				}
+				if rem == ".." {
+					return "", nil, lstatErr
+				}
 				cur = filepath.Join(cur, rem)
 				visited = append(visited, cur)
 			}
@@ -190,11 +216,12 @@ func walkAndResolvePath(p string) (string, []string, error) {
 			if readErr != nil {
 				return "", nil, readErr
 			}
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(cur, target)
-			}
 			var targetSegs []string
-			cur, targetSegs = splitAbsPath(filepath.Clean(target))
+			if filepath.IsAbs(target) {
+				cur, targetSegs = splitRawAbsPath(target)
+			} else {
+				targetSegs = splitRawRelPath(target)
+			}
 			queue = append(targetSegs, queue...)
 			continue
 		}
@@ -203,18 +230,29 @@ func walkAndResolvePath(p string) (string, []string, error) {
 	return filepath.Clean(cur), visited, nil
 }
 
-// splitAbsPath splits a cleaned absolute path into its root (e.g. "/") and
-// non-empty path components.
-func splitAbsPath(abs string) (string, []string) {
+// splitRawAbsPath splits an uncleaned absolute path into its root (e.g. "/")
+// and raw path components without collapsing "..".
+func splitRawAbsPath(abs string) (string, []string) {
 	vol := filepath.VolumeName(abs)
 	rest := strings.TrimPrefix(abs, vol)
 	sep := string(filepath.Separator)
 	root := vol + sep
-	rest = strings.TrimPrefix(rest, sep)
-	if rest == "" {
-		return root, nil
+	return root, splitRawRelPath(rest)
+}
+
+// splitRawRelPath splits an uncleaned path into raw components, dropping empty
+// and "." segments while preserving "..".
+func splitRawRelPath(rel string) []string {
+	sep := string(filepath.Separator)
+	parts := strings.Split(rel, sep)
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "." {
+			continue
+		}
+		out = append(out, part)
 	}
-	return root, strings.Split(rest, sep)
+	return out
 }
 
 // pathWithin reports whether target is equal to or nested inside base.
