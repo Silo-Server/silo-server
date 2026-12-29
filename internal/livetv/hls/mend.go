@@ -179,10 +179,13 @@ func (m *mender) letGo(out []byte) []byte {
 	slice, ok := m.read(es, true)
 	switch {
 	case m.damaged:
+		held, send := m.held, m.send
+		if m.known {
+			send = m.sendBroken
+		}
 		m.known, m.still, m.lacks = false, false, true
-		held := m.held
 		m.held, m.open, m.damaged = m.held[:0], false, false
-		return m.sendBroken(out, held)
+		return send(out, held)
 	case m.known && m.lacks && ok && !slice.IDR:
 		// When it is one of those that are replaced, what follows of it goes too.
 		m.early = true
@@ -248,7 +251,9 @@ func (m *mender) video(out, pkt []byte) []byte {
 	if !begins {
 		m.damaged = m.damaged || lost || broken
 		if m.damaged && m.passed {
-			m.step = 5 // the watcher is to see it right here
+			if m.known {
+				m.step = 5 // the watcher is to see it right here
+			}
 			m.held, m.open, m.passed, m.damaged = m.held[:0], false, false, false
 			m.known, m.still, m.lacks = false, false, true
 			return out
