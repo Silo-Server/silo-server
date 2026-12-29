@@ -1065,7 +1065,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			slog.InfoContext(ctx, "scanner: scope no longer exists under its library root; reconciling it as empty", "component", "scanner", "path", cleanRoot)
 			continue
 		}
-		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAndRemember, false, nil)
+		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAncestor, false, nil)
 		if err != nil {
 			recordWalkFailure(&walkFailures, cleanRoot)
 			slog.WarnContext(ctx, "scanner: ignore ancestor read failed", "path", cleanRoot, "error", err)
