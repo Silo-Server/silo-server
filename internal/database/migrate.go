@@ -223,6 +223,7 @@ func goMigrations() []*goose.Migration {
 		mediaItemCountIndexMigration(),
 		playbackReferenceIndexesMigration(),
 		imageCacheTargetIndexMigration(),
+		episodeFileSortIndexesMigration(),
 	}
 }
 
