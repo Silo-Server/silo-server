@@ -147,10 +147,9 @@ type Service struct {
 	fetcher  *fetcher
 	renderer *renderer
 
-	cache        atomic.Pointer[diskCache]
-	ephemeralDir string
-	cancel       context.CancelFunc
-	stopped      chan struct{}
+	cache   atomic.Pointer[diskCache]
+	cancel  context.CancelFunc
+	stopped chan struct{}
 
 	liveOn, liveKnown atomic.Bool
 	// liveMu serializes reads of the live switch, so a read that started
@@ -251,7 +250,11 @@ func (s *Service) warnStorage(err error) {
 	if last != 0 && now-last < int64(storageWarnEvery) || !s.storageWarned.CompareAndSwap(last, now) {
 		return
 	}
-	s.cfg.Log.Warn("a TV image could not be stored in its cache; it is fetched again later", "component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "error", err)
+	dir := s.cfg.Dir
+	if cache := s.cache.Load(); cache != nil && cache.dir != "" {
+		dir = cache.dir
+	}
+	s.cfg.Log.Warn("a TV image could not be stored in its cache; it is fetched again later", "component", "tv", "kind", s.cfg.Kind.Name, "dir", dir, "error", err)
 }
 
 // Start opens the cache, reads the live switch and starts the fetcher and
@@ -266,7 +269,6 @@ func (s *Service) Start(ctx context.Context) error {
 		return nil
 	}
 	cache, err := openDiskCacheFor(s.cfg.Dir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
-	var ephemeralDir string
 	if err != nil && s.cfg.FallbackParent != nil {
 		if parent := s.cfg.FallbackParent(); parent != "" {
 			prefix := filepath.Base(s.cfg.Dir)
@@ -281,8 +283,7 @@ func (s *Service) Start(ctx context.Context) error {
 				if fallbackErr == nil {
 					s.cfg.Log.WarnContext(ctx, "TV image cache directory could not be opened; using temporary fallback directory",
 						"component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "fallback_dir", fallbackDir, "error", err)
-					s.cfg.Dir = fallbackDir
-					ephemeralDir = fallbackDir
+					fallbackCache.ephemeralDir = fallbackDir
 					cache, err = fallbackCache, nil
 				} else {
 					_ = os.RemoveAll(fallbackDir)
@@ -294,7 +295,6 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.ephemeralDir = ephemeralDir
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s.cancel, s.stopped, s.running = cancel, make(chan struct{}), runCtx
 	s.readLive(ctx)
@@ -353,12 +353,11 @@ func (s *Service) Close() error {
 	var err error
 	if cache != nil {
 		err = cache.close()
-	}
-	if s.ephemeralDir != "" {
-		if rmErr := os.RemoveAll(s.ephemeralDir); err == nil {
-			err = rmErr
+		if cache.ephemeralDir != "" {
+			if rmErr := os.RemoveAll(cache.ephemeralDir); err == nil {
+				err = rmErr
+			}
 		}
-		s.ephemeralDir = ""
 	}
 	return err
 }
