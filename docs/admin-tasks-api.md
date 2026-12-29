@@ -76,10 +76,10 @@ and a strong caller-bound ETag. `PUT` on that resource requires `If-Match` and a
 `triggers` array, including an empty array to disable scheduling. The database
 compares the original revision under the schedule parent lock, and every
 schedule writer advances the revision. A mismatch returns 412 with the current
-validator in `ETag` and does not retry the write. When the conflicting schedule
-is unsaved (revision zero), its validator also covers the default triggers, so
-the server reads the schedule again to build it; if that read fails, the 412
-carries no `ETag` and the client reads the schedule itself. An empty schedule
+validator in `ETag` and does not retry the write. The validator also covers the
+triggers shown, so after a conflicting save the server reads the schedule again
+to build it; if that read fails, the 412 carries no `ETag` and the client reads
+the schedule itself. An empty schedule
 remains configured across restarts rather than restoring task defaults. A plugin
 task without a persisted schedule reports the default it runs (binding trigger,
 else manifest default, else startup) at revision zero, under a validator that
@@ -103,9 +103,9 @@ disables both mutation retries and authentication-refresh replay.
 
 `cleanup_operational_log` and `cleanup_client_diagnostics` run at startup and at
 the interval in `opslog.cleanup_interval_minutes` and
-`diagnostics.cleanup_interval_minutes`, at most seven days. A changed setting
-applies when the server restarts, and `GET` reports the interval in use until
-then. Saving a schedule with `PUT`, even an empty one, replaces the setting for
+`diagnostics.cleanup_interval_minutes` (at most seven days). A changed setting
+applies when the server restarts, which also changes the validator, and `GET`
+reports the interval in use until then. Saving a schedule with `PUT`, even an empty one, replaces the setting for
 that task.
 
 A trigger's `max_runtime_ms` bounds each run that trigger starts. When it

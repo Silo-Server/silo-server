@@ -3,6 +3,7 @@ package taskmanager_test
 import (
 	"context"
 	"log/slog"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -11,8 +12,8 @@ import (
 	taskdefs "github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
 
-// revisionedStore counts revisions as Postgres does: a first save leaves
-// revision 2, and every later save raises it.
+// revisionedStore counts revisions as Postgres does: a task's first start leaves
+// revision 2, and an administrator's save leaves at least 3.
 type revisionedStore struct {
 	scheduleStore
 	revision int64
@@ -20,13 +21,14 @@ type revisionedStore struct {
 
 func (s *revisionedStore) GetOrCreateTriggers(ctx context.Context, key string, defaults []taskmanager.TriggerConfig) ([]taskmanager.TriggerConfig, error) {
 	if s.revision == 0 {
-		return defaults, s.SetTriggers(ctx, key, defaults)
+		s.revision = 2
+		return defaults, s.scheduleStore.SetTriggers(ctx, key, defaults)
 	}
 	return s.GetTriggers(ctx, key)
 }
 
 func (s *revisionedStore) SetTriggers(ctx context.Context, key string, configs []taskmanager.TriggerConfig) error {
-	s.revision = max(s.revision, 1) + 1
+	s.revision = max(s.revision+1, 3)
 	return s.scheduleStore.SetTriggers(ctx, key, configs)
 }
 
@@ -63,14 +65,16 @@ func startupEvery(minutes int64) []taskmanager.TriggerConfig {
 func TestCleanupTasksFollowIntervalSettingAtRestart(t *testing.T) {
 	limited := startupEvery(15)
 	limited[1].MaxRuntimeMs = 60000
+	const longest = int64(math.MaxInt64 / time.Minute)
 	for _, task := range []struct {
 		setting string
+		longest int64
 		build   func(cleanupSettings) taskmanager.Task
 	}{
-		{"opslog.cleanup_interval_minutes", func(s cleanupSettings) taskmanager.Task {
+		{"opslog.cleanup_interval_minutes", longest, func(s cleanupSettings) taskmanager.Task {
 			return taskdefs.NewOperationalLogCleanupTask(nil, s, nil)
 		}},
-		{"diagnostics.cleanup_interval_minutes", func(s cleanupSettings) taskmanager.Task {
+		{"diagnostics.cleanup_interval_minutes", 7 * 24 * 60, func(s cleanupSettings) taskmanager.Task {
 			return taskdefs.NewClientDiagnosticsCleanupTask(nil, s, nil)
 		}},
 	} {
@@ -98,7 +102,8 @@ func TestCleanupTasksFollowIntervalSettingAtRestart(t *testing.T) {
 			{"generated", 2, startupEvery(15), "60", startupEvery(60)},
 			{"generated before revisions", 1, startupEvery(15), "60", startupEvery(60)},
 			{"generated, invalid setting", 2, startupEvery(15), "soon", startupEvery(15)},
-			{"generated, setting too large for a duration", 2, startupEvery(15), "2147483647", startupEvery(7 * 24 * 60)},
+			{"generated, setting too large for a duration", 2, startupEvery(15), "2147483647", startupEvery(task.longest)},
+			{"generated, 30 days", 2, startupEvery(15), "43200", startupEvery(min(43200, task.longest))},
 			{"saved empty", 2, []taskmanager.TriggerConfig{}, "60", nil},
 			{"saved other interval", 2, startupEvery(120), "60", startupEvery(120)},
 			{"saved run limit", 2, limited, "60", limited},

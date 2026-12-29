@@ -100,14 +100,14 @@ func (m *TaskManager) scheduleForReload(ctx context.Context, w *taskWorker) (Sch
 	return schedule, true, nil
 }
 
-// maxGeneratedRevision is the revision a first save leaves. A schedule older
-// than revisions has 1, and every later save raises it.
-const maxGeneratedRevision = 2
+// MaxGeneratedRevision is the revision saving a task's defaults on its first
+// start leaves. A schedule older than revisions has 1, and an administrator's
+// save leaves a higher one.
+const MaxGeneratedRevision = 2
 
 // settingSchedule loads a SettingScheduledTask's schedule. The first start saves
-// the fixed generated triggers rather than the setting's, which marks the
-// schedule as generated: with no row, an administrator's first save would leave
-// the same revision as a generated one.
+// the fixed generated triggers rather than the setting's, so later starts can
+// tell the schedule is generated.
 func (m *TaskManager) settingSchedule(ctx context.Context, w *taskWorker, repo GuardedTriggerRepository, task SettingScheduledTask) ([]TriggerConfig, error) {
 	key := w.task.Key()
 	schedule, err := repo.GetSchedule(ctx, key)
@@ -124,12 +124,12 @@ func (m *TaskManager) settingSchedule(ctx context.Context, w *taskWorker, repo G
 }
 
 // effectiveTriggers are the triggers a saved schedule runs: its own, unless it is
-// a SettingScheduledTask's generated one, which stands for the setting. One edit
-// looks generated: saving exactly those triggers as the first save on a
-// schedule older than revisions, or before revisions existed.
+// a SettingScheduledTask's generated one, which stands for the setting. An edit
+// that saved exactly those triggers looks generated if it was made before
+// revisions existed, or was the first since then and made by an older server.
 func (w *taskWorker) effectiveTriggers(schedule Schedule) []TriggerConfig {
 	task, ok := w.task.(SettingScheduledTask)
-	if !ok || schedule.Revision > maxGeneratedRevision || !slices.Equal(schedule.Triggers, task.GeneratedTriggers()) {
+	if !ok || schedule.Revision > MaxGeneratedRevision || !slices.Equal(schedule.Triggers, task.GeneratedTriggers()) {
 		return schedule.Triggers
 	}
 	return slices.Clone(w.startDefaults())
