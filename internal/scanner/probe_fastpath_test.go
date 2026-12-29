@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
@@ -26,6 +27,25 @@ func TestProbeContainerParity(t *testing.T) {
 	t.Run("H264 AAC MP4 remux", func(t *testing.T) {
 		path := filepath.Join(dir, "remux.mp4")
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c", "copy", "-movflags", "+faststart", path)
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
+	t.Run("MP4 with an object descriptor", func(t *testing.T) {
+		path := filepath.Join(dir, "iods.mp4")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c", "copy", path)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The movie box is the last one, so its children can grow at the end.
+		const iods = "\x00\x00\x00\x18iods\x00\x00\x00\x00\x10\x80\x80\x80\x07\x00\x4f\xff\xff\xff\x15\xff"
+		moov := bytes.LastIndex(data, []byte("moov")) - 4
+		if moov < 0 || moov+int(binary.BigEndian.Uint32(data[moov:])) != len(data) {
+			t.Fatal("fixture doesn't end with its movie box")
+		}
+		binary.BigEndian.PutUint32(data[moov:], uint32(len(data)-moov+len(iods)))
+		if err := os.WriteFile(path, append(data, iods...), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		assertContainerProbeParity(t, ffprobe, path, true)
 	})
 

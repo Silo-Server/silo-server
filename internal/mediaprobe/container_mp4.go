@@ -227,7 +227,7 @@ func (file mp4ProbeFile) movieTracks(ctx context.Context) ([]mp4ProbeTrack, []by
 				return false
 			}
 			udta = body
-		case "free":
+		case "free", "iods": // FFmpeg skips the object descriptor MP4Box writes.
 		default: // Includes mvex, compressed movies and alternate metadata.
 			return false
 		}
