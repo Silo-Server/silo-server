@@ -1695,17 +1695,35 @@ func (r *LibraryCollectionRepository) ListDueForSync(ctx context.Context) ([]*mo
 	return scanLibraryCollections(rows)
 }
 
-// UpdateNextSyncAt advances a collection's next scheduled sync time.
-func (r *LibraryCollectionRepository) UpdateNextSyncAt(ctx context.Context, id string, next *time.Time) error {
+// UpdateNextSyncAt advances a collection's next scheduled sync time. next was
+// computed from schedule, so a collection whose schedule was edited since keeps
+// the time the edit wrote.
+func (r *LibraryCollectionRepository) UpdateNextSyncAt(ctx context.Context, id, schedule string, next *time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE library_collections
-		SET next_sync_at = $2, updated_at = NOW()
-		WHERE id = $1
-	`, id, next)
+		SET next_sync_at = $3, updated_at = NOW()
+		WHERE id = $1 AND sync_schedule = $2
+	`, id, schedule, next)
 	if err != nil {
 		return fmt.Errorf("updating next sync at: %w", err)
 	}
 	return nil
+}
+
+// PauseSync clears the next sync time of a due collection whose schedule never
+// runs, and keeps the schedule so an administrator can correct it. It reports
+// false, changing nothing, when the collection is no longer due on that
+// schedule: another node paused it, or an edit replaced the schedule.
+func (r *LibraryCollectionRepository) PauseSync(ctx context.Context, id, schedule string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE library_collections
+		SET next_sync_at = NULL, updated_at = NOW()
+		WHERE id = $1 AND sync_schedule = $2 AND next_sync_at <= NOW()
+	`, id, schedule)
+	if err != nil {
+		return false, fmt.Errorf("pausing collection sync: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 func int32SliceToInts(values []int32) []int {

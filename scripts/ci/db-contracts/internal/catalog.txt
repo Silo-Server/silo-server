@@ -2,6 +2,9 @@
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# A collection whose schedule never runs syncs on every poll, or pausing it or
+# finishing a sync undoes a schedule an administrator just saved.
+./internal/catalog TestCollectionSyncPausesScheduleThatNeverRunsDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

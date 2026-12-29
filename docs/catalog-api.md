@@ -404,7 +404,9 @@ Both collection capability documents, `getCollectionCapabilities` and
   omitted when the node uses its system default zone or a `TZ` file path. Each node reports its own zone, and the
   offset changes with daylight saving time, so read it with the schedule rather than
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
-  the prefix names instead.
+  the prefix names instead. The server refuses a cron schedule no date matches, such as
+  `0 0 31 2 *`, as it does an invalid one. A leap-day schedule is valid. A stored schedule
+  that never runs keeps its `sync_schedule`, and its next sync time is cleared.
 
 `getCollectionCapabilities` also reports `mdblist_account_lists`; see
 [Private MDBList lists](#private-mdblist-lists).

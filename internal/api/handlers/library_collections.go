@@ -1367,7 +1367,7 @@ func (h *LibraryCollectionHandler) advanceTemplateBundleSyncSchedules(
 			continue
 		}
 		next := catalog.ComputeNextSyncAtFrom(*item.SyncSchedule, now)
-		if err := h.repo.UpdateNextSyncAt(ctx, item.CollectionID, next); err != nil {
+		if err := h.repo.UpdateNextSyncAt(ctx, item.CollectionID, *item.SyncSchedule, next); err != nil {
 			slog.WarnContext(ctx, "template bundle async sync: failed to advance schedule", "component", "api",
 				"collection_id", item.CollectionID,
 				"template_id", item.Entry.TemplateID,
