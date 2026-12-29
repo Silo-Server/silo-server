@@ -45622,6 +45622,7 @@ export interface components {
     PlaybackConnection: {
       /** Format: int64 */
       auto_budget_kbps?: number;
+      /** @description Which connection the readings and learned limit belong to: local, remote or provider:<name>. stream_location says which bitrate limit applies. */
       connection: string;
       /** @description The learned limit on this connection; null when there is none. */
       learned_limit: {
@@ -45646,6 +45647,11 @@ export interface components {
        * @description With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.
        */
       retest_after?: string;
+      /**
+       * @description Whether the server counts this request as local or remote when it picks the account's bitrate limit. Absent on servers that predate it.
+       * @enum {string}
+       */
+      stream_location?: "local" | "remote";
     };
     PlaybackControlSocketCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */

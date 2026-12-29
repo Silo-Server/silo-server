@@ -9,6 +9,7 @@ import {
   ReservedLiveStreamsInput,
   UNLIMITED_LIVE_STREAMS,
 } from "@/components/admin/LiveStreamCountInput";
+import { ThisConnectionNotice } from "@/components/admin/ThisConnectionNotice";
 import { StreamBitrateLimitInput } from "@/components/StreamBitrateLimitInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -681,6 +682,7 @@ export function PlaybackCard({
           />
         </>
       )}
+      <ThisConnectionNotice className="px-4 pt-1 pb-4 sm:px-5" />
     </EditableCard>
   );
 }

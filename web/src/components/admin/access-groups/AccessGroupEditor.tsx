@@ -10,6 +10,7 @@ import type { AccessGroupInput } from "@/api/types";
 import { DownloadsServerNotice } from "@/components/admin/DownloadsServerNotice";
 import { EditorConflict } from "@/components/admin/EditorConflict";
 import { RequestLimitFields } from "@/components/admin/RequestLimitFields";
+import { ThisConnectionNotice } from "@/components/admin/ThisConnectionNotice";
 import { LibraryAccessSelector } from "@/components/LibraryAccessSelector";
 import {
   AlertDialog,
@@ -531,6 +532,7 @@ export function AccessGroupEditor({
               value={maxLocalStreamBitrateKbps}
               onChange={setMaxLocalStreamBitrateKbps}
             />
+            <ThisConnectionNotice className="sm:col-span-2" />
           </div>
         </section>
 

@@ -1385,8 +1385,12 @@ need no installation ID or body. Without a device ID nothing is stored, and the
 reads find nothing.
 
 `GET /api/v2/playback/connection` returns the state for the connection the
-request arrives on: `connection` (`local`, `remote` or `provider:<name>`) and
-nullable `learned_limit: {kbps, observed_at, expires_at}`. With
+request arrives on: `connection` (`local`, `remote` or `provider:<name>`),
+`stream_location` and nullable
+`learned_limit: {kbps, observed_at, expires_at}`. `stream_location` is `local` or
+`remote`: the classification that picks the account's local or remote bitrate
+limit for a stream started on this connection. Use it, not `connection`, to say
+which limit applies; it is absent on servers that predate it. With
 `connection_speed_v1` it adds optional
 `probe: {kbps, lower_bound, measured_at, transport}`, the latest test, and
 optional `playback_sample: {kbps, measured_at}`, the best recent playback
