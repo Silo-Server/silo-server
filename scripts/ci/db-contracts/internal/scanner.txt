@@ -30,6 +30,9 @@
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 
+# Every rescan parses the evidence of every unchanged file again.
+./internal/scanner TestIdentityEvidenceKeepsStoredLayoutDB
+
 # Removing a library path can leave stale snapshots or delete a file another library still serves.
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 
@@ -55,6 +58,8 @@
 
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
+# A failed scan leaves half of a large library's snapshots updated.
+./internal/scanner TestSnapshotPartsCommitTogetherDB
 
 # Files scanned before Silo read the flag keep SDH subtitles unmarked, are read on every start, or fail a queued download.
 ./internal/scanner TestMatroskaTrackBackfillRecordsHearingImpairedDB
