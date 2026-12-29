@@ -353,14 +353,16 @@ func sortMoves(moves []episodeMove) {
 // trade numbers under the unique (series_id, season_number, episode_number).
 // The moved rows' availability records take their new numbers too, and a
 // move that keeps its file numbers (KeepFileNumbers) records the row's old
-// numbers as them. The caller
-// holds the series' episode work and commits.
+// numbers as them. The caller holds the series' episode work and commits.
 func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves []episodeMove) error {
 	if len(moves) == 0 {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
+	}
+	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+		return err
 	}
 
 	// Free every slot first: numbers go negative, which no episode uses.

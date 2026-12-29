@@ -227,26 +227,34 @@ BEGIN
 
     -- Record an uncontended post-commit marker (including both old and new
     -- file-order spans so disappearing coverage is preserved) when the folder
-    -- still exists (skipping cascading folder deletes to avoid 23503).
-    INSERT INTO public.episode_catalog_span_reconcile (
-        media_folder_id, series_id, file_season, span_start, span_end
-    )
-    SELECT DISTINCT
-        s.media_folder_id,
-        e.series_id,
-        COALESCE(e.file_season_number, e.season_number),
-        GREATEST(s.span_start, COALESCE(e.file_episode_number, e.episode_number) + 1),
-        LEAST(s.span_end, COALESCE(e.file_episode_number, e.episode_number) + 10)
-    FROM (
-        SELECT old_span_ep AS episode_id, old_span_folder AS media_folder_id,
-               old_span_start AS span_start, old_span_end AS span_end
-        WHERE old_span_ep IS NOT NULL AND old_span_folder IS NOT NULL
-        UNION ALL
-        SELECT new_span_ep, new_span_folder, new_span_start, new_span_end
-        WHERE new_span_ep IS NOT NULL AND new_span_folder IS NOT NULL
-    ) s
-    JOIN public.episodes e ON e.content_id = s.episode_id
-    JOIN public.media_folders f ON f.id = s.media_folder_id;
+    -- still exists (skipping cascading folder deletes to avoid 23503) and the
+    -- write actually changes span membership, presence, resolution, or bitrate.
+    IF TG_OP IN ('INSERT', 'DELETE') OR
+       ROW(OLD.episode_id, OLD.media_folder_id, OLD.missing_since IS NULL,
+           OLD.multi_episode_start, OLD.multi_episode_end, OLD.resolution, OLD.bitrate)
+       IS DISTINCT FROM
+       ROW(NEW.episode_id, NEW.media_folder_id, NEW.missing_since IS NULL,
+           NEW.multi_episode_start, NEW.multi_episode_end, NEW.resolution, NEW.bitrate) THEN
+        INSERT INTO public.episode_catalog_span_reconcile (
+            media_folder_id, series_id, file_season, span_start, span_end
+        )
+        SELECT DISTINCT
+            s.media_folder_id,
+            e.series_id,
+            COALESCE(e.file_season_number, e.season_number),
+            GREATEST(s.span_start, COALESCE(e.file_episode_number, e.episode_number) + 1),
+            LEAST(s.span_end, COALESCE(e.file_episode_number, e.episode_number) + 10)
+        FROM (
+            SELECT old_span_ep AS episode_id, old_span_folder AS media_folder_id,
+                   old_span_start AS span_start, old_span_end AS span_end
+            WHERE old_span_ep IS NOT NULL AND old_span_folder IS NOT NULL
+            UNION ALL
+            SELECT new_span_ep, new_span_folder, new_span_start, new_span_end
+            WHERE new_span_ep IS NOT NULL AND new_span_folder IS NOT NULL
+        ) s
+        JOIN public.episodes e ON e.content_id = s.episode_id
+        JOIN public.media_folders f ON f.id = s.media_folder_id;
+    END IF;
 
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;
@@ -290,10 +298,13 @@ DECLARE
     catalog_changed boolean;
     overview_changed boolean := false;
     file_place_changed boolean := false;
-    unlisted_changed boolean := false;
     unlisted_toggled boolean := false;
+    parked_changed boolean := false;
+    span_state_changed boolean := false;
     old_series_id text := NULL;
     old_unlisted boolean := true;
+    old_parked boolean := false;
+    new_parked boolean := false;
     old_file_season integer := NULL;
     old_file_episode integer := NULL;
     new_file_season integer;
@@ -358,10 +369,12 @@ BEGIN
     old_file_episode := COALESCE(OLD.file_episode_number, OLD.episode_number);
     file_place_changed := ROW(NEW.series_id, new_file_season, new_file_episode)
         IS DISTINCT FROM ROW(old_series_id, old_file_season, old_file_episode);
-    unlisted_changed := ROW(NEW.unlisted, NEW.metadata_source)
-        IS DISTINCT FROM ROW(old_unlisted, OLD.metadata_source);
     unlisted_toggled := old_unlisted IS DISTINCT FROM NEW.unlisted;
-    catalog_changed := file_place_changed OR unlisted_changed OR
+    old_parked := old_unlisted AND OLD.metadata_source IS DISTINCT FROM 'scanner_fallback';
+    new_parked := NEW.unlisted AND NEW.metadata_source IS DISTINCT FROM 'scanner_fallback';
+    parked_changed := old_parked IS DISTINCT FROM new_parked;
+    span_state_changed := file_place_changed OR unlisted_toggled OR parked_changed;
+    catalog_changed := span_state_changed OR
         ROW(NEW.content_id, NEW.title, NEW.sort_title,
             NEW.episode_number, NEW.air_date, NEW.runtime, NEW.rating_imdb,
             NEW.rating_tmdb, NEW.created_at)
@@ -379,7 +392,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF NOT (file_place_changed OR unlisted_changed) THEN
+    IF NOT span_state_changed THEN
         PERFORM public.refresh_episode_catalog_entries_for_episode(NEW.content_id);
     ELSE
         -- Arms 2 and 3 probe idx_media_files_multi_episode_anchor and

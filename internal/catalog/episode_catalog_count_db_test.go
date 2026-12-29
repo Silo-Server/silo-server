@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -1470,6 +1471,13 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			}
 		}
 		dlAccess := AccessFilter{AllowedLibraryIDs: []int{dlLib}}
+		// Simulate stale cached values on both spanned episodes so preview
+		// reconciliation genuinely enters the per-entry refresh loop (not
+		// short-circuited by the stale-target filter).
+		if _, err := pool.Exec(ctx, `UPDATE episode_catalog_entries SET max_bitrate = 1000 WHERE media_folder_id = $1 AND episode_id = ANY($2)`,
+			dlLib, []string{dlEpA, dlEpZ}); err != nil {
+			t.Fatal(err)
+		}
 
 		txRen, err := pool.Begin(ctx)
 		if err != nil {
@@ -1546,6 +1554,62 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		}
 		if leftoverMarkers != 0 {
 			t.Fatalf("expected 0 leftover reconcile markers for deleted folder %d, got %d", dlLib, leftoverMarkers)
+		}
+
+		// Ordinary listed metadata_source updates (e.g. awaiting_file ->
+		// provider) and non-sort/non-span multi-episode file updates (e.g.
+		// hdr flag) must enqueue 0 span-reconcile markers.
+		if _, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
+			Sort: QuerySort{Field: "resolution", Order: "desc"},
+		}, altAccess, 10, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source = 'awaiting_file' WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source = 'provider' WHERE content_id = $1`, nextID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET hdr = true WHERE episode_id = $1`, firstID); err != nil {
+			t.Fatal(err)
+		}
+		var ordinaryMarkers int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1`, altLib).Scan(&ordinaryMarkers); err != nil {
+			t.Fatal(err)
+		}
+		if ordinaryMarkers != 0 {
+			t.Fatalf("expected 0 markers after ordinary metadata_source and hdr updates, got %d", ordinaryMarkers)
+		}
+
+		// Multi-batch reconcile drain and cancellation check: enqueue 250
+		// clean markers (> batch size 200), verify a cancelled context fails
+		// cleanly, and verify a live preview drains all 250 markers to 0.
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO public.episode_catalog_span_reconcile (media_folder_id, series_id, file_season, span_start, span_end)
+			SELECT $1, $2, 2, 2, 2 FROM generate_series(1, 250)`, altLib, altOrderShow); err != nil {
+			t.Fatal(err)
+		}
+		canceledCtx, cancelNow := context.WithCancel(ctx)
+		cancelNow()
+		if _, _, _, err := altExec.PreviewPage(canceledCtx, QueryDefinition{
+			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
+			Sort: QuerySort{Field: "resolution", Order: "desc"},
+		}, altAccess, 10, 0, true); !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled preview err = %v, want context.Canceled", err)
+		}
+		if _, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
+			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
+			Sort: QuerySort{Field: "resolution", Order: "desc"},
+		}, altAccess, 10, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		var remainingBatchMarkers int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1`, altLib).Scan(&remainingBatchMarkers); err != nil {
+			t.Fatal(err)
+		}
+		if remainingBatchMarkers != 0 {
+			t.Fatalf("expected 0 markers after multi-batch reconcile drain, got %d", remainingBatchMarkers)
 		}
 
 		// Verify deleting the anchor episode (BEFORE DELETE unlinks the

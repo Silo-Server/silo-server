@@ -452,11 +452,32 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
+// lockSeriesEpisodeCatalogEntries locks every episode_catalog_entries row of
+// seriesID in ascending (media_folder_id, episode_id) order, matching
+// episode_catalog_entries_media_files_trigger and
+// episode_catalog_entries_episodes_trigger so multi-episode updates (such as
+// parking episodes in display order) cannot 40P01 deadlock with a concurrent
+// multi-episode media_files update.
+func lockSeriesEpisodeCatalogEntries(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT 1
+		FROM episode_catalog_entries ece
+		WHERE ece.episode_id IN (SELECT content_id FROM episodes WHERE series_id = $1)
+		ORDER BY ece.media_folder_id, ece.episode_id
+		FOR NO KEY UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock episode catalog entries of %s: %w", seriesID, err)
+	}
+	return nil
+}
+
 // writeEpisodeFileNumbers stores each target's file numbers and provider
 // numbers on the row at its numbers inside tx: NULL when they equal the row's
 // own numbers, and -1 file numbers when the file order lacks the episode.
 // structureSlug names the provider the provider numbers belong to.
 func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structureSlug string, targets []EpisodeResult) error {
+	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+		return err
+	}
 	n := len(targets)
 	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
 	fileSeasons, fileNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
@@ -515,6 +536,9 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 // such season. It runs before this refresh's provider numbers are written.
 // It returns how many rows changed.
 func markListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID, structureSlug string, shownSeasons []int32, targets []EpisodeResult) (int64, error) {
+	if err := lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID); err != nil {
+		return 0, err
+	}
 	n := len(targets)
 	seasons, numbers, providerSeasons := make([]int32, 0, n), make([]int32, 0, n), make([]int32, 0, n)
 	for _, target := range targets {

@@ -699,3 +699,213 @@ func insertRenumberTestProgress(t *testing.T, pool *pgxpool.Pool, prefix string,
 	}
 	return userID
 }
+
+// Regression for #7274: when file-order anchor a is displayed second (S01E02)
+// and covered episode z is displayed first (S01E01), applyEpisodeRenumber parks
+// in display order (z then a) while a concurrent multi-episode media_files
+// bitrate update refreshes in ascending (media_folder_id, episode_id) order
+// (a then z). Pre-locking the series' episode_catalog_entries in ascending
+// (media_folder_id, episode_id) order inside applyEpisodeRenumber keeps both
+// transactions on the same lock order and avoids SQLSTATE 40P01.
+func TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+
+	series, _, nonce := insertRenumberTestSeries(t, pool, 675_000_000, "Shared Lock Order Show")
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+		fmt.Sprintf("renumber-shared-lock-%d", nonce)).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder); err != nil {
+			t.Errorf("cleanup folder %d: %v", folder, err)
+		}
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+	epA := series + "-a-anchor"
+	epZ := series + "-z-covered"
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, title, metadata_source)
+		  VALUES ($1, $3, 1, 2, 1, 1, 'Anchor Displayed Second', 'provider'),
+		         ($2, $3, 1, 1, 1, 2, 'Covered Displayed First', 'provider')`, []any{epA, epZ, series}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at)
+		  VALUES ($1, $3, NOW()), ($2, $3, NOW())`, []any{epA, epZ, folder}},
+		{`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, bitrate, multi_episode_start, multi_episode_end)
+		  VALUES ($1, $2, $3, $4, '1080p', 4000, 1, 2)`, []any{series, epA, folder, "/" + series + "/S01E01-E02.mkv"}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Gate applyEpisodeRenumber right as it attempts to park epA (its second
+	// display-order move) so a concurrent shared-file bitrate update is
+	// guaranteed to arrive and block on the renumber transaction before epA is
+	// parked.
+	lockKey := int64(727490000) + int64(folder)
+	suffix := fmt.Sprintf("%d_%d", folder, time.Now().UnixNano()%1000000000)
+	gateFn := "test_7274_ren_gate_" + suffix
+	gateTrig := "trg_test_7274_ren_gate_" + suffix
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON public.episodes`, gateTrig))
+		_, _ = pool.Exec(bg, fmt.Sprintf(`DROP FUNCTION IF EXISTS public.%s()`, gateFn))
+	})
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`
+		CREATE FUNCTION public.%s() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			PERFORM pg_advisory_xact_lock(%d);
+			RETURN NEW;
+		END;
+		$$`, gateFn, lockKey)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`
+		CREATE TRIGGER %s
+		BEFORE UPDATE ON public.episodes
+		FOR EACH ROW
+		WHEN (NEW.content_id = '%s' AND NEW.episode_number < 0)
+		EXECUTE FUNCTION public.%s()`, gateTrig, epA, gateFn)); err != nil {
+		t.Fatal(err)
+	}
+
+	gateTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gateTx.Rollback(context.Background()) }()
+	var gatePID int
+	if err := gateTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&gatePID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gateTx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockKey); err != nil {
+		t.Fatal(err)
+	}
+
+	renPIDCh := make(chan int, 1)
+	renDone := make(chan error, 1)
+	go func() {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			renDone <- err
+			return
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		var pid int
+		if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			renDone <- err
+			return
+		}
+		renPIDCh <- pid
+		moves := []episodeMove{
+			{ContentID: epZ, FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 3},
+			{ContentID: epA, FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 4},
+		}
+		if err := applyEpisodeRenumber(ctx, tx, series, moves); err != nil {
+			renDone <- err
+			return
+		}
+		renDone <- tx.Commit(ctx)
+	}()
+
+	var renPID int
+	select {
+	case renPID = <-renPIDCh:
+	case err := <-renDone:
+		t.Fatalf("renumber exited before reporting PID: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for renumber PID")
+	}
+
+	// Wait until renumber has parked epZ and is blocked on gateTx before parking epA.
+	waitBlocked := func(waiterPID, blockerPID int, label string, done <-chan error) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		ticker := time.NewTicker(5 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			var blocked bool
+			if err := pool.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT 1 FROM pg_stat_activity
+					WHERE pid = $1 AND state = 'active' AND $2 = ANY(pg_blocking_pids(pid))
+				)`, waiterPID, blockerPID).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s to block", label)
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("%s exited before blocking: %v", label, err)
+			case <-ctx.Done():
+				t.Fatalf("context cancelled waiting for %s: %v", label, ctx.Err())
+			case <-ticker.C:
+			}
+		}
+	}
+	waitBlocked(renPID, gatePID, "renumber gate", renDone)
+
+	// Start concurrent shared-file bitrate update on anchor epA.
+	filePIDCh := make(chan int, 1)
+	fileDone := make(chan error, 1)
+	go func() {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			fileDone <- err
+			return
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		var pid int
+		if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			fileDone <- err
+			return
+		}
+		filePIDCh <- pid
+		if _, err := tx.Exec(ctx, `UPDATE media_files SET bitrate = 6000 WHERE episode_id = $1`, epA); err != nil {
+			fileDone <- err
+			return
+		}
+		fileDone <- tx.Commit(ctx)
+	}()
+
+	var filePID int
+	select {
+	case filePID = <-filePIDCh:
+	case err := <-fileDone:
+		t.Fatalf("file update exited before reporting PID: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for file update PID")
+	}
+	waitBlocked(filePID, renPID, "shared-file bitrate update", fileDone)
+
+	// Release gate so renumber parks epA, moves both rows, and commits.
+	if err := gateTx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-renDone; err != nil {
+		t.Fatalf("applyEpisodeRenumber failed (possible 40P01): %v", err)
+	}
+	if err := <-fileDone; err != nil {
+		t.Fatalf("concurrent shared-file bitrate update failed (possible 40P01): %v", err)
+	}
+
+	for _, ep := range []string{epA, epZ} {
+		var bitrate int
+		if err := pool.QueryRow(ctx, `SELECT max_bitrate FROM episode_catalog_entries WHERE media_folder_id = $1 AND episode_id = $2`, folder, ep).Scan(&bitrate); err != nil {
+			t.Fatalf("read max_bitrate for %s: %v", ep, err)
+		}
+		if bitrate != 6000 {
+			t.Fatalf("episode %s max_bitrate = %d, want 6000", ep, bitrate)
+		}
+	}
+}
