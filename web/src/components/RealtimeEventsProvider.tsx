@@ -1402,7 +1402,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               watchStateScopeRef.current = authority;
               const firstSubscription = !priorScope || !isEventsAuthorityActive(priorScope);
               const catchUp = () => {
-                if (closedByEffect || socketRef.current !== socket || !authorityActive()) return;
+                // The first layout can finish after a socket replacement.
+                // The refresh belongs to this viewer, even on a new socket.
+                if (!authorityActive()) return;
                 watchStateCatchUpRef.current = authority;
                 setCatchUpSignal((signal) => signal + 1);
               };

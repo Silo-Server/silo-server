@@ -614,6 +614,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileId(p.id);
       setProfileToken(profileToken ?? null);
       if (profileChanged) {
+        // A sign-in can select the sole unlocked profile without ever
+        // mounting the picker. Leave in-place settings switches alone.
+        if (!profile?.id) beginHomeLoad();
         clearAccountCache();
       }
       storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(p));

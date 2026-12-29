@@ -226,7 +226,7 @@ describe("RealtimeEventsProvider", () => {
     },
   );
 
-  it("catches a stop during the first Home read even when the subscription arrives first", async () => {
+  it("catches a stop during the first Home read even if access replaces the socket before the read finishes", async () => {
     setProfileId("profile-1");
     mockState.profile = { id: "profile-1", has_pin: false };
     const client = new QueryClient();
@@ -241,6 +241,15 @@ describe("RealtimeEventsProvider", () => {
     await renderProvider(client, <Observe queryKey={sectionKeys.homeLayout()} queryFn={read} />);
     await act(async () => {
       FakeWebSocket.instances[0]!.emitMessage({
+        type: "subscribed",
+        channels: ["user_state"],
+        user_state_marker: "after",
+      });
+    });
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      await vi.advanceTimersByTimeAsync(0);
+      FakeWebSocket.instances[1]!.emitMessage({
         type: "subscribed",
         channels: ["user_state"],
         user_state_marker: "after",
