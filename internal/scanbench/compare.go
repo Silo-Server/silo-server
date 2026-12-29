@@ -143,7 +143,11 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 		cb.add(bs.Name+" wall", "ms", bs.WallMS, cs.WallMS, false)
 		cb.add(bs.Name+" throughput", "files/s", bs.FilesPerSec, cs.FilesPerSec, true)
 		cb.add(bs.Name+" probes", "calls", float64(bs.Probes), float64(cs.Probes), false)
-		cb.add(bs.Name+" provider RPCs", "calls", float64(bs.ProviderCalls.Total()), float64(cs.ProviderCalls.Total()), false)
+		if bs.Cost != nil && cs.Cost != nil {
+			cb.add(bs.Name+" provider requests", "calls", float64(bs.Cost.UpstreamTotal()), float64(cs.Cost.UpstreamTotal()), false)
+			cb.add(bs.Name+" Go CPU", "ms", bs.Cost.GoCPUMS, cs.Cost.GoCPUMS, false)
+			cb.add(bs.Name+" WAL", "MB", float64(bs.Cost.WALBytes)/megabyte, float64(cs.Cost.WALBytes)/megabyte, false)
+		}
 		cb.add(bs.Name+" DB stmts", "stmts", float64(bs.DBStatementsTotal), float64(cs.DBStatementsTotal), false)
 		cb.add(bs.Name+" DB writes", "tuples", float64(bs.DBTuplesWritten), float64(cs.DBTuplesWritten), false)
 		cb.add(bs.Name+" Go alloc", "MB", float64(bs.GoAllocBytes)/(1024*1024), float64(cs.GoAllocBytes)/(1024*1024), false)

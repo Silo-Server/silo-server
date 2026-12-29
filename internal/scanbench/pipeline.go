@@ -1,59 +1,120 @@
 package scanbench
 
 import (
+	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
-	"github.com/Silo-Server/silo-server/migrations"
 )
+
+// The passes a pipeline run can measure, in the order it runs them.
+const (
+	passFirst     = "first"      // the first scan of an empty library
+	passNoop      = "noop"       // a full scan with nothing changed
+	passSubtree   = "subtree"    // one unchanged title folder
+	passNewFile   = "new_file"   // one new movie, or one new episode of a known show
+	passNewSeason = "new_season" // the next season of a known show
+)
+
+// PipelinePasses lists them in that order.
+var PipelinePasses = []string{passFirst, passNoop, passSubtree, passNewFile, passNewSeason}
+
+// Workload is a library size with how often each pass repeats. Short passes
+// repeat because a single one is too short to time.
+type Workload struct {
+	Library  LibraryConfig
+	Profiles int            // viewers with a watch history
+	Plays    int            // their plays of titles outside the generated libraries
+	Repeat   map[string]int // operations per pass, 1 when absent
+}
+
+// Workloads are the named sizes of scanbench pipeline -workload.
+var Workloads = map[string]Workload{
+	"tiny": {Library: LibraryConfig{Movies: 60, Episodes: 120, Seed: 1, LargeTails: true}, Profiles: 3, Plays: 200,
+		Repeat: map[string]int{passNoop: 2, passSubtree: 2, passNewFile: 2, passNewSeason: 1}},
+	"small": {Library: LibraryConfig{Movies: 500, Episodes: 500, Seed: 1, LargeTails: true}, Profiles: 5, Plays: 5_000,
+		Repeat: map[string]int{passNoop: 5, passSubtree: 10, passNewFile: 5, passNewSeason: 4}},
+	"medium": {Library: LibraryConfig{Movies: 24_000, Episodes: 100_000, Seed: 1}, Profiles: 30, Plays: 200_000,
+		Repeat: map[string]int{passNoop: 2, passSubtree: 10, passNewFile: 10, passNewSeason: 5}},
+	// Local artwork is most of a first scan's work on disk, so few titles of
+	// the largest library have any.
+	"full": {Library: LibraryConfig{Movies: 200_000, Episodes: 1_000_000, Seed: 1, LocalPercent: 1}, Profiles: 60, Plays: 1_000_000,
+		Repeat: map[string]int{passSubtree: 10, passNewFile: 10, passNewSeason: 5}},
+}
 
 // PipelineConfig controls the in-process PostgreSQL scan+match benchmark.
 type PipelineConfig struct {
-	DatabaseURL       string
-	Movies            int
-	Series            int
-	EpisodesPerSeries int
-	Workers           int
-	MatchWorkers      int
-	TiePct            int           // percentage of untagged movies that return a same-title+year TMDB tie
-	RealProbe         bool          // generate real MKV clips and use the normal scanner probe
-	FFmpegPath        string        // default "ffmpeg"
-	FFprobePath       string        // default "ffprobe"
-	ProviderDelay     time.Duration // optional artificial latency per provider RPC
-	KeepDB            bool
-	Scenarios         []string // subset of: movies, series (empty = both)
+	DatabaseURL string
+	Workload
+	Seed         uint64 // provider waits and replies
+	Workers      int
+	MatchWorkers int
+	FFmpegPath   string
+	FFprobePath  string
+	Provider     ProviderTiming
+	Kinds        []string // subset of movies, series (empty = both)
+	Passes       []string // subset of PipelinePasses (empty = all)
+	LibraryDir   string   // keeps the generated files for the next run (empty = temporary)
+	// LibraryView is where Silo finds LibraryDir: a network mount of it. Empty
+	// scans LibraryDir itself.
+	LibraryView string
+	// Idle is how long to wait before every scan. A client keeps attributes for
+	// up to a minute, so a mount somebody just read answers from memory.
+	Idle time.Duration
+	// TurnFile asks another program for the machine before each scan. See
+	// turnFile.
+	TurnFile     string
+	FromDatabase string // a prepared catalog to copy instead of scanning first
+	KeepDB       bool
+	// SecondServer is what another server on the same database does during
+	// every scan: SecondMatches, SecondScans, or empty for no such server.
+	SecondServer string
+	// MatchTaskEvery is how long that server's match task pauses, a second when
+	// it is zero.
+	MatchTaskEvery time.Duration
+	JoinDatabase   string // set for the second server: the database of the first
+	PassProfiles   string // a folder for one CPU profile of each pass
+	// Browse reads library pages during every pass, as a viewer would. They add
+	// to PostgreSQL's own counters, not to Silo's statements.
+	Browse bool
+	// SharedMigrations is a file naming the migrations this build shares with
+	// the one it is compared with. Empty for a run of its own.
+	SharedMigrations string
+	Settled          bool // VACUUM ANALYZE between passes
+	// PostgresCPUStat is the cpu.stat file of PostgreSQL's control group.
+	PostgresCPUStat string
+	// StorageCounters is a file whose last line holds storage call counts as
+	// JSON, kept current by storage.bt or a counting file system.
+	StorageCounters string
+	// DumpDir receives the catalog after each pass, for the parity check.
+	DumpDir string
 }
 
 // DefaultPipelineConfig returns a fast, realistic baseline configuration.
 func DefaultPipelineConfig() PipelineConfig {
 	return PipelineConfig{
-		Movies:            100,
-		Series:            20,
-		EpisodesPerSeries: 10,
-		Workers:           8,
-		MatchWorkers:      8,
-		TiePct:            3,
-		FFmpegPath:        defaultFFmpeg,
-		FFprobePath:       defaultFFprobe,
+		Workload:     Workloads["tiny"],
+		Seed:         1,
+		Workers:      8,
+		MatchWorkers: 8,
+		FFmpegPath:   defaultFFmpeg,
+		FFprobePath:  defaultFFprobe,
 	}
 }
 
@@ -74,20 +135,6 @@ type QueryStat struct {
 	TotalMS float64 `json:"total_ms"`
 }
 
-// ProviderCallStats tracks deterministic provider calls during a scenario.
-type ProviderCallStats struct {
-	Search      int64 `json:"search"`
-	GetMetadata int64 `json:"get_metadata"`
-	GetSeasons  int64 `json:"get_seasons"`
-	GetEpisodes int64 `json:"get_episodes"`
-	GetImages   int64 `json:"get_images"`
-}
-
-// Total returns all provider RPCs combined.
-func (p ProviderCallStats) Total() int64 {
-	return p.Search + p.GetMetadata + p.GetSeasons + p.GetEpisodes + p.GetImages
-}
-
 // PipelineAccuracy records catalog match and episode link counts after a pass.
 type PipelineAccuracy struct {
 	ExpectedItems     int     `json:"expected_items"`
@@ -98,37 +145,44 @@ type PipelineAccuracy struct {
 	ExpectedEpFiles   int     `json:"expected_episode_files,omitempty"`
 	LinkedEpFiles     int     `json:"linked_episode_files,omitempty"`
 	WrongEpFiles      int     `json:"wrong_episode_files,omitempty"`
-	UnexpectedMatches int     `json:"unexpected_matches,omitempty"`
+	UnexpectedMatches int     `json:"unexpected_matches,omitempty"` // files or titles that should not have matched
+	MissingFiles      int     `json:"missing_files,omitempty"`      // files on disk the catalog lacks
+	// Problems names some of the files behind the counts above.
+	Problems string `json:"problems,omitempty"`
 }
 
 // PipelineScenarioResult holds full timing, DB, probe, allocation, and accuracy
-// metrics for one scan/ingest pass.
+// metrics for one pass. Counts cover all of the pass's operations.
 type PipelineScenarioResult struct {
 	Name                string                `json:"name"`
 	Kind                string                `json:"kind"` // movies, series
-	Mode                string                `json:"mode"` // first, noop, incremental, subtree, new_season
+	Mode                string                `json:"mode"` // see PipelinePasses
+	Operations          int                   `json:"operations"`
 	FilesTotal          int                   `json:"files_total"`
 	FilesNew            int                   `json:"files_new"`
 	FilesUpdated        int                   `json:"files_updated"`
 	FilesUnchanged      int                   `json:"files_unchanged"`
 	FilesMissing        int                   `json:"files_missing"`
 	ScanErrors          int                   `json:"scan_errors"`
-	WallMS              float64               `json:"wall_ms"`
+	WallMS              float64               `json:"wall_ms"`                  // all operations together
+	OperationMS         []float64             `json:"operation_ms"`             // each operation's scan
+	FirstMatchMS        float64               `json:"first_match_ms,omitempty"` // until the first title was matched
 	ScanPhaseMS         float64               `json:"scan_phase_ms"`
 	MatchPhaseMS        float64               `json:"match_phase_ms"`
 	RetryPhaseMS        float64               `json:"retry_phase_ms"`
 	FilesPerSec         float64               `json:"files_per_sec"`
 	MSPerFile           float64               `json:"ms_per_file"`
 	Probes              int64                 `json:"probes"`
-	ProviderCalls       ProviderCallStats     `json:"provider_calls"`
 	DBStatementsTotal   int64                 `json:"db_statements_total"`
 	DBStatementsByPhase map[string]int64      `json:"db_statements_by_phase"`
-	DBTopQueries        []QueryStat           `json:"db_top_queries,omitempty"`
+	DBTopQueries        []QueryStat           `json:"db_top_queries,omitempty"` // by time
+	DBMostCalled        []QueryStat           `json:"db_most_called,omitempty"`
 	DBTuplesWritten     int64                 `json:"db_tuples_written"`
 	DBTableWrites       map[string]TupleDelta `json:"db_table_writes,omitempty"`
 	GoMallocs           uint64                `json:"go_mallocs"`
 	GoAllocBytes        uint64                `json:"go_alloc_bytes"`
 	GoHeapInuseEndBytes uint64                `json:"go_heap_inuse_end_bytes"`
+	Cost                *PassCost             `json:"cost"`
 	Accuracy            *PipelineAccuracy     `json:"accuracy,omitempty"`
 }
 
@@ -136,18 +190,47 @@ type PipelineScenarioResult struct {
 type PipelineReport struct {
 	Config    PipelineConfigSummary    `json:"config"`
 	Scenarios []PipelineScenarioResult `json:"scenarios"`
+	// Warnings counts what Silo logged as a warning or an error. A part of the
+	// harness that isn't wired as on a server shows up here.
+	Warnings map[string]int64 `json:"warnings,omitempty"`
 }
 
 // PipelineConfigSummary records non-secret config parameters in the report.
+// Two reports can only be compared when everything but the workers agrees.
 type PipelineConfigSummary struct {
-	Movies            int     `json:"movies"`
-	Series            int     `json:"series"`
-	EpisodesPerSeries int     `json:"episodes_per_series"`
-	Workers           int     `json:"workers"`
-	MatchWorkers      int     `json:"match_workers"`
-	TiePct            int     `json:"tie_pct"`
-	RealProbe         bool    `json:"real_probe"`
-	ProviderDelayMS   float64 `json:"provider_delay_ms,omitempty"`
+	Library      LibraryConfig  `json:"library"`
+	Profiles     int            `json:"profiles"`
+	Plays        int            `json:"plays"`
+	Seed         uint64         `json:"seed"`
+	Provider     ProviderTiming `json:"provider"`
+	Settled      bool           `json:"settled"`
+	Prepared     bool           `json:"prepared_catalog,omitempty"`
+	SecondServer string         `json:"second_server,omitempty"`
+	Share        bool           `json:"share,omitempty"` // scanned through a mount
+	IdleSeconds  float64        `json:"idle_seconds,omitempty"`
+	Workers      int            `json:"workers"`
+	MatchWorkers int            `json:"match_workers"`
+	FFprobe      string         `json:"ffprobe"`
+	Postgres     string         `json:"postgres"`
+	Collation    string         `json:"collation"`
+}
+
+func (c *PipelineConfigSummary) shareNote() string {
+	if !c.Share {
+		return ""
+	}
+	return fmt.Sprintf(" Scanned through a network mount, idle %.0f s before each scan.", c.IdleSeconds)
+}
+
+func (c *PipelineConfigSummary) secondNote() string {
+	switch c.SecondServer {
+	case SecondMatches:
+		return " A second server ran the match task during every scan."
+	case SecondScans:
+		return " A second server scanned the TV library while the first scanned the movies."
+	default:
+		return ""
+	}
 }
 
 // --- Phase-aware pgx query tracer ---
@@ -165,17 +248,34 @@ type sqlAgg struct {
 	totalNS int64
 }
 
+// batchClock times the statements of one batch. PostgreSQL answers them in
+// order, so the wait for each answer is that statement's share.
+type batchClock struct{ last time.Time }
+
 type benchTracer struct {
 	mu         sync.Mutex
 	statements map[string]int64
-	bySQL      map[string]*sqlAgg
+	bySQL      map[string]*sqlAgg // by the statement as sent; shortened in the report
+	batchNS    int64
+	last       time.Time
 }
 
 func newBenchTracer() *benchTracer {
-	return &benchTracer{
-		statements: make(map[string]int64),
-		bySQL:      make(map[string]*sqlAgg),
-	}
+	t := new(benchTracer)
+	t.reset()
+	return t
+}
+
+func (t *benchTracer) reset() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.statements, t.bySQL, t.batchNS = make(map[string]int64), make(map[string]*sqlAgg), 0
+}
+
+func (t *benchTracer) lastActivity() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.last
 }
 
 func phaseOf(ctx context.Context) string {
@@ -185,28 +285,25 @@ func phaseOf(ctx context.Context) string {
 	return "other"
 }
 
-func normalizeSQLPreview(sql string) string {
-	fields := strings.Fields(sql)
-	joined := strings.Join(fields, " ")
-	if len(joined) > 120 {
-		return joined[:117] + "..."
-	}
-	return joined
-}
-
-func (t *benchTracer) record(ctx context.Context, sql string, dur time.Duration) {
+func (t *benchTracer) record(ctx context.Context, sql string, dur time.Duration, batched bool) {
 	phase := phaseOf(ctx)
-	norm := normalizeSQLPreview(sql)
+	if phase == phaseBrowse {
+		return
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.last = time.Now()
 	t.statements[phase]++
-	agg, ok := t.bySQL[norm]
+	agg, ok := t.bySQL[sql]
 	if !ok {
 		agg = &sqlAgg{}
-		t.bySQL[norm] = agg
+		t.bySQL[sql] = agg
 	}
 	agg.calls++
 	agg.totalNS += dur.Nanoseconds()
+	if batched {
+		t.batchNS += dur.Nanoseconds()
+	}
 }
 
 func (t *benchTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
@@ -215,49 +312,49 @@ func (t *benchTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx
 
 func (t *benchTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	info, _ := ctx.Value(queryStartKey{}).(queryStartInfo)
-	t.record(ctx, info.sql, time.Since(info.start))
+	t.record(ctx, info.sql, time.Since(info.start), false)
 }
 
 func (t *benchTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
-	return context.WithValue(ctx, queryStartKey{}, queryStartInfo{start: time.Now()})
+	return context.WithValue(ctx, queryStartKey{}, &batchClock{last: time.Now()})
 }
 
 func (t *benchTracer) TraceBatchQuery(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
-	t.record(ctx, data.SQL, 0)
+	var took time.Duration
+	if clock, ok := ctx.Value(queryStartKey{}).(*batchClock); ok {
+		now := time.Now()
+		took, clock.last = now.Sub(clock.last), now
+	}
+	t.record(ctx, data.SQL, took, true)
 }
 
-func (t *benchTracer) TraceBatchEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceBatchEndData) {}
+func (t *benchTracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
 
-func (t *benchTracer) topQueries(limit int) []QueryStat {
+// report adds the statements by phase and by text, and the time of batches.
+func (t *benchTracer) report(c *serverCost) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := make([]QueryStat, 0, len(t.bySQL))
+	c.Statements, c.BatchMS = maps.Clone(t.statements), float64(t.batchNS)/1e6
 	for sql, agg := range t.bySQL {
-		out = append(out, QueryStat{
-			SQL:     sql,
-			Calls:   agg.calls,
-			TotalMS: float64(agg.totalNS) / 1e6,
-		})
+		preview := strings.Join(strings.Fields(sql), " ")
+		c.Queries = append(c.Queries, QueryStat{SQL: preview[:min(len(preview), 300)], Calls: agg.calls, TotalMS: float64(agg.totalNS) / 1e6})
 	}
-	slices.SortFunc(out, func(a, b QueryStat) int {
-		if a.Calls != b.Calls {
-			if a.Calls > b.Calls {
-				return -1
-			}
-			return 1
-		}
-		if a.TotalMS > b.TotalMS {
-			return -1
-		}
-		if a.TotalMS < b.TotalMS {
-			return 1
-		}
-		return strings.Compare(a.SQL, b.SQL)
-	})
-	if len(out) > limit {
-		out = out[:limit]
+}
+
+// setQueries lists the statements that took the most time and those called
+// most. queries can name one more than once.
+func (res *PipelineScenarioResult) setQueries(queries []QueryStat) {
+	merged := make(map[string]QueryStat, len(queries))
+	for _, q := range queries {
+		stat := merged[q.SQL]
+		merged[q.SQL] = QueryStat{SQL: q.SQL, Calls: stat.Calls + q.Calls, TotalMS: stat.TotalMS + q.TotalMS}
 	}
-	return out
+	all := slices.Collect(maps.Values(merged))
+	const keep = 15
+	slices.SortFunc(all, func(a, b QueryStat) int { return cmp.Or(cmp.Compare(b.TotalMS, a.TotalMS), cmp.Compare(a.SQL, b.SQL)) })
+	res.DBTopQueries = slices.Clone(all[:min(keep, len(all))])
+	slices.SortFunc(all, func(a, b QueryStat) int { return cmp.Or(cmp.Compare(b.Calls, a.Calls), cmp.Compare(a.SQL, b.SQL)) })
+	res.DBMostCalled = slices.Clone(all[:min(keep, len(all))])
 }
 
 // --- Phase-tagging wrappers for Scanner & Matcher ---
@@ -294,80 +391,6 @@ func (s *phaseScanner) FinalizeVariantsByPathPrefix(ctx context.Context, folder 
 	return s.Scanner.FinalizeVariantsByPathPrefix(context.WithValue(ctx, phaseKey{}, "finalize"), folder, prefix)
 }
 
-// --- Isolated Postgres database management ---
-
-func openBenchPool(ctx context.Context, cfg *pgxpool.Config, tracer *benchTracer) (*pgxpool.Pool, error) {
-	copyCfg := cfg.Copy()
-	copyCfg.ConnConfig.RuntimeParams["jit"] = "off"
-	copyCfg.ConnConfig.Tracer = nil
-	copyCfg.AfterConnect = nil
-	copyCfg.MaxConns = 24
-	if tracer != nil {
-		copyCfg.ConnConfig.Tracer = tracer
-	}
-	return pgxpool.NewWithConfig(ctx, copyCfg)
-}
-
-func createTempBenchDB(ctx context.Context, baseDSN string, keepDB bool) (*pgxpool.Config, func(), error) {
-	if strings.TrimSpace(baseDSN) == "" {
-		return nil, nil, errors.New("database URL is required (-db or SILO_BENCH_DATABASE_URL / SILO_TEST_DATABASE_URL)")
-	}
-	baseCfg, err := pgxpool.ParseConfig(baseDSN)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parse database URL: %w", err)
-	}
-	var suffix [3]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
-		return nil, nil, fmt.Errorf("generate database name: %w", err)
-	}
-	prefix := baseCfg.ConnConfig.Database
-	if len(prefix) > 40 {
-		prefix = prefix[:40]
-	}
-	dbName := fmt.Sprintf("%s_scanbench_%s", prefix, hex.EncodeToString(suffix[:]))
-
-	adminCfg := baseCfg.Copy()
-	adminCfg.ConnConfig.Database = pgMaintenanceDB
-	admin, err := openBenchPool(ctx, adminCfg, nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("connect maintenance database: %w", err)
-	}
-	defer admin.Close()
-
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{dbName}.Sanitize()); err != nil {
-		return nil, nil, fmt.Errorf("create temp database %s: %w", dbName, err)
-	}
-
-	cleanup := func() {
-		if keepDB {
-			return
-		}
-		dropCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		pool, err := openBenchPool(dropCtx, adminCfg, nil)
-		if err != nil {
-			return
-		}
-		defer pool.Close()
-		_, _ = pool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{dbName}.Sanitize()+" WITH (FORCE)")
-	}
-
-	cloneCfg := baseCfg.Copy()
-	cloneCfg.ConnConfig.Database = dbName
-	migPool, err := openBenchPool(ctx, cloneCfg, nil)
-	if err != nil {
-		cleanup()
-		return nil, nil, fmt.Errorf("open temp database %s: %w", dbName, err)
-	}
-	migErr := database.MigrateOnly(ctx, migPool, migrations.FS, "sql")
-	migPool.Close()
-	if migErr != nil {
-		cleanup()
-		return nil, nil, fmt.Errorf("migrate temp database %s: %w", dbName, migErr)
-	}
-	return cloneCfg, cleanup, nil
-}
-
 func sampleTableTuples(ctx context.Context, conn *pgx.Conn) (map[string]TupleDelta, error) {
 	rows, err := conn.Query(ctx, `SELECT relname, n_tup_ins, n_tup_upd, n_tup_del FROM pg_stat_user_tables`)
 	if err != nil {
@@ -386,469 +409,545 @@ func sampleTableTuples(ctx context.Context, conn *pgx.Conn) (map[string]TupleDel
 	return out, rows.Err()
 }
 
-func waitZeroBackends(ctx context.Context, conn *pgx.Conn, dbName string) error {
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		var n int
-		if err := conn.QueryRow(ctx,
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend' AND pid <> pg_backend_pid()`,
-			dbName,
-		).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for %d client backends on %s", n, dbName)
-		}
-		time.Sleep(15 * time.Millisecond)
+// --- Running the passes ---
+
+// PreparePipeline does everything a run needs that takes time and isn't
+// measured: the generated files in cfg.LibraryDir and the migrated template.
+func PreparePipeline(ctx context.Context, cfg PipelineConfig) error {
+	if cfg.LibraryDir == "" {
+		return errors.New("preparing needs a -library-dir to keep the files in")
 	}
+	clips, err := loadClips(ctx, cfg.FFmpegPath, filepath.Join(cfg.LibraryDir, "clips"))
+	if err != nil {
+		return err
+	}
+	for _, kind := range []string{kindMovies, kindSeries} {
+		if err := prepareLibrary(cfg.LibraryDir, kind, cfg.Library, clips); err != nil {
+			return fmt.Errorf("generate %s: %w", kind, err)
+		}
+	}
+	return PrepareTemplate(ctx, cfg.DatabaseURL, cfg.SharedMigrations)
 }
 
-// RunPipelineBenchmark executes the full in-process PostgreSQL scan+match suite
-// (first scan, no-op rescan, incremental add rescan, and scoped subtree rescan).
-func RunPipelineBenchmark(ctx context.Context, cfg PipelineConfig) (*PipelineReport, error) {
+// RunPipelineBenchmark generates the libraries and measures each pass against
+// one database that holds them all, as a server's does.
+func RunPipelineBenchmark(ctx context.Context, cfg PipelineConfig) (_ *PipelineReport, err error) {
+	warnings, restoreLog := countWarnings()
+	defer restoreLog()
 	if cfg.Workers <= 0 {
 		cfg.Workers = 8
 	}
 	if cfg.MatchWorkers <= 0 {
 		cfg.MatchWorkers = 8
 	}
-	kinds := cfg.Scenarios
-	if len(kinds) == 0 {
-		kinds = []string{kindMovies, kindSeries}
+	kinds, err := subsetOf(cfg.Kinds, []string{kindMovies, kindSeries})
+	if err != nil {
+		return nil, err
 	}
-
+	passes, err := subsetOf(cfg.Passes, PipelinePasses)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.FromDatabase != "" {
+		passes = slices.DeleteFunc(passes, func(pass string) bool { return pass == passFirst })
+	} else if !slices.Contains(passes, passFirst) {
+		return nil, errors.New("only a run on a prepared catalog (-from-db) can leave out the first scan")
+	}
+	if err := checkSecondServer(cfg.SecondServer, kinds, passes); err != nil {
+		return nil, err
+	}
+	ffprobe, err := ffprobeVersion(ctx, cfg.FFprobePath)
+	if err != nil {
+		return nil, err
+	}
 	workDir, err := os.MkdirTemp("", "silo-scanbench-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(workDir) }()
-
-	var baseClip string
-	if cfg.RealProbe {
-		baseClip = filepath.Join(workDir, "base.mkv")
-		if err := GenerateBaseClip(ctx, cfg.FFmpegPath, baseClip); err != nil {
+	defer func() { err = errors.Join(err, os.RemoveAll(workDir)) }()
+	libraryDir := cmp.Or(cfg.LibraryDir, filepath.Join(workDir, "library"))
+	clips, err := loadClips(ctx, cfg.FFmpegPath, filepath.Join(libraryDir, "clips"))
+	if err != nil {
+		return nil, err
+	}
+	reads := !slices.Contains(passes, passNewFile) && !slices.Contains(passes, passNewSeason)
+	lock, err := lockLibrary(ctx, libraryDir, reads)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.release()
+	libraries := make(map[string]*Library)
+	roots := make(map[string][]string)
+	for _, kind := range kinds {
+		if libraries[kind], err = OpenLibrary(libraryDir, cfg.LibraryView, kind, cfg.Library, clips, lock.shared); err != nil {
+			return nil, fmt.Errorf("generate %s: %w", kind, err)
+		}
+		roots[kind] = libraries[kind].Roots()
+	}
+	if reads {
+		if err := lock.share(); err != nil {
 			return nil, err
 		}
 	}
-
-	probePath, err := pipelineProbePath(ctx, cfg, workDir, baseClip)
-	if err != nil {
-		return nil, err
-	}
-
-	report := &PipelineReport{
-		Config: PipelineConfigSummary{
-			Movies:            cfg.Movies,
-			Series:            cfg.Series,
-			EpisodesPerSeries: cfg.EpisodesPerSeries,
-			Workers:           cfg.Workers,
-			MatchWorkers:      cfg.MatchWorkers,
-			TiePct:            cfg.TiePct,
-			RealProbe:         cfg.RealProbe,
-			ProviderDelayMS:   float64(cfg.ProviderDelay.Nanoseconds()) / 1e6,
-		},
-	}
-
-	for _, kind := range kinds {
-		results, err := runKindPipeline(ctx, cfg, workDir, baseClip, probePath, kind)
-		if err != nil {
-			return nil, fmt.Errorf("pipeline %s: %w", kind, err)
+	for _, library := range libraries {
+		if err := library.warmPageCache(cfg.FromDatabase == ""); err != nil {
+			return nil, err
 		}
-		report.Scenarios = append(report.Scenarios, results...)
 	}
-	return report, nil
-}
-
-func runKindPipeline(
-	ctx context.Context,
-	cfg PipelineConfig,
-	workDir, baseClip, probePath string,
-	kind string,
-) ([]PipelineScenarioResult, error) {
-	tree, err := BuildSyntheticTree(workDir, kind, cfg, baseClip)
+	catalogPath := filepath.Join(workDir, "providers.jsonl")
+	if err := writeCatalogs(catalogPath, libraries); err != nil {
+		return nil, err
+	}
+	b, err := newBench(ctx, cfg, workDir, catalogPath, roots)
 	if err != nil {
 		return nil, err
 	}
-	dbCfg, cleanup, err := createTempBenchDB(ctx, cfg.DatabaseURL, cfg.KeepDB)
-	if err != nil {
-		return nil, err
-	}
-	defer cleanup()
+	defer b.close()
 
-	// Create the library folder outside measured windows.
-	setupPool, err := openBenchPool(ctx, dbCfg, nil)
-	if err != nil {
-		return nil, err
-	}
-	folderType := kindMovies
-	if kind == kindSeries {
-		folderType = "tv"
-	}
-	folder, err := catalog.NewFolderRepository(setupPool).Create(ctx, catalog.CreateFolderInput{
-		Name:  "ScanBench " + kind,
-		Type:  folderType,
-		Paths: []string{tree.Root},
-	})
-	setupPool.Close()
-	if err != nil {
-		return nil, fmt.Errorf("create folder: %w", err)
-	}
-
-	provider := newBenchProvider(tree.Titles, cfg.ProviderDelay)
-
-	var out []PipelineScenarioResult
-
-	// 1. First scan
-	firstRes, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "first", "")
-	if err != nil {
-		return nil, fmt.Errorf("first pass: %w", err)
-	}
-	out = append(out, firstRes)
-
-	// 2. No-op rescan
-	noopRes, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "noop", "")
-	if err != nil {
-		return nil, fmt.Errorf("noop pass: %w", err)
-	}
-	out = append(out, noopRes)
-
-	// 3. Incremental (+5% new files) rescan
-	if _, err := tree.AddIncrementalFiles(provider); err != nil {
-		return nil, fmt.Errorf("add incremental files: %w", err)
-	}
-	incRes, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "incremental", "")
-	if err != nil {
-		return nil, fmt.Errorf("incremental pass: %w", err)
-	}
-	out = append(out, incRes)
-
-	// 4. Scoped subtree no-op rescan
-	subRes, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "subtree", tree.SubtreeScope)
-	if err != nil {
-		return nil, fmt.Errorf("subtree pass: %w", err)
-	}
-	out = append(out, subRes)
-	if kind == kindSeries {
-		scope, err := tree.addUnseenSeason(provider)
-		if err != nil {
-			return nil, fmt.Errorf("add season: %w", err)
-		}
-		fresh, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "new_season", scope)
-		if err != nil {
-			return nil, fmt.Errorf("new season pass: %w", err)
-		}
-		out = append(out, fresh)
-	}
-
-	return out, nil
-}
-
-func measurePipelinePass(
-	ctx context.Context,
-	dbCfg *pgxpool.Config,
-	cfg PipelineConfig,
-	folder *models.MediaFolder,
-	tree *SyntheticTree,
-	probePath string,
-	provider *benchProvider,
-	kind, mode, scopePath string,
-) (PipelineScenarioResult, error) {
-	var res PipelineScenarioResult
-	res.Name = kind + "_" + mode
-	res.Kind = kind
-	res.Mode = mode
-
-	samplerCfg := dbCfg.ConnConfig.Copy()
+	samplerCfg := b.dbCfg.ConnConfig.Copy()
 	samplerCfg.Tracer = nil
-	samplerCfg.RuntimeParams["jit"] = "off"
 	samplerCfg.RuntimeParams["stats_fetch_consistency"] = "none"
 	sampler, err := pgx.ConnectConfig(ctx, samplerCfg)
 	if err != nil {
-		return res, fmt.Errorf("connect stats sampler: %w", err)
+		return nil, fmt.Errorf("connect stats sampler: %w", err)
 	}
 	defer func() { _ = sampler.Close(context.WithoutCancel(ctx)) }()
 
-	if err := waitZeroBackends(ctx, sampler, dbCfg.ConnConfig.Database); err != nil {
-		return res, err
+	report := &PipelineReport{Config: PipelineConfigSummary{
+		Library: cfg.Library, Profiles: cfg.Profiles, Plays: cfg.Plays, Seed: cfg.Seed, Provider: cfg.Provider, Settled: cfg.Settled,
+		Prepared: cfg.FromDatabase != "", SecondServer: cfg.SecondServer, Share: cfg.LibraryView != "", IdleSeconds: cfg.Idle.Seconds(), Workers: cfg.Workers, MatchWorkers: cfg.MatchWorkers, FFprobe: ffprobe,
+	}}
+	if err := sampler.QueryRow(ctx, `SELECT current_setting('server_version'), datcollate FROM pg_database WHERE datname = current_database()`).
+		Scan(&report.Config.Postgres, &report.Config.Collation); err != nil {
+		return nil, err
 	}
-	beforeTuples, err := sampleTableTuples(ctx, sampler)
-	if err != nil {
-		return res, err
-	}
-
-	beforeProbes, err := completedPipelineProbes()
-	if err != nil {
-		return res, err
-	}
-	tracer := newBenchTracer()
-	pool, err := openBenchPool(ctx, dbCfg, tracer)
-	if err != nil {
-		return res, err
-	}
-
-	executor := wirePipelineExecutor(pool, probePath, provider, cfg)
-
-	beforeProvider := provider.snapshot()
-
-	runtime.GC()
-	var memBefore, memAfter runtime.MemStats
-	runtime.ReadMemStats(&memBefore)
-
-	start := time.Now()
-	var ingestRes *libraryingest.Result
-	var ingestErr error
-	if scopePath == "" {
-		ingestRes, ingestErr = executor.IngestFolder(ctx, folder)
+	if cfg.FromDatabase == "" {
+		if err := seedUsers(ctx, sampler, cfg.Profiles, cfg.Plays); err != nil {
+			return nil, err
+		}
 	} else {
-		ingestRes, ingestErr = executor.IngestSubtree(ctx, folder, scopePath)
+		for _, kind := range kinds {
+			if err := libraries[kind].checkPrepared(ctx, sampler, b.folders[kind].ID); err != nil {
+				return nil, fmt.Errorf("catalog %s: %w", cfg.FromDatabase, err)
+			}
+		}
 	}
-	wall := time.Since(start)
-	runtime.ReadMemStats(&memAfter)
-
-	pool.Close()
-	if ingestErr != nil {
-		return res, fmt.Errorf("ingest %s: %w", res.Name, ingestErr)
+	for _, pass := range passes {
+		for _, together := range passLibraries(cfg.SecondServer, kinds, pass) {
+			var scanned []*Library
+			for _, kind := range together {
+				scanned = append(scanned, libraries[kind])
+			}
+			res, err := b.measurePass(ctx, sampler, scanned, pass)
+			if err != nil {
+				return nil, fmt.Errorf("%s %s: %w", strings.Join(together, " and "), pass, err)
+			}
+			report.Scenarios = append(report.Scenarios, res)
+			if cfg.DumpDir != "" && cfg.FromDatabase == "" {
+				if err := dumpCatalogFile(ctx, sampler, filepath.Join(cfg.DumpDir, res.Name+".dump"), 1); err != nil {
+					return nil, err
+				}
+			}
+			if cfg.Settled {
+				if _, err := sampler.Exec(ctx, "VACUUM (ANALYZE)"); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if pass == passFirst {
+			if err := seedLibraryHistory(ctx, sampler, cfg.Profiles, 5, 20); err != nil {
+				return nil, err
+			}
+		}
 	}
+	if cfg.DumpDir != "" && cfg.FromDatabase != "" {
+		// A prepared catalog is too large to write after every pass, and the end
+		// shows what all of them did.
+		if err := dumpCatalogFile(ctx, sampler, filepath.Join(cfg.DumpDir, "all_passes.dump"), 4); err != nil {
+			return nil, err
+		}
+	}
+	report.Warnings = plusCounts(warnings.snapshot(), b.secondWarnings, "second server: ")
+	return report, nil
+}
 
-	if err := waitZeroBackends(ctx, sampler, dbCfg.ConnConfig.Database); err != nil {
+// ffprobeVersion names the FFprobe build, which decides how often a scan needs
+// to start it.
+func ffprobeVersion(ctx context.Context, path string) (string, error) {
+	out, err := fspath.CommandContext(ctx, path, "-version").CombinedOutput()
+	if err != nil {
+		// Silo would only log that each file failed, and the scan would look fast.
+		return "", fmt.Errorf("%s does not run: %w: %s", path, err, lastLines(out, 2))
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) < 3 {
+		return "", fmt.Errorf("%s gave no version: %s", path, lastLines(out, 2))
+	}
+	return "ffprobe " + fields[2], nil
+}
+
+func subsetOf(chosen, all []string) ([]string, error) {
+	if len(chosen) == 0 {
+		return slices.Clone(all), nil
+	}
+	for _, name := range chosen {
+		if !slices.Contains(all, name) {
+			return nil, fmt.Errorf("unknown name %q, want one of %s", name, strings.Join(all, ", "))
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(name string) bool { return !slices.Contains(chosen, name) }), nil
+}
+
+func writeCatalogs(path string, libraries map[string]*Library) error {
+	f, err := os.Create(path) //nolint:gosec // Path generated by the harness.
+	if err != nil {
+		return err
+	}
+	for _, library := range libraries {
+		err = errors.Join(err, library.writeCatalog(f))
+	}
+	return errors.Join(err, f.Close())
+}
+
+// checkPrepared refuses a catalog that holds other videos than the library
+// starts with. What later passes added is gone again, and would come back as
+// files Silo already knows, also when it is only marked missing.
+func (l *Library) checkPrepared(ctx context.Context, conn *pgx.Conn, folderID int) error {
+	want, err := l.expected()
+	if err != nil {
+		return err
+	}
+	rows, err := conn.Query(ctx, `SELECT file_path, missing_since IS NOT NULL FROM media_files WHERE media_folder_id = $1 AND extra_id IS NULL`, folderID) //nolint:rowserrcheck // pgx.ForEachRow returns it.
+	if err != nil {
+		return err
+	}
+	const remedy = "make it with -passes first -keep-db"
+	var path string
+	var missing bool
+	if _, err := pgx.ForEachRow(rows, []any{&path, &missing}, func() error {
+		if _, ok := want[path]; !ok || missing {
+			return fmt.Errorf("it knows %s, which the %s library doesn't start with: %s", path, l.Kind, remedy)
+		}
+		delete(want, path)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(want) > 0 {
+		return fmt.Errorf("it lacks %d videos of the %s library: %s", len(want), l.Kind, remedy)
+	}
+	return nil
+}
+
+// passScopes changes the library for a pass and returns the folder each of its
+// operations scans, empty for the whole library.
+func (l *Library) passScopes(pass string, operations int) ([]string, error) {
+	switch pass {
+	case passNewFile:
+		return l.addNewFiles(operations)
+	case passNewSeason:
+		return l.addNewSeasons(operations)
+	case passSubtree:
+		return l.unchangedScopes(operations), nil
+	default:
+		return make([]string, operations), nil
+	}
+}
+
+// passLibraries groups the libraries a pass scans. Those in one group are
+// scanned at the same time, the first by this server and the other by the
+// second one.
+func passLibraries(secondServer string, kinds []string, pass string) [][]string {
+	if secondServer == SecondScans {
+		return [][]string{kinds}
+	}
+	var groups [][]string
+	for _, kind := range kinds {
+		if pass != passNewSeason || kind == kindSeries {
+			groups = append(groups, []string{kind})
+		}
+	}
+	return groups
+}
+
+func checkSecondServer(does string, kinds, passes []string) error {
+	switch does {
+	case "", SecondMatches:
+		return nil
+	case SecondScans:
+		if len(kinds) < 2 {
+			return errors.New("a second server that scans needs both libraries")
+		}
+		if slices.Contains(passes, passNewSeason) {
+			return fmt.Errorf("a second server that scans can't take part in %s, which only the TV library has: name the other passes with -passes", passNewSeason)
+		}
+		return nil
+	default:
+		return fmt.Errorf("a second server can %s or %s, not %q", SecondMatches, SecondScans, does)
+	}
+}
+
+// measurePass measures one pass over a library, or over two that both servers
+// scan at the same time.
+func (b *bench) measurePass(ctx context.Context, sampler *pgx.Conn, libraries []*Library, pass string) (PipelineScenarioResult, error) {
+	folder := b.folders[libraries[0].Kind]
+	var kinds []string
+	for _, library := range libraries {
+		kinds = append(kinds, library.Kind)
+	}
+	kind := strings.Join(kinds, "_and_")
+	res := PipelineScenarioResult{Name: kind + "_" + pass, Kind: kind, Mode: pass, Operations: max(b.cfg.Repeat[pass], 1)}
+	scopes := make([][]string, res.Operations) // of each operation in each library
+	for _, library := range libraries {
+		own, err := library.passScopes(pass, res.Operations)
+		if err != nil {
+			return res, err
+		}
+		for i, scope := range own {
+			scopes[i] = append(scopes[i], scope)
+		}
+	}
+	if b.cfg.TurnFile != "" && res.Operations > 1 {
+		return res, errors.New("-turn-file needs -repeat 1: between two scans of a pass others would use the machine")
+	}
+	// Neither the wait nor others' turns belong to the first scan's cost.
+	prepare := func() error {
+		if err := sleepContext(ctx, b.cfg.Idle); err != nil {
+			return err
+		}
+		return turnFile(b.cfg.TurnFile).take(ctx)
+	}
+	if err := prepare(); err != nil {
 		return res, err
 	}
-	afterTuples, err := sampleTableTuples(ctx, sampler)
+	meter, err := startMeter(ctx, b, sampler)
+	if err != nil {
+		return res, fmt.Errorf("start measuring: %w", err)
+	}
+	watch, err := b.watchPool(ctx, folder.ID)
 	if err != nil {
 		return res, err
 	}
-
-	afterProbes, err := completedPipelineProbes()
+	defer watch.cancel()
+	stopProfile, err := startProfile(b.cfg.PassProfiles, res.Name)
 	if err != nil {
 		return res, err
 	}
-	afterProvider := provider.snapshot()
-
-	populateScenarioResult(&res, ingestRes, wall, afterProbes-beforeProbes, beforeProvider, afterProvider, tracer, beforeTuples, afterTuples, memBefore, memAfter)
-	res.Accuracy, err = measurePipelineAccuracy(ctx, sampler, folder.ID, tree)
-	if err != nil {
+	defer func() { _ = stopProfile() }()
+	for i := range scopes {
+		if i > 0 {
+			if err := prepare(); err != nil {
+				return res, err
+			}
+		}
+		start := time.Now()
+		ingested, returned, err := b.scanTogether(ctx, kinds, scopes[i])
+		if err != nil {
+			return res, err
+		}
+		quiet, err := b.waitAllQuiet(ctx)
+		if err != nil {
+			return res, err
+		}
+		res.addOperation(ingested, returned.Sub(start))
+		meter.cost.SettleMS += max(0, quiet.Sub(returned).Seconds()*1000)
+	}
+	if err := stopProfile(); err != nil {
 		return res, err
+	}
+	if meter.cost.Pool, err = watch.stop(); err != nil {
+		return res, err
+	}
+	meter.cost.LockWaitMS = watch.lockWait.Seconds() * 1000
+	if err := meter.stop(ctx, &res); err != nil {
+		return res, fmt.Errorf("stop measuring: %w", err)
+	}
+	if err := turnFile(b.cfg.TurnFile).give(ctx); err != nil {
+		return res, err
+	}
+	if res.FilesTotal > 0 && res.WallMS > 0 {
+		res.FilesPerSec = float64(res.FilesTotal) / (res.WallMS / 1000)
+		res.MSPerFile = res.WallMS / float64(res.FilesTotal)
+	}
+	if pass == passFirst && len(libraries) == 1 {
+		if err := sampler.QueryRow(ctx, `SELECT COALESCE(extract(epoch FROM min(matched_at) - min(f.created_at)) * 1000, 0)
+			FROM media_files f LEFT JOIN media_items i ON i.content_id = f.content_id AND i.status = 'matched'
+			WHERE f.media_folder_id = $1`, folder.ID).Scan(&res.FirstMatchMS); err != nil {
+			return res, err
+		}
+	}
+	res.Accuracy = new(PipelineAccuracy)
+	for _, library := range libraries {
+		one, err := measurePipelineAccuracy(ctx, sampler, b.folders[library.Kind].ID, library)
+		if err != nil {
+			return res, err
+		}
+		res.Accuracy.add(one)
 	}
 	return res, nil
 }
 
-func populateScenarioResult(
-	res *PipelineScenarioResult,
-	ingestRes *libraryingest.Result,
-	wall time.Duration,
-	probes int64,
-	beforeProvider, afterProvider ProviderCallStats,
-	tracer *benchTracer,
-	beforeTuples, afterTuples map[string]TupleDelta,
-	memBefore, memAfter runtime.MemStats,
-) {
-	res.WallMS = float64(wall.Nanoseconds()) / 1e6
-	res.ScanPhaseMS = float64(ingestRes.ScanDuration.Nanoseconds()) / 1e6
-	res.MatchPhaseMS = float64(ingestRes.MatchDuration.Nanoseconds()) / 1e6
-	res.RetryPhaseMS = float64(ingestRes.RetryDuration.Nanoseconds()) / 1e6
-	if ingestRes.ScanResult != nil {
-		sr := ingestRes.ScanResult
-		res.FilesNew = sr.New
-		res.FilesUpdated = sr.Updated
-		res.FilesUnchanged = sr.Unchanged
-		res.FilesMissing = sr.Missing
-		res.ScanErrors = sr.Errors
-		res.FilesTotal = sr.New + sr.Updated + sr.Unchanged
+// startProfile writes a CPU profile of one pass into dir. The returned function
+// can be called again after it has stopped the profile.
+func startProfile(dir, pass string) (stop func() error, err error) {
+	if dir == "" {
+		return func() error { return nil }, nil
 	}
-	if res.FilesTotal > 0 && wall > 0 {
-		res.FilesPerSec = float64(res.FilesTotal) / wall.Seconds()
-		res.MSPerFile = res.WallMS / float64(res.FilesTotal)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return nil, err
 	}
-	res.Probes = probes
-	res.ProviderCalls = ProviderCallStats{
-		Search:      afterProvider.Search - beforeProvider.Search,
-		GetMetadata: afterProvider.GetMetadata - beforeProvider.GetMetadata,
-		GetSeasons:  afterProvider.GetSeasons - beforeProvider.GetSeasons,
-		GetEpisodes: afterProvider.GetEpisodes - beforeProvider.GetEpisodes,
-		GetImages:   afterProvider.GetImages - beforeProvider.GetImages,
-	}
-	res.DBStatementsByPhase = make(map[string]int64, len(tracer.statements))
-	for phase, count := range tracer.statements {
-		res.DBStatementsByPhase[phase] = count
-		res.DBStatementsTotal += count
-	}
-	res.DBTopQueries = tracer.topQueries(8)
-	res.DBTableWrites = make(map[string]TupleDelta)
-	for table, after := range afterTuples {
-		before := beforeTuples[table]
-		delta := TupleDelta{
-			Ins: after.Ins - before.Ins,
-			Upd: after.Upd - before.Upd,
-			Del: after.Del - before.Del,
-		}
-		if delta.Total() > 0 {
-			res.DBTableWrites[table] = delta
-			res.DBTuplesWritten += delta.Total()
-		}
-	}
-	res.GoMallocs = memAfter.Mallocs - memBefore.Mallocs
-	res.GoAllocBytes = memAfter.TotalAlloc - memBefore.TotalAlloc
-	res.GoHeapInuseEndBytes = memAfter.HeapInuse
-}
-
-func wirePipelineExecutor(pool *pgxpool.Pool, ffprobePath string, provider metadata.Provider, cfg PipelineConfig) *libraryingest.Executor {
-	files := scanner.NewFileRepository(pool)
-	folders := catalog.NewFolderRepository(pool)
-	skipped := metadata.NewSkippedRootRepository(pool)
-	service := metadata.NewMetadataService(
-		metadata.NewChainRepository(pool),
-		nil,
-		nil,
-		catalog.NewItemRepository(pool),
-		catalog.NewProviderIDRepository(pool),
-		catalog.NewEpisodeRepository(pool),
-		catalog.NewSeasonRepository(pool),
-		catalog.NewLibraryItemRepository(pool),
-		folders,
-		catalog.NewPersonRepository(pool),
-		files,
-		skipped,
-		nil,
-		catalog.NewRootClaimRepository(pool),
-	)
-	service.SetLibraryRootResolver(folders)
-	service.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(pool))
-	service.SetStaticProviders("en", provider)
-
-	movieQueue := metadata.NewMovieMatchQueueRepository(pool, files)
-	seriesQueue := metadata.NewSeriesRootMatchQueueRepository(pool)
-	matchWorker := metadata.NewMatchWorker(service, files, cfg.MatchWorkers, 500, 30*time.Second)
-	matchWorker.SetMovieFileClaimer(movieQueue)
-	matchWorker.SetSeriesRootClaimer(seriesQueue, true)
-
-	scan := scanner.NewScanner(files, ffprobePath, nil, cfg.Workers, true, 24*time.Hour)
-	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, seriesQueue))
-	scan.SetMovieQueueSyncer(movieQueue)
-	movieQueue.SetExtraAttacher(matchWorker.MovieExtraAttacher(scan.AttachMovieExtras))
-	scan.SetSeriesQueueSyncer(seriesQueue)
-
-	exec := libraryingest.NewExecutor(
-		&phaseScanner{Scanner: scan},
-		&phaseMatcher{MatchWorker: matchWorker},
-		folders,
-		skipped,
-		nil,
-		nil,
-	)
-	exec.SetLocalSidecarChecker(service)
-	return exec
-}
-
-type episodePosition struct {
-	Season  int `json:"season"`
-	Episode int `json:"episode"`
-}
-
-type pipelineFileMatch struct {
-	filePath    string
-	status      string
-	tmdbID      string
-	tvdbID      string
-	position    episodePosition
-	wrongSeries bool
-}
-
-func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, tree *SyntheticTree) (*PipelineAccuracy, error) {
-	itemType := kindMovie
-	if tree.Kind == kindSeries {
-		itemType = kindSeries
-	}
-	rows, err := conn.Query(ctx, `
-		SELECT f.file_path, mi.status,
-			COALESCE(mip_tmdb.provider_id, COALESCE(mi.tmdb_id::text, '')),
-			COALESCE(mip_tvdb.provider_id, ''),
-			COALESCE(e.season_number,0), COALESCE(e.episode_number,0),
-			e.content_id IS NOT NULL AND e.series_id <> mi.content_id
-		FROM media_files f
-		LEFT JOIN episodes e ON e.content_id = f.episode_id
-		JOIN media_items mi ON mi.content_id = COALESCE(f.content_id, e.series_id)
-		LEFT JOIN media_item_provider_ids mip_tmdb
-			ON mip_tmdb.content_id = mi.content_id AND mip_tmdb.provider = 'tmdb'
-		LEFT JOIN media_item_provider_ids mip_tvdb
-			ON mip_tvdb.content_id = mi.content_id AND mip_tvdb.provider = 'tvdb'
-		WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND mi.type = $2
-	`, folderID, itemType)
+	f, err := os.Create(filepath.Join(dir, pass+".pprof")) //nolint:gosec // Directory chosen by the operator.
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var matches []pipelineFileMatch
-	for rows.Next() {
-		var m pipelineFileMatch
-		if err := rows.Scan(&m.filePath, &m.status, &m.tmdbID, &m.tvdbID, &m.position.Season, &m.position.Episode, &m.wrongSeries); err != nil {
-			return nil, err
-		}
-		matches = append(matches, m)
+	if err := pprof.StartCPUProfile(f); err != nil {
+		return nil, errors.Join(err, f.Close())
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return scorePipelineIdentityMatches(tree, matches), nil
+	return sync.OnceValue(func() error {
+		pprof.StopCPUProfile()
+		return f.Close()
+	}), nil
 }
 
-func scorePipelineIdentityMatches(tree *SyntheticTree, matches []pipelineFileMatch) *PipelineAccuracy {
-	acc := &PipelineAccuracy{ExpectedItems: tree.ExpectedItems, ExpectedEpFiles: tree.ExpectedEps}
-	byPath := make(map[string]pipelineFileMatch, len(matches))
-	for _, m := range matches {
-		byPath[m.filePath] = m
+func sleepContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
 	}
-	// Start from the generator's paths and coordinates. A missing file must
-	// count even when another version in the same folder matched.
-	byFolder := make(map[string][]string, len(tree.Titles))
-	for _, path := range tree.Files {
-		rel, err := filepath.Rel(tree.Root, path)
-		if err != nil {
-			continue
-		}
-		folder, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
-		byFolder[folder] = append(byFolder[folder], path)
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
-	for _, title := range tree.Titles {
-		paths := byFolder[title.Folder]
-		want := title.providerIDs()
-		correct, wrong := len(paths) > 0, false
-		for _, path := range paths {
-			got := byPath[path]
-			delete(byPath, path)
-			if got.status != statusMatched {
-				correct = false
-				continue
-			}
-			same := pipelineMatchMatchesExpected(title.Kind, want, got)
-			wrong = wrong || !same
-			if title.Kind != kindSeries {
-				continue
-			}
-			switch {
-			case got.position.Episode == 0:
-				correct = false
-			case !same || got.wrongSeries || got.position != tree.episodes[path]:
-				acc.WrongEpFiles++
-				wrong = true
-			default:
-				acc.LinkedEpFiles++
+}
+
+func (res *PipelineScenarioResult) addOperation(scans []*libraryingest.Result, wall time.Duration) {
+	ms := func(d time.Duration) float64 { return float64(d.Nanoseconds()) / 1e6 }
+	res.WallMS += ms(wall)
+	res.OperationMS = append(res.OperationMS, ms(wall))
+	for _, ingested := range scans {
+		res.ScanPhaseMS += ms(ingested.ScanDuration)
+		res.MatchPhaseMS += ms(ingested.MatchDuration)
+		res.RetryPhaseMS += ms(ingested.RetryDuration)
+		if sr := ingested.ScanResult; sr != nil {
+			res.FilesNew += sr.New
+			res.FilesUpdated += sr.Updated
+			res.FilesUnchanged += sr.Unchanged
+			res.FilesMissing += sr.Missing
+			res.ScanErrors += sr.Errors
+			res.FilesTotal += sr.New + sr.Updated + sr.Unchanged
+		}
+	}
+}
+
+// measurePipelineAccuracy checks every cataloged file against what the
+// generator put on disk. An unknown title must stay unmatched.
+func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, library *Library) (*PipelineAccuracy, error) {
+	want, err := library.expected()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `
+		SELECT f.file_path, COALESCE(mi.status, ''), COALESCE(p.provider_id, ''), COALESCE(e.season_number, 0), COALESCE(e.episode_number, 0), COALESCE(f.multi_episode_end, 0),
+			e.content_id IS NOT NULL AND e.series_id IS DISTINCT FROM mi.content_id
+		FROM media_files f
+		LEFT JOIN episodes e ON e.content_id = f.episode_id
+		LEFT JOIN media_items mi ON mi.content_id = COALESCE(f.content_id, e.series_id)
+		LEFT JOIN media_item_provider_ids p ON p.content_id = mi.content_id AND p.provider = $2
+		WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND f.extra_id IS NULL`,
+		folderID, map[string]string{kindMovies: providerTMDB, kindSeries: providerTVDB}[library.Kind])
+	if err != nil {
+		return nil, err
+	}
+	var found []pipelineFileMatch
+	var one pipelineFileMatch
+	if _, err := pgx.ForEachRow(rows, []any{&one.path, &one.status, &one.provider, &one.season, &one.episode, &one.last, &one.wrongSeries}, func() error {
+		found = append(found, one)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return scorePipelineMatches(want, found), nil
+}
+
+type pipelineFileMatch struct {
+	path        string
+	status      string
+	provider    string
+	season      int
+	episode     int
+	last        int // the last episode in a file that holds several, else 0
+	wrongSeries bool
+}
+
+func scorePipelineMatches(want map[string]expectedFile, found []pipelineFileMatch) *PipelineAccuracy {
+	const (
+		titleMatched = iota
+		titleUnmatched
+		titleWrong
+	)
+	acc := new(PipelineAccuracy)
+	var problems []string
+	problem := func(what, path string) {
+		const keep = 5
+		if len(problems) < keep {
+			problems = append(problems, what+": "+filepath.Base(path))
+		}
+	}
+	titles := make(map[string]int)
+	missing := make(map[string]bool, len(want))
+	for path, file := range want {
+		missing[path] = true
+		if file.provider != "" {
+			titles[file.title] = titleMatched
+			if file.episode > 0 {
+				acc.ExpectedEpFiles++
 			}
 		}
+	}
+	for _, got := range found {
+		file, ok := want[got.path]
+		delete(missing, got.path)
 		switch {
-		case wrong:
-			acc.WrongItems++
-		case correct:
-			acc.MatchedItems++
-		default:
-			acc.UnmatchedItems++
+		case !ok, file.provider == "":
+			if !ok || (got.status == statusMatched && !file.anyMatch) {
+				acc.UnexpectedMatches++
+				problem("unexpected", got.path)
+			}
+			continue
+		case got.status != statusMatched || (file.episode > 0 && got.episode == 0):
+			titles[file.title] = max(titles[file.title], titleUnmatched)
+			problem("unmatched", got.path)
+		case got.provider != file.provider || got.wrongSeries || got.season != file.season || got.episode != file.episode || got.last != file.last:
+			titles[file.title] = titleWrong
+			problem("wrong", got.path)
+			if file.episode > 0 {
+				acc.WrongEpFiles++
+			}
+		case file.episode > 0:
+			acc.LinkedEpFiles++
 		}
 	}
-	for _, extra := range byPath {
-		if extra.status == statusMatched {
-			acc.UnexpectedMatches++
+	acc.MissingFiles = len(missing)
+	for _, path := range slices.Sorted(maps.Keys(missing)) {
+		problem("missing", path)
+		if file := want[path]; file.provider != "" {
+			titles[file.title] = max(titles[file.title], titleUnmatched)
+		}
+	}
+	slices.Sort(problems)
+	acc.Problems = strings.Join(problems, "; ")
+	acc.ExpectedItems = len(titles)
+	for _, state := range titles {
+		switch state {
+		case titleMatched:
+			acc.MatchedItems++
+		case titleUnmatched:
+			acc.UnmatchedItems++
+		case titleWrong:
+			acc.WrongItems++
 		}
 	}
 	if acc.ExpectedItems > 0 {
@@ -857,65 +956,59 @@ func scorePipelineIdentityMatches(tree *SyntheticTree, matches []pipelineFileMat
 	return acc
 }
 
-func pipelineMatchMatchesExpected(kind string, want map[string]string, got pipelineFileMatch) bool {
-	if kind == kindSeries {
-		wantTVDB := want["tvdb"]
-		wantTMDB := want[providerTMDB]
-		hasMatch := (wantTVDB != "" && got.tvdbID == wantTVDB) || (wantTMDB != "" && got.tmdbID == wantTMDB)
-		if !hasMatch {
-			return false
-		}
-		if got.tvdbID != "" && wantTVDB != "" && got.tvdbID != wantTVDB {
-			return false
-		}
-		if got.tmdbID != "" && wantTMDB != "" && got.tmdbID != wantTMDB {
-			return false
-		}
-		return true
+// add counts another library's files and titles as well.
+func (acc *PipelineAccuracy) add(other *PipelineAccuracy) {
+	acc.ExpectedItems += other.ExpectedItems
+	acc.MatchedItems += other.MatchedItems
+	acc.WrongItems += other.WrongItems
+	acc.UnmatchedItems += other.UnmatchedItems
+	acc.ExpectedEpFiles += other.ExpectedEpFiles
+	acc.LinkedEpFiles += other.LinkedEpFiles
+	acc.WrongEpFiles += other.WrongEpFiles
+	acc.UnexpectedMatches += other.UnexpectedMatches
+	acc.MissingFiles += other.MissingFiles
+	acc.MatchPct = 100 * float64(acc.MatchedItems) / float64(max(acc.ExpectedItems, 1))
+	acc.Problems = strings.Trim(acc.Problems+"; "+other.Problems, "; ")
+}
+
+func (acc *PipelineAccuracy) summary() string {
+	out := fmt.Sprintf("%d/%d titles right", acc.MatchedItems, acc.ExpectedItems)
+	if acc.ExpectedEpFiles > 0 {
+		out += fmt.Sprintf(", %d/%d episodes", acc.LinkedEpFiles, acc.ExpectedEpFiles)
 	}
-	wantTMDB := want[providerTMDB]
-	return wantTMDB != "" && got.tmdbID == wantTMDB
+	for _, problem := range []struct {
+		count int
+		name  string
+	}{{acc.UnmatchedItems, "unmatched"}, {acc.WrongItems, "wrong"}, {acc.WrongEpFiles, "wrong episodes"},
+		{acc.MissingFiles, "files missing"}, {acc.UnexpectedMatches, "unexpected"}} {
+		if problem.count > 0 {
+			out += fmt.Sprintf(", %d %s", problem.count, problem.name)
+		}
+	}
+	if acc.Problems != "" {
+		out += " (" + acc.Problems + ")"
+	}
+	return out
 }
 
 // FormatPipelineSummary renders a concise terminal table for a PipelineReport.
+// Every figure is per operation.
 func FormatPipelineSummary(r *PipelineReport) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Pipeline Benchmark (movies=%d, series=%d×%d eps, workers=%d/%d, tie=%d%%, real_probe=%t)\n",
-		r.Config.Movies, r.Config.Series, r.Config.EpisodesPerSeries, r.Config.Workers, r.Config.MatchWorkers, r.Config.TiePct, r.Config.RealProbe)
-	fmt.Fprintf(&b, "  %-19s %6s %9s %8s %7s %7s %8s %8s %9s\n",
-		"Scenario", "Files", "Wall(ms)", "Files/s", "Probes", "ProvRPC", "DBStmts", "DBWrites", "Alloc(MB)")
+	c := r.Config
+	fmt.Fprintf(&b, "Pipeline: %d movies, %d episodes, %d/%d workers, provider wait %s (spread %.1f, %.0f/s), settled=%t, PostgreSQL %s %s, %s%s\n",
+		c.Library.Movies, c.Library.Episodes, c.Workers, c.MatchWorkers, c.Provider.Median, c.Provider.Spread, c.Provider.Rate, c.Settled,
+		c.Postgres, c.Collation, c.FFprobe, c.secondNote())
+	b.WriteString(formatWarnings(r.Warnings))
 	for _, s := range r.Scenarios {
-		fmt.Fprintf(&b, "  %-19s %6d %9.1f %8.1f %7d %7d %8d %8d %9.1f\n",
-			s.Name, s.FilesTotal, s.WallMS, s.FilesPerSec, s.Probes, s.ProviderCalls.Total(),
-			s.DBStatementsTotal, s.DBTuplesWritten, float64(s.GoAllocBytes)/(1024*1024))
-		if s.Accuracy != nil {
-			extra := ""
-			if s.Accuracy.WrongItems > 0 {
-				extra += fmt.Sprintf(", %d wrong", s.Accuracy.WrongItems)
+		fmt.Fprintf(&b, "\n%s: %d files, %d new, %d operations; %s\n", s.Name, s.FilesTotal, s.FilesNew, s.Operations, s.Accuracy.summary())
+		for _, m := range passMetrics {
+			if value, ok := m.value(&s); ok {
+				fmt.Fprintf(&b, "  %-26s %s\n", m.name, m.format(value))
 			}
-			if s.Accuracy.ExpectedEpFiles > 0 {
-				extra += fmt.Sprintf(", correct episode links %d/%d (%d wrong)", s.Accuracy.LinkedEpFiles, s.Accuracy.ExpectedEpFiles, s.Accuracy.WrongEpFiles)
-			}
-			if s.Accuracy.UnexpectedMatches > 0 {
-				extra += fmt.Sprintf(", %d unexpected matches", s.Accuracy.UnexpectedMatches)
-			}
-			fmt.Fprintf(&b, "      accuracy: %d/%d matched (%.1f%%), %d unmatched%s\n",
-				s.Accuracy.MatchedItems, s.Accuracy.ExpectedItems, s.Accuracy.MatchPct, s.Accuracy.UnmatchedItems, extra)
 		}
-		if s.Mode == "noop" || s.Mode == "subtree" {
-			if len(s.DBTableWrites) > 0 {
-				tables := make([]string, 0, len(s.DBTableWrites))
-				for k := range s.DBTableWrites {
-					tables = append(tables, k)
-				}
-				slices.Sort(tables)
-				parts := make([]string, 0, len(tables))
-				for _, t := range tables {
-					d := s.DBTableWrites[t]
-					parts = append(parts, fmt.Sprintf("%s(+%d/~%d/-%d)", t, d.Ins, d.Upd, d.Del))
-				}
-				fmt.Fprintf(&b, "      writes: %s\n", strings.Join(parts, ", "))
-			}
+		for i, q := range s.DBTopQueries[:min(3, len(s.DBTopQueries))] {
+			fmt.Fprintf(&b, "  top query %d: %.0f ms in %d calls: %.110s\n", i+1, q.TotalMS, q.Calls, q.SQL)
 		}
 	}
 	return b.String()

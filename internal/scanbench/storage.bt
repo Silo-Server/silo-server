@@ -1,0 +1,129 @@
+/*
+ * Counts what one control group asks of the files under one folder, for
+ * scanbench pipeline -storage-counters. Linux 6.x with BTF, run as root.
+ *
+ * Replace the two placeholders first; bpftrace needs both at compile time.
+ * The path must have no trailing slash:
+ *
+ *   sed -e "s|@PREFIX@|$library|g" -e "s|@LENGTH@|${#library}|g" storage.bt >run.bt
+ *   timeout -s INT 2h bpftrace -B line run.bt "$(stat -c %i /sys/fs/cgroup/$group)" >counters
+ *
+ * Wait for the first counter line before measuring: attaching takes a while.
+ * bpftrace -o does not flush, so redirect its output instead. It prints these totals, a line each, ten times a second:
+ *   opens     files and folders opened, or tried
+ *   listings  folders read from the start
+ *   stats     lookups by path (existing or not), and stats of an open file
+ *   links     symbolic links read
+ *   reads     read calls on files, and bytes: what they returned
+ *
+ * sum() keeps a counter per processor. A plain ++ loses events when several
+ * processors add at once, 7% of them with four busy threads, and a scan that
+ * does more in parallel would seem to do less.
+ */
+
+BEGIN
+{
+	@opens = sum((uint64)0); @listings = sum((uint64)0); @stats = sum((uint64)0);
+	@links = sum((uint64)0); @reads = sum((uint64)0); @bytes = sum((uint64)0);
+}
+
+/* A name relative to an open folder counts when that folder is counted. */
+fexit:do_filp_open
+/cgroup == $1/
+{
+	$name = args.pathname->name;
+	$ours = 0;
+	if (strncmp(str($name), "@PREFIX@", @LENGTH@) == 0) {
+		$ours = 1;
+	} else if (args.dfd >= 0) {
+		$folder = *(curtask->files->fdt->fd + args.dfd);
+		if (@file[(uint64)$folder] == 1) {
+			$ours = 1;
+		}
+	}
+	if ($ours == 1) {
+		@opens = sum((uint64)1);
+		if ((int64)retval < -4095) { /* not an error */
+			@file[(uint64)retval] = 1;
+			@open[(uint64)retval->f_path.dentry] = 1;
+		}
+	}
+}
+
+fentry:vfs_statx
+/cgroup == $1/
+{
+	$name = args.filename->name;
+	$ours = 0;
+	if (strncmp(str($name), "@PREFIX@", @LENGTH@) == 0) {
+		$ours = 1;
+	} else if (args.dfd >= 0) {
+		$folder = *(curtask->files->fdt->fd + args.dfd);
+		if (@file[(uint64)$folder] == 1) {
+			$ours = 1;
+		}
+	}
+	if ($ours == 1) {
+		@stats = sum((uint64)1);
+	}
+}
+
+/* A stat by path ends here too, and has been counted above. */
+fentry:vfs_statx
+/cgroup == $1/
+{
+	@bypath[tid] = 1;
+}
+
+fexit:vfs_statx
+/cgroup == $1/
+{
+	delete(@bypath[tid]);
+}
+
+/* Not vfs_getattr: the compiler builds that into its callers. */
+fentry:security_inode_getattr
+/cgroup == $1 && @bypath[tid] == 0 && @open[(uint64)args.path->dentry] == 1/
+{
+	@stats = sum((uint64)1);
+}
+
+fentry:iterate_dir
+/cgroup == $1 && @file[(uint64)args.file] == 1 && args.file->f_pos == 0/
+{
+	@listings = sum((uint64)1);
+}
+
+tracepoint:syscalls:sys_enter_readlinkat
+/cgroup == $1 && strncmp(str(args.pathname), "@PREFIX@", @LENGTH@) == 0/
+{
+	@links = sum((uint64)1);
+}
+
+fexit:vfs_read
+/cgroup == $1 && @file[(uint64)args.file] == 1/
+{
+	@reads = sum((uint64)1);
+	if (retval > 0) {
+		@bytes = sum((uint64)retval);
+	}
+}
+
+fentry:__fput
+/@file[(uint64)args.file] == 1/
+{
+	delete(@file[(uint64)args.file]);
+	delete(@open[(uint64)args.file->f_path.dentry]);
+}
+
+interval:ms:100
+{
+	print(@opens); print(@listings); print(@stats);
+	print(@links); print(@reads); print(@bytes);
+}
+
+END
+{
+	clear(@file); clear(@open); clear(@bypath);
+	clear(@opens); clear(@listings); clear(@stats); clear(@links); clear(@reads); clear(@bytes);
+}

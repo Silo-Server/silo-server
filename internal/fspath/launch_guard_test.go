@@ -49,6 +49,8 @@ var launchesOutsideFspath = map[string]string{
 	"internal/pgstext/reader.go:readBatch":                                                   "tesseract on pictures the server drew itself",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/pluginhost/process_env.go:ManifestOutput":                                      "a plugin binary's manifest command",
+	"internal/scanbench/ab.go:gentleCommand":                                                 "the scanbench binaries a comparison runs",
+	"internal/scanbench/clips.go:encodeClip":                                                 "FFmpeg on lavfi test sources and a chapters file scanbench just wrote",
 	"internal/scanbench/live_metrics.go:runPSQL":                                             "docker exec psql for benchmark database queries",
 	"internal/scanbench/live_metrics.go:resolveContainer":                                    "docker inspect for the benchmark container ID and PID",
 	"internal/scanbench/report.go:detectGitState":                                            "git rev-parse and git status for report metadata",

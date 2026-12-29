@@ -40,7 +40,8 @@ const (
 type HostInfo struct {
 	OS        string `json:"os"`
 	Arch      string `json:"arch"`
-	NumCPU    int    `json:"num_cpu"`
+	NumCPU    int    `json:"num_cpu"`         // cores this process may use
+	Cores     int    `json:"cores,omitempty"` // cores the load average covers
 	GoVersion string `json:"go_version"`
 }
 
@@ -51,6 +52,7 @@ type Report struct {
 	Label         string          `json:"label,omitempty"`
 	Revision      string          `json:"revision,omitempty"`
 	Dirty         bool            `json:"dirty,omitempty"`
+	Harness       string          `json:"harness,omitempty"`
 	StartedAt     time.Time       `json:"started_at"`
 	FinishedAt    time.Time       `json:"finished_at"`
 	Host          HostInfo        `json:"host"`
@@ -60,20 +62,30 @@ type Report struct {
 	Live          *LiveReport     `json:"live,omitempty"`
 }
 
+// buildRevision and harnessID are set with -ldflags -X when one harness is built
+// into several revisions of the server: the revision under test, and a hash of
+// the harness, which must be the same on both sides of a comparison.
+var buildRevision, harnessID string
+
 // NewReport initializes a Report envelope with current host and git metadata.
 func NewReport(kind ReportKind, label string, startedAt time.Time) *Report {
-	rev, dirty := detectGitState()
+	rev, dirty := buildRevision, false
+	if rev == "" {
+		rev, dirty = detectGitState()
+	}
 	return &Report{
 		SchemaVersion: SchemaVersion,
 		Kind:          kind,
 		Label:         strings.TrimSpace(label),
 		Revision:      rev,
 		Dirty:         dirty,
+		Harness:       harnessID,
 		StartedAt:     startedAt.UTC(),
 		Host: HostInfo{
 			OS:        runtime.GOOS,
 			Arch:      runtime.GOARCH,
 			NumCPU:    runtime.NumCPU(),
+			Cores:     machineCores(),
 			GoVersion: runtime.Version(),
 		},
 	}

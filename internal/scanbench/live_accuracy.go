@@ -15,6 +15,11 @@ import (
 	"strings"
 )
 
+type episodePosition struct {
+	Season  int `json:"season"`
+	Episode int `json:"episode"`
+}
+
 const statusMatched = "matched"
 
 type manifestFile struct {

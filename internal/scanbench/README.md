@@ -22,17 +22,15 @@ Commands assume the repository root is the cwd.
    — measures pure CPU/alloc cost of `naming` parsing, match candidate scoring,
    `imageutil` (`Thumbhash` + WebP variant ladders via libvips), and real
    `scanner.ProbeFile` (`ffprobe` subprocess overhead on MKV and MP4 clips).
-3. **In-process PostgreSQL pipeline (`scanbench pipeline`)** — drives the real
-   `scanner.Scanner`, `metadata.MatchWorker`, `metadata.MetadataService` (with a
-   deterministic in-memory provider), and `libraryingest.Executor` against an
-   isolated temporary PostgreSQL database. After `first`, `noop`, `incremental`
-   and `subtree`, TV also runs `new_season` on an unseen show's season folder.
-   Every pass checks the whole library against generated paths, provider IDs,
-   seasons and episode numbers. Multi-episode files link to the first episode.
-   Records wall
-   time, per-phase SQL statements, top queries, `pg_stat_user_tables` tuple
-   writes, `ffprobe` call counts, provider RPC counts, Go heap/alloc deltas, and
-   match accuracy. Supports `-real-probe`, `-cpuprofile`, and `-memprofile`.
+3. **In-process PostgreSQL pipeline (`scanbench pipeline`)** — generates a
+   movie library and a TV library, then scans both into one temporary database.
+   It uses the real scanner, match workers, local metadata, local artwork
+   copying, and availability tracking, wired as in `cmd/silo`. Two stub
+   metadata plugins run as separate processes behind the plugin host and behave
+   like the TMDB and TVDB plugins, with similar reply sizes and upstream
+   requests. The generated clips are playable MKV, MP4, AVI, and TS files, so
+   the scanner runs FFprobe on files that need it. Every pass checks the
+   catalog against what the generator wrote. See [Pipeline](#pipeline).
 4. **Live server end-to-end (`scanbench live`)** — drives a running Silo server
    (AIO container or sandbox) with real TMDB/TVDB plugins, `ffprobe`,
    `cache_metadata_images`, and `PersonRefreshWorker`. Polls PostgreSQL directly
@@ -56,16 +54,10 @@ go run ./cmd/scanbench match -label baseline -out scratch/baseline-match.json
 # 2. Subsystem micro-benchmarks (naming, match scoring, libvips, real ffprobe)
 go test -bench=. -benchmem -benchtime=1s ./internal/scanbench/...
 
-# 3. In-process Postgres pipeline benchmark (fake ffprobe, fast)
+# 3. In-process Postgres pipeline benchmark (needs ffmpeg and ffprobe)
 SILO_BENCH_DATABASE_URL="postgres://..." \
-  go run ./cmd/scanbench pipeline -movies 100 -series 20 -episodes-per-series 10 \
+  go run ./cmd/scanbench pipeline -workload tiny \
     -label baseline -out scratch/baseline-pipeline.json
-
-#    With real ffprobe on generated MKV clips and Go CPU/heap profiles:
-SILO_BENCH_DATABASE_URL="postgres://..." \
-  go run ./cmd/scanbench pipeline -movies 50 -series 10 -episodes-per-series 10 \
-    -real-probe -cpuprofile scratch/pipe-cpu.pb.gz -memprofile scratch/pipe-heap.pb.gz \
-    -label baseline-realprobe -out scratch/baseline-pipeline-realprobe.json
 
 # 4. Live Silo AIO container benchmark (set SILO_BENCH_PASSWORD first)
 go run ./cmd/scanbench live \
@@ -86,6 +78,152 @@ Use HTTPS for the live API. HTTP is allowed only for explicit loopback URLs.
 Live runs require an explicit admin password, either through
 `SILO_BENCH_PASSWORD` or `-pass`. On a fresh server, the benchmark uses that
 password to create the administrator.
+
+## Pipeline
+
+| Workload | Movies | Episodes | For |
+|---|---|---|---|
+| `tiny` | 60 | 120 | trying a change, about 15 seconds |
+| `small` | 500 | 500 | a home server |
+| `medium` | 24,000 | 100,000 | costs that grow with library size |
+| `full` | 200,000 | 1,000,000 | rescans of a prepared catalog (`-from-db`) |
+
+| Pass | What it scans |
+|---|---|
+| `first` | the full library into an empty catalog |
+| `noop` | everything, unchanged |
+| `subtree` | one unchanged title folder |
+| `new_file` | one new movie, or one new episode of a known show |
+| `new_season` | the next season of a known show (TV only) |
+
+Short passes repeat, and printed summaries report figures per operation, except
+peaks, percentages, and page times. Counting and CPU measurement continue until
+Silo is idle again, so they include local artwork copies and availability
+updates that finish after the scan returns.
+
+- Use the FFprobe that Silo ships (`-ffprobe`). Another version makes the
+  scanner run it more often.
+- Use PostgreSQL 18 with an `en_US.UTF-8` database, matching Silo's image.
+  A `C` collation hides sorting costs. The report records both version and
+  collation.
+- `-provider-delay 150ms` sets the median provider delay, with varied waits per
+  request. The same request always waits the same time across runs.
+  `-provider-rate 40` adds the per-provider rate limit of the real TMDB plugin.
+- `-library-dir` keeps the generated files for reuse. Runs that add no files
+  (`-passes` without `new_file` and `new_season`) can share it. `-prepare`
+  generates the files in `-library-dir` and migrates the template database
+  without running a benchmark. The clips are copied by the kernel, so a file
+  system that can share blocks between files, such as XFS or Btrfs, stores the
+  `full` workload's 1.2 million clips in about 15 GB. Creating that many files
+  is heavy: do it on a machine that nobody else needs. A third of the titles
+  have NFO files and artwork next to them, but only 1% in `full`.
+- `-from-db` copies a catalog that an earlier run made with
+  `-passes first -keep-db`, instead of scanning everything first. Titles in it
+  that wait for another match attempt are held back for a day, so that every run
+  does the same work.
+- `-settled` runs `VACUUM ANALYZE` between passes. Without it, passes see the
+  statistics a server has right after a large import.
+- `-pg-cpu-stat` adds PostgreSQL CPU time, and `-storage-counters` adds storage
+  call counts. See [storage.bt](storage.bt) for `-storage-counters`.
+- `-pass-profiles` writes a Go CPU profile of each pass into a folder (under a
+  `-label` subfolder when `-label` is set).
+- The JSON report lists what PostgreSQL spent on each statement when
+  `pg_stat_statements` is loaded. Set `pg_stat_statements.track_planning = on`
+  on a throwaway server to include planning time, which can exceed execution
+  time.
+- `-folders 4` spreads each library across four root folders, which Silo
+  matches in parallel during the scan.
+- `-browse` reads library pages during every pass through both Silo's
+  connection pool and a separate pool, and reports how long pages took on each.
+  How often Silo's pool was full is always reported, even without `-browse`.
+- `-second-server match` starts a second server on the same database to run the
+  match task during every scan (once a second in `pipeline` instead of every 30
+  seconds; every 50 ms in `random`). `-second-server scan` scans the TV library
+  on the second server while the first scans movies; it requires both libraries
+  and `-passes` without `new_season`. Both servers' work is added up, except that
+  peak memory is the larger of the two, and wall time runs until both finish.
+  `scanbench random` accepts `match`, and `scanbench parity` forwards
+  `-second-server match` after `--`.
+- `-library-view` scans through another path, such as a network mount of
+  `-library-dir`. The harness still generates files in `-library-dir` and never
+  reads through the mount. `-idle 65s` waits before each scan so cached mount
+  attributes expire.
+- `-turn-file` lets an external script hand the machine to other runs while
+  this run waits. See `turn.go`.
+- Warnings and errors that Silo logs are counted in the report. Check them
+  first when a figure is surprising.
+- The first run on a PostgreSQL server creates and migrates a
+  `scanbench_template_*` database and keeps it. Drop it when you are done.
+
+The harness does not drain queued provider artwork or look up people, and it
+runs without a file watcher, scan queue, realtime events, or playback traffic.
+
+## Comparing two revisions
+
+`scanbench ab` alternates two binaries over one workload and prints each
+metric's median and range. It also compares their catalogs after each pass, or
+once after the last pass with `-from-db`. Each table of each head run should
+match that table in some base run, and the tables that link files to titles must
+match the same base run. If only some head runs do, the report says how many and
+shows the rows that differ: the change is wrong now and then, or both builds
+have a rare race.
+
+Both binaries must be built with the same harness: copy `internal/scanbench` and
+`cmd/scanbench` over the older revision before building it. The comparison
+checks this, so pass the revision and harness ID when building each binary:
+
+```bash
+pkg=github.com/Silo-Server/silo-server/internal/scanbench
+harness=$(cat internal/scanbench/*.go cmd/scanbench/*.go | sha256sum | cut -c1-10)
+go build -trimpath -o scanbench-main \
+  -ldflags "-X $pkg.buildRevision=<revision> -X $pkg.harnessID=$harness" ./cmd/scanbench
+
+scanbench ab -base ./scanbench-main -head ./scanbench-change -rounds 5 \
+  -out-dir scratch/ab -- -workload small -library-dir scratch/small
+```
+
+Read the counts first. Statements, rows written, storage calls, and provider
+requests barely change between runs of the same build, while times depend on
+other activity on the machine. The report shows machine load and warns when it
+is too high. `-counts-only` omits times and every other figure that needs a
+quiet machine (CPU, write-ahead log, and load). To run rounds in parallel,
+start one process per round with `-rounds 1`, its own `-library-dir`, and its
+own `-first-round`: odd rounds start with `-base` and even rounds start with
+`-head`, so both builds face the same machine load. Run with `-report-only`
+afterward to combine all rounds into one report.
+
+If the two builds have different migrations, `scanbench ab` and
+`scanbench parity` create a shared template database with the migrations both
+builds have in common, copy it for each build, and apply each build's remaining
+migrations on top.
+
+`scanbench parity` compares the catalogs that two binaries build from random
+libraries containing odd names, split films, multiple versions, symbolic links,
+damaged files, and changes between scans. It compares every database table;
+the rules for what may differ are listed in `dump.go`. Tables and columns that
+only one build has are listed, not compared. `-films-in-shows` also puts films
+into shows' folders in the mixed library, before the first scan and between
+later scans. Silo then links the episodes to either the film or the show by
+chance, so this flag is off by default.
+
+```bash
+scanbench parity -base ./scanbench-main -head ./scanbench-change -seeds 8 \
+  -dir scratch/parity
+```
+
+Silo's workers race, so one build can catalog an odd library in more than one
+way. A few kinds of rows depend only on which worker was first (see
+`dumpRacingRows` in `dump.go`). One build may lack such a row. The output counts
+them for both builds over all seeds: if one build has more on most seeds, the
+change caused it.
+
+When a seed differs, `scanbench parity` reruns both builds up to `-tries` times
+in total (default 3) and passes the seed if each table of one head run matches
+that table in some base run. For each round, the tables that link files to
+titles must match the same base run. If no runs match, but the base differs from
+itself in the same tables, it marks the seed inconclusive. The output names
+every retried or inconclusive seed. Compare the base with itself to see how
+often that happens without a change.
 
 ## Comparing offline matches
 
