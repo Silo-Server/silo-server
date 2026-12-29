@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
@@ -145,5 +146,36 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	frame[6] = 0x04
 	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
 		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
+	}
+}
+
+// silentAACFrame rebuilds a frame of silence from FDK AAC, whose padding is
+// a repeated byte.
+func silentAACFrame(start, padding, end string, size int) []byte {
+	return []byte(start + strings.Repeat(padding, size-len(start)-1) + end)
+}
+
+func TestAACStreamLeavesHiddenHEAACToFFprobe(t *testing.T) {
+	lc := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xf8\xb1\x0a", "\x5a", "\x5e", 163)
+	he24 := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xdd\xf2\x41\x5d\x08\x00\x00\x00\x00\x70\x60\x00\xc0\x0d\xfa\x62\x14", "\xb4", "\xbc", 249)
+	he48 := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xf0\x2d\xde\x41\x5d\x08\x00\x00\x00\x00\x00\x00\x70\x18\x00\x00\xc0\x0d\xef\x22\x14", "\xb4", "\xbc", 163)
+	for _, tc := range []struct {
+		name   string
+		config string
+		frame  []byte
+		rate   string // empty when FFprobe has to decide
+	}{
+		{"AAC-LC", "\x13\x10", lc, "24000"},
+		{"HE-AAC over a 24 kHz core", "\x13\x10", he24, ""},
+		{"HE-AAC over a 48 kHz core", "\x11\x90", he48, ""},
+		{"HE-AAC with a byte after the frame", "\x13\x10", append(he24[:len(he24):len(he24)], 0), ""},
+		{"HE-AAC the header denies, which FFmpeg ignores", "\x13\x10\x56\xe5\x00", he24, "24000"},
+		{"a frame with sound", "\x13\x10", []byte("\x21\x11\x45\x00\x14\x50\x81\x46"), ""},
+		{"5.1 without a marker", "\x11\xb0", lc, ""},
+	} {
+		s, ok := aacStream(bytes.NewReader(tc.frame), byteSpan{end: int64(len(tc.frame))}, []byte(tc.config))
+		if ok != (tc.rate != "") || ok && s.SampleRate != tc.rate {
+			t.Errorf("%s: settled=%v at %q Hz, want %q", tc.name, ok, s.SampleRate, tc.rate)
+		}
 	}
 }

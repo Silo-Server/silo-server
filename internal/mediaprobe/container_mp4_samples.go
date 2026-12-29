@@ -296,6 +296,8 @@ func (w *mp4Samples) finish() bool {
 		clock != t.mediaTicks && (!t.hasCompositionTimes || displayEnd < t.mediaTicks) {
 		return false
 	}
+	// FFmpeg starts reading an audio track up to a second ahead of its edit.
+	t.skipsFirst = edit.skip > uint64(t.timescale)
 	t.mediaTicks = clock
 	t.start = roundMicros(float64(edit.delay) / float64(t.timescale))
 	duration := clock

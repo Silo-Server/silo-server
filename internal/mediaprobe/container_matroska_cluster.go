@@ -240,8 +240,8 @@ func firstLacedFrame(r io.ReaderAt, payload byteSpan, lace byte) (byteSpan, bool
 		dataStart := payload.start + pos
 		return byteSpan{dataStart, dataStart + firstSize}, true
 	case 3: // EBML lacing
-		if nMinus1 == 0 {
-			return byteSpan{payload.start + 1, payload.end}, true
+		if nMinus1 == 0 { // FFmpeg expects a size here and drops the block.
+			return byteSpan{}, false
 		}
 		pos := int64(1)
 		u0, w, ok := matroska.ReadVint(buf[pos:avail], false)
