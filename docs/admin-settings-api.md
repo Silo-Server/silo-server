@@ -101,7 +101,14 @@ with an `errors[]` entry at `body.<field>` when the failure names a field.
 Machine-managed keys, including the `auth.jwt_secret`,
 `audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
 server generates itself, are refused with `422 validation_failed` and the detail
-`<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
+`<key> is managed internally`, and nothing is written. A change to
+`playback.ffmpeg_path` is refused with `422 validation_failed` when the API
+server answering the request has no executable at that path. The file is looked
+up, never started, so a saved path can still turn out not to be a working
+FFmpeg. A blank path and a missing packaged default are accepted, because Silo
+then looks for another installed FFmpeg. Other API servers and transcode nodes
+use the same path and are not checked, and neither is a value from
+`SILO_FFMPEG_PATH`. The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
 sign in with a password is `409 break_glass_required`, and while no OIDC or

@@ -102,6 +102,26 @@ func TestResolveFFmpegPathKeepsADefaultThatCannotRun(t *testing.T) {
 	}
 }
 
+// A packaged default this host lacks is left to discovery, so saving it is
+// fine; one that is there but can't run, or a missing custom path, is not.
+func TestCheckFFmpegPathAcceptsOnlyWhatPlaybackCanResolve(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		err  error
+		ok   bool
+	}{
+		{siloFFmpegPath, fs.ErrNotExist, true},
+		{jellyfinFFmpegPath, fs.ErrNotExist, true},
+		{siloFFmpegPath, fs.ErrPermission, false},
+		{"/srv/tools/ffmpeg", fs.ErrNotExist, false},
+	} {
+		lookPath := func(string) (string, error) { return "", &exec.Error{Name: "ffmpeg", Err: tc.err} }
+		if err := checkFFmpegPath(tc.path, lookPath); (err == nil) != tc.ok {
+			t.Errorf("%s with %v: got %v, want ok = %t", tc.path, tc.err, err, tc.ok)
+		}
+	}
+}
+
 // The warning names the stored path and the path used, once per pair: the
 // resolver runs on every playback start.
 func TestFFmpegFallbackWarningIsLoggedOncePerPair(t *testing.T) {

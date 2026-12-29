@@ -121,20 +121,30 @@ export function useSystemResources(enabled = true) {
   });
 }
 
-/** `refreshMs` says how soon to check again, given the latest answer. */
+/**
+ * `refreshMs` says how soon to check again, given the latest answer.
+ *
+ * `checkedFor` names what the answer depends on, such as the saved settings. A
+ * change asks again, and the last answer stays as placeholder data meanwhile:
+ * its device list is still useful, its verification is not.
+ */
 export function useHWAccelDetection(
   enabled = true,
   refreshMs?: (latest: HWAccelInfo) => number | false,
+  checkedFor: readonly string[] = [],
 ) {
   const profileContext = captureProfileRequestContext();
+  const authorityKey = [
+    ...adminKeys.hwAccel(),
+    profileContext?.serverOrigin,
+    profileContext?.authContextVersion,
+    profileContext?.profileId,
+    profileContext?.profileTokenGeneration,
+  ];
   return useQuery({
-    queryKey: [
-      ...adminKeys.hwAccel(),
-      profileContext?.serverOrigin,
-      profileContext?.authContextVersion,
-      profileContext?.profileId,
-      profileContext?.profileTokenGeneration,
-    ],
+    queryKey: [...authorityKey, ...checkedFor],
+    placeholderData: (previous: HWAccelInfo | undefined, query) =>
+      authorityKey.every((part, index) => query?.queryKey[index] === part) ? previous : undefined,
     queryFn: async (): Promise<HWAccelInfo> => {
       if (!profileContext || !isCapturedProfileAuthorityActive(profileContext))
         throw new StaleApiRequestContextError();
