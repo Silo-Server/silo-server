@@ -59091,6 +59091,12 @@
       "value": "\u200F\u202ENew issues don't go here. To change that, choose this tracker under Send new issues to and save.\u202C"
     }
   ],
+  "web.admin.issues.trackers.notDestinationOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew issues don't go here. Enable this tracker before you save it under Send new issues to.\u202C"
+    }
+  ],
   "web.admin.issues.trackers.off": [
     {
       "type": 0,

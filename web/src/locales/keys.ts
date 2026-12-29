@@ -5575,6 +5575,7 @@ export type MessageKey =
   | "web.admin.issues.trackers.loadFailed"
   | "web.admin.issues.trackers.noPlugin"
   | "web.admin.issues.trackers.notDestination"
+  | "web.admin.issues.trackers.notDestinationOff"
   | "web.admin.issues.trackers.off"
   | "web.admin.issues.trackers.pluginUnavailable"
   | "web.admin.issues.trackers.test"
