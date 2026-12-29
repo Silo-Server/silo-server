@@ -534,7 +534,7 @@ func (provider *scanCostProvider) Search(_ context.Context, query metadata.Searc
 			Name: title.title, Year: title.year, ProviderIDs: title.ids(), Provider: "tmdb",
 		}}
 	}
-	if query.ProviderIDs["tmdb"] != "" || query.ProviderIDs["tvdb"] != "" {
+	if len(query.ProviderIDs) > 0 { // the file's path and hash included, as some plugins do
 		if title, ok := provider.find(query.ContentType, query.ProviderIDs); ok {
 			return result(title), nil
 		}

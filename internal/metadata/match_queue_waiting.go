@@ -42,9 +42,11 @@ const waitingMatchBatchSize = 1000
 
 // matchQueueWaitingSQL holds for a row (q) whose title was searched and waits
 // for its next attempt. A failure without a decision never got as far as a
-// search, so it does not count.
+// search, so it does not count. A requested rerun empties the detail and makes
+// the row due, so rerun_requested, which stays set when that rerun fails, says
+// nothing here.
 const matchQueueWaitingSQL = `(
-		q.lease_token = '' AND NOT q.rerun_requested AND NOT q.lease_forced_rerun
+		q.lease_token = ''
 		AND jsonb_typeof(q.failure_detail->'decision') = 'object'
 		AND (q.state = 'parked' OR q.available_at > NOW())
 	  )`

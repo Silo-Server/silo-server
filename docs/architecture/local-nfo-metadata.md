@@ -875,8 +875,9 @@ logo beside it on each metadata run (`saveProvisionalLocalArtwork`,
 `internal/metadata/local_artwork_discovery.go`). An item whose title waits in
 a match queue gets a run from a library scan only when something changed (its
 files, NFO or sidecar images, its group override or the library's provider
-chain); otherwise the run comes with the queue's next attempt, or with a scan
-once the title has been parked for a week
+chain), or when a provider was unavailable at the last attempt and the next one
+is more than five minutes away. Otherwise the run comes with the queue's next
+attempt, or with a scan once the title has been parked for a week
 (`internal/metadata/match_queue_waiting.go`). An unmatched item not waiting in
 a match queue still gets a run from every library scan.
 The write touches only those artwork columns, and only while the row is still

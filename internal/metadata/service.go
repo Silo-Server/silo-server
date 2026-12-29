@@ -484,6 +484,21 @@ func eligibleSearchProvider(p Provider, skipLocalProvider bool) (SearchProvider,
 	return sp, true
 }
 
+// providersWithoutResult returns the remote search providers of chain that
+// contributed nothing to results.
+func providersWithoutResult(chain []Provider, results []SearchResult) []Provider {
+	var silent []Provider
+	for _, p := range chain {
+		if _, ok := eligibleSearchProvider(p, true); !ok {
+			continue
+		}
+		if !slices.ContainsFunc(results, func(result SearchResult) bool { return result.Provider == p.Slug() }) {
+			silent = append(silent, p)
+		}
+	}
+	return silent
+}
+
 type searchOutcome struct {
 	results []SearchResult
 	err     error
@@ -1885,11 +1900,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
+		searchChain := func(chain []Provider, query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
-			for i, p := range itemChain {
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), chain, skipLocal, query)
+			for i, p := range chain {
 				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
@@ -1951,6 +1966,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			return resultsForQuery, remoteTransientError
+		}
+		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
+			return searchChain(itemChain, query, skipLocal)
 		}
 
 		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
@@ -2079,6 +2097,25 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				if matched {
 					break
 				}
+			}
+		}
+		// A provider that takes the file's path or hash for an ID to look up finds
+		// nothing and never gets to the title, so ask those without a result once
+		// more, without the two. A temporary failure waits for the item's retry.
+		titleIDs := withoutEphemeralProviderIDs(accumulatedIDs)
+		if !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) && !hasTransientMatchError(providerMatchErrors) {
+			titleQuery, primary := searchQuery, attempts[0]
+			titleQuery.ProviderIDs = titleIDs
+			titleResults, titleTransientErr := searchChain(providersWithoutResult(itemChain, primary.results), titleQuery, true)
+			remoteTransientErr = remoteTransientErr || titleTransientErr
+			if len(titleResults) > 0 {
+				primary.results = append(primary.results, titleResults...)
+				primary.candidates = NormalizeCandidatesForLanguage(primary.results, contentType, searchQuery.Language)
+				tryAttempt(primary, searchQuery.Language)
+			}
+			if matched {
+				// The provider may look its details up the same way.
+				accumulatedIDs = titleIDs
 			}
 		}
 		// A folder named in English can't match results titled only in the
@@ -11378,6 +11415,13 @@ var ephemeralProviderIDKeys = map[string]struct{}{
 func isEphemeralProviderIDKey(key string) bool {
 	_, ok := ephemeralProviderIDKeys[strings.ToLower(strings.TrimSpace(key))]
 	return ok
+}
+
+// withoutEphemeralProviderIDs returns a copy of ids without the query-only keys.
+func withoutEphemeralProviderIDs(ids map[string]string) map[string]string {
+	external := copyMap(ids)
+	maps.DeleteFunc(external, func(key, _ string) bool { return isEphemeralProviderIDKey(key) })
+	return external
 }
 
 func copyMap(m map[string]string) map[string]string {

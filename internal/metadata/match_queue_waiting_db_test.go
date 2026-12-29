@@ -42,6 +42,7 @@ func (p *lateProvider) GetMetadata(_ context.Context, req metadata.MetadataReque
 // A scan must not repeat the search for a title that waits in its match queue,
 // but has to try it at once when its own files changed, when a provider was
 // down, when an admin corrected it, when the queue is off, and once a week.
+// An attempt that finds nothing searches twice, the second time by title alone.
 // It takes about three seconds: each step runs a real retry on PostgreSQL.
 func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
@@ -111,20 +112,29 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				exec(`UPDATE ` + tc.table + ` SET ` + set + ` WHERE media_folder_id = $1`)
 			}
 
-			scan("first scan", 1, "unmatched")
+			scan("first scan", 2, "unmatched")
 			scan("nothing changed", 0, "unmatched")
 
 			if err := os.WriteFile(filepath.Join(title, "poster.jpg"), []byte("poster"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			scan("new poster", 1, "unmatched")
+			scan("new poster", 2, "unmatched")
 			scan("same poster", 0, "unmatched")
 
 			setQueue(`state = 'parked', deterministic_attempt_count = 3, parked_at = NOW() - interval '6 days'`)
 			scan("parked for six days", 0, "unmatched")
 			setQueue(`parked_at = NOW() - interval '8 days'`)
-			scan("parked for eight days", 1, "unmatched")
+			scan("parked for eight days", 2, "unmatched")
 			scan("parked again", 0, "unmatched")
+
+			// A failed rerun must not leave the title to be searched by every scan.
+			setQueue(`input_fingerprint = 'before a plugin update'`)
+			if tc.kind == "series" {
+				scan("provider updated", 1, "unmatched")
+				setQueue(`available_at = NOW()`) // A changed show first waits for more episodes.
+			}
+			scan("provider updated, title due", 2, "unmatched")
+			scan("after the update", 0, "unmatched")
 
 			lock := `UPDATE media_items SET locked_fields = $2 WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`
 			if _, err := h.pool.Exec(ctx, lock, folder.ID, []int{1}); err != nil {
@@ -159,7 +169,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			exec(`DELETE FROM media_item_provider_ids WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`)
-			scan("ID and NFO removed", 1, "unmatched")
+			scan("ID and NFO removed", 2, "unmatched")
 
 			provider.outage = errors.New("provider returned 503 Service Unavailable")
 			setQueue(`parked_at = NOW() - interval '8 days'`)
@@ -170,7 +180,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			scan("provider still down", 1, "unmatched")
 			provider.outage = nil
 			setQueue(`available_at = NOW() + interval '1 hour'`)
-			scan("provider back", 1, "unmatched")
+			scan("provider back", 2, "unmatched")
 			scan("answered", 0, "unmatched")
 
 			if tc.kind == "series" {
@@ -180,7 +190,7 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				scan("new fanart, unreadable episode NFO", 1, "unmatched")
+				scan("new fanart, unreadable episode NFO", 2, "unmatched")
 				scan("same files", 0, "unmatched")
 
 				// A queue that is switched off will never come back to the show.
