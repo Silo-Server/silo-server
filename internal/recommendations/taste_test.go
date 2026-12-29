@@ -283,7 +283,7 @@ func TestTasteSummaryNamesFavoriteDirectorsPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := NewRepo(pool).UpsertTasteProfile(ctx, userID, profile, axisVector(1760, nil), map[string]int{}, "", time.Now()); err != nil {
+	if err := NewRepo(pool).UpsertTasteProfile(ctx, userID, profile, axisVector(1760, nil), tasteTerms{}, map[string]int{}, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
