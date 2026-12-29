@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -238,5 +239,69 @@ func TestSeriesRefreshFetchesConcurrentlyAndFoldsInChainOrder(t *testing.T) {
 	}
 	if fmt.Sprint(tmdbFirst) != fmt.Sprint(tvdbFirst) {
 		t.Fatalf("stored series depends on which provider answers first:\n tmdb first: %+v\n tvdb first: %+v", tmdbFirst, tvdbFirst)
+	}
+}
+
+// A refresh of a series, and of one of its seasons or episodes, searches every
+// provider at once, and asks a provider after one whose 404 dropped an id again
+// without that id. A Reset to Provider asks in turn and stops at the first
+// provider that doesn't answer.
+func TestRefreshSearchesConcurrentlyAndFoldsInChainOrder(t *testing.T) {
+	for _, path := range []struct {
+		name   string
+		search func(h *testHarness, chain []Provider, reset bool) error
+	}{
+		{"series", func(h *testHarness, chain []Provider, reset bool) error {
+			_, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
+				ContentID: fanoutSeriesID, Language: "en", Mode: ModeManualRefresh, resetToProvider: reset,
+			}, chain)
+			return err
+		}},
+		{"season or episode", func(h *testHarness, chain []Provider, reset bool) error {
+			h.service.chainCache = map[string]chainCacheEntry{"0:series": {providers: chain, expiresAt: time.Now().Add(time.Hour)}}
+			_, err := h.service.resolveSeriesRefreshProviderIDs(context.Background(), h.itemRepo.items[fanoutSeriesID], 0, "en", localProviderContext{}, false, reset)
+			return err
+		}},
+	} {
+		t.Run(path.name, func(t *testing.T) {
+			t.Run("both searches are in flight at once", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					bubbleAfterIDEpoch()
+					gates := fetchGates{search: newFetchGate(2)}
+					tmdb := &fanoutProvider{slug: "tmdb", gates: gates, delay: time.Second}
+					tvdb := &fanoutProvider{slug: "tvdb", gates: gates}
+					if err := path.search(seedFanoutSeries(t), []Provider{tmdb, tvdb}, false); err != nil {
+						t.Fatalf("refresh: %v", err)
+					}
+					gates.search.check(t, "Search")
+				})
+			})
+
+			t.Run("reset stops at the first provider that does not answer", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					bubbleAfterIDEpoch()
+					tmdb := &fanoutProvider{slug: "tmdb", delay: time.Second, searchErr: errors.New("tmdb down")}
+					tvdb := &fanoutProvider{slug: "tvdb", searchErr: errors.New("tvdb down")}
+					err := path.search(seedFanoutSeries(t), []Provider{tmdb, tvdb}, true)
+					if err == nil || !strings.Contains(err.Error(), "tmdb down") || len(tvdb.searchIDs) != 0 {
+						t.Fatalf("reset error = %v after asking tvdb %d times, want the failure of tmdb and tvdb not asked", err, len(tvdb.searchIDs))
+					}
+				})
+			})
+
+			t.Run("404 asks the next provider without the dropped id", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					bubbleAfterIDEpoch()
+					tmdb := &fanoutProvider{slug: "tmdb", delay: time.Second, searchErr: errors.New("tmdb: HTTP 404")}
+					tvdb := &fanoutProvider{slug: "tvdb"}
+					if err := path.search(seedFanoutSeries(t), []Provider{tmdb, tvdb}, false); err != nil {
+						t.Fatalf("refresh: %v", err)
+					}
+					if last := tvdb.searchIDs[len(tvdb.searchIDs)-1]; last["tmdb"] != "" || last["tvdb"] != "200" {
+						t.Fatalf("tvdb was last asked with %v, want its own id without the one tmdb rejected", last)
+					}
+				})
+			})
+		})
 	}
 }

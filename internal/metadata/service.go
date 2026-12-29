@@ -524,6 +524,17 @@ func prefetchSearches(ctx context.Context, sharedSem chan struct{}, chain []Prov
 	return outcomes, sent
 }
 
+// prefetchedSearch returns what prefetchSearches got from sp, the provider at
+// pos of the chain. It asks sp now when the chain is searched in turn, or when
+// an earlier provider's 404 dropped an id the prefetched search was sent: sp is
+// then asked with what is left, as it would have been in turn.
+func prefetchedSearch(ctx context.Context, prefetched []searchOutcome, sentIDs map[string]string, pos int, sp SearchProvider, query SearchQuery) ([]SearchResult, error) {
+	if prefetched != nil && maps.Equal(sentIDs, query.ProviderIDs) {
+		return prefetched[pos].results, prefetched[pos].err
+	}
+	return sp.Search(ctx, query)
+}
+
 // PluginProvider cannot fetch seasons or episodes without its own series
 // ID. Its nil result in that case is not an answer from the plugin.
 func seriesEpisodeFetcher(p Provider, ids map[string]string) (EpisodeProvider, bool) {
@@ -1895,16 +1906,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				_, local := p.(IdentityHintProvider)
-				var results []SearchResult
-				var searchErr error
-				if prefetched != nil && maps.Equal(sentIDs, query.ProviderIDs) {
-					results, searchErr = prefetched[i].results, prefetched[i].err
-				} else {
-					// Searched in turn, or an earlier provider's 404 dropped an
-					// id the prefetched search was sent: ask again with what is
-					// left, as the provider would have been asked in turn.
-					results, searchErr = sp.Search(ctx, query)
-				}
+				results, searchErr := prefetchedSearch(ctx, prefetched, sentIDs, i, sp, query)
 				if localSidecarDenied(searchErr) {
 					slog.WarnContext(ctx, "metadata: matching without an unreadable local sidecar", "component", "metadata",
 						"provider", p.Slug(), "error", searchErr)
@@ -2310,15 +2312,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
 		allResults := make([]SearchResult, 0)
-		for _, p := range itemChain {
-			sp, ok := p.(SearchProvider)
+		var prefetched []searchOutcome
+		var sentIDs map[string]string
+		if !req.clearsUnsentValues() { // which stops at the first failure, so it asks in turn
+			prefetched, sentIDs = prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocalProvider, searchQuery)
+		}
+		for i, p := range itemChain {
+			sp, ok := eligibleSearchProvider(p, skipLocalProvider)
 			if !ok {
 				continue
 			}
-			if _, local := p.(IdentityHintProvider); local && skipLocalProvider {
-				continue
-			}
-			results, searchErr := sp.Search(ctx, searchQuery)
+			results, searchErr := prefetchedSearch(ctx, prefetched, sentIDs, i, sp, searchQuery)
 			if searchErr != nil {
 				// A provider whose search failed may never get the ID it
 				// answers metadata by, so it fails a reset like a failed lookup.
@@ -6088,15 +6092,17 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 
 	allResults := make([]SearchResult, 0)
 	provider404s := newProvider404State()
-	for _, p := range itemChain {
-		sp, ok := p.(SearchProvider)
+	var prefetched []searchOutcome
+	var sentIDs map[string]string
+	if !reset { // which stops at the first failure, so it asks in turn
+		prefetched, sentIDs = prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, searchQuery)
+	}
+	for i, p := range itemChain {
+		sp, ok := eligibleSearchProvider(p, skipLocal)
 		if !ok {
 			continue
 		}
-		if _, local := p.(IdentityHintProvider); local && skipLocal {
-			continue
-		}
-		results, searchErr := sp.Search(ctx, searchQuery)
+		results, searchErr := prefetchedSearch(ctx, prefetched, sentIDs, i, sp, searchQuery)
 		if searchErr != nil {
 			if failure := resetProviderFailure(reset, p, "search", searchErr); failure != nil {
 				return nil, failure
