@@ -33,10 +33,32 @@ func (e *Executor) shouldPublish(ctx context.Context, folderID int, changeBefore
 	if result.StillUnmatchedWarnings == 0 {
 		return false
 	}
+	if !e.wasAnnounced(folderID) {
+		return true
+	}
 	// Matching can add a title, or a show's episodes, without finding a match.
-	// After an interrupted scan nothing above counts that.
+	// Nothing above counts that for files an earlier scan stored.
 	change := e.lastItemChange(ctx, folderID)
 	return change < 0 || change != changeBefore
+}
+
+func (e *Executor) wasAnnounced(folderID int) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.announced[folderID]
+}
+
+func (e *Executor) setAnnounced(folderID int, announced bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !announced {
+		delete(e.announced, folderID)
+		return
+	}
+	if e.announced == nil {
+		e.announced = make(map[int]bool)
+	}
+	e.announced[folderID] = true
 }
 
 // lastItemChange returns a negative number if the last item change is unknown.

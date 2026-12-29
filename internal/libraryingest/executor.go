@@ -145,7 +145,11 @@ type Executor struct {
 	mu sync.Mutex
 	// trickplaySidecars is set after scans may have started, so mu guards it.
 	trickplaySidecars TrickplaySidecarChecker
-	running           []*runningClaim
+	// announced holds the libraries whose changes this server has announced. A
+	// scan that is cut off removes its library, and a server starts with none,
+	// because such a scan's titles were stored without telling anyone.
+	announced map[int]bool
+	running   []*runningClaim
 	// waiting holds claims blocked behind an overlapping claim, in arrival
 	// order, so CancelLibrary reaches them before they start scanning.
 	waiting []*runningClaim
@@ -251,6 +255,12 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return nil, err
 	}
 	defer e.finish(entry)
+	completed := false
+	defer func() {
+		if !completed {
+			e.setAnnounced(folder.ID, false)
+		}
+	}()
 
 	var (
 		concurrentMatched       atomic.Int64
@@ -516,7 +526,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
 			return result, err
 		}
+		e.setAnnounced(folder.ID, true)
 	}
+	completed = true
 
 	reportProgress(scanCtx, ProgressUpdate{
 		Phase:        "completed",
