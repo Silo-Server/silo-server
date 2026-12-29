@@ -84487,7 +84487,7 @@
   "web.admin.settings.notifications.relay.applyUrl": [
     {
       "type": 0,
-      "value": "⟦Ŕéĝîšţéŕ öŕ ŕöţåţé ţĥé çŕéđéñţîåļ åƀöṽé ţö åþþļý ţĥé ñéŵ ŕéļåý ÛŔĻ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕéĝîšţéŕ ţĥé ŕéļåý åƀöṽé ţö åþþļý ţĥé ñéŵ ÛŔĻ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.relay.chipConfigured": [
@@ -84536,6 +84536,20 @@
     {
       "type": 0,
       "value": "⟦Çļéåŕ ţĥé þûšĥ ŕéļåý çŕéđéñţîåļ?~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.relay.clearToSwitch": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çŕéđéñţîåļ ŵöŕķš öñļý ŵîţĥ "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": ". Ţö ûšé ţĥé ñéŵ ÛŔĻ, çļéåŕ ţĥé çŕéđéñţîåļ, ţĥéñ ŕé-ŕéĝîšţéŕ. Ṁöƀîļé þûšĥ šţöþš ûñţîļ ýöû ŕé-ŕéĝîšţéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.relay.cleared": [
@@ -84753,7 +84767,7 @@
   "web.admin.settings.notifications.relay.urlDescription": [
     {
       "type": 0,
-      "value": "⟦Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ öŕ ŕöţåţé ţĥé çŕéđéñţîåļ ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ ţĥé ŕéļåý ƀéļöŵ.~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.reload": [
@@ -85615,7 +85629,7 @@
   "web.admin.settings.notifications.webPush.description": [
     {
       "type": 0,
-      "value": "⟦Ɓŕöŵšéŕ þûšĥ ţö šûƀšçŕîƀéđ đéṽîçéš.~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ɓŕöŵšéŕ þûšĥ ţö šûƀšçŕîƀéđ đéṽîçéš. Ɓŕöŵšéŕš åļļöŵ îţ öñļý öṽéŕ å šéçûŕé çöññéçţîöñ, ûšûåļļý ĤŢŢÞŠ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.webPush.title": [

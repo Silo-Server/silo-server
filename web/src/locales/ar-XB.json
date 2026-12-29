@@ -81855,7 +81855,7 @@
   "web.admin.settings.notifications.relay.applyUrl": [
     {
       "type": 0,
-      "value": "\u200F\u202ERegister or rotate the credential above to apply the new relay URL.\u202C"
+      "value": "\u200F\u202ERegister the relay above to apply the new URL.\u202C"
     }
   ],
   "web.admin.settings.notifications.relay.chipConfigured": [
@@ -81904,6 +81904,20 @@
     {
       "type": 0,
       "value": "\u200F\u202EClear the push relay credential?\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.relay.clearToSwitch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis credential works only with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. To use the new URL, clear the credential, then re-register. Mobile push stops until you re-register.\u202C"
     }
   ],
   "web.admin.settings.notifications.relay.cleared": [
@@ -82117,7 +82131,7 @@
   "web.admin.settings.notifications.relay.urlDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EApplied when you register or rotate the credential below.\u202C"
+      "value": "\u200F\u202EApplied when you register the relay below.\u202C"
     }
   ],
   "web.admin.settings.notifications.reload": [
@@ -82959,7 +82973,7 @@
   "web.admin.settings.notifications.webPush.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EBrowser push to subscribed devices.\u202C"
+      "value": "\u200F\u202EBrowser push to subscribed devices. Browsers allow it only over a secure connection, usually HTTPS.\u202C"
     }
   ],
   "web.admin.settings.notifications.webPush.title": [
