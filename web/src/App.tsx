@@ -1062,6 +1062,15 @@ function PlaybackCapabilityPrewarmer() {
       });
   }, []);
   useEffect(() => {
+    // A page closed mid-playback leaves its disk buffer behind. Signed in or
+    // not: signing out in one tab removes what another left.
+    return scheduleWhenIdle(() => {
+      void import("@/player/diskBuffer/segmentStore")
+        .then(({ deleteAbandonedStores }) => deleteAbandonedStores())
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
+  useEffect(() => {
     // The browser decoder probe can start a GPU process and compile shaders,
     // which takes seconds on some drivers. Only a signed-in session can play,
     // so the login screen never pays for it, and it waits for an idle moment
