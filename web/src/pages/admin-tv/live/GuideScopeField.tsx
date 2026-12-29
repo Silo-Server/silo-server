@@ -169,7 +169,7 @@ export function GuideScopeField({
               />
               {/* What is ticked can be outside the search, or scrolled away. */}
               <span role="status" className="text-muted-foreground text-xs">
-                {t("web.admin.tv.live.channels.chosen", counted(value.length))}
+                {t("web.admin.tv.live.guide.scope.chosen", counted(value.length))}
               </span>
             </div>
           ) : null}
