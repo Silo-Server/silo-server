@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -184,4 +185,52 @@ func storedSidecarPaths(t *testing.T, repo *FileRepository, filePath string) []s
 func sortedPaths(paths ...string) []string {
 	slices.Sort(paths)
 	return paths
+}
+
+// A rescan leaves the rows of unchanged extras alone, but still notices that a
+// rematch gave their film to another item, whether an extra is found by its
+// film's name or by its folder.
+func TestRescanOfUnchangedExtrasDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	const film = "Film (2020)/Film (2020)"
+	lib := newBatchedScanLibrary(t, pool, "movies", []string{film + ".mkv", film + "-trailer.mkv", "Film (2020)/Extras/making-of.mkv"}, 1)
+	lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+	first, second := fmt.Sprintf("extras-%d-first", lib.folder.ID), fmt.Sprintf("extras-%d-second", lib.folder.ID)
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	match := func(item string) {
+		t.Helper()
+		exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Film', 'matched')`, item)
+		exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`, lib.folder.ID, item)
+		exec(`DELETE FROM movie_match_queue WHERE media_folder_id = $1`, lib.folder.ID)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{first, second})
+	})
+	extras := func(column string) []string {
+		return lib.lines(column, `SELECT e.`+column+`::text FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1`)
+	}
+
+	lib.scan("first scan")
+	match(first)
+	lib.scan("attach extras")
+	if got := extras("parent_id"); !slices.Equal(got, []string{first, first}) {
+		t.Fatalf("owners = %v, want %s for both extras", got, first)
+	}
+	written := extras("xmin")
+	if result := lib.scan("nothing changed"); result.Unchanged != 3 {
+		t.Errorf("unchanged files = %d, want 3", result.Unchanged)
+	}
+	if got := extras("xmin"); !slices.Equal(got, written) {
+		t.Errorf("unchanged extras were written again: %v, want %v", got, written)
+	}
+	match(second)
+	lib.scan("film rematched")
+	if got := extras("parent_id"); !slices.Equal(got, []string{second, second}) {
+		t.Errorf("owners after the rematch = %v, want %s for both extras", got, second)
+	}
 }
