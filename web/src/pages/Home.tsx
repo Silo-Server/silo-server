@@ -285,11 +285,11 @@ export default function Home({
 
   // An idle callback can run while the browser is waiting for rows. A single
   // route import can then fill every HTTP/1.1 connection with its dependencies.
-  // On Now rows start reading as they approach the viewport. On those pages
-  // leave prefetching to the links the viewer interacts with.
-  const initialRowsSettled = data !== undefined && !isFetching && rowsSettled && !onNowPending;
-  const canPrefetch =
-    initialRowsSettled && layout.length > 0 && !isError && onNowItems.length === 0;
+  // On Now rows read as they approach the viewport. Leave admin downloads to
+  // the startup deadline and route prefetching to the links the viewer uses.
+  const initialRowsSettled =
+    data !== undefined && !isFetching && rowsSettled && !onNowPending && onNowItems.length === 0;
+  const canPrefetch = initialRowsSettled && layout.length > 0 && !isError;
   useEffect(() => {
     if (canPrefetch && routesToPrefetch) return prefetchHomeRoutes(routesToPrefetch, queryClient);
   }, [canPrefetch, queryClient, routesToPrefetch]);

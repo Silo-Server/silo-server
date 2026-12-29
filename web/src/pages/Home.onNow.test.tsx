@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sectionKeys } from "@/hooks/queries/keys";
 import { ROUTE_CHUNK_IDLE_TIMEOUT_MS } from "@/lib/routeChunkPrefetch";
+import { beginHomeLoad, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { homeOnNowHint } from "@/utils/storage";
 import Home from "./Home";
 
@@ -100,11 +101,22 @@ describe("On Now rows on Home", () => {
     expect(homeOnNowHint.get("p1")).toEqual([]);
   });
 
-  it("make a Home of no sections not empty", async () => {
+  it("display without ordinary sections and hold admin downloads until the deadline", async () => {
     state.rows = [
       { id: "r1", title: "Studio now", source: "favorites", item_limit: 10, after: null },
     ];
-    renderHome();
+    // Discovery can finish before the lazy row knows whether to read its cards.
+    vi.useFakeTimers();
+    try {
+      beginHomeLoad();
+      const { result } = renderHook(() => useCriticalContentLoaded("rows-settled"));
+      renderHome();
+      expect(result.current).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect(result.current).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(await screen.findByRole("region", { name: "Studio now" })).toBeInTheDocument();
     expect(screen.queryByText(/customize/i)).toBeNull();
   });
