@@ -89,12 +89,7 @@ import {
   showPage,
 } from "@/lib/pageOwner";
 import { toast } from "sonner";
-import {
-  prefetchRouteChunks,
-  scheduleWhenIdle,
-  type RouteChunkImport,
-} from "@/lib/routeChunkPrefetch";
-import { speculationAllowed } from "@/lib/intentPrefetch";
+import { scheduleWhenIdle, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import { LIVE_PATH, LIVE_WATCH_PATH } from "@/lib/tv/paths";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
@@ -256,8 +251,8 @@ const LiveTV = lazyWithExtraMessages(() => import("@/pages/tv/LiveTV"));
 const TVWatch = lazyWithExtraMessages(() => import("@/pages/tv/TVWatch"));
 
 /**
- * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
- * (`speculationAllowed()`). Home links straight into item details, mostly
+ * Chunks Home warms after its rows finish loading, except under Save-Data or
+ * on 2G. Home links straight into item details, mostly
  * movies and series, which also need the lazy-route text; item pages lead into
  * people and recommendations. Other routes warm on hover, focus, or search
  * intent instead.
@@ -879,7 +874,7 @@ function AppRoutes() {
                             path="/"
                             element={
                               <OnboardingGate>
-                                <Home />
+                                <Home routesToPrefetch={HOT_ROUTE_CHUNKS} />
                               </OnboardingGate>
                             }
                           />
@@ -1143,19 +1138,6 @@ function ArtworkCapabilityReader() {
   return null;
 }
 
-/** Warms the hot route chunks once the first screen has settled. */
-function RouteChunkPrewarmer() {
-  const { user } = useAuth();
-  const isAuthenticated = Boolean(user);
-  useEffect(() => {
-    // Nothing behind these routes is reachable while signed out, and Save-Data
-    // or 2G connections skip speculative prewarming altogether.
-    if (!isAuthenticated || !speculationAllowed()) return;
-    return prefetchRouteChunks(HOT_ROUTE_CHUNKS);
-  }, [isAuthenticated]);
-  return null;
-}
-
 /**
  * Everything that used to sit directly inside `<BrowserRouter>`: providers,
  * app-wide chrome, and the routed page tree behind one Suspense boundary.
@@ -1182,7 +1164,6 @@ function AppShell() {
                     <AudiobookPlaybackProvider>
                       <RealtimeEventsProvider>
                         <PlaybackCapabilityPrewarmer />
-                        <RouteChunkPrewarmer />
                         <BandwidthProbePrewarmer />
                         <ArtworkCapabilityReader />
                         <WebPushSubscriptionSync />
