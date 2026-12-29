@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/Silo-Server/silo-server/internal/autoscan"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -169,7 +167,7 @@ func BuildAutoscanService(
 	requestsRepo *mediarequests.Repository,
 	folderRepo *catalog.FolderRepository,
 	queue autoscanQueuer,
-	redisClient *redis.Client,
+	suppressor *autoscan.RedisSuppressor,
 ) *autoscan.Service {
 	provider := autoscan.NewPluginProvider(PluginScanSourceAdapter{pluginService})
 	connRes := autoscan.NewConnectionResolver(RequestIntegrationLookup{requestsRepo})
@@ -179,7 +177,7 @@ func BuildAutoscanService(
 		connRes,
 		scantrigger.NewResolver(folderRepo),
 		queue,
-		autoscan.NewRedisSuppressor(redisClient),
+		suppressor,
 		autoscan.WithBuiltinSources(
 			PluginScanSourceLister{installationStore},
 			autoscan.BuiltinArrWebhookSource(),

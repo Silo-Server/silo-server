@@ -1,37 +1,158 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { AlertTriangle, ArrowUpRight, ChevronRight } from "lucide-react";
-import type { AdminDeviceSummary } from "@/api/types";
 import {
   classifyPlatform,
   formatRelative,
   PlatformTile,
   platformLabel,
 } from "@/components/admin/deviceOverrides";
+import { formatAppVersion } from "@/lib/appVersion";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAdminUserDevices } from "@/hooks/queries/admin/userActivity";
+import type { AdminDeviceAccount } from "@/api/v2/adminDevices";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
-import { bucketRecency, type DeviceAnomalyReason, type DeviceGroupData } from "./fleet";
+import {
+  accountDevices,
+  accountGroup,
+  bucketRecency,
+  detectAnomalies,
+  deviceKey,
+  type DeviceAnomalyReason,
+  type DeviceGroupData,
+  type ListedDevice,
+} from "./fleet";
+import type { PlatformKind } from "@/components/admin/deviceOverrides";
 
+/** The device whose detail is open. */
+interface CurrentDevice {
+  currentUserId: number;
+  currentDeviceId: string;
+  currentProfileId: string | null;
+}
+
+/** A group whose devices are loaded. */
 export function DeviceGroup({
   group,
+  anomalies,
+  forceOpen,
+  ...current
+}: {
+  group: DeviceGroupData;
+  anomalies: Map<string, DeviceAnomalyReason>;
+  forceOpen: boolean;
+} & CurrentDevice) {
+  return (
+    <GroupSection
+      group={group}
+      anomalyCount={
+        group.devices.filter((d) => anomalies.has(deviceKey(d.user_id, d.device_id))).length
+      }
+      containsActive={group.devices.some(
+        (d) => d.user_id === current.currentUserId && d.device_id === current.currentDeviceId,
+      )}
+      forceOpen={forceOpen}
+    >
+      <DeviceRows devices={group.devices} anomalies={anomalies} {...current} />
+    </GroupSection>
+  );
+}
+
+/** A user whose devices load when the group opens. */
+export function AccountDeviceGroup({
+  account,
+  medians,
+  forceOpen,
+  ...current
+}: {
+  account: AdminDeviceAccount;
+  medians: Map<PlatformKind, number>;
+  forceOpen: boolean;
+} & CurrentDevice) {
+  const t = useT();
+  return (
+    <GroupSection
+      group={accountGroup(account, t)}
+      anomalyCount={account.flagged_count}
+      containsActive={account.user_id === current.currentUserId && current.currentDeviceId !== ""}
+      forceOpen={forceOpen}
+    >
+      <AccountDeviceRows account={account} medians={medians} {...current} />
+    </GroupSection>
+  );
+}
+
+function AccountDeviceRows({
+  account,
+  medians,
+  ...current
+}: { account: AdminDeviceAccount; medians: Map<PlatformKind, number> } & CurrentDevice) {
+  const t = useT();
+  const { data, isError, refetch } = useAdminUserDevices(account.user_id);
+  const devices = useMemo(() => accountDevices(data ?? [], account), [data, account]);
+  const anomalies = useMemo(() => detectAnomalies(devices, t, medians), [devices, t, medians]);
+
+  if (data) return <DeviceRows devices={devices} anomalies={anomalies} {...current} />;
+  if (isError) {
+    return (
+      <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+        <p role="alert" className="text-muted-foreground text-[0.78125rem]">
+          {t("web.admin.users.detail.activity.devices.failed")}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+  return Array.from({ length: Math.min(account.device_count, 5) }).map((_, i) => (
+    <Skeleton key={i} className="my-0.5 h-11 w-full rounded-md" />
+  ));
+}
+
+function DeviceRows({
+  devices,
   anomalies,
   currentUserId,
   currentDeviceId,
   currentProfileId,
+}: {
+  devices: ListedDevice[];
+  anomalies: Map<string, DeviceAnomalyReason>;
+} & CurrentDevice) {
+  return (
+    <ul className="space-y-0.5">
+      {devices.map((device) => (
+        <li key={`${device.user_id}:${device.device_id}`}>
+          <DeviceRow
+            device={device}
+            isAnomaly={anomalies.has(deviceKey(device.user_id, device.device_id))}
+            active={device.user_id === currentUserId && device.device_id === currentDeviceId}
+            activeProfileId={currentProfileId}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function GroupSection({
+  group,
+  anomalyCount,
+  containsActive,
   forceOpen,
+  children,
 }: {
   group: DeviceGroupData;
-  anomalies: Map<string, DeviceAnomalyReason>;
-  currentUserId: number;
-  currentDeviceId: string;
-  currentProfileId: string | null;
+  anomalyCount: number;
+  containsActive: boolean;
   forceOpen: boolean;
+  /** The devices; rendered, and so loaded, only while the group is open. */
+  children: ReactNode;
 }) {
   const t = useT();
-  const groupAnomalies = group.devices.filter((d) => anomalies.has(d.device_id)).length;
-  const containsActive = group.devices.some(
-    (d) => d.user_id === currentUserId && d.device_id === currentDeviceId,
-  );
   // Default behavior: collapsed. We override to open when (a) the active
   // device lives in this group, or (b) the parent told us to force open
   // (search/filter active, or only one group). User clicks toggle this
@@ -76,10 +197,10 @@ export function DeviceGroup({
               <ArrowUpRight className="h-3 w-3" />
             </Link>
           )}
-          {groupAnomalies > 0 && (
+          {anomalyCount > 0 && (
             <span className="text-destructive-label bg-destructive/10 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] tracking-[0.04em]">
               <AlertTriangle className="h-2.5 w-2.5" />
-              {groupAnomalies}
+              {anomalyCount}
             </span>
           )}
           <span className="text-muted-foreground font-mono text-[0.65625rem] tabular-nums">
@@ -92,18 +213,9 @@ export function DeviceGroup({
         </div>
       </header>
       {open && (
-        <ul id={`device-group-${group.key}`} className="space-y-0.5 px-1.5 pb-1.5">
-          {group.devices.map((device) => (
-            <li key={`${device.user_id}:${device.device_id}`}>
-              <DeviceRow
-                device={device}
-                isAnomaly={anomalies.has(device.device_id)}
-                active={device.user_id === currentUserId && device.device_id === currentDeviceId}
-                activeProfileId={currentProfileId}
-              />
-            </li>
-          ))}
-        </ul>
+        <div id={`device-group-${group.key}`} className="px-1.5 pb-1.5">
+          {children}
+        </div>
       )}
     </section>
   );
@@ -127,12 +239,13 @@ function DeviceRow({
   active,
   activeProfileId,
 }: {
-  device: AdminDeviceSummary;
+  device: ListedDevice;
   isAnomaly: boolean;
   active: boolean;
   activeProfileId: string | null;
 }) {
   const t = useT();
+  const appVersion = formatAppVersion(device.client_version, device.client_build);
   const lastPointerDown = useRef(Number.NEGATIVE_INFINITY);
   const lastPointerUp = useRef(Number.NEGATIVE_INFINITY);
   const kind = classifyPlatform(device.device_platform);
@@ -196,6 +309,12 @@ function DeviceRow({
         </div>
         <div className="text-muted-foreground/80 mt-0.5 flex items-center gap-1.5 truncate text-[0.6875rem]">
           <span className="truncate">{platformLabel(device.device_platform)}</span>
+          {appVersion ? (
+            <>
+              <span className="text-muted-foreground/40">{t("web.admin.devices.separator")}</span>
+              <bdi className="tabular-nums">{appVersion}</bdi>
+            </>
+          ) : null}
           <span className="text-muted-foreground/40">{t("web.admin.devices.separator")}</span>
           <span className={cn("tabular-nums", recency === "<24h" && "text-success-label")}>
             {formatRelative(device.last_updated)}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // SettingClass says whether a restore offers a setting.
@@ -21,8 +22,8 @@ const (
 	// storage, its infrastructure, or its credentials.
 	SettingServerSpecific SettingClass = "server_specific"
 	// settingOtherSection is restored by another section (branding assets
-	// travel with their blobs in collections and artwork), never as a
-	// setting.
+	// travel with their blobs in collections and artwork, and TV settings
+	// with the channels and allowances of a full restore).
 	settingOtherSection SettingClass = "other_section"
 )
 
@@ -116,8 +117,9 @@ var settingRulesByPage = []struct {
 		"policy.":          SettingPortable,
 	}},
 	{pageSignIn, map[string]SettingClass{
-		settingJWTSecret: SettingServerSpecific,
-		"auth.":          SettingPortable,
+		settingJWTSecret:         SettingServerSpecific,
+		settingStreamSigningKeys: SettingServerSpecific,
+		"auth.":                  SettingPortable,
 		// Who may sign in and how: restored only when no wider than here
 		// (SettingKindStricter).
 		"signup.":         SettingPortable,
@@ -187,6 +189,11 @@ var settingRulesByPage = []struct {
 		"ai.":                    SettingPortable,
 		"subtitle_ai.":           SettingPortable,
 		"metadata_ai.":           SettingPortable,
+		// Understory's own model is this server's choice, as ai.chat_model is.
+		"understory.chat_model":       SettingServerSpecific,
+		"understory.reasoning_effort": SettingServerSpecific,
+		"understory.service_tier":     SettingServerSpecific,
+		"understory.":                 SettingPortable,
 	}},
 	{pageEmail, map[string]SettingClass{
 		"email.": SettingExternalService,
@@ -233,6 +240,9 @@ var settingRulesByPage = []struct {
 		"watchsync.simkl.":              SettingExternalService,
 		"taskmanager.":                  SettingPortable,
 		"autoscan.":                     SettingPortable,
+		// The general settings batch cannot write TV settings. Restore
+		// them only with their channels and allowances in a full restore.
+		tv.SettingPrefix: settingOtherSection,
 	}},
 }
 

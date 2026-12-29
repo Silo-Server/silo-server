@@ -21,6 +21,34 @@ const exportDrainReserve = 3 * time.Minute
 // an export row was created.
 const exportSnapshotSkew = time.Minute
 
+// maxHistoryExportUpsert bounds how many exports one statement upserts.
+const maxHistoryExportUpsert = 1000
+
+// historyExportUpsertBatchLen returns how many leading exports one statement
+// can upsert. It stops before an export repeated in the batch: PostgreSQL
+// refuses an upsert that meets a row twice, and the repeat has to see the row
+// the first one left.
+func historyExportUpsertBatchLen(exports []HistoryExport) int {
+	type key struct{ connectionID, historyID string }
+	limit := min(len(exports), maxHistoryExportUpsert)
+	seen := make(map[key]struct{}, limit)
+	for i, export := range exports[:limit] {
+		k := key{export.ConnectionID, export.HistoryID}
+		if _, repeated := seen[k]; repeated {
+			return i
+		}
+		seen[k] = struct{}{}
+	}
+	return limit
+}
+
+// historyExportKeepsStatusSQL is whether a stored export keeps its status when
+// a sync offers it again: it is settled, or out of attempts.
+func historyExportKeepsStatusSQL(stored string) string {
+	return `(` + stored + `.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
+				OR ` + stored + `.attempt_count >= 5)`
+}
+
 // HistoryExportCursor is the last export one pass over the backlog listed, in
 // the backlog's (watched_at, id) order. Listing after it continues the pass, so
 // an export the pass already tried is not tried again before the next sync.

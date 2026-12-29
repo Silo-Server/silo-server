@@ -34,18 +34,6 @@ var errSurroundEncoderUnavailableV3 = errors.New("surround bitstream encoder una
 
 const transformationProbeRetryDelayV3 = 15 * time.Second
 
-// ProbeTransformationRegistryV3 builds a registry without optional tone-map executors.
-func ProbeTransformationRegistryV3(ctx context.Context, ffmpegPath string) *TransformationRegistryV3 {
-	return ProbeTransformationRegistryWithToneMapV3(ctx, ffmpegPath, nil)
-}
-
-// ProbeTransformationRegistryWithToneMapV3 builds the server transformation
-// registry and advertises HDR-to-SDR only when a smoke-tested executor exists.
-func ProbeTransformationRegistryWithToneMapV3(ctx context.Context, ffmpegPath string, toneMapCapabilities tonemap.Capabilities) *TransformationRegistryV3 {
-	registry, _ := ProbeTransformationRegistryWithToneMapV3Result(ctx, ffmpegPath, toneMapCapabilities)
-	return registry
-}
-
 // ProbeTransformationRegistryWithToneMapV3Result reports incomplete baseline
 // probing and caller cancellation. An incomplete optional HEVC probe leaves
 // baseline capabilities usable and marks the registry for a later refresh.

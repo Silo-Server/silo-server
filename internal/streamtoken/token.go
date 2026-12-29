@@ -17,6 +17,10 @@ const (
 	// PlayMethodToneMapDownload makes attested prepared downloads fail closed on
 	// older proxies that do not validate the receipt fields.
 	PlayMethodToneMapDownload = "download_tonemap_v1"
+	// PlayMethodHeldDownload makes a download under the account's download
+	// limits fail closed on older proxies, which would send it without holding
+	// a slot.
+	PlayMethodHeldDownload = "download_held_v1"
 	// PlayMethodToneMapTranscode makes frozen tone-map reconstruction fail
 	// closed on older readers that do not understand its recipe fields.
 	PlayMethodToneMapTranscode = "transcode_tonemap_v1"
@@ -140,6 +144,11 @@ type Claims struct {
 	// caller, and remote artifact ids are internal attempt handles that must
 	// never become saved filenames.
 	DownloadFilename string `json:"dfn,omitempty"`
+	// DownloadID and DownloadClient are the rest of a held download's
+	// downloads.TransferKey: the registered download, empty for a direct one,
+	// and the client it is for.
+	DownloadID     string `json:"dlid,omitempty"`
+	DownloadClient string `json:"dlcl,omitempty"`
 	// ThemeID, ThemeSize and ThemeModifiedUnixNano identify the theme file a
 	// theme token authorizes. A worker refuses the file once its size or
 	// modification time no longer match, until a scan and a new token describe
@@ -224,6 +233,13 @@ type Claims struct {
 	// in the receipt it sends. It is internal to Silo's token.
 	ProbeDevice string `json:"pdev,omitempty"`
 
+	// ProxyNodeID binds a download or bandwidth-probe token to the media
+	// proxy it was issued for, by that proxy's stream_nodes row id, the
+	// identity routed playback binds its egress to. A proxy refuses a token
+	// bound to another proxy. Zero is a token from a server that predates the
+	// binding; proxies accept it until its short lifetime ends.
+	ProxyNodeID int `json:"pxnid,omitempty"`
+
 	// Connection receipt fields (PlayMethodConnectionReceipt; the account is
 	// UserID). DeviceID is the device, Host the serving host, ConnectionClass
 	// the class that carried the bytes. ConnectionKey and PathGeneration are
@@ -299,10 +315,29 @@ func (c *Claims) AuthorizesPlaybackMedia() bool {
 		return false
 	}
 	switch c.PlayMethod {
-	case "", PlayMethodBandwidthProbe, PlayMethodDownload, PlayMethodToneMapDownload, PlayMethodThemeDirect, PlayMethodThemeAAC:
+	case "", PlayMethodBandwidthProbe, PlayMethodDownload, PlayMethodToneMapDownload, PlayMethodHeldDownload, PlayMethodThemeDirect, PlayMethodThemeAAC:
 		return false
 	}
 	return true
+}
+
+// AuthorizesDownload reports whether the token is for a file download.
+func (c *Claims) AuthorizesDownload() bool {
+	if c == nil {
+		return false
+	}
+	switch c.PlayMethod {
+	case PlayMethodDownload, PlayMethodToneMapDownload, PlayMethodHeldDownload:
+		return true
+	}
+	return false
+}
+
+// AttestedDownload reports whether a download must match the token's receipt
+// fields.
+func (c *Claims) AttestedDownload() bool {
+	return c.PlayMethod == PlayMethodToneMapDownload ||
+		c.PlayMethod == PlayMethodHeldDownload && c.DownloadExecutionFingerprint != ""
 }
 
 // Verify parses and validates a stream token JWT string.

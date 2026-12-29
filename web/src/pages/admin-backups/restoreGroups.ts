@@ -7,6 +7,7 @@ import type {
 import { t, type MessageKey } from "@/i18n";
 import { rowKindLabel } from "@/lib/homeRows/catalog";
 
+import { hasMixedReasons } from "./restoreExplanation";
 import { differingSettings, itemKey, type SelectionKeys } from "./restoreModel";
 
 /**
@@ -149,10 +150,11 @@ export function groupSectionItems(items: readonly RestoreItem[]): SectionGroups 
     if (state === "same") same.push(item);
     else if (state !== "blocked") restorable.push(item);
     else {
-      const key = item.reason ?? `status:${item.status}`;
-      const title =
-        (item.reason ? BLOCKED_TITLES[item.reason] : BLOCKED_STATUS_TITLES[item.status]) ??
-        "web.admin.backups.restore.blocked.fallback";
+      // A page kept back for several reasons names each in its row, under the general heading.
+      const mixed = hasMixedReasons(item);
+      const key = mixed ? "mixed" : (item.reason ?? `status:${item.status}`);
+      const known = item.reason ? BLOCKED_TITLES[item.reason] : BLOCKED_STATUS_TITLES[item.status];
+      const title = (!mixed && known) || "web.admin.backups.restore.blocked.fallback";
       const group = blocked.get(key);
       if (group) group.items.push(item);
       else blocked.set(key, { title, items: [item] });

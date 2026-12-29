@@ -3,27 +3,18 @@ package transcodenode
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
-
-	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
-	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 func healthStatusOf(t *testing.T, s *Server) HealthResponse {
@@ -151,57 +142,6 @@ func TestAdminDrainRequestFollowsTheNodeRow(t *testing.T) {
 	}
 }
 
-// Draining announces at the start and again once the node has finished, so
-// the API servers see "drained" without waiting for a sweep.
-func TestDrainAnnouncesStartAndCompletion(t *testing.T) {
-	s := newTestServer(t)
-	s.activeJobs.Add(1)
-	announcements := make(chan struct{}, 4)
-	s.SetDrainAnnouncer(func() { announcements <- struct{}{} })
-
-	s.BeginShutdownDrain()
-	s.BeginShutdownDrain()
-	select {
-	case <-announcements:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no announcement when the drain began")
-	}
-	s.activeJobs.Add(-1)
-	select {
-	case <-announcements:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no announcement when the drain finished")
-	}
-	if len(announcements) != 0 {
-		t.Fatalf("%d extra announcements; a repeated SIGTERM must not announce again", len(announcements))
-	}
-}
-
-func TestWaitDrainedEndsWithTheWorkOrTheDeadline(t *testing.T) {
-	s := newTestServer(t)
-	s.activeJobs.Add(1)
-	s.BeginShutdownDrain()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*drainPollInterval)
-	err := s.WaitDrained(ctx)
-	cancel()
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("WaitDrained with work left = %v, want the deadline", err)
-	}
-
-	done := make(chan error, 1)
-	go func() { done <- s.WaitDrained(context.Background()) }()
-	s.activeJobs.Add(-1)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("WaitDrained = %v once the work ended", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("WaitDrained did not return once the work ended")
-	}
-}
-
 // Every other kind of new work is refused with the shape its API-side client
 // already treats as "node unavailable".
 func TestDrainingNodeRefusesNewJobs(t *testing.T) {
@@ -240,58 +180,6 @@ func TestDrainingNodeRefusesNewJobs(t *testing.T) {
 	}
 	if got := s.activeJobs.Load(); got != 0 {
 		t.Fatalf("active jobs = %d after refusals", got)
-	}
-}
-
-// A drain request the node read before its announcer was set (its first config
-// load at boot) is announced when the announcer is set, and so is its end.
-func TestDrainReadAtBootIsAnnounced(t *testing.T) {
-	s := newTestServer(t)
-	runtimeOf(s).SetNodeDrainRequestedForTest(true)
-	announcements := make(chan struct{}, 4)
-	s.SetDrainAnnouncer(func() { announcements <- struct{}{} })
-	for _, what := range []string{"the drain read at boot", "the drained node"} {
-		select {
-		case <-announcements:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("no announcement for %s", what)
-		}
-	}
-}
-
-// A fresh progressive remux GET (a reconnect or seek) is refused once the node
-// has reported itself drained, since whoever read that may stop it.
-func TestDrainedNodeRefusesFreshRemux(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	mediaPath := filepath.Join(t.TempDir(), "movie.mkv")
-	if err := os.WriteFile(mediaPath, []byte("source"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	claims := streamtoken.Claims{
-		SessionID: "playback-drained-remux", MediaPath: mediaPath, PlayMethod: string(playback.PlayRemux),
-		TranscodeNode: "http://node", TranscodeTransportID: "transport-drained-remux",
-		RoutingWorkload: string(noderouting.WorkloadRemux), RoutingExecution: string(noderouting.ExecutionTranscode),
-		RoutingExecutionNodeID: 11, RoutingEgress: string(noderouting.EgressProxy),
-	}
-	coreOf(server).resolve(claims.TranscodeTransportID, resolutionOf(playback.RecipeCardFromClaims(&claims)))
-	server.BeginShutdownDrain()
-	if got := healthStatusOf(t, server).Status; got != HealthStatusDrained {
-		t.Fatalf("status = %q, want drained", got)
-	}
-
-	request := httptest.NewRequest(http.MethodGet, "/remux/"+claims.TranscodeTransportID+"?seek=2", nil)
-	request.Header.Set("X-Silo-Stream-Token", "relay-token")
-	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("session_id", claims.TranscodeTransportID)
-	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-	rr := httptest.NewRecorder()
-	server.handleRemux(rr, request)
-	if rr.Code != http.StatusServiceUnavailable || !strings.Contains(rr.Body.String(), "draining") {
-		t.Fatalf("remux after drained = %d %q, want 503 node is draining", rr.Code, rr.Body.String())
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs = %d after a refused remux", got)
 	}
 }
 

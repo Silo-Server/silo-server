@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   getCachedEngineCapabilities,
   probeEngineCapabilities,
+  probeExtendedOutput,
   type EngineCapabilities,
 } from "../engine/capabilities";
 import { isBrowserDecodingEnabled } from "../engine/settings";
@@ -18,28 +19,41 @@ export interface BrowserEngineState {
  * turned browser decoding on. The setting is read once per player mount, so a
  * change applies from the next playback.
  */
-export function useBrowserEngineCapabilities(): BrowserEngineState {
-  const [state, setState] = useState<BrowserEngineState>(() => {
-    if (!isBrowserDecodingEnabled()) {
-      return { settled: true, capabilities: null };
-    }
-    const cached = getCachedEngineCapabilities();
-    return cached.settled
-      ? { settled: true, capabilities: cached.capabilities }
-      : { settled: false, capabilities: null };
-  });
-
+export function useBrowserEngineCapabilities(graphicsHDR = false): BrowserEngineState {
+  const [enabled] = useState(isBrowserDecodingEnabled);
+  const [state, setState] = useState(() => ({
+    ...getCachedEngineCapabilities(),
+    graphicsHDR: false,
+  }));
+  // Do not start or replan on a stale answer while moving between outputs.
+  const pending =
+    enabled && (!state.settled || (state.capabilities?.hdr && state.graphicsHDR !== graphicsHDR));
   useEffect(() => {
-    if (state.settled) return;
+    if (!pending) return;
     let cancelled = false;
-    void probeEngineCapabilities().then((capabilities) => {
-      if (!cancelled) setState({ settled: true, capabilities });
-    });
+    void Promise.all([probeEngineCapabilities(), graphicsHDR ? probeExtendedOutput() : false]).then(
+      ([engine, extended]) => {
+        if (cancelled) return;
+        setState({
+          settled: true,
+          graphicsHDR,
+          capabilities: engine && { ...engine, hdrOutput: engine.hdr && extended },
+        });
+      },
+    );
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the decision to probe is made once, at mount
-  }, []);
+  }, [graphicsHDR, pending]);
 
+  if (!enabled) return { settled: true, capabilities: null };
+  if (pending) {
+    // An earlier plan may land during this check. Keep the decoder available
+    // without carrying the previous display's HDR output into the new one.
+    return {
+      settled: false,
+      capabilities: state.capabilities && { ...state.capabilities, hdrOutput: false },
+    };
+  }
   return state;
 }

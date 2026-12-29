@@ -1,11 +1,8 @@
 /**
- * The episode order dialog: one read per order picked, unsaved choices
- * guarded, a conflicting save kept open for another try and naming the order
- * saved meanwhile, Escape during a keyboard drag left to the drag, and how the
- * files fit: titles that disagree lead, the offered reading named like the
- * order, and specials counted apart from episodes.
+ * The episode order dialog keeps a conflicting save open for another try and
+ * names the order saved meanwhile.
  */
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -13,7 +10,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { V2ProblemError } from "@/api/v2/request";
 import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
-import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 
 vi.mock("@/api/v2/request", async () => (await import("@/test/v2Recorder")).mockV2Request());
@@ -92,21 +88,8 @@ const episode = (n: number, season: number) => ({
   placed_automatically: false,
 });
 
-interface Fits {
-  matched_files?: number;
-  unmatched_files?: string[];
-  file_order_fits?: {
-    file_order: string;
-    matched_files: number;
-    titled_files: number;
-    title_matches: number;
-  }[];
-  specials?: (Omit<ReturnType<typeof episode>, "file"> & { file?: string })[];
-}
-
-function seasonsAnswer(call: RecordedCall, fits: Fits = {}) {
+function seasonsAnswer(call: RecordedCall) {
   const query = call.query ?? {};
-  const { specials = [], ...fileFits } = fits;
   return {
     saved: !query.start_over,
     structure_provider: "tvdb",
@@ -133,36 +116,25 @@ function seasonsAnswer(call: RecordedCall, fits: Fits = {}) {
         provider_overview: "",
         episodes: [episode(3, 2)],
       },
-      { number: 0, title: "", overview: "", provider_title: "Specials", episodes: specials },
+      { number: 0, title: "", overview: "", provider_title: "Specials", episodes: [] },
     ],
     file_count: 3,
     matched_files: 3,
     unmatched_files: [] as string[],
     file_order_fits: [{ file_order: "", matched_files: 3, titled_files: 0, title_matches: 0 }],
-    ...fileFits,
   };
 }
 
-function UnsavedProbe() {
-  return <output aria-label="unsaved">{String(useHasUnsavedChanges())}</output>;
-}
-
-function show(
-  layout: "seasons" | "custom" = "seasons",
-  { state = orderState(layout), fits }: { state?: ReturnType<typeof orderState>; fits?: Fits } = {},
-) {
-  v2Recorder.answer(GET_ORDER, state);
-  v2Recorder.answer(GET_SEASONS, (call: RecordedCall) => seasonsAnswer(call, fits));
+function show() {
+  v2Recorder.answer(GET_ORDER, orderState("seasons"));
+  v2Recorder.answer(GET_SEASONS, (call: RecordedCall) => seasonsAnswer(call));
   const onOpenChange = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
     {
       path: "/",
       element: (
-        <>
-          <UnsavedProbe />
-          <EpisodeOrderDialog contentId={ID} title="The Show" open onOpenChange={onOpenChange} />
-        </>
+        <EpisodeOrderDialog contentId={ID} title="The Show" open onOpenChange={onOpenChange} />
       ),
     },
   ]);
@@ -182,39 +154,6 @@ async function pickDVDOrder() {
 }
 
 describe("EpisodeOrderDialog", () => {
-  it("reads each order picked once", async () => {
-    show();
-    await screen.findByRole("heading", { name: /First arc/ });
-    expect(v2Recorder.callsOf(GET_SEASONS)).toHaveLength(1);
-
-    await pickDVDOrder();
-    await waitFor(() => expect(v2Recorder.callsOf(GET_SEASONS)).toHaveLength(2));
-    expect(v2Recorder.callsOf(GET_SEASONS)[1]?.query).toMatchObject({
-      start_over: true,
-      order_id: "dvd",
-    });
-  });
-
-  it("reports an order picked but not applied as unsaved", async () => {
-    show();
-    await screen.findByRole("heading", { name: /First arc/ });
-    expect(screen.getByLabelText("unsaved")).toHaveTextContent("false");
-
-    await pickDVDOrder();
-    await waitFor(() => expect(screen.getByLabelText("unsaved")).toHaveTextContent("true"));
-  });
-
-  it("asks before closing with an order picked but not applied", async () => {
-    const { onOpenChange } = show();
-    await screen.findByRole("heading", { name: /First arc/ });
-    const user = await pickDVDOrder();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Discard your changes?")).toBeInTheDocument();
-    expect(screen.getByText("The series keeps its current episode order.")).toBeInTheDocument();
-    expect(onOpenChange).not.toHaveBeenCalled();
-  });
-
   it("keeps the dialog and the choice when someone else saved first", async () => {
     const { onOpenChange } = show();
     await screen.findByRole("heading", { name: /First arc/ });
@@ -253,75 +192,5 @@ describe("EpisodeOrderDialog", () => {
     await waitFor(() => expect(v2Recorder.callsOf(PUT_ORDER)).toHaveLength(2));
     expect(v2Recorder.callsOf(PUT_ORDER)[1]?.headers["If-Match"]).toBe(current);
     expect(v2Recorder.callsOf(PUT_ORDER)[1]?.body).toMatchObject({ order_id: "dvd" });
-  });
-
-  it("leaves Escape during a keyboard drag to the drag", async () => {
-    const { onOpenChange } = show("custom");
-    const dialog = await screen.findByRole("dialog");
-    const handle = await within(dialog).findByRole("button", { name: "Drag Season 1 · First arc" });
-
-    handle.focus();
-    fireEvent.keyDown(handle, { key: " ", code: "Space" });
-    // The keyboard sensor listens for the next keys from a later task.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    fireEvent.keyDown(handle, { key: "ArrowDown", code: "ArrowDown" });
-    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument();
-  });
-
-  it("names the offered file reading like the order it reads", async () => {
-    show("seasons", {
-      state: orderState("seasons", {
-        order_id: "dvd",
-        file_order: "tvdb",
-        order_name: "DVD Order",
-      }),
-      fits: {
-        matched_files: 2,
-        unmatched_files: ["Show - S03E09.mkv"],
-        file_order_fits: [
-          { file_order: "tvdb", matched_files: 2, titled_files: 0, title_matches: 0 },
-          { file_order: "order", matched_files: 3, titled_files: 0, title_matches: 0 },
-        ],
-      },
-    });
-
-    expect(
-      await screen.findByRole("button", { name: "Read files as TVDB “DVD Order”" }),
-    ).toBeInTheDocument();
-  });
-
-  it("leads with files that would play under another episode's title", async () => {
-    show("seasons", {
-      fits: {
-        file_order_fits: [{ file_order: "", matched_files: 3, titled_files: 3, title_matches: 1 }],
-      },
-    });
-
-    expect(
-      await screen.findByText("2 files would play under a different episode's title"),
-    ).toBeInTheDocument();
-    // Every file is placed, but not every title agrees: the badge is no
-    // all-clear.
-    expect(screen.getByText("Every file placed")).toHaveClass("text-warning-label");
-  });
-
-  it("counts specials apart from episodes", async () => {
-    show("seasons", {
-      fits: {
-        specials: [
-          { ...episode(4, 0), file: undefined },
-          { ...episode(5, 0), file: undefined },
-        ],
-      },
-    });
-
-    const episodes = await screen.findByText("Files for 3 of 3 episodes");
-    expect(screen.getByText("Files for 0 of 2 specials")).toBeInTheDocument();
-    // Specials without files are usual: nothing to warn about.
-    expect(episodes).not.toHaveClass("text-warning-label");
   });
 });

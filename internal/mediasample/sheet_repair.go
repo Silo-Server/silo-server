@@ -2,8 +2,11 @@ package mediasample
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // A sampled list gives each sample the keyframe at or before its time. Two
@@ -196,7 +199,12 @@ func (a attemptRun) repair(req Request, run *sheetAssembler, cells []int, inputS
 	collector := newSheetAssembler(*req.Sheets, times, true, 0, list.span)
 	collector.plan = plan
 	collector.candidates = make([]sheetCandidate, len(times))
-	finished := a.exec(req, args, stdinBytes, collector, collector.line) == nil
+	failure := a.exec(req, args, stdinBytes, collector, collector.line)
+	if failure != nil && failure.Crashed() {
+		slog.WarnContext(a.ctx, "ffmpeg crashed while repairing seek previews; keeping the frames it made",
+			"component", "mediasample", "decoder", failure.Decoder, "error", failure.Err, "stderr_tail", fspath.RedactRelayed(failure.StderrTail))
+	}
+	finished := failure == nil
 	if (finished && collector.close() != nil) || (!finished && collector.broken()) {
 		return
 	}

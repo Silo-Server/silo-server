@@ -78,14 +78,27 @@ func (r *ImageLadderBackfillStateRepository) MarkAttempt(ctx context.Context) er
 }
 
 // ConfirmBackfilled authoritatively checks the artwork state and records the
-// version in one transaction. The singleton row lock coordinates with the
-// database trigger installed for rolling upgrades: a late old worker either
-// publishes first and is visible to this check, or publishes afterward and
-// reopens the version itself.
+// version. The singleton row lock coordinates with the database trigger
+// installed for rolling upgrades: a late old worker either publishes first and
+// is visible to this check, or publishes afterward and reopens the version
+// itself.
+//
+// Every publication of cached artwork waits for that lock, and checking the
+// whole catalog can take a minute. So that check runs first, without it, and
+// the check under the lock covers only the rows written since.
 func (r *ImageLadderBackfillStateRepository) ConfirmBackfilled(ctx context.Context, version int) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, nil
 	}
+	since, err := ladderWriteHorizon(ctx, r.pool)
+	if err != nil {
+		return false, err
+	}
+	var remaining bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (`+ladderRemainingRowsSQL(ladderCandidateRowsSQL())+`)`).Scan(&remaining); err != nil {
+		return false, fmt.Errorf("checking image ladder backfill remainder: %w", err)
+	}
+
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return false, fmt.Errorf("starting image ladder backfill confirmation: %w", err)
@@ -102,13 +115,10 @@ func (r *ImageLadderBackfillStateRepository) ConfirmBackfilled(ctx context.Conte
 		return false, fmt.Errorf("locking image ladder backfill state: %w", err)
 	}
 
-	var remaining bool
-	if err := tx.QueryRow(ctx, `
-		WITH all_candidates AS (`+ladderCandidateRowsSQL()+`
-		)
-		SELECT EXISTS (SELECT 1 FROM all_candidates)
-	`).Scan(&remaining); err != nil {
-		return false, fmt.Errorf("confirming image ladder backfill remainder: %w", err)
+	if !remaining {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (`+ladderRemainingRowsSQL(ladderCandidateRowsSinceSQL())+`)`, since).Scan(&remaining); err != nil {
+			return false, fmt.Errorf("confirming image ladder backfill remainder: %w", err)
+		}
 	}
 	if remaining {
 		if _, err := tx.Exec(ctx, `

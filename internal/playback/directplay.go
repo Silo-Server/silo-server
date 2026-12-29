@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -85,12 +86,32 @@ func MediaMIMETypes() []string {
 	return slices.Compact(types)
 }
 
+// directStreamOutcomeRevoked is the outcome of a direct stream that
+// DirectPlayOptions.Abort ended: the server withdrew it, the client neither
+// left nor stalled.
+const directStreamOutcomeRevoked httpstream.StreamOutcome = "revoked"
+
+// DirectPlayOptions adjusts ServeDirectPlayWithOptions.
+type DirectPlayOptions struct {
+	// Abort ends the response early when it is closed. A direct-play response
+	// can be one request for the rest of the file, so an entry check cannot
+	// stop it once it has started: a revocation has to break the write
+	// itself. Callers that serve a playback session pass OpenStreams.Watch's
+	// channel.
+	Abort <-chan struct{}
+}
+
 // ServeDirectPlay serves a media file with HTTP byte-range support.
 // Uses http.ServeContent for proper range handling, which supports
 // Range requests, conditional requests (including If-Match, If-Range, and
 // If-None-Match), and Content-Type detection. A file whose entity tag cannot be
 // computed is served without an ETag.
 func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) error {
+	return ServeDirectPlayWithOptions(w, r, filePath, DirectPlayOptions{})
+}
+
+// ServeDirectPlayWithOptions is ServeDirectPlay with the given options.
+func ServeDirectPlayWithOptions(w http.ResponseWriter, r *http.Request, filePath string, opts DirectPlayOptions) error {
 	// Media bodies routinely take longer than the server's absolute
 	// WriteTimeout; roll the write deadline with progress instead.
 	streamWriter := httpstream.NewRollingDeadlineWriter(w)
@@ -139,12 +160,22 @@ func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) er
 	hadIfRange := len(r.Header.Values("If-Range")) > 0
 	ifRangeResult := directStreamIfRangeResult(r, etag, stat.ModTime())
 	directStreamActive.Inc()
+	// The declared length is then left unmet, so the client sees a broken
+	// response and not the end of the file.
+	stopAbort := OnAbort(opts.Abort, func() { _ = streamWriter.Abort() })
+	// Also on a panic out of ServeContent: the abort must not reach a
+	// connection this response has left.
+	defer stopAbort()
 	http.ServeContent(w, r, stat.Name(), stat.ModTime(), f)
+	revoked := stopAbort()
 	outcome := streamWriter.Outcome(r.Context())
+	if revoked {
+		outcome = directStreamOutcomeRevoked
+	}
 	status := streamWriter.StatusCode()
 	bytesSent := streamWriter.BytesWritten()
 	rangeStart := directStreamRangeStart(status, w.Header().Get("Content-Range"))
-	recordDirectStreamEnd(outcome, status, bytesSent, rangeStart)
+	recordDirectStreamEnd(outcome, status, rangeStart)
 	logAttrs := []any{
 		"component", "playback",
 		"outcome", outcome,
@@ -169,6 +200,8 @@ func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) er
 	return nil
 }
 
+// directPlayResponseWriter adds the file size to a 416 and counts the body into
+// silo_direct_stream_bytes_sent_total as it is sent.
 type directPlayResponseWriter struct {
 	*httpstream.RollingDeadlineWriter
 	size int64
@@ -179,6 +212,21 @@ func (w *directPlayResponseWriter) WriteHeader(status int) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", w.size))
 	}
 	w.RollingDeadlineWriter.WriteHeader(status)
+}
+
+func (w *directPlayResponseWriter) Write(p []byte) (int, error) {
+	n, err := w.RollingDeadlineWriter.Write(p)
+	directStreamBytesSent.Add(float64(n))
+	return n, err
+}
+
+// ReadFrom keeps the sendfile path of the writer below and counts each slice
+// of at most httpstream.ReadFromChunkDefault bytes as it lands, so the counter
+// moves while a long response runs.
+func (w *directPlayResponseWriter) ReadFrom(r io.Reader) (int64, error) {
+	return httpstream.ForwardReadFrom(w.RollingDeadlineWriter, w, r, httpstream.ReadFromChunkDefault, func(n int64, _ error) {
+		directStreamBytesSent.Add(float64(n))
+	})
 }
 
 func directStreamRangeStart(status int, contentRange string) int64 {

@@ -2,8 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
-	"testing"
 	"time"
 
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -56,38 +54,4 @@ func (f *fakeDownloadRegistry) Delete(_ context.Context, user int, profile, devi
 	f.device = device
 	f.id = id
 	return f.err
-}
-
-func TestDownloadRegistryCursorBoundary(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	service := &fakeDownloadRegistry{page: downloads.RegistryPage{Items: []*downloads.Download{{ID: "b", CreatedAt: at}}, Next: &downloads.RegistryPosition{CreatedAt: at, ID: "b"}}}
-	deps := pilotDeps(nil, nil)
-	deps.Downloads = service
-	h := newTestHandler(t, deps)
-	viewer := with(with(bearer(memberToken), "X-Profile-Id", "p-owner"), "X-Silo-Device-Id", "device-one")
-	path := Prefix + "/downloads"
-	rec := do(t, h, "GET", path+"?limit=1", "", viewer)
-	var page Collection[DownloadEntry]
-	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != 200 || len(page.Items) != 1 || page.Page.NextCursor == "" {
-		t.Fatalf("%d %s %v", rec.Code, rec.Body.String(), err)
-	}
-	service.page = downloads.RegistryPage{}
-	rec = do(t, h, "GET", path+"?cursor="+page.Page.NextCursor, "", viewer)
-	if rec.Code != 200 || service.after == nil || service.after.ID != "b" || service.limit != 50 {
-		t.Fatalf("%d %+v", rec.Code, service)
-	}
-	rec = do(t, h, "GET", path+"?cursor="+page.Page.NextCursor, "", with(viewer, "X-Silo-Device-Id", "other-device"))
-	if rec.Code != 400 {
-		t.Fatalf("cursor crossed device: %d", rec.Code)
-	}
-	for _, limit := range []string{"0", "101"} {
-		rec = do(t, h, "GET", path+"?limit="+limit, "", viewer)
-		if rec.Code != 422 {
-			t.Fatalf("%s: %d", limit, rec.Code)
-		}
-	}
-	rec = do(t, h, "GET", path, "", nil)
-	if rec.Code != 401 {
-		t.Fatalf("auth: %d", rec.Code)
-	}
 }

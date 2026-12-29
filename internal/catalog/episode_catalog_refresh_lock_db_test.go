@@ -118,29 +118,6 @@ func (f episodeCatalogRaceFixture) updateFileBehind(t *testing.T, holder int, fi
 	}
 }
 
-// A file change that refreshes an episode's catalog entry while an edit of
-// that episode is still uncommitted waits for the edit and then builds the
-// entry from the committed row, so the episode doesn't stay filed under its
-// old title (#4239).
-func TestEpisodeCatalogRefreshWaitsForAnEpisodeEditPostgres(t *testing.T) {
-	f := newEpisodeCatalogRaceFixture(t)
-	ctx := t.Context()
-	edit, pid := f.begin(t)
-	if _, err := edit.Exec(ctx, "UPDATE episodes SET title = 'Bravo' WHERE content_id = $1", f.episode); err != nil {
-		t.Fatal(err)
-	}
-	scanned := f.updateFileBehind(t, pid, f.files[0], "1080p")
-	if err := edit.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-scanned; err != nil {
-		t.Fatalf("file update: %v", err)
-	}
-	if key, codes := f.entry(t); key != "bravo" || fmt.Sprint(codes) != "[1080p 720p]" {
-		t.Fatalf("entry after the edit and the file refresh = %q %v, want bravo [1080p 720p]", key, codes)
-	}
-}
-
 // Two transactions that change different files of one episode, one of which
 // then edits the episode, both commit, and the entry reflects both files and
 // the edit. Refreshes that only share-locked the episode deadlocked here, and

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 
-GO_JOBS = ("go-lint", "go-vet", "go-test", "go-integration", "go-db-pins", "go-db-auth")
+GO_JOBS = ("go-lint", "go-contracts", "go-test")
 WEB_JOBS = ("web", "web-test")
 # Run on every event regardless of what the diff touched.
 ALWAYS_JOBS = ("repo-checks",)
@@ -20,6 +20,14 @@ GO_ONLY_CONTRACTS = frozenset("contracts/api/v2/" + name for name in (
     "breaking-approvals.json", "breaking-approvals.schema.json",
 ))
 
+
+# Web files that Go tests or generators read.
+GO_INPUTS_IN_WEB = frozenset({
+    "web/src/lib/homeRows/__fixtures__/recipeCatalog.v2.json",
+    "web/src/lib/scanCode.vectors.json",
+    "web/src/player/utils/subtitleSelectionConformance.json",
+})
+GO_INPUTS_IN_WEB_PREFIX = "web/public/vendor/pdfjs/standard_fonts/"
 
 # Inputs and outputs that can change web/src/lib/settingsContract.ts.
 WEB_SETTINGS_BINDING_EXACT = frozenset({
@@ -32,7 +40,6 @@ WEB_SETTINGS_BINDING_EXACT = frozenset({
     "web/pnpm-lock.yaml",
     "web/.prettierignore",
     "web/src/lib/settingsContract.ts",
-    "web/src/lib/settingsConformance.json",
 })
 WEB_SETTINGS_BINDING_PREFIXES = (
     ".github/",
@@ -96,6 +103,10 @@ def classify(paths):
         if (not parts or path.startswith("/") or ".." in parts
                 or any(ord(char) < 32 for char in path)):
             return all_jobs("unrecognized path")
+        # dbpins refuses a misnamed list, Markdown included, so a pull request that adds one must run it.
+        if path.startswith("scripts/ci/db-contracts/") and path != "scripts/ci/db-contracts/README.md":
+            go = True
+            continue
         if (path == ".github/evidence.yml"
                 or (path.startswith((".github/ISSUE_TEMPLATE/", ".github/DISCUSSION_TEMPLATE/")) and path.endswith((".yml", ".yaml", ".md")))
                 or (path.endswith(".md") and path.startswith((".github/", "scripts/", "cmd/")))):
@@ -120,15 +131,7 @@ def classify(paths):
                 or path.startswith(".golangci")):
             go = web = True
         elif path.startswith("web/"):
-            # Bindings and assets read by Go tests require both sets of checks.
-            if (path.endswith(".go") or path.startswith((
-                    "web/src/api/v2/", "web/src/settings/",
-                    "web/public/images/collection-templates/",
-                    "web/assets-source/collection-templates/",
-                    "web/public/vendor/pdfjs/standard_fonts/"))
-                    or path in {"web/index.html", "web/src/lib/settingsContract.ts",
-                                "web/src/lib/settingsConformance.json",
-                                "web/src/pages/admin-settings/settingsWorkerDefaults.ts"}):
+            if path.endswith(".go") or path in GO_INPUTS_IN_WEB or path.startswith(GO_INPUTS_IN_WEB_PREFIX):
                 go = True
             web = True
         elif path.startswith(("internal/", "migrations/", "pkg/")) or path.endswith(".go"):

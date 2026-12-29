@@ -26,7 +26,12 @@ export function CalmPage({
   return (
     // One column that may shrink below its content's width, so a row of pills
     // scrolls instead of pushing the list past the right edge of a phone.
-    <div className={cn("grid max-w-[1000px] grid-cols-[minmax(0,1fr)]", padBottom && "pb-24")}>
+    <div
+      className={cn(
+        "grid max-w-[1000px] grid-cols-[minmax(0,1fr)] [--activity-inset:max(var(--page-gutter),100vw_-_1rem_-_var(--shell-sidebar)_-_var(--page-gutter)_-_1000px)]",
+        padBottom && "pb-24",
+      )}
+    >
       <PageHeader title={title} subtitle={subtitle} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6">{children}</div>
     </div>

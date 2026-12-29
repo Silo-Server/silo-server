@@ -404,6 +404,7 @@ func (reg *Registry) listLibrarySections(ctx context.Context, in *LibrarySection
 	for _, s := range view.Sections {
 		out.Sections = append(out.Sections, sectionOf(s, sel))
 	}
+	reg.attachCustomOverlaysToSections(ctx, out.Sections)
 	return &SectionCollectionOutput{Body: out}, nil
 }
 
@@ -423,7 +424,9 @@ func (reg *Registry) getLibrarySectionItems(ctx context.Context, in *LibrarySect
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &SectionOutput{Body: sectionOf(view, reg.ratingSelection(ctx))}, nil
+	sec := sectionOf(view, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(sec.Items)...)
+	return &SectionOutput{Body: sec}, nil
 }
 
 func instantOfStamp(s string) *Instant {

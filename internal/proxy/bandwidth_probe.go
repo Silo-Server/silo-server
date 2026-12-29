@@ -25,7 +25,7 @@ var probeWriteTimeout = 2 * time.Minute
 var probeEndHook func()
 
 func (s *Server) handleBandwidthProbe(w http.ResponseWriter, r *http.Request) {
-	claims := s.verifyToken(w, r)
+	claims := s.verifyProxyBoundToken(w, r)
 	if claims == nil {
 		return
 	}
@@ -80,13 +80,13 @@ func (s *Server) probeReceipt(r *http.Request, claims *streamtoken.Claims) strin
 		return ""
 	}
 	nodeID, known := s.currentNodeRowID()
-	if !known || nodeID <= 0 {
+	if !known || nodeID <= 0 || s.receipts == nil {
 		return ""
 	}
-	receipt, err := streamtoken.Sign(streamtoken.Claims{
+	receipt, err := s.receipts.SignReceipt(streamtoken.Claims{
 		PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: claims.UserID, DeviceID: claims.ProbeDevice,
 		Host: fmt.Sprintf("node:%d", nodeID), ConnectionClass: streamtoken.ConnectionClassRegular,
-	}, s.watcher.Config().Auth.JWTSecret, connectionReceiptLifetime)
+	}, connectionReceiptLifetime)
 	if err != nil {
 		slog.WarnContext(r.Context(), "bandwidth probe receipt not signed", "component", "proxy", "error", err)
 		return ""

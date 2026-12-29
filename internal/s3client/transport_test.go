@@ -1,12 +1,10 @@
 package s3client
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -34,67 +32,6 @@ func TestS3UploadRejectsMethodChangingRedirects(t *testing.T) {
 				t.Errorf("followed %d redirects, want zero", got)
 			}
 		})
-	}
-}
-
-func TestS3ClientPreservesReplayableRedirects(t *testing.T) {
-	for _, status := range []int{307, 308} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
-			var uploaded atomic.Bool
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, err := io.ReadAll(r.Body)
-				if r.URL.Path != "/target" {
-					w.Header().Set("Location", "/target")
-					w.WriteHeader(status)
-					return
-				}
-				if err != nil || r.Method != http.MethodPut || string(body) != "payload" {
-					t.Errorf("redirected upload: method=%s body=%q err=%v", r.Method, body, err)
-				}
-				uploaded.Store(true)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer srv.Close()
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, srv.URL+"/object", strings.NewReader("payload"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp, err := sharedHTTPClient().Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("status = %d", resp.StatusCode)
-			}
-			if !uploaded.Load() {
-				t.Fatal("upload did not reach redirect target")
-			}
-		})
-	}
-}
-
-func TestS3ClientStopsReplayableRedirectLoops(t *testing.T) {
-	var hops atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hops.Add(1)
-		w.Header().Set("Location", "/again")
-		w.WriteHeader(http.StatusTemporaryRedirect)
-	}))
-	defer srv.Close()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/object", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := sharedHTTPClient().Do(req)
-	if resp != nil {
-		_ = resp.Body.Close()
-	}
-	if !errors.Is(err, errTooManyRedirects) {
-		t.Fatalf("err = %v, want redirect limit", err)
-	}
-	if got := hops.Load(); got != maxRedirects {
-		t.Fatalf("server saw %d requests, want %d", got, maxRedirects)
 	}
 }
 

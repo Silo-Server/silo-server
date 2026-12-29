@@ -9,7 +9,7 @@
  */
 export type ProbeMode = "quick" | "accurate";
 
-export const PROBE_WINDOW_MS = 500;
+const PROBE_WINDOW_MS = 500;
 /** A probe whose first byte has not arrived by then is abandoned. */
 export const PROBE_FIRST_BYTE_DEADLINE_MS = 10_000;
 /** The contract's floor for an estimate; a result under it measured nothing. */
@@ -26,7 +26,7 @@ interface ModeLimits {
   settleWindows: number;
 }
 
-export const PROBE_MODES: Record<ProbeMode, ModeLimits> = {
+const PROBE_MODES: Record<ProbeMode, ModeLimits> = {
   quick: { bytes: 100_000_000, maxMs: 3_000, settleWindows: 2 },
   accurate: { bytes: 1_000_000_000, maxMs: 10_000, settleWindows: 6 },
 };

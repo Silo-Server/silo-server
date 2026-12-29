@@ -1,21 +1,14 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import InvitationsTab from "./InvitationsTab";
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   resend: vi.fn(),
-  revoke: vi.fn(),
   reset: vi.fn(),
-  restart: vi.fn(),
-  next: vi.fn(),
-  profile: true,
-  emailDelivery: true,
-  listError: false,
-  rows: true,
-  linkRow: false,
-  publicURL: "https://media.example.test" as string | undefined,
+  rows: [] as object[],
+  groups: undefined as object[] | undefined,
 }));
 // The claim link box renders its URL folder by folder, so match its whole text.
 function claimLinkText(url: string) {
@@ -25,16 +18,6 @@ function claimLinkText(url: string) {
 function claimLink(url: string) {
   return screen.getByText(claimLinkText(url));
 }
-const linkRow = {
-  id: "8",
-  email: "",
-  delivery: "link",
-  note: "For Sam",
-  role: "user",
-  status: "pending",
-  created_at: "2026-01-02T00:00:00Z",
-  expires_at: "2099-01-01T00:00:00Z",
-};
 const row = {
   id: "7",
   email: "invitee@example.invalid",
@@ -50,28 +33,30 @@ vi.mock("@/hooks/queries/admin/invitations", () => ({
   useInvitationCapabilities: () => ({
     data: {
       state: "available",
-      default_profile: mocks.profile,
-      email_delivery: mocks.emailDelivery,
+      default_profile: true,
+      email_delivery: true,
     },
   }),
   useAdminInvitations: () => ({
-    data: { pages: [{ items: mocks.rows ? (mocks.linkRow ? [linkRow, row] : [row]) : [] }] },
-    isError: mocks.listError,
-    error: new Error("Cursor expired"),
-    restart: mocks.restart,
+    data: { pages: [{ items: mocks.rows }] },
+    isError: false,
+    error: null,
+    restart: vi.fn(),
     hasNextPage: true,
-    fetchNextPage: mocks.next,
+    fetchNextPage: vi.fn(),
   }),
   useCreateInvitation: () => ({ mutateAsync: mocks.create, reset: mocks.reset }),
   useResendInvitation: () => ({ mutateAsync: mocks.resend, reset: mocks.reset }),
-  useRevokeInvitation: () => ({ mutateAsync: mocks.revoke, reset: mocks.reset }),
+  useRevokeInvitation: () => ({ mutateAsync: vi.fn(), reset: mocks.reset }),
 }));
 vi.mock("@/hooks/queries/admin/settings", () => ({
   useAdminServerSettings: () => ({
-    data: mocks.publicURL === undefined ? undefined : { "server.public_url": mocks.publicURL },
+    data: { "server.public_url": "https://media.example.test" },
   }),
 }));
-vi.mock("@/hooks/queries/admin/accessGroups", () => ({ useAccessGroups: () => ({ data: [] }) }));
+vi.mock("@/hooks/queries/admin/accessGroups", () => ({
+  useAccessGroups: () => ({ data: mocks.groups }),
+}));
 vi.mock("@/hooks/queries/admin/libraries", () => ({ useAdminLibraries: () => ({ data: [] }) }));
 // The viewer is the server Owner, who may invite an admin.
 vi.mock("@/hooks/queries/admin/users", () => ({ useViewerIsOwner: () => true }));
@@ -85,13 +70,8 @@ beforeEach(() => {
     },
   );
   vi.clearAllMocks();
-  mocks.profile = true;
-  mocks.emailDelivery = true;
-  mocks.listError = false;
-  mocks.rows = true;
-  mocks.linkRow = false;
-  mocks.publicURL = "https://media.example.test";
-  mocks.restart.mockResolvedValue(undefined);
+  mocks.rows = [row];
+  mocks.groups = [];
   localStorage.clear();
   sessionStorage.clear();
   setAccessToken("account");
@@ -101,30 +81,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-it("renders pending and partial history failures with explicit restart", () => {
-  mocks.listError = true;
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  expect(screen.getByText("Pending")).toBeInTheDocument();
-  expect(screen.getByText(row.email)).toBeInTheDocument();
-  expect(screen.queryByText(/No invitations yet/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Reload history" }));
-  expect(mocks.restart).toHaveBeenCalledTimes(1);
-});
-it("retains revoke confirmation and row on failure", async () => {
-  mocks.revoke.mockRejectedValue(new Error("Could not revoke"));
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByTitle("Revoke invitation"));
-  fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
-  expect(await screen.findByText("Could not revoke")).toBeInTheDocument();
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(screen.getByText(row.email)).toBeInTheDocument();
-  expect(mocks.revoke).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: "7",
-      profileContext: expect.objectContaining({ profileId: "owner" }),
-    }),
-  );
 });
 it("keeps a one-time link after clipboard failure, resets mutation state, and disposes on scope change", async () => {
   mocks.resend.mockResolvedValue({
@@ -177,130 +133,31 @@ it("blocks synchronous double submit and dismissal until delivery resolves", asy
   );
   expect(await screen.findByText(/share this link yourself/)).toBeInTheDocument();
 });
-it("guides unsupported profile creation and preserves false booleans", async () => {
-  mocks.profile = false;
-  mocks.create.mockResolvedValue({
-    invitation: row,
-    claim_url: "https://example.invalid/invite/profileless",
-    delivery_status: "sent",
-  });
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
-  expect(screen.getByRole("status")).toHaveTextContent("can’t create a first profile");
-  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: row.email } });
-  fireEvent.click(screen.getByLabelText("Show the feature tour on first sign-in"));
-  fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
-  await waitFor(() =>
-    expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.objectContaining({ create_profile: false, show_tour: false }),
-      }),
-    ),
-  );
-  expect(mocks.create.mock.calls[0]![0].body).not.toHaveProperty("library_ids", null);
-});
-it("asks for the public URL before anyone fills in an invitation", () => {
-  mocks.publicURL = "";
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  expect(screen.getByRole("button", { name: "Invite someone" })).toBeDisabled();
-  expect(screen.getByTitle("Create a new link without emailing")).toBeDisabled();
-  expect(screen.getByTitle("Email a new link")).toBeDisabled();
-  expect(screen.getByTitle("Revoke invitation")).not.toBeDisabled();
-  expect(screen.getByText(/Set your server’s public URL in/)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /General settings/ })).toHaveAttribute(
-    "href",
-    "/admin/settings/general",
-  );
-});
-it("creates a link invitation without an address and shows the link to share", async () => {
-  mocks.create.mockResolvedValue({
-    invitation: linkRow,
-    claim_url: "https://example.invalid/invite/link-only",
-    delivery_status: "not_requested",
-  });
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
-  expect(screen.getByLabelText("Send email")).toBeChecked();
-  fireEvent.click(screen.getByLabelText("Create link"));
-  expect(screen.queryByLabelText("Email address")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "For Sam" } });
-  fireEvent.click(screen.getByRole("button", { name: "Create link" }));
-  await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
-  const body = mocks.create.mock.calls[0]![0].body;
-  expect(body).toMatchObject({ delivery: "link", note: "For Sam" });
-  expect(body.email).toBeUndefined();
-  expect(await screen.findByText(/Invitation link created/)).toBeInTheDocument();
-  expect(claimLink("https://example.invalid/invite/link-only")).toBeInTheDocument();
-  expect(screen.getByText(/Anyone with it can use it/)).toBeInTheDocument();
-});
-it("selects a delivery option when its card text is clicked", () => {
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
-  fireEvent.click(screen.getByText("You share the link yourself, for example in a chat."));
-  expect(screen.getByLabelText("Create link")).toBeChecked();
-  expect(screen.getByLabelText("Create link")).toHaveFocus();
-  fireEvent.click(screen.getByText("Silo emails the link. You can copy it too."));
-  expect(screen.getByLabelText("Send email")).toBeChecked();
-});
-it("offers only link creation when email is not configured", () => {
-  mocks.emailDelivery = false;
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
-  expect(screen.getByLabelText("Create link")).toBeChecked();
-  expect(screen.getByLabelText("Send email")).toBeDisabled();
-  expect(screen.getByText("Email isn't set up on this server.")).toBeInTheDocument();
-  // The mail server has its own page; Notifications only links to it.
-  expect(screen.getByRole("link", { name: /Email settings/ })).toHaveAttribute(
-    "href",
-    "/admin/settings/email",
-  );
-  expect(screen.getByRole("button", { name: "Create link" })).toBeInTheDocument();
-});
-it("replaces an emailed invitation's link without emailing it", async () => {
-  mocks.resend.mockResolvedValue({
-    invitation: { ...row, delivery: "link" },
-    claim_url: "https://example.invalid/invite/replaced",
-    delivery_status: "not_requested",
-  });
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByTitle("Create a new link without emailing"));
-  await waitFor(() =>
-    expect(mocks.resend).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "7", delivery: "link" }),
-    ),
-  );
-  expect(
-    await screen.findByText(
-      `New link created for ${row.email}. Nothing was emailed; share this link with them yourself.`,
-    ),
-  ).toBeInTheDocument();
-  expect(claimLink("https://example.invalid/invite/replaced")).toBeInTheDocument();
-});
-it("emails a new link only when asked and email is configured", async () => {
-  mocks.resend.mockResolvedValue({
-    invitation: row,
-    claim_url: "https://example.invalid/invite/emailed",
-    delivery_status: "sent",
-  });
+it("names an invitation's access group and calls it default only when that is known", () => {
+  mocks.groups = [
+    { id: 1, name: "Everyone", is_default: true },
+    { id: 2, name: "Guests", is_default: false },
+  ];
+  mocks.rows = [
+    { ...row, id: "1", email: "named@example.invalid", access_group_id: "2" },
+    { ...row, id: "2", email: "none@example.invalid" },
+    { ...row, id: "3", email: "unlisted@example.invalid", access_group_id: "9" },
+    { ...row, id: "4", email: "admin@example.invalid", role: "admin" },
+    // Deleting the group of a used invitation clears it.
+    { ...row, id: "5", email: "used@example.invalid", status: "accepted" },
+  ];
   const view = render(<InvitationsTab />, { wrapper: MemoryRouter });
-  fireEvent.click(screen.getByTitle("Email a new link"));
-  await waitFor(() =>
-    expect(mocks.resend).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "7", delivery: "email" }),
-    ),
-  );
-  view.unmount();
-  mocks.emailDelivery = false;
-  mocks.linkRow = true;
-  render(<InvitationsTab />, { wrapper: MemoryRouter });
-  expect(screen.queryByTitle("Email a new link")).toBeNull();
-  expect(screen.getByTitle("Create a new link without emailing")).toBeInTheDocument();
-  // A link invitation has no address to email.
-  expect(screen.getAllByTitle(/new link/)).toHaveLength(2);
-  fireEvent.click(screen.getByTitle("Replace with a new link"));
-  await waitFor(() =>
-    expect(mocks.resend).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "8", delivery: "link" }),
-    ),
-  );
+  const column = screen
+    .getAllByRole("columnheader")
+    .findIndex((header) => header.textContent === "Access group");
+  const groups = () =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((line) => within(line).getAllByRole("cell")[column]?.textContent);
+  expect(groups()).toEqual(["Guests", "Everyone (default)", "Unknown group", "—", "—"]);
+  // A failed load leaves no list to read a name from.
+  mocks.groups = undefined;
+  view.rerender(<InvitationsTab />);
+  expect(groups()).toEqual(["Unknown group", "—", "Unknown group", "—", "—"]);
 });

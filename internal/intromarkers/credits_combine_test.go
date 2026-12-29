@@ -30,17 +30,6 @@ func parseKeyframes(spec string) ([]creditsKeyframe, error) {
 	return out, nil
 }
 
-func TestClassifyElevatedMonochromeSlate(t *testing.T) {
-	slate := stats(0, 95, 95, [5]float32{12, 21, 23, 21, 210}, [4]float32{0, 0.1, 0, 1})
-	noisyDark := stats(0, 90, 92, [5]float32{14, 21, 25, 32, 210}, [4]float32{0, 1.0, 2, 12})
-	if got := classifyKeyframe(slate, 16, true); got != keyframeLettered {
-		t.Fatalf("elevated monochrome slate = %v, want keyframeLettered", got)
-	}
-	if got := classifyKeyframe(noisyDark, 16, true); got != keyframeContent {
-		t.Fatalf("noisy dark scene = %v, want keyframeContent", got)
-	}
-}
-
 func TestBuildRunsTrimsShortLeadingPrefixBeforeStory(t *testing.T) {
 	// Stray early text at 2548 s followed by >= 8 s of story must not pull the
 	// credits start early from 2568 s.

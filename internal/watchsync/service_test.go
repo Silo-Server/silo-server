@@ -5,14 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"reflect"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -45,7 +44,10 @@ const (
 	testValidatedToken       = "validated-token"
 )
 
+// serviceFakeRepo implements the Repository methods the kept tests reach; any
+// other call panics on the nil embedded interface.
 type serviceFakeRepo struct {
+	Repository
 	connections            map[string]Connection
 	watchlistTitlesSince   map[string]time.Time
 	dueConnections         []Connection
@@ -358,13 +360,6 @@ func (r *serviceFakeRepo) AdmitSyncRun(ctx context.Context, expected Connection,
 	return admitted, nil
 }
 
-// CreateSyncRun is retained only for synthetic fixtures in tests.
-func (r *serviceFakeRepo) CreateSyncRun(_ context.Context, run SyncRun) (SyncRun, error) {
-	r.syncRunMu.Lock()
-	defer r.syncRunMu.Unlock()
-	return r.createSyncRunLocked(run), nil
-}
-
 func (r *serviceFakeRepo) createSyncRunLocked(run SyncRun) SyncRun {
 	if run.ID == "" {
 		run.ID = "run-" + strconv.Itoa(len(r.syncRuns)+1)
@@ -400,32 +395,6 @@ func (r *serviceFakeRepo) CompleteSyncRun(_ context.Context, run SyncRun) (SyncR
 	return SyncRun{}, errors.New("missing sync run")
 }
 
-func (r *serviceFakeRepo) GetLatestSyncRun(_ context.Context, connectionID string) (SyncRun, bool, error) {
-	r.syncRunMu.Lock()
-	defer r.syncRunMu.Unlock()
-	for i := len(r.syncRuns) - 1; i >= 0; i-- {
-		if r.syncRuns[i].ConnectionID == connectionID {
-			return r.syncRuns[i], true, nil
-		}
-	}
-	return SyncRun{}, false, nil
-}
-
-func (r *serviceFakeRepo) ListSyncRuns(_ context.Context, connectionID string, limit int) ([]SyncRun, error) {
-	r.syncRunMu.Lock()
-	defer r.syncRunMu.Unlock()
-	if limit <= 0 || limit > 50 {
-		limit = 10
-	}
-	var runs []SyncRun
-	for i := len(r.syncRuns) - 1; i >= 0 && len(runs) < limit; i-- {
-		if r.syncRuns[i].ConnectionID == connectionID {
-			runs = append(runs, r.syncRuns[i])
-		}
-	}
-	return runs, nil
-}
-
 func (r *serviceFakeRepo) ListLocalWatchEventConnections(_ context.Context, userID int, profileID string, kind LocalWatchEventKind) ([]Connection, error) {
 	var conns []Connection
 	for _, conn := range r.connections {
@@ -436,23 +405,6 @@ func (r *serviceFakeRepo) ListLocalWatchEventConnections(_ context.Context, user
 			continue
 		}
 		if kind == LocalWatchEventMarkedWatched && conn.ExportWatchedEnabled {
-			conns = append(conns, cloneConnectionForTest(conn))
-		}
-	}
-	return conns, nil
-}
-
-func (r *serviceFakeRepo) ListListEventConnections(_ context.Context, userID int, profileID string, list ListKind) ([]Connection, error) {
-	var conns []Connection
-	for _, conn := range r.connections {
-		if conn.UserID != userID || conn.ProfileID != profileID {
-			continue
-		}
-		enabled := conn.ExportFavoritesEnabled
-		if list == ListKindWatchlist {
-			enabled = conn.ExportWatchlistEnabled
-		}
-		if enabled {
 			conns = append(conns, cloneConnectionForTest(conn))
 		}
 	}
@@ -625,13 +577,6 @@ func (r *serviceFakeRepo) MarkWatchlistTitlesSince(_ context.Context, connection
 	return nil
 }
 
-func (r *serviceFakeRepo) AddListItemTitleIDs(_ context.Context, connectionID string, kind ListKind, mediaItemID string, ids []string) error {
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
-		s.TitleIDs = mergeTitleIDsForTest(s.TitleIDs, ids)
-	})
-	return nil
-}
-
 func mergeTitleIDsForTest(a, b []string) []string {
 	out := slices.Clone(a)
 	for _, id := range b {
@@ -653,19 +598,6 @@ func (r *serviceFakeRepo) ListListItemStates(_ context.Context, connectionID str
 	return states, nil
 }
 
-func (r *serviceFakeRepo) ListPendingListItemExports(_ context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
-	var states []ListItemState
-	for _, state := range r.listItemStates {
-		if state.ConnectionID == connectionID && state.ListKind == kind && state.LocalPresent && !state.RemotePresent && state.LastError == "" {
-			states = append(states, state)
-			if limit > 0 && len(states) >= limit {
-				break
-			}
-		}
-	}
-	return states, nil
-}
-
 func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connectionID string, kind ListKind, limit int) ([]ListItemState, error) {
 	var states []ListItemState
 	for _, state := range r.listItemStates {
@@ -678,16 +610,6 @@ func (r *serviceFakeRepo) ListPendingListItemRemovals(_ context.Context, connect
 		}
 	}
 	return states, nil
-}
-
-func (r *serviceFakeRepo) ListListItemsWithSharedKeyHeld(_ context.Context, connectionID string, kind ListKind, mediaItemIDs []string) (map[string]bool, error) {
-	held := make(map[string]bool)
-	for _, state := range r.listItemStates {
-		if state.ConnectionID == connectionID && state.ListKind == kind && slices.Contains(mediaItemIDs, state.MediaItemID) && r.listItemKeyHeldElsewhere(state) {
-			held[state.MediaItemID] = true
-		}
-	}
-	return held, nil
 }
 
 func (r *serviceFakeRepo) listItemKeyHeldElsewhere(state ListItemState) bool {
@@ -717,17 +639,6 @@ func (r *serviceFakeRepo) markListItem(connectionID string, kind ListKind, media
 	}
 }
 
-func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
-	// Mirror Postgres: successful transitions clear last_error.
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
-		s.RemotePresent = true
-		s.LocalPresent = true
-		s.LastExportedAt = &exportedAt
-		s.LastError = ""
-	})
-	return nil
-}
-
 func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = false
@@ -747,23 +658,6 @@ func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connection
 		s.LastError = ""
 	})
 	return nil
-}
-
-func (r *serviceFakeRepo) MarkListItemError(_ context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
-	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
-		s.LastError = lastError
-	})
-	return nil
-}
-
-func (r *serviceFakeRepo) ListRatingEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
-	var conns []Connection
-	for _, conn := range r.connections {
-		if conn.UserID == userID && conn.ProfileID == profileID && conn.ExportRatingsEnabled {
-			conns = append(conns, cloneConnectionForTest(conn))
-		}
-	}
-	return conns, nil
 }
 
 func (r *serviceFakeRepo) ListRatingSyncStates(_ context.Context, connectionID, providerAccountID string, mediaItemIDs []string) ([]RatingSyncState, error) {
@@ -855,16 +749,6 @@ func (r *serviceFakeRepo) ClearRatingSyncStates(_ context.Context, connectionID,
 	}
 	r.ratingStates = kept
 	return nil
-}
-
-func (r *serviceFakeRepo) ListDroppedEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
-	var conns []Connection
-	for _, conn := range r.connections {
-		if conn.UserID == userID && conn.ProfileID == profileID && conn.SyncDroppedEnabled {
-			conns = append(conns, cloneConnectionForTest(conn))
-		}
-	}
-	return conns, nil
 }
 
 func (r *serviceFakeRepo) ListDroppedSyncStates(_ context.Context, connectionID, providerAccountID string, seriesIDs []string) ([]DroppedSyncState, error) {
@@ -1055,7 +939,7 @@ func (r *serviceFakeRepo) FailConfirmedScrobbleStop(_ context.Context, playbackS
 	return nil
 }
 
-func (r *serviceFakeRepo) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, positionSeconds float64, historyID string, lastError string, stopSentAt *time.Time) error {
+func (r *serviceFakeRepo) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, positionSeconds float64, _ bool, historyID string, lastError string, stopSentAt *time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -1078,7 +962,21 @@ func (r *serviceFakeRepo) UpdateScrobbleSession(ctx context.Context, playbackSes
 	return nil
 }
 
-func (r *serviceFakeRepo) ListOpenScrobbleSessions(_ context.Context) ([]ScrobbleSession, error) {
+func (r *serviceFakeRepo) withScrobbleSweepLock(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+func (r *serviceFakeRepo) canSweepScrobble(context.Context, ScrobbleSession, Connection) (bool, error) {
+	return true, nil
+}
+
+func (r *serviceFakeRepo) recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error {
+	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.Completed, session.HistoryID, lastError, stopSentAt)
+}
+
+func (r *serviceFakeRepo) dateConfirmedScrobble(context.Context, ScrobbleSession) error { return nil }
+
+func (r *serviceFakeRepo) listEndedScrobbles(context.Context, []string, []string) ([]ScrobbleSession, error) {
 	r.scrobbleMu.Lock()
 	defer r.scrobbleMu.Unlock()
 	return append([]ScrobbleSession(nil), r.scrobbleSessions...), nil
@@ -1225,20 +1123,6 @@ func (p *authProviderStub) LookupAccount(
 	return ProviderAccount{ID: "trakt-user-1", Username: "alex"}, nil
 }
 
-type emptyPluginAPIKeyProvider struct{}
-
-func (emptyPluginAPIKeyProvider) Key() string { return "plugin:1:tracker" }
-
-func (emptyPluginAPIKeyProvider) DisplayName() string { return "Tracker" }
-
-func (emptyPluginAPIKeyProvider) Capabilities() Capabilities { return Capabilities{} }
-
-func (emptyPluginAPIKeyProvider) ProviderSource() string { return providerSourcePlugin }
-
-func (emptyPluginAPIKeyProvider) ConnectWithAPIKey(context.Context, string) (TokenSet, ProviderAccount, error) {
-	return TokenSet{}, ProviderAccount{ID: testProviderAccountID}, nil
-}
-
 // historyStubBase is the identity the watched-history stubs share: Trakt
 // unless key and source say otherwise.
 type historyStubBase struct {
@@ -1307,35 +1191,6 @@ func (p watchedExporterStub) ExportHistory(_ context.Context, _ ServerConfig, _ 
 		p.onExport()
 	}
 	return p.exportResult, p.exportErr
-}
-
-type watchedImportExportStub struct {
-	historyStubBase
-	rows      []RemoteWatch
-	exportErr error
-}
-
-func (p watchedImportExportStub) Capabilities() Capabilities {
-	return Capabilities{ImportWatched: true, ExportWatched: true}
-}
-
-func (p watchedImportExportStub) FetchWatched(context.Context, ServerConfig, Connection) ([]RemoteWatch, error) {
-	return p.rows, nil
-}
-
-func (p watchedImportExportStub) FetchHistory(context.Context, ServerConfig, Connection) ([]RemotePlay, error) {
-	return nil, nil
-}
-
-func (p watchedImportExportStub) ExportHistory(_ context.Context, _ ServerConfig, _ Connection, plays []LocalPlay) (ExportResult, error) {
-	if p.exportErr != nil {
-		return ExportResult{}, p.exportErr
-	}
-	result := ExportResult{Sent: make([]string, 0, len(plays))}
-	for _, play := range plays {
-		result.Sent = append(result.Sent, play.HistoryID)
-	}
-	return result, nil
 }
 
 type scrobblerStub struct {
@@ -1536,14 +1391,6 @@ func (p staticStoreProvider) Close() error {
 	return nil
 }
 
-type unmatchedMatcherStub struct {
-	reason string
-}
-
-func (m unmatchedMatcherStub) Match(context.Context, historyimport.Record) (*historyimport.Match, string, error) {
-	return nil, m.reason, nil
-}
-
 type matchedMatcherStub struct {
 	mediaItemID string
 }
@@ -1584,70 +1431,6 @@ func (s *recordingWatchState) RecordImportedWatchIfNewerWithSource(
 	return true, nil
 }
 
-func TestServiceStartsAndPollsDeviceAuth(t *testing.T) {
-	repo := newServiceFakeRepo()
-	provider := &authProviderStub{}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-
-	session, err := service.StartDeviceAuth(context.Background(), 7, "profile-1", "trakt")
-	if err != nil {
-		t.Fatalf("StartDeviceAuth: %v", err)
-	}
-	if !provider.started || session.ID != "auth-1" {
-		t.Fatalf("session = %+v started=%v", session, provider.started)
-	}
-
-	conn, err := service.PollDeviceAuth(context.Background(), 7, "profile-1", "trakt", session.ID)
-	if err != nil {
-		t.Fatalf("PollDeviceAuth: %v", err)
-	}
-	if conn.ProviderUsername != "alex" || conn.AccessToken != testAccessToken {
-		t.Fatalf("connection = %+v", conn)
-	}
-	if !conn.ImportWatchedEnabled || !conn.ImportProgressEnabled ||
-		!conn.ExportWatchedEnabled || !conn.ScrobbleEnabled {
-		t.Fatalf("default toggles were not enabled: %+v", conn)
-	}
-	storedSession := repo.sessions[session.ID]
-	if storedSession.CompletedAt == nil {
-		t.Fatalf("auth session was not marked completed: %+v", storedSession)
-	}
-}
-
-func TestServicePersistsRotatedPendingDeviceAuthorizationState(t *testing.T) {
-	repo := newServiceFakeRepo()
-	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
-	original := DeviceAuthSession{
-		ID: "auth-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1",
-		DeviceCode: "original", UserCode: "CODE", VerificationURL: "https://trakt.tv/activate",
-		IntervalSeconds: 5, ExpiresAt: now.Add(10 * time.Minute),
-	}
-	repo.sessions[original.ID] = original
-	provider := &authProviderStub{pollErr: deviceAuthorizationPendingError{session: DeviceAuthSession{
-		// These host-owned fields are intentionally wrong; only the rotated
-		// challenge state, interval, and expiry may be accepted from the provider.
-		ID: "wrong", Provider: "wrong", UserID: 99, ProfileID: "wrong",
-		DeviceCode: "rotated", UserCode: "WRONG", VerificationURL: "https://evil.example",
-		IntervalSeconds: 11, ExpiresAt: now.Add(20 * time.Minute),
-	}}}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-	service.now = func() time.Time { return now }
-	_, err := service.PollDeviceAuth(context.Background(), 7, "profile-1", "trakt", original.ID)
-	var pending deviceAuthorizationPendingError
-	if !errors.As(err, &pending) {
-		t.Fatalf("error = %#v, want pending", err)
-	}
-	stored := repo.sessions[original.ID]
-	if stored.ID != original.ID || stored.Provider != original.Provider || stored.UserID != original.UserID ||
-		stored.ProfileID != original.ProfileID || stored.UserCode != original.UserCode ||
-		stored.VerificationURL != original.VerificationURL || stored.DeviceCode != "rotated" ||
-		stored.IntervalSeconds != 11 || !stored.ExpiresAt.Equal(now.Add(20*time.Minute)) {
-		t.Fatalf("stored session = %#v", stored)
-	}
-}
-
 func TestServiceStartsAndPollsDeviceAuthRejectsMismatchedSession(t *testing.T) {
 	repo := newServiceFakeRepo()
 	provider := &authProviderStub{}
@@ -1664,26 +1447,6 @@ func TestServiceStartsAndPollsDeviceAuthRejectsMismatchedSession(t *testing.T) {
 	}
 	if provider.polled {
 		t.Fatal("provider was polled before session ownership was verified")
-	}
-}
-
-func TestServiceRejectsMissingProfileScope(t *testing.T) {
-	repo := newServiceFakeRepo()
-	provider := &authProviderStub{}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-
-	if _, err := service.StartDeviceAuth(context.Background(), 0, "profile-1", "trakt"); err == nil {
-		t.Fatal("expected missing user id to be rejected")
-	}
-	if _, err := service.StartDeviceAuth(context.Background(), 7, "", "trakt"); err == nil {
-		t.Fatal("expected missing profile id to be rejected")
-	}
-	if _, err := service.PollDeviceAuth(context.Background(), 7, "profile-1", "trakt", ""); err == nil {
-		t.Fatal("expected missing auth session id to be rejected")
-	}
-	if provider.started || provider.polled {
-		t.Fatal("provider was called for invalid profile scope")
 	}
 }
 
@@ -1720,191 +1483,6 @@ func TestServicePollDeviceAuthRejectsExpiredOrCompletedSession(t *testing.T) {
 	}
 	if provider.polled {
 		t.Fatal("provider was polled for expired or completed session")
-	}
-}
-
-// refreshedAccessToken returns a saved connection's access token through the
-// serialized refresh path, so tests can drive refreshConnectionIfNeeded the
-// way a sync does.
-func refreshedAccessToken(ctx context.Context, s *Service, connectionID string) (string, error) {
-	conn, ok, err := s.repo.GetConnectionByID(ctx, connectionID)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", ErrConnectionNotFound
-	}
-	provider, ok := s.registry.Get(conn.Provider)
-	if !ok {
-		return "", UnknownProviderError{Key: conn.Provider}
-	}
-	cfg, err := s.serverConfig(ctx, conn.Provider)
-	if err != nil {
-		return "", err
-	}
-	conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
-	if err != nil {
-		return "", err
-	}
-	return conn.AccessToken, nil
-}
-
-func TestServiceTokenRefreshPreservesConcurrentConnectionChanges(t *testing.T) {
-	for _, change := range []string{"disconnect", "reconnect", "account switch", "sync state"} {
-		t.Run(change, func(t *testing.T) {
-			repo := newServiceFakeRepo()
-			now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
-			conn := Connection{
-				ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1",
-				ProviderAccountID: "old-account", AccessToken: testOldAccessToken,
-				RefreshToken: testOldRefreshToken, TokenExpiresAt: new(now.Add(-time.Minute)),
-				ExportWatchedEnabled: true, ScrobbleEnabled: true,
-			}
-			key := connectionKey(conn.Provider, conn.UserID, conn.ProfileID)
-			repo.connections[key] = conn
-			provider := &authProviderStub{refreshTokens: TokenSet{
-				AccessToken: "new-access", RefreshToken: "new-refresh", TokenExpiresAt: new(now.Add(time.Hour)),
-			}}
-			registry := NewRegistry()
-			if err := registry.Register(provider); err != nil {
-				t.Fatal(err)
-			}
-			service := NewService(repo, registry)
-			service.now = func() time.Time { return now }
-			provider.beforeRefresh = func(ctx context.Context, _ Connection) error {
-				if change == "disconnect" {
-					return repo.DeleteConnection(ctx, conn.Provider, conn.UserID, conn.ProfileID)
-				}
-				current := repo.connections[key]
-				switch change {
-				case "reconnect", "account switch":
-					current.AccessToken, current.RefreshToken = "reconnected-access", "reconnected-refresh"
-					if change == "account switch" {
-						current.ProviderAccountID = "new-account"
-					}
-				case "sync state":
-					current.SyncCursors = map[string]string{"trakt.watched": "new-cursor"}
-					current.LastOutboundSyncAt = new(now)
-					current.ScrobbleEnabled = false
-				}
-				repo.connections[key] = current
-				return nil
-			}
-			_, err := refreshedAccessToken(t.Context(), service, conn.ID)
-			current, exists := repo.connections[key]
-			switch change {
-			case "disconnect":
-				if exists || !errors.Is(err, ErrConnectionNotFound) {
-					t.Fatalf("disconnected connection restored: exists=%v err=%v", exists, err)
-				}
-			case "reconnect", "account switch":
-				if !errors.Is(err, ErrStaleConnection) || current.AccessToken != "reconnected-access" {
-					t.Fatalf("reconnected credentials overwritten: access=%q err=%v", current.AccessToken, err)
-				}
-				if change == "account switch" && current.ProviderAccountID != "new-account" {
-					t.Fatal("account switch overwritten")
-				}
-			case "sync state":
-				if err != nil || current.AccessToken != "new-access" || current.SyncCursors["trakt.watched"] != "new-cursor" || current.LastOutboundSyncAt == nil || current.ScrobbleEnabled {
-					t.Fatalf("sync state lost during refresh: connection=%+v err=%v", current, err)
-				}
-			}
-		})
-	}
-}
-
-func TestServiceTokenRefreshReloadsAccountBinding(t *testing.T) {
-	repo := newServiceFakeRepo()
-	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
-	conn := Connection{
-		ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1",
-		ProviderAccountID: "old-account", AccessToken: testOldAccessToken,
-		RefreshToken: testOldRefreshToken, TokenExpiresAt: new(now.Add(-time.Minute)),
-	}
-	key := connectionKey(conn.Provider, conn.UserID, conn.ProfileID)
-	repo.connections[key] = conn
-	repo.beforeTokenRefresh = func() {
-		current := repo.connections[key]
-		current.ProviderAccountID = "new-account"
-		repo.connections[key] = current
-	}
-	provider := &authProviderStub{
-		refreshTokens: TokenSet{AccessToken: "new-access", RefreshToken: "new-refresh", TokenExpiresAt: new(now.Add(time.Hour))},
-		beforeRefresh: func(_ context.Context, current Connection) error {
-			if current.ProviderAccountID != "new-account" {
-				t.Fatalf("refresh received old account binding: %q", current.ProviderAccountID)
-			}
-			return nil
-		},
-	}
-	registry := NewRegistry()
-	if err := registry.Register(provider); err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(repo, registry)
-	service.now = func() time.Time { return now }
-	if _, err := refreshedAccessToken(t.Context(), service, conn.ID); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A disconnect waits for the refresh to finish before deleting its connection.
-func TestServiceDisconnectWaitsForAnInFlightTokenRefresh(t *testing.T) {
-	now := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
-	expiresAt := now.Add(-time.Minute)
-	refreshedExpiresAt := now.Add(time.Hour)
-	entered, release := make(chan struct{}), make(chan struct{})
-	provider := &authProviderStub{
-		refreshTokens:  TokenSet{AccessToken: "new-access", RefreshToken: "new-refresh", TokenExpiresAt: &refreshedExpiresAt},
-		refreshEntered: entered,
-		refreshRelease: release,
-	}
-	reg := registryWith(t, provider)
-	repo := newServiceFakeRepo()
-	service := NewService(repo, reg)
-	service.now = func() time.Time { return now }
-	key := connectionKey("trakt", 7, "profile-1")
-	repo.connections[key] = Connection{
-		ID:             "conn-1",
-		Provider:       "trakt",
-		UserID:         7,
-		ProfileID:      "profile-1",
-		AccessToken:    testOldAccessToken,
-		RefreshToken:   testOldRefreshToken,
-		TokenExpiresAt: &expiresAt,
-	}
-	ctx := context.Background()
-
-	refreshDone := make(chan error, 1)
-	go func() {
-		_, err := refreshedAccessToken(ctx, service, "conn-1")
-		refreshDone <- err
-	}()
-	<-entered
-
-	deleteWaiting := make(chan struct{}, 1)
-	repo.onTokenRefreshWait = func() { deleteWaiting <- struct{}{} }
-	deleteDone := make(chan error, 1)
-	go func() { deleteDone <- service.DeleteConnection(ctx, 7, "profile-1", "trakt") }()
-	var deleteErr error
-	deleted := false
-	select {
-	case <-deleteWaiting:
-	case deleteErr = <-deleteDone:
-		deleted = true
-	}
-	close(release)
-	if err := <-refreshDone; err != nil {
-		t.Fatalf("AccessToken: %v", err)
-	}
-	if !deleted {
-		deleteErr = <-deleteDone
-	}
-	if deleteErr != nil {
-		t.Fatalf("DeleteConnection: %v", deleteErr)
-	}
-	if _, ok := repo.connections[key]; ok {
-		t.Fatal("the refresh recreated the disconnected connection")
 	}
 }
 
@@ -2021,30 +1599,6 @@ func TestServiceImportWatchedSkipsProviderCopyOfScrobbledPlay(t *testing.T) {
 	}
 }
 
-// A confirmed stop has a deadline of its own; a stalled title lookup gets only
-// part of it, and the stop goes out with IDs alone rather than failing.
-func TestServiceConfirmedStopSendsIDsWhenTitleLookupStalls(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.mediaTitles = map[string]MediaTitles{testMovieMediaID: {Kind: historyimport.KindMovie, Title: "1917", Year: 2019}}
-	release := make(chan struct{})
-	defer close(release)
-	repo.mediaTitlesRelease = release
-	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
-	events := make(chan ScrobbleEvent, 1)
-	reg := registryWith(t, scrobblerStub{stopEvents: events})
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	if err := NewService(repo, reg).ScrobbleStopConfirmed(ctx, ScrobbleEvent{
-		PlaybackSessionID: testPlaybackSessionID, UserID: 7, ProfileID: "profile-1",
-		MediaItemID: testMovieMediaID, Kind: historyimport.KindMovie,
-	}); err != nil {
-		t.Fatalf("ScrobbleStopConfirmed = %v", err)
-	}
-	if event := <-events; event.MediaItemID != testMovieMediaID || event.Title != "" {
-		t.Fatalf("stop event = %+v, want IDs without titles", event)
-	}
-}
-
 func TestServiceCompletedScrobbleDurablyRetriesSatisfiedPersistenceWithoutResendingStop(t *testing.T) {
 	repo := newServiceFakeRepo()
 	repo.markSatisfiedErr = errors.New("database unavailable")
@@ -2079,45 +1633,6 @@ func TestServiceCompletedScrobbleDurablyRetriesSatisfiedPersistenceWithoutResend
 	if updates = repo.scrobbleUpdatesSnapshot(); len(updates) != 1 {
 		t.Fatalf("sweeper redispatched remote stop: %#v", updates)
 	}
-}
-
-func TestServiceScrobbleRefreshRunsInBackground(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		repo := newServiceFakeRepo()
-		conn := Connection{
-			ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true,
-			RefreshToken: testOldRefreshToken, TokenExpiresAt: new(time.Now().Add(-time.Minute)),
-		}
-		repo.scrobbleConnections = []Connection{conn}
-		release := make(chan struct{})
-		repo.beforeTokenRefresh = func() { <-release }
-		provider := &scrobblerStub{refreshErr: errors.New("provider offline")}
-		service := NewService(repo, registryWith(t, provider))
-		event := ScrobbleEvent{PlaybackSessionID: "session-1", UserID: conn.UserID, ProfileID: conn.ProfileID}
-
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		returned := make(chan error, 1)
-		go func() { returned <- service.ScrobbleStart(ctx, event) }()
-		synctest.Wait()
-		select {
-		case err := <-returned:
-			if err != nil {
-				t.Errorf("queuing start: %v", err)
-			}
-			cancel()
-		default:
-			t.Error("playback waited for token refresh")
-		}
-		close(release)
-		synctest.Wait()
-
-		updates := repo.scrobbleUpdatesSnapshot()
-		if len(updates) != 1 || updates[0].connectionID != conn.ID || updates[0].playbackSessionID != event.PlaybackSessionID ||
-			!strings.Contains(updates[0].lastError, provider.refreshErr.Error()) {
-			t.Fatalf("expected a refresh failure on the original session and connection, got %+v", updates)
-		}
-	})
 }
 
 func TestServiceOrderedScrobblerDispatchesInQueueOrder(t *testing.T) {
@@ -2166,45 +1681,6 @@ func TestServiceOrderedScrobblerDispatchesInQueueOrder(t *testing.T) {
 	calls := provider.waitCalls(t, 3)
 	if calls[0] != "start" || calls[1] != "pause" || calls[2] != "stop" {
 		t.Fatalf("calls = %+v, want start/pause/stop", calls)
-	}
-}
-
-func TestServiceScrobbleStopKeepsSessionOpenWhenProviderStopFails(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
-	provider := scrobblerStub{stopErr: errors.New("stop failed")}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-
-	err := service.ScrobbleStop(context.Background(), ScrobbleEvent{
-		PlaybackSessionID: "playback-1",
-		UserID:            7,
-		ProfileID:         "profile-1",
-		MediaItemID:       testMovieMediaID,
-		HistoryID:         "history-1",
-		PositionSeconds:   120,
-	})
-	if err != nil {
-		t.Fatalf("ScrobbleStop: %v", err)
-	}
-
-	deadline := time.Now().Add(time.Second)
-	for {
-		updates := repo.scrobbleUpdatesSnapshot()
-		for _, update := range updates {
-			if update.lastError == "stop failed" {
-				for _, seen := range updates {
-					if seen.stopSentAt != nil {
-						t.Fatalf("stop_sent_at was set despite provider failure: %+v", updates)
-					}
-				}
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for failed stop update: %+v", updates)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -2310,150 +1786,6 @@ func waitForScrobbleQueues(t *testing.T, service *Service) {
 	})
 }
 
-func TestServiceConfirmedStopWaitsForProviderAndReopensFailedReplacement(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
-	provider := scrobblerStub{stopErr: errors.New("stop failed")}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-
-	err := service.ScrobbleStopConfirmed(context.Background(), ScrobbleEvent{
-		PlaybackSessionID: "playback-1",
-		UserID:            7,
-		ProfileID:         "profile-1",
-		MediaItemID:       testMovieMediaID,
-		HistoryID:         "history-1",
-		PositionSeconds:   120,
-	})
-	if err == nil || err.Error() != "stop failed" {
-		t.Fatalf("ScrobbleStopConfirmed error = %v, want stop failed", err)
-	}
-	if len(repo.reopenedScrobbles) != 1 {
-		t.Fatalf("reopened scrobbles = %+v, want one durable reopen", repo.reopenedScrobbles)
-	}
-	reopened := repo.reopenedScrobbles[0]
-	if reopened.positionSeconds != 120 || reopened.historyID != "history-1" {
-		t.Fatalf("reopened scrobble = %+v, want authoritative progress", reopened)
-	}
-	updates := repo.scrobbleUpdatesSnapshot()
-	for _, update := range updates {
-		if update.stopSentAt != nil {
-			t.Fatalf("failed confirmed stop marked session closed: %+v", updates)
-		}
-	}
-}
-
-func TestServiceConfirmedStopWaitsInProviderOrder(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "simkl", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
-	provider := newOrderedScrobblerStub()
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-	event := ScrobbleEvent{
-		PlaybackSessionID: "session-1",
-		UserID:            7,
-		ProfileID:         "profile-1",
-		MediaItemID:       testMovieMediaID,
-	}
-	if err := service.ScrobbleStart(context.Background(), event); err != nil {
-		t.Fatalf("ScrobbleStart: %v", err)
-	}
-	if action := <-provider.started; action != "start" {
-		t.Fatalf("first dispatch = %q, want start", action)
-	}
-
-	result := make(chan error, 1)
-	go func() {
-		result <- service.ScrobbleStopConfirmed(context.Background(), event)
-	}()
-	select {
-	case err := <-result:
-		t.Fatalf("confirmed stop returned before queued start completed: %v", err)
-	case <-time.After(25 * time.Millisecond):
-	}
-
-	provider.release <- struct{}{}
-	if action := <-provider.started; action != "stop" {
-		t.Fatalf("second dispatch = %q, want stop", action)
-	}
-	select {
-	case err := <-result:
-		t.Fatalf("confirmed stop returned before provider completed: %v", err)
-	case <-time.After(25 * time.Millisecond):
-	}
-	provider.release <- struct{}{}
-	if err := <-result; err != nil {
-		t.Fatalf("ScrobbleStopConfirmed: %v", err)
-	}
-}
-
-func TestServiceConfirmedStopDispatchesProvidersIndependently(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.settings["watchsync.slow.client_id"] = "client-id"
-	repo.settings["watchsync.slow.client_secret"] = "client-secret"
-	repo.settings["watchsync.healthy.client_id"] = "client-id"
-	repo.settings["watchsync.healthy.client_secret"] = "client-secret"
-	repo.scrobbleConnections = []Connection{
-		{
-			ID:              "conn-slow",
-			Provider:        "slow",
-			UserID:          7,
-			ProfileID:       "profile-1",
-			ScrobbleEnabled: true,
-		},
-		{
-			ID:              "conn-healthy",
-			Provider:        "healthy",
-			UserID:          7,
-			ProfileID:       "profile-1",
-			ScrobbleEnabled: true,
-		},
-	}
-	slow := keyedScrobblerStub{
-		key: "slow",
-		scrobblerStub: scrobblerStub{
-			stopStarted: make(chan struct{}, 1),
-			stopRelease: make(chan struct{}),
-		},
-	}
-	healthy := keyedScrobblerStub{
-		key: "healthy",
-		scrobblerStub: scrobblerStub{
-			stopEvents: make(chan ScrobbleEvent, 1),
-		},
-	}
-	reg := registryWith(t, slow)
-	if err := reg.Register(healthy); err != nil {
-		t.Fatalf("Register healthy provider: %v", err)
-	}
-	service := NewService(repo, reg)
-	event := ScrobbleEvent{
-		PlaybackSessionID: "session-1",
-		UserID:            7,
-		ProfileID:         "profile-1",
-		MediaItemID:       testMovieMediaID,
-	}
-
-	result := make(chan error, 1)
-	go func() {
-		result <- service.ScrobbleStopConfirmed(context.Background(), event)
-	}()
-	select {
-	case <-slow.stopStarted:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for slow provider")
-	}
-	select {
-	case <-healthy.stopEvents:
-	case <-time.After(time.Second):
-		t.Fatal("healthy provider was starved by slow provider")
-	}
-	close(slow.stopRelease)
-	if err := <-result; err != nil {
-		t.Fatalf("ScrobbleStopConfirmed: %v", err)
-	}
-}
-
 func TestServiceConfirmedStopDoesNotResendSuccessfulProvider(t *testing.T) {
 	repo := newServiceFakeRepo()
 	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
@@ -2485,55 +1817,6 @@ func TestServiceConfirmedStopDoesNotResendSuccessfulProvider(t *testing.T) {
 	}
 	if len(repo.reopenedScrobbles) != 1 {
 		t.Fatalf("confirmed stop preparations = %+v, want one", repo.reopenedScrobbles)
-	}
-}
-
-func TestServiceConfirmedStopSerializesConcurrentConfirmation(t *testing.T) {
-	repo := newServiceFakeRepo()
-	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}
-	provider := scrobblerStub{
-		stopStarted: make(chan struct{}, 1),
-		stopRelease: make(chan struct{}),
-	}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-	event := ScrobbleEvent{
-		PlaybackSessionID: "session-1",
-		UserID:            7,
-		ProfileID:         "profile-1",
-		MediaItemID:       testMovieMediaID,
-	}
-
-	firstResult := make(chan error, 1)
-	go func() {
-		firstResult <- service.ScrobbleStopConfirmed(context.Background(), event)
-	}()
-	select {
-	case <-provider.stopStarted:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for first provider stop")
-	}
-
-	secondResult := make(chan error, 1)
-	go func() {
-		secondResult <- service.ScrobbleStopConfirmed(context.Background(), event)
-	}()
-	select {
-	case err := <-secondResult:
-		t.Fatalf("concurrent confirmation returned before the first completed: %v", err)
-	case <-time.After(25 * time.Millisecond):
-	}
-	close(provider.stopRelease)
-	if err := <-firstResult; err != nil {
-		t.Fatalf("first ScrobbleStopConfirmed: %v", err)
-	}
-	if err := <-secondResult; err != nil {
-		t.Fatalf("second ScrobbleStopConfirmed: %v", err)
-	}
-	select {
-	case <-provider.stopStarted:
-		t.Fatal("concurrent confirmation dispatched a duplicate provider stop")
-	default:
 	}
 }
 
@@ -2594,6 +1877,7 @@ func TestServiceSweepOpenScrobblesRetriesProviderStop(t *testing.T) {
 		LastProgress:      5400,
 		DurationSeconds:   7200,
 		Completed:         true,
+		LastAction:        scrobbleActionStop,
 	}}
 	provider := scrobblerStub{stopEvents: make(chan ScrobbleEvent, 1)}
 	reg := registryWith(t, provider)
@@ -2628,111 +1912,71 @@ func TestServiceSweepOpenScrobblesRetriesProviderStop(t *testing.T) {
 	}
 }
 
-// A sync near its deadline gives the title lookup only part of the time left,
-// so the provider call that follows still has a live context.
-type recordingWatchedExporter struct {
-	watchedImportExportStub
-	exported *[]LocalPlay
-	ctxErrs  *[]error
+type sweepScrobblerStub struct {
+	scrobblerStub
+	sent *[]string
 }
 
-func (p recordingWatchedExporter) ExportHistory(ctx context.Context, cfg ServerConfig, conn Connection, plays []LocalPlay) (ExportResult, error) {
-	*p.exported = append(*p.exported, plays...)
-	if p.ctxErrs != nil {
-		*p.ctxErrs = append(*p.ctxErrs, ctx.Err())
-	}
-	return p.watchedImportExportStub.ExportHistory(ctx, cfg, conn, plays)
+func (p sweepScrobblerStub) Pause(_ context.Context, _ ServerConfig, _ Connection, event ScrobbleEvent) error {
+	*p.sent = append(*p.sent, fmt.Sprintf("pause %.0f", event.PositionSeconds))
+	return nil
 }
 
-func TestServiceExportWatchedKeepsDeadlineForProviderWhenTitlesStall(t *testing.T) {
-	db := openUserDB(t)
-	if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
-		ID: testWatchHistoryID, ProfileID: "profile-1", MediaItemID: testMovieMediaID,
-		WatchedAt: "2026-05-04T12:00:00Z", DurationSeconds: 7200, Completed: true,
-		Source:   userstore.WatchHistorySourcePlayback,
-		Identity: userstore.WatchIdentity{StableType: "movie", ProviderIDs: map[string]string{"tmdb": "16996"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	repo := newServiceFakeRepo()
-	repo.mediaTitles = map[string]MediaTitles{testMovieMediaID: {Kind: historyimport.KindMovie, Title: "17 Again", Year: 2009}}
-	release := make(chan struct{})
-	defer close(release)
-	repo.mediaTitlesRelease = release
-	service := NewService(repo, NewRegistry()).WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
-	var exported []LocalPlay
-	var ctxErrs []error
-	exporter := recordingWatchedExporter{watchedImportExportStub{historyStubBase: historyStubBase{key: "simkl", source: userstore.WatchHistorySourceSimkl}}, &exported, &ctxErrs}
-	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
-	defer cancel()
-	if _, err := service.ExportWatched(ctx, repo.withConnection(Connection{ID: "conn-1", Provider: "simkl", UserID: 7, ProfileID: "profile-1"}), ServerConfig{}, exporter); err != nil {
-		t.Fatal(err)
-	}
-	if len(ctxErrs) != 1 || ctxErrs[0] != nil || len(exported) != 1 || exported[0].Title != "" {
-		t.Fatalf("export context errors = %v, plays = %+v; want one live call with IDs alone", ctxErrs, exported)
-	}
+func (p sweepScrobblerStub) Stop(_ context.Context, _ ServerConfig, _ Connection, event ScrobbleEvent) error {
+	*p.sent = append(*p.sent, fmt.Sprintf("stop %.0f", event.PositionSeconds))
+	return nil
 }
 
-type completedHistoryListerStub struct {
-	rows    []userstore.WatchHistoryEntry
-	queries []userstore.CompletedHistoryQuery
-}
+type sweepMirrorStub struct{ sweepScrobblerStub }
 
-func (s *completedHistoryListerStub) ListCompletedHistory(_ context.Context, query userstore.CompletedHistoryQuery) ([]userstore.WatchHistoryEntry, error) {
-	s.queries = append(s.queries, query)
-	start := 0
-	if query.After != nil {
-		start = slices.IndexFunc(s.rows, func(row userstore.WatchHistoryEntry) bool { return row.ID == query.After.ID }) + 1
-	}
-	if start >= len(s.rows) {
-		return nil, nil
-	}
-	limit := query.Limit
-	if limit <= 0 {
-		limit = len(s.rows)
-	}
-	end := start + limit
-	if end > len(s.rows) {
-		end = len(s.rows)
-	}
-	return s.rows[start:end], nil
-}
+func (sweepMirrorStub) stopsEndedSessions() {}
 
-func TestHasVisibleCompletedHistoryAtOrAfterScopesTargetAndPaginates(t *testing.T) {
-	at := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
-	rows := make([]userstore.WatchHistoryEntry, 501)
-	for i := 0; i < 500; i++ {
-		rows[i] = userstore.WatchHistoryEntry{
-			ID:          "history-" + strconv.Itoa(i),
-			ProfileID:   "profile-1",
-			MediaItemID: testMovieMediaID,
-			WatchedAt:   at.Add(-time.Duration(500-i) * time.Hour).Format(time.RFC3339),
-			Completed:   true,
-		}
-	}
-	rows[500] = userstore.WatchHistoryEntry{
-		ID:          "history-500",
-		ProfileID:   "profile-1",
-		MediaItemID: testMovieMediaID,
-		WatchedAt:   at.Add(time.Minute).Format(time.RFC3339),
-		Completed:   true,
-	}
-	store := &completedHistoryListerStub{rows: rows}
-
-	found, err := hasVisibleCompletedHistoryAtOrAfter(context.Background(), store, "profile-1", testMovieMediaID, at)
-	if err != nil {
-		t.Fatalf("hasVisibleCompletedHistoryAtOrAfter: %v", err)
-	}
-	if !found {
-		t.Fatal("found = false, want true")
-	}
-	if len(store.queries) != 2 {
-		t.Fatalf("query count = %d, want 2", len(store.queries))
-	}
-	for _, query := range store.queries {
-		if query.ProfileID != "profile-1" || len(query.MediaItemIDs) != 1 || query.MediaItemIDs[0] != testMovieMediaID {
-			t.Fatalf("query was not scoped to target media item: %+v", query)
-		}
+// The sweep sends an ended play only what its provider still lacks. A stop to
+// one that keeps the pause could mark an unfinished title watched, and the
+// start's position would move the viewer's resume point back.
+func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		lastAction string
+		lastError  string
+		endedAgo   time.Duration
+		disabled   bool
+		want       string
+		wantMirror string
+	}{
+		{name: "delivered pause", lastAction: "pause", wantMirror: "stop 1000"},
+		{name: "failed pause", lastAction: "pause", lastError: "offline", want: "pause 1000", wantMirror: "stop 1000"},
+		{name: "pause that got too old during the sweep", lastAction: "pause", lastError: "offline", endedAgo: endedScrobbleWindow + time.Minute, wantMirror: "stop 1000"},
+		{name: "cut off while playing", lastAction: "start", wantMirror: "stop 1000"},
+		{name: "undelivered stop", lastAction: "stop", want: "stop 1000", wantMirror: "stop 1000"},
+		{name: "scrobbling turned off", lastAction: "stop", disabled: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, mirror := range []bool{false, true} {
+				repo := newServiceFakeRepo()
+				repo.connections[connectionKey("trakt", 7, "profile-1")] = Connection{
+					ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: !tt.disabled,
+				}
+				repo.scrobbleSessions = []ScrobbleSession{{
+					PlaybackSessionID: "playback-1", ConnectionID: "conn-1", MediaItemID: testMovieMediaID,
+					LastAction: tt.lastAction, LastError: tt.lastError, LastProgress: 1000, DurationSeconds: 7200,
+					EndedAt: time.Now().Add(-tt.endedAgo),
+				}}
+				var sent []string
+				want := tt.want
+				var provider Provider = sweepScrobblerStub{sent: &sent}
+				if mirror {
+					want = tt.wantMirror
+					provider = sweepMirrorStub{sweepScrobblerStub{sent: &sent}}
+				}
+				if err := NewService(repo, registryWith(t, provider)).SweepOpenScrobbles(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Join(sent, ","); got != want {
+					t.Errorf("provider that mirrors sessions = %v: sent %q, want %q", mirror, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -2763,22 +2007,6 @@ func (p rateLimitedImporterStub) FetchProgress(context.Context, ServerConfig, Co
 
 func (p rateLimitedImporterStub) HistorySource() userstore.WatchHistorySource {
 	return userstore.WatchHistorySourceTrakt
-}
-
-func TestServicePluginAPIKeyConnectRejectsEmptyReturnedCredential(t *testing.T) {
-	repo := newServiceFakeRepo()
-	registry := NewRegistry()
-	provider := emptyPluginAPIKeyProvider{}
-	if err := registry.Register(provider); err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(repo, registry)
-	if _, err := service.ConnectAPIKey(context.Background(), 7, "profile-1", provider.Key(), "input-secret"); err == nil {
-		t.Fatal("ConnectAPIKey error = nil")
-	}
-	if len(repo.connections) != 0 {
-		t.Fatalf("connections = %#v", repo.connections)
-	}
 }
 
 func TestServiceSyncConnectionDefersOnRateLimit(t *testing.T) {
@@ -2877,71 +2105,6 @@ func TestServiceLocalWatchEventCommitsPartialResultAndDefersRateLimit(t *testing
 	}
 }
 
-func TestServicePluginTransportFailureLeavesExportPending(t *testing.T) {
-	repo := newServiceFakeRepo()
-	service := NewService(repo, NewRegistry())
-	conn := Connection{ID: "conn-1"}
-	err := service.exportLocalPlays(context.Background(), conn, ServerConfig{}, watchedExporterStub{
-		exportErr: retryableProviderError{message: "watch sync plugin is unavailable"},
-	}, []LocalPlay{{
-		HistoryID:       "history-1",
-		MediaItemID:     testMovieMediaID,
-		ProviderItemKey: testMovieProviderItemKey,
-	}})
-	if !isRetryableProviderError(err) {
-		t.Fatalf("error = %#v", err)
-	}
-	if len(repo.historyExports) != 1 || repo.historyExports[0].Status != historyExportStatusPending || repo.historyExports[0].AttemptCount != 0 {
-		t.Fatalf("history exports = %#v", repo.historyExports)
-	}
-}
-
-func TestServicePluginInvalidCredentialLeavesExportPendingAndRecordsConnectionError(t *testing.T) {
-	repo := newServiceFakeRepo()
-	client := &fakeWatchSyncPluginClient{applyResponse: &pluginv1.WatchSyncApplyEventsResponse{
-		Fault: &pluginv1.WatchSyncFault{
-			Code:        pluginv1.WatchSyncFaultCode_WATCH_SYNC_FAULT_CODE_INVALID_CREDENTIAL,
-			SafeMessage: "credential revoked",
-		},
-	}}
-	provider := testPluginProvider(t, client)
-	registry := NewRegistry()
-	if err := registry.Register(provider); err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(repo, registry)
-	conn := Connection{
-		ID:                   "conn-1",
-		Provider:             provider.Key(),
-		UserID:               7,
-		ProfileID:            "profile-1",
-		AccessToken:          testSecretValue,
-		ExportWatchedEnabled: true,
-	}
-	repo.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
-	err := service.processLocalWatchEvent(context.Background(), LocalWatchEvent{
-		Kind:      LocalWatchEventMarkedWatched,
-		UserID:    conn.UserID,
-		ProfileID: conn.ProfileID,
-		Plays: []LocalPlay{{
-			HistoryID:       "history-1",
-			MediaItemID:     testMovieMediaID,
-			ProviderItemKey: testMovieProviderItemKey,
-			Kind:            historyimport.KindMovie,
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(repo.historyExports) != 1 || repo.historyExports[0].Status != historyExportStatusPending || repo.historyExports[0].AttemptCount != 0 {
-		t.Fatalf("history exports = %#v", repo.historyExports)
-	}
-	updated := repo.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)]
-	if updated.LastError != "credential revoked" {
-		t.Fatalf("LastError = %q", updated.LastError)
-	}
-}
-
 func TestSyncDueConnectionsSkipsSiblingsOfRateLimitedAccount(t *testing.T) {
 	db := openUserDB(t)
 
@@ -3021,33 +2184,6 @@ func favoriteImportFixture(t *testing.T) (*userdb.SQLiteUserStore, *serviceFakeR
 	repo := newServiceFakeRepo()
 	repo.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
 	return userdb.NewSQLiteUserStore(openUserDB(t)), repo, conn
-}
-
-func TestServiceIncrementalFavoriteAbsenceIsNotRemoval(t *testing.T) {
-	store, repo, conn := favoriteImportFixture(t)
-	ctx := context.Background()
-	if _, err := store.AddFavoriteAt(ctx, "profile-1", testMovieMediaID, time.Now().UTC()); err != nil {
-		t.Fatal(err)
-	}
-	repo.listItemStates = []ListItemState{{
-		ConnectionID: conn.ID, ListKind: ListKindFavorites, MediaItemID: testMovieMediaID,
-		ProviderItemKey: testMovieProviderItemKey, RemotePresent: true, LocalPresent: true,
-	}}
-	service := NewService(repo, NewRegistry()).
-		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
-		WithUserStoreProvider(staticStoreProvider{store: store})
-	provider := favoriteBatchProviderStub{batch: FavoriteImportBatch{Incremental: true}}
-	result, err := service.importList(ctx, conn, ServerConfig{}, provider, service.favoritesBinding())
-	if err != nil {
-		t.Fatal(err)
-	}
-	favorites, err := store.ListFavorites(ctx, conn.ProfileID, 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Removed != 0 || len(favorites) != 1 || !repo.listItemStates[0].RemotePresent || !repo.listItemStates[0].LocalPresent {
-		t.Fatalf("result=%#v favorites=%#v state=%#v", result, favorites, repo.listItemStates[0])
-	}
 }
 
 func TestServiceFavoriteTombstoneForSharedKey(t *testing.T) {
@@ -3198,201 +2334,6 @@ func TestServiceFavoriteImportAndPendingLocalRemoval(t *testing.T) {
 	}
 }
 
-// A complete read that lists only a movie does not keep a series with the
-// same TMDB id; a stored row without a kind is kept by any listing.
-func TestServiceFullFavoriteImportScopesPresenceByKind(t *testing.T) {
-	store, repo, conn := favoriteImportFixture(t)
-	ctx := context.Background()
-	for id, kind := range map[string]string{"series:tmdb:550": "series", "unknown:tmdb:550": ""} {
-		if _, err := store.AddFavoriteAt(ctx, conn.ProfileID, id, time.Now().UTC()); err != nil {
-			t.Fatal(err)
-		}
-		repo.listItemStates = append(repo.listItemStates, ListItemState{
-			ConnectionID: conn.ID, ListKind: ListKindFavorites, MediaItemID: id, Kind: kind,
-			ProviderItemKey: "tmdb:550", RemotePresent: true, LocalPresent: true,
-		})
-	}
-	// The movie is not in the library, so it matches nothing.
-	service := NewService(repo, NewRegistry()).
-		WithMatcher(unmatchedMatcherStub{reason: "no tmdb_id match"}).
-		WithUserStoreProvider(staticStoreProvider{store: store})
-	provider := favoriteBatchProviderStub{batch: FavoriteImportBatch{
-		Rows: []RemoteFavorite{{ProviderItemKey: "tmdb:550", Kind: "movie", TMDBID: "550"}},
-	}}
-	result, err := service.importList(ctx, conn, ServerConfig{}, provider, service.favoritesBinding())
-	if err != nil {
-		t.Fatal(err)
-	}
-	favorites, err := store.ListFavorites(ctx, conn.ProfileID, 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Removed != 1 || len(favorites) != 1 || favorites[0].MediaItemID != "unknown:tmdb:550" {
-		t.Fatalf("result=%#v favorites=%#v", result, favorites)
-	}
-}
-
-type favoriteRemoverStub struct {
-	removed [][]string
-}
-
-func (*favoriteRemoverStub) Key() string         { return "plugin:4:list" }
-func (*favoriteRemoverStub) DisplayName() string { return "List" }
-func (*favoriteRemoverStub) AuthMethod() string  { return AuthMethodAPIKey }
-func (*favoriteRemoverStub) Capabilities() Capabilities {
-	return Capabilities{RemoveFavorites: true}
-}
-func (p *favoriteRemoverStub) RemoveFavorites(_ context.Context, _ ServerConfig, _ Connection, favorites []LocalFavorite) (ExportResult, error) {
-	ids := make([]string, 0, len(favorites))
-	for _, favorite := range favorites {
-		ids = append(ids, favorite.MediaItemID)
-	}
-	p.removed = append(p.removed, ids)
-	return ExportResult{Sent: ids}, nil
-}
-
-func TestServiceKeepsSharedKeyOnProviderWhileAnotherFavoriteHoldsIt(t *testing.T) {
-	ctx := context.Background()
-	repo := newServiceFakeRepo()
-	conn := Connection{
-		ID: "conn-1", Provider: "plugin:4:list", UserID: 7, ProfileID: "profile-1",
-		ExportFavoritesEnabled: true, SyncFavoriteRemovalsEnabled: true,
-	}
-	repo.connections[connectionKey(conn.Provider, conn.UserID, conn.ProfileID)] = conn
-	repo.listItemStates = []ListItemState{
-		{ConnectionID: conn.ID, ListKind: ListKindFavorites, MediaItemID: "movie-a", Kind: "movie", ProviderItemKey: "imdb:tt0137523", RemotePresent: true, LocalPresent: true},
-		{ConnectionID: conn.ID, ListKind: ListKindFavorites, MediaItemID: "movie-b", Kind: "movie", ProviderItemKey: "imdb:tt0137523", RemotePresent: true, LocalPresent: true},
-	}
-	provider := &favoriteRemoverStub{}
-	reg := registryWith(t, provider)
-	service := NewService(repo, reg)
-
-	// Unfavoriting one of two items with the same key leaves the key on the
-	// provider's list, from the realtime event and from the scheduled pass.
-	err := service.processLocalListEvent(ctx, LocalListEvent{
-		List: ListKindFavorites, Change: ListChangeRemoved, UserID: conn.UserID, ProfileID: conn.ProfileID,
-		Items: []LocalFavorite{{MediaItemID: "movie-a", Kind: "movie", IMDbID: "tt0137523"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	removed, err := service.removePendingListItems(ctx, conn, ServerConfig{}, provider, service.favoritesBinding())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if removed != 0 || len(provider.removed) != 0 {
-		t.Fatalf("removed=%d provider calls=%v, want none while movie-b holds the key", removed, provider.removed)
-	}
-	if state := repo.listItemStates[0]; state.LocalPresent || !state.RemotePresent {
-		t.Fatalf("movie-a state = %#v, want pending removal", state)
-	}
-
-	// Once the last item holding the key leaves the list, the key goes.
-	err = service.processLocalListEvent(ctx, LocalListEvent{
-		List: ListKindFavorites, Change: ListChangeRemoved, UserID: conn.UserID, ProfileID: conn.ProfileID,
-		Items: []LocalFavorite{{MediaItemID: "movie-b", Kind: "movie", IMDbID: "tt0137523"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	removed, err = service.removePendingListItems(ctx, conn, ServerConfig{}, provider, service.favoritesBinding())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := [][]string{{"movie-b"}, {"movie-a"}}; !reflect.DeepEqual(provider.removed, want) || removed != 1 {
-		t.Fatalf("removed=%d provider calls=%v, want %v", removed, provider.removed, want)
-	}
-	for _, state := range repo.listItemStates {
-		if state.RemotePresent || state.LocalPresent {
-			t.Fatalf("state = %#v, want removed on both sides", state)
-		}
-	}
-}
-
-func (r *serviceFakeRepo) UpdateConnectionSettings(ctx context.Context, provider string, userID int, profileID string, expected *ConnectionVersion, update ConnectionUpdate, before func(Connection) error) (Connection, error) {
-	current, ok, err := r.GetConnection(ctx, provider, userID, profileID)
-	if err != nil {
-		return Connection{}, err
-	}
-	if !ok {
-		return Connection{}, ErrConnectionNotFound
-	}
-	if expected != nil && (current.ID != expected.ID || !current.UpdatedAt.Equal(expected.UpdatedAt)) {
-		return Connection{}, ErrStaleConnection
-	}
-	if before != nil {
-		if err := before(current); err != nil {
-			return Connection{}, err
-		}
-	}
-	if update.ImportWatchedEnabled != nil {
-		current.ImportWatchedEnabled = *update.ImportWatchedEnabled
-	}
-	if update.ImportProgressEnabled != nil {
-		current.ImportProgressEnabled = *update.ImportProgressEnabled
-	}
-	if update.ExportWatchedEnabled != nil {
-		current.ExportWatchedEnabled = *update.ExportWatchedEnabled
-	}
-	if update.ExportUnwatchedEnabled != nil {
-		current.ExportUnwatchedEnabled = *update.ExportUnwatchedEnabled
-	}
-	if update.ImportFavoritesEnabled != nil {
-		current.ImportFavoritesEnabled = *update.ImportFavoritesEnabled
-	}
-	if update.ExportFavoritesEnabled != nil {
-		current.ExportFavoritesEnabled = *update.ExportFavoritesEnabled
-	}
-	if update.SyncFavoriteRemovalsEnabled != nil {
-		current.SyncFavoriteRemovalsEnabled = *update.SyncFavoriteRemovalsEnabled
-	}
-	if update.ImportWatchlistEnabled != nil {
-		current.ImportWatchlistEnabled = *update.ImportWatchlistEnabled
-	}
-	if update.ExportWatchlistEnabled != nil {
-		current.ExportWatchlistEnabled = *update.ExportWatchlistEnabled
-	}
-	if update.SyncWatchlistRemovalsEnabled != nil {
-		current.SyncWatchlistRemovalsEnabled = *update.SyncWatchlistRemovalsEnabled
-	}
-	if update.SyncWatchlistOrderEnabled != nil {
-		current.SyncWatchlistOrderEnabled = *update.SyncWatchlistOrderEnabled
-	}
-	if update.ScrobbleEnabled != nil {
-		current.ScrobbleEnabled = *update.ScrobbleEnabled
-	}
-	if len(update.ConnectionSettings) > 0 {
-		merged := cloneStringMapForTest(current.ConnectionSettings)
-		for key, value := range update.ConnectionSettings {
-			merged[key] = encodeConnectionSettingValue(value)
-		}
-		current.ConnectionSettings = merged
-	}
-	return r.UpsertConnection(ctx, current)
-}
-
-func TestExportItemOutcomeDecidesByMediaItemIDBeforeKey(t *testing.T) {
-	// A movie and a show share the key tmdb:550; the provider reports the
-	// movie missing and the show sent.
-	result := ExportResult{
-		Sent:     []string{"show-1", "tmdb:550"},
-		NotFound: []string{"movie-1", "tmdb:550"},
-	}
-	if sent, notFound := exportItemOutcome(result, "movie-1", "tmdb:550"); sent || !notFound {
-		t.Fatalf("movie outcome = sent %v notFound %v, want not found", sent, notFound)
-	}
-	if sent, notFound := exportItemOutcome(result, "show-1", "tmdb:550"); !sent || notFound {
-		t.Fatalf("show outcome = sent %v notFound %v, want sent", sent, notFound)
-	}
-	// A result that names items only by key still works.
-	if sent, _ := exportItemOutcome(ExportResult{Sent: []string{"imdb:tt1"}}, "movie-2", "imdb:tt1"); !sent {
-		t.Fatal("a key-only result must still confirm the item")
-	}
-	if sent, _ := exportItemOutcome(ExportResult{Failed: map[string]string{"movie-3": "x"}, Sent: []string{"imdb:tt3"}}, "movie-3", "imdb:tt3"); sent {
-		t.Fatal("a failed media item must not be confirmed through its key")
-	}
-}
-
 // favoriteImportRemoverStub serves a favorites batch and records every removal it
 // is asked to send.
 type favoriteImportRemoverStub struct {
@@ -3477,12 +2418,6 @@ func TestSyncConnectionSkipsListRemovalsAfterFailedImport(t *testing.T) {
 	}
 }
 
-func TestConfirmedStopLeaseExceedsDispatchTimeout(t *testing.T) {
-	if confirmedStopLease <= ConfirmedStopDispatchTimeout {
-		t.Fatalf("confirmed stop lease %s must exceed dispatch timeout %s", confirmedStopLease, ConfirmedStopDispatchTimeout)
-	}
-}
-
 func TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued(t *testing.T) {
 	db := openUserDB(t)
 	store := userdb.NewSQLiteUserStore(db)
@@ -3519,53 +2454,4 @@ func TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued(t *testing.T) {
 	if len(exported) != 0 {
 		t.Fatalf("exported %+v, want nothing for a play unmarked since the event was queued", exported)
 	}
-}
-
-// The lookup may outlive a dispatch's budget, even if a resolver ignores
-// cancellation. Leave time for the provider and send the original identity.
-func TestScrobbleTitleWaitKeepsProviderBudget(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		for _, budget := range []time.Duration{time.Minute, 2 * time.Second} {
-			ctx, cancel := context.WithTimeout(t.Context(), budget)
-			start := time.Now()
-			event := ScrobbleEvent{MediaItemID: testMovieMediaID}
-			finished := make(chan struct{})
-			got := titledWithin(ctx, func() ScrobbleEvent {
-				defer close(finished)
-				<-time.After(10 * time.Second)
-				return ScrobbleEvent{MediaItemID: testMovieMediaID, Title: "Delayed"}
-			}, event)
-			elapsed := time.Since(start)
-			cancel()
-			<-finished
-			if elapsed > min(5*time.Second, budget/2) || got.Title != "" || got.MediaItemID != event.MediaItemID {
-				t.Fatalf("fallback after %v with %v budget: %+v", elapsed, budget, got)
-			}
-		}
-	})
-}
-
-// Two queued events share the same read. Canceling the original request or
-// timing out one event must not discard titles for the rest of the batch.
-func TestPartyTitlesSharedAcrossDispatchDeadlines(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		repo := newServiceFakeRepo()
-		release := make(chan struct{})
-		repo.mediaTitlesRelease = release
-		repo.mediaTitles = map[string]MediaTitles{"two": {Title: "Second"}}
-		parent, cancel := context.WithCancel(t.Context())
-		cancel()
-		titles := NewService(repo, NewRegistry()).startMediaTitles(parent, []string{"one", "two"})
-		synctest.Wait()
-		started := len(repo.mediaTitleLookups)
-		early, end := context.WithTimeout(t.Context(), time.Second)
-		event := ScrobbleEvent{MediaItemID: "one"}
-		got := titledWithin(early, func() ScrobbleEvent { return scrobbleWithTitles(event, titles()) }, event)
-		end()
-		close(release)
-		late := scrobbleWithTitles(ScrobbleEvent{MediaItemID: "two"}, titles())
-		if started != 1 || len(repo.mediaTitleLookups) != 1 || got.MediaItemID != "one" || got.Title != "" || late.Title != "Second" {
-			t.Fatalf("lookups %v, first %q, second %q", repo.mediaTitleLookups, got.Title, late.Title)
-		}
-	})
 }

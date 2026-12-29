@@ -11,19 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import {
-  getAccessToken,
-  getAuthContextVersion,
-  getDeviceHeaders,
-  getProfileToken,
-  refreshAuthentication,
-} from "@/api/client";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import type { AudiobookFile } from "@/lib/audiobooks/types";
-import { PlayerConfigProvider, type PlayerConfig } from "@/player/context/PlayerConfigContext";
-import { storage } from "@/utils/storage";
+import { PlaybackConfigProvider } from "@/playback/PlaybackConfigProvider";
 import type { AudiobookPlayerControls, AudiobookPlayerStatus } from "./AudiobookPlayer";
 
 const AudiobookPlayer = lazyWithExtraMessages(() => import("./AudiobookPlayer"));
@@ -73,18 +65,6 @@ export function AudiobookPlaybackProvider({ children }: { children: ReactNode })
   const t = useT();
   const profileId = profile?.id ?? null;
   const playbackProfileRef = useRef<string | null>(null);
-  const playerConfig = useMemo<PlayerConfig>(
-    () => ({
-      apiBaseUrl: "/api/v2",
-      getAccessToken: () => getAccessToken(),
-      getProfileId: () => storage.get(storage.KEYS.PROFILE_ID),
-      getProfileToken: () => getProfileToken(),
-      getDeviceHeaders,
-      refreshToken: refreshAuthentication,
-      getAuthContext: getAuthContextVersion,
-    }),
-    [],
-  );
 
   const startPlayback = useCallback((input: AudiobookPlaybackStartInput) => {
     setControls(null);
@@ -118,7 +98,8 @@ export function AudiobookPlaybackProvider({ children }: { children: ReactNode })
   }, [stopPlayback, t]);
 
   // The book belongs to the profile that started it: a profile switch must
-  // not keep it playing or report its progress under the new profile.
+  // not keep it playing. PlaybackConfigProvider keeps the teardown's last
+  // report and stop on that profile.
   useEffect(() => {
     if (!activeRequest) {
       playbackProfileRef.current = null;
@@ -162,7 +143,7 @@ export function AudiobookPlaybackProvider({ children }: { children: ReactNode })
     <AudiobookPlaybackControllerContext.Provider value={value}>
       {children}
       {activeRequest && (
-        <PlayerConfigProvider config={playerConfig}>
+        <PlaybackConfigProvider>
           {/* The player renders over every page: if its chunk fails to load,
             end this playback and say so instead of taking the page down. */}
           <LocalErrorBoundary onError={handlePlayerFailed}>
@@ -184,7 +165,7 @@ export function AudiobookPlaybackProvider({ children }: { children: ReactNode })
               />
             </Suspense>
           </LocalErrorBoundary>
-        </PlayerConfigProvider>
+        </PlaybackConfigProvider>
       )}
     </AudiobookPlaybackControllerContext.Provider>
   );

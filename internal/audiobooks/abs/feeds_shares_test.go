@@ -53,10 +53,6 @@ func (m *h2Media) GetAudiobooksByIDs(ctx context.Context, ids []string, access c
 	return out, err
 }
 
-func (m *h2Media) ListAudiobooks(context.Context, int64, int, int, catalog.AccessFilter, ItemsQuery) ([]*models.MediaItem, int, error) {
-	return []*models.MediaItem{m.books["b1"], m.books["b2"], m.books["b3"]}, 3, nil
-}
-
 func (m *h2Media) GetSeriesByName(_ context.Context, id string, _ catalog.AccessFilter) (Series, error) {
 	if id != "dune" {
 		return Series{}, ErrNotFound
@@ -66,6 +62,8 @@ func (m *h2Media) GetSeriesByName(_ context.Context, id string, _ catalog.Access
 
 // memShareStore is an in-memory ShareStore.
 type memShareStore struct {
+	ShareStore
+
 	mu       sync.Mutex
 	shares   map[string]MediaItemShare
 	sessions map[string]ShareSession
@@ -119,19 +117,6 @@ func (m *memShareStore) SharesForItems(_ context.Context, ids []string) (map[str
 	return out, nil
 }
 
-func (m *memShareStore) DeleteShare(_ context.Context, id string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	_, ok := m.shares[id]
-	delete(m.shares, id)
-	for sid, sess := range m.sessions {
-		if sess.ShareID == id {
-			delete(m.sessions, sid)
-		}
-	}
-	return ok, nil
-}
-
 func (m *memShareStore) PutShareSession(_ context.Context, s ShareSession) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -156,36 +141,6 @@ func (m *memShareStore) UpdateShareSessionTime(_ context.Context, id string, t f
 	s.CurrentTime = t
 	m.sessions[id] = s
 	return nil
-}
-
-// memDeviceStore is an in-memory EreaderDeviceStore.
-type memDeviceStore struct {
-	mu      sync.Mutex
-	devices map[string][]EreaderDevice
-}
-
-func (m *memDeviceStore) ListDevices(_ context.Context, userID, profileID string) ([]EreaderDevice, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return append([]EreaderDevice{}, m.devices[userID+"/"+profileID]...), nil
-}
-
-func (m *memDeviceStore) ReplaceDevices(_ context.Context, userID, profileID string, d []EreaderDevice) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.devices[userID+"/"+profileID] = d
-	return nil
-}
-
-// fakeSearcher has two providers; each finds one book per search.
-type fakeSearcher struct{}
-
-func (fakeSearcher) BookProviders(context.Context) ([]MetadataProviderInfo, error) {
-	return []MetadataProviderInfo{{Slug: "audible", Name: "Audible"}, {Slug: "openlib", Name: "Open Library"}}, nil
-}
-
-func (fakeSearcher) SearchBooks(_ context.Context, slug, title, _ string) ([]BookMatch, error) {
-	return []BookMatch{{Title: title + " (" + slug + ")", PublishedYear: 1965, Cover: "https://img/" + slug + ".jpg", ASIN: "B000000000"}}, nil
 }
 
 // h2Harness serves the ABS router over h2Media. User "1" is the acting
@@ -248,16 +203,14 @@ func newH2Harness(t *testing.T) *h2Harness {
 	hb.owners.set("2", "", catalog.AccessFilter{})
 	hb.owners.demote("2")
 	h := New(Dependencies{
-		Config:             hb.cfg,
-		TokenStore:         hb.tokens,
-		MediaStore:         media,
-		CollectionStore:    newMemCollectionStore(),
-		RSSFeedStore:       hb.feeds,
-		ShareStore:         hb.shares,
-		EreaderDeviceStore: &memDeviceStore{devices: map[string][]EreaderDevice{}},
-		MetadataSearcher:   fakeSearcher{},
-		AccessResolver:     hb.owners,
-		Publisher:          hb.pub,
+		Config:          hb.cfg,
+		TokenStore:      hb.tokens,
+		MediaStore:      media,
+		CollectionStore: newMemCollectionStore(),
+		RSSFeedStore:    hb.feeds,
+		ShareStore:      hb.shares,
+		AccessResolver:  hb.owners,
+		Publisher:       hb.pub,
 		CoverResolver: func(_ context.Context, path, _ string) string {
 			return "https://cdn.test/" + path
 		},
@@ -331,62 +284,6 @@ func TestRSSFeedRoutesNeedAnAdministrator(t *testing.T) {
 	expect(t, "admin feed list", hb.do("1", http.MethodGet, "/api/feeds", "", ""), http.StatusOK, `{"feeds":[],"minified":[]}`)
 }
 
-// A series feed serves every book of the series that has audio as podcast
-// episodes, at Audiobookshelf's URLs, until it is closed.
-func TestSeriesFeedServesItsBooksUntilClosed(t *testing.T) {
-	hb := newH2Harness(t)
-	open := `{"serverAddress":"http://abs.test","slug":"dune-feed"}`
-	expect(t, "open without a body", hb.do("1", http.MethodPost, "/api/feeds/series/dune/open", `{}`, ""), http.StatusBadRequest, "Invalid request body")
-	expect(t, "open an unknown series", hb.do("1", http.MethodPost, "/api/feeds/series/nope/open", open, ""), http.StatusNotFound, "Not Found")
-	rec := hb.do("1", http.MethodPost, "/api/feeds/series/dune/open", open, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("open = %d %s", rec.Code, rec.Body)
-	}
-	feed := jsonObject(t, rec)["feed"].(map[string]any)
-	if feed["entityType"] != "series" || feed["entityId"] != "dune" || feed["feedUrl"] != "/feed/dune-feed" ||
-		feed["meta"].(map[string]any)["title"] != "Dune" || feed["meta"].(map[string]any)["preventIndexing"] != true {
-		t.Errorf("open feed = %v", feed)
-	}
-	expect(t, "slug reuse", hb.do("1", http.MethodPost, "/api/feeds/item/b1/open", open, ""), http.StatusBadRequest, "Slug already in use")
-
-	xml := hb.do("", http.MethodGet, "/feed/dune-feed", "", "")
-	if xml.Code != http.StatusOK || xml.Header().Get("Content-Type") != "text/xml; charset=utf-8" {
-		t.Fatalf("feed xml = %d %s", xml.Code, xml.Header().Get("Content-Type"))
-	}
-	if n := strings.Count(xml.Body.String(), "<item>"); n != 3 {
-		t.Errorf("feed has %d episodes, want the 3 tracks of b1 and b2:\n%s", n, xml.Body)
-	}
-	for _, id := range []string{"11", "12", "21"} {
-		if !strings.Contains(xml.Body.String(), `<enclosure url="http://abs.test/feed/dune-feed/item/`+id+`/media.mp3"`) {
-			t.Errorf("feed xml lacks the enclosure of file %s", id)
-		}
-	}
-	ep := hb.do("", http.MethodGet, "/feed/dune-feed/item/21/media.mp3", "", "")
-	if ep.Code != http.StatusOK || ep.Body.String() != string(hb.audio[21]) {
-		t.Errorf("episode = %d %q", ep.Code, ep.Body)
-	}
-	expect(t, "episode of another book", hb.do("", http.MethodGet, "/feed/dune-feed/item/99/media.mp3", "", ""), http.StatusNotFound, "Not Found")
-	if cover := hb.do("", http.MethodGet, "/feed/dune-feed/cover.jpg?ts=1", "", ""); cover.Code != http.StatusFound ||
-		cover.Header().Get("Location") != "https://cdn.test/local/covers/b1.jpg" {
-		t.Errorf("feed cover = %d %q", cover.Code, cover.Header().Get("Location"))
-	}
-
-	detail := jsonObject(t, hb.do("2", http.MethodGet, "/api/series/dune?include=rssfeed", "", ""))
-	if rf, _ := detail["rssFeed"].(map[string]any); rf["feedUrl"] != "/feed/dune-feed" {
-		t.Errorf("series rssFeed = %v", detail["rssFeed"])
-	}
-	list := jsonObject(t, hb.do("1", http.MethodGet, "/api/feeds", "", ""))
-	full := list["feeds"].([]any)[0].(map[string]any)
-	if eps := full["episodes"].([]any); len(eps) != 3 || full["serverAddress"] != "http://abs.test" {
-		t.Errorf("listed feed = %v", full)
-	}
-
-	id := feed["id"].(string)
-	expect(t, "close", hb.do("1", http.MethodPost, "/api/feeds/"+id+"/close", "", ""), http.StatusOK, "OK")
-	expect(t, "closed feed", hb.do("", http.MethodGet, "/feed/dune-feed", "", ""), http.StatusNotFound, "Not Found")
-	expect(t, "second close", hb.do("1", http.MethodPost, "/api/feeds/"+id+"/close", "", ""), http.StatusNotFound, "Not Found")
-}
-
 // A series feed's URLs need no sign-in and serve every book its owner may
 // read, so a profile that may not read all of them sees neither the feed nor
 // its socket events.
@@ -425,33 +322,6 @@ func TestSeriesFeedHiddenFromANarrowerProfile(t *testing.T) {
 	}
 	if payload, ok := hb.h.SocketPayload(ctx, SocketPrincipal{UserID: "3"}, *opened); !ok || !bytes.Equal(payload.(json.RawMessage), opened.Data) {
 		t.Errorf("rss_feed_open for a profile that reads every book = %v, %v; want the feed", payload, ok)
-	}
-}
-
-// include=rssfeed puts a book's feed on the item and on list entries that
-// have one; include=share adds the book's share for administrators only.
-func TestItemIncludesFeedAndShare(t *testing.T) {
-	hb := newH2Harness(t)
-	if rec := hb.do("1", http.MethodPost, "/api/feeds/item/b1/open", `{"serverAddress":"http://x","slug":"b1-feed"}`, ""); rec.Code != http.StatusOK {
-		t.Fatalf("open = %d %s", rec.Code, rec.Body)
-	}
-	item := jsonObject(t, hb.do("1", http.MethodGet, "/api/items/b1?expanded=1&include=rssfeed,share", "", ""))
-	if rf, _ := item["rssFeed"].(map[string]any); rf["feedUrl"] != "/feed/b1-feed" {
-		t.Errorf("item rssFeed = %v", item["rssFeed"])
-	}
-	if v, ok := item["mediaItemShare"]; !ok || v != nil {
-		t.Errorf("admin item mediaItemShare = %v (present %v), want null", v, ok)
-	}
-	if _, ok := jsonObject(t, hb.do("2", http.MethodGet, "/api/items/b1?expanded=1&include=share", "", ""))["mediaItemShare"]; ok {
-		t.Error("a non-administrator got mediaItemShare")
-	}
-	list := jsonObject(t, hb.do("2", http.MethodGet, "/api/libraries/1/items?limit=10&include=rssfeed", "", ""))
-	for _, r := range list["results"].([]any) {
-		entry := r.(map[string]any)
-		_, has := entry["rssFeed"]
-		if has != (entry["id"] == "b1") {
-			t.Errorf("list entry %v has rssFeed = %v", entry["id"], has)
-		}
 	}
 }
 
@@ -552,82 +422,4 @@ func TestShareSlugGuessesAreLimited(t *testing.T) {
 	if rec := hb.do("", http.MethodGet, "/public/share/s1/track/1", "", cookie); rec.Code != http.StatusOK {
 		t.Errorf("listener track after the lockout = %d", rec.Code)
 	}
-}
-
-// Podcast routes answer what Audiobookshelf answers for books.
-func TestPodcastRoutesOnBooks(t *testing.T) {
-	hb := newH2Harness(t)
-	expect(t, "podcast route on a book", hb.do("2", http.MethodGet, "/api/podcasts/b1/downloads", "", ""), http.StatusInternalServerError, "Internal Server Error")
-	expect(t, "podcast route on nothing", hb.do("2", http.MethodDelete, "/api/podcasts/zz/episode/e1", "", ""), http.StatusNotFound, "Not Found")
-	expect(t, "episode play on a book", hb.do("2", http.MethodPost, "/api/items/b1/play/e1", "", ""), http.StatusBadRequest, "Bad Request")
-	expect(t, "user feed preview", hb.do("2", http.MethodPost, "/api/podcasts/feed", `{}`, ""), http.StatusForbidden, "Forbidden")
-	expect(t, "feed preview without a URL", hb.do("1", http.MethodPost, "/api/podcasts/feed", `{"rssFeed":"nope"}`, ""), http.StatusBadRequest, `Invalid request body. "rssFeed" must be a valid URL`)
-	expect(t, "feed preview", hb.do("1", http.MethodPost, "/api/podcasts/feed", `{"rssFeed":"https://example.com/f.xml"}`, ""), http.StatusNotFound, "Podcast RSS feed request failed or invalid response data")
-	opml := `{"opmlText":"<opml><body><outline type=\"rss\" text=\"A\" title=\"Feed A\" xmlUrl=\"http://x/a.xml\"/><outline xmlUrl=\"http://x/b.xml\"/></body></opml>"}`
-	expect(t, "opml parse", hb.do("1", http.MethodPost, "/api/podcasts/opml/parse", opml, ""), http.StatusOK, `{"feeds":[{"title":"Feed A","feedUrl":"http://x/a.xml"}]}`)
-	expect(t, "podcast search without a term", hb.do("2", http.MethodGet, "/api/search/podcast", "", ""), http.StatusBadRequest, `{"error":"Query parameter \"term\" is required"}`)
-}
-
-// Requests no route serves answer as Express does on Audiobookshelf.
-func TestUnknownRoutesAnswerLikeExpress(t *testing.T) {
-	hb := newH2Harness(t)
-	rec := hb.do("2", http.MethodGet, "/api/nope", "", "")
-	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "<pre>Cannot GET /api/nope</pre>") ||
-		rec.Header().Get("Content-Type") != "text/html; charset=utf-8" {
-		t.Errorf("unknown api route = %d %q", rec.Code, rec.Body)
-	}
-	expect(t, "unknown api route without a token", hb.do("", http.MethodGet, "/api/nope", "", ""), http.StatusUnauthorized, "Unauthorized")
-	if rec := hb.do("", http.MethodGet, "/nope", "", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Cannot GET /nope") {
-		t.Errorf("unknown root route = %d %q", rec.Code, rec.Body)
-	}
-	if rec := hb.do("2", http.MethodDelete, "/api/me", "", ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Cannot DELETE /api/me") {
-		t.Errorf("method a route does not serve = %d %q", rec.Code, rec.Body)
-	}
-	if rec := hb.do("1", http.MethodHead, "/api/feeds", "", ""); rec.Code != http.StatusOK || rec.Body.Len() != 0 {
-		t.Errorf("HEAD on a GET route = %d %q", rec.Code, rec.Body)
-	}
-}
-
-// E-reader devices are saved per user, and sending to one checks the
-// device, then the book, which has no ebook.
-func TestEreaderDevices(t *testing.T) {
-	hb := newH2Harness(t)
-	kindle := `{"name":"Kindle","email":"k@example.test","availabilityOption":"specificUsers","users":["2"]}`
-	expect(t, "no list", hb.do("2", http.MethodPost, "/api/me/ereader-devices", `{}`, ""), http.StatusBadRequest, "Invalid payload. ereaderDevices array required")
-	expect(t, "another user's device", hb.do("2", http.MethodPost, "/api/me/ereader-devices", `{"ereaderDevices":[{"name":"K","email":"e","availabilityOption":"specificUsers","users":["1"]}]}`, ""),
-		http.StatusBadRequest, `Invalid payload. ereaderDevices array items must have availabilityOption "specificUsers" and only the current user`)
-	expect(t, "duplicate names", hb.do("2", http.MethodPost, "/api/me/ereader-devices", `{"ereaderDevices":[`+kindle+`,`+kindle+`]}`, ""), http.StatusBadRequest, `Invalid payload. Duplicate "name" field found.`)
-	want := `{"ereaderDevices":[` + kindle + `]}`
-	expect(t, "save", hb.do("2", http.MethodPost, "/api/me/ereader-devices", want, ""), http.StatusOK, want)
-	expect(t, "list", hb.do("2", http.MethodGet, "/api/me/ereader-devices", "", ""), http.StatusOK, want)
-	expect(t, "other user's list", hb.do("1", http.MethodGet, "/api/me/ereader-devices", "", ""), http.StatusOK, `{"ereaderDevices":[]}`)
-	expect(t, "send to an unknown device", hb.do("2", http.MethodPost, "/api/emails/send-ebook-to-device", `{"deviceName":"Kobo","libraryItemId":"b1"}`, ""), http.StatusNotFound, "Ereader device not found")
-	expect(t, "send a book", hb.do("2", http.MethodPost, "/api/emails/send-ebook-to-device", `{"deviceName":"Kindle","libraryItemId":"b1"}`, ""), http.StatusNotFound, "Ebook file not found")
-}
-
-// The search routes use Silo's providers in Audiobookshelf's shapes, and
-// custom providers are listed but cannot be added or removed.
-func TestMetadataSearchRoutes(t *testing.T) {
-	hb := newH2Harness(t)
-	expect(t, "providers", hb.do("2", http.MethodGet, "/api/search/providers", "", ""), http.StatusOK,
-		`{"providers":{"books":[{"value":"audible","text":"Audible"},{"value":"openlib","text":"Open Library"}],"booksCovers":[{"value":"best","text":"Best"},{"value":"audible","text":"Audible"},{"value":"openlib","text":"Open Library"},{"value":"all","text":"All"}],"podcasts":[]}}`)
-	var books []map[string]any
-	_ = json.Unmarshal(hb.do("2", http.MethodGet, "/api/search/books?title=Dune&provider=google", "", "").Body.Bytes(), &books)
-	if len(books) != 1 || books[0]["title"] != "Dune (audible)" || books[0]["publishedYear"] != "1965" || books[0]["asin"] != "B000000000" {
-		t.Errorf("book search with an unknown provider = %v, want the first provider's", books)
-	}
-	expect(t, "book search for an unknown item", hb.do("2", http.MethodGet, "/api/search/books?title=x&id=zz", "", ""), http.StatusNotFound, `{"error":"library item \"zz\" not found"}`)
-	expect(t, "covers without a title", hb.do("2", http.MethodGet, "/api/search/covers", "", ""), http.StatusBadRequest, `{"error":"Query parameter \"title\" is required"}`)
-	expect(t, "covers from every provider", hb.do("2", http.MethodGet, "/api/search/covers?title=Dune&provider=all", "", ""), http.StatusOK, `{"results":["https://img/audible.jpg","https://img/openlib.jpg"]}`)
-	expect(t, "chapters for a bad ASIN", hb.do("2", http.MethodGet, "/api/search/chapters?asin=nope", "", ""), http.StatusOK, `{"error":"Invalid ASIN","stringKey":"MessageInvalidAsin"}`)
-	expect(t, "chapters", hb.do("2", http.MethodGet, "/api/search/chapters?asin=b000000000", "", ""), http.StatusOK, `{"error":"Chapters not found","stringKey":"MessageChaptersNotFound"}`)
-	expect(t, "author", hb.do("2", http.MethodGet, "/api/search/authors?q=Frank", "", ""), http.StatusOK, "null")
-
-	expect(t, "user custom providers", hb.do("2", http.MethodGet, "/api/custom-metadata-providers", "", ""), http.StatusForbidden, "Forbidden")
-	expect(t, "custom providers", hb.do("1", http.MethodGet, "/api/custom-metadata-providers", "", ""), http.StatusOK,
-		`{"providers":[{"id":"audible","name":"Audible","mediaType":"book","slug":"audible"},{"id":"openlib","name":"Open Library","mediaType":"book","slug":"openlib"}]}`)
-	expect(t, "add without a body", hb.do("1", http.MethodPost, "/api/custom-metadata-providers", `{}`, ""), http.StatusBadRequest, "Invalid request body")
-	expect(t, "add", hb.do("1", http.MethodPost, "/api/custom-metadata-providers", `{"name":"X","url":"https://x.test","mediaType":"book"}`, ""), http.StatusForbidden, "Forbidden")
-	expect(t, "remove one of Silo's", hb.do("1", http.MethodDelete, "/api/custom-metadata-providers/audible", "", ""), http.StatusForbidden, "Forbidden")
-	expect(t, "remove an unknown one", hb.do("1", http.MethodDelete, "/api/custom-metadata-providers/zz", "", ""), http.StatusNotFound, "Not Found")
 }

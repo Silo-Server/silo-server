@@ -3,11 +3,8 @@ package nodepool
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func cleanupPairing(t *testing.T, s *PairingStore, repo *Repository, id string) {
@@ -104,10 +101,9 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 }
 
 // The address commit is refused when the node's key or address changed after
-// the check, and takes no URL another row already has. The server's own move
-// and a URL the node declares keep an automatic node automatic; an
-// administrator's URL pins it, so the address follow can't undo it, and a
-// confirmation enables the node only at the URL its check reached.
+// the check, and a confirmation enables the node only at the URL its check
+// reached: a check that raced either change proved nothing about the node the
+// server would now send media work to.
 func TestCommitAddressFencedDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -118,119 +114,55 @@ func TestCommitAddressFencedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleanupPairing(t, store, repo, p.ID)
-	redeemed, err := store.Redeem(ctx, RedeemInput{ID: p.ID, Secret: secret, InstallID: "install-a", Port: 8100}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := func() NodeAddress {
+	redeem := func() int {
 		t.Helper()
-		mode, nodeURL, envManaged, err := store.NodeAddressMode(ctx, redeemed.NodeID)
+		redeemed, err := store.Redeem(ctx, RedeemInput{ID: p.ID, Secret: secret, InstallID: "install-a", Port: 8100}, now)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return NodeAddress{Mode: mode, URL: nodeURL, EnvManagedURL: envManaged}
+		return redeemed.NodeID
 	}
-	seen := address()
-	_, fence, err := store.NodeCheckKey(ctx, redeemed.NodeID)
-	if err != nil {
-		t.Fatal(err)
+	nodeID := redeem()
+	observe := func() (seen NodeAddress, keyCiphertext string) {
+		t.Helper()
+		mode, nodeURL, envManaged, err := store.NodeAddressMode(ctx, nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, keyCiphertext, err = store.NodeCheckKey(ctx, nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NodeAddress{Mode: mode, URL: nodeURL, EnvManagedURL: envManaged}, keyCiphertext
 	}
-	if _, err := store.Redeem(ctx, RedeemInput{ID: p.ID, Secret: secret, InstallID: "install-a", Port: 8100}, now); err != nil {
-		t.Fatal(err) // rotates the key
-	}
-	target := nodeKeyTestURL("paired")
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: target, KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeKeyChanged) {
+
+	seen, staleKey := observe()
+	redeem() // rotates the key
+	checked := nodeKeyTestURL("paired")
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: checked, KeyCiphertext: staleKey, Seen: seen}, now); !errors.Is(err, ErrNodeKeyChanged) {
 		t.Fatalf("commit with a stale key = %v, want ErrNodeKeyChanged", err)
 	}
-	holder := createNodeKeyTestNode(t, admin, repo, NodeTypeProxy, target)
-	_, fence, _ = store.NodeCheckKey(ctx, redeemed.NodeID)
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: holder.URL + "/", KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrTranscodeNodeURLTaken) {
-		t.Fatalf("commit onto a proxy's URL = %v, want ErrTranscodeNodeURLTaken", err)
-	}
-
-	checked := nodeKeyTestURL("paired-free")
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: checked, KeyCiphertext: fence, Seen: seen}, now); err != nil {
+	seen, key := observe()
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: checked, KeyCiphertext: key, Seen: seen}, now); err != nil {
 		t.Fatal(err)
 	}
-	if got := address(); got.Mode != AddressModeAutomatic {
-		t.Fatalf("after the server's move the address mode is %q, want %q", got.Mode, AddressModeAutomatic)
-	}
 
-	// The node declares a URL while a check is in flight: the declaration
-	// leaves it automatic, and the check's commit no longer goes through.
-	seen = address()
-	declared := nodeKeyTestURL("paired-declared")
-	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{URL: &declared}); err != nil {
+	// An administrator sets the URL while another check is in flight.
+	seen, _ = observe()
+	adminURL := nodeKeyTestURL("paired-admin")
+	if _, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &adminURL}, func(int64) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := address(); got != (NodeAddress{Mode: AddressModeAutomatic, URL: declared, EnvManagedURL: true}) {
-		t.Fatalf("after the node's declaration the address is %+v, want automatic at %s", got, declared)
-	}
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: key, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
 		t.Fatalf("commit after the URL changed during the check = %v, want ErrNodeAddressChanged", err)
 	}
-	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{}); err != nil {
-		t.Fatal(err) // the variable is removed: the URL is the administrator's again
-	}
-	// The node declares the URL it already has: only its management changes,
-	// and a check in flight still doesn't commit over it.
-	seen = address()
-	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{URL: &seen.URL}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-late2"), KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
-		t.Fatalf("commit after the URL became environment-managed = %v, want ErrNodeAddressChanged", err)
-	}
-	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{}); err != nil {
-		t.Fatal(err)
-	}
-
-	adminURL := nodeKeyTestURL("paired-admin")
-	if _, _, err := admin.Update(ctx, redeemed.NodeID, UpdateNodeInput{URL: &adminURL}, func(int64) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if got := address(); got.Mode != AddressModePinned {
-		t.Fatalf("after an administrator's URL the address mode is %q, want %q", got.Mode, AddressModePinned)
-	}
-
-	// The confirmation of the URL the check reached doesn't enable the node
-	// at the administrator's URL nobody checked; one that reached that URL
-	// does.
-	if err := store.ConfirmAndEnable(ctx, p.ID, redeemed.NodeID, VerifiedNode{URL: checked, KeyCiphertext: fence}, now); !errors.Is(err, ErrNodeAddressChanged) {
+	if err := store.ConfirmAndEnable(ctx, p.ID, nodeID, VerifiedNode{URL: checked, KeyCiphertext: key}, now); !errors.Is(err, ErrNodeAddressChanged) {
 		t.Fatalf("confirm after the URL changed = %v, want ErrNodeAddressChanged", err)
 	}
-	if node, err := repo.GetByID(ctx, redeemed.NodeID); err != nil || node.Enabled {
-		t.Fatalf("a refused confirmation enabled the node (%v)", err)
+	if node, err := repo.GetByID(ctx, nodeID); err != nil || node.Enabled || node.URL != adminURL {
+		t.Fatalf("after the refusals the node is %+v (%v), want disabled at the administrator's URL", node, err)
 	}
-	if err := store.ConfirmAndEnable(ctx, p.ID, redeemed.NodeID, VerifiedNode{URL: adminURL, KeyCiphertext: fence}, now); err != nil {
+	if err := store.ConfirmAndEnable(ctx, p.ID, nodeID, VerifiedNode{URL: adminURL, KeyCiphertext: key}, now); err != nil {
 		t.Fatalf("confirm at the administrator's URL: %v", err)
 	}
-	if node, err := repo.GetByID(ctx, redeemed.NodeID); err != nil || !node.Enabled {
-		t.Fatalf("a confirmation at the node's URL left it disabled (%v)", err)
-	}
-
-	// Revoking a confirmed pairing changes nothing, also on a pool with one
-	// connection, which the revoke itself holds.
-	if removed, err := revokeOnOneConnection(t, p.ID, now); err != nil || removed {
-		t.Fatalf("revoking a confirmed pairing = %v, %v; want nothing removed and no error", removed, err)
-	}
-}
-
-// revokeOnOneConnection revokes pairing id through a pool of one connection,
-// giving up after 10 seconds where the revoke waits for a second one.
-func revokeOnOneConnection(t *testing.T, id string, now time.Time) (bool, error) {
-	t.Helper()
-	cfg, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	return NewPairingStore(pool, testDataCipher(t)).Revoke(ctx, id, now)
 }

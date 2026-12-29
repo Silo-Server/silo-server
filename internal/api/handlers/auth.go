@@ -36,6 +36,9 @@ type AuthHandler struct {
 	// rows (SetHouseholdStores).
 	profilesOutsidePostgres bool
 	directRevoker           DirectRevoker
+	// loginSessionEnded announces that one login session of an account
+	// ended; see SetLoginSessionEnded.
+	loginSessionEnded func(ctx context.Context, userID int)
 }
 
 // DirectRevoker withdraws the direct-connection enrollments that a sign-out, a
@@ -292,19 +295,29 @@ func (h *AuthHandler) Logout(ctx context.Context, claims *auth.Claims) error {
 	if err := h.service.Logout(ctx, claims.SessionID); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
-	h.revokeDirect(ctx, claims.UserID, claims.SessionID)
+	h.sessionEnded(ctx, claims.UserID, claims.SessionID)
 	return nil
 }
 
 // SetDirectRevoker wires the direct-connection enrollments that sign-out ends.
 func (h *AuthHandler) SetDirectRevoker(r DirectRevoker) { h.directRevoker = r }
 
-// revokeDirect runs after the session change has committed. It withdraws the
-// entries the ended session issued, and no others.
-func (h *AuthHandler) revokeDirect(ctx context.Context, userID int, sessionID string) {
+// SetLoginSessionEnded wires what runs after one login session of an account
+// ended while the account stays signed in elsewhere: the announcement that
+// makes every server end the media responses that session is still being
+// sent.
+func (h *AuthHandler) SetLoginSessionEnded(fn func(ctx context.Context, userID int)) {
+	h.loginSessionEnded = fn
+}
+
+// sessionEnded runs after the session change has committed. It withdraws the
+// direct-connection entries the ended session issued, and no others, and
+// announces the end.
+func (h *AuthHandler) sessionEnded(ctx context.Context, userID int, sessionID string) {
 	if h.directRevoker != nil {
 		h.directRevoker.RevokeSession(ctx, userID, sessionID)
 	}
+	auth.RunSessionCleanup(ctx, userID, h.loginSessionEnded)
 }
 
 // EndImpersonation returns an impersonating session to the administrator.
@@ -323,7 +336,7 @@ func (h *AuthHandler) EndImpersonation(ctx context.Context, claims *auth.Claims)
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 	// Guard for entries enrolled before enrollment refused a View as user; they name the viewed account, claims.UserID.
-	h.revokeDirect(ctx, claims.UserID, claims.SessionID)
+	h.sessionEnded(ctx, claims.UserID, claims.SessionID)
 	return nil
 }
 

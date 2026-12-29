@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/discord"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/mail"
@@ -401,14 +402,14 @@ func (s *System) PayloadsForRows(ctx context.Context, rows []DeliveryRow) []Deli
 
 // Start launches the fanout worker, interest updater, and (when configured)
 // the webhook dispatch pool and retry worker under ctx.
-func (s *System) Start(ctx context.Context) {
+func (s *System) Start(ctx context.Context, queues *workpoll.Poller) {
 	if s == nil {
 		return
 	}
 	s.wg.Add(2)
 	go func() {
 		defer s.wg.Done()
-		s.Fanout.Run(ctx)
+		s.Fanout.Run(ctx, queues)
 	}()
 	go func() {
 		defer s.wg.Done()
@@ -422,10 +423,10 @@ func (s *System) Start(ctx context.Context) {
 		}()
 		go func() {
 			defer s.wg.Done()
-			s.webhookRetry.Run(ctx)
+			s.webhookRetry.Run(ctx, queues)
 		}()
 	}
-	s.startPluginDestinations(ctx)
+	s.startPluginDestinations(ctx, queues)
 	if s.serverChannelWorker != nil {
 		s.wg.Add(1)
 		go func() {
@@ -444,7 +445,7 @@ func (s *System) Start(ctx context.Context) {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			s.emailVerificationDispatch.Run(ctx)
+			s.emailVerificationDispatch.Run(ctx, queues)
 		}()
 	}
 	if s.discordWorker != nil {
@@ -458,7 +459,7 @@ func (s *System) Start(ctx context.Context) {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			s.webPushDispatcher.Run(ctx)
+			s.webPushDispatcher.Run(ctx, queues)
 		}()
 		// Provision the VAPID keypair eagerly so a broken settings store
 		// surfaces at startup instead of on the first subscribe, and the
@@ -475,7 +476,7 @@ func (s *System) Start(ctx context.Context) {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			s.pushDispatcher.Run(ctx)
+			s.pushDispatcher.Run(ctx, queues)
 		}()
 	}
 }
@@ -716,20 +717,21 @@ func (s *System) RebuildInterest(ctx context.Context, progress func(percent int,
 	return nil
 }
 
-// rebuildProfileInterest recomputes every series the profile has watched
-// (progress, completed watch history), plus every series that already has
-// interest rows in Postgres — rows whose sources were all removed must be
-// recomputed too, or the drift-repair pass would keep them forever. Favorites
-// and the watchlist give no interest of their own: only Next Up notifies.
+// rebuildProfileInterest recomputes the drifted series (driftedSeries) among
+// those the profile has watched (progress, completed watch history) and those
+// that already have interest rows in Postgres — rows whose sources were all
+// removed must be checked too, or the drift-repair pass would keep them
+// forever. Favorites and the watchlist give no interest of their own: only
+// Next Up notifies.
 func (s *System) rebuildProfileInterest(ctx context.Context, store userstore.UserStore, userID int, profileID string) error {
-	itemIDs := make(map[string]struct{}, 64)
+	watched := make(map[string]struct{}, 64)
 
 	progress, err := store.ListProgressItemIDs(ctx, profileID)
 	if err != nil {
 		return fmt.Errorf("list progress: %w", err)
 	}
 	for _, id := range progress {
-		itemIDs[id] = struct{}{}
+		watched[id] = struct{}{}
 	}
 	// History imports (watch providers, history import runs) may record
 	// watched episodes without any progress row; they are watch relationships
@@ -738,22 +740,21 @@ func (s *System) rebuildProfileInterest(ctx context.Context, store userstore.Use
 	if err != nil {
 		return fmt.Errorf("list completed history: %w", err)
 	}
+	completed := make(map[string]struct{}, len(history))
 	for _, item := range history {
-		itemIDs[item.MediaItemID] = struct{}{}
+		watched[item.MediaItemID] = struct{}{}
+		completed[item.MediaItemID] = struct{}{}
 	}
 
-	seriesIDs, err := s.batchResolveSeries(ctx, itemIDs)
+	seriesIDs, err := s.batchResolveSeries(ctx, watched)
 	if err != nil {
 		return err
 	}
-	existing, err := s.Interests.ListSeriesForProfile(ctx, userID, profileID)
+	drifted, err := s.Interest.driftedSeries(ctx, store, userID, profileID, seriesIDs, watched, completed)
 	if err != nil {
 		return err
 	}
-	for _, seriesID := range existing {
-		seriesIDs[seriesID] = struct{}{}
-	}
-	for seriesID := range seriesIDs {
+	for _, seriesID := range drifted {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

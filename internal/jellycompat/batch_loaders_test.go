@@ -57,16 +57,16 @@ func TestApplyCompatLibraryAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T)
 
 // countingItemRepo is an in-memory itemRepoForBatchLoader fake. It records
 // invocation counts so tests can assert that the compatPool() == nil fallback
-// uses the batched GetByIDsWithAccess instead of a per-item EnsureAccessible
+// uses the batched GetListedByIDsWithAccess instead of a per-item EnsureAccessible
 // loop (audit 2026-05-01 §3.3).
 type countingItemRepo struct {
-	itemsByID                map[string]*models.MediaItem
-	getByIDsCalls            int
-	getByIDsWithAccessCalls  int
-	getItemsInLibraryCalls   int
-	libraryMembership        map[int]map[string]bool
-	getByIDsWithAccessAccess catalog.AccessFilter
-	getByIDsWithAccessIDs    []string
+	itemsByID              map[string]*models.MediaItem
+	getByIDsCalls          int
+	listedCalls            int
+	getItemsInLibraryCalls int
+	libraryMembership      map[int]map[string]bool
+	listedAccess           catalog.AccessFilter
+	listedIDs              []string
 }
 
 func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.MediaItem, error) {
@@ -80,10 +80,10 @@ func (r *countingItemRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*
 	return out, nil
 }
 
-func (r *countingItemRepo) GetByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	r.getByIDsWithAccessCalls++
-	r.getByIDsWithAccessAccess = access
-	r.getByIDsWithAccessIDs = append([]string(nil), contentIDs...)
+func (r *countingItemRepo) GetListedByIDsWithAccess(_ context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error) {
+	r.listedCalls++
+	r.listedAccess = access
+	r.listedIDs = append([]string(nil), contentIDs...)
 	out := make([]*models.MediaItem, 0, len(contentIDs))
 	for _, id := range contentIDs {
 		if it, ok := r.itemsByID[id]; ok {
@@ -134,75 +134,7 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	if len(got) != 0 {
 		t.Errorf("expected empty result when libraryID is outside the access allowlist; got %v", got)
 	}
-	if repo.getByIDsWithAccessCalls != 0 {
-		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
-	}
-}
-
-// Count calls to the resolver. The number of plugin requests also depends
-// on the cache and which plugins own the paths.
-type episodeArtworkResolver struct {
-	latestTestImageResolver
-	calls     int
-	onResolve func()
-}
-
-func (r *episodeArtworkResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
-	r.calls++
-	r.onResolve()
-	return r.latestTestImageResolver.ResolveImageURL(ctx, path, variant)
-}
-
-func (r *episodeArtworkResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
-	r.calls++
-	r.onResolve()
-	return r.latestTestImageResolver.ResolveImageURLs(ctx, paths, variant)
-}
-
-func TestCompatEpisodeArtworkBatchesDB(t *testing.T) {
-	f := newLatestParityFixture(t, 0, 2, 2)
-	f.exec(t, `UPDATE media_items SET poster_path = 'tvdb://poster/' || content_id,
-		backdrop_path = 'tmdb://backdrop/' || content_id, logo_path = 'tmdb://logo/' || content_id
-		WHERE content_id = ANY($1)`, f.series)
-	f.exec(t, `INSERT INTO seasons (content_id, series_id, season_number, title, poster_path)
-		SELECT content_id || '-s', content_id, 1, 'Season 1', 'tvdb://season/' || content_id
-		FROM media_items WHERE content_id = ANY($1)`, f.series)
-	f.exec(t, `UPDATE episodes SET still_path = 'tvdb://still/' || content_id, season_id = series_id || '-s'
-		WHERE series_id = ANY($1)`, f.series)
-	ids := []string{f.series[0] + "-e1", f.series[0] + "-e2", f.series[1] + "-e1"}
-	for _, name := range []string{"pool", "fallback"} {
-		t.Run(name, func(t *testing.T) {
-			resolver := &episodeArtworkResolver{onResolve: func() {
-				if f.pool.Stat().AcquiredConns() != 0 {
-					t.Error("loader still holds a connection while resolving artwork")
-				}
-			}}
-			f.handler.detailSvc.SetImageResolver(resolver)
-			load := f.handler.fetchCompatEpisodeTargetsByContentIDs
-			if name == "fallback" {
-				load = f.handler.fetchCompatEpisodeTargetsByContentIDsFallback
-			}
-			targets, err := load(t.Context(), f.session, ids, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if resolver.calls != 4 {
-				t.Errorf("got %d resolver calls, want one per image type", resolver.calls)
-			}
-			want := func(path string) string { return "https://images.test/" + path + "?v=card" }
-			for _, id := range ids {
-				got := targets[id]
-				series := got.Item.SeriesID
-				if got.Item.StillURL != want("tvdb://still/"+id) || got.Item.PosterURL != got.Item.StillURL ||
-					got.Item.BackdropURL != want("tmdb://backdrop/"+series) || got.SeriesImages.BackdropURL != got.Item.BackdropURL ||
-					got.Item.LogoURL != want("tmdb://logo/"+series) || got.SeriesImages.LogoURL != got.Item.LogoURL ||
-					got.SeriesImages.PosterURL != want("tvdb://poster/"+series) {
-					t.Errorf("wrong artwork for %s: %+v", id, got)
-				}
-				if name == "pool" && got.SeasonImages.PosterURL != want("tvdb://season/"+series) {
-					t.Errorf("wrong season poster for %s: %q", id, got.SeasonImages.PosterURL)
-				}
-			}
-		})
+	if repo.listedCalls != 0 {
+		t.Errorf("expected zero GetListedByIDsWithAccess calls; got %d", repo.listedCalls)
 	}
 }

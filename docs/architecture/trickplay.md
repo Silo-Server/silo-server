@@ -174,7 +174,10 @@ and runs each file at idle CPU and I/O priority:
   attempt after a hardware failure, except when the hardware attempt on this
   server found no video stream (`no_stream`). A GPU that cannot decode the codec fails
   its attempt as `unsupported`, logged at debug rather than as the
-  accelerator's first failure. Attempt timeouts grow with the samples: two minutes plus half a
+  accelerator's first failure. An FFmpeg crash is logged as a
+  warning on the server or node that ran it, in a repair and in software too,
+  unless the attempt was canceled or timed out by then.
+  Attempt timeouts grow with the samples: two minutes plus half a
   second a sample on hardware, two seconds a sample in software. A
   reference-picture read gets the chunk's playing time on top (see
   [media sampling](media-sampling.md#sheets)), and a request to a node

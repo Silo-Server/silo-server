@@ -32,17 +32,17 @@ type libraryMembershipChecker interface {
 // itemRepoForBatchLoader is the subset of *catalog.ItemRepository used by
 // ItemsHandler. Defined as an interface so tests can substitute a counting
 // fake without standing up a Postgres pool. The compatPool() == nil fallback
-// uses GetByIDsWithAccess to push library/rating gating into a single SQL
+// uses GetListedByIDsWithAccess to push library/rating gating into a single SQL
 // statement instead of a per-item EnsureAccessible loop (audit 2026-05-01 §3.3).
 type itemRepoForBatchLoader interface {
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
-	GetByIDsWithAccess(ctx context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error)
+	GetListedByIDsWithAccess(ctx context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error)
 	GetItemsInLibrary(ctx context.Context, contentIDs []string, libraryID int) (map[string]bool, error)
 }
 
 // episodeRepoForBatchLoader is the subset of *catalog.EpisodeRepository used
 // by ItemsHandler. Episode access in the compatPool() == nil fallback is
-// gated through the parent series item via GetByIDsWithAccess on media_items.
+// gated through the parent series item via GetListedByIDsWithAccess on media_items.
 type episodeRepoForBatchLoader interface {
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.Episode, error)
 	HasFilesByIDs(ctx context.Context, contentIDs []string) (map[string]bool, error)
@@ -87,10 +87,9 @@ func (h *ItemsHandler) loadCompatItemsByContentIDs(ctx context.Context, session 
 	conditions := []string{"mi.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "mi.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatItemAccess(access, libraryID, "mi", &conditions, &args, &argIdx) {
 		return nil, nil
 	}
-	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(
 		`SELECT %s FROM %s WHERE %s`,
@@ -127,7 +126,7 @@ func (h *ItemsHandler) loadCompatItemsByContentIDsFallback(ctx context.Context, 
 		}
 	}
 
-	items, err := h.itemRepo.GetByIDsWithAccess(ctx, contentIDs, access)
+	items, err := h.itemRepo.GetListedByIDsWithAccess(ctx, contentIDs, access)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +164,21 @@ func applyCompatLibraryAccess(
 	if access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0 {
 		return false
 	}
-	catalog.ApplyLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
+	catalog.ApplyListedLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
+	return true
+}
+
+// applyCompatItemAccess appends the conditions under which the viewer sees the
+// media_items row alias, narrowed to libraryID when it is set: library access,
+// then the maturity and media type limits. An episode is seen through its
+// series' row. It returns false when the viewer can see nothing, and the caller
+// returns an empty result. The batch loaders and visiblePlayedIDs share it, so
+// the watched list pages over exactly the rows hydration keeps.
+func applyCompatItemAccess(access catalog.AccessFilter, libraryID *int, alias string, conditions *[]string, args *[]any, argIdx *int) bool {
+	if !applyCompatLibraryAccess(&access, libraryID, alias+".content_id", conditions, args, argIdx) {
+		return false
+	}
+	catalog.ApplySectionAccessFilter(alias, access, conditions, args, argIdx)
 	return true
 }
 
@@ -189,10 +202,9 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	conditions := []string{"e.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "si.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatItemAccess(access, libraryID, "si", &conditions, &args, &argIdx) {
 		return map[string]compatEpisodeTarget{}, nil
 	}
-	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(`
 		SELECT
@@ -469,7 +481,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 
 	// Single query that gates series-level access (libraries + rating) instead
 	// of a per-series EnsureAccessible loop (audit 2026-05-01 §3.3).
-	seriesItems, err := h.itemRepo.GetByIDsWithAccess(ctx, seriesIDs, access)
+	seriesItems, err := h.itemRepo.GetListedByIDsWithAccess(ctx, seriesIDs, access)
 	if err != nil {
 		return nil, err
 	}
@@ -617,9 +629,8 @@ const listPrimaryVideoWidthSQL = "CASE WHEN jsonb_typeof(mf.video_tracks->0->'wi
 // of accessible, present versions. Width, Height, and IsHD (quality badges and
 // sorting in clients that sync a whole library) come from the first video
 // track of the version the detail path lists first, so list and detail agree.
-// It reads the same files the detail path lists as versions: a movie's files
-// by content_id, an episode's by episode_id. One query per kind covers the
-// whole page; any failure keeps the list default.
+// A multi-episode file serves each episode it spans. One query per kind
+// covers the whole page. A failed query leaves the list defaults in place.
 func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session, items []baseItemDTO, query itemsQuery) {
 	fields := query.requestedFields
 	wantCount := fields["mediasourcecount"]
@@ -634,35 +645,38 @@ func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session
 	byKind := map[string][]string{}
 	indexes := map[string][]int{}
 	for i, dto := range items {
-		var column string
-		switch dto.Type {
-		case compatDTOTypeMovie:
-			column = "content_id"
-		case compatDTOTypeEpisode:
-			column = "episode_id"
-		default:
+		if dto.Type != compatDTOTypeMovie && dto.Type != compatDTOTypeEpisode {
 			continue
 		}
 		contentID, err := decodeItemID(h.codec, dto.ID)
 		if err != nil || contentID == "" {
 			continue
 		}
-		byKind[column] = append(byKind[column], contentID)
-		indexes[column+"\x00"+contentID] = append(indexes[column+"\x00"+contentID], i)
+		byKind[dto.Type] = append(byKind[dto.Type], contentID)
+		indexes[dto.Type+"\x00"+contentID] = append(indexes[dto.Type+"\x00"+contentID], i)
 	}
 	access := h.resolveAccessFilter(ctx, session)
-	for column, ids := range byKind {
+	for kind, ids := range byKind {
 		args := []any{ids}
 		conditions, args := catalog.MediaFileAccessSQL("mf", access, args)
-		conditions = append([]string{"mf." + column + " = ANY($1)", "mf.missing_since IS NULL"}, conditions...)
-		where := " FROM media_files mf WHERE " + strings.Join(conditions, " AND ")
-		sql := "SELECT mf." + column + ", COUNT(*), NULL::jsonb" + where + " GROUP BY mf." + column
+		itemID := "mf.content_id"
+		from := " FROM media_files mf"
+		if kind == compatDTOTypeEpisode {
+			itemID = "served.episode_id"
+			from = " FROM (" + catalog.ServedEpisodeFilesSQL + ") served(episode_id, file_id) JOIN media_files mf ON mf.id = served.file_id"
+		} else {
+			conditions = append(conditions, "mf.content_id = ANY($1)", "mf.missing_since IS NULL")
+		}
+		if len(conditions) > 0 {
+			from += " WHERE " + strings.Join(conditions, " AND ")
+		}
+		sql := "SELECT " + itemID + ", COUNT(*), NULL::jsonb" + from + " GROUP BY " + itemID
 		if wantVideo {
-			// DISTINCT ON keeps the version itemDetailToUpstream lists first:
+			// DISTINCT ON keeps the version itemDetailToUpstream puts first:
 			// widest first track, ties in file id order. The window count is
 			// taken over every matching file before that.
-			sql = "SELECT DISTINCT ON (mf." + column + ") mf." + column + ", COUNT(*) OVER (PARTITION BY mf." + column + "), mf.video_tracks->0" +
-				where + " ORDER BY mf." + column + ", " + listPrimaryVideoWidthSQL + " DESC, mf.id"
+			sql = "SELECT DISTINCT ON (" + itemID + ") " + itemID + ", COUNT(*) OVER (PARTITION BY " + itemID + "), mf.video_tracks->0" +
+				from + " ORDER BY " + itemID + ", " + listPrimaryVideoWidthSQL + " DESC, mf.id"
 		}
 		rows, err := pool.Query(ctx, sql, args...)
 		if err != nil {
@@ -689,7 +703,7 @@ func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session
 		// rather than keeping the mapper's single-source assumption.
 		for _, contentID := range ids {
 			row := found[contentID]
-			for _, i := range indexes[column+"\x00"+contentID] {
+			for _, i := range indexes[kind+"\x00"+contentID] {
 				if wantCount {
 					items[i].MediaSourceCount = row.count
 				}

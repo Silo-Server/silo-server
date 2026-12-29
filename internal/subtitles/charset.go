@@ -28,8 +28,9 @@ import (
 // the code page its language uses, chosen between that language's common
 // alternatives by the bytes themselves. Without a language, or for a language
 // written in Latin script, Windows-1252 applies only when the bytes look like
-// Latin text; any other input is returned unchanged, since a client that
-// detects encodings itself can still read it.
+// Latin text. Without a language, Windows-1255 applies when the bytes can only
+// be Hebrew (looksHebrew). Any other input is returned unchanged, since a
+// client that detects encodings itself can still read it.
 //
 // Offline clients keep stored subtitles by DeliveryRevision: a change here
 // that alters delivered bytes needs a new revision suffix there.
@@ -105,9 +106,15 @@ func cueText(format SubtitleFormat, data []byte) []byte {
 // cues read text, was most likely saved in, or nil when there is no safe
 // choice.
 func legacyEncoding(languageTag string, text []byte) encoding.Encoding {
-	tag, err := language.Parse(lang.CompatibleTag(languageTag))
-	if err != nil {
-		return latinEncoding(text)
+	tag, known := knownLanguage(languageTag)
+	if !known {
+		if enc := latinEncoding(text); enc != nil {
+			return enc
+		}
+		if looksHebrew(text) {
+			return charmap.Windows1255
+		}
+		return nil
 	}
 	base, _ := tag.Base()
 	script, scriptConf := tag.Script()
@@ -161,6 +168,13 @@ func legacyEncoding(languageTag string, text []byte) encoding.Encoding {
 	return latinEncoding(text)
 }
 
+// knownLanguage parses languageTag; ok is false when it is empty, unreadable,
+// or "und", and so says nothing about the text's script.
+func knownLanguage(languageTag string) (tag language.Tag, ok bool) {
+	tag, err := language.Parse(lang.CompatibleTag(languageTag))
+	return tag, err == nil && !tag.IsRoot()
+}
+
 func latinEncoding(data []byte) encoding.Encoding {
 	if looksLatin(data) {
 		return charmap.Windows1252
@@ -182,6 +196,76 @@ func looksLatin(data []byte) bool {
 		}
 	}
 	return high*4 < ascii
+}
+
+// minHebrewFinals is how many different words must end in a final letter
+// before text counts as Hebrew. A short text in another code page can match a
+// few by chance.
+const minHebrewFinals = 10
+
+// looksHebrew reports whether data can only be Hebrew in Windows-1255. Its
+// letters, 0xE0 to 0xFA, are also letters in the Cyrillic, Greek, Arabic, and
+// Latin code pages, so the range alone proves nothing. The final forms ך, ם,
+// ן, ף, and ץ do: they only end a word, while at their bytes other code pages
+// have common letters, such as the Cyrillic к and н, that also stand inside
+// one. Each different word counts once, so a repeated line adds no evidence.
+func looksHebrew(data []byte) bool {
+	seen := make(map[string]struct{})
+	var finals, foreign int
+	for start := 0; start < len(data); {
+		end := start
+		ascii := true
+		for end < len(data) && isWordByte(data[end]) {
+			ascii = ascii && data[end] < 0x80
+			end++
+		}
+		word := data[start:end]
+		start = end + 1
+		if _, ok := seen[string(word)]; ok || ascii || len(word) < 2 {
+			continue
+		}
+		seen[string(word)] = struct{}{}
+		last := len(word) - 1
+		switch {
+		case !isHebrewWord(word):
+			foreign++
+		case isHebrewFinal(word[last]):
+			finals++
+		}
+	}
+	return finals >= minHebrewFinals && finals > 10*foreign
+}
+
+// isWordByte reports whether b belongs to a word: an ASCII letter, or any
+// byte above ASCII except the punctuation that Windows-1255 subtitles put next
+// to words (quotes, dashes, the ellipsis, the no-break space, and the
+// direction marks) or inside them (maqaf, geresh, and gershayim).
+func isWordByte(b byte) bool {
+	switch b {
+	case 0x82, 0x84, 0x85, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0xA0, 0xAB, 0xBB, 0xCE, 0xD7, 0xD8, 0xFD, 0xFE:
+		return false
+	}
+	return b >= 0x80 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+// isHebrewWord reports whether word is all Hebrew letters in Windows-1255,
+// with a final form nowhere but at its end.
+func isHebrewWord(word []byte) bool {
+	for i, b := range word {
+		if b < 0xE0 || b > 0xFA || isHebrewFinal(b) && i < len(word)-1 {
+			return false
+		}
+	}
+	return true
+}
+
+// isHebrewFinal reports whether b is ך, ם, ן, ף, or ץ in Windows-1255.
+func isHebrewFinal(b byte) bool {
+	switch b {
+	case 0xEA, 0xED, 0xEF, 0xF3, 0xF5:
+		return true
+	}
+	return false
 }
 
 // cyrillicEncoding tells Windows-1251 from KOI8 by the commonest letters,

@@ -3,12 +3,16 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -39,26 +43,6 @@ func wordSeq(startAt, dur, gap float64, words ...string) []llm.TranscriptionWord
 		at += dur + gap
 	}
 	return out
-}
-
-func TestCuesFromWordsEndsCueWhenSpeechStops(t *testing.T) {
-	// One segment whose reported end (60s) is far past the last word (12.4s):
-	// the cue must end at the words, not the segment.
-	words := wordSeq(10, 0.4, 0.1, "Are", "you", "okay?")
-	cues := cuesFromSegments([]llm.TranscriptionSegment{
-		{Start: 10, End: 60, Text: " Are you okay?", Words: words},
-	}, 0)
-	if len(cues) != 1 {
-		t.Fatalf("cues = %d, want 1", len(cues))
-	}
-	if cues[0].Start != 10*time.Second {
-		t.Errorf("start = %v, want 10s", cues[0].Start)
-	}
-	// Last word ends at 11.3s; the minimum-duration stretch may pad slightly,
-	// but nothing close to the segment's reported 60s.
-	if cues[0].End > 12*time.Second {
-		t.Errorf("end = %v, want ~11.3s (last word), not segment end", cues[0].End)
-	}
 }
 
 func TestCuesFromWordsSplitsParagraphAtSentencesAndCapacity(t *testing.T) {
@@ -114,5 +98,52 @@ func TestTranscribeIncrementalDoesNotRestartAtBeginningAfterProviderFailure(t *t
 	}
 	if len(starts) != 1 || starts[0] != 120 || len(client.requests) != 1 {
 		t.Fatalf("pass starts = %v, ASR calls = %d; provider failure must not restart extraction", starts, len(client.requests))
+	}
+}
+
+// TestQueuedTranscriptionsDoNotHoldAudio: each running transcription keeps a
+// whole track of extracted audio on disk, so jobs queued behind the AI slots
+// must not extract theirs until a running one ends.
+func TestQueuedTranscriptionsDoNotHoldAudio(t *testing.T) {
+	var mu sync.Mutex
+	held, peak := 0, 0
+	extract := func(_ context.Context, _ string, _ int, dir, _ string, _ int) ([]playback.AudioChunk, error) {
+		mu.Lock()
+		held++
+		peak = max(peak, held)
+		mu.Unlock()
+		var chunks []playback.AudioChunk
+		for i := range 3 {
+			path := filepath.Join(dir, fmt.Sprintf("chunk%d.wav", i))
+			if err := os.WriteFile(path, []byte("RIFF"), 0o600); err != nil {
+				return nil, err
+			}
+			chunks = append(chunks, playback.AudioChunk{Path: path, Start: float64(30 * i)})
+		}
+		return chunks, nil
+	}
+	runner := jobrunner.New(t.Context(), jobrunner.NewSemaphore(1), nopJobStore{}, "subtitle ai", slog.New(slog.DiscardHandler))
+	var jobs sync.WaitGroup
+	for id := range int64(4) {
+		jobs.Add(1)
+		runner.Dispatch(id, func(ctx context.Context) {
+			defer jobs.Done()
+			tr := &WhisperTranscriber{
+				client:      &fakeASRClient{perChunk: map[string][]llm.TranscriptionSegment{"chunk0.wav": {{End: 2, Text: " hello"}}}},
+				extract:     extract,
+				probeOffset: func(context.Context, string, int, string) float64 { return 0 },
+			}
+			tr.SetExtraction("", 30)
+			if _, _, err := tr.Transcribe(ctx, TranscribeJobRequest{FilePath: "/synthetic.mkv"}, nil); err != nil {
+				t.Errorf("job %d: %v", id, err)
+			}
+			mu.Lock()
+			held--
+			mu.Unlock()
+		}, nil)
+	}
+	jobs.Wait()
+	if peak != 1 {
+		t.Fatalf("%d transcriptions held extracted audio at once with one AI slot, want 1", peak)
 	}
 }

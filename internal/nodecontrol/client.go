@@ -185,8 +185,12 @@ func (c *Client) SetOnUnauthorized(fn func()) {
 type StatusError struct {
 	Path   string
 	Status int
-	// Reason is a refused resolve's Resolve* reason, or "".
+	// Reason is a refused resolve's Resolve* reason, a refused proxy
+	// route's ProxyRefusal* reason, or "".
 	Reason string
+	// RetryAfter is the wait the answer's Retry-After header names. Only the
+	// proxy routes' calls set it.
+	RetryAfter time.Duration
 }
 
 func (e *StatusError) Error() string {
@@ -246,16 +250,26 @@ func (c *Client) post(ctx context.Context, path string, body []byte) error {
 // postWithHeader is post with extra request headers. It returns the answer's
 // headers, also when the error is a StatusError.
 func (c *Client) postWithHeader(ctx context.Context, path string, body []byte, header http.Header) (http.Header, error) {
+	respHeader, _, err := c.postAnswer(ctx, path, body, header)
+	return respHeader, err
+}
+
+// maxPostAnswerBytes bounds the answer body a post reads.
+const maxPostAnswerBytes = 4096
+
+// postAnswer is postWithHeader that also returns the first
+// maxPostAnswerBytes of a 2xx answer's body.
+func (c *Client) postAnswer(ctx context.Context, path string, body []byte, header http.Header) (http.Header, []byte, error) {
 	resp, err := c.do(ctx, http.MethodPost, path, body, header)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, maxPostAnswerBytes))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return resp.Header, &StatusError{Path: path, Status: resp.StatusCode}
+		return resp.Header, nil, &StatusError{Path: path, Status: resp.StatusCode}
 	}
-	return resp.Header, nil
+	return resp.Header, answer, nil
 }
 
 // postCompressed is postWithHeader with body gzipped when that makes it

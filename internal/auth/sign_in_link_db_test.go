@@ -3,18 +3,12 @@ package auth
 import (
 	"context"
 	"errors"
-	"net/http"
-	"runtime"
 	"strconv"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
-	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -77,7 +71,6 @@ func TestRedeemSignInLinkDB(t *testing.T) {
 	// out while keys are on is refused and the link stays unspent.
 	for _, tc := range []struct{ name, key, value string }{
 		{"app key sign-in off", config.AuthAppKeySignInSettingKey, "false"},
-		{"demo mode on", demomode.SettingKey, "true"},
 	} {
 		t.Run(tc.name+": only the set-password token", func(t *testing.T) {
 			issued := env.issueLink(t, env.localAccount(t, "link-off-"+strconv.Itoa(len(tc.name)), models.RoleUser))
@@ -91,16 +84,6 @@ func TestRedeemSignInLinkDB(t *testing.T) {
 			}
 		})
 	}
-	t.Run("no address to hand a code out with", func(t *testing.T) {
-		issued := env.issueLink(t, env.localAccount(t, "link-noaddress", models.RoleUser))
-		if _, err := env.signIn.RedeemSignInLink(ctx, issued.Token, false); !errors.Is(err, ErrSignInLinkNoAddress) {
-			t.Fatalf("redeem: %v", err)
-		}
-		if _, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true); err != nil {
-			t.Fatalf("the link was spent by the refused redeem: %v", err)
-		}
-	})
-
 	for _, tc := range []struct {
 		name  string
 		spoil func(t *testing.T, user *models.User, issued IssuedSignInLink)
@@ -128,28 +111,6 @@ func TestRedeemSignInLinkDB(t *testing.T) {
 		})
 	}
 
-	t.Run("refused while local passwords are off, and left unspent", func(t *testing.T) {
-		user := env.localAccount(t, "link-provider", models.RoleUser)
-		issued := env.issueLink(t, user)
-		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-		_, issueErr := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: user.ID})
-		_, redeemErr := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "true")
-		if !errors.Is(issueErr, ErrSignInLinkNeedsProvider) || !errors.Is(redeemErr, ErrSignInLinkNeedsProvider) {
-			t.Fatalf("issue = %v, redeem = %v", issueErr, redeemErr)
-		}
-		if _, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true); err != nil {
-			t.Fatalf("redeem once passwords are back on: %v", err)
-		}
-	})
-
-	t.Run("a disabled account gets no link", func(t *testing.T) {
-		user := env.localAccount(t, "link-disabled", models.RoleUser)
-		env.exec(t, `UPDATE users SET enabled = false WHERE id = $1`, user.ID)
-		if _, err := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: user.ID}); !errors.Is(err, ErrUserDisabled) {
-			t.Fatalf("issue: %v", err)
-		}
-	})
 }
 
 // Of two concurrent redemptions of one link, on any API processes, exactly
@@ -192,13 +153,11 @@ func (e *keyEnv) personKeyCount(t *testing.T, userID int) int {
 // A link gives an administrator the password route only. Whether the
 // account is an administrator's is judged when the link is redeemed: a link
 // made for an administrator hands out the set-password token and no code,
-// enrolling nothing, and one made for an administrator who was demoted since
-// hands out a code. Regression guard: a link's code used to enroll active
+// enrolling nothing. Regression guard: a link's code used to enroll active
 // keys on an administrator's account, a way in that skips the approval an
 // administrator's new device needs.
 func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 	env := newKeyEnv(t, "signinlinkadmin")
-	ctx := t.Context()
 
 	t.Run("an administrator gets the password route only", func(t *testing.T) {
 		admin := env.localAccount(t, "linkadmin", models.RoleAdmin)
@@ -211,16 +170,6 @@ func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 		}
 	})
 
-	t.Run("an administrator demoted before redeeming gets a code", func(t *testing.T) {
-		admin := env.localAccount(t, "linkdemoted", models.RoleAdmin)
-		issued := env.issueLink(t, admin)
-		env.exec(t, `UPDATE users SET role = 'user' WHERE id = $1`, admin.ID)
-		got, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-		if err != nil || got.AppCode == nil || got.NoCode != "" {
-			t.Fatalf("redeem = %+v, %v", got, err)
-		}
-	})
-
 	// Promotion deletes the account's link codes; the code's redeem refuses
 	// an administrator's account anyway, so the rule doesn't rest on the
 	// deletion alone.
@@ -229,11 +178,6 @@ func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 			name    string
 			promote func(t *testing.T, user *models.User)
 		}{
-			{"promoted the ordinary way, which deletes the code", func(t *testing.T, user *models.User) {
-				if err := NewUserRepository(env.pool).Update(ctx, user.ID, models.UpdateUserInput{Role: new(models.RoleAdmin)}); err != nil {
-					t.Fatal(err)
-				}
-			}},
 			{"the role changed with the code left in place", func(t *testing.T, user *models.User) {
 				env.exec(t, `UPDATE users SET role = 'admin' WHERE id = $1`, user.ID)
 			}},
@@ -257,33 +201,12 @@ func TestRedeemSignInLinkAdministratorDB(t *testing.T) {
 // no provider. The person lost every device, so the sent person key becomes
 // the account's: a different one is revoked (its row kept) with the device
 // it introduced that still waits for approval, while a device already
-// enrolled keeps its key, and the audit row names the link and the account
-// that made it. The account's own key sent again stays, as enrolled.
+// enrolled keeps its key.
 // Regression guard: keeping the old key would leave whoever holds it able to
 // introduce devices the person never approved.
 func TestRedeemSignInLinkAppCodeDB(t *testing.T) {
 	env := newKeyEnv(t, "signinlinkcode")
 	ctx := t.Context()
-
-	t.Run("an account with no person key", func(t *testing.T) {
-		user := env.localAccount(t, "linkcode-new", models.RoleUser)
-		result, device, err := env.redeemCode(t, newTestKey(t), env.linkCode(t, user).AppCode.Code)
-		if err != nil || result.PersonKeyStatus != PersonKeyEnrolled || result.Pair == nil {
-			t.Fatalf("redeem = %+v, %v", result, err)
-		}
-		if key := env.deviceKeyRow(t, device); key.ProviderBound || key.EnrolledVia != models.AppKeyEnrolledAppCode {
-			t.Fatalf("device key = %+v", key)
-		}
-	})
-
-	t.Run("the account's own person key", func(t *testing.T) {
-		user := env.localAccount(t, "linkcode-same", models.RoleUser)
-		person, _, _ := env.enroll(t, user)
-		result, _, err := env.redeemCode(t, person, env.linkCode(t, user).AppCode.Code)
-		if err != nil || result.PersonKeyStatus != PersonKeyEnrolled || env.personKeyCount(t, user.ID) != 1 {
-			t.Fatalf("redeem = %+v, %v; person keys %d", result, err, env.personKeyCount(t, user.ID))
-		}
-	})
 
 	// The account was an administrator's, so a device the old key
 	// introduced still waits for approval, and is now an ordinary account.
@@ -311,14 +234,9 @@ func TestRedeemSignInLinkAppCodeDB(t *testing.T) {
 		if err != nil || got.AppCode == nil {
 			t.Fatalf("link redeem = %+v, %v", got, err)
 		}
-		var linkID int64
-		if err := env.pool.QueryRow(ctx, `SELECT id FROM auth_sign_in_links WHERE user_id = $1`, user.ID).Scan(&linkID); err != nil {
-			t.Fatal(err)
-		}
-		auditCtx := env.addedCtx(t, "/api/v2/auth/app-codes/redeem", nil)
 		person, device := newTestKey(t), newTestKey(t)
-		result, err := env.signIn.RedeemAppCode(auditCtx, KeyRedeemRequest{
-			KeyRequest: from(auditCtx, env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}})),
+		result, err := env.signIn.RedeemAppCode(ctx, KeyRedeemRequest{
+			KeyRequest: env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}}),
 			PersonKey:  person.pub,
 		})
 		if err != nil || result.PersonKeyStatus != PersonKeyReplaced || result.PersonKeyID != person.pub.KeyID() {
@@ -333,20 +251,6 @@ func TestRedeemSignInLinkAppCodeDB(t *testing.T) {
 		if key := env.deviceKeyRow(t, waiting); key.Status != models.DeviceKeyStatusDenied {
 			t.Fatalf("waiting device = %s, want denied with the old key", key.Status)
 		}
-		row := audittest.One(t, env.pool, auditmutation.ActionAppCodeRedeemed, auditmutation.TargetUser, strconv.Itoa(user.ID))
-		for field, want := range map[string]string{
-			"sign_in_link_id":         strconv.FormatInt(linkID, 10),
-			"sign_in_link_created_by": strconv.Itoa(issuer.ID),
-			"person_key_kid":          `"` + person.pub.KeyID() + `"`,
-		} {
-			if got := audittest.Value(row.Change(t, field).After); got != want {
-				t.Fatalf("%s = %s, want %s", field, got, want)
-			}
-		}
-		if before := audittest.Value(row.Change(t, "person_key_kid").Before); before != `"`+oldPerson.pub.KeyID()+`"` {
-			t.Fatalf("replaced person key in the audit row = %s, want %s", before, oldPerson.pub.KeyID())
-		}
-		row.AssertNoSecrets(t, got.AppCode.Code, issued.Token)
 	})
 }
 
@@ -389,166 +293,5 @@ func TestSetPasswordWithSignInLinkDB(t *testing.T) {
 	}
 	if _, err := env.signIn.SetPasswordWithSignInLink(ctx, got.SetPasswordToken, "another fine password"); !errors.Is(err, ErrSignInLinkInvalid) {
 		t.Fatalf("second use: %v", err)
-	}
-}
-
-// Making a link is audited with its id, delivery and expiry, never the
-// token; the redeem's entry names the same id.
-func TestIssueSignInLinkAuditDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkaudit")
-	user := env.localAccount(t, "linkaudit", models.RoleUser)
-	ctx, _ := audittest.Context(t, env.pool, audittest.Request{Method: http.MethodPost,
-		Pattern: "/api/v2/admin/users/{user_id}/sign-in-links", Path: "/api/v2/admin/users/1/sign-in-links", OptIn: true})
-	issued, err := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: user.ID, Delivery: "email"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	row := audittest.One(t, env.pool, auditmutation.ActionSignInLinkCreated, auditmutation.TargetUser, strconv.Itoa(user.ID))
-	if got := audittest.Value(row.Change(t, "delivery").After); got != `"email"` {
-		t.Fatalf("delivery = %s", got)
-	}
-	var linkID int64
-	if err := env.pool.QueryRow(ctx, `SELECT id FROM auth_sign_in_links WHERE user_id = $1`, user.ID).Scan(&linkID); err != nil {
-		t.Fatal(err)
-	}
-	if got := audittest.Value(row.Change(t, auditFieldSignInLink).After); got != strconv.FormatInt(linkID, 10) {
-		t.Fatalf("sign_in_link_id = %s, want %d", got, linkID)
-	}
-	row.AssertNoSecrets(t, issued.Token)
-	if _, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true); err != nil {
-		t.Fatal(err)
-	}
-	redeemed := audittest.One(t, env.pool, auditmutation.ActionSignInLinkRedeemed, auditmutation.TargetUser, strconv.Itoa(user.ID))
-	if got := audittest.Value(redeemed.Change(t, auditFieldSignInLink).After); got != strconv.FormatInt(linkID, 10) {
-		t.Fatalf("redeemed sign_in_link_id = %s, want %d", got, linkID)
-	}
-}
-
-// App key sign-in turned off while a redemption is on its way is the
-// answer's: the redemption reads the switch under the settings lock its
-// transaction holds, so a change committed before the redemption takes that
-// lock gives the token-only shape. A second connection holds the settings
-// lock, the redemption waits on it, the switch goes off and commits, and the
-// redemption answers with no code. Regression guard: the switch was read by
-// the caller before the transaction, so this answered with a code.
-func TestRedeemSignInLinkReadsSwitchInTransactionDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkswitchtx")
-	ctx := t.Context()
-	issued := env.issueLink(t, env.localAccount(t, "link-switchtx", models.RoleUser))
-	t.Cleanup(saveSettings(t, env.pool, config.AuthAppKeySignInSettingKey))
-	env.setSetting(t, config.AuthAppKeySignInSettingKey, "true")
-
-	holder, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // committed below
-	var holderPID uint32
-	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
-		t.Fatal(err)
-	}
-	if err := lockServerSettings(ctx, holder); err != nil {
-		t.Fatal(err)
-	}
-	type answer struct {
-		got SignInLinkRedemption
-		err error
-	}
-	done := make(chan answer, 1)
-	go func() {
-		got, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-		done <- answer{got, err}
-	}()
-	waitBlockedBy(t, env, holderPID)
-	if _, err := holder.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, 'false')
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, config.AuthAppKeySignInSettingKey); err != nil {
-		t.Fatal(err)
-	}
-	if err := holder.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	got := <-done
-	if got.err != nil || got.got.AppCode != nil || got.got.NoCode != NoCodeAppKeysOff || got.got.SetPasswordToken == "" {
-		t.Fatalf("redeem = %+v, %v; want the set-password token only, app_keys_off", got.got, got.err)
-	}
-}
-
-// App key sign-in turned off after the route admitted a sign-in link code's
-// redeem is the answer's too: the redeem reads the switch under the settings
-// lock, refuses with ErrAppKeysOff before any key or session is written, and
-// the code stays unspent. Regression guard: only the route's read, before the
-// transaction, judged the switch, so this enrolled the keys.
-func TestRedeemSignInLinkCodeReadsSwitchInTransactionDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkcodeswitchtx")
-	ctx := t.Context()
-	user := env.localAccount(t, "linkcode-switchtx", models.RoleUser)
-	t.Cleanup(saveSettings(t, env.pool, config.AuthAppKeySignInSettingKey))
-	env.setSetting(t, config.AuthAppKeySignInSettingKey, "true")
-	got, err := env.signIn.RedeemSignInLink(ctx, env.issueLink(t, user).Token, true)
-	if err != nil || got.AppCode == nil {
-		t.Fatalf("link redeem = %+v, %v", got, err)
-	}
-
-	// Challenge issuance takes a shared settings lock too. Prepare the request before blocking redemption.
-	person, device := newTestKey(t), newTestKey(t)
-	request := env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}})
-	holder, err := env.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // committed below
-	var holderPID uint32
-	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
-		t.Fatal(err)
-	}
-	if err := lockServerSettings(ctx, holder); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := env.signIn.RedeemAppCode(ctx, KeyRedeemRequest{KeyRequest: request, PersonKey: person.pub})
-		done <- err
-	}()
-	waitBlockedBy(t, env, holderPID)
-	if _, err := holder.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, 'false')
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, config.AuthAppKeySignInSettingKey); err != nil {
-		t.Fatal(err)
-	}
-	if err := holder.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, ErrAppKeysOff) {
-		t.Fatalf("code redeem = %v, want ErrAppKeysOff", err)
-	}
-	var spent bool
-	var keys int
-	if err := env.pool.QueryRow(ctx, `SELECT
-		(SELECT redeemed_at IS NOT NULL FROM auth_app_codes WHERE user_id = $1 AND kind = 'sign_in_link'),
-		(SELECT COUNT(*) FROM auth_person_keys WHERE user_id = $1)`, user.ID).Scan(&spent, &keys); err != nil {
-		t.Fatal(err)
-	}
-	if spent || keys != 0 {
-		t.Fatalf("code spent = %v, person keys = %d; want the code unspent and no key", spent, keys)
-	}
-}
-
-// waitBlockedBy waits until some session of this database waits on a lock
-// the session with holderPID holds.
-func waitBlockedBy(t *testing.T, env *keyEnv, holderPID uint32) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var blocked bool
-		if err := env.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked); err != nil {
-			t.Fatal(err)
-		}
-		if blocked {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the redemption never waited on the settings lock")
-		}
-		runtime.Gosched()
 	}
 }

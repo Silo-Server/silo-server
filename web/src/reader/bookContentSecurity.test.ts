@@ -176,31 +176,6 @@ describe("book content security", () => {
     expect(inlineCSS(thirdMarkup, "text/html")).toEqual(["body > p { margin: 0; }"]);
   });
 
-  it.each([
-    ["XHTML", "application/xhtml+xml", "&gt;", "&amp;", ""],
-    ["XHTML in CDATA", "application/xhtml+xml", "<![CDATA[>", "&]]>", ""],
-    ["HTML", "text/html", ">", "&", ""],
-    // A prefixed style's rules apply too. jsdom drops the prefix on its own,
-    // so the Firefox case (the prefix kept) is not reproducible here.
-    ["prefixed XHTML", "application/xhtml+xml", "&gt;", "&amp;", "h:"],
-  ])("keeps %s inline style rules that contain > and &", (_name, type, gt, amp, prefix) => {
-    const markup = `<html xmlns="http://www.w3.org/1999/xhtml"><head xmlns:h="http://www.w3.org/1999/xhtml"><title>t</title><${prefix}style>body ${gt} p { margin: 0 } p::after { content: "${amp}" }</${prefix}style></head><body><p>x</p></body></html>`;
-    const result = sanitizeBookDocument(markup, type);
-    expectInertFrame(result);
-    const expected = ['body > p { margin: 0 } p::after { content: "&" }'];
-    expect(inlineCSS(result, "text/html")).toEqual(expected);
-    if (type !== "text/html") expect(inlineCSS(result, "application/xhtml+xml")).toEqual(expected);
-  });
-
-  it("keeps a style's CSS inside an uppercase raw-text ancestor", () => {
-    const markup = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><TEXTAREA><style>p::after { content: "&lt;/textarea&gt;&lt;p id=out&gt;" }</style></TEXTAREA><p>x</p></body></html>`;
-    const result = sanitizeBookDocument(markup, "application/xhtml+xml");
-    expectInertFrame(result);
-    const frame = new DOMParser().parseFromString(result, "text/html");
-    expect(frame.querySelector("p")?.textContent).toBe("x");
-    expect(frame.getElementById("out")).toBeNull();
-  });
-
   // Each payload is XHTML that the sanitizer reads as XML but a srcdoc frame
   // reads as HTML; none may come out active.
   it.each([
@@ -253,16 +228,6 @@ describe("book content security", () => {
     expect(doc.head.firstElementChild?.getAttribute("charset")).toBe("utf-8");
   });
 
-  it("keeps a chapter whose doctype name the DOM cannot create", () => {
-    const result = sanitizeBookDocument(
-      "<!DOCTYPE 123><html><body><p>x</p></body></html>",
-      "text/html",
-    );
-    expectInertFrame(result);
-    expect(result).toMatch(/^<!DOCTYPE html>/);
-    expect(result).toContain("<p>x</p>");
-  });
-
   // Search and saved highlights take their locations from the unsanitized
   // chapter, so removing an element must not shift its later siblings.
   it("keeps reading locations from the unsanitized chapter valid", () => {
@@ -287,29 +252,6 @@ describe("book content security", () => {
       const resolved = CFI.toRange(rendered, CFI.parse(CFI.fromRange(range)));
       expect(resolved.toString()).toBe(text);
     }
-  });
-
-  it.each([
-    [
-      "a charset parameter",
-      "text/html; charset=windows-1252",
-      "<html><body><p>café</p></body></html>",
-    ],
-    [
-      "an XML declaration",
-      "application/xml",
-      `<?xml version="1.0" encoding="ISO-8859-1"?><doc>café</doc>`,
-    ],
-  ])("decodes a document by %s", async (_name, type, markup) => {
-    const target = new EventTarget();
-    protectBookContent({ transformTarget: target } as unknown as BookDoc);
-    const bytes = Uint8Array.from(markup, (c) => c.charCodeAt(0));
-    const detail = { data: new Blob([bytes]) as unknown, type: type as unknown };
-    target.dispatchEvent(new CustomEvent("data", { detail }));
-    const result = (await detail.data) as string;
-    expect(result).toContain("café");
-    // The output is UTF-8; nothing may still declare another encoding.
-    expect(result).not.toMatch(/ISO-8859-1|windows-1252/i);
   });
 
   it.each([

@@ -47,6 +47,37 @@ func IsNumberedEpisodeTitle(title string, number int) bool {
 	return numberedEpisodeSuffixes[fields[1]] && strings.HasSuffix(fields[0], ".") && sameNumber(strings.TrimSuffix(fields[0], "."), number)
 }
 
+// numberedSeasonWords are the words TMDB writes before the season number when
+// it has no name for a season in a language: "Season 2" in English, "Staffel 2"
+// in German, "Saison 2" in French, and so on.
+var numberedSeasonWords = map[string]bool{
+	"season": true, "staffel": true, "saison": true, "temporada": true, "stagione": true,
+	"seizoen": true, "säsong": true, "sæson": true, "sesong": true, "sezon": true, "сезон": true,
+	"kausi": true, "série": true, "séria": true, "sezona": true, "sezonul": true, "σεζόν": true,
+	"עונה": true, "الموسم": true, "فصل": true, "évad": true,
+}
+
+// IsNumberedSeasonTitle reports whether title is a provider's stand-in for a
+// season with no name in the requested language, such as "Season 2" or
+// "Staffel 2", or Silo's own "Season 2".
+func IsNumberedSeasonTitle(title string, number int) bool {
+	title = strings.ToLower(strings.TrimSpace(strings.Map(dropBidiMark, title)))
+	n := strconv.Itoa(number)
+	switch title {
+	case "第 " + n + " 季", "第" + n + "季", "シーズン" + n, "시즌 " + n:
+		return true
+	}
+	fields := strings.Fields(title)
+	if len(fields) != 2 {
+		return false
+	}
+	if numberedSeasonWords[fields[0]] && sameNumber(fields[1], number) {
+		return true
+	}
+	// Some of these languages put the number first: "2. évad", "2. sezona".
+	return numberedSeasonWords[fields[1]] && strings.HasSuffix(fields[0], ".") && sameNumber(strings.TrimSuffix(fields[0], "."), number)
+}
+
 func sameNumber(text string, number int) bool {
 	n, err := strconv.Atoi(text)
 	return err == nil && n == number

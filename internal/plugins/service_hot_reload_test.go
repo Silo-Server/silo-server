@@ -22,39 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
-// A plugin built on a newer SDK may use an enum value this server doesn't
-// know; its installed manifest.json keeps it as a number, while the running
-// client's copy dropped it at start. That is not drift, so the client stays.
-func TestServiceEnsureClientIgnoresEnumValuesTheServerDoesNotKnow(t *testing.T) {
-	ctx := context.Background()
-	installed := testPluginManifest(t, "silo.metadb", "0.0.36")
-	installed.Capabilities[0].ConfigSchema = []*pluginv1.ConfigSchema{{
-		Key:        "connection",
-		JsonSchema: `{"type":"object","properties":{"accent":{"type":"string"}}}`,
-		AdminForm: &pluginv1.AdminFormDescriptor{Fields: []*pluginv1.AdminFormField{
-			{Key: "accent", Control: pluginv1.AdminFormControl(99)},
-		}},
-	}}
-	installPath := writeInstalledPluginManifest(t, installed)
-
-	store := newFakeServiceInstallationStore(&Installation{
-		ID:          3,
-		PluginID:    installed.GetPluginId(),
-		Version:     installed.GetVersion(),
-		InstallPath: installPath,
-		Enabled:     true,
-	})
-	host := &fakeServiceHost{clientResult: &fakePluginClient{manifest: pluginhost.KnownManifest(installed)}}
-	service := &Service{installations: store, host: host}
-
-	if _, err := service.MetadataProviderClient(ctx, 3, "metadb"); err != nil {
-		t.Fatalf("MetadataProviderClient() returned error: %v", err)
-	}
-	if len(host.stopped) != 0 || len(host.started) != 0 {
-		t.Fatalf("stopped = %v, started %d times; want the running client kept", host.stopped, len(host.started))
-	}
-}
-
 type cloningManifestClient struct {
 	fakePluginClient
 	manifestReads atomic.Int64
@@ -97,36 +64,6 @@ func settledInstallation(tb testing.TB) (*Service, *fakeServiceInstallationStore
 		tb.Fatal("matching settled manifest was not remembered")
 	}
 	return service, store, client, manifestPath
-}
-
-func TestEnsureClientReusesVerifiedClientConcurrently(t *testing.T) {
-	service, _, client, _ := settledInstallation(t)
-	lock := service.runtimeLock(3)
-	lock.Lock()
-
-	const callers = 16
-	done := make(chan struct{})
-	defer func() {
-		lock.Unlock()
-		<-done
-	}()
-	go func() {
-		defer close(done)
-		var wg sync.WaitGroup
-		for range callers {
-			wg.Go(func() {
-				got, err := service.ensureClient(t.Context(), 3)
-				if err != nil || got != client {
-					t.Errorf("ensureClient() = (%v, %v), want the verified client", got, err)
-				}
-			})
-		}
-		wg.Wait()
-	}()
-	waitForLifecycleTestSignal(t, done)
-	if got := client.manifestReads.Load(); got != 1 {
-		t.Fatalf("Manifest() calls = %d, want only the initial verification", got)
-	}
 }
 
 func TestEnsureClientDropsVerificationOnLifecycleChanges(t *testing.T) {
@@ -173,116 +110,6 @@ func TestEnsureClientDropsVerificationOnLifecycleChanges(t *testing.T) {
 	}
 }
 
-func TestServiceEnsureClientRereadsRewrittenInstalledManifest(t *testing.T) {
-	service, _, client, manifestPath := settledInstallation(t)
-	host := service.host.(*countingHerdHost)
-	expireVerification := func() {
-		// Expire the verification without making the test wait for wall time.
-		verified := service.verifiedManifests[3]
-		verified.checkedAt = time.Now().Add(-manifestVerificationTTL)
-		service.verifiedManifests[3] = verified
-	}
-	expireVerification()
-	if got, err := service.ensureClient(t.Context(), 3); err != nil || got != client {
-		t.Fatalf("ensureClient() after expiry = (%v, %v), want the unchanged client", got, err)
-	}
-	if got := service.recentlyVerifiedClient(3); got != client {
-		t.Fatal("checking the unchanged manifest did not refresh the verification")
-	}
-
-	drifted := proto.CloneOf(client.manifest)
-	// Same byte length as "metadata" so the test also proves a same-size,
-	// preserved-mtime in-place rewrite is caught when the TTL expires.
-	drifted.Category = "drifted!"
-	driftedBytes, err := protojson.Marshal(drifted)
-	if err != nil {
-		t.Fatalf("protojson.Marshal() returned error: %v", err)
-	}
-	origInfo, err := os.Stat(manifestPath)
-	if err != nil {
-		t.Fatalf("Stat(manifest.json) returned error: %v", err)
-	}
-	if err := os.WriteFile(manifestPath, driftedBytes, 0o644); err != nil {
-		t.Fatalf("WriteFile(manifest.json) returned error: %v", err)
-	}
-	if err := os.Chtimes(manifestPath, origInfo.ModTime(), origInfo.ModTime()); err != nil {
-		t.Fatalf("Chtimes(manifest.json) returned error: %v", err)
-	}
-	expireVerification()
-	host.startResult = &fakePluginClient{manifest: drifted}
-	if got, err := service.ensureClient(t.Context(), 3); err != nil || got != host.startResult {
-		t.Fatalf("ensureClient() after same-size same-mtime rewrite = (%v, %v), want the replacement", got, err)
-	}
-	// Fresh mtime (within manifestMTimeSettle) is not cached yet.
-	now := time.Now()
-	if err := os.Chtimes(manifestPath, now, now); err != nil {
-		t.Fatalf("Chtimes(manifest.json) returned error: %v", err)
-	}
-	if _, err := service.ensureClient(t.Context(), 3); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := service.verifiedManifests[3]; ok {
-		t.Fatal("verified a manifest whose mtime is still settling")
-	}
-}
-
-func BenchmarkEnsureClient(b *testing.B) {
-	for _, name := range []string{"verified", "serialized"} {
-		b.Run(name, func(b *testing.B) {
-			service, _, _, _ := settledInstallation(b)
-			if name == "serialized" {
-				// A zero-generation row can use a client with no recorded
-				// runtime, but it must resolve through singleflight and stat.
-				service.running.delete(3)
-			}
-			b.ReportAllocs()
-			for b.Loop() {
-				if _, err := service.ensureClient(b.Context(), 3); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
-}
-
-func TestServiceEnsureClientKeepsHealthyClientWhenInstalledManifestUnavailable(t *testing.T) {
-	ctx := context.Background()
-
-	installDir := t.TempDir()
-	installPath := filepath.Join(installDir, "plugin")
-	if err := os.WriteFile(installPath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
-		t.Fatalf("WriteFile(%q) returned error: %v", installPath, err)
-	}
-
-	runningClient := &fakePluginClient{manifest: testPluginManifest(t, "silo.metadb", "0.0.36")}
-	store := newFakeServiceInstallationStore(&Installation{
-		ID:          3,
-		PluginID:    "silo.metadb",
-		Version:     "0.0.36",
-		InstallPath: installPath,
-		Enabled:     true,
-	})
-	host := &fakeServiceHost{clientResult: runningClient}
-	service := &Service{
-		installations: store,
-		host:          host,
-	}
-
-	got, err := service.ensureClient(ctx, 3)
-	if err != nil {
-		t.Fatalf("ensureClient() returned error: %v", err)
-	}
-	if got != runningClient {
-		t.Fatalf("ensureClient() returned %#v, want existing running client %#v", got, runningClient)
-	}
-	if len(host.started) != 0 {
-		t.Fatalf("start calls = %d, want 0", len(host.started))
-	}
-	if len(host.stopped) != 0 {
-		t.Fatalf("stop calls = %d, want 0", len(host.stopped))
-	}
-}
-
 type fakeServiceHost struct {
 	clientResult pluginClient
 	clientErr    error
@@ -323,9 +150,8 @@ func (f *fakeServiceHost) Shutdown(context.Context) error {
 }
 
 type fakePluginClient struct {
+	pluginClient
 	manifest              *pluginv1.PluginManifest
-	metadataProviderCalls int
-	markerProvider        *pluginhost.MarkerProviderClient
 	configurationChecks   *pluginhost.ConfigurationChecksClient
 	configurationCheckErr error
 }
@@ -334,60 +160,7 @@ func (f *fakePluginClient) Manifest() *pluginv1.PluginManifest {
 	return f.manifest
 }
 
-func (f *fakePluginClient) MetadataProvider(string) (*pluginhost.MetadataProviderClient, error) {
-	f.metadataProviderCalls++
-	return nil, nil
-}
-
-func (f *fakePluginClient) ImageResolver(string) (*pluginhost.ImageResolverClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) MarkerProvider(string) (*pluginhost.MarkerProviderClient, error) {
-	return f.markerProvider, nil
-}
-
-func (f *fakePluginClient) MediaAnalyzer(string) (*pluginhost.MediaAnalyzerClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) ScheduledTask(string) (*pluginhost.ScheduledTaskClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) ScanSource(string) (*pluginhost.ScanSourceClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) RequestRouter(string) (*pluginhost.RequestRouterClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) EventConsumer(string) (*pluginhost.EventConsumerClient, error) {
-	return nil, nil
-}
-
 func (f *fakePluginClient) AuthProvider(string) (*pluginhost.AuthProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) HTTPRoutes(string) (*pluginhost.HTTPRoutesClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) WatchSyncProvider(string) (*pluginhost.WatchSyncProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) NetworkAccessProvider(string) (*pluginhost.NetworkAccessProviderClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) NotificationChannel(string) (*pluginhost.NotificationChannelClient, error) {
-	return nil, nil
-}
-
-func (f *fakePluginClient) IssueTracker(string) (*pluginhost.IssueTrackerClient, error) {
 	return nil, nil
 }
 

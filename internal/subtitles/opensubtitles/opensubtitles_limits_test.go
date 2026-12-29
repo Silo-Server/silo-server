@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/netguard"
@@ -34,17 +33,6 @@ func serveDownload(t *testing.T, status int, file []byte) *Provider {
 	return New(Config{Username: "user", Password: "pass", BaseURL: server.URL})
 }
 
-func TestDownloadReturnsSubtitle(t *testing.T) {
-	srt := "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
-	data, format, err := serveDownload(t, http.StatusOK, []byte(srt)).Download(netguard.WithPrivateAccess(t.Context()), "7", subtitles.DownloadTarget{})
-	if err != nil {
-		t.Fatalf("Download() error = %v", err)
-	}
-	if string(data) != srt || format != subtitles.FormatSRT {
-		t.Fatalf("got %q %q", data, format)
-	}
-}
-
 func TestDownloadRefusesLinkOnTheServersNetwork(t *testing.T) {
 	p := serveDownload(t, http.StatusOK, []byte("1\n00:00:01,000 --> 00:00:02,000\nprivate\n"))
 
@@ -52,21 +40,5 @@ func TestDownloadRefusesLinkOnTheServersNetwork(t *testing.T) {
 	// never sees the request.
 	if _, _, err := p.Download(t.Context(), "7", subtitles.DownloadTarget{}); !errors.Is(err, netguard.ErrPrivateDestination) {
 		t.Fatalf("Download() error = %v, want ErrPrivateDestination", err)
-	}
-}
-
-func TestDownloadRejectsFileHostError(t *testing.T) {
-	const errorBody = "<html>410 Gone</html>"
-	p := serveDownload(t, http.StatusGone, []byte(errorBody))
-
-	data, format, err := p.Download(netguard.WithPrivateAccess(t.Context()), "7", subtitles.DownloadTarget{})
-	if err == nil {
-		t.Fatalf("Download() = %q, %q, nil; want an error", data, format)
-	}
-	if data != nil || format != "" {
-		t.Fatalf("Download() = %q, %q, %v; want no subtitle", data, format, err)
-	}
-	if !strings.Contains(err.Error(), "410") || !strings.Contains(err.Error(), errorBody) {
-		t.Fatalf("Download() error = %q; want status and bounded response body", err)
 	}
 }

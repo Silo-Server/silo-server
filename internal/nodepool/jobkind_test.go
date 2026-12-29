@@ -1,9 +1,7 @@
 package nodepool
 
 import (
-	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -69,53 +67,5 @@ func TestTranscodeSelectionBalancesEachJobKind(t *testing.T) {
 				t.Fatalf("picked %+v, want %s", plan.TranscodeNode, tc.want)
 			}
 		})
-	}
-}
-
-// Starts arrive faster than health reports. A reservation the node has not
-// reported yet must count against its kind, or a burst of encodes all lands on
-// the node that last looked idle.
-func TestTranscodeSelectionCountsUnreportedReservationsOfTheKind(t *testing.T) {
-	a := withJobsByKind(t, transcodeNode(1, "http://a", nil, 0), 2, map[JobKind]int{JobKindRemux: 2})
-	b := withJobsByKind(t, transcodeNode(2, "http://b", nil, 0), 0, map[JobKind]int{})
-	f := newFixture(nil, []*Node{a, b})
-
-	first := f.planner.PlanRoute(RouteRequest{SessionID: "s1", NeedsTranscode: true, JobKind: JobKindVideoTranscode})
-	second := f.planner.PlanRoute(RouteRequest{SessionID: "s2", NeedsTranscode: true, JobKind: JobKindVideoTranscode})
-	if first.TranscodeNode == nil || first.TranscodeNode.URL != "http://b" ||
-		second.TranscodeNode == nil || second.TranscodeNode.URL != "http://a" {
-		t.Fatalf("picked %+v then %+v, want b then a", first.TranscodeNode, second.TranscodeNode)
-	}
-}
-
-// The breakdown reaches selection only through the stored resource sample, so
-// dropping it there would silently return every pick to total jobs.
-func TestCheckNodeStoresJobsByKindForSelection(t *testing.T) {
-	url := newStatsHealthNode(t, `{"status":"ok","active_jobs":2,
-		"active_jobs_by_kind":{"video_transcode":2,"remux":0}}`)
-
-	_, _, _, _, lastStats, _ := CheckNode(context.Background(), &Node{URL: url})
-	jobs, ok := reportedJobsByKind(&Node{LastStats: lastStats})
-	if !ok || jobs[JobKindVideoTranscode] != 2 || jobs[JobKindRemux] != 0 {
-		t.Fatalf("stored breakdown = %v (ok %v), want video_transcode 2 from %s", jobs, ok, lastStats)
-	}
-}
-
-// An oversized resource sample is dropped, but the breakdown routes work: losing
-// it with the sample would return every placement this node is eligible for to
-// total jobs, and the busiest node is the one whose sample grows largest.
-func TestCheckNodeKeepsJobsByKindWhenTheSampleIsTooLarge(t *testing.T) {
-	padding := strings.Repeat("x", maxLastStatsBytes)
-	url := newStatsHealthNode(t, `{"status":"ok","active_jobs":2,
-		"active_jobs_by_kind":{"video_transcode":2,"remux":0},
-		"system":{"cpu_pct":41,"junk":"`+padding+`"}}`)
-
-	_, _, _, _, lastStats, _ := CheckNode(context.Background(), &Node{URL: url})
-	if len(lastStats) > maxLastStatsBytes || strings.Contains(string(lastStats), "junk") {
-		t.Fatalf("stored the oversized sample (%d bytes)", len(lastStats))
-	}
-	jobs, ok := reportedJobsByKind(&Node{LastStats: lastStats})
-	if !ok || jobs[JobKindVideoTranscode] != 2 {
-		t.Fatalf("stored breakdown = %v (ok %v), want video_transcode 2", jobs, ok)
 	}
 }

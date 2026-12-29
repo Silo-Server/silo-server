@@ -195,15 +195,6 @@ func (r *ChainRepository) GetAllChainEntries(ctx context.Context, folderID int) 
 	return entries, rows.Err()
 }
 
-// DeleteChain removes all provider chain entries for a given media folder.
-func (r *ChainRepository) DeleteChain(ctx context.Context, folderID int) error {
-	_, err := r.pool.Exec(ctx, "DELETE FROM library_provider_chains WHERE media_folder_id = $1", folderID)
-	if err != nil {
-		return fmt.Errorf("deleting chain: %w", err)
-	}
-	return nil
-}
-
 // AppendProviderToAllChains adds a provider to every existing library chain
 // (per content level) that it serves and doesn't already include it. The
 // placement callback resolves the plugin's manifest intent for a content level:

@@ -109,19 +109,20 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		entries = h.seedDefaultChain(ctx, req.Type)
 	}
 	folder, err := h.folderRepo.CreateWithSetup(ctx, catalog.CreateFolderInput{
-		Paths:                    req.Paths,
-		Type:                     req.Type,
-		Name:                     req.Name,
-		MetadataLanguage:         req.MetadataLanguage,
-		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    req.IntroDetectionEnabled,
-		TrailerKinds:             req.TrailerKinds,
-		RealtimeMonitoring:       req.RealtimeMonitoring,
-		TrickplayEnabled:         req.TrickplayEnabled,
-		TrickplayGenerate:        req.TrickplayGenerate,
-		BoxSetsEnabled:           req.BoxSetsEnabled,
-		BoxSetMinMovies:          req.BoxSetMinMovies,
-		BoxSetsInSearch:          req.BoxSetsInSearch,
+		Paths:                     req.Paths,
+		Type:                      req.Type,
+		Name:                      req.Name,
+		MetadataLanguage:          req.MetadataLanguage,
+		ChapterThumbnailsEnabled:  req.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     req.IntroDetectionEnabled,
+		TrailerKinds:              req.TrailerKinds,
+		RealtimeMonitoring:        req.RealtimeMonitoring,
+		TrickplayEnabled:          req.TrickplayEnabled,
+		TrickplayGenerate:         req.TrickplayGenerate,
+		BoxSetsEnabled:            req.BoxSetsEnabled,
+		BoxSetMinMovies:           req.BoxSetMinMovies,
+		BoxSetsInSearch:           req.BoxSetsInSearch,
+		DialogueProcessingEnabled: req.DialogueProcessingEnabled,
 	}, func(tx pgx.Tx, id int) error {
 		if len(entries) == 0 {
 			return nil
@@ -328,22 +329,23 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	}
 
 	enabledChanged, err := h.folderRepo.Update(ctx, id, catalog.UpdateFolderInput{
-		Paths:                    req.Paths,
-		Type:                     req.Type,
-		Name:                     req.Name,
-		Enabled:                  req.Enabled,
-		MetadataLanguage:         req.MetadataLanguage,
-		AutoTranslateMetadata:    req.AutoTranslateMetadata,
-		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    req.IntroDetectionEnabled,
-		TrailerKinds:             req.TrailerKinds,
-		RealtimeMonitoring:       req.RealtimeMonitoring,
-		TrickplayEnabled:         req.TrickplayEnabled,
-		TrickplayGenerate:        req.TrickplayGenerate,
-		BoxSetsEnabled:           req.BoxSetsEnabled,
-		BoxSetMinMovies:          req.BoxSetMinMovies,
-		BoxSetsInSearch:          req.BoxSetsInSearch,
-		EpisodeOrderProvider:     req.EpisodeOrderProvider,
+		Paths:                     req.Paths,
+		Type:                      req.Type,
+		Name:                      req.Name,
+		Enabled:                   req.Enabled,
+		MetadataLanguage:          req.MetadataLanguage,
+		AutoTranslateMetadata:     req.AutoTranslateMetadata,
+		ChapterThumbnailsEnabled:  req.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     req.IntroDetectionEnabled,
+		TrailerKinds:              req.TrailerKinds,
+		RealtimeMonitoring:        req.RealtimeMonitoring,
+		TrickplayEnabled:          req.TrickplayEnabled,
+		TrickplayGenerate:         req.TrickplayGenerate,
+		BoxSetsEnabled:            req.BoxSetsEnabled,
+		BoxSetMinMovies:           req.BoxSetMinMovies,
+		BoxSetsInSearch:           req.BoxSetsInSearch,
+		EpisodeOrderProvider:      req.EpisodeOrderProvider,
+		DialogueProcessingEnabled: req.DialogueProcessingEnabled,
 	})
 	if err != nil {
 		if errors.Is(err, catalog.ErrFolderNotFound) {
@@ -556,10 +558,10 @@ func (h *LibraryHandler) CheckLibraryMount(ctx context.Context, id int) (Library
 	resp := h.checkLibraryMount(ctx, folder)
 	if resp.Healthy && folder.ScanWarningCode != nil &&
 		(*folder.ScanWarningCode == "empty_root" || *folder.ScanWarningCode == "dead_root") {
-		if err := h.folderRepo.ClearScanWarning(ctx, folder.ID); err != nil {
-			if errors.Is(err, catalog.ErrFolderNotFound) {
-				return LibraryMountCheckView{}, apiError(http.StatusNotFound, "not_found", "Library not found")
-			}
+		// Clear only the warning this check read. A scan can record a newer
+		// warning while a slow root is still listing, and that one stands.
+		checked := catalog.ScanWarning{Code: folder.ScanWarningCode, Message: folder.ScanWarningMessage, At: folder.ScanWarningAt}
+		if err := h.folderRepo.UpdateScanWarningIfUnchanged(ctx, folder.ID, checked, catalog.ScanWarning{}); err != nil {
 			slog.ErrorContext(ctx, "clearing empty-root warning after successful mount check", "component", "api", "library_id", folder.ID, "error", err)
 			return LibraryMountCheckView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to clear library warning")
 		}

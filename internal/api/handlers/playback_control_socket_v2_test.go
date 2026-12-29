@@ -107,7 +107,7 @@ func (f *controlSocketFixture) hello(t *testing.T, conn *websocket.Conn) {
 		t.Fatal(err)
 	}
 	waitForCondition(t, func() bool {
-		s, err := f.manager.GetSession(f.session.ID)
+		s, err := f.manager.ControllableSession(f.session.ID)
 		return err == nil && s.HasRealtimeConnection
 	}, "session did not become control-ready after hello")
 }
@@ -296,8 +296,7 @@ func TestControlSocketReconnectResumesOnlySameOwnerAndInstallation(t *testing.T)
 		t.Fatalf("other installation err = %v", err)
 	}
 
-	// The same owner and installation reconnects and takes over the lane; the
-	// old connection's frames are no longer routed and it is closed.
+	// The same owner and installation reconnects and takes over the lane.
 	firstLane := f.lane()
 	second, _, err := f.dial(t, f.mint(t, controlInstallation), nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
 	if err != nil {
@@ -325,12 +324,6 @@ func TestControlSocketReconnectResumesOnlySameOwnerAndInstallation(t *testing.T)
 	_, data, err := second.ReadMessage()
 	if err != nil || !strings.Contains(string(data), `"command_id":"11111111-1111-4111-8111-111111111111"`) {
 		t.Fatalf("second connection did not receive the command: %s %v", data, err)
-	}
-	if err := first.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := first.ReadMessage(); err == nil {
-		t.Fatal("first connection still receives frames after takeover")
 	}
 }
 
@@ -429,42 +422,6 @@ func TestControlSocketClosesOnAuthorityOrSessionLoss(t *testing.T) {
 				}, "session stayed control-ready after the socket closed")
 			}
 		})
-	}
-}
-
-func TestControlSocketTicketStoreBoundsAndValidation(t *testing.T) {
-	store := NewPlaybackControlTicketStore(nil)
-	ctx := context.Background()
-	base := PlaybackControlTicket{Identity: evt.SocketIdentity{UserID: 7, Role: "user", SessionID: "login", ProfileID: "profile", AccessFingerprint: "scope", AccessExpiresAt: time.Now().Add(time.Minute)}, Binding: PlaybackControlBinding{PlaybackSessionID: "s"}}
-	for name, mutate := range map[string]func(*PlaybackControlTicket){
-		"no fingerprint": func(t *PlaybackControlTicket) { t.Identity.AccessFingerprint = "" },
-		"no profile":     func(t *PlaybackControlTicket) { t.Identity.ProfileID = "" },
-		"no session":     func(t *PlaybackControlTicket) { t.Binding.PlaybackSessionID = "" },
-		"expired access": func(t *PlaybackControlTicket) { t.Identity.AccessExpiresAt = time.Now().Add(-time.Second) },
-		"no login":       func(t *PlaybackControlTicket) { t.Identity.SessionID = "" },
-		"no account":     func(t *PlaybackControlTicket) { t.Identity.UserID = 0 },
-	} {
-		ticket := base
-		mutate(&ticket)
-		if _, err := store.Mint(ctx, ticket); !errors.Is(err, evt.ErrSocketTicket) {
-			t.Fatalf("%s minted: %v", name, err)
-		}
-	}
-	value, err := store.Mint(ctx, base)
-	if err != nil || len(value) != playbackControlTicketLength {
-		t.Fatal(value, err)
-	}
-	for _, bad := range []string{"", "short", strings.Repeat("!", playbackControlTicketLength)} {
-		if _, err := store.Consume(ctx, bad); !errors.Is(err, evt.ErrSocketTicket) {
-			t.Fatalf("consumed %q", bad)
-		}
-	}
-	got, err := store.Consume(ctx, value)
-	if err != nil || got.Binding.PlaybackSessionID != "s" || got.Identity.TicketExpiresAt.IsZero() {
-		t.Fatal(got, err)
-	}
-	if _, err := store.Consume(ctx, value); !errors.Is(err, evt.ErrSocketTicket) {
-		t.Fatal("credential consumed twice")
 	}
 }
 

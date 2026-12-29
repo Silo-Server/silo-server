@@ -64,7 +64,7 @@ const KeyPrefix = "silo:noderecipe:"
 const ProxyGrantKeyPrefix = "silo:proxygrant:"
 
 // SessionRecipeKeyPrefix namespaces the API's own recovery copy of a
-// header-authenticated session's recipe: silo:sessionrecipe:<playbackSessionID>.
+// native session's recipe: silo:sessionrecipe:<playbackSessionID>.
 // Separate from both other key spaces: a node recipe is keyed by transport id
 // for a node to rebuild ffmpeg, a proxy grant authorizes a proxy to serve, and
 // this one only lets the API rebuild its playback session.
@@ -245,8 +245,8 @@ func NewProxyGrantStore(rdb *redis.Client, ttl time.Duration) *Store {
 }
 
 // NewSessionRecipeStore wraps a Redis client for the session-recipe key space:
-// the card the API rebuilds a header-authenticated playback session from after
-// a restart. Same nil-safety and TTL as NewStore.
+// the card the API rebuilds a native playback session from after a restart when
+// the request carries no stream token. Same nil-safety and TTL as NewStore.
 func NewSessionRecipeStore(rdb *redis.Client, ttl time.Duration) *Store {
 	return newStore(rdb, SessionRecipeKeyPrefix, ttl)
 }
@@ -563,25 +563,17 @@ func (s *Store) Delete(ctx context.Context, sessionID string) error {
 	return s.rdb.Del(ctx, keys...).Err()
 }
 
-// deleteUnlessMovedAttempts bounds how often DeleteUnlessMoved rereads a
-// record that changed under it.
-const deleteUnlessMovedAttempts = 3
+// deleteUnlessAttempts bounds how often deleteUnless rereads a record that
+// changed under it.
+const deleteUnlessAttempts = 3
 
-// DeleteUnlessMoved is Delete for a node tearing down its own transport. It
-// leaves the record in place, and reports kept, when the stored card names
-// another node (playback.RecipeExecutor.NamesAnotherNode): the API stores the
-// card of the node a transport moved to under the same id, so a stop the old
-// node runs late must not delete it. The read and the delete form one
-// transaction: a card written between them makes the delete reread it rather
-// than remove it.
-func (s *Store) DeleteUnlessMoved(ctx context.Context, sessionID string, executor playback.RecipeExecutor) (kept bool, err error) {
-	return s.deleteUnless(ctx, sessionID, executor.NamesAnotherNode)
-}
-
-// DeleteUnlessIssuedElsewhere is DeleteUnlessMoved for the core stopping the
-// node at executor.NodeURL: it keeps a card issued for another route
+// DeleteUnlessIssuedElsewhere is Delete for the core stopping the node at
+// executor.NodeURL. It leaves the record in place, and reports kept, when the
+// stored card was issued for another route
 // (playback.RecipeExecutor.IssuedForAnotherRoute), so a stop on one node,
 // however late, never removes the card of the node the transport runs on now.
+// The read and the delete form one transaction: a card written between them
+// makes the delete reread it rather than remove it.
 func (s *Store) DeleteUnlessIssuedElsewhere(ctx context.Context, sessionID string, executor playback.RecipeExecutor) (kept bool, err error) {
 	return s.deleteUnless(ctx, sessionID, executor.IssuedForAnotherRoute)
 }
@@ -593,7 +585,7 @@ func (s *Store) deleteUnless(ctx context.Context, sessionID string, keep func(pl
 		return false, nil
 	}
 	keys := s.recordKeys(sessionID)
-	for range deleteUnlessMovedAttempts {
+	for range deleteUnlessAttempts {
 		kept = false
 		err = s.rdb.Watch(ctx, func(tx *redis.Tx) error {
 			data, err := tx.Get(ctx, keys[0]).Bytes()

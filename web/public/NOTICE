@@ -1,3 +1,11 @@
+SILO WEB PLAYER
+===============
+
+The player uses FFmpeg (LGPL-2.1-or-later), modified Mediabunny (MPL-2.0)
+and hls.js (Apache-2.0).
+Licenses and notices are at /licenses/player.txt on this server. Download the
+corresponding source and relinking materials at /licenses/player-source.zip.
+
 SILO BRAND ASSETS — NOTICE
 ==========================
 

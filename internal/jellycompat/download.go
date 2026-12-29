@@ -2,9 +2,13 @@ package jellycompat
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
@@ -46,6 +50,11 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 	}
 
 	version := detail.Versions[0]
+	if detail.DownloadFileID > 0 {
+		if i := slices.IndexFunc(detail.Versions, func(v catalog.FileVersion) bool { return v.FileID == detail.DownloadFileID }); i >= 0 {
+			version = detail.Versions[i]
+		}
+	}
 	mediaSourceID := firstNonEmpty(r.URL.Query().Get("mediaSourceId"), r.URL.Query().Get("MediaSourceId"))
 	sourceFromRoute := mediaSourceID == "" && routeFileID > 0
 	if sourceFromRoute {
@@ -78,7 +87,7 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 	if h.accessFilter != nil {
 		filter = h.accessFilter(r.Context(), session.StreamAppUserID, session.ProfileID)
 	}
-	serveCtx := downloads.WithServeAuthorized(r.Context(), func(target downloads.FileTarget) {
+	serveCtx := downloads.WithServeAuthorized(withDownloadClient(r, session), func(target downloads.FileTarget) {
 		// §4.2b: a download has a user but no stable playback session, so it
 		// is a Transfer rather than a logical session.
 		attachCompatTransfer(r.Context(), session, target.MediaFileID)
@@ -93,6 +102,9 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	switch {
+	case downloads.LimitRetryAfter(err) > 0:
+		w.Header().Set("Retry-After", strconv.Itoa(downloads.LimitRetryAfter(err)))
+		writeError(w, http.StatusTooManyRequests, "TooManyRequests", "This account has reached its download limit")
 	case errors.Is(err, downloads.ErrFeatureDisabled),
 		errors.Is(err, downloads.ErrDownloadNotAllowed),
 		errors.Is(err, downloads.ErrTranscodeDisabled),
@@ -104,4 +116,15 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 		slog.ErrorContext(r.Context(), "jellycompat download failed", "component", "jellycompat", "error", err)
 		writeError(w, http.StatusInternalServerError, "ServerError", "Failed to serve the download")
 	}
+}
+
+// withDownloadClient names the client whose download limits apply: its
+// sign-in, since a Jellyfin app's device ID is whatever the request says.
+func withDownloadClient(r *http.Request, session *Session) context.Context {
+	key := session.LoginSessionID
+	if key == "" {
+		sum := sha256.Sum256([]byte(session.Token))
+		key = "token-" + hex.EncodeToString(sum[:8])
+	}
+	return downloads.WithTransferClient(r.Context(), session.ProfileID, key)
 }

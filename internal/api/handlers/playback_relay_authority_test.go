@@ -41,29 +41,6 @@ func countingNode(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 	return node, &hits
 }
 
-// A client whose URLs carry a token keeps presenting the token minted for the
-// node its transcode left. The move stores a card naming the new node, so the
-// new node can rebuild the transport after its own restart once it resolves
-// recipes through the core, which binds a token to the node it names.
-func TestRelayMoveOfATokenSessionStoresTheCardForItsNewNode(t *testing.T) {
-	healthy := newFakeRehomeNode(t, false)
-	f := newRehomeFixture(t, []*nodepool.Node{
-		pooledNode(1, unreachableNodeURL(t)),
-		pooledNode(2, healthy.server.URL),
-	}, "ffmpeg")
-	store := &sharedRecipeStore{cards: map[string]playback.RecipeCard{}}
-	f.handler.NodeRecipeStore = store
-
-	if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusOK || rr.Body.String() != "moved:seg_00003.ts" {
-		t.Fatalf("status = %d, body = %q", rr.Code, rr.Body.String())
-	}
-	waitForStoredRecipeNode(t, store, healthy.server.URL, 2)
-	card, _ := store.Get(t.Context(), rehomeTestTransport)
-	if card.SessionID != f.session.ID || card.TranscodeTransportID != rehomeTestTransport || card.InputPath != "/media/movie.mkv" || card.TargetCodecVideo != "h264" {
-		t.Fatalf("stored card = %+v, want the token's recipe", card)
-	}
-}
-
 // The relays, not the nodes, enforce the deny marker: a denied playback
 // session or transport is refused although its node runtime is alive (its stop
 // failed), and the node is never asked. A denied transport answers 410; a

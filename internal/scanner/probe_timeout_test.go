@@ -77,53 +77,42 @@ func TestProbeFileKillsStalledFFprobeAtItsDeadline(t *testing.T) {
 	}
 }
 
-// A packet scan that stalls is killed at its own deadline, and the probe
-// keeps the metadata that already parsed, as after any failed packet scan.
-// The stalled scan writes nothing, so its read waits on a pipe the sleep,
-// outside the fake's process group, holds open.
-func TestProbeFileKillsStalledPacketScanAtItsDeadline(t *testing.T) {
-	t.Parallel()
-	ffprobePath := filepath.Join(t.TempDir(), "ffprobe")
-	writeFakeTool(t, ffprobePath, `#!/bin/sh
-case " $* " in
-  *" -show_format "*)
-    printf '%s\n' '{"format":{"format_name":"mpegts","duration":"4298357.248000","size":"1258000000"},"streams":[{"codec_type":"video","codec_name":"h264","avg_frame_rate":"30/1"}]}'
-    ;;
-  *)
-    `+escapedSleep(t)+`
-    exit 0
-    ;;
-esac
+// SMB, FUSE and mergerfs can renumber an unchanged file. That must not throw
+// away a finished probe, which would store the file without codec or tracks.
+func TestMP4ProbeSurvivesARenumberedFile(t *testing.T) {
+	ffmpeg, installed := containerProbeTools(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "movie.mp4")
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-movflags", "+faststart"})
+	ffprobe := filepath.Join(dir, "ffprobe")
+	// Give the file a new inode with the same bytes, size and time after
+	// each read. Keep the old one linked so its number is not reused.
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+"`+installed+`" "$@"
+status=$?
+ln "`+path+`" "`+path+`.$$" && cp -p "`+path+`" "`+path+`.next" && mv "`+path+`.next" "`+path+`"
+exit $status
 `)
-	limits := shortProbeLimits
-	limits.probe = time.Minute
-
-	probe, err := probeFinishes(t, ffprobePath, "stalled.mkv", limits)
+	probe, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path)
 	if err != nil {
-		t.Fatalf("ProbeFile() returned error: %v", err)
+		t.Fatalf("a new inode discarded the probe: %v", err)
 	}
-	if probe.Duration != 0 || probe.CodecVideo != "h264" {
-		t.Fatalf("probe duration %d codec %q, want an unknown duration and the parsed codec", probe.Duration, probe.CodecVideo)
+	if len(probe.VideoTracks) != 1 || len(probe.AudioTracks) != 1 {
+		t.Fatalf("probe = %d video and %d audio tracks, want one of each", len(probe.VideoTracks), len(probe.AudioTracks))
 	}
-	if _, err := probeVideoPacketDuration(t.Context(), ffprobePath, "stalled.mkv", "30/1", time.Second, limits.waitDelay); !errors.Is(err, errProbeTimeout) {
-		t.Fatalf("stalled packet scan = %v, want errProbeTimeout", err)
+	// Different content still has to be probed again.
+	info, err := probeFileInfo(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// A packet scan reads the whole file: a small or unsized file gets the
-// minimum, and a large one the time to read it at the floor rate.
-func TestProbeLimitsScalePacketScanWithFileSize(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		size int64
-		want time.Duration
-	}{
-		{0, 30 * time.Minute},
-		{4_000_000_000, 30 * time.Minute},
-		{50_000_000_000, 5000 * time.Second},
-	} {
-		if got := defaultProbeLimits.packetScan(tc.size); got != tc.want {
-			t.Errorf("packetScan(%d) = %s, want %s", tc.size, got, tc.want)
-		}
+	opening := preverifiedTail{info: info}
+	if later := info.ModTime().Add(time.Minute); os.Chtimes(path, later, later) != nil || !opening.changed(t.Context(), path) {
+		t.Error("missed a new modification time")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if opening.changed(t.Context(), path) {
+		t.Error("a failed stat counted as a change")
 	}
 }

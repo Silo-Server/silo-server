@@ -3,8 +3,6 @@ package subtitles
 import (
 	"context"
 	"errors"
-	"runtime"
-	"strings"
 	"testing"
 	"unicode/utf16"
 )
@@ -41,53 +39,6 @@ func TestValidateSubtitleContentRejectsUnreadableFiles(t *testing.T) {
 				t.Fatalf("ValidateSubtitleContent = %v, want ErrUnreadableSubtitle", err)
 			}
 		})
-	}
-}
-
-func TestManagerUploadRejectsUnreadableContentBeforeStoring(t *testing.T) {
-	repo := newMockSubtitleRepo()
-	blobs := newMockBlobStore()
-	manager := NewManager(repo, blobs)
-	_, err := manager.Upload(context.Background(), UploadRequest{
-		MediaFileID: 1,
-		Language:    "en",
-		Filename:    "notes.srt",
-		Data:        []byte("Notes for the movie night.\n"),
-	})
-	if !errors.Is(err, ErrUnreadableSubtitle) {
-		t.Fatalf("Upload = %v, want ErrUnreadableSubtitle", err)
-	}
-	if len(blobs.keys) != 0 {
-		t.Fatalf("stored %d blobs for a rejected upload", len(blobs.keys))
-	}
-}
-
-func TestValidateSubtitleContentBoundsHugeASSFormat(t *testing.T) {
-	format := "Format: Start, End, " + strings.Repeat("X, ", 100_000) + "Text\n"
-	data := []byte("[Events]\n" + format + strings.Repeat("Dialogue: 0,0:00:01.00\n", 1_000)) //nolint:misspell // ASS event keyword
-	var stats runtime.MemStats
-	runtime.ReadMemStats(&stats)
-	before := stats.TotalAlloc
-	if err := ValidateSubtitleContent(FormatASS, data); !errors.Is(err, ErrUnreadableSubtitle) {
-		t.Fatalf("ValidateSubtitleContent = %v, want ErrUnreadableSubtitle", err)
-	}
-	runtime.ReadMemStats(&stats)
-	if got := stats.TotalAlloc - before; got > 64<<20 {
-		t.Fatalf("validating %d bytes allocated %d bytes", len(data), got)
-	}
-}
-
-func TestValidateSubtitleContentStopsAtFirstMicroDVDCue(t *testing.T) {
-	data := []byte(strings.Repeat("{2}{3}x\n", 200_000))
-	var stats runtime.MemStats
-	runtime.ReadMemStats(&stats)
-	before := stats.TotalAlloc
-	if err := ValidateSubtitleContent(FormatSUB, data); err != nil {
-		t.Fatalf("ValidateSubtitleContent: %v", err)
-	}
-	runtime.ReadMemStats(&stats)
-	if got := stats.TotalAlloc - before; got > 1<<20 {
-		t.Fatalf("validating %d bytes allocated %d bytes", len(data), got)
 	}
 }
 

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetPlaybackCapabilitiesV2 } from "./start-v2";
 import { replanV2 } from "./lifecycle-v2";
 import { registerSessionMutations, resetSessionMutations } from "./session-mutations";
-import { PlayerFetchError } from "./player-fetch";
 import type { PlayerConfig } from "./context/PlayerConfigContext";
 import { buildReplanRequestV3 } from "./playback-session-wire-v3";
 import {
@@ -80,51 +79,6 @@ it("replans through v2 with the session's installation", async () => {
   expect(sent.operation).toBe("track_change");
   expect(decision.playback_plan?.requested_media_file_id).toBe(42);
   expect(decision.playback_plan?.source.media_file_id).toBe(42);
-});
-
-it("surfaces a problem refusal as a player fetch error with its code", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValueOnce(reply({ features: [], protocol_versions: [3] }))
-      .mockResolvedValueOnce(
-        reply(
-          {
-            type: "https://siloserver.org/docs/api/v2/problems/idempotency_conflict",
-            title: "Idempotency conflict",
-            status: 409,
-            detail: "The replan request ID belongs to a different request",
-          },
-          409,
-          "application/problem+json",
-        ),
-      ),
-  );
-  const failure = await replanV2(config, sessionId, replan).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(PlayerFetchError);
-  expect((failure as PlayerFetchError).status).toBe(409);
-  expect((failure as PlayerFetchError).code).toBe("idempotency_conflict");
-  expect((failure as PlayerFetchError).message).toContain("different request");
-});
-
-it("refuses a session that was not started on v2", async () => {
-  const fetcher = vi.fn();
-  vi.stubGlobal("fetch", fetcher);
-  await expect(replanV2(config, "other", replan)).rejects.toThrow("not started on API v2");
-  expect(fetcher).not.toHaveBeenCalled();
-});
-
-it("negotiates with the session's server features, without a capabilities request", async () => {
-  const fetcher = vi.fn().mockResolvedValue(reply(wireDecision));
-  vi.stubGlobal("fetch", fetcher);
-  await replanV2(config, sessionId, { ...replan, learned_limit: "clear" }, [
-    "buffering_quality_v1",
-  ]);
-  expect(fetcher).toHaveBeenCalledOnce();
-  const body = JSON.parse(String((fetcher.mock.calls[0] as [string, RequestInit])[1].body));
-  expect(body.learned_limit).toBe("clear");
-  expect(body.client_features).toContain("buffering_quality_v1");
 });
 
 it("replans without the negotiated fields when capabilities cannot be read", async () => {

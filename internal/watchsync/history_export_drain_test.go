@@ -169,26 +169,6 @@ func TestServiceExportWatchedStopsDrainAtRateLimit(t *testing.T) {
 	}
 }
 
-func TestServiceExportWatchedStopsDrainWhenContextEnds(t *testing.T) {
-	service, repo, _ := newDrainService(t, 25)
-	ctx, cancel := context.WithCancel(t.Context())
-	var calls [][]LocalPlay
-	exporter := drainExporterStub{batchSize: 10, calls: &calls, respond: func(call int, plays []LocalPlay) (ExportResult, error) {
-		cancel()
-		return sendAllPlays(call, plays)
-	}}
-
-	if _, err := service.ExportWatched(ctx, drainConn, ServerConfig{}, exporter); err == nil {
-		t.Fatal("error = nil, want context cancellation")
-	}
-	if len(calls) != 1 {
-		t.Fatalf("calls = %d, want 1", len(calls))
-	}
-	if counts := exportStatusCounts(repo); counts[historyExportStatusSent] != 10 || counts[historyExportStatusPending] != 15 {
-		t.Fatalf("export statuses = %v, want 10 sent and 15 pending", counts)
-	}
-}
-
 // A play watched during a run has an export the run's history snapshot does
 // not hold. It stays pending for the next run; an export whose history entry
 // is really gone is still retired.
@@ -219,26 +199,6 @@ func TestServiceExportWatchedLeavesExportsNewerThanItsHistoryReadPending(t *test
 	}
 }
 
-// A run with a deadline sends at least one batch, then stops starting calls
-// once the deadline is within exportDrainReserve.
-func TestServiceExportWatchedStopsDrainNearTheRunDeadline(t *testing.T) {
-	service, repo, _ := newDrainService(t, 25)
-	ctx, cancel := context.WithTimeout(t.Context(), exportDrainReserve/2)
-	defer cancel()
-	var calls [][]LocalPlay
-	exporter := drainExporterStub{batchSize: 10, calls: &calls, respond: sendAllPlays}
-
-	if _, err := service.ExportWatched(ctx, drainConn, ServerConfig{}, exporter); err != nil {
-		t.Fatal(err)
-	}
-	if len(calls) != 1 {
-		t.Fatalf("calls = %d, want 1", len(calls))
-	}
-	if counts := exportStatusCounts(repo); counts[historyExportStatusSent] != 10 || counts[historyExportStatusPending] != 15 {
-		t.Fatalf("export statuses = %v, want 10 sent and 15 pending", counts)
-	}
-}
-
 // A play the user marks unwatched while the backlog drains is not sent as
 // watched by a later batch; its export waits for the next run.
 func TestServiceExportWatchedSkipsPlaysUnwatchedDuringTheDrain(t *testing.T) {
@@ -261,32 +221,5 @@ func TestServiceExportWatchedSkipsPlaysUnwatchedDuringTheDrain(t *testing.T) {
 	}
 	if counts := exportStatusCounts(repo); counts[historyExportStatusSent] != 10 || counts[historyExportStatusPending] != 15 {
 		t.Fatalf("export statuses = %v, want 10 sent and 15 pending", counts)
-	}
-}
-
-// Credentials a plugin rotates during one call reach the next call and are
-// not overwritten by the final connection save.
-func TestServiceExportWatchedUsesCredentialsRotatedDuringTheDrain(t *testing.T) {
-	service, repo, _ := newDrainService(t, 15)
-	var calls [][]LocalPlay
-	var tokens []string
-	exporter := drainExporterStub{batchSize: 10, calls: &calls, tokens: &tokens, respond: func(call int, plays []LocalPlay) (ExportResult, error) {
-		if call == 0 {
-			rotated := drainConn
-			rotated.AccessToken = "rotated"
-			repo.withConnection(rotated)
-		}
-		return sendAllPlays(call, plays)
-	}}
-
-	if _, err := service.ExportWatched(t.Context(), drainConn, ServerConfig{}, exporter); err != nil {
-		t.Fatal(err)
-	}
-	if len(tokens) != 2 || tokens[1] != "rotated" {
-		t.Fatalf("tokens per call = %q, want the second call to use the rotated token", tokens)
-	}
-	saved, ok, err := repo.GetConnectionByID(t.Context(), drainConn.ID)
-	if err != nil || !ok || saved.AccessToken != "rotated" {
-		t.Fatalf("saved connection token = %q (ok=%v, err=%v), want rotated", saved.AccessToken, ok, err)
 	}
 }

@@ -41,6 +41,16 @@ func (r markItemRepo) GetByIDs(_ context.Context, ids []string) ([]*models.Media
 	return out, nil
 }
 
+func (r markItemRepo) ListSeriesIDs(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		if item, ok := r.items[id]; ok && item.Type == "series" {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (r markItemRepo) EnsureAccessible(_ context.Context, id string, _ catalog.AccessFilter) error {
 	if _, ok := r.items[id]; ok {
 		return nil
@@ -173,6 +183,32 @@ func episodeCardContextOf(c CollectionItemView) string {
 	return c.SeriesID + " " + c.SeriesTitle + " S" + num(c.SeasonNumber) + "E" + num(c.EpisodeNumber)
 }
 
+// A list's episode cards check their series' access in one statement however
+// many episodes there are, and an episode of a series the viewer cannot open
+// gets no card.
+func TestEpisodeCardsCheckSeriesAccessOnceDB(t *testing.T) {
+	setup, traced, counter := newCountedPools(t)
+	prefix := fmt.Sprintf("card-access-%d", time.Now().UnixNano())
+	open, hidden := prefix+"-open-e", prefix+"-hidden-e"
+	tv, _ := seedListEpisodeCatalog(t, setup, prefix+"-open", open, prefix+"-open-m")
+	seedListEpisodeCatalog(t, setup, prefix+"-hidden", hidden, prefix+"-hidden-m")
+	h := NewPersonalDataHandler(nil, catalog.NewItemRepository(traced))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(traced))
+	viewer := PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}}
+	statements := func(ids ...string) int {
+		t.Helper()
+		counter.reset()
+		cards, err := h.ResolveCards(t.Context(), viewer, ids)
+		if err != nil || len(cards) != 1 || cards[0].ContentID != open {
+			t.Fatalf("cards of %v = %+v, %v; want only %s", ids, cards, err, open)
+		}
+		return counter.reset()
+	}
+	if one, two := statements(open), statements(hidden, open); one != two {
+		t.Errorf("two episodes took %d statements, one took %d; want the same", two, one)
+	}
+}
+
 // seedListEpisodeCatalog adds a TV library holding a series with one
 // episode, and a movie library holding a movie, and answers the two library
 // IDs.
@@ -207,9 +243,10 @@ func seedListEpisodeCatalog(t *testing.T, pool *pgxpool.Pool, series, episode, m
 	return tv, movies
 }
 
-// seedListEntries puts the items, newest first, on profile p1's Favorites
-// and watchlist in a SQLite user store and in the PostgreSQL user store of
-// a new account, and answers both stores and that account's ID.
+// seedListEntries puts the items, newest first, on profile p1's Favorites,
+// watchlist and not-interested list in a SQLite user store and in the
+// PostgreSQL user store of a new account, and answers both stores and that
+// account's ID.
 func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []string) (sqliteStore userstore.UserStore, pgUser int, pgStore userstore.UserStore) {
 	t.Helper()
 	ctx := context.Background()
@@ -220,7 +257,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("open user database: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	for _, table := range []string{"favorites", "watchlist"} {
+	for _, table := range []string{"favorites", "watchlist", "not_interested"} {
 		for i, id := range ids {
 			if _, err := db.DB.Exec(`INSERT INTO `+table+` (profile_id, media_item_id, added_at) VALUES ('p1', ?, ?)`,
 				id, start.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339)); err != nil {
@@ -233,7 +270,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("seed user: %v", err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, pgUser) })
-	for _, table := range []string{"user_favorites", "user_watchlist"} {
+	for _, table := range []string{"user_favorites", "user_watchlist", "user_not_interested"} {
 		for i, id := range ids {
 			if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (user_id, profile_id, media_item_id, added_at) VALUES ($1, 'p1', $2, $3)`,
 				pgUser, id, start.Add(-time.Duration(i)*time.Minute)); err != nil {

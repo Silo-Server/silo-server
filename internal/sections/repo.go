@@ -279,26 +279,6 @@ func (r *Repository) delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// CountLibraryCollectionReferences counts sections whose config points at the
-// given library collection. excludeSectionID is optional and is ignored when
-// empty.
-func (r *Repository) CountLibraryCollectionReferences(ctx context.Context, collectionID, excludeSectionID string) (int, error) {
-	if collectionID == "" {
-		return 0, nil
-	}
-	query := "SELECT COUNT(*) FROM page_sections WHERE " + catalog.SectionConfigReferencesCollection("config", "$1")
-	args := []any{collectionID}
-	if excludeSectionID != "" {
-		query += " AND id <> $2"
-		args = append(args, excludeSectionID)
-	}
-	var count int
-	if err := r.query(ctx).QueryRow(ctx, query, args...).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting library collection section references: %w", err)
-	}
-	return count, nil
-}
-
 // LibraryCollectionReference is an admin Home or library page row that shows
 // a library collection. PageRowCount is the number of rows, turned off ones
 // included, on the page that holds it.

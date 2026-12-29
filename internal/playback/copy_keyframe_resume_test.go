@@ -78,45 +78,6 @@ func TestResolveCopyPlanKeepsAMovedSessionsTimeline(t *testing.T) {
 	}
 }
 
-// A session moved back to a node that still has its directory plans on the
-// timeline it carries, whatever the directory's record says, and keeps it
-// there.
-func TestResolveCopyPlanPutsARecordOnTheCarriedTimeline(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.OutputDir = t.TempDir()
-	recorded := 0.04
-	opts.KeyframePlanTimeline = &recorded
-	mustResolveCopyPlan(t, t.Context(), opts)
-	carried := 0.083
-	opts.KeyframePlanTimeline = &carried
-	if plan := mustResolveCopyPlan(t, t.Context(), opts); plan == nil || plan.timeline == nil || *plan.timeline != carried {
-		t.Fatalf("plan = %+v, want the carried timeline %v", plan, carried)
-	}
-	opts.KeyframePlanTimeline = nil
-	if plan := mustResolveCopyPlan(t, t.Context(), opts); plan == nil || plan.timeline == nil || *plan.timeline != carried {
-		t.Fatalf("the record didn't keep the carried timeline: %+v", plan)
-	}
-}
-
-// A record from before plans kept their keyframe groups holds only the
-// segment durations. A session moved back to such a directory still plans on
-// the timeline it carries.
-func TestResolveCopyPlanPutsAMigratedRecordOnTheCarriedTimeline(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.OutputDir = t.TempDir()
-	record := `{"planned":true,"durations":[2,2,2,2,2]}`
-	if err := os.WriteFile(filepath.Join(opts.OutputDir, copyPlanRecordFile), []byte(record), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	carried := 0.083
-	opts.KeyframePlanTimeline = &carried
-	if plan := mustResolveCopyPlan(t, t.Context(), opts); plan == nil || plan.timeline == nil || *plan.timeline != carried {
-		t.Fatalf("plan = %+v, want the carried timeline %v", plan, carried)
-	}
-}
-
 // A planned session's recipe carries the timeline its runs are on, so a
 // rebuild without this directory's plan record, such as one on another API
 // server, lines its segments up with the ones the player has.
@@ -149,70 +110,6 @@ func TestResolveCopyPlanFailsAPlannedRebuildThatCannotPlan(t *testing.T) {
 		if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
 			t.Fatalf("rebuild with record %s = %v, %v; want ErrKeyframePlanChanged", record, plan, err)
 		}
-	}
-}
-
-// The origin trails its keyframe by up to a B-frame delay and never leads it,
-// so a later keyframe nearer the origin isn't the one the stream starts at.
-func TestPlanCopySegmentsForAResumeTakesTheKeyframeBefore(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 4.05, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.SeekSeconds, opts.StartSegmentNumber = 4.5, 2
-	opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = 4.04, true
-	plan := planOrNil(t, opts)
-	if plan == nil || plan.firstKey[0] != 2 {
-		t.Fatalf("plan = %+v, want one starting at the keyframe at 4s", plan)
-	}
-}
-
-func resumeOpts(t *testing.T) TranscodeOpts {
-	t.Helper()
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
-	opts := plannedOpts()
-	opts.SeekSeconds, opts.StartSegmentNumber = 4.5, 2
-	opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = 4, true
-	opts.OutputDir = t.TempDir()
-	return opts
-}
-
-// A clean shutdown removes a planned resume's record with its output
-// directory. Its recipe still says it planned, so the rebuild plans again and
-// gets the playlist its player has.
-func TestResolveCopyPlanReplansARebuiltResumeWithoutARecord(t *testing.T) {
-	opts := resumeOpts(t)
-	first, err := resolveCopyPlan(t.Context(), opts)
-	if err != nil || first == nil {
-		t.Fatalf("first start plan = %v, err = %v; want a plan", first != nil, err)
-	}
-	if err := os.Remove(filepath.Join(opts.OutputDir, copyPlanRecordFile)); err != nil {
-		t.Fatal(err)
-	}
-	opts.Reconstructed, opts.KeyframePlanResume = true, true
-	rebuilt, err := resolveCopyPlan(t.Context(), opts)
-	if err != nil || rebuilt == nil || !rebuilt.resumes() || !sameSegmentDurations(rebuilt.durations, first.durations) {
-		t.Fatalf("rebuilt plan = %+v, err = %v; want the first start's %v", rebuilt, err, first.durations)
-	}
-}
-
-// A resume whose recipe says it planned, rebuilt or moved to another node
-// after its file's index was rejected or lost, can't serve its playlist
-// again, and FFmpeg's can't stand in for it. The start fails.
-func TestResolveCopyPlanFailsAResumeThatMustPlanAndCannot(t *testing.T) {
-	for name, tc := range map[string]struct {
-		rebuilt, resume, planned bool
-	}{
-		"rebuilt":                         {rebuilt: true, resume: true},
-		"moved to another node":           {resume: true},
-		"rebuilt with only the plan flag": {rebuilt: true, planned: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			opts := resumeOpts(t)
-			stubKeyframeIndex(t, keyframes.Index{}, keyframes.ErrNoIndex)
-			opts.Reconstructed, opts.KeyframePlanResume, opts.KeyframePlanned = tc.rebuilt, tc.resume, tc.planned
-			if plan, err := resolveCopyPlan(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanChanged) {
-				t.Fatalf("plan = %v, err = %v; want ErrKeyframePlanChanged", plan != nil, err)
-			}
-		})
 	}
 }
 

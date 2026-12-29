@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MetadataTranslatePanel } from "@/components/MetadataTranslatePanel";
 import { TagInput } from "@/components/TagInput";
+import { CustomTagInput } from "@/components/CustomTagInput";
 import ImageSelectorTab from "@/components/ImageSelectorTab";
 import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import type { ItemDetail } from "@/api/types";
@@ -176,8 +177,9 @@ function EditMetadataForm({
   const imageWritePending = useItemImageWritePending(item.content_id);
   const resetPending = useItemMetadataResetPending(item.content_id);
   const refreshMutation = useRefreshItemMetadata();
-  // A save sends the whole lock list, and a reset clears the locks, so either
-  // one started while another write is running could leave the locks wrong.
+  // A save names the locks of the fields it edits and those that differ from the
+  // item shown, and a reset clears them all, so either one waits for a running
+  // write and the item it leaves.
   const writePending = savePending || imageWritePending || resetPending;
 
   // A season or episode has the series' content rating, which decides age limits.
@@ -185,6 +187,9 @@ function EditMetadataForm({
   // Seasons order by number, so a sort title would do nothing.
   const ownsSortTitle = item.type !== "season";
   const fieldLockMap = FIELD_LOCK_MAPS[item.type];
+  // The server sends a movie's or series' custom tags only to a viewer who
+  // curates its metadata. No provider writes them, so they have no lock.
+  const hasCustomTags = item.custom_tags !== undefined;
   // An audiobook's fields mostly come from its file tags, which no provider
   // supplies, so a reset would empty them rather than restore them.
   const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
@@ -227,11 +232,19 @@ function EditMetadataForm({
 
   const toggleLock = useCallback(
     (metadataField: number) => {
-      setLockOverrides((prev) =>
-        new Map(prev).set(metadataField, !lockedFields.has(metadataField)),
-      );
+      const locked = !lockedFields.has(metadataField);
+      const stored = (item.locked_fields ?? []).includes(metadataField);
+      const edited = Object.keys(edits).some((name) => fieldLockMap?.[name] === metadataField);
+      setLockOverrides((prev) => {
+        const next = new Map(prev);
+        // A toggle put back is no change, or a save would undo the same lock
+        // when another editor sets it meanwhile. An edited field keeps its lock.
+        if (locked === stored && !(locked && edited)) next.delete(metadataField);
+        else next.set(metadataField, locked);
+        return next;
+      });
     },
-    [lockedFields],
+    [lockedFields, item.locked_fields, edits, fieldLockMap],
   );
 
   const lockedCount = lockedFields.size;
@@ -258,6 +271,8 @@ function EditMetadataForm({
       data.networks = form.networks;
     if (JSON.stringify(form.countries) !== JSON.stringify(originalForm.countries))
       data.countries = form.countries;
+    if (JSON.stringify(form.custom_tags) !== JSON.stringify(originalForm.custom_tags))
+      data.custom_tags = form.custom_tags;
     if (form.release_date !== originalForm.release_date)
       data.release_date = form.release_date || null;
     if (form.first_air_date !== originalForm.first_air_date)
@@ -281,13 +296,18 @@ function EditMetadataForm({
     if (form.episode_number !== originalForm.episode_number)
       data.episode_number = form.episode_number;
 
-    if (fieldLockMap && lockOverrides.size > 0) {
-      const originalLocked = new Set(item.locked_fields ?? []);
-      const currentLocked = Array.from(lockedFields).sort();
-      const originalSorted = Array.from(originalLocked).sort();
-      if (JSON.stringify(currentLocked) !== JSON.stringify(originalSorted)) {
-        data.locked_fields = currentLocked;
-      }
+    if (fieldLockMap) {
+      // Only the locks changed here, so one another editor set stays. An edited
+      // field shown locked always sends its lock: another editor may have removed
+      // it since, and the new value must not be saved unlocked.
+      const stored = item.locked_fields ?? [];
+      const edited = Object.keys(data).map((name) => fieldLockMap[name]);
+      const added = [...lockedFields].filter(
+        (field) => !stored.includes(field) || edited.includes(field),
+      );
+      const removed = stored.filter((field) => !lockedFields.has(field));
+      if (added.length > 0) data.lock_fields = added;
+      if (removed.length > 0) data.unlock_fields = removed;
     }
     return data;
   }
@@ -935,6 +955,21 @@ function EditMetadataForm({
                         />
                       )}
                     </FieldRow>
+
+                    {hasCustomTags && (
+                      <FieldRow
+                        label={t("web.item.editMetadata.customTags")}
+                        hint={t("web.item.editMetadata.customTagsHint")}
+                      >
+                        {(id) => (
+                          <CustomTagInput
+                            id={id}
+                            value={form.custom_tags}
+                            onChange={(v) => setField("custom_tags", v)}
+                          />
+                        )}
+                      </FieldRow>
+                    )}
                   </div>
                 )}
 
@@ -1057,10 +1092,12 @@ function EditMetadataForm({
 // clicking the label focuses it.
 function FieldRow({
   label,
+  hint,
   lockIcon,
   children,
 }: {
   label: string;
+  hint?: string;
   lockIcon?: (label: string) => React.ReactNode;
   children: (id: string) => React.ReactNode;
 }) {
@@ -1074,6 +1111,7 @@ function FieldRow({
         {lockIcon?.(label)}
       </div>
       {children(id)}
+      {hint && <p className="text-muted-foreground mt-1.5 text-xs">{hint}</p>}
     </div>
   );
 }

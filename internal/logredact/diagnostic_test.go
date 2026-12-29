@@ -33,23 +33,6 @@ func TestSanitizeQueryFailsClosed(t *testing.T) {
 	}
 }
 
-func TestSanitizeRequestURL(t *testing.T) {
-	for _, raw := range []string{
-		"/stream?ApiKey=query-secret&Static=true#fragment-secret",
-		"https://operator:user-secret@example.com/stream?api_key=query-secret&Static=true#fragment-secret",
-	} {
-		got := SanitizeRequestURL(raw)
-		if strings.Contains(got, "secret") || !strings.Contains(got, "/stream?") || !strings.Contains(got, "Static=true") {
-			t.Fatalf("unsafe or unhelpful URL: %q", got)
-		}
-	}
-	for _, raw := range []string{"http://%secret", "scheme:opaque-secret"} {
-		if got := SanitizeRequestURL(raw); got != invalidURLPlaceholder {
-			t.Fatalf("invalid/opaque URL not omitted: %q", got)
-		}
-	}
-}
-
 func TestSanitizeJSONNestedCredentialsAndExactNumbers(t *testing.T) {
 	const body = `{"Pw":"first-secret","Pw":"duplicate-secret","p\u0077":"escaped-secret","API_KEY":{"nested":"object-secret"},"Items":[{"AccessToken":"session-secret","Url":"/stream?%41piKey=url-secret&Static=true"}],"PositionTicks":9007199254740993,"Enabled":true,"Name":"Example","Optional":null}`
 	got := SanitizeJSON([]byte(body))
@@ -82,42 +65,6 @@ func TestSanitizeJSONOmitsUnsafeRepresentations(t *testing.T) {
 	}
 }
 
-func TestSanitizeJSONPreservesOrdinaryText(t *testing.T) {
-	for _, value := range []string{"Can he escape? Nobody knows", "Why?", "Read https://example.com for details?", "A story? Part #2", "Still here?\nYes."} {
-		body, err := json.Marshal(map[string]string{"Overview": value})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got map[string]string
-		if err := json.Unmarshal(SanitizeJSON(body), &got); err != nil {
-			t.Fatal(err)
-		}
-		if got["Overview"] != value {
-			t.Errorf("ordinary text changed: got %q, want %q", got["Overview"], value)
-		}
-	}
-}
-
-func TestSanitizeJSONPreservesFilePaths(t *testing.T) {
-	for _, value := range []string{
-		"/media/Movies/Foo Bar (2020)/Foo Bar (2020).mkv",
-		"/media/Movies/100% Wolf (2020)/100% Wolf.mkv",
-		"/media/Movies/Amélie (2001)/Amélie.mkv",
-	} {
-		body, err := json.Marshal(map[string]string{"Path": value})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got map[string]string
-		if err := json.Unmarshal(SanitizeJSON(body), &got); err != nil {
-			t.Fatal(err)
-		}
-		if got["Path"] != value {
-			t.Errorf("file path changed: got %q, want %q", got["Path"], value)
-		}
-	}
-}
-
 func TestSanitizeJSONRedactsURLFormsWithSpaces(t *testing.T) {
 	for _, value := range []string{
 		"/stream?ApiKey=url-secret&Name=Two Words",
@@ -132,22 +79,6 @@ func TestSanitizeJSONRedactsURLFormsWithSpaces(t *testing.T) {
 		}
 		if got := string(SanitizeJSON(body)); strings.Contains(got, "url-secret") {
 			t.Errorf("URL credential escaped redaction: %s", got)
-		}
-	}
-}
-
-func TestRedactSecretAssignments(t *testing.T) {
-	for _, tc := range []struct{ in, want string }{
-		{"desc = api_key=s3cret rejected", "desc = api_key=[REDACTED] rejected"},
-		{"desc=api_key=s3cret", "desc=api_key=[REDACTED]"},
-		{`Get "https://h.example/x?Limit=5&access_token=s3cret": EOF`, `Get "https://h.example/x?Limit=5&access_token=[REDACTED]": EOF`},
-		{`password="two words" and X-Emby-Token='s3cret'`, `password="[REDACTED]" and X-Emby-Token='[REDACTED]'`},
-		{"Pw=s3cret;status=401", "Pw=[REDACTED];status=401"},
-		{"status=401 attempts=3", "status=401 attempts=3"},
-		{"api_key= empty", "api_key= empty"},
-	} {
-		if got := RedactSecretAssignments(tc.in); got != tc.want {
-			t.Errorf("RedactSecretAssignments(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }

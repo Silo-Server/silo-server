@@ -80,17 +80,21 @@ func (s *SQLiteUserStore) withImmediateSettingsTransaction(ctx context.Context, 
 	}
 	defer conn.Close() //nolint:errcheck
 
+	return withImmediateTransaction(ctx, conn, fn)
+}
+
+func withImmediateTransaction(ctx context.Context, conn *sql.Conn, fn func(preferenceSettingsExecutor) error) error {
 	exec := settingMutationConnExecutor{ctx: ctx, conn: conn}
 	if _, err := exec.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return fmt.Errorf("beginning setting mutation transaction: %w", err)
+		return fmt.Errorf("beginning immediate transaction: %w", err)
 	}
 	committed := false
 	defer func() {
 		if !committed {
 			rollbackCtx := context.WithoutCancel(ctx)
 			if _, rollbackErr := exec.ExecContext(rollbackCtx, "ROLLBACK"); rollbackErr != nil {
-				slog.ErrorContext(rollbackCtx, "rolling back setting mutation transaction failed",
-					"component", "userdb.settings", "error", rollbackErr)
+				slog.ErrorContext(rollbackCtx, "rolling back immediate transaction failed",
+					"component", "userdb", "error", rollbackErr)
 				// A failed rollback can leave SQLite's write reservation attached to
 				// the pooled driver connection. Mark it bad so database/sql discards
 				// it instead of returning a poisoned connection to the pool.
@@ -103,7 +107,7 @@ func (s *SQLiteUserStore) withImmediateSettingsTransaction(ctx context.Context, 
 		return err
 	}
 	if _, err := exec.ExecContext(ctx, "COMMIT"); err != nil {
-		return fmt.Errorf("committing setting mutation transaction: %w", err)
+		return fmt.Errorf("committing immediate transaction: %w", err)
 	}
 	committed = true
 	return nil

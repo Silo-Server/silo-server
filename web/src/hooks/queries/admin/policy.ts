@@ -1,12 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { v2, type V2Query } from "@/api/v2/request";
-import {
-  fetchPolicySnapshot,
-  policyDomain,
-  type PolicyCompileIssue,
-  type PolicySimulateRequest,
-} from "@/api/adminPolicy";
+import { fetchPolicySnapshot, policyDomain, type PolicySimulateRequest } from "@/api/adminPolicy";
 import { adminKeys } from "@/hooks/queries/keys";
 
 export type PolicyDecisionFilters = V2Query<"GET /api/v2/admin/policy/decisions">;
@@ -205,12 +200,4 @@ export function usePolicyDecisions(filters: PolicyDecisionFilters, enabled = tru
     staleTime: 5_000,
     enabled,
   });
-}
-export function isPolicyCompileIssue(value: unknown): value is PolicyCompileIssue {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "message" in value &&
-    typeof value.message === "string"
-  );
 }

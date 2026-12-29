@@ -95,6 +95,7 @@ function SeasonInfo({
       ? {
           content_id: firstUnwatched.content_id,
           title: firstUnwatched.title,
+          episode_number: firstUnwatched.episode_number,
           subtitle: episodeSubtitle(
             item.episode_labels,
             firstUnwatched.air_date,
@@ -121,7 +122,11 @@ function SeasonInfo({
               {label}
             </span>
           )}
-          {prefs && <CardOverlays data={overlayDataFromSeason(season)} prefs={prefs} />}
+          <CardOverlays
+            data={prefs ? overlayDataFromSeason(season) : null}
+            prefs={prefs}
+            userState={season.user_data}
+          />
         </div>
         <div className="min-w-0 flex-1 basis-64 space-y-3">
           <h3 className="text-lg font-semibold">{label}</h3>

@@ -30,6 +30,8 @@ type AdminDeviceMetadata struct {
 	DeviceID       string               `json:"device_id"`
 	DeviceName     string               `json:"device_name"`
 	DevicePlatform string               `json:"device_platform"`
+	ClientVersion  string               `json:"client_version,omitempty" doc:"App version the device last reported; absent when it reported none"`
+	ClientBuild    string               `json:"client_build,omitempty" doc:"Build of that version the device last reported, an opaque identifier; absent when unknown"`
 	OverrideCount  int                  `json:"override_count"`
 	ProfileCount   int                  `json:"profile_count"`
 	Profiles       []AdminDeviceProfile `json:"profiles"`
@@ -72,7 +74,9 @@ type AdminDeviceCapabilitiesOutput struct {
 
 type AdminDeviceCapabilitiesOutputBody struct {
 	Capability
-	Available bool `json:"available"`
+	Available     bool `json:"available"`
+	ClientVersion bool `json:"client_version,omitempty" doc:"Devices here and in listAdminUserDevices carry client_version and client_build"`
+	Accounts      bool `json:"accounts,omitempty" doc:"listAdminDeviceAccounts lists the accounts that have devices, with totals"`
 }
 
 // postgresTimestampLayouts covers what `timestamptz::text` and `timestamp::text`
@@ -97,7 +101,7 @@ func deviceMetadataInstant(raw string) NullableInstant {
 	return NullableInstant{}
 }
 func adminDeviceMetadataOf(v handlers.AdminDeviceSummaryView) AdminDeviceMetadata {
-	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
+	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
 	for _, p := range v.Profiles {
 		out.Profiles = append(out.Profiles, AdminDeviceProfile{ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName, OverrideCount: p.OverrideCount, LastUpdated: deviceMetadataInstant(p.LastUpdated)})
 	}
@@ -124,6 +128,8 @@ func registerAdminDevices(reg *Registry) {
 	Register(reg, op("/capabilities", "getAdminDeviceCapabilities"), func(_ context.Context, _ *CapabilityInput) (*AdminDeviceCapabilitiesOutput, error) {
 		out := new(AdminDeviceCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminDevices != nil && reg.deps.AdminDevices.AdminDevicesAvailable()
+		out.Body.ClientVersion = out.Body.Available
+		out.Body.Accounts = out.Body.Available
 		return out, nil
 	})
 	Register(reg, op("", "listAdminDevices"), func(ctx context.Context, in *AdminDevicesInput) (*AdminDevicesOutput, error) {
@@ -165,6 +171,7 @@ func registerAdminDevices(reg *Registry) {
 		}
 		return &AdminDevicesOutput{Body: Paginated(items, next)}, nil
 	})
+	registerAdminDeviceAccounts(reg, cursors, op("/accounts", "listAdminDeviceAccounts"))
 	Register(reg, op("/{user_id}/{device_id}", "getAdminDevice"), func(ctx context.Context, in *AdminDeviceInput) (*AdminDeviceOutput, error) {
 		if reg.deps.AdminDevices == nil || !reg.deps.AdminDevices.AdminDevicesAvailable() {
 			return nil, unavailable("administrator devices")
@@ -179,7 +186,7 @@ func registerAdminDevices(reg *Registry) {
 		if v == nil {
 			return nil, NewProblem(TypeNotFound, "Device not found")
 		}
-		out := AdminDeviceDetail{AdminDeviceMetadata: adminDeviceMetadataOf(handlers.AdminDeviceSummaryView{UserID: v.UserID, Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, Profiles: v.Profiles, LastUpdated: v.LastUpdated}), Settings: make([]AdminLegacyDeviceSetting, 0, len(v.Settings))}
+		out := AdminDeviceDetail{AdminDeviceMetadata: adminDeviceMetadataOf(handlers.AdminDeviceSummaryView{UserID: v.UserID, Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, Profiles: v.Profiles, LastUpdated: v.LastUpdated}), Settings: make([]AdminLegacyDeviceSetting, 0, len(v.Settings))}
 		for _, s := range v.Settings {
 			out.Settings = append(out.Settings, AdminLegacyDeviceSetting{UserID: IDFromInt(int64(s.UserID)), ProfileID: ID(s.ProfileID), ProfileName: s.ProfileName, DeviceID: s.DeviceID, DeviceName: s.DeviceName, DevicePlatform: s.DevicePlatform, Key: s.Key, Value: s.Value, UpdatedAt: deviceMetadataInstant(s.UpdatedAt)})
 		}

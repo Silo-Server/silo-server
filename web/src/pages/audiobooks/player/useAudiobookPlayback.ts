@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type RefObject } from "react";
 import { toast } from "sonner";
+import { captureProfileRequestContextAs } from "@/api/client";
 import { t, useAppLanguage } from "@/i18n";
 import { useReportMediaProgress } from "@/hooks/queries/progress";
 import { buildPlayerChapters, nextChapterStart, prevChapterStart } from "@/lib/audiobooks/chapters";
@@ -15,6 +16,7 @@ import { usePlayerConfig } from "@/player/context/PlayerConfigContext";
 import { replanV2 } from "@/player/lifecycle-v2";
 import { sendSessionProgress, stopSequencedSession } from "@/player/session-mutations";
 import { startPlaybackV2 } from "@/player/start-v2";
+import { selectNativeAudioTrack } from "@/player/utils/nativeAudioTrack";
 import { randomUUID } from "@/lib/uuid";
 import { describePlanTerminal } from "@/player/playback-errors";
 import {
@@ -261,7 +263,7 @@ export function useAudiobookPlayback({
   });
   const [sourceRevision, setSourceRevision] = useState(0);
 
-  const { mutate: reportProgress } = useReportMediaProgress();
+  const reportProgress = useReportMediaProgress();
   const activePart = activeFileIndex >= 0 ? parts[activeFileIndex] : undefined;
   const fileId = activePart?.file.id;
   const currentTimeRef = useRef(currentTime);
@@ -325,6 +327,13 @@ export function useAudiobookPlayback({
     },
     [config],
   );
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    const plan = planRef.current;
+    if (!audio || plan?.delivery !== "original_http") return;
+    return selectNativeAudioTrack(audio, plan.selected_tracks.audio?.index);
+  }, [sessionState.streamUrl]);
 
   const adoptPlan = useCallback(
     (decision: DecisionResponseV3, playbackAttemptId: string): string | null => {
@@ -493,14 +502,22 @@ export function useAudiobookPlayback({
       // A loading or refused start has no playback to persist. UI seek/pause
       // events must not create a Continue Listening entry for it.
       if (!sessionIdRef.current || !planRef.current) return;
-      reportProgress({
-        contentId,
-        positionSeconds: Math.floor(safeNumber(posSeconds)),
-        durationSeconds: Math.floor(safeNumber(duration)),
-      });
+      // Unmounting for a profile switch reports after the next profile is
+      // active, so name the profile the player belongs to.
+      const profileId = config.getProfileId();
+      reportProgress(
+        {
+          contentId,
+          positionSeconds: Math.floor(safeNumber(posSeconds)),
+          durationSeconds: Math.floor(safeNumber(duration)),
+        },
+        profileId
+          ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
+          : null,
+      );
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
-  }, [contentId, duration, reportProgress]);
+  }, [config, contentId, duration, reportProgress]);
 
   useEffect(() => {
     reportSessionRef.current = (posSeconds: number, isPaused: boolean, keepalive = false) => {
@@ -528,6 +545,7 @@ export function useAudiobookPlayback({
     const audio = audioRef.current;
     const samePart = initialSeekAppliedRef.current && index === activeFileIndexRef.current;
     initialSeekAppliedRef.current = true;
+    pausedAtRef.current = null;
     currentTimeRef.current = target;
     setCurrentTime(target);
     if (
@@ -540,7 +558,6 @@ export function useAudiobookPlayback({
       // A new start position for the part already loaded (a chapter picked
       // on the book page while it plays): seek the element now. The source
       // effect does not re-run for an unchanged part, so nothing else would.
-      pausedAtRef.current = null;
       audio.currentTime = Math.max(0, local - timelineOffsetSecondsRef.current);
       if (autoPlay && audio.paused) {
         audio.play().catch(() => {});
@@ -548,9 +565,16 @@ export function useAudiobookPlayback({
       reportRef.current(target);
       return;
     }
+    if (samePart && !canSeekAnywhereRef.current) {
+      // A forward-only stream reaches the new position only by starting again.
+      // Its timeline stays until the new plan arrives, so another seek before
+      // then also starts again.
+      setSourceRevision((revision) => revision + 1);
+    } else {
+      timelineOffsetSecondsRef.current = 0;
+      canSeekAnywhereRef.current = true;
+    }
     pendingLocalSeekRef.current = local;
-    timelineOffsetSecondsRef.current = 0;
-    canSeekAnywhereRef.current = true;
     autoPlayPendingRef.current = autoPlay;
     setBuffered(null);
     setActiveFileIndex(index);
@@ -906,9 +930,10 @@ export function useAudiobookPlayback({
         const target = clampedBookTime(currentTimeRef.current - rewind, duration);
         const targetIndex = findPartIndex(parts, target);
         seekTo(target);
-        if (targetIndex !== activeFileIndex) {
-          // The rewind crossed a file boundary; playback resumes once the new
-          // source is ready instead of racing the source switch.
+        if (targetIndex !== activeFileIndex || !canSeekAnywhereRef.current) {
+          // The rewind crossed a file boundary or restarted a forward-only
+          // stream; playback resumes once the new source is ready instead of
+          // racing the source switch.
           playAfterSourceSwitchRef.current = true;
           return Promise.resolve();
         }

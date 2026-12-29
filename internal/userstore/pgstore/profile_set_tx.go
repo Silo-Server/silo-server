@@ -22,7 +22,7 @@ var _ userstore.ProfileSetStore = (*PostgresUserStore)(nil)
 // the set, in creation order.
 const profileSetRowsQuery = `
 	SELECT id, name, avatar, pin_hash, is_child, is_primary, max_content_rating, COALESCE(max_advisory_age, 0),
-	       require_advisory_age, requests_blocked,
+	       require_advisory_age, requests_blocked, excluded_tags,
 	       quality_preference, language, preferred_metadata_language, subtitle_language, subtitle_mode,
 	       auto_skip_intro, auto_skip_credits, auto_skip_recap, auto_play_next_preview, library_restrictions_enabled,
 	       show_forced_subtitles, max_playback_quality, pin_revision,
@@ -148,8 +148,7 @@ func readProfileScopeSettings(ctx context.Context, tx pgx.Tx, userID int) (map[s
 // Every writer that does not take that lock takes the account row before any
 // profile row, the set's order: approving a device sign-in for a profile
 // locks the account row and then, through the request's foreign key, the
-// profile row; an allowance change locks the account row and then the acting
-// profile; creating an API key share-locks the account row and then the
+// profile row. Creating an API key share-locks the account row and then the
 // profile. Recording an avatar hash writes one profile row and no account
 // row.
 func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(userstore.ProfileSetWriter) error) error {

@@ -16,8 +16,9 @@ import (
 // ErrPushInstallationKeyMismatch refuses a registration by the account that
 // owns the installation when the key differs from the stored one, as after an
 // app reinstall. It is still an installation-proof failure; the owner can
-// recover with ResetApplePushInstallation. Another account's mismatch stays the
-// plain ErrPushInstallationProof so the refusal reveals no foreign ownership.
+// recover with ResetApplePushInstallation or ResetAndroidPushInstallation.
+// Another account's mismatch stays the plain ErrPushInstallationProof so the
+// refusal reveals no foreign ownership.
 var ErrPushInstallationKeyMismatch = fmt.Errorf("%w: the installation is bound to another key", ErrPushInstallationProof)
 
 type ApplePushCommand struct {

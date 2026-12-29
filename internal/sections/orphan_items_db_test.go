@@ -11,9 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
-	"github.com/Silo-Server/silo-server/internal/userstore"
-	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // A media_items row left without any library membership, as happens when its
@@ -86,97 +85,60 @@ func TestSectionsSkipItemsInNoLibraryPostgres(t *testing.T) {
 	}
 }
 
-// A Home row for a personal smart collection holds at most the collection's
-// own item limit, as the collection's page does, and at most the row's size.
-func TestPersonalSmartCollectionRowKeepsTheCollectionLimitPostgres(t *testing.T) {
+// A title an admin locked shows on every profile's cards, whatever language
+// the profile reads. A card can only keep it if its query loads the lock.
+func TestCardsKeepLockedTitlePostgres(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	resetResolvedListCacheForTest()
-	t.Cleanup(resetResolvedListCacheForTest)
-	ctx := context.Background()
+	ctx := t.Context()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		t.Fatalf("connect test database: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-
-	prefix := "coll-limit-" + uuid.NewString()[:8] + "-"
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix+"lib").Scan(&library); err != nil {
-		t.Fatalf("seed library: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, '', 'user') RETURNING id`, prefix+"user", prefix+"user@example.test").Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
+	id := "locked-card-" + uuid.NewString()[:8]
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, id).Scan(&library); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM user_collection_revisions WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM user_collection_order_revisions WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
 	})
-
-	movies := []string{prefix + "a", prefix + "b", prefix + "c"}
-	for _, id := range movies {
-		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, id); err != nil {
-			t.Fatalf("seed item: %v", err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, $3)`, id, library, time.Now()); err != nil {
-			t.Fatalf("seed membership: %v", err)
-		}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres, year, default_metadata_language, locked_fields)
+		VALUES ($1, 'movie', 'My Title', 'matched', '{}', 9999, 'en', ARRAY[0])`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, id, library); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewMediaItemLocalizationRepository(pool).Upsert(ctx, &models.MediaItemLocalization{ContentID: id, Language: "fr", Title: "Titre"}); err != nil {
+		t.Fatal(err)
 	}
 
-	stores := pgstore.NewPostgresProvider(pool)
-	store, err := stores.ForUser(ctx, userID)
+	details := catalog.NewDetailService(catalog.NewItemRepository(pool), nil, nil, nil, nil)
+	french := catalog.AccessFilter{ProfilePreferredLanguage: "fr"}
+	row, err := NewFetcher(pool).FetchOne(ctx, ResolvedSection{ID: "locked", SectionType: SectionRecentlyReleased, Title: "Row", ItemLimit: 10}, &library, nil, 7, "p1", catalog.AccessFilter{})
 	if err != nil {
-		t.Fatalf("user store: %v", err)
+		t.Fatal(err)
 	}
-	fetcher := NewFetcher(pool)
-	fetcher.StoreProvider = stores
-
-	for _, tc := range []struct {
-		name      string
-		query     string
-		itemLimit int
-		want      []string
-	}{
-		{
-			name:      "collection limit below the row size",
-			query:     `{"match":"all","groups":[{"match":"all","rules":[{"field":"type","op":"is","value":"movie"}]}],"sort":{"field":"title","order":"asc"},"limit":1}`,
-			itemLimit: 20,
-			want:      movies[:1],
-		},
-		{
-			name:      "row size below the collection",
-			query:     `{"match":"all","groups":[{"match":"all","rules":[{"field":"type","op":"is","value":"movie"}]}],"sort":{"field":"title","order":"asc"}}`,
-			itemLimit: 2,
-			want:      movies[:2],
-		},
-	} {
-		collection, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
-			CreatorProfileID: "creator",
-			Name:             tc.name,
-			CollectionType:   "smart",
-			QueryDefinition:  tc.query,
-		})
-		if err != nil {
-			t.Fatalf("%s: create collection: %v", tc.name, err)
-		}
-		row := ResolvedSection{
-			ID:          "row-" + collection.ID,
-			SectionType: SectionCollection,
-			Title:       tc.name,
-			ItemLimit:   tc.itemLimit,
-			Config:      mustJSON(t, SectionCollectionConfig{UserCollectionID: collection.ID}),
-		}
-		got, err := fetcher.FetchOne(ctx, row, &library, nil, userID, "creator", catalog.AccessFilter{})
-		if err != nil {
-			t.Fatalf("%s: FetchOne: %v", tc.name, err)
-		}
-		if ids := contentIDs(got.Items); !slices.Equal(ids, tc.want) {
-			t.Errorf("%s: row = %v, want %v", tc.name, ids, tc.want)
+	cards, _, err := details.LocalizeSectionItems(ctx, row.Items, french)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := catalog.NewBrowseRepository(pool).Browse(ctx, catalog.BrowseFilters{LibraryID: library, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	browsed, err := details.LocalizeItemModels(ctx, listed.Items, french)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, items := range map[string][]*models.MediaItem{"section row": cards, "library list": browsed} {
+		if len(items) != 1 || items[0].Title != "My Title" {
+			t.Errorf("%s = %v, want one card titled My Title", name, items)
 		}
 	}
 }
@@ -246,105 +208,6 @@ func TestRuleRowsReadTheViewersWatchStatePostgres(t *testing.T) {
 		ids := contentIDs(got.Items)
 		slices.Sort(ids)
 		if !slices.Equal(ids, tc.want) {
-			t.Errorf("profile %s sees %v, want %v", tc.profile, ids, tc.want)
-		}
-	}
-}
-
-// unrestrictedOwners lets a shared personal collection's owner see everything.
-type unrestrictedOwners struct{}
-
-func (unrestrictedOwners) OwnerFilter(context.Context, int, string) (catalog.AccessFilter, error) {
-	return catalog.AccessFilter{}, nil
-}
-
-// A personal smart collection on "Watched is No" with a display filter reads
-// both queries for the profile asking: its creator and a profile it is shared
-// with each see the titles they have not watched.
-func TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	resetResolvedListCacheForTest()
-	t.Cleanup(resetResolvedListCacheForTest)
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	prefix := "coll-watched-" + uuid.NewString()[:8] + "-"
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix+"lib").Scan(&library); err != nil {
-		t.Fatalf("seed library: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, '', 'user') RETURNING id`, prefix+"user", prefix+"user@example.test").Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM user_collection_revisions WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
-	})
-
-	seenByCreator, seenByOther, unseen := prefix+"a", prefix+"b", prefix+"c"
-	for _, id := range []string{seenByCreator, seenByOther, unseen} {
-		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, id); err != nil {
-			t.Fatalf("seed item: %v", err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, $3)`, id, library, time.Now()); err != nil {
-			t.Fatalf("seed membership: %v", err)
-		}
-	}
-	for profile, item := range map[string]string{"creator": seenByCreator, "other": seenByOther} {
-		if _, err := pool.Exec(ctx, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, TRUE)`, userID, profile, item); err != nil {
-			t.Fatalf("seed watch state: %v", err)
-		}
-	}
-
-	stores := pgstore.NewPostgresProvider(pool)
-	store, err := stores.ForUser(ctx, userID)
-	if err != nil {
-		t.Fatalf("user store: %v", err)
-	}
-	unwatched := `{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}]}`
-	collection, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
-		CreatorProfileID:       "creator",
-		Name:                   "Unwatched",
-		CollectionType:         "smart",
-		IsShared:               true,
-		QueryDefinition:        `{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}],"sort":{"field":"title","order":"asc"}}`,
-		DisplayQueryDefinition: unwatched,
-	})
-	if err != nil {
-		t.Fatalf("create collection: %v", err)
-	}
-
-	fetcher := NewFetcher(pool)
-	fetcher.StoreProvider = stores
-	fetcher.CollectionOwners = unrestrictedOwners{}
-	row := ResolvedSection{
-		ID:          "unwatched-row",
-		SectionType: SectionCollection,
-		Title:       "Unwatched",
-		ItemLimit:   20,
-		Config:      mustJSON(t, SectionCollectionConfig{UserCollectionID: collection.ID}),
-	}
-	for _, tc := range []struct {
-		profile string
-		want    []string
-	}{
-		{profile: "creator", want: []string{seenByOther, unseen}},
-		{profile: "other", want: []string{seenByCreator, unseen}},
-	} {
-		got, err := fetcher.FetchOne(ctx, row, &library, nil, userID, tc.profile, catalog.AccessFilter{})
-		if err != nil {
-			t.Fatalf("FetchOne for profile %s: %v", tc.profile, err)
-		}
-		if ids := contentIDs(got.Items); !slices.Equal(ids, tc.want) {
 			t.Errorf("profile %s sees %v, want %v", tc.profile, ids, tc.want)
 		}
 	}

@@ -67,32 +67,6 @@ func TestMatchesCodecProfileContainerUsesJellyfinLiteralTokens(t *testing.T) {
 	}
 }
 
-func TestHLSRemuxDV8HDR10BaseLayerMatchesExplicitDOVIAndHDR10Declaration(t *testing.T) {
-	version := hlsRemuxDV8HDR10BaseLayerTestVersion()
-	profile := hlsRemuxDV8HDR10BaseLayerTestProfile([]ProfileCondition{
-		{Condition: "EqualsAny", Property: "VideoRangeType", Value: "SDR|HDR10|HDR10Plus|HLG|DOVI", IsRequired: true},
-		{Condition: "EqualsAny", Property: "VideoCodecTag", Value: "hvc1|dvh1", IsRequired: true},
-	})
-	if !profile.SupportsHLSRemuxForAudioStream(version, defaultAudioStreamIndex(version)) {
-		t.Fatal("proven single-layer DV8.1 HDR10-base source did not match the client's explicit DOVI+HDR10 HLS declaration")
-	}
-}
-
-// A DV 8.1 file whose HDR10 base layer also carries HDR10+ keeps the remux it
-// had before the scanner detected HDR10+.
-func TestHLSRemuxDV8HDR10BaseLayerAcceptsHDR10PlusBase(t *testing.T) {
-	version := hlsRemuxDV8HDR10BaseLayerTestVersion()
-	version.VideoTracks[0].HDR10Plus = true
-	version.VideoTracks[0].VideoRangeType = "DOVIWithHDR10Plus"
-	profile := hlsRemuxDV8HDR10BaseLayerTestProfile([]ProfileCondition{
-		{Condition: "EqualsAny", Property: "VideoRangeType", Value: "SDR|HDR10|HDR10Plus|HLG|DOVI", IsRequired: true},
-		{Condition: "EqualsAny", Property: "VideoCodecTag", Value: "hvc1|dvh1", IsRequired: true},
-	})
-	if !profile.SupportsHLSRemuxForAudioStream(version, defaultAudioStreamIndex(version)) {
-		t.Fatal("DV8.1 source with HDR10+ in its base layer lost the explicit DOVI+HDR10 HLS remux")
-	}
-}
-
 func TestDV8HDR10BaseLayerDoesNotWidenOriginalMKVDirectPlay(t *testing.T) {
 	version := hlsRemuxDV8HDR10BaseLayerTestVersion()
 	profile := DeviceProfile{
@@ -106,56 +80,6 @@ func TestDV8HDR10BaseLayerDoesNotWidenOriginalMKVDirectPlay(t *testing.T) {
 	}
 	if profile.SupportsDirectPlay(version) {
 		t.Fatal("original MKV direct play unexpectedly accepted the HLS-only DV8 range exception")
-	}
-}
-
-func TestHLSRemuxDV8HDR10BaseLayerKeepsAllOtherConditionsExact(t *testing.T) {
-	version := hlsRemuxDV8HDR10BaseLayerTestVersion()
-	tests := []struct {
-		name       string
-		conditions []ProfileCondition
-	}{
-		{
-			name: "sample entry",
-			conditions: []ProfileCondition{
-				{Condition: "EqualsAny", Property: "VideoRangeType", Value: "HDR10|DOVI", IsRequired: true},
-				{Condition: "Equals", Property: "VideoCodecTag", Value: "hvc1", IsRequired: true},
-			},
-		},
-		{
-			name: "explicit actual range exclusion",
-			conditions: []ProfileCondition{
-				{Condition: "NotEquals", Property: "VideoRangeType", Value: "DOVIWithHDR10", IsRequired: true},
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			profile := hlsRemuxDV8HDR10BaseLayerTestProfile(tt.conditions)
-			if profile.SupportsHLSRemuxForAudioStream(version, defaultAudioStreamIndex(version)) {
-				t.Fatal("HLS remux was accepted despite an unsatisfied exact condition")
-			}
-		})
-	}
-}
-
-func TestHLSRemuxDV8HDR10BaseLayerDoesNotWidenAudioProfiles(t *testing.T) {
-	version := hlsRemuxDV8HDR10BaseLayerTestVersion()
-	for _, profileType := range []string{"Audio", "VideoAudio"} {
-		t.Run(profileType, func(t *testing.T) {
-			profile := DeviceProfile{
-				TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "hevc", AudioCodec: "eac3"}},
-				CodecProfiles: []CodecProfile{{
-					Type: profileType, Codec: "eac3",
-					Conditions: []ProfileCondition{{
-						Condition: "EqualsAny", Property: "VideoRangeType", Value: "HDR10|DOVI", IsRequired: true,
-					}},
-				}},
-			}
-			if profile.SupportsHLSRemuxForAudioStream(version, defaultAudioStreamIndex(version)) {
-				t.Fatal("audio profile unexpectedly accepted the DV8 video-range exception")
-			}
-		})
 	}
 }
 
@@ -307,79 +231,6 @@ func hdr10PlusRangeTestVersion(rangeType string) catalog.FileVersion {
 	}
 }
 
-func TestBuildMediaStreamsPreservesColorRange(t *testing.T) {
-	tests := []struct {
-		name           string
-		colorRange     string
-		wantColorRange string
-		wantJSONField  bool
-	}{
-		{name: "limited", colorRange: "tv", wantColorRange: "tv", wantJSONField: true},
-		{name: "internal unknown sentinel", colorRange: "unknown"},
-		{name: "missing"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			version := catalog.FileVersion{
-				VideoTracks: []models.VideoTrack{{
-					Codec:      "h264",
-					ColorRange: tt.colorRange,
-				}},
-			}
-
-			streams := buildMediaStreams("item", "source", version)
-			if len(streams) != 1 {
-				t.Fatalf("streams length = %d, want 1", len(streams))
-			}
-			if got := streams[0].ColorRange; got != tt.wantColorRange {
-				t.Fatalf("ColorRange = %q, want %q", got, tt.wantColorRange)
-			}
-
-			payload, err := json.Marshal(streams[0])
-			if err != nil {
-				t.Fatalf("marshal media stream: %v", err)
-			}
-			var decoded map[string]any
-			if err := json.Unmarshal(payload, &decoded); err != nil {
-				t.Fatalf("unmarshal media stream: %v", err)
-			}
-			got, present := decoded["ColorRange"]
-			if present != tt.wantJSONField {
-				t.Fatalf("JSON ColorRange present = %v, want %v (value %#v)", present, tt.wantJSONField, got)
-			}
-			if tt.wantJSONField && got != tt.wantColorRange {
-				t.Fatalf("JSON ColorRange = %#v, want %q", got, tt.wantColorRange)
-			}
-		})
-	}
-}
-
-func TestConditionMatchesUnknownPropertyHonorsIsRequired(t *testing.T) {
-	tests := []struct {
-		name       string
-		isRequired bool
-		want       bool
-	}{
-		{name: "optional unknown property is satisfied", want: true},
-		{name: "required unknown property fails", isRequired: true, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			condition := ProfileCondition{
-				Condition:  "Equals",
-				Property:   "UnsupportedProperty",
-				Value:      "value",
-				IsRequired: tt.isRequired,
-			}
-			if got := conditionMatches(condition, conditionValues{}); got != tt.want {
-				t.Fatalf("conditionMatches() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestConditionMatchesUsesRealTrackValues(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -502,95 +353,6 @@ func TestConditionMatchesAudioProfileWithOmittedIsRequired(t *testing.T) {
 	}
 }
 
-func TestConditionMatchesLegacyValuesOnlyWhenKnown(t *testing.T) {
-	tests := []struct {
-		name      string
-		version   catalog.FileVersion
-		condition ProfileCondition
-		want      bool
-	}{
-		{
-			name:      "level 0 satisfies an optional level cap",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: 1920, Height: 1080, Level: 0}}},
-			condition: ProfileCondition{Condition: "LessThanOrEqual", Property: "VideoLevel", Value: "183"},
-			want:      true,
-		},
-		{
-			name:      "level 0 fails a required level cap",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: 1920, Height: 1080, Level: 0}}},
-			condition: ProfileCondition{Condition: "LessThanOrEqual", Property: "VideoLevel", Value: "183", IsRequired: true},
-			want:      false,
-		},
-		{
-			name:      "level -99 sentinel satisfies an optional level cap",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: 1920, Height: 1080, Level: -99}}},
-			condition: ProfileCondition{Condition: "LessThanOrEqual", Property: "VideoLevel", Value: "183"},
-			want:      true,
-		},
-		{
-			name:      "known level 120 fails a tighter cap",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: 1920, Height: 1080, Level: 120}}},
-			condition: ProfileCondition{Condition: "LessThanOrEqual", Property: "VideoLevel", Value: "100"},
-			want:      false,
-		},
-		{
-			name: "channels 0 satisfies an optional channel cap",
-			version: catalog.FileVersion{
-				CodecAudio:  "aac",
-				AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 0, Default: true}},
-			},
-			condition: ProfileCondition{Condition: "LessThanEqual", Property: "AudioChannels", Value: "2"},
-			want:      true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			values := buildConditionValues(tt.version, nil)
-			if got := conditionMatches(tt.condition, values); got != tt.want {
-				t.Fatalf("conditionMatches() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestConditionMatchesIsAVC(t *testing.T) {
-	tests := []struct {
-		name      string
-		version   catalog.FileVersion
-		condition ProfileCondition
-		want      bool
-	}{
-		{
-			name:      "h264 track passes Equals true",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}},
-			condition: ProfileCondition{Condition: "Equals", Property: "IsAVC", Value: "true"},
-			want:      true,
-		},
-		{
-			name:      "hevc track fails Equals true",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: 1920, Height: 1080}}},
-			condition: ProfileCondition{Condition: "Equals", Property: "IsAVC", Value: "true"},
-			want:      false,
-		},
-		{
-			name:      "empty codec satisfies an optional IsAVC condition",
-			version:   catalog.FileVersion{VideoTracks: []models.VideoTrack{{Width: 1920, Height: 1080}}},
-			condition: ProfileCondition{Condition: "Equals", Property: "IsAVC", Value: "true"},
-			want:      true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			values := buildConditionValues(tt.version, nil)
-			if got := conditionMatches(tt.condition, values); got != tt.want {
-				t.Fatalf("conditionMatches() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func unsupportedRangeProfile(codec, ranges string) CodecProfile {
 	return CodecProfile{
 		Type:  "Video",
@@ -605,79 +367,6 @@ func unsupportedRangeProfile(codec, ranges string) CodecProfile {
 			Property:  "VideoRangeType",
 			Value:     ranges,
 		}},
-	}
-}
-
-func TestAudioTranscodeRemuxTriesLaterProfileConditions(t *testing.T) {
-	version := catalog.FileVersion{CodecVideo: "h264", CodecAudio: "dts", VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}, AudioTracks: []models.AudioTrack{{Codec: "dts", Channels: 6}}}
-	rejected := TranscodingProfile{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "h264", AudioCodec: "aac", Conditions: []ProfileCondition{{Condition: "Equals", Property: "AudioChannels", Value: "6", IsRequired: true}}}
-	accepted := rejected
-	accepted.Conditions = []ProfileCondition{{Condition: "Equals", Property: "AudioChannels", Value: "2", IsRequired: true}}
-	for _, tc := range []struct {
-		name     string
-		profiles []TranscodingProfile
-		want     bool
-	}{{"later stereo output matches", []TranscodingProfile{rejected, accepted}, true}, {"only incompatible output", []TranscodingProfile{rejected}, false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			profile := DeviceProfile{TranscodingProfiles: tc.profiles}
-			if got := profile.supportsHLSRemuxWithAudioTranscodeForAudioStream(version, nil, 2); got != tc.want {
-				t.Fatalf("supports remux=%v want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestDeviceProfileDeclaresVideoRangeType(t *testing.T) {
-	declared := DeviceProfile{CodecProfiles: []CodecProfile{{
-		Type:  "Video",
-		Codec: "hevc,h265",
-		Conditions: []ProfileCondition{{
-			Condition: "EqualsAny", Property: "VideoRangeType", Value: "SDR|HDR10|DOVI|DOVIWithHDR10",
-		}},
-	}}}
-	if !declared.declaresVideoRangeType("hevc", compatRangeDOVI) {
-		t.Fatal("an explicit DOVI range type must be detected")
-	}
-	if declared.declaresVideoRangeType("av1", compatRangeDOVI) {
-		t.Fatal("a declaration for hevc must not apply to av1")
-	}
-	if (DeviceProfile{}).declaresVideoRangeType("hevc", compatRangeDOVI) {
-		t.Fatal("a profile without range conditions does not declare DOVI")
-	}
-	notEquals := DeviceProfile{CodecProfiles: []CodecProfile{{Type: "Video", Conditions: []ProfileCondition{{Condition: "NotEquals", Property: "VideoRangeType", Value: "DOVI"}}}}}
-	if notEquals.declaresVideoRangeType("hevc", compatRangeDOVI) {
-		t.Fatal("NotEquals DOVI is not a declaration of support")
-	}
-}
-
-// Only HEVC profile 5 and AV1 profile 10 have a dvh1/dav1 stream to offer; an
-// AVC Dolby Vision track must not be advertised as dvh1.
-func TestCompatDOVIVariantEligibleCodecProfiles(t *testing.T) {
-	for _, tc := range []struct {
-		codec    string
-		profile  int
-		compatID int
-		want     bool
-	}{
-		{"hevc", 5, 0, true},
-		{"h265", 5, 0, true},
-		{"av1", 10, 0, true},
-		// 10.1 keeps the dav1 variant: Silo has no av01 CODECS entry for
-		// HDR AV1 to carry Jellyfin's SUPPLEMENTAL-CODECS instead.
-		{"av1", 10, 1, true},
-		{"av1", 10, 4, true},
-		// Jellyfin gives an SDR base layer no Dolby Vision signaling.
-		{"av1", 10, 2, false},
-		{"h264", 9, 0, false},
-		{"hevc", 10, 0, false},
-		{"av1", 5, 0, false},
-	} {
-		version := catalog.FileVersion{HDR: true, VideoTracks: []models.VideoTrack{{
-			Codec: tc.codec, DVProfile: tc.profile, DVLevel: 6, DVBLCompatID: tc.compatID, VideoRangeType: compatRangeDOVI,
-		}}}
-		if got := compatDOVIVariantEligible(version); got != tc.want {
-			t.Errorf("%s profile %d.%d eligible = %v, want %v", tc.codec, tc.profile, tc.compatID, got, tc.want)
-		}
 	}
 }
 

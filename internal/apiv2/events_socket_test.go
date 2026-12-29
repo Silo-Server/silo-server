@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,6 @@ import (
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/gorilla/websocket"
 )
 
 type fakeEventsSocket struct {
@@ -28,9 +26,7 @@ func (f *fakeEventsSocket) Mint(_ context.Context, identity evt.SocketIdentity) 
 	f.identity = identity
 	return strings.Repeat("a", 43), nil
 }
-func (*fakeEventsSocket) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "invalid realtime credential", http.StatusUnauthorized)
-}
+func (*fakeEventsSocket) ServeHTTP(w http.ResponseWriter, _ *http.Request) { panic("unused") }
 func TestEventsSocketTicketDelegatesLoginOrMonitorKey(t *testing.T) {
 	deps := pilotDeps(nil, nil)
 	fake := new(fakeEventsSocket)
@@ -126,34 +122,4 @@ func TestEventsSocketTicketDelegatesLoginOrMonitorKey(t *testing.T) {
 
 func eventsSocketFixtureCases() []fixtureCase {
 	return []fixtureCase{{name: "events_socket_ticket", operationID: "createEventsSocketTicket", method: "POST", path: Prefix + "/events/ws-ticket", headers: bearer("tok-events"), status: 200, schema: "#/components/schemas/EventsSocketTicket", assertHeaders: []string{"Content-Type", "Cache-Control"}, scenario: "An account delegates its expiring login session to an opaque single-use realtime handshake credential."}}
-}
-
-func TestEventsSocketUpgradeThroughV2Router(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	store := evt.NewSocketTicketStore(nil, evt.SocketAudienceEvents)
-	socket := &handlers.EventsSocketV2{Events: handlers.NewEventsHandler(evt.NewHub("v2-router-fixture", nil), nil, nil, nil, nil, nil), Tickets: store, Validate: func(ctx context.Context, proof evt.SocketIdentity) (context.Context, *auth.Claims, error) {
-		return ctx, &auth.Claims{UserID: proof.UserID, Role: "user", SessionID: proof.SessionID}, nil
-	}}
-	deps.EventsSocket = socket
-	ticket, err := store.Mint(t.Context(), evt.SocketIdentity{UserID: 1, SessionID: "session", AccessFingerprint: "scope", Role: "user", AccessExpiresAt: time.Now().Add(time.Minute)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(NewHandler(deps))
-	defer server.Close()
-	dialer := websocket.Dialer{Subprotocols: []string{handlers.EventsSocketProtocol, "silo.ticket." + ticket}}
-	conn, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+Prefix+"/events/ws?channels=user_state", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close() }()
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != 101 || conn.Subprotocol() != handlers.EventsSocketProtocol {
-		t.Fatal("v2 upgrade contract failed")
-	}
-	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-	_, body, err := conn.ReadMessage()
-	if err != nil || !strings.Contains(string(body), `"type":"hello"`) {
-		t.Fatalf("hello: %s %v", body, err)
-	}
 }

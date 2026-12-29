@@ -105,7 +105,17 @@ type Run struct {
 	start    time.Time
 	span     trace.Span
 	once     sync.Once
+
+	// unrecorded reports the dependency calls past the attempt's span budget.
+	unrecorded func() int64
 }
+
+// dependencySpanLimit bounds the Postgres, Redis, S3 and other dependency
+// spans one attempt's trace records. At about a kilobyte each, a thousand
+// spans stay well inside common per-trace limits (Tempo's default is 5 MB),
+// while a job that queries per profile, series or file can make tens of
+// thousands of calls.
+const dependencySpanLimit = 1000
 
 // Start links an initiating request when present, then starts an independent
 // workload trace. No long-lived request span or durable identity is retained.
@@ -119,7 +129,8 @@ func Start(ctx context.Context, workload string, queuedAt time.Time) (context.Co
 		opts = append(opts, trace.WithLinks(trace.Link{SpanContext: parent}))
 	}
 	ctx, span := otel.Tracer("silo/work").Start(telemetry.PublicContext(ctx), "work."+category, opts...)
-	run := &Run{parent: parentCtx, category: category, start: time.Now(), span: span}
+	ctx, unrecorded := telemetry.WithDependencySpanBudget(ctx, dependencySpanLimit)
+	run := &Run{parent: parentCtx, category: category, start: time.Now(), span: span, unrecorded: unrecorded}
 	active.WithLabelValues(category).Inc()
 	if !queuedAt.IsZero() && !queuedAt.After(run.start) {
 		queueWait.WithLabelValues(category).Observe(run.start.Sub(queuedAt).Seconds())
@@ -150,6 +161,9 @@ func (r *Run) Finish(outcome string) {
 			r.span.SetStatus(codes.Error, outcome)
 		}
 		r.span.SetAttributes(attribute.String("outcome", outcome))
+		if n := r.unrecorded(); n > 0 {
+			r.span.SetAttributes(attribute.Int64("silo.work.unrecorded_dependency_spans", n))
+		}
 		r.span.End()
 	})
 }

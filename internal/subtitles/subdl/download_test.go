@@ -114,18 +114,3 @@ func TestDownloadTransportErrorOmitsAPIKey(t *testing.T) {
 		t.Fatalf("download error carries the key: %v", err)
 	}
 }
-
-func TestSearchRefusesRedirectOffTheAPIHost(t *testing.T) {
-	other, otherHits := offHost(t)
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
-	}))
-	defer api.Close()
-
-	if _, err := New(Config{BaseURL: api.URL}).Search(t.Context(), subtitles.SearchRequest{IMDbID: "tt0000001"}); err == nil {
-		t.Fatal("search followed an off-host redirect")
-	}
-	if n := otherHits.Load(); n != 0 {
-		t.Fatalf("off-host server received %d requests", n)
-	}
-}

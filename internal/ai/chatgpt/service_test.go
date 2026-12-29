@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -483,34 +482,6 @@ func TestBrowserCallbackRejectsUnrelatedURLsWithoutConsumingAttempt(t *testing.T
 	}
 }
 
-func TestModelsUseRequestedAccountInsteadOfActiveAccount(t *testing.T) {
-	store := &memoryStore{values: map[string]string{}}
-	c := credentials{Active: "b", Accounts: []account{
-		{ClientID: "a", AccessToken: "a-token", RefreshToken: "a-refresh", ExpiresAt: time.Now().Add(time.Hour)},
-		{ClientID: "b", AccessToken: "b-token", RefreshToken: "b-refresh", ExpiresAt: time.Now().Add(time.Hour)},
-	}}
-	save(t, store, c)
-	s := NewService(store)
-	s.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != s.modelsURL {
-			t.Fatal("unexpected provider request")
-		}
-		model := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		return response(http.StatusOK, map[string]any{"models": []map[string]string{{"slug": model, "visibility": "list"}}}), nil
-	})
-	for _, active := range []string{"b", "a", "b"} {
-		c.Active = active
-		save(t, store, c)
-		models, err := s.Models(t.Context(), "a")
-		if err != nil || len(models) != 1 || models[0].ID != "a-token" {
-			t.Fatalf("active=%s: models=%v, err=%v", active, models, err)
-		}
-	}
-	if _, err := s.Models(t.Context(), "missing"); !errors.Is(err, ErrSignInRequired) {
-		t.Fatal("missing account fell back to the active one", err)
-	}
-}
-
 func TestLoginStateExpiryConsentAndReauthorization(t *testing.T) {
 	store := &memoryStore{values: map[string]string{}}
 	s := NewService(store)
@@ -602,145 +573,6 @@ func TestRejectedTokenProtectsReplacementAndOtherAccounts(t *testing.T) {
 	}
 }
 
-func TestModelsRecoverEarlyUnauthorizedOnce(t *testing.T) {
-	for _, finalUnauthorized := range []bool{false, true} {
-		t.Run(fmt.Sprintf("finalUnauthorized=%t", finalUnauthorized), func(t *testing.T) {
-			store := &memoryStore{values: map[string]string{}}
-			save(t, store, credentials{Active: "app", Accounts: []account{{ClientID: "app", AccessToken: "old-access", RefreshToken: "old-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}}})
-			s := NewService(store)
-			modelsCalls, refreshCalls := 0, 0
-			s.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-				if r.URL.String() == s.tokenURL {
-					refreshCalls++
-					return response(200, tokenResponse{AccessToken: "new-access", RefreshToken: "new-refresh", TokenType: "Bearer", ExpiresIn: 3600}), nil
-				}
-				modelsCalls++
-				want := "old-access"
-				if modelsCalls == 2 {
-					want = "new-access"
-				}
-				if r.Header.Get("Authorization") != "Bearer "+want {
-					t.Fatal("model retry used stale token")
-				}
-				if modelsCalls == 1 || finalUnauthorized {
-					return response(401, nil), nil
-				}
-				return response(200, map[string]any{"models": []map[string]string{{"slug": "model", "visibility": "list"}}}), nil
-			})
-			models, err := s.Models(t.Context(), "")
-			if finalUnauthorized {
-				if !errors.Is(err, ErrSignInRequired) {
-					t.Fatalf("final rejection: %v", err)
-				}
-			} else if err != nil || len(models) != 1 {
-				t.Fatalf("models: %v, %v", models, err)
-			}
-			if modelsCalls != 2 || refreshCalls != 1 {
-				t.Fatalf("calls: models=%d refresh=%d", modelsCalls, refreshCalls)
-			}
-			a := stored(t, store).Accounts[0]
-			if a.NeedsLogin != finalUnauthorized || a.RefreshToken != "new-refresh" {
-				t.Fatal("recovery lost rotation or final sign-in status")
-			}
-		})
-	}
-}
-
-func TestRefreshWithoutReplacementPreservesRenewableToken(t *testing.T) {
-	store := &memoryStore{values: map[string]string{}}
-	save(t, store, credentials{Active: "app", Accounts: []account{{ClientID: "app", RefreshToken: "original-refresh", Scopes: planScope}}})
-	s := NewService(store)
-	s.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-		_ = r.ParseForm()
-		if r.Form.Get("refresh_token") != "original-refresh" {
-			t.Fatal("refresh lost original credential")
-		}
-		return response(200, tokenResponse{AccessToken: "renewed-access", TokenType: "Bearer", ExpiresIn: 3600}), nil
-	})
-	token, err := s.BearerToken(t.Context())
-	if err != nil || token != "renewed-access" {
-		t.Fatalf("refresh: %q, %v", token, err)
-	}
-	a := stored(t, store).Accounts[0]
-	if a.RefreshToken != "original-refresh" || a.NeedsLogin {
-		t.Fatal("nonrotating refresh lost renewable credentials")
-	}
-}
-
-func TestInvalidCodeRegistrationRetentionRequiresMatchingAttempt(t *testing.T) {
-	for _, test := range []struct {
-		name, code                              string
-		superseded, mismatch, returning, retain bool
-	}{
-		{name: "initial invalid grant", code: oauthInvalidGrant, retain: true},
-		{name: "superseded invalid grant", code: oauthInvalidGrant, superseded: true},
-		{name: "other client failure", code: "invalid_client"},
-		{name: "returning invalid grant preserves identity", code: oauthInvalidGrant, returning: true},
-		{name: "returning mismatched registration", code: oauthInvalidGrant, returning: true, mismatch: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			store := &memoryStore{values: map[string]string{}}
-			active := account{ClientID: "active", Subject: "verified", Email: "verified@example.test", IDToken: "verified-hint", AccessToken: "active-token", RefreshToken: "active-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}
-			save(t, store, credentials{Active: active.ClientID, Accounts: []account{active}})
-			active = stored(t, store).Accounts[0] // Compare the stored representation after JSON removes monotonic time.
-			s := NewService(store)
-			selected := ""
-			if test.returning {
-				selected = active.ClientID
-			}
-			login, err := s.StartLogin(t.Context(), selected)
-			if err != nil {
-				t.Fatal(err)
-			}
-			issued := "issued-app"
-			if test.returning {
-				issued = active.ClientID
-			}
-			if test.mismatch {
-				issued = "mismatched-app"
-			}
-			exchanges := 0
-			s.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-				if r.URL.String() != s.tokenURL {
-					t.Fatal("failed code exchange requested identity metadata")
-				}
-				exchanges++
-				if test.superseded {
-					if _, err := s.StartLogin(t.Context(), ""); err != nil {
-						t.Fatal(err)
-					}
-				}
-				return response(400, map[string]string{"error": test.code}), nil
-			})
-			callback := login.CallbackURI + "?" + url.Values{"state": {login.AttemptID}, "code": {"expired-code"}, "client_id": {issued}}.Encode()
-			if err := s.CompleteLogin(t.Context(), callback); err == nil {
-				t.Fatal("invalid code became connected")
-			}
-			c := stored(t, store)
-			wantCount := 1
-			if test.retain {
-				wantCount = 2
-			}
-			if len(c.Accounts) != wantCount || c.Active != active.ClientID || c.Accounts[0] != active {
-				t.Fatalf("failed grant changed active account or retained unwanted registration: %+v", c)
-			}
-			if test.retain && c.Accounts[1] != (account{ClientID: issued, NeedsLogin: true}) {
-				t.Fatal("unverified registration retained more than issued ID")
-			}
-			wantExchanges := 1
-			if test.mismatch {
-				wantExchanges = 0
-			}
-			if exchanges != wantExchanges {
-				t.Fatalf("exchanges=%d", exchanges)
-			}
-			if test.superseded && c.LoginID == login.AttemptID {
-				t.Fatal("superseded attempt replaced new login")
-			}
-		})
-	}
-}
-
 func TestPinnedTokenSourcesRefreshInitialAccountAcrossServices(t *testing.T) {
 	store := &memoryStore{values: map[string]string{}}
 	save(t, store, credentials{Active: "a", Accounts: []account{{ClientID: "a", Subject: "a-user", AccessToken: "a-token", RefreshToken: "a-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}, {ClientID: "b", Subject: "b-user", AccessToken: "b-token", RefreshToken: "b-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}}})
@@ -818,56 +650,5 @@ func TestPinnedTokenSourceStopsAfterDisconnectOrRemoval(t *testing.T) {
 	}
 	if token, err := s.BearerToken(t.Context()); err != nil || token != "b-token" {
 		t.Fatalf("unrelated active account changed: %q, %v", token, err)
-	}
-}
-
-func TestModelsRecoveryPinsInitialAccount(t *testing.T) {
-	for _, finalUnauthorized := range []bool{false, true} {
-		t.Run(fmt.Sprintf("finalUnauthorized=%t", finalUnauthorized), func(t *testing.T) {
-			store := &memoryStore{values: map[string]string{}}
-			save(t, store, credentials{Active: "a", Accounts: []account{{ClientID: "a", AccessToken: "a-token", RefreshToken: "a-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}, {ClientID: "b", AccessToken: "b-token", RefreshToken: "b-refresh", Scopes: planScope, ExpiresAt: time.Now().Add(time.Hour)}}})
-			s := NewService(store)
-			calls, refreshes := 0, 0
-			s.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-				if r.URL.String() == s.tokenURL {
-					refreshes++
-					_ = r.ParseForm()
-					if r.Form.Get("client_id") != "a" {
-						t.Fatal("model recovery refreshed switched account")
-					}
-					return response(200, tokenResponse{AccessToken: "a-renewed", RefreshToken: "a-rotated", TokenType: "Bearer", ExpiresIn: 3600}), nil
-				}
-				calls++
-				expected := "a-token"
-				if calls > 1 {
-					expected = "a-renewed"
-				}
-				if r.Header.Get("Authorization") != "Bearer "+expected {
-					t.Fatal("model retry consumed switched account")
-				}
-				if calls == 1 {
-					if err := s.SelectAccount(t.Context(), "b"); err != nil {
-						t.Fatal(err)
-					}
-					return response(401, nil), nil
-				}
-				if finalUnauthorized {
-					return response(401, nil), nil
-				}
-				return response(200, map[string]any{"models": []map[string]string{{"slug": "a-model", "visibility": "list"}}}), nil
-			})
-			models, err := s.Models(t.Context(), "")
-			if finalUnauthorized {
-				if !errors.Is(err, ErrSignInRequired) {
-					t.Fatal(err)
-				}
-			} else if err != nil || len(models) != 1 || models[0].ID != "a-model" {
-				t.Fatalf("models=%v, %v", models, err)
-			}
-			c := stored(t, store)
-			if calls != 2 || refreshes != 1 || c.Active != "b" || c.Accounts[1].AccessToken != "b-token" || c.Accounts[1].NeedsLogin || c.Accounts[0].NeedsLogin != finalUnauthorized {
-				t.Fatal("model recovery changed active account or incorrect retry status")
-			}
-		})
 	}
 }

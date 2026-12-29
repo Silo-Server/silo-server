@@ -32,6 +32,10 @@ var (
 	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2015", "-", "\u2212", "-")
 )
 
+// typographicDashByte is the first UTF-8 byte of every dash typographicDashes
+// replaces.
+const typographicDashByte = 0xe2
+
 // openingSongChapterPattern matches an Opening chapter as anime releases name
 // the opening song, read after any chapter number and with typographic dashes
 // as hyphens: Opening, Opening 2, Opening: <song>, Opening - <song>. It is
@@ -99,7 +103,14 @@ func namesOpeningIntro(title string) bool {
 // normalizeChapterTitle preserves case for OP and ED and makes a title
 // such as "03 - OP" read the same as "3. OP" or "3–OP".
 func normalizeChapterTitle(title string) string {
-	title = typographicDashes.Replace(strings.TrimSpace(title))
+	title = strings.TrimSpace(title)
+	// Most titles have neither, and every season's are read several times.
+	if strings.IndexByte(title, typographicDashByte) >= 0 {
+		title = typographicDashes.Replace(title)
+	}
+	if title == "" || title[0] < '0' || title[0] > '9' {
+		return title
+	}
 	return chapterNumberPattern.ReplaceAllString(title, "")
 }
 
@@ -142,11 +153,11 @@ func hasColdOpenChapter(chapters []models.MediaChapter) bool {
 // openingNamedGroups returns the season group keys (seasonGroupKey) of
 // candidates in which some file has an opening song chapter. candidates
 // must hold whole season groups for a missing key to mean the group has none.
-func openingNamedGroups(candidates []Candidate) map[string]bool {
-	named := map[string]bool{}
-	for _, candidate := range candidates {
-		if chaptersNameOpening(candidate.Chapters) {
-			named[seasonGroupKey(candidate)] = true
+func openingNamedGroups(candidates []Candidate) map[seasonGroupID]bool {
+	named := map[seasonGroupID]bool{}
+	for i := range candidates {
+		if chaptersNameOpening(candidates[i].Chapters) {
+			named[seasonGroupKey(candidates[i])] = true
 		}
 	}
 	return named

@@ -60,7 +60,7 @@ export function runTrackPreferenceWrite<T>(
 
 /**
  * Runs a player write after earlier writes for the same title and dimension,
- * for the profile that made the choice. The player's credential getters are
+ * for the profile that made the choice. A host's credential getters may be
  * live, so a write waiting in line would otherwise go out as whoever is active
  * when its turn comes; if the profile or sign-in changed meanwhile, the write
  * is dropped with StaleTrackPreferenceWriteError instead of saving one

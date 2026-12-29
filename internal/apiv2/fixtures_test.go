@@ -1814,12 +1814,61 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, tvFixtureCases()...)
+	cases = append(cases, playbackOriginFixtureCases()...)
+	cases = append(cases, tvWriteFixtureCases(viewer)...)
+	cases = append(cases, adminTVFixtureCases()...)
+	cases = append(cases, adminTVAccessFixtureCases()...)
+	cases = append(cases, tvGuideChannelFixtureCases(viewer)...)
+	cases = append(cases, tvS13FixtureCases(viewer)...)
+	cases = append(cases, tvGuideBlockFixtureCases(viewer)...)
+	cases = append(cases, tvOnNowChannelFixtureCases(viewer)...)
+	cases = append(cases, adminTVBuilderFixtureCases()...)
+	cases = append(cases, tvLiveFixtureCases(viewer)...)
+	cases = append(cases, tvGroupFixtureCases(viewer)...)
+	cases = append(cases, tvSearchFixtureCases(viewer)...)
+	cases = append(cases, adminTVCollectionFollowFixtureCases()...)
+	cases = append(cases, adminTVChannelListFixtureCases()...)
 	cases = append(cases, fixtureCase{name: "get_avatar_catalog_ok", operationID: "getAvatarCatalog",
 		scenario: "The avatar picker discovers ordered presets before any profile is selected.",
 		method:   http.MethodGet, path: "/api/v2/profiles/avatar-catalog", headers: bearer(memberToken),
 		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
+	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
+	cases = append(cases, subtitleFontFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "put_passkey_approval_secondary_profile", operationID: "putPasskeyApproval",
+		scenario: "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+		method:   http.MethodPut, path: "/api/v2/auth/keys/passkey-approval", body: putApprovalBody,
+		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
+		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
+	cases = append(cases, remotePlaybackFixtureCases()...)
+	cases = append(cases, adminDeviceAccountFixtureCases()...)
+	cases = append(cases, tvClientReadFixtureCases(viewer)...)
+	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
+	cases = append(cases, folderCheckFixtureCases()...)
+	cases = append(cases,
+		fixtureCase{name: "get_wrapped_ok", operationID: "getWrapped",
+			scenario: "A profile's year of streaming and its lifetime milestones.",
+			method:   http.MethodGet, path: "/api/v2/history/wrapped?year=2026&tz=UTC", headers: viewer,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedReport"},
+		fixtureCase{name: "get_wrapped_capabilities_ok", operationID: "getWrappedCapabilities",
+			scenario: "The active profile can open Silo Wrapped.",
+			method:   http.MethodGet, path: "/api/v2/history/wrapped/capabilities", headers: viewer,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/WrappedCapabilities"},
+		fixtureCase{name: "get_wrapped_profile_locked", operationID: "getWrapped",
+			scenario: "A locked profile requires its PIN before sharing its viewing history.",
+			method:   http.MethodGet, path: "/api/v2/history/wrapped?year=2026", headers: with(bearer(memberToken), "X-Profile-Id", "p-locked"),
+			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		fixtureCase{name: "update_wrapped_invitation_ok", operationID: "updateWrappedInvitation",
+			scenario: "A profile claims its personal Wrapped invitation.",
+			method:   http.MethodPost, path: "/api/v2/history/wrapped/invitation", headers: viewer, body: `{"year":2026,"tz":"UTC","action":"claim"}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
+		fixtureCase{name: "update_admin_wrapped_invitation_ok", operationID: opAdminWrappedInvitation,
+			scenario: "An acting administrator dismisses the Server Wrapped invitation.",
+			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
+	)
 	return cases
 }
 
@@ -2316,6 +2365,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminPeople = &fakeAdminPeople{}
 	deps.AdminMetadataTranslation = &fakeAdminTranslation{}
 	deps.AdminItemMetadata = &fakeAdminItemMetadata{}
+	deps.CatalogCustomTags = fakeCatalogCustomTags{}
 	deps.AdminEpisodeOrders = &fakeAdminEpisodeOrders{}
 	deps.AdminCustomSeasons = fakeAdminCustomSeasons{}
 	deps.AdminEpisodeMarkers = &fakeAdminIntro{}
@@ -2340,6 +2390,7 @@ func fixtureDeps() Dependencies {
 	deps.NotInterested = &fakeNotInterested{marks: notInterestedRows(), missing: map[string]bool{"movie:hidden": true}}
 	deps.Ratings = &fakeRatings{ratings: ratingRows(), hidden: map[string]bool{"movie:hidden": true}}
 	deps.History = newFakeHistory()
+	deps.Wrapped = fakeWrapped{}
 	deps.Watch = &fakeWatch{}
 	deps.Trickplay = &fakeTrickplay{}
 	deps.AdminTrickplay = &fakeAdminTrickplay{}
@@ -2368,6 +2419,7 @@ func fixtureDeps() Dependencies {
 	deps.EventsCapability = &handlers.EventsHandler{}
 	deps.WatchTogetherCapability = &fakeWatchTogetherCapability{available: true}
 	wireWatchTogetherCapabilityFakes(&deps)
+	wireTVFakes(&deps)
 	deps.EventsSocket = new(fakeEventsSocket)
 	deps.NotificationDiscordLinks = new(fakeNotificationDiscordLinks)
 	deps.NotificationRelay = new(fakeNotificationRelay)
@@ -2401,6 +2453,7 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleAICancel = &fakeSubtitleAICancel{}
 	deps.SubtitleAICreate = &fakeSubtitleAICreate{}
 	deps.Playback = fixturePlayback()
+	deps.PlaybackRemote = &remoteFixture{}
 	deps.RequestLifecycle = &fakeLifecycle{}
 	deps.WatchProviders = &fakeWatchLifecycle{}
 	catalog := &fakeCatalog{}
@@ -2633,6 +2686,14 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 		return f.fakeLibraryJobs.GetByID(ctx, id)
 	}
 	return &models.AdminJob{ID: id, JobType: adminjob.JobTypeTemplateBundleApply, Status: adminjob.StatusCompleted, RequestedAt: fixedTime(), StartedAt: new(fixedTime()), CompletedAt: new(fixedTime()), ResultPayload: json.RawMessage(`{"bundle_id":"bundle","created":[{"template_id":"recent","template_title":"Recently added","library_id":1,"library_name":"Movies","collection_id":"c1"}],"skipped":[{"template_id":"existing","template_title":"Existing","library_id":1,"library_name":"Movies","reason":"A collection from this template already exists"}]}`)}, nil
+}
+
+// fakeCatalogCustomTags serves an empty tag list, so capability discovery
+// reports custom tags as available.
+type fakeCatalogCustomTags struct{}
+
+func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.FacetValue, error) {
+	panic("unused")
 }
 
 // devicePreapprovalFixtureCases are the shapes the phone and TV apps decode

@@ -54,7 +54,11 @@ function DiagnosticRow({
   );
 }
 
-/** The probe rows that show the public IP address the probe saw, without its port. */
+/**
+ * The probe rows that show the public IP address the probe saw, without its
+ * port. A NAT mapping row that lists the engine's endpoints can name one
+ * address with several ports; it is shown once.
+ */
 const PUBLIC_IP_FEATURES: readonly string[] = ["nat_mapping", "ipv4", "ipv6"];
 
 /** The IP address of a `host:port` entry, with no port and no brackets. */
@@ -74,7 +78,7 @@ function FeatureDetail({ feature }: { feature: Feature }) {
   let text: string;
   if (PUBLIC_IP_FEATURES.includes(feature.feature)) {
     text = t("web.admin.settings.network.direct.publicIp", {
-      address: joinList(entries.map(ipOnly)),
+      address: joinList([...new Set(entries.map(ipOnly))]),
     });
   } else if (feature.feature === "port_mapping") {
     text = joinList(

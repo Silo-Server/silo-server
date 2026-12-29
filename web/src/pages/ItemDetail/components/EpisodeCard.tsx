@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { Play } from "lucide-react";
 import type { EpisodeListItem } from "@/api/types";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
-import { WatchedCheckIndicator } from "@/components/CardWatchedBadge";
 import { toEpisodeUserState } from "@/components/episodeUserState";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import UnreadableFileBadge, { episodeFilesUnreadable } from "@/components/UnreadableFileBadge";
@@ -14,7 +13,7 @@ import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/e
 import { overlayDataFromEpisodeListItem, type CardOverlayPrefs } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
-import { episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import EpisodeCardCaption from "./EpisodeCardCaption";
 import type { EpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { episodeLinkLibraryId } from "../itemDetailLayout";
@@ -25,6 +24,7 @@ export default function EpisodeCard({
   playbackEpisode,
   current,
   preserveScroll,
+  seriesId,
   libraryId,
   episodeLabels,
   overlayPrefs,
@@ -35,6 +35,7 @@ export default function EpisodeCard({
   playbackEpisode: EpisodeListItem;
   current: boolean;
   preserveScroll: boolean;
+  seriesId: string;
   libraryId?: number;
   episodeLabels?: string;
   overlayPrefs: CardOverlayPrefs | null;
@@ -48,7 +49,7 @@ export default function EpisodeCard({
     (episode.user_data?.position_seconds ?? 0) > 0 &&
     (episode.user_data?.duration_seconds ?? 0) > 0;
   const episodeTitle =
-    episode.title ||
+    episodeOwnTitle(episode.episode_number, episode.title) ||
     episodeAirDateLabel(episodeLabels, episode.air_date) ||
     t("web.detail.episodes.numbered", { episode: episode.episode_number });
   const unwatched = isEpisodeUnwatched(episode.user_data);
@@ -60,6 +61,11 @@ export default function EpisodeCard({
     contentId: episode.content_id,
     libraryId: episodeLibraryId,
   });
+  const episodeState = {
+    preserveScroll,
+    episodeSeriesId: seriesId,
+    episodeSeasonNumber: episode.season_number,
+  };
   const unreadable = episodeFilesUnreadable(playbackEpisode);
   const playable = (playbackEpisode.files ?? []).some((file) => !file.unreadable);
 
@@ -68,7 +74,8 @@ export default function EpisodeCard({
       <div className="group/media relative">
         <ViewTransitionLink
           to={episodeHref}
-          state={{ preserveScroll }}
+          state={episodeState}
+          viewTransition={false}
           replace
           aria-current={current ? "true" : undefined}
           prefetchOn="intent"
@@ -97,14 +104,13 @@ export default function EpisodeCard({
                 <Play size={32} className="text-muted-foreground/30" />
               </div>
             )}
-            {overlayPrefs && (
-              <CardOverlays
-                data={overlayDataFromEpisodeListItem(episode)}
-                prefs={overlayPrefs}
-                variant="wide"
-                hasProgressBar={hasPartialProgress}
-              />
-            )}
+            <CardOverlays
+              data={overlayPrefs ? overlayDataFromEpisodeListItem(episode) : null}
+              prefs={overlayPrefs}
+              userState={toEpisodeUserState(episode.user_data)}
+              variant="wide"
+              hasProgressBar={hasPartialProgress}
+            />
             {/* Hover dim behind the play button */}
             {playable && <div className="media-card-hover-dim absolute inset-0" />}
             {hasPartialProgress && (
@@ -139,7 +145,8 @@ export default function EpisodeCard({
       </div>
       <ViewTransitionLink
         to={episodeHref}
-        state={{ preserveScroll }}
+        state={episodeState}
+        viewTransition={false}
         replace
         aria-current={current ? "true" : undefined}
         itemType="episode"
@@ -150,7 +157,6 @@ export default function EpisodeCard({
           isCurrent={current}
           episodeLabels={episodeLabels}
           hideOverview={hideOverview}
-          badges={episode.user_data?.played && <WatchedCheckIndicator />}
           notice={unreadable && <UnreadableFileBadge />}
         />
       </ViewTransitionLink>

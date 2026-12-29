@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { numberText, useT, type Translate } from "@/i18n";
+import { formatClientVersion } from "@/lib/appVersion";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
 import { formatIssuePosition } from "@/lib/issueText";
@@ -309,10 +310,7 @@ export function FilesSection({ issue }: { issue: AdminIssueDetail }) {
 function playbackFacts(t: Translate, playback: AdminIssuePlayback): [string, string][] {
   const facts: [string, string | undefined][] = [
     [t("web.admin.issues.playback.playMethod"), playback.play_method],
-    [
-      t("web.admin.issues.playback.client"),
-      [playback.client_name, playback.client_version].filter(Boolean).join(" ") || undefined,
-    ],
+    [t("web.admin.issues.playback.client"), formatClientVersion(playback) || undefined],
     [t("web.admin.issues.playback.platform"), playback.device_platform],
     [t("web.admin.issues.playback.videoDecision"), playback.video_decision],
     [t("web.admin.issues.playback.audioDecision"), playback.audio_decision],

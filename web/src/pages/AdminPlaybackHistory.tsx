@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Flame, History, RefreshCw, Search, X } from "lucide-react";
+import { Cable, Flame, History, RefreshCw, Search, X } from "lucide-react";
 
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,7 @@ export default function AdminPlaybackHistory() {
   const selectedMethod = searchParams.get("play_method") ?? ALL_VALUE;
   const selectedCompleted = searchParams.get("completed") ?? ALL_VALUE;
   const selectedLocation = searchParams.get("stream_location") ?? ALL_VALUE;
+  const selectedSiloDirect = searchParams.get("media_transport") === "direct";
   const selectedBurnIn = searchParams.get("subtitle_burn_in") === "true";
   const selectedMediaItemId = searchParams.get("media_item_id")?.trim() ?? "";
   const selectedSeriesId = searchParams.get("series_id")?.trim() ?? "";
@@ -82,6 +83,7 @@ export default function AdminPlaybackHistory() {
     selectedMethod,
     selectedCompleted,
     selectedLocation,
+    selectedSiloDirect,
     selectedBurnIn,
     selectedMediaItemId,
     selectedSeriesId,
@@ -140,6 +142,7 @@ export default function AdminPlaybackHistory() {
       selectedCompleted === "true" || selectedCompleted === "false" ? selectedCompleted : "all",
     streamLocation:
       selectedLocation === "local" || selectedLocation === "remote" ? selectedLocation : "all",
+    mediaTransport: selectedSiloDirect ? "direct" : "all",
     subtitleBurnIn: selectedBurnIn ? "true" : "all",
     clientName: selectedClientName || undefined,
     devicePlatform: selectedPlatform || undefined,
@@ -483,6 +486,21 @@ export default function AdminPlaybackHistory() {
               <SelectItem value="remote">{t("web.admin.history.filter.locationRemote")}</SelectItem>
             </SelectContent>
           </Select>
+
+          <Button
+            type="button"
+            variant={selectedSiloDirect ? "secondary" : "outline"}
+            size="sm"
+            title={t("web.player.routeBadge.siloDirectTitle")}
+            aria-pressed={selectedSiloDirect}
+            onClick={() =>
+              updateFilter("media_transport", selectedSiloDirect ? ALL_VALUE : "direct")
+            }
+            className="h-9 gap-1.5 text-xs"
+          >
+            <Cable className="h-3.5 w-3.5" />
+            {t("web.player.routeBadge.siloDirect")}
+          </Button>
 
           <Button
             type="button"

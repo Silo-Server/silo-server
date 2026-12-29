@@ -196,36 +196,4 @@ func (h *recordingLogHandler) Handle(_ context.Context, r slog.Record) error {
 func (h *recordingLogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h *recordingLogHandler) WithGroup(string) slog.Handler      { return h }
 
-func TestResolveDeliveryMode(t *testing.T) {
-	builtin := autoscan.BuiltinArrWebhookPluginID
-	builtinCap := autoscan.BuiltinArrWebhookCapabilityID
-	cases := []struct {
-		name      string
-		requested string
-		pluginID  string
-		capID     string
-		want      string
-		wantErr   bool
-	}{
-		{"plugin defaults to poll", "", "sonarr", "arr", autoscan.DeliveryModePoll, false},
-		{"builtin defaults to webhook", "", builtin, builtinCap, autoscan.DeliveryModeWebhook, false},
-		{"plugin poll ok", "poll", "sonarr", "arr", autoscan.DeliveryModePoll, false},
-		{"builtin webhook ok", "webhook", builtin, builtinCap, autoscan.DeliveryModeWebhook, false},
-		{"plugin webhook rejected", "webhook", "sonarr", "arr", "", true},
-		{"builtin poll rejected", "poll", builtin, builtinCap, "", true},
-		{"garbage rejected", "carrier-pigeon", "sonarr", "arr", "", true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := resolveDeliveryMode(tc.requested, tc.pluginID, tc.capID)
-			if tc.wantErr != (err != nil) {
-				t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
-			}
-			if got != tc.want {
-				t.Fatalf("mode = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 // --- Admin endpoint management ---

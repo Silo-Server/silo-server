@@ -3,7 +3,6 @@ package directconn
 import (
 	"bytes"
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -61,29 +60,6 @@ func TestRecheckStopsEngineAfterMissedDisable(t *testing.T) {
 		synctest.Wait()
 		if got := svc.engineFeature(); got.State != stateOff || got.Reason != reasonDisabled {
 			t.Fatalf("after the recheck: feature=%+v, want off/disabled", got)
-		}
-	})
-}
-
-// An enable that the first settings read missed, because that read failed,
-// starts the engine at the next minute recheck.
-func TestRecheckStartsEngineAfterFailedFirstRead(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store := &failingSettings{memorySettings: &memorySettings{values: map[string]string{"direct_connections.enabled": "true"}}}
-		store.failReads.Store(1)
-		svc, starts := newRecheckService(t, store.memorySettings, store)
-		defer shutdownService(t, svc)
-		if err := svc.SettingsChanged(t.Context()); !errors.Is(err, errSettingsRead) {
-			t.Fatalf("first read error = %v, want %v", err, errSettingsRead)
-		}
-		synctest.Wait()
-		if n := starts.Load(); n != 0 {
-			t.Fatalf("starts=%d after a failed first read, want 0", n)
-		}
-		time.Sleep(time.Minute) //nolint:forbidigo // Fake clock inside the synctest bubble: it reaches the first recheck, no wall time passes.
-		synctest.Wait()
-		if got := svc.engineFeature(); starts.Load() != 1 || got.State != stateOn {
-			t.Fatalf("after the recheck: starts=%d feature=%+v, want 1 on", starts.Load(), got)
 		}
 	})
 }

@@ -28,6 +28,7 @@ type AppKeyService interface {
 	ListOwnAppKeys(context.Context, *auth.Claims) (auth.OwnAppKeys, error)
 	RevokeOwnDeviceKey(ctx context.Context, claims *auth.Claims, id string) error
 	ReplacePersonKey(context.Context, *auth.Claims, appkeys.PublicKey, auth.ActingProfile) error
+	PutPasskeyApproval(context.Context, *auth.Claims, appkeys.PasskeyBinding, auth.ActingProfile) error
 	ListPendingAppKeys(context.Context, *auth.Claims) ([]*models.AppDeviceKey, error)
 	ApprovePendingAppKey(ctx context.Context, claims *auth.Claims, id string, acting auth.ActingProfile) error
 	DenyPendingAppKey(ctx context.Context, claims *auth.Claims, id string) error
@@ -116,9 +117,11 @@ func (reg *Registry) otherDevicesRule(ctx context.Context) (string, func(context
 // appKeyDomain names the capability in its problems.
 const appKeyDomain = "app key sign-in"
 
-// Both suites are mandatory for Sync v2.
+// Every Sync v2 exchange uses the base signature and reply suites.
+// The additional signature suite approves a device with a passkey.
 const (
 	appKeySignatureSuite   = "ML-DSA-44-SHA256-KID"
+	approvalSignatureSuite = "ML-DSA-44-PASSKEY-APPROVAL-V1"
 	appKeySealedReplySuite = "MLKEM768-HKDF-SHA256-AES256GCM"
 )
 
@@ -142,7 +145,7 @@ type AppKeyCapability struct {
 	SignInLinks       bool     `json:"sign_in_links" doc:"Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)" example:"true"`
 	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profile set is available. Check profile_set_v2 before writing" example:"false"`
 	ProfileSetV2      bool     `json:"profile_set_v2" doc:"Supports explicit profile selection, consent, detachment and deletion" example:"true"`
-	SignatureSuites   []string `json:"signature_suites" doc:"Signature suites signed requests may use" example:"[\"ML-DSA-44-SHA256-KID\"]"`
+	SignatureSuites   []string `json:"signature_suites" doc:"Signature suites signed requests may use. ML-DSA-44-PASSKEY-APPROVAL-V1 permits the additional passkey proof on introduce and sign-in" example:"[\"ML-DSA-44-SHA256-KID\",\"ML-DSA-44-PASSKEY-APPROVAL-V1\"]"`
 	SealedReplySuites []string `json:"sealed_reply_suites" doc:"Suites a sealed reply may use" example:"[\"MLKEM768-HKDF-SHA256-AES256GCM\"]"`
 }
 
@@ -162,6 +165,7 @@ func registerAppKeys(reg *Registry) {
 	registerAppKeySignIn(reg)
 	registerAppKeyManagement(reg)
 	registerAppKeyPending(reg)
+	registerPasskeyApproval(reg)
 	registerAppCodes(reg)
 }
 
@@ -201,7 +205,7 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 			SignInLinks:       signInLinks,
 			ProfileSet:        profiles,
 			ProfileSetV2:      profiles,
-			SignatureSuites:   []string{appKeySignatureSuite},
+			SignatureSuites:   []string{appKeySignatureSuite, approvalSignatureSuite},
 			SealedReplySuites: []string{appKeySealedReplySuite},
 		},
 	}, nil

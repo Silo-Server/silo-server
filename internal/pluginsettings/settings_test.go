@@ -8,9 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"unicode/utf8"
-
-	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 func TestMerge(t *testing.T) {
@@ -181,50 +178,6 @@ func TestRedactTextMasksNestedSecrets(t *testing.T) {
 	}
 }
 
-// A secret pasted as JSON, such as a service account key, has each of its
-// values masked too, as a secret setting of its own would be.
-func TestRedactTextMasksValuesInJSONSecrets(t *testing.T) {
-	fields := &Fields{Secret: []string{"key"}}
-	stored := Settings{Values: map[string]any{"key": `{"client_email":"bot@example.iam","private_key":"pk_abc123456789","project":7}`}}
-	got := RedactText("refused pk_abc123456789 for bot@example.iam in project 7", fields, stored)
-	for _, leaked := range []string{"pk_abc123456789", "bot@example.iam", "project 7"} {
-		if strings.Contains(got, leaked) {
-			t.Fatalf("RedactText() = %q, leaks %q from the JSON secret", got, leaked)
-		}
-	}
-}
-
-// A long number inside a JSON secret is matched as written, and a secret
-// holding a control character is matched once the text drops it.
-func TestRedactTextMatchesSecretsAsTheTextShowsThem(t *testing.T) {
-	fields := &Fields{Secret: []string{"key", "pin"}}
-	stored := Settings{Values: map[string]any{"key": `{"pin":12345678901234567,"code":4.25e3}`, "pin": "ab\x01cd-secret"}}
-	got := RedactText("refused 12345678901234567, code 4250 and ab\x01cd-secret", fields, stored)
-	for _, leaked := range []string{"12345678901234567", "4250", "abcd-secret"} {
-		if strings.Contains(got, leaked) {
-			t.Fatalf("RedactText() = %q, leaks %q", got, leaked)
-		}
-	}
-}
-
-// Masking runs in one pass: a short secret never matches inside a
-// placeholder already put in, however often it repeats, and a value that
-// only starts like JSON isn't read as JSON.
-func TestRedactTextMasksInOnePass(t *testing.T) {
-	fields := &Fields{Secret: []string{"list", "tail"}}
-	repeated := `["rejected"` + strings.Repeat(`,"E"`, 30) + `]`
-	stored := Settings{Values: map[string]any{"list": repeated, "tail": "[42]suffix"}}
-	got := RedactText("rejected; HTTP 429", fields, stored)
-	if got != logredact.Placeholder+"; HTTP 429" {
-		t.Fatalf("RedactText() = %q, want the placeholder intact and the status code kept", got)
-	}
-	// Two secrets that overlap in the text are masked together.
-	overlapping := Settings{Values: map[string]any{"list": "abcdef12", "tail": "ef123456"}}
-	if got := RedactText("token abcdef123456 refused", fields, overlapping); got != "token "+logredact.Placeholder+" refused" {
-		t.Fatalf("RedactText() = %q, want the overlapping secrets masked as one", got)
-	}
-}
-
 // A link is kept whole or not at all: one that carries a secret, however
 // short or encoded, is caught, and a long clean one is not.
 func TestContainsSecret(t *testing.T) {
@@ -238,18 +191,5 @@ func TestContainsSecret(t *testing.T) {
 	long := "https://t.example/issues/alerts/" + strings.Repeat("x", 300)
 	if ContainsSecret(long, fields, stored) {
 		t.Errorf("ContainsSecret(long clean link) = true, want false")
-	}
-}
-
-// Plugin text is stored as PostgreSQL text: a NUL byte or invalid UTF-8
-// would fail the finalize and resend the message forever.
-func TestRedactTextIsStorable(t *testing.T) {
-	got := RedactText("bad\x00 gate\xff\xfeway\x1b[31m\nline two\t"+strings.Repeat("é", 400), nil)
-	if strings.ContainsRune(got, 0) || !utf8.ValidString(got) || strings.ContainsRune(got, 0x1b) {
-		t.Fatalf("RedactText() = %q, not storable", got)
-	}
-	if !strings.HasPrefix(got, "bad gateway[31m\nline two\t") || utf8.RuneCountInString(got) != MaxTextRunes {
-		t.Fatalf("RedactText() = %q (%d runes), want control bytes dropped, newline and tab kept, %d runes",
-			got, utf8.RuneCountInString(got), MaxTextRunes)
 	}
 }

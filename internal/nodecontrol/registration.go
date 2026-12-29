@@ -23,7 +23,8 @@ type Registrar interface {
 
 // HandleRegistration serves PUT /api/internal/nodes/self/registration: the
 // configuration the calling node declares from its environment, applied to
-// the row its key names and never to one named in the body.
+// the row its key names and never to one named in the body. A proxy's
+// public_url and group are not applied: only an administrator sets them.
 func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 	id, ok := NodeID(r.Context())
 	if !ok {
@@ -44,11 +45,18 @@ func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 			RegistrationRefusal{Reason: RegistrationInvalid, Detail: "the registration body is not one this main server reads"})
 		return
 	}
-	node, changed, err := s.opts.Registrar.DeclareNode(r.Context(), id, registration.Input())
+	input := registration.Input()
+	declared, err := s.proxyDeclaration(r.Context(), id, input)
 	if err != nil {
 		s.registrationFailed(w, r, id, err)
 		return
 	}
+	node, changed, err := s.opts.Registrar.DeclareNode(r.Context(), id, input)
+	if err != nil {
+		s.registrationFailed(w, r, id, err)
+		return
+	}
+	s.noteIgnoredFields(r.Context(), node, declared)
 	envManaged := node.EnvManaged
 	if envManaged == nil {
 		envManaged = []string{}

@@ -56,6 +56,9 @@ const (
 	MaxReportSessions = 2000
 	// MaxReportTransfers bounds the telemetry transfers of one report.
 	MaxReportTransfers = 2000
+	// MaxReportDeliveries bounds the delivery records of one report: a media
+	// and a contact record for each of MaxReportSessions sessions.
+	MaxReportDeliveries = 2 * MaxReportSessions
 	// MaxLogBatchEntries bounds one log batch.
 	MaxLogBatchEntries = 100
 )
@@ -70,9 +73,9 @@ const ReportInterval = time.Second
 const maxClockSkew = 30 * time.Second
 
 // NodeConfig is the configuration document GET /config returns: every setting
-// a transcode node takes from the core, for that node alone. Revision, also
-// the response's ETag, is the SHA-256 of the rest of the document, so it
-// changes exactly when something in it does.
+// a transcode node or proxy takes from the core, for that node alone.
+// Revision, also the response's ETag, is the SHA-256 of the rest of the
+// document, so it changes exactly when something in it does.
 type NodeConfig struct {
 	Revision string `json:"revision"`
 	NodeConfigBody
@@ -98,6 +101,10 @@ type NodeConfigBody struct {
 	Download     DownloadConfig           `json:"download"`
 	Subtitles    SubtitlesConfig          `json:"subtitles"`
 	Logging      LoggingConfig            `json:"logging"`
+	// Proxy is set in a proxy's document only; its other sections are the
+	// server settings with its row's overrides, as a transcode node's are.
+	// Omitted for a transcode node.
+	Proxy *ProxyConfig `json:"proxy,omitempty"`
 }
 
 // NodeIdentity is the node's registered row.
@@ -156,8 +163,9 @@ func newNodeConfig(body NodeConfigBody) NodeConfig {
 }
 
 // ApplyTo writes the document's settings into cfg, where the node's code reads
-// them. Identity, drain, source access and the capture level have no Config
-// field; the node reads them from the document.
+// them, the proxy section's too when the document has one. Identity, drain,
+// source access and the capture level have no Config field; the node reads
+// them from the document.
 func (b *NodeConfigBody) ApplyTo(cfg *config.Config) {
 	cfg.Server.LogLevel = b.Logging.Level
 	cfg.Server.LogFormat = b.Logging.Format
@@ -172,21 +180,33 @@ func (b *NodeConfigBody) ApplyTo(cfg *config.Config) {
 	cfg.Playback.SubtitleSyncNodeCapacity = b.Subtitles.SyncNodeCapacity
 	cfg.Download.ArtifactDir = b.Download.ArtifactDir
 	cfg.Download.ArtifactMaxBytes = b.Download.ArtifactMaxBytes
+	if b.Proxy != nil {
+		b.Proxy.applyTo(cfg)
+	}
 }
 
-// Registration is the configuration a transcode node declares from its
-// environment, sent at startup before its first configuration read and again
-// every nodeconfig.DeclarationRefreshInterval while it runs. An
-// absent field is not declared and stays the administrator's; the core writes
-// the declared ones to the node's row and locks exactly those against
-// administrator edits, so an empty registration unlocks every field. Values
-// follow the admin node update body: 0 for max_jobs is unlimited, 0 for
+// Registration is the configuration a node declares from its environment,
+// sent at startup before its first configuration read and again every
+// nodeconfig.DeclarationRefreshInterval while it runs. An absent field is not
+// declared and stays the administrator's; the core writes the declared ones
+// to the node's row and locks exactly those against administrator edits, so
+// an empty registration unlocks every field. Values follow the admin node
+// update body: 0 for max_jobs and max_bandwidth_kbps is unlimited, 0 for
 // download_artifact_max_bytes_override is no budget.
+//
+// Which fields a node may declare depends on its row's type
+// (nodepool.DeclarableFields): a transcode node declares name, url and the
+// transcode fields; a proxy declares max_jobs and max_bandwidth_kbps, and
+// never its name or url, which are its identity. A public_url or group a
+// proxy sends is ignored (only an administrator sets them), and the core
+// refuses any other field with 422 naming it.
 type Registration struct {
 	Name                             *string `json:"name,omitempty"`
 	URL                              *string `json:"url,omitempty"`
+	PublicURL                        *string `json:"public_url,omitempty"`
 	Group                            *string `json:"group,omitempty"`
 	MaxJobs                          *int    `json:"max_jobs,omitempty"`
+	MaxBandwidthKbps                 *int    `json:"max_bandwidth_kbps,omitempty"`
 	SourceAccess                     *string `json:"source_access,omitempty" enum:"local,core"`
 	HWAccelOverride                  *string `json:"hw_accel_override,omitempty" enum:"auto,qsv,vaapi,nvenc,videotoolbox,none"`
 	HWDeviceOverride                 *string `json:"hw_device_override,omitempty"`
@@ -196,15 +216,15 @@ type Registration struct {
 
 // RegistrationFrom is the registration that declares input's fields.
 func RegistrationFrom(input nodepool.UpdateNodeInput) Registration {
-	return Registration{Name: input.Name, URL: input.URL, Group: input.Group, MaxJobs: input.MaxJobs,
-		SourceAccess: input.SourceAccess, HWAccelOverride: input.HWAccelOverride, HWDeviceOverride: input.HWDeviceOverride,
+	return Registration{Name: input.Name, URL: input.URL, PublicURL: input.PublicURL, Group: input.Group, MaxJobs: input.MaxJobs,
+		MaxBandwidthKbps: input.MaxBandwidthKbps, SourceAccess: input.SourceAccess, HWAccelOverride: input.HWAccelOverride, HWDeviceOverride: input.HWDeviceOverride,
 		DownloadArtifactDirOverride: input.DownloadArtifactDirOverride, DownloadArtifactMaxBytesOverride: input.DownloadArtifactMaxBytesOverride}
 }
 
 // Input is the row update the registration declares.
 func (r Registration) Input() nodepool.UpdateNodeInput {
-	return nodepool.UpdateNodeInput{Name: r.Name, URL: r.URL, Group: r.Group, MaxJobs: r.MaxJobs,
-		SourceAccess: r.SourceAccess, HWAccelOverride: r.HWAccelOverride, HWDeviceOverride: r.HWDeviceOverride,
+	return nodepool.UpdateNodeInput{Name: r.Name, URL: r.URL, PublicURL: r.PublicURL, Group: r.Group, MaxJobs: r.MaxJobs,
+		MaxBandwidthKbps: r.MaxBandwidthKbps, SourceAccess: r.SourceAccess, HWAccelOverride: r.HWAccelOverride, HWDeviceOverride: r.HWDeviceOverride,
 		DownloadArtifactDirOverride: r.DownloadArtifactDirOverride, DownloadArtifactMaxBytesOverride: r.DownloadArtifactMaxBytesOverride}
 }
 
@@ -235,9 +255,9 @@ type RegistrationRefusal struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// Report is what a transcode node posts every ReportInterval: everything it
-// would otherwise have written to Redis itself. The core files it under the
-// node the request is signed by, never under an identity in the body.
+// Report is what a node posts every ReportInterval: everything it would
+// otherwise have written to Redis itself. The core files it under the node
+// the request is signed by, never under an identity in the body.
 type Report struct {
 	// BootID identifies the node process: its start time in Unix
 	// nanoseconds, in decimal. Seq increases with every report a process
@@ -250,6 +270,13 @@ type Report struct {
 	Truncated bool                          `json:"truncated,omitzero"`
 	Sessions  []nodesessions.SessionInfo    `json:"sessions"`
 	Telemetry *streamtelemetry.NodeSnapshot `json:"telemetry,omitempty"`
+	// Deliveries are a proxy's playback delivery records
+	// (nodesessions.Tracker.RecordDelivery): which sessions' clients it
+	// served, and how long ago. The core writes each with its remaining
+	// lifetime, so readers of RecentDeliveries see the time of the delivery.
+	// Unlike the sessions they are not a complete set: a session the report
+	// leaves out keeps its records.
+	Deliveries []nodesessions.DeliveryRecord `json:"deliveries,omitempty"`
 }
 
 // LogBatch is one batch of a node's operational log entries.

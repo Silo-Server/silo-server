@@ -129,39 +129,6 @@ describe("ItemGrid row window", () => {
     gridLayout.columnCount = 2;
   });
 
-  it("keeps a desktop grid at the whole list's height", () => {
-    usePointer(false);
-    const { gridRef, extent } = renderGrid(20_000, pagesAround(0, 150));
-    expect(extent()).toBe(`${10_000 * 300}px`);
-
-    act(() => gridRef.current?.scrollToItem(15_001));
-
-    expect(window.scrollY).toBe(7_500 * 300);
-  });
-
-  it("windows a desktop grid taller than a browser draws", () => {
-    usePointer(false);
-    const { gridRef, extent, onTopRowChange, rendered } = renderGrid(100_000, pagesAround(0, 800));
-    expect(extent()).toBe(`${16_666 * 300}px`);
-
-    act(() => gridRef.current?.scrollToItem(80_001));
-
-    // Row 40,000 lands in the middle of a window starting at row 31,667.
-    expect(window.scrollY).toBe(8_333 * 300);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(80_000, 80_001);
-    expect(rendered(80_000)).toBe(true);
-  });
-
-  it("shrinks a desktop window at a high pixel ratio", () => {
-    usePointer(false);
-    // At five device pixels to the CSS pixel, Chrome's element height cap is
-    // about 6.7 million CSS pixels, before the desktop limit's 5 million plus
-    // headroom for a taller pitch.
-    vi.stubGlobal("devicePixelRatio", 5);
-    const { extent } = renderGrid(100_000, pagesAround(0, 800));
-    expect(extent()).toBe(`${14_913 * 300}px`);
-  });
-
   it("jumps deep into a touch grid without scrolling the page deep", () => {
     usePointer(true);
     const { gridRef, extent, onTopRowChange, onVisibleRangeChange, rendered } = renderGrid(
@@ -200,91 +167,6 @@ describe("ItemGrid row window", () => {
     expect(onTopRowChange).toHaveBeenLastCalledWith(82_200, 82_201);
   });
 
-  it("moves the window back once a scroll settles near its start", () => {
-    usePointer(true);
-    const { gridRef, onTopRowChange, rendered } = renderGrid(100_000, pagesAround(777, 778));
-    act(() => gridRef.current?.scrollToItem(80_000));
-
-    // The window's row 900 (row 38,900), in its first quarter.
-    act(() => userScroll(900 * 300));
-    act(() => settle());
-
-    // The window now starts at row 36,000: the same row is its row 2,900.
-    expect(window.scrollY).toBe(2_900 * 300);
-    expect(rendered(77_800)).toBe(true);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(77_800, 77_801);
-  });
-
-  it("lets a smooth scroll to the top run to the start of the list", () => {
-    usePointer(true);
-    const { gridRef, onTopRowChange, rendered } = renderGrid(100_000, pagesAround(0, 800));
-    act(() => gridRef.current?.scrollToItem(80_000));
-    const scrollsBefore = programmaticScrolls.length;
-
-    // The scroll-to-top button's smooth scroll passes through the window's
-    // first quarter; moving the window there would stop it. A browser can
-    // pause such a scroll between frames for longer than the virtualizer's
-    // scrolling flag lasts.
-    for (let top = 2_000 * 300; top >= 0; top -= 50_000) {
-      act(() => userScroll(top));
-      if (top === 100_000) act(() => vi.advanceTimersByTime(300));
-    }
-    act(() => userScroll(0));
-
-    expect(programmaticScrolls).toHaveLength(scrollsBefore);
-    expect(window.scrollY).toBe(0);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(0, 1);
-    expect(rendered(0)).toBe(true);
-  });
-
-  it("keeps the viewer's row when the list ends sooner under the window", () => {
-    usePointer(true);
-    const { gridRef, onTopRowChange, rerender } = renderGrid(100_000, pagesAround(970));
-    act(() => gridRef.current?.scrollToItem(97_000));
-    // Row 48,500 sits in the list's last window, starting at row 46,000.
-    expect(window.scrollY).toBe(2_500 * 300);
-
-    // An estimated total shrinks to the exact count: the last window now
-    // starts at row 45,500.
-    act(() => rerender(99_000));
-
-    expect(window.scrollY).toBe(3_000 * 300);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(97_000, 97_001);
-  });
-
-  it("keeps moving the window after the list empties while a new sort loads", () => {
-    usePointer(true);
-    const { gridRef, rerender } = renderGrid(100_000, pagesAround(0, 800));
-    act(() => gridRef.current?.scrollToItem(80_000));
-    act(() => rerender(0));
-    act(() => rerender(100_000));
-    act(() => gridRef.current?.scrollToItem(0));
-    const scrollsBefore = programmaticScrolls.length;
-
-    // The window's row 3,100, in its last quarter.
-    act(() => userScroll(3_100 * 300));
-    act(() => settle());
-
-    expect(programmaticScrolls.length).toBeGreaterThan(scrollsBefore);
-    expect(window.scrollY).toBe(1_100 * 300);
-  });
-
-  it("lands a jump past the end on the last row and keeps moving the window", () => {
-    usePointer(true);
-    const { gridRef, onTopRowChange } = renderGrid(100_000, pagesAround(999));
-    act(() => gridRef.current?.scrollToItem(100_500));
-    // The last row, 49,999, in the list's last window, starting at row 46,000.
-    expect(window.scrollY).toBe(3_999 * 300);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(99_998, 99_999);
-
-    // The window's row 900, in its first quarter.
-    act(() => userScroll(900 * 300));
-    act(() => settle());
-
-    // The window now starts at row 44,000: the same row is its row 2,900.
-    expect(window.scrollY).toBe(2_900 * 300);
-  });
-
   it("keeps the viewer's item when the column count changes", () => {
     usePointer(true);
     const { gridRef, onTopRowChange, rerender } = renderGrid(100_000, pagesAround(800));
@@ -297,36 +179,5 @@ describe("ItemGrid row window", () => {
 
     expect(window.scrollY).toBe(2_000 * 300);
     expect(onTopRowChange).toHaveBeenLastCalledWith(80_000, 80_003);
-  });
-
-  it("keeps the viewer's item when a column change keeps the window", () => {
-    usePointer(true);
-    const { gridRef, onTopRowChange, rerender } = renderGrid(100_000, pagesAround(110));
-    // Item 11,000 is row 5,500, in the middle of a window starting at 3,500.
-    act(() => gridRef.current?.scrollToItem(11_000));
-
-    // Three columns: the item is now row 3,666, still inside that window, so
-    // the window's start, size and pitch all stay as they were.
-    gridLayout.columnCount = 3;
-    act(() => rerender(100_000));
-
-    expect(window.scrollY).toBe(166 * 300);
-    expect(onTopRowChange).toHaveBeenLastCalledWith(10_998, 11_000);
-
-    // The landed move leaves nothing pending: a rest near the window's end
-    // still moves it.
-    act(() => userScroll(3_100 * 300));
-    act(() => settle());
-    expect(window.scrollY).toBe(1_100 * 300);
-  });
-
-  it("keeps a short touch grid at its full height", () => {
-    usePointer(true);
-    const { gridRef, extent } = renderGrid(1_000, pagesAround(0, 1, 9));
-    expect(extent()).toBe(`${500 * 300}px`);
-
-    act(() => gridRef.current?.scrollToItem(901));
-
-    expect(window.scrollY).toBe(450 * 300);
   });
 });

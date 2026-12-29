@@ -189,7 +189,7 @@ const (
 	smpte240m = "smpte240m"
 )
 
-var colorPrimaries = map[uint64]string{1: bt709, 2: "", 4: "bt470m", 5: "bt470bg", 6: smpte170m, 7: smpte240m, 8: "film", 9: "bt2020", 10: "smpte428", 11: "smpte431", 12: "smpte432", 22: "jedec-p22"}
+var colorPrimaries = map[uint64]string{1: bt709, 2: "", 4: "bt470m", 5: "bt470bg", 6: smpte170m, 7: smpte240m, 8: "film", 9: "bt2020", 10: "smpte428", 11: "smpte431", 12: "smpte432", 22: "ebu3213"}
 var colorTransfers = map[uint64]string{1: bt709, 2: "", 4: "gamma22", 5: "gamma28", 6: smpte170m, 7: smpte240m, 8: "linear", 9: "log", 10: "log_sqrt", 11: "iec61966-2-4", 12: "bt1361e", 13: "iec61966-2-1", 14: "bt2020-10", 15: "bt2020-12", 16: "smpte2084", 17: "smpte428", 18: "arib-std-b67"}
 var colorMatrices = map[uint64]string{0: "gbr", 1: bt709, 2: "", 4: "fcc", 5: "bt470bg", 6: smpte170m, 7: smpte240m, 8: "ycgco", 9: "bt2020nc", 10: "bt2020c", 11: "smpte2085", 12: "chroma-derived-nc", 13: "chroma-derived-c", 14: "ictcp"}
 

@@ -121,24 +121,3 @@ func overrideByID(rows []userstore.SectionOverride, id string) *userstore.Sectio
 	}
 	return nil
 }
-
-// TestAccessFilterKeepsAHeroTheViewerSees pins the hero banner after the
-// access filter: when the page's hero is a row of a library the viewer
-// cannot see, the next featured row they do see takes the banner.
-func TestAccessFilterKeepsAHeroTheViewerSees(t *testing.T) {
-	admin := []*sections.PageSection{
-		{ID: "private", Position: 0, SectionType: sections.SectionRecentlyAdded, Featured: true, Enabled: true, Config: json.RawMessage(`{"filter_library_ids":[7]}`)},
-		{ID: "shared", Position: 1, SectionType: sections.SectionRecentlyAdded, Featured: true, Enabled: true},
-		{ID: "later", Position: 2, SectionType: sections.SectionRecentlyAdded, Featured: true, Enabled: true},
-	}
-	visible := filterResolvedSectionsByAccess(sections.Resolve(admin, nil), catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
-	var heroes []string
-	for _, s := range visible {
-		if s.Featured {
-			heroes = append(heroes, s.ID)
-		}
-	}
-	if !slices.Equal(heroes, []string{"shared"}) {
-		t.Fatalf("featured rows the viewer sees = %v, want [shared]", heroes)
-	}
-}

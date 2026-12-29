@@ -1,0 +1,131 @@
+package proxyauth_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/proxyauth"
+	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
+)
+
+func fixtureAuthority() (proxyauth.Authority, *proxyauthtest.Grants) {
+	grants := proxyauthtest.NewGrants("/media/movie.mp4")
+	return proxyauth.Authority{
+		Secret: func() string { return proxyauthtest.Secret },
+		Grants: grants, Logins: proxyauthtest.Logins{}, Deny: proxyauthtest.NewDeny(),
+	}, grants
+}
+
+func newCore() (*proxyauth.Core, *proxyauthtest.Grants) {
+	authority, grants := fixtureAuthority()
+	return &proxyauth.Core{
+		Authority:   authority,
+		RelayProofs: proxyauth.NewRelayProofs(func() string { return proxyauthtest.Secret }),
+	}, grants
+}
+
+func authorize(t *testing.T, core *proxyauth.Core, proxyID int, session, token string) *nodecontrol.ProxyAuthorizeResponse {
+	t.Helper()
+	answer, err := core.AuthorizeProxyGrant(context.Background(), proxyID, nodecontrol.ProxyAuthorizeRequest{PlaybackSessionID: session, AccessToken: token})
+	if err != nil {
+		t.Fatalf("authorize %s: %v", session, err)
+	}
+	return answer
+}
+
+// The core answers the whole decision table; a refusal carries the status, code and Retry-After the
+// proxy hands its viewer, and nothing of the grant.
+func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
+	core, _ := newCore()
+	for _, tc := range proxyauthtest.Cases() {
+		t.Run(tc.Name, func(t *testing.T) {
+			answer := authorize(t, core, proxyauthtest.ProxyID, tc.Session, tc.Token(t))
+			if tc.Status == http.StatusOK {
+				if !answer.Allow || answer.Grant == nil || answer.Refusal != nil {
+					t.Fatalf("answer = %+v, want an allowed grant", answer)
+				}
+				return
+			}
+			if answer.Allow || answer.Grant != nil || answer.Refusal == nil {
+				t.Fatalf("answer = %+v, want a refusal", answer)
+			}
+			r := answer.Refusal
+			if r.Status != tc.Status || r.Code != tc.Code || r.RetryAfter != tc.RetryAfter {
+				t.Fatalf("refusal = %+v, want %d %s retry %d", r, tc.Status, tc.Code, tc.RetryAfter)
+			}
+		})
+	}
+}
+
+// The core does not hand one proxy the grant of a session planned through
+// another, nor a grant that names no route, even though the proxy would
+// check its egress again.
+func TestProxyAuthorizeRejectsWrongProxyAndUnboundGrant(t *testing.T) {
+	core, _ := newCore()
+	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
+	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionLegacy, token)
+	if answer.Allow || answer.Grant != nil || answer.Refusal.Status != http.StatusConflict || answer.Refusal.Code != proxyauth.CodeRouteUnbound {
+		t.Fatalf("a grant naming no route: answer = %+v (refusal %+v), want %d %s", answer, answer.Refusal, http.StatusConflict, proxyauth.CodeRouteUnbound)
+	}
+	api := proxyauthtest.Card("api", "/x")
+	api.RoutingEgress = "api"
+	if r := proxyauth.BoundToProxy(&api, proxyauthtest.ProxyID); r == nil || r.Status != http.StatusServiceUnavailable {
+		t.Fatalf("API-egress grant: %+v, want 503", r)
+	}
+}
+
+// A node without a secret must not accept a token signed with an empty key.
+func TestDecideWithoutSecret(t *testing.T) {
+	authority, _ := fixtureAuthority()
+	authority.Secret = func() string { return "" }
+	token, err := auth.NewJWTService("", time.Hour, time.Hour).GenerateAccessToken(proxyauthtest.UserID, "user", proxyauthtest.LoginValid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, r := proxyauth.Decide(context.Background(), authority, proxyauth.Request{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); r == nil || r.Status != http.StatusUnauthorized {
+		t.Fatalf("no secret: %+v, want 401", r)
+	}
+}
+
+func TestRelayProofRefusesTamperingExpiryAndARotatedSecret(t *testing.T) {
+	secret := "secret-1"
+	now := time.Unix(1_800_000_000, 0)
+	proofs := proxyauth.NewRelayProofs(func() string { return secret })
+	proxyauth.SetRelayProofClockForTest(proofs, func() time.Time { return now })
+	proof, err := proofs.Mint(proxyauth.RelayProofClaims{ProxyID: 3, PlaybackSessionID: "play", UserID: 7, LoginSessionID: "login", ExpiresAt: now.Add(time.Minute).Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proofs.Verify(proof, 3, "play"); err != nil {
+		t.Fatalf("valid proof: %v", err)
+	}
+	if _, err := proofs.Verify(proof, 4, "play"); !errors.Is(err, proxyauth.ErrRelayProofScope) {
+		t.Fatalf("proof for another proxy: %v", err)
+	}
+	if _, err := proofs.Verify(proof, 3, "other"); !errors.Is(err, proxyauth.ErrRelayProofScope) {
+		t.Fatalf("proof for another session: %v", err)
+	}
+	if _, err := proofs.Verify(proof[:len(proof)-2]+"AA", 3, "play"); !errors.Is(err, proxyauth.ErrRelayProofInvalid) {
+		t.Fatalf("tampered proof: %v", err)
+	}
+	if _, err := proofs.Verify("eyJ"+proof, 3, "play"); !errors.Is(err, proxyauth.ErrRelayProofInvalid) {
+		t.Fatalf("not a proof: %v", err)
+	}
+	now = now.Add(time.Minute)
+	if _, err := proofs.Verify(proof, 3, "play"); !errors.Is(err, proxyauth.ErrRelayProofExpired) {
+		t.Fatalf("expired proof: %v", err)
+	}
+	now = now.Add(-time.Minute)
+	secret = "secret-2"
+	if _, err := proofs.Verify(proof, 3, "play"); !errors.Is(err, proxyauth.ErrRelayProofInvalid) {
+		t.Fatalf("proof under a rotated secret: %v", err)
+	}
+	if _, err := proofs.Mint(proxyauth.RelayProofClaims{PlaybackSessionID: "play", ExpiresAt: 1}); err == nil {
+		t.Fatal("minted a proof for no proxy")
+	}
+}

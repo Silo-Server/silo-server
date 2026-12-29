@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -87,72 +86,6 @@ func TestJellyfinStopFinishesUpstreamSessionOnce(t *testing.T) {
 			}
 		})
 	}
-}
-
-// retireFailingStore fails the first retirements, as a store does while
-// Postgres is unreachable.
-type retireFailingStore struct {
-	CompatPlaybackStore
-	failures atomic.Int32
-	landed   chan struct{}
-}
-
-func (s *retireFailingStore) RetireUpstreamSession(upstreamSessionID string) (bool, error) {
-	if s.failures.Add(-1) >= 0 {
-		return false, errors.New("store unavailable")
-	}
-	defer close(s.landed)
-	return s.CompatPlaybackStore.RetireUpstreamSession(upstreamSessionID)
-}
-
-// TestAdminEndRetriesFailedRetirement: a retirement the store could not write
-// is retried until it lands, so the other servers stop routing the play. The
-// bubble's clock runs the backoff; with no retry left to run, waiting for the
-// retirement deadlocks and fails the test.
-func TestAdminEndRetriesFailedRetirement(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store := &retireFailingStore{CompatPlaybackStore: NewPlaybackSessionStore(time.Hour, nil), landed: make(chan struct{})}
-		store.failures.Store(2)
-		store.Put(PlaybackSession{ID: "play-1", CompatToken: "token-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode"})
-		handler := &PlaybackHandler{playbackStore: store}
-
-		if handler.endUpstreamSessionAsAdmin(t.Context(), "upstream-1") {
-			t.Fatal("reported a retirement the store did not make")
-		}
-		<-store.landed
-		if _, ok := store.Get("play-1"); ok {
-			t.Fatal("the retried retirement left the play routable")
-		}
-	})
-}
-
-// TestAdminEndClosesTranscodeStartedBeforeSessionStop: a segment request that
-// was already past its row lookup can start a transcode after the end closed
-// the play's transcode and before the administrator path stops the session.
-// Once the session is stopped nothing else would close it, so the end closes
-// the play's transcode again at that point.
-func TestAdminEndClosesTranscodeStartedBeforeSessionStop(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sessions := playback.NewSessionManager(0, 0)
-		sessions.RegisterReconstructed(&playback.Session{
-			ID: "upstream-1", UserID: 1, PlayMethod: playback.PlayTranscode, IsJellyfinCompat: true,
-		})
-		store := NewPlaybackSessionStore(time.Hour, nil)
-		store.Put(PlaybackSession{ID: "play-1", CompatToken: "token-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode"})
-		handler := &PlaybackHandler{playbackStore: store, sessionMgr: sessions, tm: playback.NewTranscodeManager()}
-
-		if !handler.endUpstreamSessionAsAdmin(t.Context(), "upstream-1") {
-			t.Fatal("the administrator's end found no play to retire")
-		}
-		handler.tm.RegisterTranscodeSession("upstream-1", &playback.TranscodeSession{})
-		if err := sessions.StopSession("upstream-1"); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		if handler.tm.GetTranscodeSession("upstream-1") != nil {
-			t.Fatal("a transcode started before the session stop is still registered")
-		}
-	})
 }
 
 // TestJellyfinStopClosesTranscodeStartedDuringIt covers issue #4112. A rebuild

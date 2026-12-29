@@ -2,7 +2,6 @@ package matroska
 
 import (
 	"encoding/binary"
-	"math"
 )
 
 // AppendID appends an element ID, which carries its own length marker.
@@ -67,13 +66,6 @@ func AppendInt(dst []byte, id uint64, v int64) []byte {
 		i++
 	}
 	return AppendElement(dst, id, b[i:])
-}
-
-// AppendFloat appends an 8-byte float element.
-func AppendFloat(dst []byte, id uint64, v float64) []byte {
-	var b [8]byte
-	binary.BigEndian.PutUint64(b[:], math.Float64bits(v))
-	return AppendElement(dst, id, b[:])
 }
 
 // AppendString appends a string element.

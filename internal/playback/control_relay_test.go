@@ -5,16 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 )
+
+type registrationTestConn struct{}
+
+func (registrationTestConn) WriteJSON(any) error { return nil }
 
 // relayTestBus is an in-process stand-in for the event bus: every published
 // payload reaches every subscriber on its own goroutine, like a Redis reader.
@@ -56,21 +59,23 @@ type relayTestOwners struct {
 type relayTestClaim struct {
 	owner       string
 	connectedAt time.Time
+	ready       bool
 }
 
 func newRelayTestOwners() *relayTestOwners {
 	return &relayTestOwners{owners: map[string]relayTestClaim{}}
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current.owner != owner &&
 		(current.connectedAt.After(connectedAt) || (current.connectedAt.Equal(connectedAt) && current.owner > owner)) {
-		return nil
+		return false, nil
 	}
-	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt}
-	return nil
+	changed := o.owners[sessionID].ready != ready
+	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt, ready: ready}
+	return changed, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {
@@ -86,6 +91,18 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.owners[sessionID].owner, nil
+}
+
+func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[string]bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ready := map[string]bool{}
+	for _, id := range sessionIDs {
+		if claim, ok := o.owners[id]; ok {
+			ready[id] = claim.ready
+		}
+	}
+	return ready, nil
 }
 
 func (o *relayTestOwners) get(sessionID string) string {
@@ -127,40 +144,6 @@ func waitForRelayOwner(t *testing.T, owners *relayTestOwners, sessionID, want st
 		//nolint:forbidigo // Polls observable state: the relay claims lanes on its own goroutine.
 		time.Sleep(5 * time.Millisecond)
 	}
-}
-
-// A transient subscription failure at startup must not leave the replica
-// serving commands locally after the bus has recovered.
-func TestControlRelayRecoversFromStartupSubscriptionFailure(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		bus, owners := &relayTestBus{}, newRelayTestOwners()
-		hub := NewRealtimeHub()
-		hub.Register("recovering-session", registrationTestConn{})
-		relay := NewControlRelayWithOwners(hub, owners)
-		var calls atomic.Int64
-		relay.Handle(func(context.Context, string, string, json.RawMessage) json.RawMessage {
-			calls.Add(1)
-			return json.RawMessage(`{"recovered":true}`)
-		})
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		var attempts atomic.Int64
-		subscribe := func(ctx context.Context, handler func(string)) error {
-			if attempts.Add(1) == 1 {
-				return errors.New("subscription unavailable during startup")
-			}
-			return bus.subscribe(ctx, handler)
-		}
-		if err := relay.Start(ctx, bus.publish, subscribe); err == nil {
-			t.Fatal("initial subscription failure was not reported")
-		}
-		other := startRelayTestReplica(t, bus, owners)
-		waitForRelayOwner(t, owners, "recovering-session", relay.id)
-		_, outcome := other.relay.Forward(ctx, "recovering-session", "pause", nil)
-		if outcome != ControlRelayHandled || calls.Load() != 1 {
-			t.Fatalf("command after recovery: outcome=%v handler calls=%d", outcome, calls.Load())
-		}
-	})
 }
 
 func TestControlRelayForwardsToTheLaneOwner(t *testing.T) {
@@ -208,7 +191,7 @@ func TestControlRelayServesLocallyWithoutAReachableOwner(t *testing.T) {
 	}
 
 	// A claim that outlived its lane is refused by its holder at once.
-	_ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now())
+	_, _ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now(), false)
 	started := time.Now()
 	if _, outcome := b.relay.Forward(context.Background(), "stale", "pause", nil); outcome != ControlRelayServeLocally {
 		t.Fatalf("a claim without a lane = %v, want served locally", outcome)
@@ -238,38 +221,9 @@ func TestControlRelayReportsNoReplyOnceRequestWasPublished(t *testing.T) {
 	bus, owners := &relayTestBus{}, newRelayTestOwners()
 	b := startRelayTestReplica(t, bus, owners)
 	b.relay.replyTimeout = 50 * time.Millisecond
-	_ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now())
+	_, _ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now(), false)
 	if _, outcome := b.relay.Forward(context.Background(), "orphan", "pause", nil); outcome != ControlRelayNoReply {
 		t.Fatalf("an owner that never answered = %v, want no reply", outcome)
-	}
-}
-
-// TestControlRelayOwnerFinishesARequestItsCallerStoppedWaitingFor: the owner
-// does not abandon a request when the reply wait ends, so a slow terminate
-// still writes its history and stop receipt.
-func TestControlRelayOwnerFinishesARequestItsCallerStoppedWaitingFor(t *testing.T) {
-	bus, owners := &relayTestBus{}, newRelayTestOwners()
-	a := startRelayTestReplica(t, bus, owners)
-	b := startRelayTestReplica(t, bus, owners)
-	a.relay.replyTimeout = 50 * time.Millisecond
-	b.relay.replyTimeout = 50 * time.Millisecond
-
-	release, ctxErr := make(chan struct{}), make(chan error, 1)
-	a.relay.Handle(func(ctx context.Context, _, _ string, _ json.RawMessage) json.RawMessage {
-		<-release
-		ctxErr <- ctx.Err()
-		return nil
-	})
-	reg := a.hub.Register("s1", registrationTestConn{})
-	t.Cleanup(func() { a.hub.Unregister(reg) })
-	waitForRelayOwner(t, owners, "s1", a.relay.id)
-
-	if _, outcome := b.relay.Forward(context.Background(), "s1", "terminate", nil); outcome != ControlRelayNoReply {
-		t.Fatalf("slow owner = %v, want no reply", outcome)
-	}
-	close(release)
-	if err := <-ctxErr; err != nil {
-		t.Fatalf("the owner's request context ended with the reply wait: %v", err)
 	}
 }
 
@@ -365,181 +319,88 @@ func TestControlRelayLaneOwnershipFollowsTheNewestConnection(t *testing.T) {
 	waitForRelayOwner(t, owners, "s1", "")
 }
 
-// gatedRelayTestOwners holds every Claim until gate closes, standing in for a
-// slow Redis round trip, and records the order the claims completed in.
-type gatedRelayTestOwners struct {
-	*relayTestOwners
-	gate     chan struct{}
-	inFlight atomic.Int64
-	mu       sync.Mutex
-	claimed  []string
-}
-
-func (o *gatedRelayTestOwners) Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time) error {
-	o.inFlight.Add(1)
-	<-o.gate
-	o.mu.Lock()
-	o.claimed = append(o.claimed, sessionID)
-	o.mu.Unlock()
-	return o.relayTestOwners.Claim(ctx, sessionID, owner, connectedAt)
-}
-
-// TestControlRelayRefreshDoesNotSerializeBehindTheRoundTrip: a sweep over
-// many lanes renews more than one claim per round trip, so it does not
-// outlast the TTL on a large replica, and a lane that opens during the sweep
-// is claimed between batches instead of after every other lane.
-func TestControlRelayRefreshDoesNotSerializeBehindTheRoundTrip(t *testing.T) {
-	owners := &gatedRelayTestOwners{relayTestOwners: newRelayTestOwners(), gate: make(chan struct{})}
-	hub := NewRealtimeHub()
-	relay := NewControlRelayWithOwners(hub, owners)
-	const lanes = 32
-	for i := range lanes {
-		hub.Register(fmt.Sprintf("s%d", i), registrationTestConn{})
-	}
-	bus := &relayTestBus{}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	if err := relay.Start(ctx, bus.publish, bus.subscribe); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for owners.inFlight.Load() < 2 {
-		if time.Now().After(deadline) {
-			close(owners.gate)
-			t.Fatalf("refresh claims in flight = %d, want more than one round trip at a time", owners.inFlight.Load())
-		}
-		//nolint:forbidigo // Polls observable state: the sweep runs on the relay's goroutine.
-		time.Sleep(5 * time.Millisecond)
-	}
-
-	hub.Register("opened-mid-sweep", registrationTestConn{})
-	close(owners.gate)
-	waitForRelayOwner(t, owners.relayTestOwners, "opened-mid-sweep", relay.id)
-	owners.mu.Lock()
-	defer owners.mu.Unlock()
-	if position := slices.Index(owners.claimed, "opened-mid-sweep"); position < 0 || position >= lanes {
-		t.Fatalf("the lane that opened mid-sweep was claimed at position %d of %v, after the whole sweep", position, owners.claimed)
-	}
-}
-
-// TestRedisControlRelayOwners checks the ownership scripts against Redis.
-func TestRedisControlRelayOwners(t *testing.T) {
-	endpoint := os.Getenv("SILO_TEST_REDIS_URL")
-	if endpoint == "" {
-		t.Skip("SILO_TEST_REDIS_URL required for the Redis lane ownership test")
-	}
-	opts, err := redis.ParseURL(endpoint)
-	if err != nil {
-		t.Fatalf("parse SILO_TEST_REDIS_URL: %v", err)
-	}
-	client := redis.NewClient(opts)
+// A connection that takes the lane from a ready one is not ready itself, and the
+// ready one can get the lane back. The observer learns of both.
+func TestControlRelayReportsEveryReadinessChange(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { _ = client.Close() })
-	ctx := context.Background()
-	owners := &redisControlRelayOwners{client: client, ttl: time.Minute}
-	sessionID := "control-relay-test-" + time.Now().Format("150405.000000000")
-	t.Cleanup(func() { client.Del(ctx, controlRelayLaneKey(sessionID)) })
+	a, b := NewControlRelay(NewRealtimeHub(), client), NewControlRelay(NewRealtimeHub(), client)
+	var told []bool
+	a.ObserveReady(func(_ string, ready bool) { told = append(told, ready) })
+	b.ObserveReady(func(_ string, ready bool) { told = append(told, ready) })
 
-	owner := func() string {
-		value, err := owners.Owner(ctx, sessionID)
-		if err != nil {
-			t.Fatalf("Owner: %v", err)
-		}
-		return value
+	a.hub.MarkReady(a.hub.Register("s", registrationTestConn{}))
+	a.applyLaneEvent(t.Context(), "s")
+	unready := b.hub.Register("s", registrationTestConn{})
+	b.applyLaneEvent(t.Context(), "s")
+	b.refresh(t.Context())
+	if ready, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; ready || !recorded {
+		t.Fatalf("ready %v, recorded %v, want a record of a connection that is not ready", ready, recorded)
 	}
-	if owner() != "" {
-		t.Fatal("fresh session has an owner")
+	// A server too old to record readiness takes the lane; the live row decides.
+	lane := client.Get(t.Context(), "silo:playback:lane:s").Val()
+	client.Set(t.Context(), "silo:playback:lane:s", "9999999999999999 older-server", 0)
+	if _, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; recorded {
+		t.Fatal("the record of a replaced connection still counts")
 	}
-	older := time.Now()
-	newer := older.Add(time.Second)
-	if err := owners.Claim(ctx, sessionID, "a", older); err != nil || owner() != "a" {
-		t.Fatalf("claim of a free key: %v, owner %q", err, owner())
+	client.Set(t.Context(), "silo:playback:lane:s", lane, 0)
+	b.hub.Unregister(unready)
+	b.applyLaneEvent(t.Context(), "s")
+	if _, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; recorded {
+		t.Fatal("a closed connection is still recorded")
 	}
-	if err := owners.Claim(ctx, sessionID, "a", older); err != nil || owner() != "a" {
-		t.Fatalf("refresh of the caller's claim: %v, owner %q", err, owner())
+	a.refresh(t.Context())
+	a.refresh(t.Context())
+	if !a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {
+		t.Fatal("not shown as ready again")
 	}
-	if err := owners.Claim(ctx, sessionID, "b", newer); err != nil || owner() != "b" {
-		t.Fatalf("claim for a newer connection: %v, owner %q", err, owner())
-	}
-	if err := owners.Claim(ctx, sessionID, "a", older); err != nil || owner() != "b" {
-		t.Fatalf("an older connection took the claim: %v, owner %q", err, owner())
-	}
-	if err := owners.Claim(ctx, sessionID, "a", newer); err != nil || owner() != "b" {
-		t.Fatalf("a tie went to the lesser owner id: %v, owner %q", err, owner())
-	}
-	if err := owners.Release(ctx, sessionID, "a"); err != nil || owner() != "b" {
-		t.Fatalf("release of another replica's claim: %v, owner %q", err, owner())
-	}
-	if ttl := client.PTTL(ctx, controlRelayLaneKey(sessionID)).Val(); ttl <= 0 || ttl > time.Minute {
-		t.Fatalf("claim TTL = %s", ttl)
-	}
-	if err := owners.Release(ctx, sessionID, "b"); err != nil || owner() != "" {
-		t.Fatalf("release: %v, owner %q", err, owner())
+	if !slices.Equal(told, []bool{true, false, true}) {
+		t.Fatalf("told %v, want connected, gone and connected, once each", told)
 	}
 }
 
-func TestControlRelayRefreshRepairsADroppedTakeover(t *testing.T) {
-	owners := newRelayTestOwners()
-	hubA, hubB := NewRealtimeHub(), NewRealtimeHub()
-	a, b := NewControlRelayWithOwners(hubA, owners), NewControlRelayWithOwners(hubB, owners)
-	hubA.Register("s1", registrationTestConn{})
-	a.refresh(context.Background())
-	olderAt, _ := hubA.LaneConnectedAt("s1")
-	for {
-		hubB.Register("s1", registrationTestConn{})
-		if newerAt, _ := hubB.LaneConnectedAt("s1"); newerAt.After(olderAt) {
-			break
-		}
-	}
-	b.refresh(context.Background())
-	a.refresh(context.Background())
-	if got := owners.get("s1"); got != b.id {
-		t.Fatalf("owner after refreshes = %q, want the newest connection's replica", got)
+// The claim of a closed connection hides a player connected to another server. A
+// release that failed is retried, also when its player never said hello, by the
+// next refresh or by a shutdown that comes first.
+func TestControlRelayRetriesAFailedRelease(t *testing.T) {
+	for name, retry := range map[string]func(*ControlRelay){
+		"refresh":  func(r *ControlRelay) { r.refresh(t.Context()) },
+		"shutdown": (*ControlRelay).releaseAll,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := miniredis.RunT(t)
+			client := redis.NewClient(&redis.Options{Addr: server.Addr(), MaxRetries: -1})
+			t.Cleanup(func() { _ = client.Close() })
+			relay := NewControlRelay(NewRealtimeHub(), client)
+			registration := relay.hub.Register("s", registrationTestConn{})
+			relay.applyLaneEvent(t.Context(), "s")
+			relay.hub.Unregister(registration)
+			server.SetError("unavailable")
+			relay.applyLaneEvent(t.Context(), "s")
+			server.SetError("")
+			if len(server.Keys()) == 0 {
+				t.Fatal("the release did not fail")
+			}
+			retry(relay)
+			if keys := server.Keys(); len(keys) != 0 {
+				t.Fatalf("still recorded: %v", keys)
+			}
+		})
 	}
 }
 
-// TestControlRelayWaitsLongerOnlyForARequestThatWaitsForThePlayer: a message
-// gets the extra reply time its owner spends waiting for the player, and other
-// requests keep the usual reply timeout, so a terminate whose owner died falls
-// back on schedule.
-func TestControlRelayWaitsLongerOnlyForARequestThatWaitsForThePlayer(t *testing.T) {
-	bus, owners := &relayTestBus{}, newRelayTestOwners()
-	a := startRelayTestReplica(t, bus, owners)
-	b := startRelayTestReplica(t, bus, owners)
-	b.relay.replyTimeout = 50 * time.Millisecond
-
-	// The owner holds every request until the gate opens, standing in for
-	// its wait for the player.
-	gate, entered := make(chan struct{}), make(chan struct{}, 2)
-	var openGate sync.Once
-	release := func() { openGate.Do(func() { close(gate) }) }
-	t.Cleanup(release)
-	a.relay.Handle(func(ctx context.Context, _, _ string, _ json.RawMessage) json.RawMessage {
-		entered <- struct{}{}
-		select {
-		case <-gate:
-		case <-ctx.Done():
-		}
-		return json.RawMessage(`{}`)
-	})
-	reg := a.hub.Register("s1", registrationTestConn{})
-	t.Cleanup(func() { a.hub.Unregister(reg) })
-	waitForRelayOwner(t, owners, "s1", a.relay.id)
-
-	waited := make(chan ControlRelayOutcome, 1)
-	go func() {
-		_, outcome := b.relay.ForwardWaiting(context.Background(), "s1", "command", nil, 10*time.Second)
-		waited <- outcome
-	}()
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the owner never received the waiting request")
+// A hello that was read before the connection was replaced says nothing about
+// the connection that replaced it.
+func TestRealtimeHubIgnoresTheHelloOfAReplacedConnection(t *testing.T) {
+	hub := NewRealtimeHub()
+	old := hub.Register("s", registrationTestConn{})
+	current := hub.Register("s", registrationTestConn{})
+	hub.MarkReady(old)
+	if hub.Ready("s") || !errors.Is(hub.SendReady("s", "pause", func() { t.Error("a refused command ran its write hook") }), ErrRealtimeConnectionNotReady) {
+		t.Fatal("the replaced connection's hello made the new one ready")
 	}
-	if _, outcome := b.relay.Forward(context.Background(), "s1", "terminate", nil); outcome != ControlRelayNoReply {
-		t.Fatalf("a request without the extra wait = %v, want no reply", outcome)
-	}
-	release()
-	if outcome := <-waited; outcome != ControlRelayHandled {
-		t.Fatalf("a request with the extra wait = %v, want handled", outcome)
+	hub.MarkReady(current)
+	if err := hub.SendReady("s", "pause", func() {}); err != nil {
+		t.Fatal(err)
 	}
 }

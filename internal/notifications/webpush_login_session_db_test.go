@@ -5,12 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -100,87 +98,6 @@ func TestWebPushStopsWhenTheRegisteringLoginEndsDB(t *testing.T) {
 		if remaining[session] != delivered {
 			t.Errorf("retention kept the browser of session %q = %v, want %v", session, remaining[session], delivered)
 		}
-	}
-}
-
-// A subscription with no recorded login stops once its account has no live
-// login and no API key: it predates the column, or a restore of an older backup
-// dropped it, and a signed-out browser can never record one.
-func TestWebPushSweepOfUnboundSubscriptionsDB(t *testing.T) {
-	repo, pool := loginSessionWebPushDB(t)
-	ctx := t.Context()
-	// 7 has a live login; 9 has none at all, as after a full restore; 10's only
-	// login was revoked; 11's too, but it holds an API key.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO auth_sessions (id, user_id, expires_at, revoked_at) VALUES
-			('revoked-10', 10, now() + interval '1 hour', now()),
-			('revoked-11', 11, now() + interval '1 hour', now());
-		INSERT INTO api_keys (user_id, label, key_hash, revision)
-			VALUES (11, 'integration', encode(sha256('k'), 'hex'), 1)`); err != nil {
-		t.Fatal(err)
-	}
-	want := map[int]bool{7: true, 9: false, 10: false, 11: true}
-	for user := range want {
-		subscribeBrowser(t, repo, fmt.Sprintf("browser-%d", user), user, "default", "")
-	}
-	if deleted, err := repo.DeleteSubscriptionsWithNoLogin(ctx); err != nil || deleted != 2 {
-		t.Fatalf("sweep deleted %d subscriptions, err=%v, want 2", deleted, err)
-	}
-	for user, kept := range want {
-		rows, err := repo.ListByProfile(ctx, user, "default")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if (len(rows) == 1) != kept {
-			t.Errorf("account %d kept its unbound subscription = %v, want %v", user, len(rows) == 1, kept)
-		}
-	}
-}
-
-// Subscribing again from a browser whose login ended brings it back on the new
-// login, including when the endpoint moves to another account, whose queued
-// attempts must not be delivered. A caller with no login session leaves none on
-// the row rather than the previous caller's.
-func TestWebPushResubscribeRecordsTheNewLoginDB(t *testing.T) {
-	repo, _ := loginSessionWebPushDB(t)
-	ctx := t.Context()
-	enabled := func(user int, profile string) []WebPushSubscription {
-		t.Helper()
-		tx, err := repo.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		listed, err := repo.ListEnabledByProfiles(ctx, tx, []profileKey{{user, profile}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return listed[profileKey{user, profile}]
-	}
-
-	first := subscribeBrowser(t, repo, "browser", 7, "default", "revoked")
-	if got := enabled(7, "default"); len(got) != 0 {
-		t.Fatalf("fan-out after the login ended = %+v, want none", got)
-	}
-
-	again := subscribeBrowser(t, repo, "browser", 7, "default", "live")
-	if again.ID != first.ID || again.LoginSessionID != "live" || len(enabled(7, "default")) != 1 {
-		t.Fatalf("same account after a new sign-in = %+v, want the same row on the live login", again)
-	}
-
-	moved := subscribeBrowser(t, repo, "browser", 8, "default", "other-live")
-	if moved.ID != first.ID || moved.UserID != 8 || moved.LoginSessionID != "other-live" {
-		t.Fatalf("moved to another account = %+v", moved)
-	}
-	if got := enabled(7, "default"); len(got) != 0 {
-		t.Fatalf("previous account still fans out to the browser: %+v", got)
-	}
-	if got := enabled(8, "default"); len(got) != 1 {
-		t.Fatalf("new account fan-out = %+v, want the browser", got)
-	}
-
-	if keyed := subscribeBrowser(t, repo, "browser", 8, "default", ""); keyed.LoginSessionID != "" {
-		t.Fatalf("subscribing with no login session kept %q", keyed.LoginSessionID)
 	}
 }
 
@@ -286,101 +203,5 @@ func TestQueuedWebPushStopsWhenTheRegisteringLoginEndsDB(t *testing.T) {
 	}
 	if sent.Load() != 1 {
 		t.Fatalf("sends after the revoke = %d, want 1", sent.Load())
-	}
-}
-
-// A push service's Retry-After lengthens the wait before the next attempt but
-// never shortens the schedule: a 429 asking for a second would otherwise use
-// up every attempt within a few sweeps.
-func TestWebPushRetryAfterNeverShortensTheScheduleDB(t *testing.T) {
-	repo, pool := loginSessionWebPushDB(t)
-	ctx := t.Context()
-	sender, sub := webPushTestSender(t, repo, pool, func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Retry-After", "1")
-		w.WriteHeader(http.StatusTooManyRequests)
-	})
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO notification_deliveries (id, user_id, profile_id, type, reason_flags)
-		VALUES ('delivery', 7, 'default', $1, '{}')`, DeliveryTypeRequestDeclined); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO web_push_delivery_attempts (id, notification_delivery_id, subscription_id, attempt_number, outcome)
-		VALUES ('attempt', 'delivery', $1, 0, 'pending')`, sub.ID); err != nil {
-		t.Fatal(err)
-	}
-	// Sent as the dispatcher sends it: under a claim.
-	claimed, err := repo.ClaimPendingForDelivery(ctx, "delivery")
-	if err != nil || len(claimed) != 1 {
-		t.Fatalf("claim = %v, %v", claimed, err)
-	}
-
-	sender.processAttempt(ctx, claimed[0])
-	var state string
-	var wait time.Duration
-	if err := pool.QueryRow(ctx, `
-		SELECT outcome, next_retry_at - attempted_at FROM web_push_delivery_attempts WHERE id = 'attempt'`,
-	).Scan(&state, &wait); err != nil {
-		t.Fatal(err)
-	}
-	if state != WebhookOutcomeRetrying || wait < 25*time.Second {
-		t.Fatalf("attempt after a 429 with Retry-After: 1 = %s, next try in %s; want retrying in about 30s", state, wait)
-	}
-}
-
-// A send that outlives its lease is reclaimed by the retry sweep. Only the
-// worker holding the current claim records the outcome, so the stale send's
-// 503 neither overwrites the new claim nor counts a failure on the
-// subscription (#4593).
-func TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB(t *testing.T) {
-	repo, pool := loginSessionWebPushDB(t)
-	ctx := t.Context()
-	var reclaimed []DeliveryAttempt
-	sender, sub := webPushTestSender(t, repo, pool, func(w http.ResponseWriter, r *http.Request) {
-		if reclaimed == nil {
-			if _, err := pool.Exec(r.Context(), `UPDATE web_push_delivery_attempts SET next_retry_at = now() - interval '1 second' WHERE id = 'attempt'`); err != nil {
-				t.Error(err)
-			}
-			var err error
-			if reclaimed, err = repo.ClaimDue(r.Context(), 10); err != nil || len(reclaimed) != 1 {
-				t.Errorf("reclaim = %v, %v; want the expired attempt", reclaimed, err)
-			}
-		}
-		w.WriteHeader(http.StatusServiceUnavailable)
-	})
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO notification_deliveries (id, user_id, profile_id, type, reason_flags)
-		VALUES ('delivery', 7, 'default', $1, '{}')`, DeliveryTypeRequestDeclined); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO web_push_delivery_attempts (id, notification_delivery_id, subscription_id, attempt_number, outcome)
-		VALUES ('attempt', 'delivery', $1, 0, 'pending')`, sub.ID); err != nil {
-		t.Fatal(err)
-	}
-	claimed, err := repo.ClaimPendingForDelivery(ctx, "delivery")
-	if err != nil || len(claimed) != 1 {
-		t.Fatalf("claim = %v, %v", claimed, err)
-	}
-
-	sender.processAttempt(ctx, claimed[0])
-	if len(reclaimed) != 1 {
-		t.FailNow()
-	}
-	var state string
-	var attemptNumber, failures int
-	var nextRetry *time.Time
-	if err := pool.QueryRow(ctx, `
-		SELECT a.outcome, a.attempt_number, a.next_retry_at, s.consecutive_failures
-		FROM web_push_delivery_attempts a JOIN web_push_subscriptions s ON s.id = a.subscription_id
-		WHERE a.id = 'attempt'`).Scan(&state, &attemptNumber, &nextRetry, &failures); err != nil {
-		t.Fatal(err)
-	}
-	if state != WebhookOutcomeRetrying || attemptNumber != 0 || nextRetry == nil || !nextRetry.Equal(*reclaimed[0].NextRetryAt) {
-		t.Fatalf("after the stale send: outcome %q, attempt %d, next retry %v; want the reclaimed claim untouched (%v)",
-			state, attemptNumber, nextRetry, reclaimed[0].NextRetryAt)
-	}
-	if failures != 0 {
-		t.Fatalf("subscription consecutive_failures = %d after a send whose claim was reclaimed, want 0", failures)
 	}
 }

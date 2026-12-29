@@ -2,6 +2,8 @@ package userdb
 
 import (
 	"context"
+	"sync/atomic"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -9,9 +11,11 @@ import (
 
 // SQLiteProvider implements userstore.UserStoreProvider using the SQLite pool.
 type SQLiteProvider struct {
-	pool            *UserDBPool
-	cleanup         *partyCleanup
-	profileDefaults settingsresolve.ServerSettings
+	offlineClockFloor atomic.Pointer[time.Time]
+	playbackClock     func(context.Context) (time.Time, error)
+	pool              *UserDBPool
+	cleanup           *partyCleanup
+	profileDefaults   settingsresolve.ServerSettings
 }
 
 func (p *SQLiteProvider) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteProvider {
@@ -22,6 +26,12 @@ func (p *SQLiteProvider) WithProfileDefaults(reader settingsresolve.ServerSettin
 // NewSQLiteProvider wraps an existing UserDBPool as a UserStoreProvider.
 func NewSQLiteProvider(pool *UserDBPool) *SQLiteProvider {
 	return &SQLiteProvider{pool: pool}
+}
+
+// WithPlaybackClock orders explicit writes against timestamps from the attempt store.
+func (p *SQLiteProvider) WithPlaybackClock(clock func(context.Context) (time.Time, error)) *SQLiteProvider {
+	p.playbackClock = clock
+	return p
 }
 
 // Compile-time interface check.
@@ -36,6 +46,8 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	store := NewSQLiteUserStore(udb.DB).WithProfileDefaults(p.profileDefaults)
 	store.userID = userID
 	store.cleanup = p.cleanup
+	store.playbackClock = p.playbackClock
+	store.offlineClockFloor = &p.offlineClockFloor
 	return store, nil
 }
 

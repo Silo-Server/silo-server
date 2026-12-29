@@ -167,6 +167,11 @@ func buildConcatListSpan(input string, entries []listEntry, span float64) ([]byt
 	}
 	var list bytes.Buffer
 	list.WriteString("ffconcat version 1.0\n")
+	if len(entries) > 1 {
+		// The list samples one immutable source. Silo FFmpeg can reuse its
+		// open MP4 sample table. Other builds ignore this comment.
+		list.WriteString("#silo-reuse-input\n")
+	}
 	for _, entry := range entries {
 		list.WriteString("file " + quoted + "\n" + options)
 		list.WriteString("file_packet_meta " + sampleMetadataKey + " " + formatSampleSeconds(entry.sample) + "\n")

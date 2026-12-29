@@ -10,8 +10,7 @@ import (
 )
 
 // ErrProviderNotFound reports a provider slug no enabled installation on this
-// host declares. The plugin service and the proxy's bearer routes share it so
-// the API can tell "unknown provider" from a failed call.
+// host declares, so the API can tell "unknown provider" from a failed call.
 var ErrProviderNotFound = errors.New("network access provider not found")
 
 // Provider states as reported by network_access_provider.v1 plugins.
@@ -37,9 +36,7 @@ type Listener struct {
 // through RuntimeHost.ReportNetworkAccessStatus. It mirrors the SDK's
 // NetworkAccessStatus without depending on the generated types so the
 // packages that consume it (API handlers, stream URL selection) stay free of
-// the plugin SDK. The JSON form is what a proxy node answers the API's
-// bearer-authenticated network-access routes with; it carries auth_url and
-// error because those routes take the node bearer, unlike the public /health
+// the plugin SDK. It carries auth_url and error, unlike the public /health
 // report (NodeProviderStatus).
 type Status struct {
 	InstallationID   int        `json:"installation_id"`

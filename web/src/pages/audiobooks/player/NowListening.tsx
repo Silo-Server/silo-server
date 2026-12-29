@@ -102,6 +102,7 @@ export function NowListening({
   return (
     <div
       ref={rootRef}
+      data-nav-scope
       className="audiobook-player bg-background fixed inset-0 z-50 flex flex-col overflow-y-auto"
       style={tintStyle}
     >

@@ -14,15 +14,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
-// HostScopeAPI is the instance-state scope of the api host. Proxy nodes use
-// NodeHostScope. The scope is derived by the host, never by the plugin.
+// HostScopeAPI is the instance-state scope of the api host, the only host
+// that runs plugins. The scope is derived by the host, never by the plugin.
 const HostScopeAPI = "api"
-
-// NodeHostScope returns the instance-state scope of one proxy node,
-// "node:<stream_nodes.id>".
-func NodeHostScope(nodeRowID int64) string {
-	return "node:" + strconv.FormatInt(nodeRowID, 10)
-}
 
 // InstanceStateStore stores plugin_instance_state rows: one encrypted value
 // per installation, host scope and key. Values are sealed with the server

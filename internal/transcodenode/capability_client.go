@@ -13,15 +13,23 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 const maxHWCapabilitiesResponseBytes = 1 << 20
 
+// Only readers that understand the live retry hint can use partial reports.
+// Neither header changes the stored report or its hash.
+const (
+	acceptToneMapTimeoutsHeader = "X-Silo-Accept-Tone-Map-Timeouts"
+	toneMapProbeTimeoutHeader   = "X-Silo-Tone-Map-Probe-Timeout"
+)
+
 // FetchHWCapabilities performs the authenticated capability request to the
 // worker of kind target at nodeURL with redirect refusal and a bounded
 // response. Proxies serve the same route, so the caller names the kind it
-// holds the URL as: the keyring signs a proxy with the shared secret and a
-// transcode node with its own key, and refuses a kind not registered there.
+// holds the URL as: the keyring signs with that node's own key, and refuses
+// a kind not registered there.
 // The supplied client is shallow-cloned so its transport, timeout, and cookie
 // jar remain available without mutating its redirect policy.
 func FetchHWCapabilities(ctx context.Context, baseClient *http.Client, nodeURL string, target nodeauth.Target, keys nodeauth.Keyring) (playback.HWAccelInfo, int, error) {
@@ -46,6 +54,9 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(nodeURL, "/")+"/hw-capabilities", nil)
 	if err != nil {
 		return playback.HWAccelInfo{}, nil, 0, logredact.SanitizeURLError(err)
+	}
+	if target == nodeauth.TargetTranscode {
+		request.Header.Set(acceptToneMapTimeoutsHeader, "1")
 	}
 	if err := nodeauth.SignWith(request, target, nodeURL, keys); err != nil {
 		return playback.HWAccelInfo{}, nil, 0, err
@@ -80,6 +91,12 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	var info playback.HWAccelInfo
 	if err := json.Unmarshal(data, &info); err != nil {
 		return playback.HWAccelInfo{}, nil, response.StatusCode, err
+	}
+	// HTTP intermediaries can combine repeated fields into a single list.
+	for _, value := range response.Header.Values(toneMapProbeTimeoutHeader) {
+		for kind := range strings.SplitSeq(value, ",") {
+			info.MarkVulkanTimeout(tonemap.SourceKind(strings.TrimSpace(kind)))
+		}
 	}
 	return info, data, response.StatusCode, nil
 }

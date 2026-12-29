@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -422,7 +423,7 @@ func (s *Scanner) findOrCreatePodcastShowTx(ctx context.Context, tx pgx.Tx, fold
 	if s.itemRepo == nil {
 		return "", false, errors.New("itemRepo not configured on Scanner")
 	}
-	existingID, err := s.fileRepo.FindContentIDByRootPathTx(ctx, tx, folderID, folderPath, "podcast")
+	existingID, err := findContentIDByRootPath(ctx, tx, folderID, folderPath, "podcast")
 	if err != nil {
 		return "", false, fmt.Errorf("find podcast by root path: %w", err)
 	}
@@ -462,6 +463,9 @@ func (s *Scanner) updatePodcastShowTx(ctx context.Context, tx pgx.Tx, contentID 
 	return nil
 }
 
+// applyPodcastShowMetadata copies the show's parsed metadata onto the item and
+// reports whether that changed it. A field an admin locked stays: the item
+// write keeps it, so counting it as changed would write the item every scan.
 func applyPodcastShowMetadata(item *models.MediaItem, show *parsedPodcastShow) bool {
 	if item == nil || show == nil {
 		return false
@@ -471,16 +475,18 @@ func applyPodcastShowMetadata(item *models.MediaItem, show *parsedPodcastShow) b
 		item.Type = "podcast"
 		changed = true
 	}
-	if item.Title != show.Title {
-		item.Title = show.Title
-		changed = true
+	if !slices.Contains(item.LockedFields, lockedFieldName) {
+		if item.Title != show.Title {
+			item.Title = show.Title
+			changed = true
+		}
+		sortTitle := titleutil.DeriveDefaultSortTitle(show.Title)
+		if item.SortTitle != sortTitle {
+			item.SortTitle = sortTitle
+			changed = true
+		}
 	}
-	sortTitle := titleutil.DeriveDefaultSortTitle(show.Title)
-	if item.SortTitle != sortTitle {
-		item.SortTitle = sortTitle
-		changed = true
-	}
-	if item.Year != show.Year {
+	if item.Year != show.Year && !slices.Contains(item.LockedFields, lockedFieldReleaseDates) {
 		item.Year = show.Year
 		changed = true
 	}
@@ -528,7 +534,7 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 				continue
 			}
 			if !mf.missing {
-				if err := s.fileRepo.MarkMissing(ctx, mf.id, mf.path, now); err != nil {
+				if err := s.fileRepo.MarkMissing(ctx, folder.ID, mf.id, mf.path, now); err != nil {
 					if errors.Is(err, ErrFileNotFound) {
 						// Another scan relinked or deleted the row since
 						// it was read.

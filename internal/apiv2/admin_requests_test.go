@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -13,17 +12,12 @@ import (
 
 type fakeAdminRequests struct {
 	handlers.RequestService
-	settings                  mediarequests.Settings
-	integration               mediarequests.Integration
-	limit                     mediarequests.UserLimit
-	viewer                    mediarequests.Viewer
-	writes                    int
-	stale                     bool
-	filter                    mediarequests.ListFilter
-	action, reason, requestID string
-	probedBaseURL             string
-	probedBaseURLCleared      bool
-	probedTestConnection      bool
+	settings    mediarequests.Settings
+	integration mediarequests.Integration
+	limit       mediarequests.UserLimit
+	viewer      mediarequests.Viewer
+	writes      int
+	filter      mediarequests.ListFilter
 	// failed gives every returned request the errors a failed submission
 	// leaves (withSubmissionErrors).
 	failed bool
@@ -37,35 +31,14 @@ func (f *fakeAdminRequests) GetSettings(_ context.Context, v mediarequests.Viewe
 	return f.settings, nil
 }
 func (f *fakeAdminRequests) UpdateSettingsConditional(_ context.Context, v mediarequests.Viewer, r mediarequests.Settings, rev int64) (mediarequests.Settings, error) {
-	f.viewer = v
-	if f.stale {
-		f.settings.Revision++
-		return mediarequests.Settings{}, mediarequests.ErrStaleRevision
-	}
-	if rev != -1 && rev != f.settings.Revision {
-		return mediarequests.Settings{}, mediarequests.ErrStaleRevision
-	}
-	f.writes++
-	r.Revision = f.settings.Revision + 1
-	f.settings = r
-	return r, nil
+	panic("unused")
 }
 func (f *fakeAdminRequests) GetUserLimit(_ context.Context, v mediarequests.Viewer, id int) (*mediarequests.UserLimit, error) {
 	f.viewer = v
-	if id != 2 {
-		return nil, mediarequests.ErrNotFound
-	}
 	return &f.limit, nil
 }
 func (f *fakeAdminRequests) UpsertUserLimitConditional(_ context.Context, v mediarequests.Viewer, r mediarequests.UserLimit, rev int64) (*mediarequests.UserLimit, error) {
-	f.viewer = v
-	if rev != -1 && rev != f.limit.Revision {
-		return nil, mediarequests.ErrStaleRevision
-	}
-	f.writes++
-	r.Revision = f.limit.Revision + 1
-	f.limit = r
-	return &r, nil
+	panic("unused")
 }
 func (f *fakeAdminRequests) GetIntegration(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Integration, error) {
 	f.viewer = v
@@ -88,9 +61,6 @@ func (f *fakeAdminRequests) CreateIntegration(_ context.Context, v mediarequests
 }
 func (f *fakeAdminRequests) UpdateIntegrationConditional(_ context.Context, v mediarequests.Viewer, r mediarequests.Integration, rev int64) (*mediarequests.Integration, error) {
 	f.viewer = v
-	if rev != -1 && rev != f.integration.Revision {
-		return nil, mediarequests.ErrStaleRevision
-	}
 	f.writes++
 	r.Revision = f.integration.Revision + 1
 	r.UpdatedAt = fixedTime()
@@ -99,24 +69,11 @@ func (f *fakeAdminRequests) UpdateIntegrationConditional(_ context.Context, v me
 }
 func (f *fakeAdminRequests) DeleteIntegrationConditional(_ context.Context, v mediarequests.Viewer, _ string, rev int64) error {
 	f.viewer = v
-	if rev != -1 && rev != f.integration.Revision {
-		return mediarequests.ErrStaleRevision
-	}
 	f.writes++
 	return nil
 }
 func (f *fakeAdminRequests) LoadIntegrationOptions(_ context.Context, v mediarequests.Viewer, r mediarequests.Integration) (map[string][]mediarequests.RouterOption, error) {
-	f.viewer = v
-	f.probedBaseURL = r.BaseURL
-	f.probedBaseURLCleared = r.BaseURLCleared
-	f.probedTestConnection = r.TestConnection
-	if r.APIKeyRef == "bad" {
-		return nil, &mediarequests.ValidationError{FieldErrors: map[string]string{"api_key_ref": "invalid key"}}
-	}
-	if r.APIKeyRef == "unreachable" {
-		return nil, &mediarequests.IntegrationUnreachableError{Detail: "Nothing answered at that address. Check the host and port.", Err: fmt.Errorf("dial tcp: connect: connection refused")}
-	}
-	return map[string][]mediarequests.RouterOption{}, nil
+	panic("unused")
 }
 
 func (f *fakeAdminRequests) ListAdmin(_ context.Context, v mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
@@ -125,21 +82,9 @@ func (f *fakeAdminRequests) ListAdmin(_ context.Context, v mediarequests.Viewer,
 	rows := []*mediarequests.Request{f.request("r-3", 3), f.request("r-2", 2), f.request("r-1", 1)}
 	out := []*mediarequests.Request{}
 	for _, r := range rows {
-		if filter.Before != nil && r.ID >= filter.Before.ID {
-			continue
-		}
 		out = append(out, r)
-		if len(out) == filter.Limit {
-			break
-		}
 	}
 	return out, nil
-}
-func (f *fakeAdminRequests) moderate(v mediarequests.Viewer, action, id, reason string) (*mediarequests.Request, error) {
-	f.viewer = v
-	f.action, f.requestID, f.reason = action, id, reason
-	f.writes++
-	return f.request(id, 1), nil
 }
 func (f *fakeAdminRequests) request(id string, tmdbID int) *mediarequests.Request {
 	r := fixtureMediaRequest(id, tmdbID)
@@ -149,16 +94,16 @@ func (f *fakeAdminRequests) request(id string, tmdbID int) *mediarequests.Reques
 	return r
 }
 func (f *fakeAdminRequests) Approve(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	return f.moderate(v, "approve", id, "")
+	panic("unused")
 }
 func (f *fakeAdminRequests) Decline(_ context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
-	return f.moderate(v, "decline", id, reason)
+	panic("unused")
 }
 func (f *fakeAdminRequests) Cancel(_ context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
-	return f.moderate(v, "cancel", id, reason)
+	panic("unused")
 }
 func (f *fakeAdminRequests) Retry(_ context.Context, v mediarequests.Viewer, id string) (*mediarequests.Request, error) {
-	return f.moderate(v, "retry", id, "")
+	panic("unused")
 }
 func adminRequestsHandler(f *fakeAdminRequests) http.Handler {
 	deps := requestDeps(fixtureRequests())

@@ -17,6 +17,7 @@ type rowStore interface {
 	GetTasteProfile(ctx context.Context, userID int, profileID string) ([]float32, error)
 	GetTasteClusters(ctx context.Context, userID int, profileID string) ([]TasteCluster, error)
 	FindTasteProfileCandidatesWithDetails(ctx context.Context, embedding []float32, excludeIDs []string, genres []string, limit int, filter catalog.AccessFilter, mediaType string) ([]ScoredItem, map[string]CandidateDetails, error)
+	readTitleTerms(ctx context.Context, itemIDs []string) (map[string]titleTerms, error)
 	PresentMediaTypes(ctx context.Context, mediaTypes []string, filter catalog.AccessFilter) (map[string]struct{}, error)
 }
 
@@ -28,13 +29,16 @@ type rowBuilder struct {
 	// aversion is the titles the profile turned away, which the rows rank
 	// against (see aversion.apply); nil for none.
 	aversion *aversion
+	// terms is the credits and keywords the profile's taste leans on, which
+	// the rows rank toward (see withSignals).
+	terms tasteTerms
 	// penalized, when set, counts the candidates the aversion pushed down.
 	penalized *int
 }
 
 // withAversion applies the builder's aversion to a pool fetched around
 // query, before MMR ranks it.
-func (b rowBuilder) withAversion(pool []ScoredItem, embeddings map[string][]float32, query []float32) ([]ScoredItem, aversionResult) {
+func (b rowBuilder) withAversion(pool []ScoredItem, embeddings embeddingLookup, query []float32) ([]ScoredItem, aversionResult) {
 	pool, res := b.aversion.apply(pool, embeddings, query)
 	if b.penalized != nil {
 		*b.penalized += res.penalized
@@ -97,7 +101,13 @@ func (b rowBuilder) clusterRows(ctx context.Context, userID int, profileID strin
 			rows = append(rows, ForYouRow{Type: clusterRowType, Label: clusterTitle(c.Label), ClusterIndex: c.ClusterIdx})
 			continue
 		}
-		candidates = b.withRecencyBoost(withQualityPrior(candidates, details, qualityMinSmallPool), details)
+		if candidates, err = b.withSignals(ctx, candidates, details, qualityMinSmallPool); err != nil {
+			failed++
+			slog.WarnContext(ctx, "cluster recommendation signals failed", "component", "recommendations",
+				"user_id", userID, "profile_id", profileID, "cluster_idx", c.ClusterIdx, "error", err)
+			continue
+		}
+		candidates = b.withRecencyBoost(candidates, details)
 		embMap := candidateEmbeddings(details)
 		candidates, averse := b.withAversion(candidates, embMap, c.Embedding)
 		if averse.interestShare(c.TotalWeight) < aversionInterestFloor {
@@ -216,9 +226,14 @@ func (b rowBuilder) mainRow(ctx context.Context, userID int, profileID string, l
 		if err != nil {
 			return nil, fmt.Errorf("find similar for aggregated: %w", err)
 		}
-		pool = b.withRecencyBoost(withQualityPrior(pool, details, 0), details)
+		if pool, err = b.withSignals(ctx, pool, details, 0); err != nil {
+			return nil, fmt.Errorf("main row signals: %w", err)
+		}
+		pool = b.withRecencyBoost(pool, details)
 		embMap := candidateEmbeddings(details)
 		pool, _ = b.withAversion(pool, embMap, embedding)
+		// Type supplements take a type's best candidates in pool order.
+		sortScoredItems(pool)
 		row = applyGenreCap(applyMMR(pool, embMap, b.lambda, limit), candidateGenres(details))
 	}
 	if len(row) == 0 {
@@ -284,7 +299,10 @@ func (b rowBuilder) addTypeSupplements(
 				slog.WarnContext(ctx, "main row type supplement failed", "component", "recommendations", "media_type", mediaType, "error", err)
 				continue
 			}
-			extra = withQualityPrior(extra, extraDetails, 0)
+			if extra, err = b.withSignals(ctx, extra, extraDetails, 0); err != nil {
+				slog.WarnContext(ctx, "main row type supplement signals failed", "component", "recommendations", "media_type", mediaType, "error", err)
+				continue
+			}
 			// Supplements rank against the turned-away titles like the rest
 			// of the row.
 			extra, _ = b.withAversion(extra, candidateEmbeddings(extraDetails), embedding)
@@ -371,14 +389,6 @@ func countMediaType(items []ScoredItem, mediaTypes map[string]string, mediaType 
 		}
 	}
 	return count
-}
-
-func scoredItemIDs(items []ScoredItem) []string {
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		ids = append(ids, item.MediaItemID)
-	}
-	return ids
 }
 
 func mergeScoredCandidates(base []ScoredItem, extra []ScoredItem) []ScoredItem {

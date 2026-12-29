@@ -59,7 +59,7 @@ var compatRecommendationExcludedTypes = []string{compatSeriesType}
 // recommendationItemLoader loads catalog items with the viewer's access
 // applied. *catalog.ItemRepository implements it.
 type recommendationItemLoader interface {
-	GetByIDsWithAccess(ctx context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error)
+	GetListedByIDsWithAccess(ctx context.Context, contentIDs []string, access catalog.AccessFilter) ([]*models.MediaItem, error)
 }
 
 // RecommendationsHandler serves the Jellyfin Movies/Recommendations endpoint
@@ -117,7 +117,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 	}
 	// The Because You Watched rows and the page rows each leave out what the
 	// profile watched; read that once.
-	r = r.WithContext(recommendations.WithWatchedSetMemo(r.Context()))
+	r = r.WithContext(recommendations.WithSignalMemo(r.Context()))
 
 	if h.reader == nil || h.items == nil {
 		writeJSONWithETag(w, r, []recommendationDTO{})
@@ -208,7 +208,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 	// avoid a per-item EnsureAccessible fan-out (audit 2026-05-01 §3.3). The
 	// rows were filtered already; this also applies the compat media-type
 	// exclusions.
-	mediaItems, err := h.items.GetByIDsWithAccess(r.Context(), fetchIDs, filter)
+	mediaItems, err := h.items.GetListedByIDsWithAccess(r.Context(), fetchIDs, filter)
 	if err != nil {
 		slog.WarnContext(r.Context(), "jellycompat: recommendation items failed", "component", "jellycompat",
 			"user_id", session.StreamAppUserID, "profile_id", session.ProfileID, "error", err)

@@ -5,9 +5,11 @@
  * ordinary playback.
  */
 import type { FailureV3 } from "../protocol-v3";
-import { EnginePlayer } from "./EnginePlayer";
+import { EnginePlayer, type EnginePlayerOptions } from "./EnginePlayer";
 import { attachEngineToElement } from "./facade";
 import type { EngineSourceSpec } from "./source";
+
+export type { BrowserEngineOutput } from "./EnginePlayer";
 
 export interface BrowserEngineSession {
   destroy(): void;
@@ -23,6 +25,7 @@ export function attachBrowserEngine(options: {
   surface: HTMLElement;
   source: EngineSourceSpec;
   onFailure: (failure: FailureV3) => void;
+  onOutput?: EnginePlayerOptions["onOutput"];
   /** Data a read from the file received; see EnginePlayerOptions. */
   onMediaData?: (
     request: number,
@@ -41,6 +44,7 @@ export function attachBrowserEngine(options: {
     muted: video.muted,
     playbackRate: video.defaultPlaybackRate,
     onFailure,
+    onOutput: options.onOutput,
     onMediaData,
   });
   const detach = attachEngineToElement(video, player);

@@ -11,8 +11,8 @@ import (
 const maxMP4ProbeSamples = 2_000_000
 
 type mp4SampleTables struct {
-	stsd, stts, ctts, stsz, stsc, offsets, stss []byte
-	offsetWidth                                 int
+	stsd, stts, ctts, stsz, stsc, offsets, stss, sdtp []byte
+	offsetWidth                                       int
 }
 
 func readMP4SampleTables(data []byte) (mp4SampleTables, bool) {
@@ -32,6 +32,8 @@ func readMP4SampleTables(data []byte) (mp4SampleTables, bool) {
 			target = &t.stsc
 		case "stss":
 			target = &t.stss
+		case "sdtp":
+			target = &t.sdtp
 		case "stco", "co64":
 			target = &t.offsets
 			t.offsetWidth = 4
@@ -61,10 +63,11 @@ func mp4Table(data []byte, width int) ([]byte, bool) {
 }
 
 type mp4Runs struct {
-	data   []byte
-	left   uint32
-	value  uint64
-	failed bool
+	data              []byte
+	left              uint32
+	value             uint64
+	shortest, longest uint64
+	failed            bool
 }
 
 func (r *mp4Runs) next() uint64 {
@@ -75,6 +78,12 @@ func (r *mp4Runs) next() uint64 {
 		}
 		r.left, r.value = be.Uint32(r.data), uint64(be.Uint32(r.data[4:]))
 		r.data = r.data[8:]
+		if r.value > 0 {
+			r.longest = max(r.longest, r.value)
+			if r.shortest == 0 || r.value < r.shortest {
+				r.shortest = r.value
+			}
+		}
 		if r.left == 0 {
 			r.failed = true
 			return 0
@@ -114,16 +123,34 @@ func (m mp4SampleTables) readSamples(ctx context.Context, t *mp4ProbeTrack, stor
 		}
 		t.hasCompositionTimes = true
 	}
-	if m.stss != nil && !validMP4SyncSamples(ctx, m.stss, t.sampleCount) {
+	gap := m.syncGap(ctx, t)
+	if gap == 0 {
 		return false
 	}
 	edit, ok := readMP4Edit(edits, t.timescale, movieScale)
 	if !ok {
 		return false
 	}
+	// Keep at most 32 KiB of offsets per EAC3 track. A six-block
+	// syncframe spans 1536 samples. An edit must leave the first one
+	// visible so the opening frame matches FFprobe's decoder input.
+	if storage.size() <= maxTailReadBytes && t.kind == streamAudio && string(t.entry[:4]) == mp4EAC3 &&
+		walk.sampleSize >= 128 && walk.sampleSize <= 4096 && t.sampleCount <= 4096 && edit.skip < 1536 &&
+		len(stts) == 8 && be.Uint32(stts[4:]) == 1536 {
+		t.eac3Offsets = make([]int64, t.sampleCount)
+	}
 	walk.edit = edit
 	*samplesLeft -= t.sampleCount
-	return walk.readChunks(ctx, chunks, stsc, m.offsetWidth, storage) && walk.finish()
+	if !walk.readChunks(ctx, chunks, stsc, m.offsetWidth, storage) || !walk.finish() {
+		return false
+	}
+	// Composition offsets are nonnegative. A pair of successive
+	// timestamps can advance by at most a sample plus the largest offset.
+	t.maxPTSJump = roundMicros(float64(walk.timeRuns.longest+walk.composition.longest) / float64(t.timescale))
+	t.longCompositionOffset = walk.composition.longest >= uint64(t.timescale)
+	t.syncSeconds = float64(gap) * float64(walk.timeRuns.longest) / float64(t.timescale)
+	t.peakRate = float64(t.timescale) / float64(max(walk.timeRuns.shortest, 1))
+	return true
 }
 
 type mp4Samples struct {
@@ -217,6 +244,9 @@ func (w *mp4Samples) sample(offset, storageEnd int64) (int64, bool) {
 	if w.seen == 0 {
 		t.first = span
 	}
+	if t.eac3Offsets != nil {
+		t.eac3Offsets[w.seen] = offset
+	}
 	delta, pts := w.timeRuns.next(), w.clock
 	if delta == 0 && (t.kind != streamSubtitle || w.seen != t.sampleCount-1) {
 		return 0, false
@@ -281,23 +311,53 @@ func (w *mp4Samples) finish() bool {
 	return t.end > t.start
 }
 
-func validMP4SyncSamples(ctx context.Context, raw []byte, sampleCount uint32) bool {
-	data, ok := mp4Table(raw, 4)
-	if !ok || len(data) == 0 || int64(len(data)/4) > int64(sampleCount) || be.Uint32(data) != 1 {
-		return false
+// FFmpeg marks each sync sample independent and some dependent
+// pictures disposable. Neither flag changes the presentation timeline.
+// Only accept this layout when it agrees with the validated sync table.
+func validMP4Dependencies(ctx context.Context, sync, dependencies []byte) bool {
+	for i, flags := range dependencies {
+		if i%1024 == 0 && ctx.Err() != nil {
+			return false
+		}
+		if len(sync) > 0 && int(be.Uint32(sync)) == i+1 {
+			if flags != 0x20 {
+				return false
+			}
+			sync = sync[4:]
+		} else if flags != 0x10 && flags != 0x18 {
+			return false
+		}
 	}
-	var previous uint32
+	return len(sync) == 0
+}
+
+// syncGap validates the sync table and returns the largest gap
+// in samples, including the final group. Zero means an invalid table.
+func (m mp4SampleTables) syncGap(ctx context.Context, t *mp4ProbeTrack) uint32 {
+	if m.stss == nil && m.sdtp == nil {
+		return 1 // With no sync table every sample is a sync sample.
+	}
+	sampleCount := t.sampleCount
+	data, ok := mp4Table(m.stss, 4)
+	if !ok || len(data) == 0 || int64(len(data)/4) > int64(sampleCount) || be.Uint32(data) != 1 {
+		return 0
+	}
+	if m.sdtp != nil && (t.kind != streamVideo || int(sampleCount) != len(m.sdtp) || !validMP4Dependencies(ctx, data, m.sdtp)) {
+		return 0
+	}
+	var previous, gap uint32
 	for len(data) > 0 {
 		if len(data)%4096 == 0 && ctx.Err() != nil {
-			return false
+			return 0
 		}
 		at := be.Uint32(data)
 		if at <= previous || at > sampleCount {
-			return false
+			return 0
 		}
+		gap = max(gap, at-previous)
 		previous, data = at, data[4:]
 	}
-	return true
+	return max(gap, sampleCount-previous+1)
 }
 
 type mp4Edit struct {

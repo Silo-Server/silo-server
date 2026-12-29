@@ -41,6 +41,7 @@ type PopulationStore interface {
 	Release(context.Context, FetchClaim) error
 	Cooldown(context.Context, string, string, time.Time) error
 	Cached(context.Context, int, string) (map[string]Result, error)
+	Settled(context.Context, int, string, map[string]string) (map[string]Result, bool, error)
 	CooldownEnd(context.Context, map[string]string) (time.Time, error)
 	Candidates(context.Context, map[string]string) ([]int, error)
 }
@@ -155,6 +156,54 @@ func (s *DBPopulationStore) Cached(ctx context.Context, fileID int, identity str
 		results[provider] = result
 	}
 	return results, rows.Err()
+}
+
+// Settled reports whether a lookup of the file would ask no provider: Claim
+// without force would refuse each of providers (an ID to revision map),
+// because its answer for identity is fresh, it is backing off after a
+// failure, or it is cooling down, and no other pass holds the file. It then
+// returns the cached answers, as Cached does. It takes no lease and writes
+// nothing.
+func (s *DBPopulationStore) Settled(ctx context.Context, fileID int, identity string, providers map[string]string) (map[string]Result, bool, error) {
+	providerIDs, revisions := providerArrays(providers)
+	rows, err := s.pool.Query(ctx, `SELECT requested.provider,
+			CASE WHEN state.identity_key=$2 THEN state.result END,
+			COALESCE(state.lease_until>now(),false) OR COALESCE(pass.lease_until>now(),false)
+			OR (NOT EXISTS (SELECT 1 FROM marker_provider_cooldowns c WHERE c.provider=requested.provider AND c.provider_revision=requested.revision AND c.retry_at>now())
+				AND (state.media_file_id IS NULL OR state.identity_key<>$2 OR state.provider_revision<>requested.revision
+					OR state.retry_at<=now() OR state.outcome='on_demand'))
+		FROM unnest($3::text[],$4::text[]) requested(provider,revision)
+		LEFT JOIN marker_fetch_state state ON state.media_file_id=$1 AND state.provider=requested.provider
+		LEFT JOIN marker_fetch_state pass ON pass.media_file_id=$1 AND pass.provider=$5`,
+		fileID, identity, providerIDs, revisions, populationLease)
+	if err != nil {
+		return nil, false, fmt.Errorf("load marker lookup state: %w", err)
+	}
+	defer rows.Close()
+	results := make(map[string]Result, len(providers))
+	for rows.Next() {
+		var provider string
+		var payload []byte
+		var due bool
+		if err := rows.Scan(&provider, &payload, &due); err != nil {
+			return nil, false, fmt.Errorf("scan marker lookup state: %w", err)
+		}
+		if due {
+			return nil, false, nil
+		}
+		if payload == nil {
+			continue
+		}
+		var result Result
+		if err := json.Unmarshal(payload, &result); err != nil {
+			return nil, false, fmt.Errorf("decode cached marker results: %w", err)
+		}
+		results[provider] = result
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("iterate marker lookup state: %w", err)
+	}
+	return results, true, nil
 }
 
 func (s *DBPopulationStore) Cooldown(ctx context.Context, provider, revision string, until time.Time) error {

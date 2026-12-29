@@ -7,10 +7,6 @@ GET /downloads/file/{token}	media	transfer	viewer_egress	false	true
 HEAD /downloads/file/{token}	media	transfer	viewer_egress	false	true
 GET /hw-capabilities	non-media
 GET /metrics	non-media
-GET /network-access/status	non-media
-POST /network-access/{provider}/connect	non-media
-POST /network-access/{provider}/disconnect	non-media
-GET /network-access/{provider}/status	non-media
 GET /status	non-media
 GET /stream/bandwidth-probe/{token}	media	transfer	viewer_egress	false	true
 GET /stream/direct/{token}	media	playback	viewer_egress	true	true
@@ -40,10 +36,6 @@ GET /downloads/file/{token}	media	transfer	viewer_egress	false	true
 HEAD /downloads/file/{token}	media	transfer	viewer_egress	false	true
 GET /hw-capabilities	non-media
 GET /metrics	non-media
-GET /network-access/status	non-media
-POST /network-access/{provider}/connect	non-media
-POST /network-access/{provider}/disconnect	non-media
-GET /network-access/{provider}/status	non-media
 GET /status	non-media
 GET /stream/bandwidth-probe/{token}	media	transfer	viewer_egress	false	true
 GET /stream/direct/{token}	media	playback	viewer_egress	true	true

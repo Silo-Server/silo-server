@@ -359,7 +359,7 @@ func (s *MetadataService) SaveCustomSeasons(ctx context.Context, seriesID string
 	}
 	orderName := s.episodeOrderName(ctx, seriesID, save.Settings)
 	var saved int64
-	err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
+	err := s.withEpisodeOrderWrites(ctx, seriesID, func(tx pgx.Tx) error {
 		var err error
 		if saved, err = storeSeriesOrder(ctx, tx, seriesID, save.Settings, orderName, revision, userID); err != nil {
 			return err

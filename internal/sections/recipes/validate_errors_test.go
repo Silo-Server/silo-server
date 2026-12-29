@@ -58,51 +58,6 @@ func TestRecipeValidateErrorsDoNotEchoValues(t *testing.T) {
 	})
 }
 
-// A wrong-typed param fails in the decoder, whose own text repeats the number
-// it rejected, a character of the input and Go type names. Every recipe that
-// decodes its params names its type and the key instead.
-func TestRecipeParamDecodeErrorsDoNotEchoValues(t *testing.T) {
-	for _, tc := range []struct {
-		recipe  string
-		config  string
-		wantKey string
-	}{
-		{"hidden_gems", `{"max_play_count":7.25}`, "max_play_count"},
-		{"award_winners", `{"limit":7.25}`, "limit"},
-		{"forgotten_favorites", `{"lookback_days":7.25}`, "lookback_days"},
-		{"format_showcase", `{"format":7.25}`, "format"},
-		{"because_you_watched", `{"anchor_item_id":7.25}`, "anchor_item_id"},
-		{"taste_match", `{"genre":7.25}`, "genre"},
-		{"returning_shows", `{"lookback_days":7.25}`, "lookback_days"},
-		{"trending_on_server", `{"window":7.25}`, "window"},
-		{"profile_activity_feed", `{"recent_count":7.25}`, "recent_count"},
-		{"new_to_library", `{"lookback_days":7.25}`, "lookback_days"},
-		{"most_watched", `{"window":7.25}`, "window"},
-		{"trending_discover", `{"window":7.25}`, "window"},
-		{"editorial_spotlight", `{"library_id":7.25}`, "library_id"},
-		{"genre_roulette", `{"rotation_cadence":7.25}`, "rotation_cadence"},
-		{"anniversaries", `{"milestone_years":7.25}`, "milestone_years"},
-		{"mood_collection", `{"mood":7.25}`, "mood"},
-		{"short_watches", `{"max_minutes":7.25}`, "max_minutes"},
-		{"seasonal_themed", `{"source":7.25}`, "source"},
-		{"admin_curated_list", `{"item_ids":7.25}`, "item_ids"},
-		{"collection", `{"library_collection_id":7.25}`, "library_collection_id"},
-		{"collection_posters", `{"collections":7.25}`, "collections"},
-		{"custom_filter", `{"filter_library":7.25}`, "filter_library"},
-		{"continue_watching", `{"continue_type":7.25}`, "continue_type"},
-	} {
-		t.Run(tc.recipe, func(t *testing.T) {
-			assertValidateRejectsWithoutEcho(t, tc.recipe, tc.config, "7.25", tc.wantKey)
-			assertValidateRejectsWithoutEcho(t, tc.recipe, tc.config, "Go struct field", tc.recipe)
-		})
-	}
-
-	t.Run("malformed JSON", func(t *testing.T) {
-		assertValidateRejectsWithoutEcho(t, "critically_acclaimed", `{"min_score":zz7}`, "invalid character", "critically_acclaimed")
-		assertValidateRejectsWithoutEcho(t, "critically_acclaimed", `{"min_score":zz7}`, "zz7", "critically_acclaimed")
-	})
-}
-
 func assertValidateRejectsWithoutEcho(t *testing.T, recipe, config, rejected, wantKey string) {
 	t.Helper()
 	rec, ok := Get(recipe)

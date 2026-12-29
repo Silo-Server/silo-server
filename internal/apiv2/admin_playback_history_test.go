@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 type fakeAdminPlaybackHistory struct {
@@ -14,8 +15,6 @@ type fakeAdminPlaybackHistory struct {
 	after  *handlers.AdminPlaybackHistoryPageKey
 	limit  int
 	err    error
-	// episode returns an episode attempt with its series placement.
-	episode bool
 }
 
 func (f *fakeAdminPlaybackHistory) ListAdminPlaybackHistoryPage(_ context.Context, filter handlers.AdminPlaybackHistoryFilter, after *handlers.AdminPlaybackHistoryPageKey, limit int) (handlers.AdminPlaybackHistoryPage, error) {
@@ -39,23 +38,12 @@ func (f *fakeAdminPlaybackHistory) ListAdminPlaybackHistoryPage(_ context.Contex
 		// audio_decision stays null, as on a row recorded before decisions were.
 		VideoDecision: &decision, EndReason: &reason,
 	}}
-	if f.episode {
-		season, episode := 2, 4
-		rows[0].MediaType, rows[0].MediaTitle = "episode", "Synthetic Episode"
-		rows[0].SeriesTitle, rows[0].SeasonNumber, rows[0].EpisodeNumber = "Synthetic Series", &season, &episode
-	}
-	if after != nil {
-		rows = []handlers.AdminPlaybackHistoryRow{}
-	}
 	return handlers.AdminPlaybackHistoryPage{Items: rows, HasMore: after == nil}, nil
 }
 
 func (f *fakeAdminPlaybackHistory) ReadAdminPlaybackHistoryEntry(ctx context.Context, sessionID string) (*handlers.AdminPlaybackHistoryRow, error) {
 	if f.err != nil {
 		return nil, f.err
-	}
-	if sessionID == "missing" {
-		return nil, nil
 	}
 	page, err := f.ListAdminPlaybackHistoryPage(ctx, handlers.AdminPlaybackHistoryFilter{SessionID: sessionID}, nil, 1)
 	if err != nil || len(page.Items) == 0 {
@@ -73,6 +61,7 @@ func (f *fakeAdminPlaybackHistory) ReadAdminPlaybackHistoryEntry(ctx context.Con
 	row.SourceHDR = new(true)
 	row.SourceVideoRangeType = new("HDR10")
 	row.StreamLocation = new("remote")
+	row.MediaTransport = new(playback.MediaTransportDirectV3)
 	row.ReportingNode = new("api-1")
 	row.LibraryID = new(1)
 	row.LibraryName = new("Movies")

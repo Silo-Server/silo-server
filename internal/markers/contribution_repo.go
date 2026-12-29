@@ -148,8 +148,17 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 // (currentAmendHashSQL), or, for a provider without amend, when the file no
 // longer holds the marker row describes (sameMarker): a later save, detection,
 // probe, or metadata change replaced something the payload carries, and the
-// new state is sent instead.
+// new state is sent instead. It is also Claim's answer when the file is gone.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
+
+// A provider stores times for one movie or episode. A part of a split
+// title and a combined episode file both have a different timeline.
+var errContributionNotWhole = errors.New("the file does not hold exactly one complete movie or episode")
+
+// Claims and all daily candidate queries must agree on the file's scope.
+const wholeItemSQL = `COALESCE(mf.presentation_part_total, 1) <= 1
+          AND COALESCE(mf.multi_episode_start, 0) = 0
+          AND COALESCE(mf.multi_episode_end, 0) = 0`
 
 // errContributionNotCorrection is Claim's answer when row.Correction is set
 // and the provider may not take row as a correction.
@@ -198,9 +207,10 @@ func sameMs(s *float64, ms *int64) bool {
 // errContributionInFlight for an amend row, and an amend row whose content
 // hash no longer matches the file's current state returns
 // errContributionSuperseded, checked under the claim lock so an older payload
-// never replaces a newer one at the provider. A row.Correction the provider
-// may not take returns errContributionNotCorrection. A stale in-flight row, or
-// an invalid refusal older than contributionInvalidRecheck, can be reclaimed;
+// never replaces a newer one at the provider. A split or combined file
+// returns errContributionNotWhole. A row.Correction the provider may
+// not take returns errContributionNotCorrection. A stale in-flight row, or an
+// invalid refusal older than contributionInvalidRecheck, can be reclaimed;
 // recording a retryable error releases the claim. The advisory lock and
 // partial unique index serialize claims across local media files and server
 // workers.
@@ -228,6 +238,20 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 		return ContributionClaim{}, false, fmt.Errorf("lock marker contribution claim: %w", err)
 	}
 
+	// A scan can change the file’s scope after the caller read the file.
+	var whole bool
+	err = tx.QueryRow(ctx, `
+		SELECT `+wholeItemSQL+`
+		FROM media_files mf WHERE mf.id = $1
+		FOR SHARE`, row.MediaFileID).Scan(&whole)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ContributionClaim{}, false, errContributionSuperseded
+	case err != nil:
+		return ContributionClaim{}, false, fmt.Errorf("check marker submission is for a whole item: %w", err)
+	case !whole:
+		return ContributionClaim{}, false, errContributionNotWhole
+	}
 	if row.Amend {
 		var current bool
 		if err := tx.QueryRow(ctx, `
@@ -489,11 +513,10 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 			providerSeasonSQL+` > 0 AND `+providerEpisodeSQL+` > 0`,
 			providerSeasonSQL+` || '|' || `+providerEpisodeSQL)+`
 		    UNION ALL`+
-		// A movie is keyed by the movie itself, with no coordinates. One part of
-		// a multi-part film is not the movie, as detection and lookups agree.
+		// A movie is keyed by the movie itself, with no coordinates.
 		localMarkerCandidateSQL("movie", "movie", `
 		    JOIN media_items movie ON movie.content_id = mf.content_id AND movie.type = 'movie'`,
-			`NULLIF(BTRIM(mf.episode_id), '') IS NULL AND COALESCE(mf.presentation_part_total, 1) <= 1`,
+			`NULLIF(BTRIM(mf.episode_id), '') IS NULL`,
 			`'0|0'`)+`
 		) AS c
 		WHERE (c.confidence, -c.id) < ($3::double precision, -$4::integer)
@@ -523,11 +546,13 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 // localMarkerCandidateSQL is one branch of CandidateLocalMarkerFiles, whose
 // parameters it reads: the id and confidence of each media file mf that joins
 // reach the media_items row named item, that meets itemFilter, and whose local
-// marker some provider would submit. item_ids.ids holds the item's non-blank
-// TMDB, TVDB, and IMDb IDs. The target key follows contributionTargetKey:
-// kind, the provider's first required ID or else TMDB, TVDB, then IMDb, the
-// item's coordinates (season and episode), then the detector that placed the
-// marker. An amend provider's is amendTargetKey.
+// marker some provider would submit. One part of a split movie or episode, or a
+// combined episode file, is left out: its times are not one whole item's, as
+// detection and lookups agree. item_ids.ids holds the item's non-blank TMDB,
+// TVDB, and IMDb IDs. The target key follows contributionTargetKey: kind, the
+// provider's first required ID or else TMDB, TVDB, then IMDb, the item's
+// coordinates (season and episode), then the detector that placed the marker.
+// An amend provider's is amendTargetKey.
 func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) string {
 	return `
 		    SELECT mf.id AS id, seg.confidence AS confidence
@@ -545,6 +570,7 @@ func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) 
 		      AND seg.source = $1
 		      AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
 		      AND seg.confidence >= $2
+		      AND ` + wholeItemSQL + `
 		      AND ` + itemFilter + `
 		      AND item_ids.ids <> '{}'::jsonb
 		      -- Match unverifiedIntro. Only unpack chapters for a file's own
@@ -639,6 +665,7 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 		SELECT mf.id
 		FROM media_files mf
 		WHERE mf.id > $2
+		  AND `+wholeItemSQL+`
 		  AND mf.id IN (SELECT media_file_id FROM marker_contributions WHERE provider = ANY($1::text[]))
 		  AND EXISTS (
 		      SELECT 1
@@ -732,6 +759,7 @@ func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context
 		) AS seg(kind, source, algorithm, start_s, end_s)
 		CROSS JOIN unnest($1::text[], $11::boolean[]) AS p(provider, absent)
 		WHERE mf.id >= $2
+		  AND `+wholeItemSQL+`
 		  AND mf.id IN (
 		      SELECT media_file_id FROM marker_contributions
 		      WHERE provider = ANY($1::text[]) AND source = $5 AND status IN ($7, $8, $12)

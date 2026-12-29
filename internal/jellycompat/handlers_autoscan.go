@@ -1,6 +1,7 @@
 package jellycompat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,6 +118,9 @@ func (h *AutoscanHandler) HandleMediaUpdated(w http.ResponseWriter, r *http.Requ
 	resolver := scantrigger.NewResolver(h.folders)
 	targets := make([]scantrigger.Target, 0, len(req.Updates))
 	seenTargets := make(map[autoscanTargetKey]struct{}, len(req.Updates))
+	// unreadableErr is the rejection of the first path Silo cannot read. It
+	// answers the request only when no path in the batch can be scanned.
+	var unreadableErr error
 	for _, update := range req.Updates {
 		path := strings.TrimSpace(update.Path)
 		if path == "" {
@@ -137,6 +141,10 @@ func (h *AutoscanHandler) HandleMediaUpdated(w http.ResponseWriter, r *http.Requ
 						"update_type", update.UpdateType,
 						"error", fallbackErr,
 					)
+					if unreadableAutoscanUpdateError(fallbackErr) {
+						unreadableErr = cmp.Or(unreadableErr, fallbackErr)
+						continue
+					}
 					writeScanTriggerError(w, fallbackErr)
 					return
 				}
@@ -164,6 +172,10 @@ func (h *AutoscanHandler) HandleMediaUpdated(w http.ResponseWriter, r *http.Requ
 				"update_type", update.UpdateType,
 				"error", err,
 			)
+			if unreadableAutoscanUpdateError(err) {
+				unreadableErr = cmp.Or(unreadableErr, err)
+				continue
+			}
 			writeScanTriggerError(w, err)
 			return
 		}
@@ -171,6 +183,10 @@ func (h *AutoscanHandler) HandleMediaUpdated(w http.ResponseWriter, r *http.Requ
 	}
 	targets = compactAutoscanTargets(targets)
 	if len(targets) == 0 {
+		if unreadableErr != nil {
+			writeScanTriggerError(w, unreadableErr)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -311,6 +327,23 @@ func softAutoscanUpdateError(err error) bool {
 		scantrigger.ReasonPathMissing,
 		scantrigger.ReasonPathNotFileOrDir,
 		scantrigger.ReasonUnsupportedExtension:
+		return true
+	default:
+		return false
+	}
+}
+
+// unreadableAutoscanUpdateError reports whether Silo could not inspect a path,
+// for example because its folder denies access to the account Silo runs as.
+// Such a path is skipped so the rest of the batch is still scanned.
+func unreadableAutoscanUpdateError(err error) bool {
+	var reqErr *scantrigger.RequestError
+	if !errors.As(err, &reqErr) {
+		return false
+	}
+	switch reqErr.Reason {
+	case scantrigger.ReasonPathPermissionDenied,
+		scantrigger.ReasonPathNotInspectable:
 		return true
 	default:
 		return false

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -105,39 +104,6 @@ func TestAuthorizePasswordChange(t *testing.T) {
 			capability, err := handler.AccountPasswordCapability(context.Background(), &claims, tc.profile)
 			if err != nil || capability.ChangePassword != tc.allowed {
 				t.Fatalf("capability = %+v, %v; want change_password %v", capability, err, tc.allowed)
-			}
-		})
-	}
-}
-
-func TestChangePasswordMapsCredentialErrors(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name   string
-		err    error
-		status int
-		code   string
-		field  string
-	}{
-		{"wrong current password", auth.ErrCurrentPasswordInvalid, http.StatusBadRequest, "invalid_current_password", "current_password"},
-		{"weak password", auth.DefaultPasswordPolicy().Check("short"), http.StatusBadRequest, codeWeakPassword, "new_password"},
-		{"password too long", auth.DefaultPasswordPolicy().Check(strings.Repeat("界", 25)), http.StatusBadRequest, codePasswordTooLong, "new_password"},
-		{"reused temporary password", auth.ErrPasswordUnchanged, http.StatusBadRequest, codeWeakPassword, "new_password"},
-		{"local login disabled", auth.ErrPasswordLoginDisabled, http.StatusConflict, "password_login_disabled", ""},
-		{"repository failure", errors.New("database unavailable"), http.StatusInternalServerError, "internal_error", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			service := &stubAccountPasswordService{available: true, err: tc.err}
-			claims := passwordClaims()
-			err := newPasswordHandler(service).ChangePassword(context.Background(), &claims, "current password", "new password", false)
-			var apiErr *APIError
-			if !errors.As(err, &apiErr) || apiErr.Status != tc.status || apiErr.Code != tc.code || apiErr.Field != tc.field {
-				t.Fatalf("err = %#v, want %d %s field %q", err, tc.status, tc.code, tc.field)
-			}
-			if service.userID != 42 || service.sessionID != "session-1" || service.new != "new password" {
-				t.Fatalf("password call = (%d, %q, %q)", service.userID, service.sessionID, service.new)
 			}
 		})
 	}

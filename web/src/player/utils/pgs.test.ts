@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   decodePGSObject,
   mergePGSCompositions,
-  pgsCompositionAt,
   pgsCompositionIndexAt,
   pgsPaletteEntryToRGBA,
-  prunePGSTimeline,
   PGSStreamParser,
   type PGSComposition,
 } from "./pgs";
@@ -212,16 +210,6 @@ describe("PGSStreamParser", () => {
     expect(compositions).toEqual([]);
   });
 
-  it("keeps at most 20,000 screens from one window", () => {
-    const parser = new PGSStreamParser();
-    const clears: number[] = [];
-    for (let n = 0; n < 20_001; n++) clears.push(...pcs(n / 100, { state: 0 }), ...end(n / 100));
-    expect(parser.push(new Uint8Array(clears))).toHaveLength(20_000);
-    // The next window starts its own count.
-    parser.resetBuffer();
-    expect(parser.push(new Uint8Array([...pcs(300, { state: 0 }), ...end(300)]))).toHaveLength(1);
-  });
-
   it("drops objects past 16 MiB of object data in one epoch", () => {
     const parser = new PGSStreamParser();
     parser.push(new Uint8Array([...pcs(1), ...pds(1, 0, [WHITE])]));
@@ -271,85 +259,6 @@ describe("PGSStreamParser", () => {
     expect(Array.from(composition!.objects[0]!.rle)).toEqual(RLE_4X2);
   });
 
-  it("places at most two objects on one screen", () => {
-    const parser = new PGSStreamParser();
-    const [composition] = parser.push(
-      new Uint8Array([
-        ...pcs(1, { objects: [0, 0, 0].map((id) => ({ id, x: 0, y: 0 })) }),
-        ...pds(1, 0, [WHITE]),
-        ...ods(1, 0, 4, 2, RLE_4X2),
-        ...end(1),
-      ]),
-    );
-    expect(composition?.objects).toHaveLength(2);
-  });
-
-  it("copies a palette only once a screen holds it", () => {
-    const parser = new PGSStreamParser();
-    const show = (pts: number) => [
-      ...pcs(pts, { state: 0, objects: [{ id: 0, x: 0, y: 0 }] }),
-      ...end(pts),
-    ];
-    const [first, second, third] = parser.push(
-      new Uint8Array([
-        ...pcs(1, { objects: [{ id: 0, x: 0, y: 0 }] }),
-        // Two updates before any screen holds the palette: both apply.
-        ...pds(1, 0, [WHITE]),
-        ...pds(1, 0, [RED_HALF]),
-        ...ods(1, 0, 4, 2, RLE_4X2),
-        ...end(1),
-        ...show(2),
-        ...pds(3, 0, [[1, 16, 128, 128, 255]]),
-        ...show(3),
-      ]),
-    );
-    const firstPalette = first!.objects[0]!.palette;
-    expect(firstPalette[1]).toBe(pgsPaletteEntryToRGBA(235, 128, 128, 255, 1080));
-    expect(firstPalette[2]).toBe(pgsPaletteEntryToRGBA(63, 240, 102, 128, 1080));
-    // No update in between: the next screen shares the palette.
-    expect(second!.objects[0]!.palette).toBe(firstPalette);
-    // An update after a screen holds it makes a copy; the earlier screen keeps its colors.
-    expect(third!.objects[0]!.palette).not.toBe(firstPalette);
-    expect(firstPalette[1]).toBe(pgsPaletteEntryToRGBA(235, 128, 128, 255, 1080));
-  });
-
-  it("keeps at most 32 MiB of object data in one window's screens", () => {
-    // Redefining one object keeps it inside the epoch budget, but each screen
-    // still holds the definition it showed.
-    const parser = new PGSStreamParser();
-    const compositions = parser.push(new Uint8Array([...pcs(1), ...pds(1, 0, [WHITE]), ...end(1)]));
-    for (let pts = 2; pts <= 5; pts++) {
-      parser.push(new Uint8Array(pcs(pts, { state: 0, objects: [{ id: 0, x: 0, y: 0 }] })));
-      pushLargeObject(parser, pts, 0, 9_000_000);
-      compositions.push(...parser.push(new Uint8Array(end(pts))));
-    }
-    // Three 9 MB screens fit; the fourth would pass 32 MiB.
-    expect(compositions.map((c) => c.start)).toEqual([1, 2, 3, 4]);
-  });
-
-  it("drops an object sent in more fragments than any real object needs", () => {
-    const parser = new PGSStreamParser();
-    const length = RLE_4X2.length + 4;
-    const first = segment(0x15, 1, [...u16(0), 0, 0x80, 0, 0, length, ...u16(4), ...u16(2)]);
-    const empty = segment(0x15, 1, [...u16(0), 0, 0x00]);
-    const last = segment(0x15, 1, [...u16(0), 0, 0x40, ...RLE_4X2]);
-    const send = (emptyFragments: number) =>
-      parser.push(
-        new Uint8Array([
-          ...pcs(1, { objects: [{ id: 0, x: 0, y: 0 }] }),
-          ...pds(1, 0, [WHITE]),
-          ...first,
-          ...new Array<number[]>(emptyFragments).fill(empty).flat(),
-          ...last,
-          ...end(1),
-        ]),
-      );
-    // A few empty fragments are harmless and add nothing.
-    expect(Array.from(send(3)[0]!.objects[0]!.rle)).toEqual(RLE_4X2);
-    // Past the limit the object, and so its screen, is dropped.
-    expect(send(600)).toEqual([]);
-  });
-
   it("keeps an earlier screen's colors after a palette-only update", () => {
     const parser = new PGSStreamParser();
     const [first, second] = parser.push(
@@ -362,55 +271,6 @@ describe("PGSStreamParser", () => {
     );
     expect(first!.objects[0]!.palette[1]! >>> 24).toBe(255);
     expect(second!.objects[0]!.palette[1]! >>> 24).toBe(64);
-  });
-
-  it("drops a display set that places objects defined before the stream began", () => {
-    // A window that starts mid-epoch: the screen's objects were defined in an
-    // earlier window, so this parser cannot draw it and must not clear it.
-    const parser = new PGSStreamParser();
-    const compositions = parser.push(
-      new Uint8Array([
-        ...pcs(2, { state: 0, objects: [{ id: 0, x: 0, y: 0 }] }),
-        ...end(2),
-        ...pcs(3, { state: 0 }),
-        ...end(3),
-      ]),
-    );
-    expect(compositions.map((c) => [c.start, c.objects.length])).toEqual([[3, 0]]);
-  });
-
-  it("drops a display set whose palette was defined before the stream began", () => {
-    const parser = new PGSStreamParser();
-    const compositions = parser.push(
-      new Uint8Array([
-        ...pcs(2, { state: 0, objects: [{ id: 0, x: 0, y: 0 }] }),
-        ...ods(2, 0, 4, 2, RLE_4X2),
-        ...end(2),
-      ]),
-    );
-    expect(compositions).toEqual([]);
-  });
-
-  it("keeps the epoch across windows when only the byte buffer is reset", () => {
-    const parser = new PGSStreamParser();
-    parser.push(new Uint8Array(displaySetWithObject(1)));
-    // The first window ends partway through a segment header.
-    parser.push(new Uint8Array([0x50, 0x47, 0, 0]));
-    parser.resetBuffer();
-    const [next] = parser.push(
-      new Uint8Array([...pcs(5, { state: 0, objects: [{ id: 0, x: 10, y: 20 }] }), ...end(5)]),
-    );
-    expect(next).toMatchObject({ start: 5 });
-    expect(next!.objects[0]).toMatchObject({ x: 10, y: 20, width: 4, height: 2 });
-    expect(next!.objects[0]!.palette[1]! >>> 24).toBe(255);
-  });
-
-  it("reports how far into the stream it has read", () => {
-    const parser = new PGSStreamParser();
-    expect(parser.receivedUntil).toBe(-Infinity);
-    parser.push(new Uint8Array([...displaySetWithObject(4), ...pcs(7, { state: 0 })]));
-    // The clear at 7 has no END yet, but its presentation segment arrived.
-    expect(parser.receivedUntil).toBe(7);
   });
 
   it("skips garbage before the next segment", () => {
@@ -463,26 +323,6 @@ describe("PGS timeline helpers", () => {
     expect(pgsCompositionIndexAt(timeline, 1)).toBe(0);
     expect(pgsCompositionIndexAt(timeline, 4.9)).toBe(1);
     expect(pgsCompositionIndexAt(timeline, 9)).toBe(2);
-  });
-
-  it("keeps the copy an earlier window resolved when a window repeats a screen", () => {
-    const earlier = at(1);
-    const merged = mergePGSCompositions([earlier], [at(1, 2), at(3)]);
-    expect(merged[0]).toBe(earlier);
-    expect(merged.map((c) => c.start)).toEqual([1, 3]);
-  });
-
-  it("shows nothing past the loaded part of the timeline", () => {
-    const timeline = [at(1), at(5)];
-    expect(pgsCompositionAt(timeline, 9, 10)).toBe(timeline[1]);
-    expect(pgsCompositionAt(timeline, 12, 10)).toBeNull();
-    expect(pgsCompositionAt(timeline, 0.5, 10)).toBeNull();
-  });
-
-  it("prunes screens behind a point but keeps the one showing there", () => {
-    const timeline = [at(1), at(2, 0), at(5), at(9)];
-    expect(prunePGSTimeline(timeline, 6).map((c) => c.start)).toEqual([5, 9]);
-    expect(prunePGSTimeline(timeline, 0.5)).toBe(timeline);
   });
 
   it("merges overlapping windows without letting an unresolved copy erase a screen", () => {

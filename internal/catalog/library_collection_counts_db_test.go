@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -120,5 +121,71 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// beforeQueryTracer calls before ahead of the statement sql.
+type beforeQueryTracer struct {
+	sql    string
+	before func()
+}
+
+func (t *beforeQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if data.SQL == t.sql {
+		t.before()
+	}
+	return ctx
+}
+
+func (*beforeQueryTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// TestListedCollectionDeletedBeforeCountStaysHiddenDB deletes a collection
+// after a listing has read it and before its members are counted. A viewer who
+// may open none of its members must still not be shown it.
+func TestListedCollectionDeletedBeforeCountStaysHiddenDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("list-delete-race-%d", time.Now().UnixNano())
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = $1`, prefix)
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,content_rating,content_rating_age) VALUES($1,'movie',$1,'x',17)`, prefix)
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, prefix, library)
+	created, err := NewLibraryCollectionRepository(pool).Create(ctx, CreateLibraryCollectionInput{LibraryID: library, LibraryIDs: []int{library}, Slug: prefix, Title: prefix, CollectionType: "manual", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := NewLibraryCollectionRepository(pool).AddItem(ctx, created.ID, prefix, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted := false
+	config := pool.Config()
+	config.ConnConfig.Tracer = &beforeQueryTracer{sql: listedMemberCountsSQL, before: func() {
+		deleted = true
+		batchEquivExec(t, pool, `DELETE FROM library_collections WHERE id = $1`, created.ID)
+	}}
+	racing, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(racing.Close)
+	repo := NewLibraryCollectionRepository(racing)
+	listed, err := repo.ListByLibrary(ctx, library, ListLibraryCollectionsOptions{})
+	if err != nil || len(listed) != 1 || !deleted {
+		t.Fatalf("listed %d collections (deleted %v, %v), want the one deleted meanwhile", len(listed), deleted, err)
+	}
+	counts, err := repo.ViewerCollectionCounts(ctx, listed, AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown := CollectionsShownToViewer(listed, counts); len(shown) != 0 {
+		t.Errorf("a viewer who may open none of its members is shown %q", shown[0].Title)
 	}
 }

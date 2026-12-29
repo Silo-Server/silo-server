@@ -15,17 +15,25 @@ export const MIB = 2 ** 20;
 export const KIB = 2 ** 10;
 export const HEAD_URL = "https://app.example.test/api/v2/stream/s?st=x";
 export const STRIPE_URL = "https://media.example.test/api/v2/stream/s?st=x&token=t";
-export const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
+const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
 export const SIZE = 70 * MIB + 12345;
 
 export const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+// Filling 70 MiB a byte at a time is a third of a second, and nearly every
+// test asks for the same file. The bytes of a size are made once a test file
+// and shared: the fake server only reads them, and hands out copies.
+const patterns = new Map<number, Uint8Array>();
+
 export function pattern(size: number): Uint8Array {
+  const made = patterns.get(size);
+  if (made) return made;
   const bytes = new Uint8Array(size);
   // The higher terms keep 512 KiB chunks and 2 MiB ranges from repeating one another.
   for (let i = 0; i < size; i++) {
     bytes[i] = (i * 31 + (i >>> 8) + (i >>> 16) * 7 + (i >>> 24) * 13) & 0xff;
   }
+  patterns.set(size, bytes);
   return bytes;
 }
 

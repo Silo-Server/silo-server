@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -72,6 +73,12 @@ type ImageCacheJobClaimer interface {
 	DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error)
 }
 
+// imageCacheJobDiscarder is optional so processor fakes need not implement it.
+// A store without it records a superseded job as succeeded.
+type imageCacheJobDiscarder interface {
+	DiscardClaimed(ctx context.Context, id int64, lockedBy string) error
+}
+
 // imageCacheDiscoveryCursor is deliberately scoped to one explicit backfill
 // run. Queue rows and cached target paths are the durable resume markers; a
 // persisted catalog cursor would add state that can drift away from them.
@@ -99,6 +106,12 @@ type imageCacheLadderBackfiller interface {
 	// independent of the enqueue: it asks whether any artwork still lacks the
 	// new rung, not whether anything is enqueueable right now.
 	HasLadderBackfillRemaining(ctx context.Context) (bool, error)
+}
+
+// imageCacheWorkChecker is optional: a store without it always counts as
+// having work.
+type imageCacheWorkChecker interface {
+	HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error)
 }
 
 // localArtworkReplayer is optional so lightweight stores and processor fakes
@@ -195,6 +208,9 @@ type ImageCacheProcessor struct {
 	// wall-clock step does not stretch the pause.
 	storageFullAt atomic.Pointer[time.Time]
 
+	// storageCheck is SetStorageCheck's; nil never holds a job.
+	storageCheck func(context.Context) error
+
 	// idleWaitTimeout bounds how long CacheTargetArtwork waits on jobs held by
 	// a background worker. Zero means immediateImageCacheIdleTimeout.
 	idleWaitTimeout time.Duration
@@ -220,6 +236,22 @@ func (p *ImageCacheProcessor) SetLibraryRootResolver(resolver LibraryRootResolve
 	p.libraryRoots = resolver
 }
 
+// SetStorageCheck wires the check that artwork may be stored now
+// (blobstore.CheckWritable). While a storage change waits for a restart, jobs
+// stay queued as they are, so the next start copies them at once.
+func (p *ImageCacheProcessor) SetStorageCheck(check func(context.Context) error) {
+	if p == nil {
+		return
+	}
+	p.storageCheck = check
+}
+
+// storageHeld reports whether artwork waits for this process to restart onto
+// another storage location. Any other failed check is left to the write itself.
+func (p *ImageCacheProcessor) storageHeld(ctx context.Context) bool {
+	return p.storageCheck != nil && blobstore.NeedsRestart(p.storageCheck(ctx))
+}
+
 // SetEnabled toggles artwork caching. When disabled the processor begins no
 // new discovery, claims, downloads, or local copies; a job already in flight
 // may finish, and the stored-artwork release sweep undoes what it publishes.
@@ -230,21 +262,6 @@ func (p *ImageCacheProcessor) SetEnabled(enabled bool) {
 		return
 	}
 	p.enabled.Store(enabled)
-}
-
-func NewImageCacheProcessor(
-	jobs ImageCacheJobClaimer,
-	cacher ImageCacher,
-	resolver interface {
-		ResolveImageURL(ctx context.Context, path string, variant string) string
-	},
-	seasons SeasonArtworkUpdater,
-	episodes EpisodeStillUpdater,
-) *ImageCacheProcessor {
-	return NewImageCacheProcessorWithTargets(jobs, cacher, resolver, ImageCacheProcessorTargets{
-		Seasons:  seasons,
-		Episodes: episodes,
-	})
 }
 
 func NewImageCacheProcessorWithTargets(
@@ -285,6 +302,9 @@ type ImageCacheRunStats struct {
 	UploadedVariants int
 	ExistingVariants int
 	RuntimeLimited   bool
+	// LadderBlocked is set by RunLadderBackfill when artwork still lacks the
+	// new size but the run could queue none of it.
+	LadderBlocked bool
 
 	// Backlog is the outstanding queue sampled once, when this run started, and
 	// never moves during the run. It forms this execution's progress denominator
@@ -335,7 +355,7 @@ func (p *ImageCacheProcessor) runPage(ctx context.Context, workerID string, clai
 	if started == nil {
 		started = func(int) {}
 	}
-	if p == nil || p.jobs == nil || p.cacher == nil || !p.enabled.Load() {
+	if p == nil || p.jobs == nil || p.cacher == nil || !p.enabled.Load() || p.storageHeld(ctx) {
 		started(0)
 		return stats, nil
 	}
@@ -384,6 +404,9 @@ func (p *ImageCacheProcessor) CacheTargetArtwork(ctx context.Context, targetCont
 	store, ok := p.jobs.(targetImageCacheJobStore)
 	if !ok {
 		return fmt.Errorf("metadata image cache does not support targeted processing")
+	}
+	if p.storageHeld(ctx) {
+		return ErrTargetArtworkPending
 	}
 
 	// Once, up front: the user asked for this item, so artwork deferred by an
@@ -478,14 +501,6 @@ func (p *ImageCacheProcessor) CacheTargetArtwork(ctx context.Context, targetCont
 		return ErrTargetArtworkPending
 	}
 	return nil
-}
-
-// processClaimedJobs processes claimed jobs with up to concurrency at once,
-// each also holding a slot of the process's artwork budget, which drains,
-// manual refreshes and discovery copies share (see imageWorkBudget).
-// claimStarted is when the claim that returned jobs began.
-func (p *ImageCacheProcessor) processClaimedJobs(ctx context.Context, workerID string, jobs []*models.MetadataImageCacheJob, concurrency int, claimStarted time.Time) ImageCacheRunStats {
-	return p.runClaimedJobs(ctx, workerID, jobs, concurrency, claimStarted, false)
 }
 
 // runClaimedJobs is processClaimedJobs for a manual refresh when interactive
@@ -901,6 +916,27 @@ func (p *ImageCacheProcessor) DrainUntilIdle(ctx context.Context, workerID strin
 	return p.runUntilIdle(ctx, workerID, claimLimit, concurrency, maxRuntime, false, reportProgress)
 }
 
+// imageCacheSucceededRetention is how long a drain waits before checking
+// whether a finished job still identifies the source of a stored image.
+const imageCacheSucceededRetention = 30 * 24 * time.Hour
+
+// HasDrainWork reports whether DrainUntilIdle has anything to do: the refused
+// artwork replay or, while caching is on, a due job, a lease to recover or
+// finished jobs to check.
+func (p *ImageCacheProcessor) HasDrainWork(ctx context.Context) (bool, error) {
+	if _, ok := p.jobs.(localArtworkReplayer); ok && !p.localReplayDone.Load() {
+		return true, nil
+	}
+	if !p.ArtworkCachingEnabled() || p.storageHeld(ctx) {
+		return false, nil // A drain claims and deletes nothing.
+	}
+	checker, ok := p.jobs.(imageCacheWorkChecker)
+	if !ok {
+		return true, nil
+	}
+	return checker.HasDrainWork(ctx, time.Now().Add(-imageCacheSucceededRetention))
+}
+
 // replayRefusedLocalArtwork asks the store to requeue the local artwork jobs
 // that older builds refused for an identity check the current build no longer
 // makes. The store decides when that is safe (once no older build is live), so
@@ -951,6 +987,8 @@ const imageCacheLadderBackfillBatchSize = 200
 // the old rungs, and a job that exhausted its retries is parked out of view. In
 // every one of those cases the artwork still lacks the rung, so the sweep must
 // not call itself done — and next time round, those rows simply match again.
+// The exception is artwork whose job failed for good, which no sweep can help
+// (HasLadderBackfillRemaining).
 //
 // Interrupting it is safe and re-running it is cheap: the cacher skips uploading
 // variants whose objects already match, so a repeated pass costs the source
@@ -1013,6 +1051,7 @@ func (p *ImageCacheProcessor) RunLadderBackfill(
 			if err != nil {
 				return total, false, err
 			}
+			total.LadderBlocked = remainingWork && total.EnqueuedExisting == 0
 			return total, !remainingWork, nil
 		}
 
@@ -1048,6 +1087,9 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 	// draining claims nothing (RunOnce).
 	if discover && !p.enabled.Load() {
 		return total, ErrImageCachingDisabled
+	}
+	if discover && p.storageHeld(ctx) {
+		return total, blobstore.ErrLocationPending
 	}
 	// The backlog counts every queued job; with caching off this run touches
 	// none of them, so it reports no denominator.
@@ -1248,7 +1290,7 @@ func reportImageCacheRunProgress(reportProgress ImageCacheRunProgressReporter, s
 func (p *ImageCacheProcessor) cleanupSucceeded(ctx context.Context, stats *ImageCacheRunStats) {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	deleted, err := p.jobs.DeleteSucceededBefore(cleanupCtx, time.Now().Add(-30*24*time.Hour), 1000)
+	deleted, err := p.jobs.DeleteSucceededBefore(cleanupCtx, time.Now().Add(-imageCacheSucceededRetention), 1000)
 	if err != nil {
 		p.logger.WarnContext(ctx, "metadata image cache: failed to delete old succeeded jobs", "error", err)
 	} else {
@@ -1273,6 +1315,22 @@ func (p *ImageCacheProcessor) markSucceeded(parent context.Context, job *models.
 	defer cancel()
 	if err := p.jobs.MarkSucceeded(writeCtx, job.ID, job.LockedBy); err != nil {
 		p.logger.WarnContext(parent, "metadata image cache: failed to mark job succeeded", "job_id", job.ID, "error", err)
+	}
+}
+
+// discardSuperseded ends a job whose target shows another source by now. The
+// job leaves no succeeded row behind, so its source is copied if the target
+// takes it again (see ImageCacheJobRepository.DiscardClaimed).
+func (p *ImageCacheProcessor) discardSuperseded(parent context.Context, job *models.MetadataImageCacheJob) {
+	discarder, ok := p.jobs.(imageCacheJobDiscarder)
+	if !ok {
+		p.markSucceeded(parent, job)
+		return
+	}
+	writeCtx, cancel := terminalJobContext(parent)
+	defer cancel()
+	if err := discarder.DiscardClaimed(writeCtx, job.ID, job.LockedBy); err != nil {
+		p.logger.WarnContext(parent, "metadata image cache: failed to discard superseded job", "job_id", job.ID, "error", err)
 	}
 }
 
@@ -1337,7 +1395,7 @@ func (p *ImageCacheProcessor) fetchSource(ctx context.Context, job *models.Metad
 		return ended("failed")
 	}
 	if current != job.SourcePath {
-		p.markSucceeded(ctx, job)
+		p.discardSuperseded(ctx, job)
 		return ended(imageCacheOutcomeSkipped)
 	}
 
@@ -1402,7 +1460,7 @@ func (p *ImageCacheProcessor) cacheSource(ctx context.Context, job *models.Metad
 // and marks the job, or defers it while the artwork store is full.
 func (p *ImageCacheProcessor) finishCachedSource(ctx context.Context, job *models.MetadataImageCacheJob, result *CacheImageResult, err error) imageCacheProcessResult {
 	if err != nil {
-		if p.storageFull(ctx, job, err) {
+		if p.storageFull(ctx, job, err) || p.deferForPendingStorage(ctx, job, err) {
 			return imageCacheProcessResult{outcome: imageCacheOutcomeDeferred}
 		}
 		p.markFailed(ctx, job, err.Error())
@@ -1432,7 +1490,7 @@ func (p *ImageCacheProcessor) finishCachedSource(ctx context.Context, job *model
 }
 
 // finishJobWithTargetUpdate persists the cached path/thumbhash to the job's
-// target row and marks the job terminal, setting processResult.outcome.
+// target row and ends the job, setting processResult.outcome.
 func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job *models.MetadataImageCacheJob, cachedPath, thumbhash string, processResult *imageCacheProcessResult) {
 	updated, err := p.updateTargetArtwork(ctx, job, cachedPath, thumbhash)
 	if err != nil {
@@ -1440,12 +1498,13 @@ func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job
 		processResult.outcome = "failed"
 		return
 	}
-	p.markSucceeded(ctx, job)
-	if updated {
-		processResult.outcome = "succeeded"
-	} else {
+	if !updated {
+		p.discardSuperseded(ctx, job)
 		processResult.outcome = imageCacheOutcomeSkipped
+		return
 	}
+	p.markSucceeded(ctx, job)
+	processResult.outcome = "succeeded"
 }
 
 func (p *ImageCacheProcessor) updateTargetArtwork(ctx context.Context, job *models.MetadataImageCacheJob, cachedPath, thumbhash string) (bool, error) {
@@ -1572,14 +1631,6 @@ func (p *ImageCacheProcessor) fetchLocalSource(ctx context.Context, job *models.
 		data:       data,
 		byteCacher: byteCacher,
 	}, nil
-}
-
-// readConfinedLocalImage reads the sidecar image at localPath (a cleaned
-// logical path, without the file:// scheme or fingerprint) after confining it
-// to roots. Its error texts are the stable local failures
-// isStableProviderImageFailure matches.
-func readConfinedLocalImage(localPath string, roots []string) ([]byte, error) {
-	return readConfinedLocalImageContext(context.Background(), localPath, roots)
 }
 
 func readConfinedLocalImageContext(ctx context.Context, localPath string, roots []string) ([]byte, error) {
@@ -2060,20 +2111,6 @@ func errLocalImageChanged(path string) error {
 	return fmt.Errorf("local image read failed: file changed while it was opened: %s", path)
 }
 
-// readLocalImageFile reads rel inside root with the same guards as discovery.
-// path is the logical path, used for the leaf check and in error texts: Lstat
-// on it rejects symlinked leaves and non-regular files, the handle opened
-// through root must be a regular file of the same size and modification time,
-// and reads cap at MaxArtworkSourceBytes. ENOENT/EPERM map to the
-// stable-failure texts matched by isStableProviderImageFailure.
-//
-// Inode numbers are not compared: a network file system can renumber a file
-// between the Lstat and the open while nothing changed. The open does not
-// block, so a FIFO swapped in after the Lstat is refused, not waited on.
-func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) {
-	return readLocalImageFileContext(context.Background(), path, root, rel)
-}
-
 func readLocalImageFileContext(ctx context.Context, path string, root *os.Root, rel string) ([]byte, error) {
 	classify := func(err error) error {
 		switch {
@@ -2193,6 +2230,9 @@ const (
 	// imageCacheStorageFullPause is how long after a full-store write the
 	// processor defers jobs without downloading or decoding their images.
 	imageCacheStorageFullPause = time.Minute
+	// imageCacheStoragePendingRetry is short because a restart ends the wait,
+	// and few jobs meet it: later ones are not claimed at all (storageHeld).
+	imageCacheStoragePendingRetry = time.Minute
 )
 
 // storageFull reports whether err is the artwork store refusing a write for
@@ -2220,14 +2260,27 @@ func (p *ImageCacheProcessor) storageRecentlyFull() bool {
 // within hours and park the whole queue for imageCacheFailedCooldown, so
 // artwork would stay missing for a week after an admin freed space.
 func (p *ImageCacheProcessor) deferForFullStorage(ctx context.Context, job *models.MetadataImageCacheJob) bool {
+	return p.deferForStorage(ctx, job, imageCacheStorageFullError, imageCacheStorageFullRetry, imageCacheStorageFullRepeatRetry)
+}
+
+// deferForPendingStorage defers a job whose write met a storage change saved
+// since the job was claimed. It reports whether it did.
+func (p *ImageCacheProcessor) deferForPendingStorage(ctx context.Context, job *models.MetadataImageCacheJob, err error) bool {
+	if !blobstore.NeedsRestart(err) {
+		return false
+	}
+	return p.deferForStorage(ctx, job, blobstore.ErrLocationPending.Error(), imageCacheStoragePendingRetry, imageCacheStoragePendingRetry)
+}
+
+func (p *ImageCacheProcessor) deferForStorage(ctx context.Context, job *models.MetadataImageCacheJob, reason string, delay, repeatDelay time.Duration) bool {
 	deferrer, ok := p.jobs.(imageCacheJobDeferrer)
 	if !ok {
 		return false
 	}
 	writeCtx, cancel := terminalJobContext(ctx)
 	defer cancel()
-	if err := deferrer.DeferClaimed(writeCtx, job.ID, job.LockedBy, imageCacheStorageFullError, imageCacheStorageFullRetry, imageCacheStorageFullRepeatRetry); err != nil {
-		p.logger.WarnContext(ctx, "metadata image cache: failed to defer job while artwork storage is full", "job_id", job.ID, "error", err)
+	if err := deferrer.DeferClaimed(writeCtx, job.ID, job.LockedBy, reason, delay, repeatDelay); err != nil {
+		p.logger.WarnContext(ctx, "metadata image cache: failed to defer job for artwork storage", "job_id", job.ID, "reason", reason, "error", err)
 		return false
 	}
 	return true

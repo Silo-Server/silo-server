@@ -137,6 +137,7 @@ func OpenSegmentWithRecovery(
 		// fabricated position; surface ErrSegmentNotFound so the client retries
 		// while the session keeps producing manifest.
 		if session.IsCopyVideo() {
+			session.noteUnplacedSegment(segNum)
 			return nil, ErrSegmentNotFound
 		}
 		return nil, err

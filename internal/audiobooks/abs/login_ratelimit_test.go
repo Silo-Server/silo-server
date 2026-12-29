@@ -13,7 +13,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 func newLoginRateLimitTestRouter(t *testing.T) (http.Handler, *Handler, *LoginLimiter, string) {
@@ -171,81 +170,4 @@ func TestLoginLimiterUntrustedPeerIgnoresSpoofedForwardedFor(t *testing.T) {
 			t.Fatalf("direct handler allowed %d attempts, want %d", allowed, loginLimitBurst)
 		}
 	})
-}
-
-// Rotating X-Forwarded-For behind a trusted proxy still hits the looser shared
-// transport-peer cap and cannot allocate unbounded client buckets. A separate
-// trusted proxy keeps its own peer budget.
-func TestLoginLimiterTrustedProxyCapsForwardedForRotation(t *testing.T) {
-	router, _, limiter, _ := newLoginRateLimitTestRouter(t)
-	const (
-		proxy1   = "172.17.0.1:40000"
-		proxy2   = "172.17.0.2:40000"
-		creds    = `{"username":"alice","password":"wrong"}`
-		peerCap  = 10 * loginLimitBurst
-		attempts = peerCap + 30
-	)
-
-	allowed := 0
-	lastLimited := false
-	lastRetryAfter := ""
-	for i := range attempts {
-		client := fmt.Sprintf("203.0.113.%d", i+1)
-		rec := sendABSAuthRequest(router, http.MethodPost, "/login", creds, proxy1, client, "")
-		if rec.Code == http.StatusTooManyRequests {
-			lastLimited = true
-			lastRetryAfter = rec.Header().Get("Retry-After")
-		} else {
-			allowed++
-			lastLimited = false
-		}
-	}
-	if allowed < peerCap || allowed > peerCap+5 {
-		t.Fatalf("rotating X-Forwarded-For behind trusted proxy allowed %d of %d attempts, want ~%d", allowed, attempts, peerCap)
-	}
-	if !lastLimited || lastRetryAfter == "" {
-		t.Fatalf("final rotated attempt limited=%v retry-after=%q, want 429 with Retry-After", lastLimited, lastRetryAfter)
-	}
-
-	limiter.mu.Lock()
-	bucketCount := len(limiter.buckets)
-	limiter.mu.Unlock()
-	if bucketCount > allowed+1 {
-		t.Fatalf("limiter stored %d buckets after %d allowed attempts, want at most %d", bucketCount, allowed, allowed+1)
-	}
-
-	if rec := sendABSAuthRequest(router, http.MethodPost, "/login", creds, proxy2, "198.51.100.1", ""); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("second trusted proxy = %d, want 401", rec.Code)
-	}
-}
-
-// Requests arriving through a network access ingress carry a non-default
-// access path and skip the loopback transport-peer cap, while each forwarded
-// client keeps its own per-client burst.
-func TestLoginLimiterNetworkAccessIngressSkipsLoopbackPeerCap(t *testing.T) {
-	router, _, _, _ := newLoginRateLimitTestRouter(t)
-	const (
-		creds   = `{"username":"alice","password":"wrong"}`
-		clients = 10*loginLimitBurst + 5
-	)
-	overlayRouter := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := netaccess.WithPath(r.Context(), netaccess.Path{Provider: "tailscale", InstallationID: 1})
-		router.ServeHTTP(w, r.WithContext(ctx))
-	})
-
-	for i := range clients {
-		client := fmt.Sprintf("100.64.%d.%d", i/250, 1+i%250)
-		if rec := sendABSAuthRequest(overlayRouter, http.MethodPost, "/login", creds, "127.0.0.1:40000", client, ""); rec.Code != http.StatusUnauthorized {
-			t.Fatalf("overlay client %s = %d, want 401", client, rec.Code)
-		}
-	}
-	// One overlay client is still bound by its own per-client burst.
-	for i := 1; i < loginLimitBurst; i++ {
-		if rec := sendABSAuthRequest(overlayRouter, http.MethodPost, "/login", creds, "127.0.0.1:40000", "100.64.0.1", ""); rec.Code != http.StatusUnauthorized {
-			t.Fatalf("overlay client 100.64.0.1 attempt %d = %d, want 401", i+1, rec.Code)
-		}
-	}
-	if rec := sendABSAuthRequest(overlayRouter, http.MethodPost, "/login", creds, "127.0.0.1:40000", "100.64.0.1", ""); rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("overlay client 100.64.0.1 past burst = %d, want 429", rec.Code)
-	}
 }

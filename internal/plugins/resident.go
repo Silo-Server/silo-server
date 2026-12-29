@@ -150,7 +150,6 @@ func residentBackoff(failures int, minBackoff, maxBackoff time.Duration) time.Du
 
 type residentRuntime struct {
 	installation installationRuntime
-	hostIdentity string
 }
 
 type residentEntry struct {
@@ -200,12 +199,11 @@ type ResidentSupervisor struct {
 	service *Service
 	opts    ResidentOptions
 
-	// reconcileMu serializes Reconcile end to end. The desired set and the
-	// gate result are computed outside mu (they read the database), so two
-	// overlapping reconciles could otherwise apply results in the wrong
-	// order: an older one resurrecting a resident a newer one just removed,
-	// or starting one after the gate closed. Lifecycle hooks, the proxy's
-	// event follower, and the poll all call Reconcile concurrently.
+	// reconcileMu serializes Reconcile end to end. The desired set is
+	// computed outside mu (it reads the database), so two overlapping
+	// reconciles could otherwise apply results in the wrong order: an older
+	// one resurrecting a resident a newer one just removed. Lifecycle hooks,
+	// the event follower, and the poll all call Reconcile concurrently.
 	reconcileMu runtimeMutex
 
 	mu      sync.Mutex
@@ -215,44 +213,6 @@ type ResidentSupervisor struct {
 	entries map[int]*residentEntry
 	starts  sync.WaitGroup
 	nextGen uint64
-	// gate, when set, decides whether this host may run residents at all. A
-	// proxy whose stream_nodes row is unknown has no instance-state scope to
-	// keep overlay node keys under, so it runs none until the row resolves.
-	gate    func(ctx context.Context) error
-	gateErr string
-	// hostIdentity, when set, names the identity residents run under on this
-	// host; a proxy returns its node scope. Reconcile replaces every running
-	// resident when it changes, since a process keeps the identity it was
-	// started with (its overlay node key, its reported node id) in memory.
-	hostIdentity func() string
-}
-
-// SetResidentGate installs a precondition every reconcile checks before it
-// starts residents. While the gate returns an error no resident runs (running
-// ones are stopped), the reason is logged once per distinct message, and the
-// admin status reports it as the reason the host is unavailable. A nil gate
-// clears it.
-func (s *Service) SetResidentGate(gate func(ctx context.Context) error) {
-	if s == nil || s.resident == nil {
-		return
-	}
-	s.resident.mu.Lock()
-	s.resident.gate = gate
-	s.resident.mu.Unlock()
-}
-
-// SetResidentHostIdentity installs the identity residents run under on this
-// host. When the returned value changes between reconciles, every running
-// resident is stopped and started again so no process keeps serving under
-// a previous identity; a proxy passes its node scope so a deleted and
-// re-registered row (new stream_nodes id) restarts its providers.
-func (s *Service) SetResidentHostIdentity(identity func() string) {
-	if s == nil || s.resident == nil {
-		return
-	}
-	s.resident.mu.Lock()
-	s.resident.hostIdentity = identity
-	s.resident.mu.Unlock()
 }
 
 // ResidentsArmed reports whether the supervisor has been enabled, after
@@ -265,17 +225,6 @@ func (s *Service) ResidentsArmed() bool {
 	s.resident.mu.Lock()
 	defer s.resident.mu.Unlock()
 	return s.resident.armed
-}
-
-// GateError returns why the host currently runs no residents, or "" when the
-// gate (if any) is open.
-func (r *ResidentSupervisor) GateError() string {
-	if r == nil {
-		return ""
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.gateErr
 }
 
 func newResidentSupervisor(service *Service, opts ResidentOptions) *ResidentSupervisor {
@@ -322,32 +271,10 @@ func (r *ResidentSupervisor) Reconcile(ctx context.Context) {
 		return
 	}
 
-	r.mu.Lock()
-	gate := r.gate
-	previousGateErr := r.gateErr
-	identity := r.hostIdentity
-	r.mu.Unlock()
-	hostIdentity := ""
-	if identity != nil {
-		hostIdentity = identity()
-	}
-
-	var (
-		desired map[int]*Installation
-		gateErr string
-	)
-	if gate != nil {
-		if err := gate(ctx); err != nil {
-			gateErr = err.Error()
-		}
-	}
-	if gateErr == "" {
-		var err error
-		desired, err = r.desiredResidents(ctx)
-		if err != nil {
-			r.opts.Logger.WarnContext(ctx, "resident plugin reconcile skipped", "component", "plugins", "error", err)
-			return
-		}
+	desired, err := r.desiredResidents(ctx)
+	if err != nil {
+		r.opts.Logger.WarnContext(ctx, "resident plugin reconcile skipped", "component", "plugins", "error", err)
+		return
 	}
 
 	var stop []int
@@ -355,14 +282,6 @@ func (r *ResidentSupervisor) Reconcile(ctx context.Context) {
 	if r.halted {
 		r.mu.Unlock()
 		return
-	}
-	r.gateErr = gateErr
-	if gateErr != previousGateErr {
-		if gateErr != "" {
-			r.opts.Logger.WarnContext(ctx, "resident plugins are not started on this host", "component", "plugins", "reason", gateErr)
-		} else if gate != nil {
-			r.opts.Logger.InfoContext(ctx, "resident plugins may start on this host", "component", "plugins")
-		}
 	}
 	for id, entry := range r.entries {
 		if _, keep := desired[id]; keep {
@@ -374,17 +293,13 @@ func (r *ResidentSupervisor) Reconcile(ctx context.Context) {
 		stop = append(stop, id)
 	}
 	for id, installation := range desired {
-		want := residentRuntime{installation: runtimeOf(installation), hostIdentity: hostIdentity}
+		want := residentRuntime{installation: runtimeOf(installation)}
 		entry, ok := r.entries[id]
 		if !ok {
 			entry = &residentEntry{id: id, desired: want, state: ResidentStopped}
 			r.entries[id] = entry
 			r.startLocked(entry)
 			continue
-		}
-		if entry.desired.hostIdentity != hostIdentity {
-			r.opts.Logger.InfoContext(ctx, "host identity changed; replacing resident plugin process", "component", "plugins",
-				"installation_id", id, "previous_identity", entry.desired.hostIdentity, "identity", hostIdentity)
 		}
 		if entry.desired != want {
 			entry.desired = want

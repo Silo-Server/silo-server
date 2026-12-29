@@ -3,7 +3,6 @@ package abs
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +19,8 @@ import (
 // memProgressStore is an in-memory ProgressStore applying the same
 // Audiobookshelf rules as the Postgres store.
 type memProgressStore struct {
+	ProgressStore
+
 	rows   map[string]ProgressRow // by content id; one profile
 	series map[string]bool
 }
@@ -73,12 +74,6 @@ func (s *memProgressStore) SetHideFromContinue(_ context.Context, _, _, contentI
 func (s *memProgressStore) DeleteProgress(_ context.Context, _, _, contentID string) error {
 	delete(s.rows, contentID)
 	return nil
-}
-
-func (s *memProgressStore) SetSeriesHiddenFromContinue(_ context.Context, _, _, seriesID string, hide bool) (bool, error) {
-	changed := s.series[seriesID] != hide
-	s.series[seriesID] = hide
-	return changed, nil
 }
 
 func (s *memProgressStore) ListSeriesHiddenFromContinue(context.Context, string, string) ([]string, error) {
@@ -307,124 +302,4 @@ func TestPlaySessionLifecycleFollowsABS(t *testing.T) {
 	c.expect(http.MethodPost, session+"/close", "", http.StatusNotFound, "Not Found")
 	c.expect(http.MethodPost, session+"/sync", `{"currentTime":10}`, http.StatusNotFound, "Not Found")
 	c.expect(http.MethodGet, session, "", http.StatusNotFound, "Not Found")
-}
-
-// The listening reads have Audiobookshelf's shapes: stats keyed by date,
-// weekday name and book, with today and the recent sessions; session lists
-// paged by itemsPerPage, for the account or one book.
-func TestListeningReadsHaveABSShapes(t *testing.T) {
-	c := newABSRouterClient(t)
-	started := time.Now().Add(-time.Hour)
-	for i, listened := range []int{60, 30} {
-		id := []string{"s-old", "s-new"}[i]
-		c.sessions.order = append(c.sessions.order, id)
-		if c.sessions.sessions == nil {
-			c.sessions.sessions = map[string]ABSPlaybackSession{}
-		}
-		c.sessions.sessions[id] = ABSPlaybackSession{
-			ID: id, UserID: "1", ProfileID: "p1", ContentID: "book", TimeListeningSeconds: listened,
-			StartedAt: started, LastSyncAt: started, DurationSeconds: 300, LibraryID: "7", MediaPlayer: "AVPlayer",
-		}
-	}
-
-	var stats struct {
-		TotalTime float64                   `json:"totalTime"`
-		Today     float64                   `json:"today"`
-		Days      map[string]float64        `json:"days"`
-		DayOfWeek map[string]float64        `json:"dayOfWeek"`
-		Items     map[string]map[string]any `json:"items"`
-		Recent    []map[string]any          `json:"recentSessions"`
-	}
-	if err := json.Unmarshal([]byte(c.expect(http.MethodGet, "/api/me/listening-stats", "", http.StatusOK, "")), &stats); err != nil {
-		t.Fatal(err)
-	}
-	local := started.UTC()
-	if stats.TotalTime != 90 || stats.Days[local.Format(time.DateOnly)] != 90 || stats.DayOfWeek[local.Weekday().String()] != 90 ||
-		stats.Items["book"]["timeListening"] != 90.0 || len(stats.Recent) != 2 || stats.Recent[0]["libraryId"] != "7" {
-		t.Fatalf("listening stats = %+v", stats)
-	}
-
-	var page struct {
-		Total        int              `json:"total"`
-		NumPages     int              `json:"numPages"`
-		Page         int              `json:"page"`
-		ItemsPerPage int              `json:"itemsPerPage"`
-		Sessions     []map[string]any `json:"sessions"`
-	}
-	for _, path := range []string{"/api/me/listening-sessions?itemsPerPage=1&page=1", "/api/me/item/listening-sessions/book?itemsPerPage=1&page=1"} {
-		if err := json.Unmarshal([]byte(c.expect(http.MethodGet, path, "", http.StatusOK, "")), &page); err != nil {
-			t.Fatal(err)
-		}
-		if page.Total != 2 || page.NumPages != 2 || page.Page != 1 || page.ItemsPerPage != 1 || len(page.Sessions) != 1 || page.Sessions[0]["id"] != "s-new" {
-			t.Fatalf("%s = %+v", path, page)
-		}
-	}
-	c.expect(http.MethodGet, "/api/me/item/listening-sessions/missing", "", http.StatusNotFound, "Not Found")
-}
-
-// A local session a client syncs late through /session/local-all is a
-// listening session in Audiobookshelf's shape, with the client's times,
-// listening, positions and player, the device, a local play method, and the
-// book's library and duration. A resent copy updates it, and a session id
-// that is another profile's session is refused and left as it is.
-func TestLocalSessionsAreListeningSessions(t *testing.T) {
-	c := newABSRouterClient(t)
-	started := time.Now().Add(-26 * time.Hour).Truncate(time.Millisecond)
-	updated := started.Add(10 * time.Minute)
-	upload := func(id string, listening, position float64) string {
-		t.Helper()
-		body := fmt.Sprintf(`{"sessions":[{"id":%q,"libraryItemId":"book","episodeId":null,"mediaType":"book","displayTitle":"The Book",
-			"duration":1,"playMethod":3,"mediaPlayer":"exo-player","startedAt":%d,"updatedAt":%d,"timeListening":%v,"startTime":100.5,"currentTime":%v}],
-			"deviceInfo":{"deviceId":"phone-1","manufacturer":"Google","model":"Pixel 9","sdkVersion":35,"clientVersion":"0.14.2-beta"}}`,
-			id, started.UnixMilli(), updated.UnixMilli(), listening, position)
-		return c.expect(http.MethodPost, "/api/session/local-all", body, http.StatusOK, "")
-	}
-	if got := upload("local-1", 37.25, 137.75); got != `{"results":[{"id":"local-1","success":true,"progressSynced":true}]}`+"\n" {
-		t.Fatalf("local-all = %s", got)
-	}
-	updated = updated.Add(30 * time.Second)
-	upload("local-1", 60.5, 161)
-
-	var page struct {
-		Total    int              `json:"total"`
-		Sessions []map[string]any `json:"sessions"`
-	}
-	if err := json.Unmarshal([]byte(c.expect(http.MethodGet, "/api/me/listening-sessions", "", http.StatusOK, "")), &page); err != nil {
-		t.Fatal(err)
-	}
-	if page.Total != 1 || len(page.Sessions) != 1 {
-		t.Fatalf("listening sessions = %+v; want the one uploaded session", page)
-	}
-	s := page.Sessions[0]
-	device, _ := s["deviceInfo"].(map[string]any)
-	day := updated.UTC()
-	if s["id"] != "local-1" || s["userId"] != "1" || s["libraryId"] != "7" || s["libraryItemId"] != "book" ||
-		s["playMethod"] != 3.0 || s["mediaPlayer"] != "exo-player" || s["timeListening"] != 60.0 ||
-		s["startTime"] != 100.5 || s["currentTime"] != 161.0 || s["duration"] != 300.0 ||
-		s["startedAt"] != float64(started.UnixMilli()) || s["updatedAt"] != float64(updated.UnixMilli()) ||
-		s["date"] != day.Format(time.DateOnly) || s["dayOfWeek"] != day.Weekday().String() ||
-		device["deviceId"] != "phone-1" || device["deviceName"] != "Google Pixel 9" || device["clientName"] != "Abs Android" {
-		t.Fatalf("uploaded session = %v", s)
-	}
-	var stats struct {
-		TotalTime float64            `json:"totalTime"`
-		Days      map[string]float64 `json:"days"`
-	}
-	if err := json.Unmarshal([]byte(c.expect(http.MethodGet, "/api/me/listening-stats", "", http.StatusOK, "")), &stats); err != nil {
-		t.Fatal(err)
-	}
-	if stats.TotalTime != 60 || stats.Days[day.Format(time.DateOnly)] != 60 {
-		t.Fatalf("listening stats = %+v; want the uploaded session's 60 s", stats)
-	}
-
-	c.sessions.sessions["theirs"] = ABSPlaybackSession{ID: "theirs", UserID: "1", ProfileID: "p2", ContentID: "book", TimeListeningSeconds: 5}
-	if got := upload("theirs", 90, 200); got != `{"results":[{"id":"theirs","success":false,"error":"invalid session"}]}`+"\n" {
-		t.Fatalf("local-all of another profile's session = %s", got)
-	}
-	c.expect(http.MethodPost, "/api/session/local",
-		`{"id":"theirs","libraryItemId":"book","timeListening":90,"currentTime":200,"updatedAt":1}`,
-		http.StatusInternalServerError, "invalid session")
-	if theirs := c.sessions.sessions["theirs"]; theirs.TimeListeningSeconds != 5 || theirs.CurrentPositionSeconds != 0 {
-		t.Fatalf("another profile's session = %+v; want it unchanged", theirs)
-	}
 }

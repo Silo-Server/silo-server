@@ -144,6 +144,26 @@ func scaledEvenWidth(sourceWidth, sourceHeight, height int) int {
 	return int(math.Round(float64(height)*float64(sourceWidth)/float64(2*sourceHeight))) * 2
 }
 
+// MaxScaledWidth bounds the width from scale=-2 on both releases. Silo
+// FFmpeg through silo7 rounds to the nearest pixel and then up to even.
+// The current scaler rounds directly to the nearest even width.
+func MaxScaledWidth(sourceWidth, sourceHeight, height int) int {
+	if sourceWidth <= 0 || sourceHeight <= 0 || height <= 0 {
+		return 0
+	}
+	pixels := (sourceWidth*height + sourceHeight/2) / sourceHeight
+	return (pixels + 1) &^ 1
+}
+
+// Stop as soon as both scalers fit the planned width. Requiring them
+// to agree can cost hundreds of lines on a nearly square picture.
+func fitScaledHeight(sourceWidth, sourceHeight, width, height int) int {
+	for height > 2 && MaxScaledWidth(sourceWidth, sourceHeight, height) > width {
+		height -= 2
+	}
+	return height
+}
+
 // heightLabel formats an output height as the resolution label the encoder's
 // scale filters parse.
 func heightLabel(height int) string {

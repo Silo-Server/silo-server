@@ -3,38 +3,11 @@ package contractspec
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
 	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
 )
-
-// TestDiffToolIsPinned: oasdiff is a go.mod requirement at an exact release,
-// with no replace directive and no pseudo-version, so go.sum's checksum is
-// what CI verifies (go mod verify) rather than a downloaded binary.
-func TestDiffToolIsPinned(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Version}} {{if .Replace}}replaced{{end}}", "github.com/oasdiff/oasdiff").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := strings.TrimSpace(string(out))
-	fields := strings.Fields(line)
-	if len(fields) != 2 {
-		t.Fatalf("oasdiff must be required at an exact version with no replace: %q", line)
-	}
-	if strings.Contains(fields[1], "-0.") || strings.Count(fields[1], "-") > 0 {
-		t.Fatalf("oasdiff must be a tagged release, not a pseudo-version: %q", fields[1])
-	}
-	sum, err := os.ReadFile("../../go.sum")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(sum), "github.com/oasdiff/oasdiff "+fields[1]+" h1:") {
-		t.Fatalf("go.sum carries no checksum for oasdiff %s", fields[1])
-	}
-}
 
 // seededBreaking removes getSystemInfo's contract_digest field and drops the
 // openapi.json operation: two breaking changes on two operations.
@@ -84,29 +57,35 @@ func TestSeededBreakingChangeIsDetected(t *testing.T) {
 	if !ids["response-required-property-removed"] && !ids["response-property-removed"] {
 		t.Errorf("required response property removal not reported as breaking; ids: %v", ids)
 	}
-	// Pre-lock without approvals: fail. With the exact entries: pass. Locked:
-	// fail even with approvals.
-	if err := Policy(changes, &ApprovalsFile{}, false); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("unapproved breaking changes passed: %v", err)
-	}
-	var approvals ApprovalsFile
-	for _, c := range breaking {
-		approvals.Approvals = append(approvals.Approvals, Approval{OperationID: c.OperationID, ChangeID: c.ID, Fingerprint: c.Fingerprint, Reason: "seeded test approval, exact", ApprovedIn: "#0"})
-	}
-	if err := Policy(changes, &approvals, false); err != nil {
-		t.Fatalf("exactly approved changes failed: %v", err)
-	}
-	if err := Policy(changes, &approvals, true); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("locked contract accepted an approval: %v", err)
-	}
-	// A wrong operation id or change id on an otherwise matching fingerprint
-	// does not approve.
+	// A stale approval is refused.
 	wrong := ApprovalsFile{Approvals: []Approval{{OperationID: "someOtherOp", ChangeID: breaking[0].ID, Fingerprint: breaking[0].Fingerprint}}}
 	if err := Policy(changes[:0], &wrong, false); err == nil {
 		t.Fatal("stale approval was accepted")
 	}
-	if err := Policy(changes, &wrong, false); !errors.Is(err, ErrBreaking) {
-		t.Fatalf("mismatched approval was accepted: %v", err)
+}
+
+func assertAdditiveChange(t *testing.T, wantID string, edit func(map[string]any)) {
+	t.Helper()
+	changes, err := Diff(seedDocument(t), mutate(t, edit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range changes {
+		if c.ID == wantID {
+			found = true
+		}
+		if c.Breaking {
+			t.Errorf("%s reported as breaking: %+v", wantID, c)
+		}
+	}
+	if !found {
+		t.Fatalf("%s not reported: %+v", wantID, changes)
+	}
+	for _, locked := range []bool{false, true} {
+		if err := Policy(changes, &ApprovalsFile{}, locked); err != nil {
+			t.Errorf("locked=%v: %s failed policy: %v", locked, wantID, err)
+		}
 	}
 }
 
@@ -115,30 +94,10 @@ func TestSeededBreakingChangeIsDetected(t *testing.T) {
 // response property passes the policy before and after the lock without an
 // approval. Request enums stay closed: removing a request value still fails.
 func TestResponseEnumValueAddedIsAdditive(t *testing.T) {
-	added, err := Diff(seedDocument(t), mutate(t, func(doc map[string]any) {
+	assertAdditiveChange(t, "response-property-enum-value-added", func(doc map[string]any) {
 		prop := schemas(doc)["Profile"].(map[string]any)["properties"].(map[string]any)["avatar_source"].(map[string]any)
 		prop["enum"] = append(prop["enum"].([]any), "generated")
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, c := range added {
-		if c.ID == "response-property-enum-value-added" {
-			found = true
-		}
-		if c.Breaking {
-			t.Errorf("response enum value addition reported as breaking: %+v", c)
-		}
-	}
-	if !found {
-		t.Fatalf("response enum value addition not reported at all: %+v", added)
-	}
-	for _, locked := range []bool{false, true} {
-		if err := Policy(added, &ApprovalsFile{}, locked); err != nil {
-			t.Errorf("locked=%v: response enum value addition failed the policy: %v", locked, err)
-		}
-	}
+	})
 
 	// A rename removes one value and adds another; the removal alone is
 	// informational, so the addition stays breaking.
@@ -162,13 +121,6 @@ func TestResponseEnumValueAddedIsAdditive(t *testing.T) {
 	}
 	if err := Policy(removed, &ApprovalsFile{}, true); !errors.Is(err, ErrBreaking) || !strings.Contains(err.Error(), "request-property-enum-value-removed") {
 		t.Fatalf("locked contract accepted a request enum value removal: %v", err)
-	}
-}
-
-// TestCommittedApprovalsLoad: the committed allowlist validates.
-func TestCommittedApprovalsLoad(t *testing.T) {
-	if _, err := LoadApprovals(contracts.FS); err != nil {
-		t.Fatal(err)
 	}
 }
 

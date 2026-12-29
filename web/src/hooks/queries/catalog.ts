@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQueries, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
+import {
+  replaceEqualDeep,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type Query,
+} from "@tanstack/react-query";
 
 import type { CatalogFiltersResponse, CatalogResponse } from "@/api/types";
 import { catalogFiltersFromV2, catalogItemFromV2 } from "@/api/v2/catalog";
@@ -289,12 +295,16 @@ export function useCatalogWindow(
     return Array.from(indices).sort((a, b) => a - b);
   }, [endPage, startPage, lastKnownPage]);
 
-  const remainingPageOptions = {
+  const remainingPageOptions = (pageIndex: number) => ({
     staleTime: 10 * 60 * 1000,
     ...(isInteractiveSearch
       ? { gcTime: INTERACTIVE_SEARCH_GC_TIME_MS, retry: false as const }
       : {}),
-  };
+    // Titles that read the same under a new snapshot keep their objects, as
+    // page 0's do across a refetch, so their cards don't render again.
+    structuralSharing: (cached: unknown, incoming: unknown) =>
+      replaceEqualDeep(cached ?? earlierSnapshotPage(pageIndex), incoming),
+  });
   const pageKey = (pageIndex: number) =>
     pageIndex === 0
       ? page0Key
@@ -372,7 +382,7 @@ export function useCatalogWindow(
   const awaitPage = (pageIndex: number, signal: AbortSignal) => {
     const previous = queryClient
       .fetchQuery({
-        ...remainingPageOptions,
+        ...remainingPageOptions(pageIndex),
         queryKey: pageKey(pageIndex),
         queryFn: ({ signal: previousSignal }) => fetchRemainingPage(pageIndex, previousSignal),
       })
@@ -396,7 +406,7 @@ export function useCatalogWindow(
       return {
         queryKey: pageKey(pageIndex),
         queryFn: ({ signal }: { signal: AbortSignal }) => fetchRemainingPage(pageIndex, signal),
-        ...remainingPageOptions,
+        ...remainingPageOptions(pageIndex),
         placeholderData: () => earlierSnapshotPage(pageIndex),
         enabled:
           canFetchRemainingPages &&
@@ -413,10 +423,11 @@ export function useCatalogWindow(
       pageIndex !== undefined &&
       pageIndex >= visibleStartPage &&
       pageIndex <= visibleEndPage &&
-      result.isError
+      (result.isError || (result.isPaused && result.data === undefined))
     );
   });
-  const remainingError = failedVisibleResults[0]?.error;
+  const failedPage = failedVisibleResults.find((result) => result.isError);
+  const isPagePaused = failedVisibleResults.some((result) => result.isPaused);
 
   const pageResults = useMemo(() => {
     const map = new Map<number, CatalogResponse>();
@@ -541,6 +552,7 @@ export function useCatalogWindow(
     page0Result.data?.total_exact !== false
       ? (page0Result.data?.total ?? 0)
       : Math.max(estimatedTotalItems, initialEstimatedTotalItems);
+  const pageQueries = [page0Result, ...remainingResults];
 
   return {
     data: {
@@ -561,13 +573,21 @@ export function useCatalogWindow(
       effectiveSort: page0Result.data?.effective_sort,
     },
     isLoading,
-    isError: page0Result.isError || failedVisibleResults.length > 0,
+    isError: page0Result.isError || failedPage !== undefined,
+    isPagePaused,
+    // Whether a read is making progress. One paused offline isn't, and in
+    // title order neither is a later page waiting on a paused one, so a retry
+    // waiting for the connection doesn't leave Try again busy until reconnect.
+    isFetching:
+      pageQueries.some((result) => result.isFetching) &&
+      !pageQueries.some((result) => result.isPaused),
     // Offline, the data library pauses the first page instead of failing it,
     // so it reports neither loading nor an error. With no page to show yet,
     // nothing is known about the result, empty or not.
-    isPaused: page0Result.isPaused && page0Result.data === undefined,
+    isPaused:
+      page0Result.isPaused && (page0Result.data === undefined || page0Result.isPlaceholderData),
     isPlaceholderData: page0Result.isPlaceholderData,
-    error: page0Result.error ?? remainingError,
+    error: page0Result.error ?? failedPage?.error,
     // Only the first page speaks for the source itself; a later page failing
     // says nothing about whether the collection or section exists.
     sourceError: page0Result.error,

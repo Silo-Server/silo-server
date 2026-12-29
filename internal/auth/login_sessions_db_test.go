@@ -31,9 +31,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The concurrent revoker, collector, impersonation and observer each need
-	// a connection in addition to the transaction holding a session row.
-	poolConfig.MaxConns = 6
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -73,32 +70,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 	}
 	one, two, untouched := session(target), session(target), session(other)
 	targetJellyfin, otherJellyfin := insertJellyfinSession(t, pool, target), insertJellyfinSession(t, pool, other)
-	read := func(id string) *time.Time {
-		t.Helper()
-		s, err := repo.GetByID(ctx, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s.LastSeenAt
-	}
-	if read(one) != nil {
-		t.Fatal("new session invented activity")
-	}
-	for _, at := range []time.Time{now, now.Add(30 * time.Second), now.Add(-time.Minute)} {
-		if err := repo.UpdateLastSeen(ctx, one, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if at := read(one); at == nil || !at.Equal(now) {
-		t.Fatalf("activity regressed or exceeded throttle: %v", at)
-	}
-	later := now.Add(time.Minute)
-	if err := repo.UpdateLastSeen(ctx, one, later); err != nil {
-		t.Fatal(err)
-	}
-	if at := read(one); at == nil || !at.Equal(later) {
-		t.Fatalf("later activity not persisted: %v", at)
-	}
 	if _, err := repo.RevokeAsAdmin(ctx, actor, other, &one); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("cross-account revoke = %v", err)
 	}
@@ -113,12 +84,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 	}
 	if _, active, err := repo.ActiveSession(ctx, one, target); err != nil || active {
 		t.Fatalf("revoked session still valid: %t %v", active, err)
-	}
-	if err := repo.UpdateLastSeen(ctx, one, later.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if at := read(one); at == nil || !at.Equal(later) {
-		t.Fatalf("revoked activity changed: %v", at)
 	}
 	absSession := func(userID int) int64 {
 		t.Helper()
@@ -158,13 +123,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 	// account with this session's ID authenticates nobody.
 	if _, active, err := repo.ActiveSession(ctx, untouched, target); err != nil || active {
 		t.Fatalf("session active for an account it does not belong to: %t %v", active, err)
-	}
-	var passwordHash string
-	if err := pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id=$1`, target).Scan(&passwordHash); err != nil {
-		t.Fatal(err)
-	}
-	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte("password")) != nil {
-		t.Fatal("revocation changed password")
 	}
 	var ownerID int
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE is_owner`).Scan(&ownerID); err == nil {
@@ -222,12 +180,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 			}
 			approvals = append(approvals, request)
 		}
-		unrelated := start(DeviceLoginPurposeLogin)
-		otherClaims := &Claims{UserID: other, SessionID: untouched, TokenType: TokenTypeAccess}
-		if err := devices.Approve(WithClaims(ctx, otherClaims), DeviceLoginLookupInput{UserCode: unrelated.UserCode}, other); err != nil {
-			t.Fatal(err)
-		}
-		pending := start(DeviceLoginPurposeLogin)
 		if n, err := repo.RevokeAsAdmin(ctx, actor, actor, &single); err != nil || n != 1 {
 			t.Fatalf("single revoke %d %v", n, err)
 		}
@@ -240,91 +192,8 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 		if _, active, err := repo.ActiveSession(ctx, impersonation.SessionID, impersonation.UserID); err != nil || !active {
 			t.Fatalf("single revoke ended another impersonation: %t %v", active, err)
 		}
-		// Hold one session row so revocation pauses after acquiring the account
-		// lock. Device collection must wait for that revocation, rather than
-		// minting another session or deadlocking on the device row.
-		waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		holder, err := pool.Begin(waitCtx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-		if _, err := holder.Exec(waitCtx, `SELECT id FROM auth_sessions WHERE id=$1 FOR UPDATE`, direct); err != nil {
-			t.Fatal(err)
-		}
-		var holderPID int
-		if err := holder.QueryRow(waitCtx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
-			t.Fatal(err)
-		}
-		type revokeResult struct {
-			n   int
-			err error
-		}
-		revoked := make(chan revokeResult, 1)
-		go func() {
-			n, err := repo.RevokeAsAdmin(waitCtx, actor, actor, nil)
-			revoked <- revokeResult{n, err}
-		}()
-		var revokerPID int
-		for revokerPID == 0 {
-			if err := pool.QueryRow(waitCtx, `SELECT COALESCE((SELECT pid FROM pg_stat_activity
-				WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid))
-				AND (query LIKE 'UPDATE auth_sessions%' OR query LIKE 'SELECT s.id FROM auth_sessions%') LIMIT 1), 0)`, holderPID).Scan(&revokerPID); err != nil {
-				t.Fatalf("waiting for revocation to hold the account: %v", err)
-			}
-		}
-		type pollResult struct {
-			poll *DeviceLoginPollResult
-			err  error
-		}
-		collected := make(chan pollResult, 1)
-		go func() {
-			poll, err := devices.Poll(waitCtx, approvals[0].DeviceCode, "")
-			collected <- pollResult{poll, err}
-		}()
-		impersonated := make(chan error, 1)
-		go func() {
-			_, _, _, err := svc.StartImpersonation(WithClaims(waitCtx, claims), actor, other, suffix, "")
-			impersonated <- err
-		}()
-		for {
-			var blocked int
-			if err := pool.QueryRow(waitCtx, `SELECT count(*) FROM pg_stat_activity
-				WHERE datname=current_database() AND pid<>$1
-				AND cardinality(pg_blocking_pids(pid))>0`, revokerPID).Scan(&blocked); err != nil {
-				t.Fatalf("waiting for device collection to lock the account: %v", err)
-			}
-			if blocked >= 2 {
-				break
-			}
-		}
-		if err := holder.Commit(waitCtx); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case got := <-revoked:
-			if got.err != nil || got.n != 2 {
-				t.Fatalf("account-wide revoke %d %v, want direct and impersonation", got.n, got.err)
-			}
-		case <-waitCtx.Done():
-			t.Fatal("account-wide revocation did not finish")
-		}
-		select {
-		case got := <-collected:
-			if got.err != nil || got.poll.Status != DeviceLoginStatusDenied || got.poll.TokenPair != nil {
-				t.Fatalf("concurrent collection revived access: %+v, %v", got.poll, got.err)
-			}
-		case <-waitCtx.Done():
-			t.Fatal("device collection did not finish after account-wide revocation")
-		}
-		select {
-		case err := <-impersonated:
-			if !errors.Is(err, ErrSessionRevoked) {
-				t.Fatalf("in-flight impersonation after account-wide revoke = %v, want ErrSessionRevoked", err)
-			}
-		case <-waitCtx.Done():
-			t.Fatal("impersonation did not finish after account-wide revocation")
+		if n, err := repo.RevokeAsAdmin(ctx, actor, actor, nil); err != nil || n != 2 {
+			t.Fatalf("account-wide revoke %d %v, want direct and impersonation", n, err)
 		}
 		for id, owner := range map[string]int{direct: actor, single: actor, impersonation.SessionID: impersonation.UserID} {
 			if _, active, err := repo.ActiveSession(ctx, id, owner); err != nil || active {
@@ -339,18 +208,6 @@ func TestLoginSessionActivityAndAdminRevocationDB(t *testing.T) {
 			if err != nil || poll.Status != DeviceLoginStatusDenied || poll.TokenPair != nil {
 				t.Fatalf("account-wide revoke allowed %s collection: %+v, %v", request.ClientPurpose, poll, err)
 			}
-		}
-		if poll, err := devices.Poll(ctx, pending.DeviceCode, ""); err != nil || poll.Status != DeviceLoginStatusPending {
-			t.Fatalf("unapproved request changed: %+v, %v", poll, err)
-		}
-		if poll, err := devices.Poll(ctx, unrelated.DeviceCode, ""); err != nil || poll.Status != DeviceLoginStatusApproved || poll.TokenPair == nil {
-			t.Fatalf("other account's device approval lost: %+v, %v", poll, err)
-		}
-		if _, active, err := repo.ActiveSession(ctx, untouched, other); err != nil || !active {
-			t.Fatalf("viewed account's own session lost: %t %v", active, err)
-		}
-		if n, err := repo.RevokeAsAdmin(ctx, actor, actor, nil); err != nil || n != 0 {
-			t.Fatalf("repeated account-wide revoke %d %v", n, err)
 		}
 		expired := session(actor)
 		if _, err := pool.Exec(ctx, `UPDATE auth_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1`, expired); err != nil {

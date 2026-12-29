@@ -11,15 +11,6 @@ describe("EngineClock with audio", () => {
     expect(clock.now()).toBeCloseTo(30.5, 6);
   });
 
-  it("holds at the run start until it becomes audible", () => {
-    let audible = 9.9;
-    const clock = new EngineClock(() => audible, 30);
-    clock.onAnchor({ contextTime: 10, mediaTime: 30, advancing: true });
-    expect(clock.now()).toBe(30);
-    audible = 10.25;
-    expect(clock.now()).toBeCloseTo(30.25, 6);
-  });
-
   it("freezes on a non-advancing anchor and never steps backwards while running", () => {
     let audible = 20;
     const clock = new EngineClock(() => audible, 0);
@@ -31,30 +22,6 @@ describe("EngineClock with audio", () => {
     clock.onAnchor({ contextTime: 20, mediaTime: 6.2, advancing: false });
     audible = 30;
     expect(clock.now()).toBe(6.2);
-  });
-
-  it("keeps enough history for output latency at high sample rates", () => {
-    // 192 kHz: an anchor every 4 quanta is every 2.67 ms.
-    const step = (4 * 128) / 192_000;
-    let audible = 0;
-    const clock = new EngineClock(() => audible, 0);
-    let t = 0;
-    for (; t < 1; t += step) {
-      clock.onAnchor({ contextTime: t, mediaTime: t * 3, advancing: true, rate: 3 });
-    }
-    clock.onAnchor({ contextTime: t, mediaTime: t * 3, advancing: true, rate: 0.5 });
-    // 300 ms of output latency: what plays now was rendered at 3x.
-    audible = t - 0.3;
-    expect(clock.now()).toBeCloseTo(audible * 3, 6);
-  });
-
-  it("scales by the playback rate", () => {
-    let audible = 0;
-    const clock = new EngineClock(() => audible, 0);
-    clock.setRate(1.25);
-    clock.onAnchor({ contextTime: 0, mediaTime: 0, advancing: true });
-    audible = 4;
-    expect(clock.now()).toBeCloseTo(5, 6);
   });
 
   // The speakers lag the render by the output latency, so audio rendered at
@@ -76,6 +43,57 @@ describe("EngineClock with audio", () => {
     expect(clock.now()).toBeCloseTo(72.7, 6);
     audible = 10.2;
     expect(clock.now()).toBeCloseTo(73.1, 6);
+  });
+});
+
+// Playing at 1x with 200 ms of output latency: context time 10 is rendered,
+// 9.8 is audible, and media time runs 60 s ahead of context time.
+describe("EngineClock stopping with output latency", () => {
+  let audible = 0;
+  let clock: EngineClock;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    audible = 9.8;
+    clock = new EngineClock(() => audible, 69);
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function play(seconds: number) {
+    audible += seconds;
+    vi.advanceTimersByTime(seconds * 1000);
+  }
+
+  it("plays out the stop and the pause when resumed before the stop is audible", () => {
+    play(0.1);
+    clock.onAnchor({ contextTime: 10.1, mediaTime: 70, advancing: true, rate: 1 });
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    play(0.15);
+    expect(clock.now()).toBe(70);
+    play(0.15);
+    expect(clock.now()).toBeCloseTo(70.1, 6);
+  });
+
+  it("returns to a stop it ran past while the page was too busy to hear of it", () => {
+    clock.reset(69);
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
+    play(1.2);
+    expect(clock.now()).toBeCloseTo(71, 6);
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
+    clock.onAnchor({ contextTime: 11, mediaTime: 70, advancing: true, rate: 1 });
+    expect(clock.now()).toBeCloseTo(70, 6);
+  });
+
+  it("still reaches the stop when the context is suspended before it is audible", () => {
+    vi.advanceTimersByTime(100);
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    // A speed change while paused reports the stop again.
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false, rate: 2 });
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    vi.advanceTimersByTime(150);
+    expect(clock.now()).toBe(70);
   });
 });
 

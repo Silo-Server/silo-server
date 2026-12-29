@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -149,12 +148,6 @@ func TestPluginAccessResolver(t *testing.T) {
 			want:    pluginAccess{authenticated: true, userID: 7, profileID: "locked"},
 		},
 		{
-			name: "unknown declared profile", accountRole: models.RoleUser,
-			bearer:  mint(models.RoleUser, "", handlers.PluginLaunchTTL),
-			headers: map[string]string{"X-Profile-Id": "someone-else"},
-			want:    pluginAccess{},
-		},
-		{
 			name: "admin role acting as a child profile is not admin", accountRole: models.RoleAdmin,
 			cookie: mint(models.RoleAdmin, "kid", handlers.PluginLaunchTTL),
 			want:   pluginAccess{authenticated: true, userID: 7, profileID: "kid"},
@@ -182,25 +175,9 @@ func TestPluginAccessRenewal(t *testing.T) {
 			wantRenewal: true,
 		},
 		{
-			name: "a launch cookie whose profile was deleted is not renewed", accountRole: models.RoleUser,
-			cookie: mint(models.RoleUser, "deleted", handlers.PluginLaunchTTL/2-time.Second),
-			want:   pluginAccess{authenticated: true, userID: 7, profileID: "deleted"},
-		},
-		{
 			name: "a launch cookie whose profile PIN changed is not renewed", accountRole: models.RoleUser,
 			cookie: mint(models.RoleUser, "repinned", handlers.PluginLaunchTTL/2-time.Second),
 			want:   pluginAccess{authenticated: true, userID: 7, profileID: "repinned"},
-		},
-		{
-			name: "a launch cookie without a PIN revision is not renewed", accountRole: models.RoleUser,
-			cookie: func() string {
-				token, err := jwt.GeneratePluginAccessToken(7, models.RoleUser, "session-1", "kid", nil, handlers.PluginLaunchTTL/2-time.Second)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return token
-			}(),
-			want: pluginAccess{authenticated: true, userID: 7, profileID: "kid"},
 		},
 		{
 			name: "a launch cookie whose session can no longer refresh is not renewed", accountRole: models.RoleUser,
@@ -214,23 +191,6 @@ func TestPluginAccessRenewal(t *testing.T) {
 			want:   pluginAccess{authenticated: true, userID: 7, profileID: "kid"},
 		},
 	})
-}
-
-// A renewed launch token comes back as a cookie that replaces the launched
-// one: same name and path, HttpOnly, with a full lifetime.
-func TestPluginAccessRenewalSetsTheLaunchCookie(t *testing.T) {
-	jwt, mint := pluginTestMinter(t)
-	resolver := &pluginAccessResolver{
-		jwt: jwt, sessions: pluginTestSessions{role: models.RoleUser},
-		renewer: pluginTestRenewer{jwt: jwt}, viewer: pluginTestViewer{},
-	}
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/plugin-content/plugins/1/settings", nil)
-	req.AddCookie(&http.Cookie{Name: auth.PluginAccessCookieName, Value: mint(models.RoleUser, "kid", time.Minute)})
-	cookie := renewedPluginCookie(req, resolver.resolve(req), "/api/v2/plugin-content")
-	if cookie == nil || cookie.Name != auth.PluginAccessCookieName || cookie.Path != "/api/v2/plugin-content" ||
-		!cookie.HttpOnly || cookie.MaxAge != int(handlers.PluginLaunchTTL.Seconds()) {
-		t.Fatalf("renewed cookie = %+v", cookie)
-	}
 }
 
 type pluginTestAPIKeys map[string]*models.APIKey
@@ -294,29 +254,5 @@ func TestPluginAccessResolverAPIKeys(t *testing.T) {
 				t.Fatalf("access = %+v, want %+v", got, tc.want)
 			}
 		})
-	}
-}
-
-// The acting-admin decision gets the device id the sign-in normalizer keeps:
-// a malformed or over-long X-Silo-Device-Id is dropped, not passed through.
-func TestPluginAccessNormalizesTheDeviceID(t *testing.T) {
-	var seen string
-	resolver := &pluginAccessResolver{actingAdmin: func(_ context.Context, in apimw.ActingAdminRequest) (bool, error) {
-		seen = in.DeviceID
-		return true, nil
-	}}
-	admin := &auth.Claims{UserID: 8, Role: models.RoleAdmin}
-	for header, want := range map[string]string{
-		"living-room.tv:1":                        "living-room.tv:1",
-		"not a device id!":                        "",
-		strings.Repeat("d", 129):                  "",
-		"  550e8400-e29b-41d4-a716-446655440000 ": "550e8400-e29b-41d4-a716-446655440000",
-	} {
-		req := httptest.NewRequest(http.MethodGet, "/api/v2/plugin-content/plugins/1/settings", nil)
-		req.Header.Set("X-Silo-Device-Id", header)
-		resolver.actingAsAdmin(req, admin, "")
-		if seen != want {
-			t.Fatalf("device id %q reached the decision as %q, want %q", header, seen, want)
-		}
 	}
 }

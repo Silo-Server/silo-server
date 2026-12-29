@@ -26,6 +26,20 @@ dispatcher would drop them. Before it builds a plugin event's envelope,
 subscribers (`Hub.PluginEventWanted`, answered from the dispatcher's index),
 so a plugin event nobody subscribes to is not encoded or published.
 
+`RuntimeHost.PublishEventTo` addresses an event to one plugin and
+`RuntimeHost.PublishEventToInstallation` to one installation. Any plugin may
+address any other, and all three publish calls share one rate limit per plugin
+process. The producing server applies the target when it picks the
+subscribers to store the event for. A target that its subscriber index does not
+list, because it is not installed, is disabled or does not subscribe to the
+event, gets no row, and the call still succeeds: publishing does not report
+whether anyone receives the event. A target disabled after its row is stored,
+or while the index still lists it, is retried like any other delivery.
+Targeting an installation needs no agreement between servers during a rolling
+upgrade: the envelope never leaves the producing server, a stored row already
+names its installation, and a server without the call answers `Unimplemented`
+and publishes nothing.
+
 It does not read the [Redis event bus](redis-event-bus.md). Bus event types
 are internal cache and coordination signals, not a plugin contract, and
 Redis hands every message to every node.

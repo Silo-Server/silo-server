@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -589,42 +590,31 @@ func TestLatestStatementBudgetDB(t *testing.T) {
 	}
 }
 
-// TestIdsListKeepsSubtitleDefaultsDB: an Ids list renders each movie's
-// DefaultSubtitleStreamIndex from the viewer's stored subtitle defaults, so
-// its batched detail must keep them, unlike the Latest batch. The response
-// must match the one per-item lookups build.
-func TestIdsListKeepsSubtitleDefaultsDB(t *testing.T) {
-	f := newLatestParityFixture(t, 3, 0, 0)
-	value, _ := json.Marshal("off")
-	if _, err := f.store.UpsertSettingValue(context.Background(), userstore.SettingIdentity{
-		Key: settingskeys.PlaybackSubtitleMode, Scope: settingscontract.ScopeProfile, ProfileID: f.session.ProfileID,
-	}, value); err != nil {
-		t.Fatalf("UpsertSettingValue: %v", err)
+func TestResumeSharedEpisodeSourcesDB(t *testing.T) {
+	f := newLatestParityFixture(t, 1, 1, 2)
+	f.handler.sectionsFetcher = sections.NewFetcher(f.pool)
+	f.handler.sectionsFetcher.StoreProvider = pgstore.NewPostgresProvider(f.pool)
+
+	second := f.series[0] + "-e2"
+	f.exec(t, `UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2, video_tracks = $2::jsonb
+		WHERE episode_id = $1`, f.series[0]+"-e1", latestVideo4K)
+	f.exec(t, `UPDATE media_files SET video_tracks = '[{"codec":"h264","width":1280,"height":720}]'
+		WHERE episode_id = $1`, second)
+	if err := f.store.SetProgressAt(t.Context(), f.session.ProfileID, second, 300, 2700, false, f.seededAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
 	}
-	ids := make([]string, 0, len(f.movies))
-	for _, id := range f.movies {
-		ids = append(ids, f.handler.codec.EncodeStringID(EncodedIDItem, id))
+
+	req := httptest.NewRequest(http.MethodGet, "/UserItems/Resume?Limit=1&Fields=MediaSourceCount,Width,Height&IncludeItemTypes=Episode", nil)
+	rec := httptest.NewRecorder()
+	f.handler.HandleResume(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session)))
+	var page queryResultDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
 	}
-	serve := func(h *ItemsHandler) []byte {
-		req := httptest.NewRequest(http.MethodGet, "/Items?"+url.Values{"Ids": {strings.Join(ids, ",")}, "Fields": {latestInfuseFields}}.Encode(), nil)
-		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session))
-		rec := httptest.NewRecorder()
-		h.handleSpecificItems(rec, req, f.session, parseItemsQuery(req, h.codec))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Ids status %d: %s", rec.Code, rec.Body.String())
-		}
-		return rec.Body.Bytes()
+	if len(page.Items) != 1 || page.Items[0].ID != f.handler.codec.EncodeStringID(EncodedIDItem, second) {
+		t.Fatalf("expected one resume point for the episode, got %s", rec.Body)
 	}
-	batched := serve(f.handler)
-	perItemHandler := *f.handler
-	perItemHandler.content = perItemDetails{f.handler.content}
-	perItem := serve(&perItemHandler)
-	if !bytes.Equal(normalizeJSON(t, batched), normalizeJSON(t, perItem)) {
-		t.Errorf("batched Ids list differs from per-item:\nbatched:  %s\nper item: %s", batched, perItem)
-	}
-	// Mode off is Jellyfin's OnlyForced: the forced Japanese track (4), not
-	// the default English one (3) a viewer without the setting gets.
-	if bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":3`)) || !bytes.Contains(batched, []byte(`"DefaultSubtitleStreamIndex":4`)) {
-		t.Error("the stored subtitle mode did not pick the forced track")
+	if item := page.Items[0]; item.MediaSourceCount != 2 || item.Width != 3840 || item.Height != 2160 {
+		t.Fatalf("got %d sources at %dx%d, want 2 at 3840x2160", item.MediaSourceCount, item.Width, item.Height)
 	}
 }

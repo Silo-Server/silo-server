@@ -70,12 +70,15 @@ type statusWriter struct {
 	written bool
 }
 
+// WriteHeader records the first final status the writer below accepted.
+// net/http panics on an invalid code before it sends anything, and a 1xx other
+// than 101 precedes the response, so neither starts it.
 func (w *statusWriter) WriteHeader(status int) {
-	if !w.written {
+	w.ResponseWriter.WriteHeader(status)
+	if !w.written && (status >= http.StatusOK || status == http.StatusSwitchingProtocols) {
 		w.status = status
 		w.written = true
 	}
-	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
@@ -87,7 +90,9 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 
 func (w *statusWriter) ReadFrom(src io.Reader) (int64, error) {
 	if !w.written {
-		w.status, w.written = http.StatusOK, true
+		// Through Write, so a source that fails before its first byte starts
+		// nothing and the handler can still send an error status.
+		return io.Copy(httpstream.WriterOnly(w), src)
 	}
 	return httpstream.ForwardReadFrom(w.ResponseWriter, w, src, 0, nil)
 }

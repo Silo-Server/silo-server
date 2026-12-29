@@ -207,14 +207,26 @@ admin binds a key to a profile under the same rules as everyone else.
 User keys share the `standard` rate tier; only an admin changes a key's tier.
 The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse every scoped key.
 
+## Batch operations and existing keys
+
+The server applies the current scope table to existing keys. Keys with
+`catalog:read`, `watch:write`, `notifications`, `admin:monitor:read` or
+`admin:catalog:paths` can use the corresponding batch operations below without
+rotation. The same role, profile and path restrictions apply. Clients choose
+when to send batch requests.
+
+Capability responses may gain optional fields. Scripts that validate responses
+against a local schema should refresh it or tolerate unknown response fields.
+Treat a missing batch flag as unsupported.
+
 ## User scopes
 
 | Scope | Admits (under `/api/v2`) |
 |---|---|
-| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query` and `/catalog/letters`, people, seasons and episodes |
+| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query`, `POST /catalog/letters` and `POST /catalog/items/batch`, people, seasons and episodes |
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
-| `watch:write` | `POST` and `DELETE /watched/{id}`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
-| `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
+| `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
+| `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
 | `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
@@ -230,17 +242,20 @@ a stream, a download, a setting, a credential, or household management, and
 
 ## Restricted discovery scopes
 
-The scope catalog includes two additional native read permissions:
+The scope catalog includes these additional native permissions:
 
-| Scope | Allowed reads |
+| Scope | Allowed routes |
 |---|---|
-| `libraries:read` | `/api/v2/user/libraries` and its `/capabilities` |
-| `admin:sessions:summary:read` | `/api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `libraries:read` | `GET /api/v2/user/libraries` and its `/capabilities` |
+| `admin:sessions:summary:read` | `GET /api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `admin:access-groups:read` | `GET /api/v2/admin/access-groups` and `/api/v2/admin/access-groups/{id}` |
+| `admin:users` | `GET` and `POST /api/v2/admin/users`; `GET`, `PUT` and `DELETE /api/v2/admin/users/{id}`; `GET /api/v2/admin/users/{id}/profiles`; and `GET /api/v2/admin/users/capabilities` and `/api/v2/admin/users/policy-defaults`. No other route under an account, such as `/devices` |
 
-Library discovery retains the owner's account/profile visibility. Session
-summaries require an administrator owner and can cover all accounts or a supplied
-account filter. Neither scope grants diagnostic session details, playback control,
-media playback, account editing, filesystem paths or API-key management.
+Library discovery retains the owner's account/profile visibility. The three `admin:`
+scopes require an administrator owner. Session summaries can cover all accounts or a
+supplied account filter. None of these scopes grants diagnostic session details,
+playback control, media playback, filesystem paths or API-key management, and only
+`admin:users` grants account editing.
 
 These additions do not change existing unscoped credentials or add client-specific
 permission rules. Scope catalogs and capability documents remain additive.
@@ -253,29 +268,34 @@ key owned by an administrator account; on any other account it answers
 `403 permission_denied`. `/events/capabilities` is not an admin operation and
 answers any owner.
 
-`admin:monitor:read` admits these reads, all `GET`:
+`admin:monitor:read` admits these reads (`GET` unless noted):
 
 | Area | Paths under `/api/v2` |
 |---|---|
 | Live sessions | `/admin/sessions`, `/admin/sessions/summary`, `/admin/sessions/capabilities`, `/admin/sessions/command-capabilities`, `/events/capabilities` |
-| History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library`, `/admin/insights/problems`, `/admin/insights/ai` |
+| History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library`, `/admin/insights/problems`, `/admin/insights/problems/page`, `/admin/insights/ai` |
 | Accounts | `/admin/users`, `/admin/users/capabilities`, `/admin/users/{id}`, and `/admin/users/{id}/` `profiles`, `devices`, `ips`, `downloads`, `downloads/summary`, `watch-summary` |
 | Devices and addresses | `/admin/devices`, `/admin/devices/capabilities`, `/admin/ips` |
 | Downloads | `/admin/downloads/entries`, `/admin/downloads/devices`, `/admin/downloads/storage/capabilities`, `/admin/downloads/preparations`, `/admin/downloads/preparations/capabilities` |
 | Hosts and nodes | `/admin/system/resources`, `/admin/system/resources/capabilities`, `/admin/nodes/summary`, `/admin/nodes/capabilities`, `/admin/server/status` |
-| Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities` |
+| Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities`, `POST /admin/catalog/items/lookup` |
 | Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
+| Issues | `/admin/issues/counts` |
 
-The scope never returns filesystem paths, node addresses, storage keys, setting
-values or credentials. Operations that carry them stay outside it: item files, download
-storage other than its capabilities, settings, logs, API keys, audit, per-device setting values, node
-sessions, and the request integrations, settings and routes. The one setting value
-it returns is `requests_enabled` on `/admin/requests/counts`, the server-wide
-requests switch, so a monitor can tell a disabled feature from an empty queue. Five monitored
-reads withhold details from scoped keys:
+The two counts endpoints let a monitor distinguish a disabled feature from an
+empty queue. `/admin/requests/counts` returns the server-wide media request
+switch as `requests_enabled`. `/admin/issues/counts` returns the issue reporting
+switch as `enabled`.
+
+The scope excludes other settings, filesystem paths, node addresses, storage
+keys and credentials. It grants no access to item files, download storage beyond
+its capabilities, logs, API keys, audit records, per-device settings, node
+sessions, or request integrations, settings and routes.
+
+Five monitored reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.
-- `/admin/catalog/items` refuses `include_file_paths` with `403` unless the key
+- `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
   also holds `admin:catalog:paths`.
 - `/admin/downloads/preparations` omits each job's `error`.
 - `/admin/requests` omits `last_error` on each request and its targets, and
@@ -289,8 +309,8 @@ reads withhold details from scoped keys:
 
 The stats and insights reads ignore `refresh` for scoped keys and answer from the shared
 cached aggregate, so a polling tool cannot force the aggregate queries. Reads the cache does
-not hold still query each time, for example a custom range or an `/admin/insights/problems`
-read with a filter.
+not hold still query each time, for example a custom range, an `/admin/insights/problems`
+read with a filter, or an `/admin/insights/problems/page` read with a cursor or kind filter.
 
 Unscoped keys and login sessions keep the full documents.
 
@@ -304,10 +324,34 @@ four hours. The key's revision and scope are rechecked every 15 seconds; see
 `GET /api/v2/admin/sessions/command-capabilities`. It grants no reads beyond
 that; combine it with `admin:monitor:read` to find the sessions to act on.
 
+## TV refresh scope
+
+`admin:tv:refresh` admits `POST /api/v2/admin/tv/sources/{source_id}/refresh`,
+`POST /api/v2/admin/tv/guide-sources/{guide_source_id}/refresh` and
+`GET /api/v2/admin/tv/jobs/{job_id}`, for a scheduler that keeps live channels
+and their guide current. It refreshes without `force`: a refresh past the
+shrink gate needs what an edit of the source needs, so a scoped key that sends
+`force` is refused (`403 permission_denied`) and a held refresh stays held
+until an administrator applies it. It reads no source, address, channel or
+stream, and the events socket refuses it. The three routes answer `501
+capability_unsupported` on a server without live sources
+([tv-api.md](tv-api.md)).
+
+## Custom overlays scope
+
+`admin:overlays` admits the custom card overlay management routes, for a tool
+such as Kometa that keeps server-defined badges in sync: listing, creating,
+replacing, patching and deleting overlays under `/api/v2/admin/overlays`,
+their `/capabilities`, and reading and syncing an overlay's `/items`. It also
+admits listing, uploading and deleting overlay images under
+`/api/v2/admin/overlay-images`. It requires a key owned by an administrator
+account and grants no other admin, v1 or credential route. Serving an uploaded image (`GET /api/v2/overlay-images/{ref}`) is a
+public route and needs no key, because cards load images by URL.
+
 ## Catalog paths scope
 
-`admin:catalog:paths` admits `GET /api/v2/admin/catalog/items` and
-`/admin/catalog/capabilities`, and lets the listing answer `include_file_paths`
+`admin:catalog:paths` admits `GET /api/v2/admin/catalog/items`,
+`GET /api/v2/admin/catalog/capabilities`, and `POST /api/v2/admin/catalog/items/lookup`, and lets them answer `include_file_paths`
 with each file's path on the server, for a tool that mirrors the library and
 matches its files. It requires a key owned by an administrator account, like
 the monitoring scopes. It grants nothing else: combine it with

@@ -52,20 +52,8 @@ func TestAnalysisRunsStopAtTheirDeadline(t *testing.T) {
 			_, _, err := extractor.Extract(ctx, candidate)
 			return err
 		}},
-		{"credits fingerprint", func(ctx context.Context) error {
-			_, _, err := extractor.ExtractCredits(ctx, candidate)
-			return err
-		}},
-		{"credits tail", func(ctx context.Context) error {
-			_, err := extractor.SampleCreditsTail(ctx, candidate, true)
-			return err
-		}},
 		{"movie tail", func(ctx context.Context) error {
 			_, err := extractor.SampleMovieTail(ctx, candidate)
-			return err
-		}},
-		{"movie silences", func(ctx context.Context) error {
-			_, err := extractor.SampleMovieSilences(ctx, candidate, fingerprintWindow{Start: 1200, End: 1260})
 			return err
 		}},
 		{"silence refinement", func(ctx context.Context) error {

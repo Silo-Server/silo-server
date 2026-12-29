@@ -9,17 +9,18 @@ import (
 	"time"
 )
 
-// ErrNoNodeIdentity reports a transcode node that tried to sign a request to
-// the core without its id or key.
+// ErrNoNodeIdentity reports a node that tried to sign a request to the core
+// without its id or key.
 var ErrNoNodeIdentity = errors.New("node auth: node id and key are not configured")
 
-// SignToCore authenticates req, sent by transcode node nodeID to the core at
-// coreURL, with that node's key. The header names the node ("n=<id>") so the
-// core can find the key; the MAC uses the node-to-core label, so the request
-// never verifies as a core-to-node one. The signed path is relative to
-// coreURL, by the same rule SignWith applies to a worker URL. The signature
-// also covers the SourceGrantHeader value, so set that header first. Call it
-// just before sending: the signature expires after maxSkew.
+// SignToCore authenticates req, sent by node nodeID (a transcode node, or a
+// proxy that has been issued a key) to the core at coreURL, with that node's
+// key. The header names the node ("n=<id>") so the core can find the key; the
+// MAC uses the node-to-core label, so the request never verifies as a
+// core-to-node one. The signed path is relative to coreURL, by the same rule
+// SignWith applies to a worker URL. The signature also covers the
+// SourceGrantHeader value, so set that header first. Call it just before
+// sending: the signature expires after maxSkew.
 func SignToCore(req *http.Request, coreURL string, nodeID int, nodeKey string) error {
 	return signToCore(req, coreURL, nodeID, nodeKey, time.Now())
 }
@@ -32,8 +33,8 @@ func signToCore(req *http.Request, coreURL string, nodeID int, nodeKey string, n
 }
 
 // NodeKeyError is VerifyFromNode refusing a request because the node it names
-// has no key to check it with: Err is NodeKeys' answer (an unknown, deleted,
-// keyless or non-transcode node). It matches ErrUnauthorized, so a caller
+// has no key to check it with: Err is NodeKeys' answer (an unknown, deleted
+// or keyless node). It matches ErrUnauthorized, so a caller
 // that only answers 401 need not tell it apart; one that logs can name the
 // node and the reason.
 type NodeKeyError struct {
@@ -49,8 +50,9 @@ func (e *NodeKeyError) Unwrap() []error { return []error{ErrUnauthorized, e.Err}
 
 // NodeKeys supplies the keys VerifyFromNode checks node requests with.
 type NodeKeys interface {
-	// NodeKey returns transcode node nodeID's key. Any error (an unknown,
-	// deleted, or keyless node) refuses the request.
+	// NodeKey returns node nodeID's key. Any error (an unknown, deleted, or
+	// keyless node) refuses the request. The key says only which node signed:
+	// a receiver whose routes are for one kind of node checks the kind too.
 	NodeKey(nodeID int) (string, error)
 	// ReloadNodeKey reloads the keys and returns node nodeID's key then. It is
 	// asked only after a request from a known node failed to verify with the
@@ -60,8 +62,8 @@ type NodeKeys interface {
 	ReloadNodeKey(nodeID int) (string, error)
 }
 
-// VerifyFromNode checks that r was signed by a transcode node with its own key
-// and returns that node's id. The key comes from keys, by the id the header
+// VerifyFromNode checks that r was signed by a node with its own key and
+// returns that node's id. The key comes from keys, by the id the header
 // names; a signature that does not match it is checked once more against the
 // key after a reload, so a node with a freshly rotated key is not refused
 // until the next periodic refresh. A node with no key to check against is a

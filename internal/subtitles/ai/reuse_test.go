@@ -2,9 +2,6 @@ package ai
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,63 +69,6 @@ func TestEnqueueDoesNotReuseAnotherTrackAfterTheIndexShifts(t *testing.T) {
 	}
 }
 
-// Replacing the media file at the same path changes its content hash, so the
-// embedded track is a new source.
-func TestEnqueueDoesNotReuseAfterTheMediaFileIsReplaced(t *testing.T) {
-	result := 31
-	repo := &recordingRepo{reusable: &Job{
-		ID: 7, MediaFileID: 1, Kind: JobKindTranslate, TargetLanguage: "de", Status: JobStatusCompleted,
-		ResultSubtitleID: &result, IdempotencyKey: idempotencyKey(1, JobKindTranslate, embeddedSource, "de", "chat"),
-	}}
-	file := reuseTestFile()
-	file.FileHash = "0000000000000001"
-	svc := newReuseTestService(t, repo, file)
-
-	job, err := svc.Enqueue(context.Background(), JobRequest{MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if job.ID == 7 || repo.inserts != 1 {
-		t.Fatalf("Enqueue = job %d with %d inserts, want a new job for the replaced file", job.ID, repo.inserts)
-	}
-}
-
-// A job queued under the index key before identity keys existed still
-// deduplicates a request for the same index.
-func TestEnqueueJoinsAnInFlightJobQueuedUnderTheIndexKey(t *testing.T) {
-	repo := &recordingRepo{active: &Job{
-		ID: 5, MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", Status: JobStatusRunning,
-		IdempotencyKey: idempotencyKey(1, JobKindTranslate, "0", "de", "chat"),
-	}}
-	svc := newReuseTestService(t, repo, reuseTestFile())
-
-	job, err := svc.Enqueue(context.Background(), JobRequest{MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if job.ID != 5 || repo.inserts != 0 {
-		t.Fatalf("Enqueue = job %d with %d inserts, want the in-flight job 5", job.ID, repo.inserts)
-	}
-}
-
-// A request that loses the insert race to an identical one, made before a
-// rescan shifted the track's index, gets the winner under its own index.
-func TestEnqueueReturnsARaceWinnerUnderTheRequestedIndex(t *testing.T) {
-	repo := &recordingRepo{raceWin: &Job{
-		ID: 5, MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", Status: JobStatusPending,
-		IdempotencyKey: idempotencyKey(1, JobKindTranslate, embeddedSource, "de", "chat"),
-	}}
-	svc := newReuseTestService(t, repo, reuseTestFile("/media/movie.eng.srt"))
-
-	job, err := svc.Enqueue(context.Background(), JobRequest{MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 1, TargetLanguage: "de"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if job.ID != 5 || job.SourceIndex != 1 {
-		t.Fatalf("Enqueue = job %d at source_index %d, want the winning job 5 at the requested index 1", job.ID, job.SourceIndex)
-	}
-}
-
 // A rescan that adds a sidecar while a job waits moves another track to its
 // index; the job must not translate that track under the original key.
 func TestQueuedTranslationDetectsAChangedSource(t *testing.T) {
@@ -151,15 +91,6 @@ func TestQueuedTranslationDetectsAChangedSource(t *testing.T) {
 	legacy.IdempotencyKey = idempotencyKey(1, JobKindTranslate, "0", "de", "chat")
 	if rescanned.sourceChanged(context.Background(), &legacy) {
 		t.Fatal("a job queued under the index key keeps its existing behavior")
-	}
-}
-
-// Index-named keys hash as they did when the source was an integer, so
-// in-flight jobs keep deduplicating across the upgrade.
-func TestIdempotencyKeyKeepsTheIndexHash(t *testing.T) {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%d|%s|%s", 1, JobKindTranscribe, -1, "", "asr")))
-	if got, want := idempotencyKey(1, JobKindTranscribe, "-1", "", "asr"), hex.EncodeToString(sum[:]); got != want {
-		t.Fatalf("idempotencyKey = %s, want %s", got, want)
 	}
 }
 

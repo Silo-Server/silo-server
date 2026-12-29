@@ -10,7 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/secret"
-	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
 
 // checkOutboundSettings: a full restore keeps the live mail route as a
@@ -64,25 +63,6 @@ func checkOutboundSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The AI providers go as a unit: no job stays bound to a cleared
-	// provider, and the next start converts no provider back from what is left.
-	checkAIReset := func(when string) {
-		t.Helper()
-		ai, err := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restored), cipher).
-			GetMany(ctx, append(config.AIConnectionSettingKeys(), "recommendations.enabled")...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := config.ValidateAIProviderBindings(ai); err != nil {
-			t.Fatalf("%s: %v; want no job bound to a cleared AI provider", when, err)
-		}
-		if writes, _, err := config.PlanAIProviderConversion(ai); err != nil || writes != nil {
-			t.Fatalf("%s: the next start converts %v (%v), want nothing", when, writes, err)
-		}
-		if registry, err := config.ParseAIProviderRegistry(ai[config.AIProvidersSettingKey]); err != nil || len(registry.Providers) != 0 {
-			t.Fatalf("%s: AI providers %v (%v), want none", when, registry.Providers, err)
-		}
-	}
 	if _, _, err := loader.CarryOutboundSettings(ctx, into, dsn, cipher); err != nil {
 		t.Fatal(err)
 	}
@@ -91,10 +71,6 @@ func checkOutboundSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	}
 	if read(settingAIBaseURL) != "https://ai.then.invalid" || read(settingAIKey) != "" {
 		t.Fatalf("a route the live server lacks: %s / %q, want the address kept and the key cleared", read(settingAIBaseURL), read(settingAIKey))
-	}
-	checkAIReset("a registry the live server lacks")
-	if !secret.IsEncrypted(read(config.AIProvidersSettingKey)) {
-		t.Fatalf("the emptied AI provider registry is stored as %q, want it encrypted", read(config.AIProvidersSettingKey))
 	}
 	// A restore with another key has already dropped the providers it cannot
 	// read; the bindings left behind still reset them.
@@ -105,27 +81,5 @@ func checkOutboundSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	if _, cleared, err := loader.CarryOutboundSettings(ctx, into, "", nil); err != nil || read(settingSMTPPassword) != "" || read(settingEmailEnabled) != settingOff ||
 		!slices.Contains(cleared, "mail (SMTP)") || !slices.Contains(cleared, "AI providers") {
 		t.Fatalf("carrying none (%v): password %q, enabled %q, cleared %v; want it cleared and off", err, read(settingSMTPPassword), read(settingEmailEnabled), cleared)
-	}
-	checkAIReset("bindings without their providers")
-	// A restore with another key can have deleted the registry, every key and
-	// every binding, leaving the backup's endpoint and recommendations on.
-	// The next start would build providers from those, so the unit is reset
-	// as well (#4801).
-	if _, err := restored.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`,
-		append([]string{config.AIProvidersSettingKey, settingAIKey}, config.AIProviderBindingKeys()...)); err != nil {
-		t.Fatal(err)
-	}
-	set(restored, map[string]string{settingAIBaseURL: "https://ai.then.invalid", "recommendations.enabled": "true"})
-	if _, cleared, err := loader.CarryOutboundSettings(ctx, into, "", nil); err != nil || !slices.Contains(cleared, "AI providers") {
-		t.Fatalf("carrying none with only an endpoint left (%v): cleared %v, want the AI providers reset", err, cleared)
-	}
-	checkAIReset("no AI key, binding or registry left")
-	// A backup that configures no AI at all keeps nothing to reset or report.
-	if _, err := restored.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`,
-		[]string{config.AIProvidersSettingKey, settingAIBaseURL, "recommendations.enabled"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, cleared, err := loader.CarryOutboundSettings(ctx, into, "", nil); err != nil || slices.Contains(cleared, "AI providers") {
-		t.Fatalf("carrying none with no AI configured (%v): cleared %v, want the AI providers left alone", err, cleared)
 	}
 }

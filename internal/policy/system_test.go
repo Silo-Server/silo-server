@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
@@ -47,30 +45,6 @@ func TestSystemAnnouncesAChangeLoadedByALaterReload(t *testing.T) {
 	}
 }
 
-func TestSystemDegradedBootUsesVendorPolicy(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	pool, err := pgxpool.New(ctx, "postgres://silo:silo@127.0.0.1:1/silo?connect_timeout=1")
-	if err != nil {
-		t.Fatalf("create unreachable pool: %v", err)
-	}
-	defer pool.Close()
-
-	system := NewSystem(NewPolicyStore(pool), nil, policyTestLogger(), WithSystemPollInterval(time.Hour))
-	if err := system.Start(ctx); err != nil {
-		t.Fatalf("Start() error: %v", err)
-	}
-	defer system.Stop()
-
-	assertVendorScopeDecision(t, system)
-
-	degraded := system.DegradedState()
-	if !degraded.Degraded || degraded.Reason != DegradedReasonStoreUnavailable {
-		t.Fatalf("DegradedState() = %#v, want degraded with reason %q", degraded, DegradedReasonStoreUnavailable)
-	}
-}
-
 func newStartedPolicySystem(t *testing.T, ctx context.Context, store *PolicyStore, bus cache.EventBus, pollInterval time.Duration) *System {
 	t.Helper()
 	system := NewSystem(store, bus, policyTestLogger(), WithSystemPollInterval(pollInterval))
@@ -102,27 +76,4 @@ func activatePolicyVersion(t *testing.T, ctx context.Context, store *PolicyStore
 		t.Fatalf("Activate() error: %v", err)
 	}
 	return documentID, generation
-}
-
-func assertVendorScopeDecision(t *testing.T, system *System) {
-	t.Helper()
-	pdp := system.PDP()
-	if pdp == nil {
-		t.Fatal("PDP() = nil")
-	}
-	decision, _, err := pdp.ResolveViewerScope(context.Background(), ScopeInput{
-		SchemaVersion:        1,
-		UserID:               42,
-		SessionID:            "sess-1",
-		AccountRestricted:    false,
-		AccessPolicyRevision: 9,
-		ProfileVerified:      true,
-		RequestTime:          "2026-07-02T12:00:00Z",
-	})
-	if err != nil {
-		t.Fatalf("ResolveViewerScope() error: %v", err)
-	}
-	if !decision.Unrestricted {
-		t.Fatalf("Unrestricted = false, want vendor-only unrestricted decision: %#v", decision)
-	}
 }

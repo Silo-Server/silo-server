@@ -1,6 +1,8 @@
 import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
+import { formatClientVersion } from "@/lib/appVersion";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatLanguage } from "@/lib/languageNames";
 import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -201,24 +203,6 @@ export function isJellyfinSession(session: Pick<AdminSession, "is_jellyfin_clien
   return session.is_jellyfin_client === true;
 }
 
-export function formatPlaybackDecisionSummary(session: AdminSession): string {
-  const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
-  const audioDecision = normalizeStreamDecision(
-    session.audio_decision || (session.transcode_audio ? "transcode" : session.play_method),
-  );
-
-  if (videoDecision && videoDecision === audioDecision) {
-    return videoDecision;
-  }
-  if (videoDecision === "transcode" || audioDecision === "transcode") {
-    return "transcode";
-  }
-  if (videoDecision === "copy" || audioDecision === "copy") {
-    return "copy";
-  }
-  return videoDecision || audioDecision || session.play_method || "";
-}
-
 export function formatTranscodeModeSummary(session: AdminSession): string | null {
   const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
   const audioDecision = normalizeStreamDecision(
@@ -325,17 +309,10 @@ export function getSessionBitrate(session: AdminSession): SessionBitrate {
 }
 
 export function getSessionClientLabel(session: AdminSession): string {
-  const explicitLabel = session.client_label?.trim();
-  if (explicitLabel) {
-    return explicitLabel;
-  }
-
-  const clientName = session.client_name?.trim();
-  const clientVersion = session.client_version?.trim();
-  if (clientName && clientVersion) {
-    return `${clientName} ${clientVersion}`;
-  }
-  return clientName || "";
+  // A client that names itself gets its build too. The server's label covers
+  // the rest, which it names from the user agent.
+  if (session.client_name?.trim()) return formatClientVersion(session);
+  return session.client_label?.trim() || "";
 }
 
 /**
@@ -658,6 +635,11 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
   return totals;
 }
 
+/** True when the session's media travels over Silo Direct, which is not direct play. */
+export function isSiloDirectSession(session: { media_transport?: string | null }): boolean {
+  return session.media_transport === "direct";
+}
+
 /**
  * Whether the route column says anything a row's location doesn't: some
  * session runs on or streams through a proxy or transcode node, uses a
@@ -746,9 +728,8 @@ export function getPlaybackSessionSubtitle(session: AdminSession): string | null
       season: codeNumber(session.season_number),
       episode: codeNumber(session.episode_number),
     });
-    return session.media_title
-      ? t("web.common.activity.subtitle.episodeTitle", { code, title: session.media_title })
-      : code;
+    const title = episodeOwnTitle(session.episode_number, session.media_title);
+    return title ? t("web.common.activity.subtitle.episodeTitle", { code, title }) : code;
   }
   if (session.media_type === "series" || session.media_type === "episode") {
     return t("web.common.activity.subtitle.series");

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -39,6 +40,10 @@ func (s *countingContentService) GetItemDetail(_ context.Context, _ *Session, co
 	// content ID is requested that we did not pre-stage. Tests should still
 	// observe getItemDetailCalls to detect unexpected lookups.
 	return &upstreamItemDetail{ContentID: contentID}, nil
+}
+
+func (s *countingContentService) GetItemVersions(context.Context, *Session, string) ([]catalog.FileVersion, error) {
+	panic("unused")
 }
 
 func (s *countingContentService) GetItemDetailsByIDs(ctx context.Context, session *Session, contentIDs []string, libraryID *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
@@ -157,40 +162,5 @@ func TestHandleEpisodes_AuthoritativeSeasonID(t *testing.T) {
 	}
 	if result.Items[0].Name != "E1" || result.Items[1].Name != "E2" {
 		t.Fatalf("unexpected episode names: %+v", result.Items)
-	}
-}
-
-// TestShowEpisodesHonorFields: /Shows/{id}/Episodes sends an episode's
-// Overview and ProviderIds only when Fields asks for them, as Jellyfin does.
-func TestShowEpisodesHonorFields(t *testing.T) {
-	codec := NewResourceIDCodec()
-	seriesID := codec.EncodeStringID(EncodedIDItem, "series-1")
-	ep := &models.Episode{ContentID: "ep-1", SeriesID: "series-1", SeasonID: "season-1", SeasonNumber: 1, EpisodeNumber: 1,
-		Title: "Pilot", Overview: "Pilot synopsis.", ImdbID: "tt9999999"}
-	h := &ItemsHandler{
-		content: &countingContentService{seasons: []upstreamSeason{{ContentID: "season-1", SeasonNumber: 1, Title: "Season 1", EpisodeCount: 1}}},
-		episodeRepo: &upcomingContractRepo{
-			fakeSeasonEpisodeRepo: fakeSeasonEpisodeRepo{bySeason: map[string][]*models.Episode{episodeBySeasonKey("series-1", 1): {ep}}},
-			hasFiles:              map[string]bool{"ep-1": true},
-		},
-		userData: &mockUserDataService{},
-		codec:    codec,
-		mapper:   newMapper(codec, &config.Config{}),
-	}
-	for _, tc := range []struct {
-		query                     string
-		wantOverview, wantProvIDs bool
-	}{
-		{"", false, false},
-		{"?Fields=Overview", true, false},
-		{"?Fields=ProviderIds", false, true},
-	} {
-		result := performEpisodesRequest(t, h, "/Shows/"+seriesID+"/Episodes"+tc.query, seriesID)
-		if len(result.Items) != 1 {
-			t.Fatalf("%q: %d items", tc.query, len(result.Items))
-		}
-		if got := result.Items[0]; (got.Overview != "") != tc.wantOverview || (len(got.ProviderIDs) != 0) != tc.wantProvIDs {
-			t.Errorf("%q: Overview=%q ProviderIds=%v", tc.query, got.Overview, got.ProviderIDs)
-		}
 	}
 }

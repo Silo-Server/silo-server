@@ -61,7 +61,7 @@ func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 // Kept in one place so scanUser stays in sync.
 const allColumns = `id, email, username, password_hash, local_password_login_enabled, password_change_required, role, permissions, enabled,
 	library_ids, max_playback_quality, access_policy_revision,
-	max_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps, transcode_allowed, audio_transcode_allowed, max_profiles, download_allowed,
+	max_streams, reserved_live_streams, conditional_live_streams, live_stream_priority, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps, transcode_allowed, audio_transcode_allowed, max_profiles, download_allowed,
 	download_transcode_allowed, requests_allowed, access_group_id, is_owner, break_glass, created_at, updated_at`
 
 // userLogin receives users.email, users.username, and users.password_hash,
@@ -109,6 +109,9 @@ func scanUser(row pgx.Row) (*models.User, error) {
 		&u.MaxPlaybackQuality,
 		&u.AccessPolicyRevision,
 		&u.MaxStreams,
+		&u.ReservedLiveStreams,
+		&u.ConditionalLiveStreams,
+		&u.LiveStreamPriority,
 		&u.MaxTranscodes,
 		&u.MaxRemoteStreamBitrateKbps,
 		&u.MaxLocalStreamBitrateKbps,
@@ -154,6 +157,9 @@ func scanUsers(rows pgx.Rows) ([]*models.User, error) {
 			&u.MaxPlaybackQuality,
 			&u.AccessPolicyRevision,
 			&u.MaxStreams,
+			&u.ReservedLiveStreams,
+			&u.ConditionalLiveStreams,
+			&u.LiveStreamPriority,
 			&u.MaxTranscodes,
 			&u.MaxRemoteStreamBitrateKbps,
 			&u.MaxLocalStreamBitrateKbps,
@@ -216,7 +222,7 @@ func createUser(ctx context.Context, db interface {
 	// means "inherit from the access group" (the columns carry no defaults).
 	cols := []string{
 		"email", "username", "password_hash", "local_password_login_enabled", "password_change_required", "role", "permissions",
-		"library_ids", "max_playback_quality", "max_streams", "max_transcodes", "max_remote_stream_bitrate_kbps", "max_local_stream_bitrate_kbps",
+		"library_ids", "max_playback_quality", "max_streams", "conditional_live_streams", "max_transcodes", "max_remote_stream_bitrate_kbps", "max_local_stream_bitrate_kbps",
 		"transcode_allowed", "audio_transcode_allowed", "max_profiles", "download_allowed", "download_transcode_allowed",
 		"requests_allowed",
 	}
@@ -233,6 +239,7 @@ func createUser(ctx context.Context, db interface {
 		input.LibraryIDs,
 		normalizeQualityOverride(input.MaxPlaybackQuality),
 		input.MaxStreams,
+		input.ConditionalLiveStreams,
 		input.MaxTranscodes,
 		input.MaxRemoteStreamBitrateKbps,
 		input.MaxLocalStreamBitrateKbps,
@@ -251,6 +258,14 @@ func createUser(ctx context.Context, db interface {
 	if accessGroupID != nil {
 		cols = append(cols, "access_group_id")
 		args = append(args, *accessGroupID)
+	}
+	if input.ReservedLiveStreams != nil {
+		cols = append(cols, "reserved_live_streams")
+		args = append(args, *input.ReservedLiveStreams)
+	}
+	if input.LiveStreamPriority != nil {
+		cols = append(cols, "live_stream_priority")
+		args = append(args, *input.LiveStreamPriority)
 	}
 	if input.Enabled != nil {
 		cols = append(cols, "enabled")
@@ -503,6 +518,9 @@ func updateUser(ctx context.Context, db interface {
 			bumpsAccessPolicy: true,
 		},
 		{column: "max_streams", set: input.MaxStreams.Set, value: input.MaxStreams.Value},
+		{column: "reserved_live_streams", set: input.ReservedLiveStreams != nil, value: input.ReservedLiveStreams},
+		{column: "conditional_live_streams", set: input.ConditionalLiveStreams.Set, value: input.ConditionalLiveStreams.Value},
+		{column: "live_stream_priority", set: input.LiveStreamPriority != nil, value: input.LiveStreamPriority},
 		{column: "max_transcodes", set: input.MaxTranscodes.Set, value: input.MaxTranscodes.Value},
 		{column: "max_remote_stream_bitrate_kbps", set: input.MaxRemoteStreamBitrateKbps.Set, value: input.MaxRemoteStreamBitrateKbps.Value},
 		{column: "max_local_stream_bitrate_kbps", set: input.MaxLocalStreamBitrateKbps.Set, value: input.MaxLocalStreamBitrateKbps.Value},

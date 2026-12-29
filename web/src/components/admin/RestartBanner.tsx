@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useMatch } from "react-router";
 import { TriangleAlert } from "lucide-react";
 
 import { RestartServerButton } from "@/components/admin/RestartServerButton";
@@ -44,6 +45,8 @@ export function RestartBanner({
   className,
 }: RestartBannerProps) {
   const t = useT();
+  // Maintenance always offers the action in its header, even after Later.
+  const onMaintenance = useMatch("/admin/maintenance");
   const pending = restartRequired;
   // "Later" records what was pending at the time, not a boolean: the server's
   // restart_required flag never clears while the process lives, so a fresh
@@ -64,7 +67,8 @@ export function RestartBanner({
     <div
       role="status"
       className={cn(
-        "mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 px-4 py-3 sm:mb-6 sm:px-5",
+        // The top margin keeps it off the activity control above its corner.
+        "mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 px-4 py-3 sm:mb-6 sm:px-5 lg:mt-2",
         "bg-[linear-gradient(calc(90deg*var(--dir-sign)),color-mix(in_srgb,var(--warning)_16%,transparent),color-mix(in_srgb,var(--warning)_6%,transparent))]",
         className,
       )}
@@ -85,7 +89,9 @@ export function RestartBanner({
         <Button variant="ghost" size="sm" onClick={() => setDismissedSignature(signature)}>
           {t("web.admin.common.restartBanner.later")}
         </Button>
-        <RestartServerButton label={t("web.admin.common.restartBanner.restart")} />
+        {!onMaintenance && (
+          <RestartServerButton label={t("web.admin.common.restartBanner.restart")} />
+        )}
       </div>
     </div>
   );

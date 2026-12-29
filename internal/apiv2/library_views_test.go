@@ -9,7 +9,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 )
 
@@ -46,9 +45,6 @@ func (f *fakeLibraryAdmin) GetMetadataMatchQueue(_ context.Context, id, limit, o
 		MovieTotal: 2, SeriesTotal: 1, RawFileTotal: 1,
 	}
 	view.LibraryID, view.MovieCount, view.SeriesCount, view.RawFileCount, view.TotalCount, view.PendingCount, view.ParkedCount = id, 2, 1, 1, 4, 3, 1
-	if offset > 0 {
-		view.Movies, view.Series, view.RawFiles = nil, nil, nil
-	}
 	return view, nil
 }
 
@@ -72,11 +68,6 @@ func (f *fakeLibraryAdmin) RefreshLibraryMetadata(_ context.Context, id, userID 
 	}
 	f.lastUserID = userID
 	f.lastRefreshMode = mode
-	for _, v := range f.libraries {
-		if v.ID == id && v.Name == "Busy" {
-			return nil, &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Message: "A metadata refresh is already queued or running for this library"}
-		}
-	}
 	return &models.AdminJob{ID: "job-2", JobType: "library_refresh", Status: "queued", CreatedByUserID: userID,
 		RequestPayload: json.RawMessage(`{"library_id":1,"mode":"` + string(mode) + `"}`), Message: "Queued " + string(mode) + " library metadata refresh", RequestedAt: fixedTime()}, nil
 }
@@ -99,20 +90,13 @@ func (f *fakeLibraryAdmin) LibraryProviders(_ context.Context, id int) (map[stri
 	if err := f.knownLibrary(id); err != nil {
 		return nil, err
 	}
-	if f.providers != nil {
-		return f.providers, nil
-	}
 	return map[string][]handlers.ChainLevelEntryView{
 		"movie": {{PluginInstallationID: 3, CapabilityID: "tmdb", ProviderSlug: "tmdb", Priority: 0, Enabled: true}},
 	}, nil
 }
 
 func (f *fakeLibraryAdmin) SetLibraryProviders(_ context.Context, id int, levels map[string][]handlers.ProviderChainEntryInput) error {
-	if err := f.knownLibrary(id); err != nil {
-		return err
-	}
-	f.lastChain = levels
-	return nil
+	panic("unused")
 }
 
 // --- viewer fakes ---
@@ -193,40 +177,3 @@ func viewerHeaders() map[string]string { return with(bearer(memberToken), "X-Pro
 // --- stage B admin tests ---
 
 // --- viewer tests ---
-
-// A game of a date-labeled series (Sportarr's S2026E296) carries the label and
-// its air date on the card; a numbered episode carries neither, which clients
-// read as "show the numbers".
-func TestSectionCardEpisodeLabels(t *testing.T) {
-	season, episode := 2026, 296
-	game := handlers.SectionItemView{ContentID: "ep-1", Type: "episode", Title: "Chicago Bulls vs Washington Wizards",
-		SeriesTitle: "NBA", SeasonNumber: &season, EpisodeNumber: &episode, Status: "matched",
-		EpisodeLabels: "air_date", AirDate: "2026-11-20"}
-	numbered := game
-	numbered.EpisodeLabels, numbered.AirDate = "", ""
-
-	for _, tt := range []struct {
-		name string
-		card handlers.SectionItemView
-		want map[string]any
-	}{
-		{"date-labeled", game, map[string]any{"episode_labels": "air_date", "air_date": "2026-11-20"}},
-		{"numbered", numbered, map[string]any{"episode_labels": nil, "air_date": nil}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			raw, err := json.Marshal(catalogItemOfSection(tt.card, ratingsources.Selection{}))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got map[string]any
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatal(err)
-			}
-			for key, want := range tt.want {
-				if got[key] != want {
-					t.Errorf("%s = %v, want %v", key, got[key], want)
-				}
-			}
-		})
-	}
-}

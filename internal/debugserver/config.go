@@ -8,6 +8,9 @@ import (
 	"strconv"
 )
 
+// ListenEnv names the variable that turns the listener on.
+const ListenEnv = "SILO_DEBUG_LISTEN"
+
 // Config is read once during bootstrap, independently of database settings.
 type Config struct {
 	Listen        string
@@ -18,7 +21,7 @@ type Config struct {
 // LoadConfig validates literal loopback addresses without resolving DNS. Zero
 // ports are reserved for tests that call startListener directly.
 func LoadConfig(getenv func(string) string) (Config, error) {
-	c := Config{Listen: getenv("SILO_DEBUG_LISTEN")}
+	c := Config{Listen: getenv(ListenEnv)}
 	var err error
 	c.BlockRate, err = samplingSetting(getenv("SILO_DEBUG_BLOCK_RATE"), "SILO_DEBUG_BLOCK_RATE", 1_000_000, 1_000_000_000)
 	if err != nil {

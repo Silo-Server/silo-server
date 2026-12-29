@@ -103,7 +103,7 @@ func (idx Index) HEVCKeyframeIsIDR(ctx context.Context, k int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if info.Size() != idx.File.Size || !info.ModTime().Equal(idx.File.ModTime) {
+	if SourceVersion(idx.File.Path, f, info) != idx.File {
 		return false, fmt.Errorf("%w: the file changed", ErrNoHEVCBlock)
 	}
 	nalType, err := l.firstSliceType(ctx, wrapContextReader(ctx, f), k)

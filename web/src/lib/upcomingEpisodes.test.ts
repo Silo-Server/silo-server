@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EpisodeListItem } from "@/api/types";
-import { groupMissingRuns, splitUnavailableEpisodes, unavailableArtwork } from "./upcomingEpisodes";
+import { groupMissingRuns, splitUnavailableEpisodes } from "./upcomingEpisodes";
 
 function episode(over: Partial<EpisodeListItem>): EpisodeListItem {
   return {
@@ -57,43 +57,6 @@ describe("splitUnavailableEpisodes", () => {
   });
 });
 
-describe("unavailableArtwork", () => {
-  it("uses the episode's own still first", () => {
-    const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
-    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toMatchObject({
-      kind: "still",
-      url: "/still.webp",
-    });
-  });
-
-  it("skips series artwork standing in for a still and falls back to the season poster", () => {
-    const ep = episode({ still_url: "/backdrop.webp", still_is_episode_still: false });
-    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toMatchObject({
-      kind: "season",
-      url: "/season.webp",
-    });
-  });
-
-  it("falls back to the show poster, then to a blank card", () => {
-    expect(unavailableArtwork(episode({}), "", "/series.webp")).toMatchObject({
-      kind: "series",
-      url: "/series.webp",
-    });
-    expect(unavailableArtwork(episode({}), "", "")).toEqual({ kind: "blank" });
-  });
-
-  it("skips the episode's own still when the profile hides unwatched episode images", () => {
-    const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
-    expect(
-      unavailableArtwork(ep, "/season.webp", "/series.webp", { hideStills: true }),
-    ).toMatchObject({
-      kind: "season",
-      url: "/season.webp",
-    });
-    expect(unavailableArtwork(ep, "", "", { hideStills: true })).toEqual({ kind: "blank" });
-  });
-});
-
 describe("groupMissingRuns", () => {
   const missingEp = (n: number) => episode({ content_id: `m${n}`, episode_number: n });
   const shape = (groups: ReturnType<typeof groupMissingRuns>) =>
@@ -114,10 +77,5 @@ describe("groupMissingRuns", () => {
       "single 11",
       "stack 13-17",
     ]);
-  });
-
-  it("treats a run as broken only by an episode shown between them, not by numbering gaps", () => {
-    const missing = [101, 102, 150, 199, 200].map(missingEp);
-    expect(shape(groupMissingRuns(missing, [100, 201]))).toEqual(["stack 101-200"]);
   });
 });

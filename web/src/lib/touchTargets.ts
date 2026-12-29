@@ -15,7 +15,9 @@ export const TOUCH_TARGETS = [
   "max-lg:[&_[data-variant][data-size]:not([data-size=xs]):not([data-variant=link]):not([data-size^=icon])]:min-h-[max(2.75rem,calc(1lh+2px))]",
   "max-lg:[&_[data-variant][data-size^=icon]]:min-h-11",
   "max-lg:[&_[data-variant][data-size^=icon]]:min-w-11",
-  "max-lg:[&_:is([data-slot=input],[data-slot=select-trigger],[data-slot=slider],[data-slot=dropdown-menu-item],[data-slot=select-item])]:min-h-11",
+  // Inputs and select triggers keep the same floor, which this min-h would otherwise replace.
+  "max-lg:[&_:is([data-slot=input],[data-slot=select-trigger])]:min-h-[max(2.75rem,calc(1lh+2px))]",
+  "max-lg:[&_:is([data-slot=slider],[data-slot=dropdown-menu-item],[data-slot=dropdown-menu-checkbox-item],[data-slot=select-item])]:min-h-11",
   "max-lg:[&_:is([data-variant][data-size=xs],[data-variant=link][data-size],[data-slot=switch],[data-slot=checkbox])]:relative",
   // The close button is positioned already, so it holds its hit area as it is.
   "max-lg:[&_:is([data-variant][data-size=xs],[data-variant=link][data-size],[data-slot=switch],[data-slot=checkbox],[data-slot=dialog-close])]:after:absolute",

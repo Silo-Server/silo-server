@@ -26,7 +26,7 @@ Each backup is one folder at the destination:
 
 ```
 backups/<server-id>/<UTC time>-<kind>/
-  db.dump[.age]          pg_dump custom format, zstd level 3
+  db.dump[.age]          pg_dump custom format, zstd level 1
   restore-set.tar[.age]  sections for selective restore; not in before-upgrade backups
   blobs.tar[.age]        assets/<key> and operational/<key> entries; not in before-upgrade backups
   manifest.json          written last; never encrypted
@@ -199,7 +199,7 @@ path (every Silo that writes manifests signs them):
    `pg_export_snapshot()`. In the same transaction read the server and schema
    versions, the table inventory, and, except for `before-upgrade`, the
    referenced blob keys.
-3. Run `pg_dump --format=custom --compress=zstd:3 --snapshot=<id>` with
+3. Run `pg_dump --format=custom --compress=zstd:1 --snapshot=<id>` with
    `--exclude-table-data-and-children` for `activity_log`, `operational_logs`,
    `policy_decisions`, `catalog_search_index_events`, the short-lived
    secrets of [Credentials](#credentials) (login sessions and refresh
@@ -208,9 +208,13 @@ path (every Silo that writes manifests signs them):
    watch-provider, and history-import sign-in flows, Watch Together rooms),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
-   (their parts are not in the backup), and, unless
-   `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
-   is always dumped. Leaving sign-in state out means a restore never brings
+   (their parts are not in the backup), `marker_season_checks` (its rows name
+   row versions of this database), and, unless
+   `backup.include_intro_fingerprints`, `media_intro_fingerprints` and
+   `marker_packing_cursor`. The schema is always dumped.
+   Restoring an opt-in backup keeps `marker_packing_cursor` progress counters
+   while clearing the source volume's disk guard and shared pause state.
+   Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
    every client, Jellyfin-protocol ones included, signs in again. Long-lived
    credentials stay in the dump, and a restore replaces them (see
@@ -246,21 +250,24 @@ Blob keys come from the snapshot's references, never from listing the store:
 
 | Source | Store |
 |---|---|
-| Item, season, episode, and person artwork whose source is `upload://` (`metadata.UploadedArtworkColumns`) | assets |
+| Item, season, episode, and person artwork whose source is `upload://`, and posters uploaded for arranged seasons (`metadata.UploadedArtworkKeyQueries`) | assets |
 | Admin collection posters and backdrops, personal collection posters | assets |
 | Library posters (`media_folders.poster_path`) | assets |
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
 | Card overlay images (`overlay_images.ref` under `overlays.ImageKeyPrefix`) | assets |
 | Uploaded profile avatars (`user_profiles.avatar` starting `upload:`) | operational |
-| Uploaded subtitles (`downloaded_subtitles.s3_key` with provider `upload`), always: they cannot be fetched again | assets |
-| Downloaded subtitles (`downloaded_subtitles.s3_key` from a provider), unless `backup.include_subtitles` is off | assets |
+| Uploaded and generated subtitles (`downloaded_subtitles.s3_key` with provider `upload`, `transcribed` or `translated`), always | assets |
+| Tracks from subtitle sites, unless `backup.include_subtitles` is off | assets |
 
 A backup taken with `backup.include_subtitles` off still dumps every
-`downloaded_subtitles` row. A full restore deletes the provider rows whose
-object is not in the storage the restored server uses (in separate mode,
-all of them), so players do not list tracks with no content; Silo downloads
-them again when they are chosen. Storing a subtitle whose row exists but
-whose object is gone writes the object back under the row.
+`downloaded_subtitles` row. Before writing the files, a full restore checks
+the subtitle keys in `blobs.tar` and, in swap mode, in the live store.
+It removes non-upload tracks missing from both, so players don't list
+downloaded or generated tracks that have no file. A before-upgrade backup
+holds no files, so restoring one removes no tracks. Older backups could omit
+generated tracks along with downloads. Restoring those tracks requires a new
+transcription or translation job if the files are gone. Uploading or
+downloading a subtitle again writes back a missing file under its existing row.
 
 For an artwork original (`.../original[.<revision>].<ext>`) the copy also
 takes the stored variants of the same revision in its directory. Only the
@@ -269,7 +276,7 @@ referenced key itself is required.
 A backup carries only keys in these namespaces: `local/` (uploaded item
 artwork is cached as library artwork), `collection-images/`,
 `user-collection-images/`, `library-posters/`, `branding/`, `subtitles/`,
-and `overlay-images/` in the assets store, and `profile-avatars/` in the operational store. A
+`tv-channel-images/` (TV channel logos), and `overlay-images/` in the assets store, and `profile-avatars/` in the operational store. A
 reference outside them (provider artwork a collection borrows, for example)
 can be fetched again and is not copied. Nothing under `backups/` is ever a
 blob a backup carries.
@@ -308,13 +315,20 @@ previous destination where they are: listing, rotation, deletion, previews,
 and downloads see only the current one, and the Backups page says so. Uploads
 always use the operational store, whatever the destination.
 
-An upload to either bucket is a multipart upload holding one part in memory.
-A backup sizes its parts from the previous complete backup at the
-destination: 8 MiB, or larger when that backup's largest object could need
-more than 9,000 of them at twice its size (S3 allows 10,000). With no
-complete earlier backup there (the first one, or the first after a
-destination change) parts are 64 MiB, about 640 GiB per object, which is
-then the most an upload holds in memory. Locations read
+An upload to either bucket is a multipart upload. A backup sizes its parts
+from the previous complete backup at the destination: 8 MiB, or larger when
+that backup's largest object could need more than 9,000 of them at twice its
+size (S3 allows 10,000). With no complete earlier backup there (the first
+one, or the first after a destination change) parts are 64 MiB, about
+640 GiB per object. A backup sends up to 8 parts at once, as many as keep
+its part buffers (the parts in flight plus two) within 256 MiB, so an
+endpoint's per-request latency does not set its pace: 8 at 8 MiB, 2 at
+64 MiB, one at a time above that. 256 MiB bounds the choice, not memory:
+an upload one part at a time still holds up to three parts, as it did
+before, so parts larger than about 85 MiB (a previous backup object over
+about 370 GiB) hold more than 256 MiB. When the bucket still rate limits a
+part after its retries, that part and the rest of the object go one at a
+time. A restore set upload's parts are written one part at a time. Locations read
 `s3://<bucket>/<key prefix>/backups/<server-id>/<id>/`, the address
 `silo backup restore --from` takes.
 
@@ -371,7 +385,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never
@@ -479,14 +493,19 @@ directly, never by acquiring the lock again.
 
 The `backup` task runs daily at `backup.time` (server local time) and on
 "Back up now". `ShouldRun` reads `backup.enabled`, so turning backups off stops
-only scheduled runs. The setting owns the time: each server points the task's
-trigger at it at startup and on every settings change, so an edit to the task
-schedule itself does not stick. Task history records each run with its id,
-status, size, duration, missing blobs, and what rotation removed.
+only scheduled runs. The setting owns the time: each server syncs the task's
+trigger with `backup.time` at startup, when it receives a settings event, and
+ten minutes after its last successful sync. The ten-minute sync covers missed
+events; without Redis there are no events at all, so that sync is what applies
+a new time, even on the server that saved it. An edit to the task's own
+schedule does not stick, because the next sync replaces it. Task history
+records each run with its id, status, size, duration, missing blobs, and what
+rotation removed.
 
 | Key | Default | Rule |
 |---|---|---|
 | `backup.enabled` | `true` | boolean |
+| `backup.before_upgrade` | `true` | boolean; read before migrations ([Before upgrades](#before-upgrades)) |
 | `backup.time` | `04:00` | 24-hour `HH:MM` |
 | `backup.keep` | `7` | 1–60 |
 | `backup.include_intro_fingerprints` | `false` | boolean |
@@ -615,9 +634,11 @@ previous release left:
   that is gone.
 - It reads the `server_settings` rows, with defaults for keys the old
   release never wrote: the first upgrade to a release with backups finds no
-  `backup.*` rows and backs up to the default destination. The one
-  setting it takes from the environment is `SILO_BACKUP_ENABLED`, over
-  `backup.enabled`. Blob storage comes
+  `backup.*` rows and backs up to the default destination, and the first
+  upgrade to a release with `backup.before_upgrade` finds no row for it and
+  takes the backup. The settings it takes from the environment are
+  `SILO_BACKUP_ENABLED` over `backup.enabled` and
+  `SILO_BACKUP_BEFORE_UPGRADE` over `backup.before_upgrade`. Blob storage comes
   from the stored settings, as at startup, opened without recording anything.
 - The core inventory checks each table with `to_regclass`, so tables the old
   schema lacks are recorded as absent. `pg_dump` excludes the same table data
@@ -640,11 +661,18 @@ lock still held through `Up`, when:
 - the effective `backup.enabled` is `false`: `SILO_BACKUP_ENABLED` when it is
   set, as it will be once startup stores it, otherwise the stored value. Every
   server that migrates reads that variable, `--migrate-only` included; the
-  other `SILO_BACKUP_*` variables wait for startup, so a lower
-  `SILO_BACKUP_KEEP` rotates nothing away before the migrations succeed;
-- the user store is SQLite (backups refuse there, and the upgrade that imports
-  it must not be blocked; the warning tells the admin to back up the database
-  and the SQLite file themselves);
+  other `SILO_BACKUP_*` variables except `SILO_BACKUP_BEFORE_UPGRADE` wait for
+  startup, so a lower `SILO_BACKUP_KEEP` rotates nothing away before the
+  migrations succeed;
+- the effective `backup.before_upgrade` is `false`, read the same way with
+  `SILO_BACKUP_BEFORE_UPGRADE`. It turns off only this backup, on every
+  upgrade until it is turned back on; nightly and manual backups still run.
+  It suits an install whose database is protected another way (filesystem
+  snapshots, managed point-in-time recovery). Without it, a failed migration
+  goes back to the last nightly or manual backup;
+- the user store is SQLite: backups refuse to run on it, and that must not block
+  the upgrade. The warning tells the admin to back up the database and the
+  SQLite file themselves;
 - there is no destination: no operational store, or `backup.destination=s3`
   without a bucket and endpoint;
 - the destination is a bucket, where backups are encrypted, and this
@@ -738,25 +766,26 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
-added the users section; version 3 the home sections section, template
-collections in `collections.json`, and an omitted item's `cause` and
-`error`; version 4 a home section's `web_only`; version 5 no new field, but a
-server smart collection's rules now draw from their own `library_ids`, so a
-restore pins an older set's smart collection rules to the collection's
-libraries; version 6 a home section's `title_key` and `title_args`; version 7
-a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
-library's `episode_order_provider`, and an episode reference's `season` and
-`episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows), the source
-server id and name, Silo version, creation time, `SECRET_KEY` check value, and
-a section index: for each section its item count, each of its files with
-size and SHA-256, and the blob keys its documents reference. Plugin archive
-digests are computed in the snapshot (`sha256(archive_bytes)`), so the index
-is written before the archives; blob digests are not indexed, because blobs
-are copied after the snapshot closes. The manifest's checksum of the whole
-`restore-set.tar` is the restore set's digest, which a preview returns and a
-restore request must carry.
+`restore-set.json` has `format: "silo-restore-set"` and `version: 10`.
+Version 2 added the users section. Version 3 added home sections, template
+collections in `collections.json`, and `cause` and `error` for omitted items.
+Version 4 added `web_only` to home sections. From version 5, server smart
+collection rules draw from their own `library_ids`. A restore pins older
+rules to the collection's libraries. Version 6 added `title_key` and
+`title_args` to home sections. Version 7 records ratings as a `score` from
+1 to 10. Version 8 added `episode_order_provider` to libraries and records
+each episode's `season` and `episode` in its provider's default order.
+Version 9 adds `trickplay_generate` to libraries. Version 10 adds
+`live_tv_targets` to accounts.
+
+The index records the source server id and name, Silo version, creation
+time, and `SECRET_KEY` check value. Each section lists its item count,
+the size and SHA-256 of each file, and the blob keys its documents
+reference. Silo computes plugin archive digests in the snapshot with
+`sha256(archive_bytes)` and writes the index before the archives. It copies
+blobs after the snapshot closes, so the index omits their digests. The
+manifest's checksum of the whole `restore-set.tar` is the restore set's
+digest, which a preview returns and a restore request must carry.
 
 Sections are registered in one table in `internal/backup/restoreset.go`, in
 the order a restore applies them: libraries, plugins, settings, collections,
@@ -771,7 +800,10 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7) is refused. The reader rejects a set older than version 9 if a
+library sets `trickplay_generate` to `true` or `false`. If the field is absent
+or `null`, Silo defaults it to `true` when it creates the library.
+A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -779,7 +811,8 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
+reports a section that differs only by its key as changed. This build reads
+versions 1 through 10 and writes version 10.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -964,7 +997,8 @@ grouped by the admin page that edits each key: a key or prefix with its class.
 - **server-specific**: never offered: the server's identity and URLs, storage
   identities, locations and credentials (`artwork.*`, `s3.*`, `storage.*`),
   the search provider and its endpoint, key, and index, `database.*`,
-  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`, push relay and web
+  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`,
+  `auth.stream_signing_keys`, push relay and web
   push keys, AI provider registry and bindings, local paths and hardware
   (`playback.ffmpeg_path`, `playback.transcode_dir`, `playback.hw_*`),
   `backup.*`, and state the server writes for itself under an admin prefix:
@@ -990,8 +1024,7 @@ grouped by the admin page that edits each key: a key or prefix with its class.
   the stricter current value was kept. The write compares again under the
   settings lock (`accessUnchanged`, the admin settings write path's guard),
   so a stricter value an admin saves after the plan is kept: the item starts
-  again from its read. `TestAccessSettingsAreComparedOnRestore` requires
-  every access setting to be offered, so none is compared in vain. Mail's
+  again from its read. Mail's
   transport security (`email.smtp_security`) is compared the same way: a
   restore never weakens it to `none`.
 - A service's address and its secrets restore together (`settingRoutes`:
@@ -1118,8 +1151,11 @@ content id, whose blob key is the same on every server, as an upload does,
 with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
-(the artwork's stored family, the branding blob) are in the assets store,
-checked with `Stat`, eight at a time. When any is missing it differs
+(the artwork's stored family, the branding blob) are in the assets store.
+Files are checked with `Stat`, eight at a time; a preview with 2,000 or more to
+check on an S3 store looks them up in the store's listing instead, 1,000 keys
+a request, and falls back to `Stat` where the listing fails, takes more than
+30 seconds, or leaves out a file `Stat` finds (`missingHere`). When any is missing it differs
 (`files_missing_here`), and restoring it writes the missing files back with
 the exclusive create every restore uses and changes nothing else; the next
 preview finds it the same. Library posters and collection images of a library
@@ -1305,8 +1341,7 @@ the same order, so the two wait for each other instead of deadlocking:
   on. Restoring onto an existing collection (admin, template, or a page
   section's managed one) takes its parent first in the item's transaction
   (`catalog.LockLibraryCollectionInTx`), before it creates a group, adds
-  items, or regroups a membership, any of which takes the order revision
-  (`TestGroupingWaitsForTheEditorDB`). The catalog functions take the parent
+  items, or regroups a membership, any of which takes the order revision. The catalog functions take the parent
   again themselves, which is free in the same transaction, so no caller can
   skip it.
 - Page sections and featured sections: the section editor's order (see
@@ -1373,16 +1408,18 @@ without ids.
 `local_password_login_enabled`, `password_change_required`, `enabled`, role,
 permissions, and every policy override `internal/access/groups.go` resolves
 (`library_ids`, with NULL kept distinct from an empty list,
-`max_playback_quality`, `max_streams`, `max_transcodes`, both stream bitrate
+`max_playback_quality`, `max_streams`, `conditional_live_streams`, `max_transcodes`, both stream bitrate
 caps, `transcode_allowed`, `audio_transcode_allowed`, `max_profiles`,
-`download_allowed`, `download_transcode_allowed`, `requests_allowed`); the
+`download_allowed`, `download_transcode_allowed`, `requests_allowed`), and its
+`reserved_live_streams` and `live_stream_priority`. A backup from before the two live stream counts has one
+`max_live_streams`, which restores as the conditional count, 0 as unlimited; the
 access group's name and policy; and the account's effective policy in the
 backup. `is_owner` and `break_glass` are never carried.
 
 **Profile fields:** name, avatar, `is_primary`, PIN hash, and every field the
 access resolver (`internal/access/resolver.go`) reads to decide access:
 `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`,
-`requests_blocked`, `library_restrictions_enabled`, the allowed libraries
+`requests_blocked`, `excluded_tags`, `library_restrictions_enabled`, the allowed libraries
 (`user_profile_allowed_libraries`), and `max_playback_quality`. The PIN
 revision is not carried; a restored profile starts its own. The shared
 profile ID is not carried either: a restored profile has no `sync_id` and
@@ -1432,11 +1469,12 @@ row (`userdata.Preparer`, `internal/backup/users_locks.go`):
 2. each data type's own locks over every profile of the import: the
    profiles' history locks in profile id order (`watch_history`), then every
    watchlist title the import names, in media type and TMDB id order, created
-   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`). A
-   profile's own export (`userdata.Target.Untrusted`) creates no title and
-   writes none of its snapshot to one other accounts read: it only locks and
-   links titles this server already has (`watchlist.LockTitlesInTx`,
-   `LinkExistingTitleInTx`), and reports the rest as left out;
+   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`).
+   Importing a profile's own export (`userdata.Target.Untrusted`) skips these
+   title locks. For watchlist titles outside the library, `importTitles`
+   leaves titles the profile already lists unchanged and reports the rest
+   as left out. It never creates a title, links one to the profile or writes
+   the exported snapshot to a shared title.
 3. the data rows.
 
 Ordinary writers take a subset of these in the same order (checked: profile
@@ -1455,8 +1493,9 @@ nothing else can hold the locks of an id its transaction has not committed.
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
 with its series' ids and numbers). A content id this catalog holds is the same
 item. Every other one the document lists is matched up front, before any
-data type reads it, by the history import matcher's rules
-(`historyimport.MatchAllOn`): its provider-id lookups are collected for all
+data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
+follows the history import matching rules and still matches retained items
+without library membership. Its provider-id lookups are collected for all
 items and read in batches, one query per lookup and provider column for up
 to 20,000 values, and a lookup that finds nothing is remembered, so a
 document's unknown items cost a few reads, not one each. The reads run in
@@ -1509,10 +1548,26 @@ administrator resolves against `AdminPolicy` on both sides and is marked
 with no group, compared against the no-group policy, and never given the
 default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
-otherwise); groups themselves are never restored. A new account keeps its
-password hash, so it signs in with its old password. A password or PIN hash
-in a format or cost this server does not accept is replaced, and the report
-notes that a new one must be set.
+otherwise). A restore never creates access groups.
+
+**Live TV access.** Each account in version 10 must have a `live_tv_targets`
+array. A missing or null array invalidates the set. An empty array means
+no access. Earlier formats omit the field and each account had access to
+all channels. In everyone mode or for an administrator the array holds
+`["all"]`. In restricted mode it lists the account and group allowances.
+Each specific target uses the lowercase hexadecimal SHA-256 of the UTF-8
+target key from `tvTargetKeysSQL`. This keeps even the longest escaped group
+names within the account document limits. The `all` allowance stays literal.
+
+A new account can join a group only if its backup allowed every target
+that group allows here. Otherwise the preview reports `live_tv_access`.
+Membership of a target can change between backup and restore. Only the
+`all` allowance carries across servers because their source and collection
+IDs belong to separate installations.
+
+A new account keeps its password hash, so it signs in with its old
+password. A password or PIN hash in a format or cost this server does
+not accept is replaced, and the report notes that a new one must be set.
 
 After an account's item or a profile import commits, the restore tells the
 notification system which items each profile's data now names
@@ -1634,23 +1689,33 @@ The export reads the data once to learn which items it names, keeping no
 row, and once to write it, and refuses (413) a document larger than an
 import accepts.
 
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
 Exports and imports share one admission (`ProfileTransfer.admit`): one per
 account and two per server at a time, refused (409) rather than queued, and
 taken before either opens a transaction. An import's slot is taken before
 its body is read (an operation middleware on `importProfile`), so a busy
 server buffers nothing; the import parses the document once into its
 top-level members, once strictly, and runs each data type's checks once.
+Export runs the same data checks before returning a file so a profile can
+import what it downloads.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a
 string is at most 1 KiB, a map 64 entries, a list `userdata.MaxEntries`,
 and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
-editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
-rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
+editor's limit (a collection's name, description, poster and rules each 1 MiB,
+source URL 2 KiB, a subtitle path 4 KiB, a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
-playback writer encodes them. `TestEveryImportedFieldIsBounded` makes
-each field of every importer's document, and of an account document,
-too large in turn and requires the check to refuse it. A carried
+playback writer encodes them. A new field in an importer's document or an
+account document needs a bound too. A carried
 collection reference maps to the importing profile's own copy (the one
 its import created or merged into), and on the same server to an
 uncarried collection only one that profile can see.
@@ -1676,7 +1741,8 @@ counting the ones it has (read under the account's import lock): past
 these, a collection is left out or created without its schedule, and the
 result says so. An imported collection's sort and sync source are decoded
 into their types, refusing members they lack, and stored as the editors
-encode them; each list URL its sync fetches goes through its editor's
+encode them (a sort that names no field is stored as `{}`, without its
+other members); each list URL its sync fetches goes through its editor's
 canonicalizer (`collectionutil.CanonicalCollectionSource`), and a document
 with any other is refused. The
 collection editor has no such limit. From a backup this server cannot
@@ -1685,9 +1751,11 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
-`TestImportsReadInBatchesDB` bounds the statement count for each import
-list, with fixtures that cross the watch history write and item resolver
-lookup batch boundaries.
+
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
@@ -1984,8 +2052,6 @@ server, as a selective restore never writes them
 their new values. The one exception is the server identity on a server
 with no accounts ([Server identity on a full
 restore](#server-identity-on-a-full-restore)).
-`TestServerSpecificSettingsComeFromTheLiveServerDB` checks every classified
-one.
 
 ### Server identity on a full restore
 
@@ -2168,7 +2234,9 @@ that holds a bearer secret or a public capability, each one way:
   back as the backup has them, so a key revoked after the backup works again
   there, and so does a person key replaced after it, as a password changed
   after the backup does: after such a restore people check their devices
-  list in their account. `appKeySettle` then keeps the rules the tables rely on,
+  list in their account. That list doesn't show passkey approvals, so a
+  person key only the backup has keeps none that are active
+  (`dropRestoredPasskeys`). `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
   - A public key is enrolled once. A restored row whose public key or key
@@ -2284,11 +2352,14 @@ Sensitive settings (`serversettings.SensitiveSettingKeys`) are classified the sa
 way in `internal/backup/settings_secrets.go`. The signing keys Silo
 generates for the tokens it issues (`auth.jwt_secret`, which signs sessions,
 download and artwork links, backup object links, OAuth state, and cursors,
-and `audiobooks.abs.jwt_secret`) are replaced on every restore, swap or
-separate, before the lost-settings pass: a fresh random value written
+`audiobooks.abs.jwt_secret`, and `auth.stream_signing_keys`, the Ed25519
+keys of the stream tokens a key-based proxy verifies) are replaced on every
+restore, swap or
+separate, before the lost-settings pass: a fresh random value (for the
+stream signing keys, a fresh key set) written
 encrypted with this server's `SECRET_KEY`, bound to its key name as the
 settings store writes it, or, without a key, deleted so the server generates
-one when it starts. A key leaked and rotated after the backup therefore
+one when it next needs it. A key leaked and rotated after the backup therefore
 never signs again; every session ends with a restore anyway. The other
 sensitive settings are credentials for other services and are restored.
 `TestSensitiveSettingsAreClassified` fails on a sensitive setting in
@@ -2317,7 +2388,8 @@ neither list.
   both sides have, a
   protection or restriction lifted or loosened (its PIN, becoming the
   primary profile, child profile, rating or advisory-age ceiling, block
-  from requests, library restriction, playback-quality ceiling), or a
+  from requests, an excluded custom tag, library restriction,
+  playback-quality ceiling), or a
   looser request policy
   (requests at all, without limit, more titles or over a shorter window,
   or with automatic approval, as `requests.LayeredPolicy` resolves it from
@@ -2538,7 +2610,11 @@ same second.
    locale) and `pg_restore --exit-on-error` into it.
 4. Verify it: schema version, applied migrations, and inventory match the
    manifest, no applied migration is one this binary does not carry, and the
-   restored settings record the storage location the live stores are. Then
+   restored settings record the storage location the live stores are. As at
+   startup ([Storage identity](blob-storage.md#storage-identity)), a local
+   artwork folder matches when the recorded and live paths resolve to the same
+   folder through links in parent folders, such as the omnibus image's
+   `/var/lib/silo`. A folder that is itself a link never matches. Then
    replace its credentials with the live ones ([Credentials](#credentials)),
    close it to connections, and end the command's sessions on it.
 5. Quiesce the live database: `ALLOW_CONNECTIONS false`. The carried

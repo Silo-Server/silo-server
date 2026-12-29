@@ -134,7 +134,11 @@ ratings, favorites, watchlist, Not interested marks and video progress call
 `Worker.NotifySignalsChanged`, which marks
 the profile stale and queues a refresh on that server: native and Jellyfin
 handlers, history imports (once per run), watch-provider syncs (once per run
-that changed local state) and media-server webhooks. Catalog merges and splits
+that changed local state) and media-server webhooks. Players call
+`POST /api/v2/sync/progress` every few seconds, so that handler notifies only
+when a write changes a signal (`ProgressChangesSignals`): the item's weight,
+its completed state, or, for an item that carries a weight, its date by more
+than a day. Catalog merges and splits
 only mark the affected profiles stale, for the stale sweep. Changes to a
 profile's access scope also notify (see Access). Ebook and Audiobookshelf
 progress (beta) do not notify; those profiles refresh at the next nightly taste
@@ -275,10 +279,98 @@ puts notable titles first (a logo and at least five keywords, since most
 titles have no recorded vote count and an obscure title's rating rests on a
 handful of votes), then rating reliability (an IMDb rating below 9.6, then a
 TMDB rating below 9.5; higher scores are nearly always a few votes or a
-copied score), then that rating. Highly Rated, the picker and the quality
-prior use the same ratings. The 16 cached genres are those most accounts watched, once at
-least 2 share one, then the largest. The picker interleaves its best 600
-candidates by first genre, then continues in rank order.
+copied score), then that rating. Highly Rated and the catalog rating signal
+under Ranking use the same ratings. The 16 cached genres are those most
+accounts watched, once at least 2 share one, then the largest.
+
+Pick what you love builds a single order in groups of 30, independent of
+the client's page size. Each group reserves 10 places for the saved weekly
+TMDB list and 5 for Popular titles watched by at least 3 login accounts
+in the last 90 days. The picker uses the latest successful TMDB snapshot
+for up to 48 hours. The picker caps each supplemental query at 250 ms or
+half the remaining time to build the lineup, whichever is shorter.
+If a read fails or times out, the catalog fills the missing places.
+The picker makes no external requests. It checks access and
+poster availability before mixing and fills all remaining places from the
+catalog. A watched title can qualify on its own merits even when only one
+account has history.
+
+Catalog picks start with Discovery's weighted TMDB rating for titles with
+at least 100 votes and an average of 6.5 or higher. Catalog rank fills
+any shortfall. The picker alternates first genres and favors a mix of
+movies, series and decades where the library allows it. Each API node
+reuses the first 600 IDs for five minutes for identical access rules.
+Later pages exclude those IDs and continue in catalog order. Every page
+checks access, match and poster availability again and loads the current
+profile's favorites and signed artwork URLs.
+
+The opening grid aims for at most three anime titles across all 30 slots.
+The server and web picker recognize the Anime genre in any position or
+Animation with Japanese as the original language. Cards include the
+original language so the browser can make the same distinction.
+
+On scroll the web picker chooses 30 cards from up to 60 eligible unseen
+titles. It sums the cosine similarity of each candidate's genres to the
+current picks, giving each title equal weight regardless of its tag count.
+Decade and media type break ties. One pick gives matches a third of the
+slots, two give them half, and three or more give them two thirds. Other
+slots follow server order, favoring a different primary genre after two
+similar cards in a row.
+
+Until a selected favorite or pick indicates an interest in anime, anime
+appears through discovery only. The browser aims for up to three per
+batch or one per optional round. It sets excess titles aside before
+ranking and can read one extra page on scroll to find alternatives.
+The limits relax when the library runs short. All unused titles remain
+available for later batches, and displayed cards stay in place.
+
+After three selections viewers can finish or try up to three optional
+rounds of 12 titles each. A smaller catalog can finish earlier. Each
+round features up to three genres from the current picks, giving priority
+to interests that have yet to lead a round. Each group of three cards
+aims to include a featured genre, a strong match across the picks and
+a discovery from another genre. The genre labels only name interests
+represented in the round. Cards stay in place as the viewer picks.
+On the final step Done replaces Next. Done saves explicit changes to
+favorites. Passing over a title has no effect on the profile.
+
+Cards and draft picks belong to the same profile and session. Switching
+profiles discards the draft even if the new profile has cached cards.
+The web app prefetches only while connected to the events stream.
+It discards offscreen picker pages on disconnect and reconnect because
+it may have missed a change to the viewer's library access.
+
+Done sends additions in batches of up to 200, followed by individual
+removals. The picker keeps the viewer's edits by ID so a change in the
+ranked pages cannot drop a pending addition or removal. If a response
+goes missing or the server reports fewer additions than requested, the
+picker stops before the next write. An existing favorite and a failed
+insert both contribute zero to the count.
+
+Refresh checks those IDs against the active profile's favorites. For a
+large batch it first checks the newest favorites, then looks up each
+remaining ID through the membership endpoint, up to four at once.
+Saved picks still count toward the minimum if a new lineup moves them out
+of view. Done retries only outstanding changes.
+
+If membership reads fail, the viewer can repeat just the interrupted
+batch with Add to Favorites or a single removal with Remove from Favorites.
+The server checks access to all additions again. A short count still
+leaves that batch unconfirmed. The profile can remove its own favorite
+even if the title has left the visible library.
+
+When a membership read returns 404, the picker keeps the answers for
+other titles. Skip sets aside only the additions it could not check.
+If both the read and the direct retry fail, the viewer can skip the
+unconfirmed batch. Skipping leaves the server's favorites alone.
+
+A membership read cannot identify the device that made a change or prove
+an earlier request has finished. If a response was lost, the picker locks
+the affected choices while this profile has the picker open. A change
+to library access clears the cards and draft, but the locks and a count
+of confirmed, uncertain and skipped changes survive. A completed batch
+with a short count allows further edits after a successful membership
+check. Other sessions can still change favorites independently.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series
@@ -420,19 +512,42 @@ library sections, which scope the whole row to their libraries.
   step. Rows are not built while the turned-away titles, or a pool's
   embeddings, cannot be read; an anchor that leaves the main row also leaves
   the pool type supplements are drawn from.
-- **Quality prior.** Before MMR a candidate's score becomes
-  `score + 0.5 × sd(pool scores) × clamp(z, −1, 1)`, where `z` standardizes
-  its catalog rating (trusted IMDb, else trusted TMDB) among the pool's rated
-  candidates of the same media type. A type with fewer than 10 rated
-  candidates or no spread in ratings is left alone, and cluster and Because
-  You Watched pools under 30 candidates get no prior.
-- **Freshness.** Before MMR, on the main row's pools and the cluster pools,
-  the positive score of a title added in the last 14 days is multiplied by up
-  to 1.05, less the older it is. A pool with more than a quarter of its
-  candidates inside the window, such as a freshly imported library, gets no
-  boost, so it never ranks by scan order. The date is the title's own, so a
-  new episode of an older series does not count, and the boost cannot reach
-  a title its candidate query did not retrieve.
+- **Signals beside the embedding.** Before MMR, each candidate in the main
+  row's pools, type supplements and cluster pools gains
+  `weight × sd(pool scores) × clamp(z, −5, 5)` per signal, where `z`
+  standardizes the signal among the pool's candidates of the same media type:
+
+  | Signal | Weight |
+  | --- | --- |
+  | Catalog rating (trusted IMDb, else trusted TMDB, of a notable title) | 0.5 |
+  | Logarithm of the TMDB vote count | 0.2 |
+  | Match with the profile's directors, cast and writers | 0.2 each |
+  | Match with the profile's keywords | 0.3 |
+
+  Measuring in the pool's own spread lets one set of weights serve every
+  embedding model. A candidate without a rating or vote count keeps its score
+  for that signal, and a media type with fewer than 10 values or no spread
+  skips it. Cluster pools under 30 candidates skip all of these signals.
+  Because You Watched uses the rating alone, clamped to ±1, in pools of at
+  least 30. The weights were chosen by replaying this package over MovieLens
+  histories. A heavier rating weight predicts more of what profiles go on to
+  like, but nearly all of the extra titles are popular ones.
+- **Taste terms.** A taste refresh weighs the directors, writers, first 10
+  cast members and keywords of the titles that shape the vector, and stores
+  them in `user_taste_profiles.taste_terms`. Each title spreads its weight
+  over its terms by how rare they are in the library, and the 500 strongest
+  of each field are kept. In each field, a candidate scores the sum of its
+  matching term weights divided by the square root of how many terms it has.
+  Each server counts the library's keywords at most every 6 hours; people are
+  counted per refresh. A profile not refreshed since the column was added
+  ranks without its terms.
+- **Freshness.** Before MMR, on the main row's pools and the cluster pools, a
+  title added in the last 14 days gains up to `0.5 × sd(pool scores)`, taken
+  after the signals above, less the older it is. A pool with more than a
+  quarter of its candidates inside the window, such as a freshly imported
+  library, gets no boost, so it never ranks by scan order. The date is the
+  title's own, so a new episode of an older series does not count, and the
+  boost cannot reach a title its candidate query did not retrieve.
 - **Labels.** A cluster's label names the genres that set it apart: those
   that at least 40% of its titles carry, and carry at least 1.5 times as
   often as the profile's positive titles do, most distinctive first, with

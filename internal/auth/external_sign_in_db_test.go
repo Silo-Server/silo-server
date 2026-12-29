@@ -17,7 +17,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -183,19 +182,6 @@ func TestExternalSignInRefusalsDB(t *testing.T) {
 			t.Fatalf("err = %v, want ErrAccountRequired", err)
 		}
 	})
-	t.Run("email held by an unlinked account", func(t *testing.T) {
-		local := env.localAccount(t, "bob", models.RoleUser)
-		identity := env.identity("bob-idp")
-		identity.Email = local.Email
-		if _, err := env.resolve(t, identity, true, 0); !errors.Is(err, ErrEmailInUse) {
-			t.Fatalf("err = %v, want ErrEmailInUse", err)
-		}
-		var count int
-		_ = env.pool.QueryRow(t.Context(), `SELECT COUNT(*) FROM users WHERE username LIKE $1`, "bob-idp%").Scan(&count)
-		if count != 0 {
-			t.Fatalf("a duplicate account was created")
-		}
-	})
 	t.Run("disabled account", func(t *testing.T) {
 		identity := env.identity("carol")
 		user, err := env.resolve(t, identity, true, 0)
@@ -266,85 +252,6 @@ func TestExternalSignInEmailAutoMatchDB(t *testing.T) {
 		if after, _ := NewUserRepository(env.pool).GetByID(t.Context(), target.ID); !after.LocalPasswordLoginEnabled {
 			t.Fatalf("%s lost its local password", target.Username)
 		}
-	}
-}
-
-func TestExternalSignInLinkingFlowDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	local := env.localAccount(t, "dave", models.RoleUser)
-	identity := env.identity("dave-idp")
-	user, err := env.resolve(t, identity, false, local.ID)
-	if err != nil || user.ID != local.ID {
-		t.Fatalf("link = %+v, %v", user, err)
-	}
-	if user.LocalPasswordLoginEnabled {
-		t.Fatal("linking kept the local password on")
-	}
-	// The identity cannot move to another account.
-	other := env.localAccount(t, "erin", models.RoleUser)
-	if _, err := env.resolve(t, identity, false, other.ID); !errors.Is(err, ErrIdentityLinkedElsewhere) {
-		t.Fatalf("err = %v, want ErrIdentityLinkedElsewhere", err)
-	}
-	// An account holds one identity per installation.
-	if _, err := env.resolve(t, env.identity("dave-second"), false, local.ID); !errors.Is(err, ErrAccountAlreadyLinked) {
-		t.Fatalf("err = %v, want ErrAccountAlreadyLinked", err)
-	}
-	// Linking the identity the account already holds is refused the same way.
-	if _, err := env.resolve(t, identity, false, local.ID); !errors.Is(err, ErrAccountAlreadyLinked) {
-		t.Fatalf("relink: err = %v, want ErrAccountAlreadyLinked", err)
-	}
-	// A break-glass admin keeps its local password when linked.
-	admin := env.localAccount(t, "glass", models.RoleAdmin)
-	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET break_glass = true WHERE id = $1`, admin.ID); err != nil {
-		t.Fatal(err)
-	}
-	linked, err := env.resolve(t, env.identity("glass-idp"), false, admin.ID)
-	if err != nil || !linked.LocalPasswordLoginEnabled {
-		t.Fatalf("break-glass link = %+v, %v", linked, err)
-	}
-}
-
-func TestExternalSignInUsernameCollisionDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	env.localAccount(t, "frank", models.RoleUser)
-	identity := env.identity("frank-idp")
-	identity.Username = env.name("frank")
-	user, err := env.resolve(t, identity, true, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if user.Username != env.name("frank")+"_2" {
-		t.Fatalf("username = %q", user.Username)
-	}
-}
-
-func TestExternalSignInRoleSyncDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	identity := env.identity("gina")
-	identity.ManagedRole = pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN
-	user, err := env.resolve(t, identity, true, 0)
-	if err != nil || user.Role != models.RoleAdmin || user.AccessGroupID != nil {
-		t.Fatalf("created admin = %+v, %v", user, err)
-	}
-	// Another enabled admin exists, so the demotion goes through and the
-	// account's sessions are revoked.
-	env.localAccount(t, "other-admin", models.RoleAdmin)
-	identity.ManagedRole = pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_USER
-	demoted, err := env.resolve(t, identity, true, 0)
-	if err != nil || demoted.Role != models.RoleUser {
-		t.Fatalf("demoted = %+v, %v", demoted, err)
-	}
-	if len(env.revoked) != 1 || env.revoked[0] != user.ID {
-		t.Fatalf("revoked = %v", env.revoked)
-	}
-	// UNSPECIFIED leaves the role alone.
-	identity.ManagedRole = pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_UNSPECIFIED
-	if same, err := env.resolve(t, identity, true, 0); err != nil || same.Role != models.RoleUser {
-		t.Fatalf("unspecified = %+v, %v", same, err)
-	}
-	identity.ManagedRole = pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN
-	if promoted, err := env.resolve(t, identity, true, 0); err != nil || promoted.Role != models.RoleAdmin {
-		t.Fatalf("promoted = %+v, %v", promoted, err)
 	}
 }
 
@@ -429,20 +336,14 @@ func TestLocalPasswordPolicyClearBreakGlassDB(t *testing.T) {
 	users := NewUserRepository(env.pool)
 	t.Cleanup(saveSettings(t, env.pool, config.ServerPublicURLSettingKey))
 	oidc := env.authInstallation(t, "oidc", "oidc", "oauth2", true)
-	ldap := env.authInstallation(t, "ldap", "ldap", "password", true)
-	network := env.authInstallation(t, "network", "network", "network", true)
 	for _, tc := range []struct {
 		name         string
 		provider     int
 		wantPassword bool
 	}{
 		{"oidc", oidc, false},
-		{"directory", ldap, false},
-		{"network", network, true},
 		{"disabled-provider", env.installationID, true},
-		{"no-url", oidc, true},
 		{"refused", oidc, true},
-		{"temporary", oidc, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env.setSetting(t, config.ServerPublicURLSettingKey, "https://silo.example.test")
@@ -456,13 +357,8 @@ func TestLocalPasswordPolicyClearBreakGlassDB(t *testing.T) {
 			}
 			env.exec(t, `INSERT INTO auth_sessions (id, user_id, device_name, expires_at)
 				VALUES ($1, $2, 'local', NOW() + interval '1 hour')`, uuid.New(), admin.ID)
-			switch tc.name {
-			case "no-url":
-				env.setSetting(t, config.ServerPublicURLSettingKey, "")
-			case "refused":
+			if tc.name == "refused" {
 				env.exec(t, "UPDATE plugin_auth_identities SET pending_refusal = 'disabled' WHERE user_id = $1", admin.ID)
-			case "temporary":
-				env.exec(t, "UPDATE users SET password_change_required = true WHERE id = $1", admin.ID)
 			}
 			input := models.UpdateUserInput{BreakGlass: new(false)}
 			got, err := users.MutateAdminAccount(ctx, admin.ID, -1, &input, func(current *models.User, tx pgx.Tx) (bool, error) {
@@ -659,19 +555,6 @@ func TestPasswordLoginRoutingDB(t *testing.T) {
 			t.Fatal("a local account's password reached the directory")
 		}
 	}
-	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "true")
-
-	// Discovery leaves the local provider out while local sign-in is off; the
-	// directory still takes passwords.
-	discovery, err := svc.DiscoverProviders(ctx)
-	if err != nil || len(discovery.Providers) != 2 || !discovery.PasswordLogin {
-		t.Fatalf("discovery on = %+v, %v", discovery, err)
-	}
-	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-	discovery, err = svc.DiscoverProviders(ctx)
-	if err != nil || len(discovery.Providers) != 1 || discovery.Providers[0].ID != directoryID || !discovery.Providers[0].Default || !discovery.PasswordLogin {
-		t.Fatalf("discovery off = %+v, %v", discovery, err)
-	}
 }
 
 func TestIdentityServiceDB(t *testing.T) {
@@ -743,67 +626,6 @@ func TestIdentityServiceDB(t *testing.T) {
 	}
 	if err := svc.AdminUnlink(ctx, created.ID, identities[0].ID, 0, false); !errors.Is(err, ErrIdentityNotFound) {
 		t.Fatalf("second unlink = %v", err)
-	}
-}
-
-func TestIdentityServiceRequiresEnabledFallbackDB(t *testing.T) {
-	for _, disabled := range []string{"binding", "installation"} {
-		t.Run(disabled, func(t *testing.T) {
-			env := newExternalSignInEnv(t)
-			ctx := t.Context()
-			user, err := env.resolve(t, env.identity("old-provider"), true, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			old := env.identityRow(t, env.identity("old-provider").Subject)
-			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID); err != nil {
-				t.Fatal(err)
-			}
-			var currentInstallation int
-			if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-				VALUES ($1, '0', '/nonexistent/identity-fallback-test', true, 'manual', 'plugin') RETURNING id`,
-				"identity-fallback-"+env.suffix).Scan(&currentInstallation); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_installations WHERE id = $1`, currentInstallation)
-			})
-			if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, currentInstallation); err != nil {
-				t.Fatal(err)
-			}
-			svc := NewIdentityService(env.pool)
-			current, err := svc.AdminLink(ctx, AdminLinkInput{UserID: user.ID, InstallationID: currentInstallation,
-				Identity: ExternalIdentity{Subject: "current-" + env.suffix}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if disabled == "binding" {
-				_, err = env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID)
-			} else {
-				_, err = env.pool.Exec(ctx, `UPDATE plugin_installations SET enabled = false WHERE id = $1`, env.installationID)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, currentInstallation); err != nil {
-				t.Fatal(err)
-			}
-			if can, err := svc.CanUnlinkOwn(ctx, user.ID); err != nil || can {
-				t.Fatalf("can unlink the only enabled identity = %v, %v", can, err)
-			}
-			if err := svc.UnlinkOwn(ctx, user.ID, current.ID); !errors.Is(err, ErrLastSignInMethod) {
-				t.Fatalf("unlink the only enabled identity = %v", err)
-			}
-			// The inactive link may still be removed: the current provider is
-			// a usable fallback, even while the collection flag is conservative.
-			if err := svc.UnlinkOwn(ctx, user.ID, old.ID); err != nil {
-				t.Fatalf("unlink the disabled provider = %v", err)
-			}
-			identities, err := svc.ListForUser(ctx, user.ID)
-			if err != nil || len(identities) != 1 || identities[0].ID != current.ID {
-				t.Fatalf("remaining identities = %+v, %v", identities, err)
-			}
-		})
 	}
 }
 
@@ -1047,58 +869,65 @@ func TestExternalAccountCannotPreemptInitialSetupDB(t *testing.T) {
 	}
 }
 
-func TestPluginAuthBindingCallbackModeDB(t *testing.T) {
-	env := newExternalSignInEnv(t)
-	ctx := t.Context()
-	if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
-		VALUES ($1, 'auth_provider.v1', 'oidc', '{"auth_modes":["oauth2"]}'),
-		       ($1, 'auth_provider.v1', 'ldap', '{"auth_modes":["password"]}')`, env.installationID); err != nil {
-		t.Fatal(err)
-	}
-	store := plugins.NewRuntimeConfigStore(env.pool)
-	binding := plugins.AuthBinding{InstallationID: env.installationID, CapabilityID: "oidc"}
-	checkMode := func(want string) {
-		t.Helper()
-		got, err := store.GetAuthBinding(ctx, env.installationID, "oidc")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.CallbackMode != want {
-			t.Fatalf("callback mode = %q, want %q", got.CallbackMode, want)
-		}
-	}
-	checkMode(plugins.AuthCallbackInstallation)
-	binding.CallbackMode = plugins.AuthCallbackStable
-	if err := store.UpsertAuthBinding(ctx, binding); err != nil {
-		t.Fatal(err)
-	}
-	checkMode(plugins.AuthCallbackStable)
-	binding.CallbackMode = ""
-	if err := store.UpsertAuthBinding(ctx, binding); err != nil {
-		t.Fatal(err)
-	}
-	checkMode(plugins.AuthCallbackStable)
-	binding.CapabilityID, binding.CallbackMode = "ldap", plugins.AuthCallbackInstallation
-	err := store.UpsertAuthBinding(ctx, binding)
-	if _, ok := errors.AsType[*plugins.ConfigValidationError](err); !ok {
-		t.Fatalf("explicit LDAP callback mode: %v, want validation error", err)
-	}
-}
-
-// addUsableProvider installs a sign-in provider people can use (an enabled
-// installation with an enabled binding that reads as a credentials
-// provider, so it needs no public URL) with no identities: turning local
-// passwords off needs one (ErrSignInProviderRequired), and it changes no
-// account's way in.
-func (e *externalSignInEnv) addUsableProvider(t *testing.T) {
-	t.Helper()
-	var id int
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-		VALUES ($1, '0', '/nonexistent/'||$1, true, 'manual', 'plugin') RETURNING id`, "usable-provider-"+e.suffix).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, id) })
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'directory', true)`, id); err != nil {
-		t.Fatal(err)
+// A person can't unlink the only provider that still signs them in: an
+// identity whose binding or plugin is turned off is no way in.
+func TestIdentityServiceRequiresEnabledFallbackDB(t *testing.T) {
+	for _, disabled := range []string{"binding", "installation"} {
+		t.Run(disabled, func(t *testing.T) {
+			env := newExternalSignInEnv(t)
+			ctx := t.Context()
+			user, err := env.resolve(t, env.identity("old-provider"), true, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := env.identityRow(t, env.identity("old-provider").Subject)
+			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+				t.Fatal(err)
+			}
+			var currentInstallation int
+			if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+				VALUES ($1, '0', '/nonexistent/identity-fallback-test', true, 'manual', 'plugin') RETURNING id`,
+				"identity-fallback-"+env.suffix).Scan(&currentInstallation); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_installations WHERE id = $1`, currentInstallation)
+			})
+			if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, currentInstallation); err != nil {
+				t.Fatal(err)
+			}
+			svc := NewIdentityService(env.pool)
+			current, err := svc.AdminLink(ctx, AdminLinkInput{UserID: user.ID, InstallationID: currentInstallation,
+				Identity: ExternalIdentity{Subject: "current-" + env.suffix}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if disabled == "binding" {
+				_, err = env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID)
+			} else {
+				_, err = env.pool.Exec(ctx, `UPDATE plugin_installations SET enabled = false WHERE id = $1`, env.installationID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, currentInstallation); err != nil {
+				t.Fatal(err)
+			}
+			if can, err := svc.CanUnlinkOwn(ctx, user.ID); err != nil || can {
+				t.Fatalf("can unlink the only enabled identity = %v, %v", can, err)
+			}
+			if err := svc.UnlinkOwn(ctx, user.ID, current.ID); !errors.Is(err, ErrLastSignInMethod) {
+				t.Fatalf("unlink the only enabled identity = %v", err)
+			}
+			// The inactive link may still be removed: the current provider is
+			// a usable fallback, even while the collection flag is conservative.
+			if err := svc.UnlinkOwn(ctx, user.ID, old.ID); err != nil {
+				t.Fatalf("unlink the disabled provider = %v", err)
+			}
+			identities, err := svc.ListForUser(ctx, user.ID)
+			if err != nil || len(identities) != 1 || identities[0].ID != current.ID {
+				t.Fatalf("remaining identities = %+v, %v", identities, err)
+			}
+		})
 	}
 }

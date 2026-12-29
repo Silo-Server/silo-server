@@ -44,6 +44,8 @@ const (
 	// here: this server's environment sets it, or sets another setting of
 	// the outside-service connection it belongs to (outboundBundles).
 	SettingManagedByEnvironment = "managed_by_environment"
+	// SettingRestored is a setting a restore wrote, in its report.
+	SettingRestored = "restored"
 )
 
 // Reasons an item cannot be chosen, is restored only in part, or was left
@@ -80,7 +82,8 @@ const (
 	// catalog and restores it again for its settings.
 	ReasonNeedsInstall = "needs_install"
 	// ReasonKeptStricter: every setting of the page that differs would
-	// widen access, so the live values stay.
+	// widen access, so the live values stay. A page kept back for several
+	// reasons carries the first (settingCounts.keptBack).
 	ReasonKeptStricter = "kept_stricter"
 	// ReasonUnverifiedBackup: what the item would restore connects to
 	// outside services, which a backup this server cannot verify never
@@ -632,4 +635,14 @@ type ReportItem struct {
 	MissingBlobs    []string `json:"missing_blobs,omitempty"`
 	// Account is a users item's outcome per profile.
 	Account *ReportAccount `json:"account,omitempty"`
+	// Settings is what the restore did with each setting of a settings page it
+	// restored, cleared or left out, so a client can say it in its own language.
+	Settings []ReportSetting `json:"settings,omitempty"`
+}
+
+// ReportSetting is one setting of a settings page a restore ran:
+// SettingRestored, SettingCleared, or the status it was left out with.
+type ReportSetting struct {
+	Key    string `json:"key"`
+	Status string `json:"status"`
 }

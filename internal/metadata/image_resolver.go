@@ -49,7 +49,6 @@ type PluginImageResolverSource interface {
 }
 
 type expiringPluginImageResolverSource interface {
-	ResolveImageURLWithExpiry(ctx context.Context, path string, variant string) (catalog.ResolvedImageURL, error)
 	ResolveImageURLsWithExpiry(ctx context.Context, paths []string, variant string) (map[string]catalog.ResolvedImageURL, error)
 }
 
@@ -96,23 +95,6 @@ func NewPluginImageResolver() *PluginImageResolver {
 		sources:  make(map[string][]pluginImageResolverSourceEntry),
 		urlCache: cache.NewBoundedTTLCache[catalog.ResolvedImageURL](maxResolvedURLCacheEntries),
 	}
-}
-
-// RegisterSource registers a plugin provider as a source for resolving images
-// with the given plugin ID prefix.
-func (r *PluginImageResolver) RegisterSource(pluginID string, source PluginImageResolverSource) {
-	if source == nil || !ValidImageResolverScheme(pluginID) {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.sources[pluginID] = append(r.sources[pluginID], pluginImageResolverSourceEntry{
-		source: source,
-		kind:   PluginImageResolverSourceLegacy,
-	})
-	sortImageResolverSources(r.sources[pluginID])
-	r.generation++
-	r.urlCache.InvalidatePrefix("")
 }
 
 func (r *PluginImageResolver) ReplaceSources(registrations []PluginImageResolverSourceRegistration) {

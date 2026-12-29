@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import AdminSidebar from "@/components/AdminSidebar";
 import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialog";
 import ServerActivity from "@/components/ServerActivity";
 import { RestartBanner } from "@/components/admin/RestartBanner";
+import { SetupBanner } from "@/components/admin/SetupBanner";
 import { PageFrame } from "@/components/page/PageHeader";
+import { ShellGlow } from "@/components/ShellGlow";
+import { publishActivityButton } from "@/lib/activityButton";
 import { RouteLoading } from "@/components/RouteLoading";
 import {
   Sheet,
@@ -20,7 +23,11 @@ import { useAdminMessages, useT } from "@/i18n";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminServerStatus } from "@/hooks/queries/admin/settings";
-import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
+import {
+  TV_ADMIN_TOPIC,
+  buildAdminCommandNavSections,
+  isAdminNavItemActive,
+} from "@/lib/adminNavigation";
 import { resolveAdminDocumentTitle, resolveAdminHeaderTitle } from "@/lib/documentTitle";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { Menu, Search, X } from "lucide-react";
@@ -65,7 +72,9 @@ function AdminLayoutContent() {
     [adminInstallations, policyCapability.data?.editor_available],
   );
   const documentTitle = resolveAdminDocumentTitle(location.pathname);
-  const mobileTitle = resolveAdminHeaderTitle(location.pathname);
+  const isTv =
+    location.pathname.startsWith("/admin/live/") || location.pathname === "/admin/settings/live-tv";
+  const mobileTitle = isTv ? t("web.tv.title") : resolveAdminHeaderTitle(location.pathname);
 
   useDocumentTitle(documentTitle);
 
@@ -113,7 +122,7 @@ function AdminLayoutContent() {
       >
         {t("web.admin.shell.skipToContent")}
       </a>
-      <div className="from-primary/6 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+      <ShellGlow className="from-primary/6" />
       {/* Desktop sidebar, with the admin search at its top */}
       <div className="hidden lg:block">
         <AdminSidebar onSearch={() => setCommandOpen(true)} />
@@ -161,7 +170,7 @@ function AdminLayoutContent() {
           </div>
           <div className="flex items-center gap-1">
             <AdminSearchButton onClick={() => setCommandOpen(true)} />
-            <ServerActivity className="h-11 w-11" />
+            <ServerActivity className="max-lg:h-11 max-lg:w-11" />
           </div>
         </div>
 
@@ -196,15 +205,15 @@ function AdminLayoutContent() {
       {/* Desktop activity indicator; search lives in the sidebar. It sits
           below the impersonation banner, which would otherwise cover it. */}
       <div className="fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden items-center gap-2 lg:flex">
-        <ServerActivity />
+        <ServerActivity onVisibleChange={publishActivityButton} />
       </div>
 
-      {/* `lg:pt-16` starts the content below the fixed activity control
-          (top-5 below any banner, h-9 → it ends 3.5rem down). With less, a page
-          header's right-aligned buttons sit underneath them until the capped
-          content column pulls away from the viewport's right edge. A side
-          panel that sticks on desktop starts 4rem below any banner for the
-          same reason.
+      {/* `lg:pt-14` starts the page title 3.5rem down, as on every other page,
+          level with the end of the activity control (top-5 below any banner,
+          h-9). PageHeader keeps its buttons clear of that control at the side.
+          A side panel that sticks on desktop starts 4rem below any banner to
+          stay under it. `--activity-inset` is how far this 1560px column
+          ends from the window's edge.
           `--page-gutter` is published so fixed page chrome (the collection
           editor's save bar) can line up with the content column.
           `scroll-mt-24` keeps Skip to content's jump clear of the phone
@@ -214,16 +223,39 @@ function AdminLayoutContent() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-16 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
+        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--activity-inset:max(var(--page-gutter),(100vw_-_1rem_-_var(--shell-sidebar)_-_1560px)_/_2)] [--page-gutter:1rem] [--shell-sidebar:240px] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-14 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
       >
         <PageFrame className="admin-shell">
           {/* Above the routed page and inside the content column, so every
               admin page carries the prompt and none of them can be covered by
               it. */}
+          <SetupBanner />
           <RestartBanner
             restartRequired={serverStatus?.restart_required}
             restartSignal={serverStatus?.restart_mark_count}
           />
+          {isTv && (
+            <nav
+              aria-label={t("web.tv.title")}
+              className="border-border mb-4 flex overflow-x-auto border-b lg:hidden"
+            >
+              {TV_ADMIN_TOPIC.items.map((item) => {
+                const { href, icon: Icon, label } = item;
+                const active = isAdminNavItemActive(item, location.pathname);
+                return (
+                  <Link
+                    key={href}
+                    to={href}
+                    aria-current={active ? "page" : undefined}
+                    className="text-muted-foreground aria-[current=page]:text-foreground flex min-h-12 flex-1 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-1 py-2 text-[0.6875rem] font-medium whitespace-nowrap aria-[current=page]:border-current sm:flex-row sm:gap-2 sm:text-sm"
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
           <Outlet />
         </PageFrame>
       </main>
@@ -242,7 +274,7 @@ function AdminSearchButton({ onClick }: { onClick: () => void }) {
       title={t("web.admin.shell.search.title", { shortcut: SEARCH_SHORTCUT_LABEL })}
       className="text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:ring-ring/60 border-border/70 bg-surface/70 flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
     >
-      <Search className="h-4 w-4" aria-hidden="true" />
+      <Search className="h-5 w-5" aria-hidden="true" />
     </button>
   );
 }

@@ -88,6 +88,8 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "player.subtitle_sync_ms": "subtitles",
   "player.sleep_timer_default_minutes": "episodes",
   "ui.title_art": "appearance",
+  "tv.live_buffer_seconds": "picture",
+  "tv.on_screen_logos": "picture",
 };
 
 /**
@@ -255,17 +257,4 @@ export function groupDeviceSettings(
     description: t(GROUP_META[id].description),
     keys: byGroup.get(id) ?? [],
   }));
-}
-
-/**
- * Every device-scoped key this screen deliberately does not show against a
- * server supporting [supportedKeys]. A deprecated key is only among them while
- * its replacement is available, which is the same rule the grouping applies.
- */
-export function hiddenDeviceSettingKeys(
-  supportedKeys: readonly SettingKey[] = ALL_DEVICE_SETTING_KEYS,
-): SettingKey[] {
-  return ALL_DEVICE_SETTING_KEYS.filter(
-    (key) => HIDDEN_KEYS.has(key) || isSupersededOnServer(key, supportedKeys),
-  );
 }

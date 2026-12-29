@@ -196,7 +196,7 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	report.LocalID = plan.localID
 	r := &accountRestore{a: a, tx: tx, doc: doc, plan: &plan, report: report, sameServer: planner.sameServer,
 		profiles: map[string]string{}, changed: report.Created}
-	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc)); err != nil {
+	if r.items, err = newItemResolver(ctx, tx, doc.Items, documentItems(doc), includeRetainedItems); err != nil {
 		return applied{}, err
 	}
 	// Profiles of this account here, by source id: matched ones, and the
@@ -539,7 +539,8 @@ func restoredAccount(a AccountEntry, plan accountPlan) auth.RestoredAccount {
 	p := a.Policy
 	return auth.RestoredAccount{Email: a.Email, Username: a.Username, PasswordHash: a.PasswordHash, LocalPasswordLoginEnabled: a.LocalPasswordLoginEnabled,
 		PasswordChangeRequired: a.PasswordChangeRequired, Enabled: a.Enabled, Role: a.Role, Permissions: a.Permissions, LibraryIDs: plan.libraries,
-		MaxPlaybackQuality: p.MaxPlaybackQuality, MaxStreams: p.MaxStreams, MaxTranscodes: p.MaxTranscodes,
+		MaxPlaybackQuality: p.MaxPlaybackQuality, MaxStreams: p.MaxStreams, ReservedLiveStreams: a.ReservedLiveStreams,
+		ConditionalLiveStreams: p.conditionalLiveStreams(), LiveStreamPriority: liveStreamPriority(a.LiveStreamPriority), MaxTranscodes: p.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: p.MaxRemoteStreamBitrateKbps, MaxLocalStreamBitrateKbps: p.MaxLocalStreamBitrateKbps,
 		TranscodeAllowed: p.TranscodeAllowed, AudioTranscodeAllowed: p.AudioTranscodeAllowed, MaxProfiles: p.MaxProfiles,
 		DownloadAllowed: p.DownloadAllowed, DownloadTranscodeAllowed: p.DownloadTranscodeAllowed, RequestsAllowed: p.RequestsAllowed,
@@ -588,7 +589,8 @@ func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocumen
 	primary, err := pgstore.CreateRestoredProfileInTx(ctx, tx, plan.localID, pgstore.RestoredProfile{
 		ID: id, Name: e.Name, Avatar: avatar, IsPrimary: e.IsPrimary, PINHash: e.PINHash, IsChild: e.IsChild,
 		MaxContentRating: e.MaxContentRating, MaxAdvisoryAge: e.MaxAdvisoryAge, RequireAdvisoryAge: e.RequireAdvisoryAge,
-		RequestsBlocked: e.RequestsBlocked, LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
+		RequestsBlocked: e.RequestsBlocked, ExcludedTags: access.NormalizeTags(e.ExcludedTags),
+		LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
 	})
 	if err != nil {
 		return false, err

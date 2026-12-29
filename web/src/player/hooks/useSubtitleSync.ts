@@ -13,9 +13,9 @@ import {
 } from "../utils/subtitleSync";
 
 export const SYNC_POLL_INTERVAL_MS = 3_000;
-export const SYNC_POLL_LIMIT_MS = 5 * 60_000;
+const SYNC_POLL_LIMIT_MS = 5 * 60_000;
 /** A realtime update this recent makes the next poll of that subtitle redundant. */
-export const SYNC_PUSH_FRESH_MS = 4_000;
+const SYNC_PUSH_FRESH_MS = 4_000;
 /**
  * The server follows a sync result with subtitle_timing_changed; that event,
  * arriving this soon after a result that already reloaded the track, reuses

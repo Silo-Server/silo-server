@@ -17,17 +17,21 @@ and uploaded artwork runs as an admin job, from a backup of this server or
 from a restore set [uploaded](#uploads) from another server.
 
 Settings are written through the [admin settings API](admin-settings-api.md):
-`backup.enabled`, `backup.time`, `backup.keep` (1–60),
+`backup.enabled`, `backup.before_upgrade`, `backup.time`, `backup.keep` (1–60),
 `backup.include_intro_fingerprints`, `backup.include_subtitles`,
 `backup.destination` (`default` or `s3`), and the backup bucket's
 `backup.s3.endpoint`, `.region`, `.bucket`, `.key_prefix`, `.access_key`,
 `.path_style`, and `.secret_key`. The secret key is sensitive: it is encrypted
 at rest, never returned, and `GET /admin/settings/sensitive-status` reports
-whether it is set. A save that switches `backup.destination` to `s3` answers
-`409 backup_key_not_confirmed` unless
-[the key was confirmed](#s3-bucket-and-key-confirmation) first, and `400`
-without an endpoint and a bucket. `backup.s3.key_acknowledged` is written
-only by the acknowledge-key operation; the settings API refuses it.
+whether it is set. Switching `backup.destination` to `s3` returns
+`422 validation_failed` if either the endpoint or the bucket is missing.
+With both set, the switch returns `409 conflict` unless the administrator
+has [confirmed the key](#s3-bucket-and-key-confirmation).
+`backup.s3.key_acknowledged` is written only by the acknowledge-key operation;
+the settings API refuses it.
+
+Turning off `backup.include_subtitles` omits tracks from subtitle sites.
+Backups that include files still keep uploads, transcriptions and translations.
 
 ## Operations
 
@@ -161,6 +165,14 @@ go there) and the user store is PostgreSQL (a restore's own backup needs it).
 - `in_progress`: no manifest yet, and `active` is this backup.
 - `incomplete`: no manifest and nothing running. Deleted automatically after
   24 hours.
+- `unverified`: this server cannot authenticate the manifest: it was written
+  under another `SECRET_KEY`, records none, or changed since it was written.
+  Restoring from an unencrypted one needs the admin's confirmation; an
+  encrypted one taken with another key cannot be previewed or restored here.
+  One whose manifest names this server's key but does not verify shows no
+  details and cannot be restored.
+- `unreadable`: the manifest could not be read just now. The backup is kept
+  until it reads.
 
 ### Back up now
 
@@ -294,12 +306,20 @@ time (see the report's `failed` outcome), which a preview cannot detect.
 
 `reason` codes: `same`, `path_in_use` (a folder belongs to another library
 here), `folder_missing`, `library_not_restorable`, `library_not_mapped`,
-`ambiguous_name`, `needs_another_key`, `config_needs_another_key` (a plugin
-that installs without its configuration and stays disabled),
+`ambiguous_name`, `needs_another_key`, `config_needs_another_key` (no longer
+sent), `needs_install` (a plugin this server does not have; install it from a
+plugin catalog, then restore it for its settings),
 `other_version` (another version is installed: settings only),
 `item_not_on_this_server`, `file_missing` (its image was missing when the
-backup was taken), `not_in_backup`, `changed_since_preview`, and for accounts
-and profiles `ambiguous_account`, `ambiguous_profile`, `policy_wider` (this
+backup was taken), `files_missing_here` (an image this server already shows
+whose files are missing from its storage; restoring writes them back), `not_in_backup`,
+`changed_since_preview`, `over_restore_budget` (in the restore report only,
+never in a preview: this restore reached the limit on collection metadata for
+the whole restore or for one library, or its limit on seasonal sections;
+restore the item on its own), and for accounts
+and profiles `ambiguous_account`, `ambiguous_profile`,
+`needs_primary_profile` (the account has no primary profile here, and the
+backup's is not selected or has no room), `policy_wider` (this
 server would grant a new account more than the backup did),
 `group_not_on_this_server` (no access group of the backup group's name),
 `login_taken` (another account here signs in with its username or email),
@@ -317,7 +337,10 @@ settings page whose every differing setting would widen access),
 outside services, in a backup this server cannot verify), and
 `managed_by_environment` (a settings page whose every differing setting is
 kept because this server's environment sets it or the connection it belongs
-to).
+to). A settings page kept back for more than one of `needs_another_key`,
+`kept_stricter`, `unverified_backup`, and `managed_by_environment` carries the
+first that applies, in that order; its `settings` say which applies to each
+setting, and `message` names them all.
 
 `requires` lists items (`libraries:<id>`, `collections:<item id>`) that must
 be restored with this one: a collection or template collection whose library
@@ -443,8 +466,16 @@ kept with the job when it completes, fails, is canceled, or is interrupted:
   added.
 - `library_map`: each backup library and the library it is on this server.
 - `items`: `{section, id, kind, label, outcome, reason, message, error,
-  restart_required, restart_keys, notes, missing_blobs, account}` for each
-  item that ran. `account` (users items) has `local_id`, `created`,
+  restart_required, restart_keys, notes, missing_blobs, account, settings}` for
+  each item that ran. `settings` (settings pages) lists `{key, status}` for each
+  setting restored, cleared or left out, by key: `restored`, `cleared`, or the
+  preview status it was left out with (`needs_another_key`, `kept_stricter`,
+  `unverified_backup`, `managed_by_environment`). A setting known to be unchanged
+  is not listed. A client can word the outcome from it in its own language;
+  `message` and `notes` summarize it in English. It is absent when there are
+  none, when the item failed or was left out because it changed
+  during the restore, and in reports from before the field existed.
+  `account` (users items) has `local_id`, `created`,
   `unmatched` (titles of items not in this catalog, left out), `hidden`
   (titles a restored profile's libraries, content rating, or advisory limits
   hide here, left out), and
@@ -553,7 +584,7 @@ reading it), `complete`, or `rejected`.
   unauthenticated (no manifest MAC vouches for it), so both need the admin's
   confirmation: `accept_unauthenticated=true` (a query parameter on the
   preview, a body field on the restore); without it they answer `409
-  conflict` as for a backup this server cannot verify, and the admin page
+  backup_unauthenticated`, as for a backup this server cannot verify, and the admin page
   sends it only after the admin confirms. The restore leaves out what a
   restore from an unverified backup leaves out. An upload from another
   server matches accounts by username and email and libraries by folder
@@ -587,6 +618,23 @@ attachment (`silo-profile.json`): watch history and progress, ratings,
 favorites and watchlist, personal collections, dismissals, preferences, and
 notification preferences, leaving out titles the profile may not see now.
 It holds no account fields, password or PIN hashes, or access fields.
+If a data type fails its import checks, export returns `409 conflict`
+without an attachment. The response and server log name the affected
+data type when known and omit private values.
+
+`GET /api/v2/profile/export` checks catalog access for the acting account and
+profile before adding item metadata. For a removed movie or episode, a profile
+with progress but no visible play keeps its own progress and content ID and
+omits catalog details. A profile with a visible play in History keeps those
+details when other limits allow, and episodes follow their series. Libraries a
+profile hides itself still participate in personal record transfer. Catalog
+access still controls exported metadata even if the profile hid its last
+allowed library.
+
+Interactive `POST /api/v2/profile/import` matches only current library items
+for catalog IDs and provider IDs. Episodes follow their series, library and
+maturity limits still apply, and removed titles appear in `unmatched` alongside
+missing titles. Admin backup restores still match retained titles.
 
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,

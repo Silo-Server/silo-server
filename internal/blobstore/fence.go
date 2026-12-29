@@ -13,7 +13,8 @@ import (
 const mutationFenceWeight int64 = 1 << 30
 
 // MutationFencer waits for active mutations and prevents new ones until the
-// returned release function is called. Reads remain available during a move.
+// returned release function is called. Reads remain available during a move,
+// except Matches, which lets a caller skip a write.
 type MutationFencer interface {
 	BeginMutationFence(context.Context) (func(), error)
 }
@@ -57,15 +58,15 @@ func (s *fencedStore) PutStream(ctx context.Context, key string, r io.Reader, co
 
 // PutStreamParts is PutStream at partSize for a store that takes a part
 // size (S3), and PutStream for one that does not, under the same fence.
-func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error {
+func (s *fencedStore) PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error {
 	if err := s.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
 	defer s.mutations.Release(1)
 	if sized, ok := s.Store.(interface {
-		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error
+		PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error
 	}); ok {
-		return sized.PutStreamParts(ctx, key, r, contentType, partSize)
+		return sized.PutStreamParts(ctx, key, r, contentType, partSize, concurrency)
 	}
 	return s.Store.PutStream(ctx, key, r, contentType)
 }
@@ -101,9 +102,15 @@ func (s *fencedStore) DeletePrefix(ctx context.Context, prefix string) (int, err
 	return s.Store.DeletePrefix(ctx, prefix)
 }
 
-// Matches only reads, so it passes through an active fence. Forwarding it keeps
-// the image cache's immutable-object reuse check working on a fenced store.
+// Matches waits for the fence like the write it stands in for: a caller that
+// finds the object stored publishes it without writing, and during a move that
+// object may not be among the ones copied. Forwarding it keeps the image
+// cache's immutable-object reuse check working on a fenced store.
 func (s *fencedStore) Matches(ctx context.Context, key string, data []byte) (bool, error) {
+	if err := s.mutations.Acquire(ctx, 1); err != nil {
+		return false, err
+	}
+	defer s.mutations.Release(1)
 	if matcher, ok := s.Store.(interface {
 		Matches(context.Context, string, []byte) (bool, error)
 	}); ok {

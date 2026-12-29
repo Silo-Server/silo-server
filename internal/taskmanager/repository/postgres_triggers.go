@@ -21,6 +21,20 @@ func NewPgTriggerRepository(pool *pgxpool.Pool) *PgTriggerRepository {
 	return &PgTriggerRepository{pool: pool}
 }
 
+// RecordDefaultFirstSeen records the first registration without saving a schedule.
+func (r *PgTriggerRepository) RecordDefaultFirstSeen(ctx context.Context, key string, elapsed time.Duration) (time.Time, error) {
+	var seen time.Time
+	err := r.pool.QueryRow(ctx, `INSERT INTO task_default_first_seen (task_key, first_seen_at)
+  VALUES ($1, now() - $2 * interval '1 microsecond')
+  ON CONFLICT DO NOTHING RETURNING first_seen_at`, key, elapsed.Microseconds()).Scan(&seen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A separate statement sees a concurrent registration that committed
+		// while the insert waited for the unique key.
+		err = r.pool.QueryRow(ctx, `SELECT first_seen_at FROM task_default_first_seen WHERE task_key = $1`, key).Scan(&seen)
+	}
+	return seen, err
+}
+
 func (r *PgTriggerRepository) GetTriggers(ctx context.Context, taskKey string) ([]taskmanager.TriggerConfig, error) {
 	snapshot, err := r.GetSchedule(ctx, taskKey)
 	if err != nil {
@@ -124,6 +138,9 @@ func (r *PgTriggerRepository) ReplaceSchedule(ctx context.Context, taskKey strin
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := lockTaskFirings(ctx, tx, taskKey); err != nil {
+		return taskmanager.Schedule{}, fmt.Errorf("locking task for schedule edit: %w", err)
+	}
 	inserted, err := tx.Exec(ctx, `INSERT INTO task_schedules (task_key) VALUES ($1) ON CONFLICT DO NOTHING`, taskKey)
 	if err != nil {
 		return taskmanager.Schedule{}, err

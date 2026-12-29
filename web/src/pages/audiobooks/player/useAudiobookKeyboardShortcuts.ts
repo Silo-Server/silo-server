@@ -1,5 +1,6 @@
 import { useMediaSkipHandlers } from "@/player/hooks/useMediaSkipHandlers";
 import { useContext, useEffect } from "react";
+import { isMouseInUse } from "@/lib/spatialNavigation";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
 import type { AudiobookPlayback } from "./useAudiobookPlayback";
 import { AUDIOBOOK_RATE_STEP, type AudiobookPrefs } from "./useAudiobookPrefs";
@@ -72,6 +73,9 @@ export function useAudiobookKeyboardShortcuts({
       ) {
         return;
       }
+      // From a keyboard or remote the arrows move focus. A loaded audiobook
+      // would otherwise keep a remote from moving around the app.
+      if (e.key.startsWith("Arrow") && !isMouseInUse()) return;
       // Space activates a focused button/link; never steal it.
       if (e.key === " " && target.closest("button, a, [role='button'], [role='slider']")) {
         return;
@@ -129,10 +133,15 @@ export function useAudiobookKeyboardShortcuts({
           e.preventDefault();
           onToggleExpanded();
           break;
+        // Backspace and GoBack are how some remotes send Back.
         case "Escape":
+        case "Backspace":
+        case "GoBack":
           // Open popovers close themselves on Escape; only collapse the
           // full-screen view when nothing else is consuming the key.
           if (expanded && !document.querySelector("[role='menu'], [role='dialog']")) {
+            // Claimed, so the page-level Back key doesn't also leave the page.
+            e.preventDefault();
             onCollapse();
           }
           break;

@@ -2,6 +2,9 @@ package mediaprobe
 
 import (
 	"bytes"
+	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"maps"
 	"math"
 	"strconv"
@@ -243,6 +246,13 @@ func readMKVChapter(data []byte) (Chapter, bool) {
 }
 
 func (f *mkvProbeFile) stream(t mkvProbeTrack) (Stream, bool) {
+	// Track tags can override the name and language with keys whose
+	// case FFmpeg preserves. The scanner reads these two keys literally.
+	_, title := t.tags["title"]
+	_, language := t.tags["language"]
+	if title || language {
+		return Stream{}, false
+	}
 	e := t.entry
 	var s Stream
 	switch e.Type {
@@ -270,10 +280,11 @@ func (f *mkvProbeFile) stream(t mkvProbeTrack) (Stream, bool) {
 			return s, false
 		}
 	case matroska.TrackTypeSubtitle:
-		if e.CodecID != "S_TEXT/UTF8" || len(e.CodecPrivate) != 0 {
+		codec := mkvTextCodec(e)
+		if codec == "" {
 			return s, false
 		}
-		s = Stream{CodecType: streamSubtitle, CodecName: "subrip"}
+		s = Stream{CodecType: streamSubtitle, CodecName: codec}
 	default:
 		return s, false
 	}
@@ -297,6 +308,27 @@ func (f *mkvProbeFile) stream(t mkvProbeTrack) (Stream, bool) {
 	s.StartTime = seconds(t.start)
 	s.Disposition = Disposition{Default: flag(e.Default), Forced: flag(e.Forced), HearingImpaired: flag(e.HearingImpaired)}
 	return s, true
+}
+
+// Only text formats with a known FFmpeg mapping have all the fields the
+// scanner needs in the track entry. Bitmap subtitles can need a decoder
+// for the canvas dimensions.
+func mkvTextCodec(e matroska.TrackEntry) string {
+	if len(e.Encodings) != 0 {
+		return ""
+	}
+	switch e.CodecID {
+	case "S_TEXT/UTF8", matroska.CodecIDWebMWebVTT:
+		if len(e.CodecPrivate) != 0 {
+			return ""
+		}
+	case "S_TEXT/ASS", "S_TEXT/SSA":
+		// A style header is opaque to the scanner. The renderer reads the
+		// original track and any embedded fonts at playback.
+	default:
+		return ""
+	}
+	return matroska.FFmpegSubtitleCodec(e.CodecID)
 }
 
 func mkvVideo(t mkvProbeTrack) (videoConfig, bool) {
@@ -467,4 +499,108 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 		s, ok = flacStream(f.r, t.first, config)
 	}
 	return s, ok && channels <= 8 && s.Channels == int(channels) && s.SampleRate == strconv.FormatFloat(rate, 'f', 0, 64)
+}
+
+// FFmpeg appends font attachments after the media tracks. Their sizes
+// count toward file size but not streaming bitrate. Keep other types
+// on FFprobe, which can expose images as video streams.
+func (f *mkvProbeFile) readFontAttachments(ctx context.Context, p *ContainerProbe) bool {
+	span := f.elements[matroska.IDAttachments]
+	if span.end == 0 {
+		return true
+	}
+	// Check the headers before reading payloads. A poster or another
+	// unsupported attachment should only be read once, by FFprobe.
+	var expected uint32
+	var hasCRC bool
+	first := len(p.Streams)
+	for at := span.start; at < span.end; {
+		id, body, ok := f.readSpan(at, span.end)
+		if !ok || ctx.Err() != nil {
+			return false
+		}
+		switch id {
+		case matroska.IDCRC32:
+			if at != span.start || hasCRC || body.size() != 4 || !readAt(f.r, f.scratch[:4], body.start) {
+				return false
+			}
+			expected, hasCRC = binary.LittleEndian.Uint32(f.scratch[:4]), true
+			span.start = body.end
+		case 0x61A7: // AttachedFile
+			if len(p.Streams) >= maxProbeTracks {
+				return false
+			}
+			size := f.fontSize(body)
+			if size == 0 {
+				return false
+			}
+			p.Streams = append(p.Streams, Stream{Index: len(p.Streams), CodecType: "attachment", ExtradataSize: size})
+		default:
+			return false
+		}
+		at = body.end
+	}
+	// Check for I/O errors and a bad checksum without allocating the
+	// entire attachment section for each concurrent scan.
+	var buf [32 << 10]byte
+	var sum uint32
+	for at := span.start; at < span.end; {
+		n := min(span.end-at, int64(len(buf)))
+		if ctx.Err() != nil || !readAt(f.r, buf[:n], at) {
+			return false
+		}
+		if hasCRC {
+			sum = crc32.Update(sum, crc32.IEEETable, buf[:n])
+		}
+		at += n
+	}
+	return len(p.Streams) > first && (!hasCRC || expected == sum)
+}
+
+func (f *mkvProbeFile) fontSize(file byteSpan) int64 {
+	var size int64
+	var name, font, uid bool
+	for at := file.start; at < file.end; {
+		id, body, ok := f.readSpan(at, file.end)
+		if !ok || body.size() == 0 {
+			return 0
+		}
+		switch id {
+		case 0x466E: // FileName
+			b, err := matroska.ReadElementData(f.r, body.start, body.size(), 4096)
+			if name || err != nil || !validProbeText(b) {
+				return 0
+			}
+			name = true
+		case 0x4660: // FileMediaType
+			b, err := matroska.ReadElementData(f.r, body.start, body.size(), 64)
+			if font || err != nil {
+				return 0
+			}
+			switch string(b) {
+			case "application/x-truetype-font", "application/vnd.ms-opentype", "font/ttf", "font/otf":
+				font = true
+			default:
+				return 0
+			}
+		case 0x465C: // FileData
+			if size != 0 {
+				return 0
+			}
+			size = body.size()
+		case 0x46AE: // FileUID
+			v, ok := f.readUint(body)
+			if uid || !ok || v == 0 {
+				return 0
+			}
+			uid = true
+		default:
+			return 0
+		}
+		at = body.end
+	}
+	if !name || !font || !uid {
+		return 0
+	}
+	return size
 }

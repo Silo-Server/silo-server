@@ -1,7 +1,8 @@
 {
-  "revision": "d59e83e83e092c4d23790a934141e5448e08cbc09625f1247ef2f1c0b700bf8c",
+  "revision": "16430e37c2f079a3b5baa29a48d024b3e1f8275f940704c0a922b5e7118bffe1",
   "state": "available",
   "allowed": true,
   "clear_resume_position": true,
-  "mark_watched_records_rewatch": true
+  "mark_watched_records_rewatch": true,
+  "batch_watched": true
 }

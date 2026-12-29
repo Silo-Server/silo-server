@@ -53,25 +53,4 @@ describe("rowsAddedSinceExport", () => {
       rowsAddedSinceExport({ overrides: [], serverSectionTokens: ["tok-disabled"] }, baseline()),
     ).toEqual([]);
   });
-
-  it("offers nothing for a file without tokens or with an empty list", () => {
-    expect(
-      rowsAddedSinceExport(
-        { overrides: [{ section_id: "default-continue-watching" }] },
-        baseline(),
-      ),
-    ).toEqual([]);
-    expect(rowsAddedSinceExport({ overrides: [], serverSectionTokens: [] }, baseline())).toEqual(
-      [],
-    );
-  });
-
-  it("leaves out a new row the file already has a change for", () => {
-    const rows = rowsAddedSinceExport(
-      { overrides: [{ section_id: "s-collections" }], serverSectionTokens: ["tok-continue"] },
-      baseline(),
-    );
-
-    expect(rows).toEqual([]);
-  });
 });

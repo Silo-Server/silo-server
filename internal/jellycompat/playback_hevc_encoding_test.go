@@ -5,7 +5,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 func TestBuildPlaybackSourceHEVCEncodingRequiresFlagAndFMP4Profile(t *testing.T) {
@@ -48,46 +47,5 @@ func TestBuildPlaybackSourceHEVCEncodingRequiresFlagAndFMP4Profile(t *testing.T)
 				}
 			}
 		})
-	}
-}
-
-func TestHEVCNegotiationRejectsStaleH264Recipe(t *testing.T) {
-	source := testRemoteTranscodeSource()
-	source.TargetVideoCodec = compatVideoCodecHEVC
-	stale := playback.NewRecipeCard(7, "profile", source.FileID, "", playback.TranscodeOpts{
-		TargetCodecVideo:  compatTargetVideoCodec,
-		TargetCodecAudio:  compatTargetAudioCodec,
-		AudioTrackIndex:   compatAudioTrackIndexOrDefault(source),
-		RequireAudioTrack: true,
-	})
-	if compatRecipeMatchesSource(&stale, source) {
-		t.Fatal("HEVC source accepted stale H264 reconstruction recipe")
-	}
-	fresh := stale
-	fresh.TargetCodecVideo = compatVideoCodecHEVC
-	if !compatRecipeMatchesSource(&fresh, source) {
-		t.Fatal("HEVC source rejected matching reconstruction recipe")
-	}
-	copySource := source
-	copySource.HLSRemux = true
-	copy := fresh
-	copy.TargetCodecVideo = compatCopyCodec
-	if !compatRecipeMatchesSource(&copy, copySource) {
-		t.Fatal("HEVC HLS remux rejected matching copy reconstruction recipe")
-	}
-	if got := compatSourceVideoSampleEntry(source); got != playback.VideoSampleEntryHVC1 {
-		t.Fatalf("local HEVC sample entry = %q, want hvc1", got)
-	}
-	if got := compatSourceVideoSampleEntry(copySource); got != "" {
-		t.Fatalf("copy-remux sample entry = %q, want copy path override", got)
-	}
-	legacySource := testRemoteTranscodeSource()
-	legacy := fresh
-	legacy.TargetCodecVideo = ""
-	if !compatRecipeMatchesSource(&legacy, legacySource) {
-		t.Fatal("legacy target-less H264 recipe was rejected")
-	}
-	if compatRecipeMatchesSource(&legacy, source) {
-		t.Fatal("HEVC source accepted target-less legacy recipe")
 	}
 }

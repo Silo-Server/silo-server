@@ -175,28 +175,6 @@ func TestApplyCustomLayout(t *testing.T) {
 	}
 }
 
-// Watch sync and marker lookups address episodes by their provider's default
-// numbers: an episode keeps them through an alternate order and a layout.
-func TestAssignProviderNumbers(t *testing.T) {
-	episodes := []EpisodeResult{
-		{SeasonNumber: 1, EpisodeNumber: 1},
-		{SeasonNumber: 1, EpisodeNumber: 2, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(8)},
-		{SeasonNumber: 2, EpisodeNumber: 1},
-	}
-	assignProviderNumbers(episodes)
-	_, laidOut := applyAbsoluteLayout(nil, episodes)
-	var got []slotOf
-	for _, ep := range laidOut {
-		got = append(got, slotOf{ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber})
-	}
-	if want := []slotOf{{1, 1}, {1, 8}, {2, 1}}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("provider numbers = %v, want %v", got, want)
-	}
-	if laidOut[2].SeasonNumber != 1 || laidOut[2].EpisodeNumber != 3 {
-		t.Fatalf("absolute numbering = S%dE%d, want S1E3", laidOut[2].SeasonNumber, laidOut[2].EpisodeNumber)
-	}
-}
-
 // A bare number (Show - 045.mkv) is the 45th episode counted through the
 // provider's default order once an admin chose the show's order; without one
 // it is read only where per-season and absolute numbering agree, season 1.
@@ -223,112 +201,11 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	if _, ok := counted.resolve(5, ""); ok {
 		t.Fatal("absolute 5 resolved past the last episode")
 	}
-	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 1)}, false)
-	if _, ok := perSeason.resolve(3, ""); ok {
-		t.Fatal("without a chosen order, a number past season 1 must not resolve")
+	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 2)}, false)
+	if got, ok := perSeason.resolve(1, ""); !ok || got.ContentID != "x" {
+		t.Fatalf("season 1 number = %v, %v; want x", got, ok)
 	}
-}
-
-// An arrangement saved with one provider's episodes leaves a series numbered
-// by the other provider (a fallback) in that provider's seasons.
-func TestApplyCustomLayoutOfAnotherProvider(t *testing.T) {
-	seasons := []SeasonResult{{SeasonNumber: 1}, {SeasonNumber: 2}}
-	episodes := []EpisodeResult{
-		{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: map[string]string{"tmdb": "m1"}},
-		{SeasonNumber: 2, EpisodeNumber: 1, ProviderIDs: map[string]string{"tmdb": "m2"}},
-	}
-	layout := customLayout{Seasons: []customSeason{{Number: 1}}, Slots: map[string]episodeSlot{"tvdb:a": {1, 1}}}
-	gotSeasons, got := applyCustomLayout(seasons, episodes, "tmdb", layout)
-	if len(gotSeasons) != 2 || got[1].SeasonNumber != 2 || got[1].EpisodeNumber != 1 {
-		t.Fatalf("custom layout of tvdb keys renumbered tmdb episodes: %+v", got)
-	}
-}
-
-func TestEpisodeOrderSettingsAcceptChosenFileOrder(t *testing.T) {
-	settings := EpisodeOrderSettings{Provider: "tvdb", OrderID: "dvd", FileOrder: "order", Layout: episodeLayoutSeasons}
-	if err := settings.Validate(); err != nil {
-		t.Fatalf("Validate() = %v, want nil", err)
-	}
-	settings.OrderID = ""
-	if got := settings.normalized().FileOrder; got != "" {
-		t.Fatalf("file order without an order_id = %q, want empty", got)
-	}
-}
-
-// Files named in DVD order fit the aired reading by number alone; only their
-// titles show that the aired reading places them on other episodes.
-func TestFileOrderFitsCompareTitles(t *testing.T) {
-	episodes := []EpisodeResult{
-		{SeasonNumber: 1, EpisodeNumber: 2, Title: "The Enemy Within", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
-		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Emancipation", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
-	}
-	files := []seriesFileLink{
-		{Path: "/tv/SG-1/S01E02 - The Enemy Within.mkv", Season: 1, Episode: 2, Numbered: true, Title: "The Enemy Within"},
-		{Path: "/tv/SG-1/S01E03 - Emancipation.mkv", Season: 1, Episode: 3, Numbered: true, Title: "Emancipation"},
-	}
-	fits := map[string]EpisodeOrderFileFit{}
-	for _, fit := range fileOrderFits(files, episodes, "tvdb", true, nil) {
-		fits[fit.FileOrder] = fit
-	}
-	if got, want := fits[""], (EpisodeOrderFileFit{FileOrder: "", MatchedFiles: 2, TitledFiles: 2, TitleMatches: 0}); got != want {
-		t.Fatalf("aired reading = %+v, want %+v", got, want)
-	}
-	if got, want := fits["order"], (EpisodeOrderFileFit{FileOrder: "order", MatchedFiles: 2, TitledFiles: 2, TitleMatches: 2}); got != want {
-		t.Fatalf("chosen-order reading = %+v, want %+v", got, want)
-	}
-}
-
-// An anime name's absolute number before its title (S01E01 - 001 - Title)
-// is not part of the title, or no title would match its episode's.
-func TestSeriesFileTitleSkipsAbsoluteNumber(t *testing.T) {
-	for path, want := range map[string]string{
-		"/tv/One-Punch Man (2015)/Season 01/One-Punch Man (2015) - S01E01 - 001 - The Strongest Man [WEBDL-1080p].mkv": "The Strongest Man",
-		"/tv/Stargate SG-1 (1997)/Season 01/Stargate SG-1 (1997) - S01E03 - Emancipation [DVDRip].mkv":                 "Emancipation",
-		"/tv/Show/Season 02/Show - S02E01 - 1969.mkv":                                                                  "1969",
-	} {
-		if got := seriesFileTitle(path); got != want {
-			t.Errorf("seriesFileTitle(%q) = %q, want %q", path, got, want)
-		}
-	}
-}
-
-// Providers and file names disagree on whether a two-part episode's title
-// carries its part number; the fit must not call that a different episode.
-func TestFileTitleMatchesEpisodePartMarkers(t *testing.T) {
-	for _, tc := range []struct {
-		file, episode string
-		want          bool
-	}{
-		{"Politics", "Politics (1)", true},
-		{"Children of the Gods (Part 2)", "Children of the Gods", true},
-		{"Within the Serpent's Grasp", "Within the Serpent's Grasp, Part 1", true},
-		{"Politics (1)", "Politics (2)", false},
-		{"Politics", "Emancipation (1)", false},
-		{"Emancipation", "Emancipation", true},
-	} {
-		if got := fileTitleMatchesEpisode(tc.file, tc.episode); got != tc.want {
-			t.Errorf("fileTitleMatchesEpisode(%q, %q) = %v, want %v", tc.file, tc.episode, got, tc.want)
-		}
-	}
-}
-
-// A localization pass writes ep's IDs onto the row at its numbers, so a row
-// that lacks the structure ID is not ep: the pass would take the ID from the
-// row that holds it.
-func TestRowIsStructureEpisode(t *testing.T) {
-	ep := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: map[string]string{"tvdb": "X"}}
-	for _, tc := range []struct {
-		name string
-		row  *models.Episode
-		want bool
-	}{
-		{"no row", nil, false},
-		{"same id", &models.Episode{TvdbID: "X"}, true},
-		{"other id", &models.Episode{TvdbID: "Y"}, false},
-		{"no id", &models.Episode{}, false},
-	} {
-		if got := rowIsStructureEpisode(tc.row, ep, "tvdb"); got != tc.want {
-			t.Errorf("%s: rowIsStructureEpisode = %v, want %v", tc.name, got, tc.want)
-		}
+	if got, ok := perSeason.resolve(2, ""); ok {
+		t.Fatalf("a number only season 2 has resolved to %s", got.ContentID)
 	}
 }

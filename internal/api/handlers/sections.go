@@ -697,8 +697,7 @@ func adminOnlyRecipeError() *APIError {
 // The only next_up row is the one maybeInjectNextUp inserts when a profile's
 // ui.next_up_mode is separate: an added copy showed nothing in the combined
 // mode, where Continue Watching carries next episodes, and repeated that row
-// in the separate mode. A profile may keep saving one it already has, which
-// a bridge import can bring in after 20261018213122_retire_next_up_rows.sql.
+// in the separate mode. A profile may keep saving one it already has.
 func refusesNewRow(sectionType string) bool {
 	return sectionType == string(sections.SectionNextUp)
 }

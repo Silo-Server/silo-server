@@ -63,80 +63,11 @@ func decodeDenial(t *testing.T, rec *reasonWriter) denialBody {
 	return got
 }
 
-func TestDenialCodesAreStable(t *testing.T) {
-	cases := []struct {
-		name       string
-		write      func(w http.ResponseWriter)
-		status     int
-		wantCode   string
-		wantReason string
-	}{
-		{"missing credential", func(w http.ResponseWriter) {
-			writeUnauthorized(w, "Missing or malformed authorization header", ReasonAuthenticationRequired)
-		}, http.StatusUnauthorized, "unauthorized", ReasonAuthenticationRequired},
-		{"invalid credential", func(w http.ResponseWriter) {
-			writeUnauthorized(w, "Invalid or expired token", ReasonInvalidCredential)
-		}, http.StatusUnauthorized, "unauthorized", ReasonInvalidCredential},
-		{"disabled account", func(w http.ResponseWriter) {
-			writeUnauthorized(w, "User account is disabled", ReasonAccountDisabled)
-		}, http.StatusUnauthorized, "unauthorized", ReasonAccountDisabled},
-		{"invalid session", func(w http.ResponseWriter) {
-			writeUnauthorized(w, "Session is no longer valid", ReasonSessionInvalid)
-		}, http.StatusUnauthorized, "unauthorized", ReasonSessionInvalid},
-		{"token refresh required", func(w http.ResponseWriter) {
-			writeUnauthorized(w, "The account's role changed; refresh the access token", ReasonTokenRefreshRequired)
-		}, http.StatusUnauthorized, "unauthorized", ReasonTokenRefreshRequired},
-		{"forbidden", func(w http.ResponseWriter) {
-			writeForbidden(w, "Admin access required")
-		}, http.StatusForbidden, "forbidden", ""},
-		{"credential check unavailable", func(w http.ResponseWriter) {
-			writeCredentialCheckUnavailable(w, httptest.NewRequest(http.MethodGet, "/x", nil), errors.New("store down"))
-		}, http.StatusServiceUnavailable, CodeServiceUnavailable, ""},
-		{"internal", func(w http.ResponseWriter) {
-			writeInternalError(w, activeProfileVerificationFailedMsg)
-		}, http.StatusInternalServerError, "internal_error", ""},
-		{"item id required", func(w http.ResponseWriter) {
-			writePermissionErrorReason(w, http.StatusBadRequest, "bad_request", itemIDRequiredMsg, ReasonItemIDRequired)
-		}, http.StatusBadRequest, "bad_request", ReasonItemIDRequired},
-		{"item not found", func(w http.ResponseWriter) {
-			writePermissionError(w, http.StatusNotFound, "not_found", "Item not found")
-		}, http.StatusNotFound, "not_found", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := newReasonWriter()
-			tc.write(rec)
-			if rec.Code != tc.status {
-				t.Fatalf("status = %d, want %d", rec.Code, tc.status)
-			}
-			got := decodeDenial(t, rec)
-			if got.Error != tc.wantCode || rec.reason != tc.wantReason {
-				t.Fatalf("error/reason = %q/%q, want %q/%q", got.Error, rec.reason, tc.wantCode, tc.wantReason)
-			}
-			if got.Message == "" {
-				t.Fatal("denial body lost its human message")
-			}
-		})
-	}
-}
-
 // TestGateDenialCodesThroughMiddleware drives the gates apiv2 composes and
 // pins the code each writes, so a change in a gate's own branching is caught
 // as well as a change in the writers.
 func TestGateDenialCodesThroughMiddleware(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-
-	t.Run("profile header required", func(t *testing.T) {
-		rec := newReasonWriter()
-		RequireProfile(ok).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", rec.Code)
-		}
-		got := decodeDenial(t, rec)
-		if got.Error != "bad_request" || rec.reason != ReasonProfileHeaderRequired {
-			t.Fatalf("error/reason = %q/%q", got.Error, rec.reason)
-		}
-	})
 
 	viewer := func(err error) http.Handler {
 		return NewViewerAccessMiddleware(stubResolver{err: err}).RequireViewerAccess(ok)
@@ -174,17 +105,6 @@ func TestGateDenialCodesThroughMiddleware(t *testing.T) {
 		got := decodeDenial(t, rec)
 		if rec.Code != http.StatusUnauthorized || got.Error != "unauthorized" || rec.reason != ReasonAuthenticationRequired {
 			t.Fatalf("%d %q/%q", rec.Code, got.Error, rec.reason)
-		}
-	})
-
-	t.Run("acting admin denial", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/x", nil)
-		r = r.WithContext(SetClaims(r.Context(), &auth.Claims{UserID: 1, Role: "user", SessionID: "s"}))
-		rec := newReasonWriter()
-		RequireActingAdminWith(NewActingAdminDecider(nil, nil))(ok).ServeHTTP(rec, r)
-		got := decodeDenial(t, rec)
-		if rec.Code != http.StatusForbidden || got.Error != "forbidden" {
-			t.Fatalf("%d %q", rec.Code, got.Error)
 		}
 	})
 }

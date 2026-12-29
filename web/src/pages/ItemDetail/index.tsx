@@ -19,6 +19,7 @@ import {
 } from "@/components/sidebarItemNavigationContext";
 import { parseOptionalLibraryId } from "@/components/sidebarItemNavigation";
 import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
 import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
@@ -157,11 +158,12 @@ export default function ItemDetail() {
   const pickedSeason = knownSeasons?.seasons.find((season) => season.content_id === id);
   const {
     data: cachedItem,
+    isPlaceholderData: switchingEpisode,
     isLoading: loading,
     isFetching,
     error: itemError,
     refetch,
-  } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId);
+  } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId, state?.episodeSeriesId);
   const itemNotFound = isNotFoundProblem(itemError);
   // A 404 outranks cached detail. A refetch that finds the item gone, or out
   // of the viewer's reach, leaves the old item in the cache, and that page
@@ -199,7 +201,10 @@ export default function ItemDetail() {
             ? "ebook"
             : undefined;
 
-  const tabTitle = item?.type === "season" ? (series?.title ?? item.series_title) : item?.title;
+  const tabTitle =
+    item?.type === "season"
+      ? (series?.title ?? item.series_title)
+      : item && episodeName(t, item.episode_number, item.title);
   useDocumentTitle(
     itemNotFound
       ? t("web.detail.page.notFoundTitle")
@@ -262,6 +267,7 @@ export default function ItemDetail() {
     case "movie":
       content = (
         <MovieContent
+          key={`${item.content_id}:${libraryId ?? ""}`}
           item={item as ItemDetail & { type: "movie" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
@@ -288,8 +294,13 @@ export default function ItemDetail() {
         <SeriesContent
           key={`${series.content_id}:${libraryId ?? ""}`}
           item={series}
+          pendingEpisodeId={switchingEpisode ? id : undefined}
           selection={
-            pickedSeason ? { type: "season", season_number: pickedSeason.season_number } : child
+            switchingEpisode && !child && typeof state?.episodeSeasonNumber === "number"
+              ? { type: "season", season_number: state.episodeSeasonNumber }
+              : pickedSeason
+                ? { type: "season", season_number: pickedSeason.season_number }
+                : child
           }
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
@@ -347,7 +358,7 @@ export default function ItemDetail() {
   return (
     <Suspense fallback={loadingFallback}>
       {content}
-      {id && <DetailShown id={id} />}
+      {id && !switchingEpisode && <DetailShown id={id} />}
     </Suspense>
   );
 }

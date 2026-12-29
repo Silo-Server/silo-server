@@ -10,9 +10,6 @@ type fakeAdminUnmatched struct{ calls int }
 
 func (f *fakeAdminUnmatched) ListAdminUnmatchedFiles(_ context.Context, limit, after int) ([]handlers.AdminUnmatchedFileView, bool, error) {
 	f.calls++
-	if after > 0 {
-		return []handlers.AdminUnmatchedFileView{}, false, nil
-	}
 	return []handlers.AdminUnmatchedFileView{{ID: 42, MediaFolderID: 7, FilePath: "fixture.mkv", FileSize: 100, Container: "mkv"}}, true, nil
 }
 func adminCatalogUnmatchedFixtureCases() []fixtureCase {

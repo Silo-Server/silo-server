@@ -45,6 +45,7 @@ root, where the key prefixes each caller already uses keep the namespaces apart:
 | `catalog-seeds/…` | admin job artifacts |
 | `profile-avatars/…` | profile avatars: a version `{user}/{profile}/{revision}/original.webp` and `w256.webp` (`revision` is 64 lowercase hex), the flat pair `{user}/{profile}/original.webp` and `w256.webp` of an older build, and the retirement markers `{user}/{profile}/retired/{revision}` or `retired/legacy` |
 | `backups/…` | server backups and full-restore journals ([backups.md](backups.md)) |
+| `tv-images/…` | live TV channel logos and program images, on an S3 assets store only: one object per image, `<logos\|programs>/<digest>/<content>/<logo\|still>/original.<sha256>.webp` (`internal/livetv/channellogo`, `Shared`) |
 
 Kept embedded subtitle tracks come from users' media and are never delivered to
 browsers, so they are kept in the operational store, never in a bucket whose
@@ -106,9 +107,21 @@ backfill and repair queries (`imageCacheDiscoverySourceQuery` and
 `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
 reconcile resets a missing copy to that URL and relies on them to cache it
 again.
-Diagnostics orphan cleanup deletes only keys shaped exactly like a bundle,
-`diagnostics/<user id>/<report id>.tar.gz`, so artwork from a provider slugged
-`diagnostics` is never swept.
+Live TV images (`tv-images/`) are derived data, as provider artwork is.
+`channellogo` writes one object per image, its largest size, without
+`imagecache`: a row of `tv_image_objects` names each image's current content,
+and the image is fetched again if it goes. A trigger queues the content prefix
+an image is let go from, or replaced by another content in, two days out (a
+prefix already queued keeps the later time), and an upload schedules its prefix
+before it writes, as chapter thumbnails do. The media image collector and sweep
+(`channellogo.BlobNamespace`) delete it once no row names it. Backups and
+`preserve_uploads` moves leave the namespace out; a deployment that moves its
+artwork off object storage lets the rows go, and the collector removes any
+copies a `migrate_all` brought. The artwork reconcile verifies
+`tv_image_objects` like the posters' columns and clears a row whose object is
+gone, which is then fetched again. Diagnostics orphan cleanup deletes only keys
+shaped exactly like a bundle, `diagnostics/<user id>/<report id>.tar.gz`, so
+artwork from a provider slugged `diagnostics` is never swept.
 
 Images generated from a media file (chapter thumbnails, under
 `chapter-images/<media_files.id>/`) are deleted with their file
@@ -300,11 +313,18 @@ sweep scopes its cursor to it. Once recorded, the admin settings API rejects
 any write that would resolve to a different identity with `409 conflict`: a
 different backend, `artwork.local_path` for a
 local store, or the public endpoint, bucket, or key prefix for an S3 store. The
-saved settings can already name another location than the recorded one, when a
-location was saved without a restart and the running store then made the first
-write. A write that leaves those settings as they are still saves, and a write
-that changes them is accepted only when it names the recorded location, so the
-pending change can be put back before a restart. When
+first write itself waits while the saved settings name another location than the
+one the process opened: recording the old location then would make the next start
+refuse the saved one. Until the restart, or until the change is put back, writes
+through Assets fail with `ErrLocationPending`. Artwork jobs stay queued and the
+next start copies them. The check runs before the write and again when the row is
+recorded, under the settings lock, so a location saved during the first write is
+seen too. A server still running on the old location after another one restarted
+and recorded the new location waits the same way (`ErrLocationMoved`). Settings
+saved before this check existed can still name another
+location than the recorded one. A write that leaves those settings as they are
+still saves, and a write that changes them is accepted only when it names the
+recorded location, so the pending change can be put back before a restart. When
 only `storage.operational_identity` is recorded, the private location locks and
 the assets location stays free until the first write through Assets. The
 private bucket is locked on either backend, because it owns the operational
@@ -319,7 +339,9 @@ for the operational location. Endpoint scheme and host and bucket names compare
 case-insensitively, and prefixes ignore slashes, so an edit that only restyles
 a value saves directly. For a locked location, the admin settings page opens a
 managed transition when the backend, local path, public S3 location, or private
-S3 location changes. The setup wizard keeps locked location fields read-only.
+S3 location changes. First-run setup has no storage fields: it links to that page
+until the location locks, and holds its Add button while a saved change waits for
+a restart or the lock state is unknown.
 Independently of the lock, an explicit `s3` backend without a public bucket is
 rejected as invalid, since the store could not open on restart.
 
@@ -329,10 +351,15 @@ Administrators change a recorded local or S3 location through the managed
 storage-transition API. `start_fresh` does not read the source;
 `preserve_uploads` copies personal artwork uploads, card overlay images, and
 downloaded subtitles when the assets location changes, and profile avatars when
-the operational location changes. When the assets location changes, provider
-artwork returns to its saved provider URL under `start_fresh` and
-`preserve_uploads`. Cached NFO/sidecar
-artwork is not copied by either policy; refresh metadata for affected libraries
+the operational location changes. Artwork uploaded for an item, season, episode,
+or person is cached beside sidecar copies under `local/`, so the copy lists those
+uploads from the database (`metadata.UploadedArtworkKeyQueries`, which backups
+use too) and copies each one's image directory with every size in it. When the
+assets location changes, provider artwork returns to its saved provider URL
+under `start_fresh` and `preserve_uploads`. Cached NFO/sidecar
+artwork is not copied by either policy, apart from recent `local/` copies no row
+names, which `preserve_uploads` cannot tell from an upload still being saved (see
+the passes below); refresh metadata for affected libraries
 after restart and artwork reconciliation. Backfill Metadata Images does not
 process local sidecar sources. `migrate_all` copies all data from each source
 location that changes. PostgreSQL catalog metadata is retained and the old
@@ -376,14 +403,27 @@ after an admission-session failure.
 
 Copy policies run an unfenced bulk pass followed by a full delta pass while
 public and private source mutations are fenced. The delta pass re-enumerates
-from the beginning. PostgreSQL checkpoint rows record each bulk-pass listing
+from the beginning and reads the uploads above from the database again. Both
+passes also include `local/` artwork recorded with the revision collector in the
+last hour and not named by any row (`metadata.UnsavedLocalArtwork`), which
+covers an upload whose files are stored but whose row is not saved yet. The
+exception is an upload with the same bytes as the sidecar copy its row still
+names: they have the same key, so it counts as saved. A sidecar copy no row
+names yet, or an image a row stopped naming in that hour, is copied as well and
+collected later if nothing names it. Each adds a listing to the fenced pass, so
+a move soon after deleting a large library pauses writes for longer. The image
+cache's check for an object it can reuse waits on the fence like a write, so an
+upload cannot reuse source files and save its row after that read.
+PostgreSQL checkpoint rows record each bulk-pass listing
 fingerprint and its execution ID, then mark rows seen by the fenced pass. Receipt
 writes are batched once per listed page and also flush after 256 MiB or ten
 seconds. Every error and cancellation path makes a final bounded write with a
 detached context, so verified work survives even when the job context has been
 canceled. An incomplete fenced listing never runs orphan cleanup. The transition
-does not retain a key-sized set in application memory or issue a database round
-trip per object. During the fenced pass of the same execution, Silo can compare
+does not issue a database round trip per object or retain a key-sized set in
+application memory, apart from the directories of uploaded title and person
+artwork and the `local/` keys recorded in the last hour.
+During the fenced pass of the same execution, Silo can compare
 reliable listed size, ETag, and modification-time values against those rows,
 avoiding a second object read when all three are unchanged. Bulk passes never
 take this shortcut. Local filesystem listings are deliberately excluded

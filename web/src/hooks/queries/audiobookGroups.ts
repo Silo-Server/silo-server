@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { AudiobookGroup } from "@/api/types";
 import { v2 } from "@/api/v2/request";
@@ -56,8 +56,10 @@ export function useAudiobookGroups(
   searchPrefix = "",
 ) {
   const search = searchPrefix.trim();
-  return useInfiniteQuery({
-    queryKey: catalogKeys.audiobookGroups(libraryId, groupBy, sort, search),
+  const client = useQueryClient();
+  const queryKey = catalogKeys.audiobookGroups(libraryId, groupBy, sort, search);
+  const query = useInfiniteQuery({
+    queryKey,
     queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
       fetchAudiobookGroupsPage(libraryId, groupBy, sort, pageParam, pageParam === "", search, {
         signal,
@@ -68,4 +70,9 @@ export function useAudiobookGroups(
     enabled: libraryId > 0,
     staleTime: 60_000,
   });
+  // A paused fetch is no longer "fetching", but its direction distinguishes
+  // a missing next page from a background refresh of the loaded groups.
+  const isNextPagePaused =
+    query.isPaused && client.getQueryState(queryKey)?.fetchMeta?.fetchMore?.direction === "forward";
+  return { query, isNextPagePaused };
 }

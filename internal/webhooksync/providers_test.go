@@ -2,7 +2,6 @@ package webhooksync
 
 import (
 	"context"
-	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -150,14 +149,6 @@ func TestPlexProviderIgnoresOtherServers(t *testing.T) {
 	}
 }
 
-func TestPlexProviderWithoutStoredServerID(t *testing.T) {
-	t.Parallel()
-	event, err := parsePlexForServer(t, newPlexMetadataServer(t), "", `{"event":"media.scrobble","Server":{"uuid":"home"},"Account":{"id":5},"Metadata":{"ratingKey":"42","type":"movie"}}`)
-	if err != nil || event == nil || !event.Apply {
-		t.Fatalf("got %#v, %v; want scrobble applied", event, err)
-	}
-}
-
 func TestPlexProviderUsesEventStateNotOwnerMetadata(t *testing.T) {
 	t.Parallel()
 	server := newPlexMetadataServer(t)
@@ -195,23 +186,5 @@ func TestPlexProviderUsesEventStateNotOwnerMetadata(t *testing.T) {
 	}
 	if !play.Apply || play.Action != ActionPlaybackStarted {
 		t.Fatalf("unexpected play: %#v", play)
-	}
-}
-
-// A rating key Postgres cannot store is rejected before Plex is asked for its
-// metadata, so the delivery fails as malformed rather than with the server's
-// lookup error.
-func TestPlexProviderRejectsUnstorableRatingKeyBeforeFetch(t *testing.T) {
-	t.Parallel()
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(server.Close)
-
-	_, err := parsePlex(t, server, `{"event":"media.scrobble","Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"12\u00004","type":"movie"}}`)
-	if !errors.Is(err, ErrWebhookBody) || requests.Load() != 0 {
-		t.Fatalf("scrobble with NUL rating key: err %v after %d Plex requests; want ErrWebhookBody and none", err, requests.Load())
 	}
 }

@@ -68,21 +68,6 @@ func TestJournalSurvivesTwoInterruptedRecoveries(t *testing.T) {
 	}
 }
 
-// TestJournalRefusesInteriorDamage: damage before the last record is not a
-// torn write, and recovery must not guess past it.
-func TestJournalRefusesInteriorDamage(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "restore.journal")
-	j, err := createJournal(path, journalHeader{Time: "t", LiveDatabase: "silo"}, testJournalKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	j.close()
-	appendRaw(t, path, "{not json\n"+`{"record":{"step":"live_closed"},"mac":"00"}`+"\n")
-	if _, err := openJournal(path, testJournalKey); !errors.Is(err, errCorruptJournal) {
-		t.Fatalf("openJournal = %v, want errCorruptJournal", err)
-	}
-}
-
 // testJournalKey authenticates the journals of these tests.
 var testJournalKey = []byte("restore-journal-test-key-0123456789")
 

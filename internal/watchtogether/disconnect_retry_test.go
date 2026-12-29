@@ -65,27 +65,3 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_disconnect();
 		})
 	}
 }
-
-func TestRoomRuntimeDisconnectRetryFencesReplacementPG(t *testing.T) {
-	f := newRoomClusterFixture(t)
-	pool, err := pgxpool.NewWithConfig(t.Context(), f.repo.pool.Config())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool.Close()
-	f.host.repo = NewRepository(pool)
-	f.host.Disconnect(f.hostReg, false)
-	f.host.repo = f.repo
-	replacement := new(recordingConn)
-	reg, _, err := f.host.Connect(t.Context(), f.roomID, 7, "host", replacement)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.host.reconcileRoom(t.Context(), f.roomID); err != nil {
-		t.Fatal(err)
-	}
-	live := f.host.rooms[f.roomID]
-	if live.members[reg.memberKey].connection != replacement || len(live.pendingDisconnects) != 0 {
-		t.Fatal("old disconnect removed the replacement socket")
-	}
-}

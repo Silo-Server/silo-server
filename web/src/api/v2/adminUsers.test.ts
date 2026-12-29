@@ -1,13 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "@/api/client";
-import {
-  getAdminUser,
-  getAdminUserSnapshot,
-  updateAdminUser,
-  deleteAdminUser,
-  listAdminUsers,
-  impersonateAdminUser,
-} from "./adminUsers";
+import { getAdminUser, impersonateAdminUser } from "./adminUsers";
 function v2User(id: string, username: string) {
   return {
     id,
@@ -19,6 +12,9 @@ function v2User(id: string, username: string) {
     library_ids: null,
     max_playback_quality: null,
     max_streams: null,
+    reserved_live_streams: 0,
+    conditional_live_streams: null,
+    live_stream_priority: 50,
     max_transcodes: null,
     transcode_allowed: null,
     audio_transcode_allowed: null,
@@ -31,6 +27,7 @@ function v2User(id: string, username: string) {
       library_ids: [],
       max_playback_quality: "",
       max_streams: 0,
+      conditional_live_streams: -1,
       max_transcodes: 0,
       transcode_allowed: true,
       audio_transcode_allowed: false,
@@ -63,22 +60,9 @@ beforeEach(() => {
   setProfileToken(null);
 });
 afterEach(() => vi.unstubAllGlobals());
-it("allows inspection without a proxy-stripped ETag while refusing guarded writes", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValue(response(v2User("7", "Initial")));
-  vi.stubGlobal("fetch", fetch);
-  const snapshot = await getAdminUserSnapshot(7);
-  expect(snapshot.user.username).toBe("Initial");
-  expect(snapshot.etag).toBe("");
-  await expect(updateAdminUser(snapshot, { enabled: false })).rejects.toThrow("strong ETag");
-  await expect(deleteAdminUser(snapshot)).rejects.toThrow("strong ETag");
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
 it.each([
   { name: "unrestricted", wire: null, expected: null },
   { name: "deny all", wire: [], expected: [] },
-  { name: "restricted", wire: ["3", "7"], expected: [3, 7] },
 ])("preserves $name effective library access", async ({ wire, expected }) => {
   const user = v2User("7", "Initial");
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
@@ -94,74 +78,6 @@ it.each([
   vi.stubGlobal("fetch", fetch);
   const editor = await getAdminUser(7);
   expect(editor.user.effective_policy.library_ids).toEqual(expected);
-});
-it("uses canonical exact tags and explicit policy null/empty/false without reading on mutation", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(response(v2User("7", "Initial"), 200, '"old"'))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetch);
-  const editor = await getAdminUser(7);
-  await updateAdminUser(editor, {
-    library_ids: [],
-    access_group_id: null,
-    download_allowed: false,
-    max_streams: null,
-  });
-  await deleteAdminUser(editor);
-  expect(fetch).toHaveBeenCalledTimes(3);
-  expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({
-    library_ids: [],
-    access_group_id: null,
-    download_allowed: false,
-    max_streams: null,
-  });
-  expect(new Headers(fetch.mock.calls[1]![1]?.headers).get("If-Match")).toBe('"old"');
-  expect(new Headers(fetch.mock.calls[2]![1]?.headers).get("If-Match")).toBe('"old"');
-});
-it("rejects incomplete cursor pages and authority changes during traversal", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () =>
-    response({
-      items: [v2User("7", "Initial")],
-      page: { has_more: true, next_cursor: "repeat" },
-    }),
-  );
-  vi.stubGlobal("fetch", fetch);
-  await expect(listAdminUsers()).rejects.toThrow("pagination");
-  expect(fetch).toHaveBeenCalledTimes(2);
-  fetch.mockClear();
-  fetch.mockImplementation(async () => {
-    setProfileId("other");
-    return response({ items: [v2User("7", "Initial")], page: { has_more: false } });
-  });
-  await expect(listAdminUsers()).rejects.toThrow();
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-it("retains the observed tag after conflict and rejects stale authority before send", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(response(v2User("7", "Initial"), 200, '"old"'))
-    .mockResolvedValueOnce(
-      response(
-        {
-          type: "https://silo.example/problems/precondition_failed",
-          title: "Changed",
-          status: 412,
-        },
-        412,
-        '"fresh"',
-      ),
-    );
-  vi.stubGlobal("fetch", fetch);
-  const editor = await getAdminUser(7);
-  await expect(updateAdminUser(editor, { username: "draft" })).rejects.toMatchObject({
-    status: 412,
-  });
-  expect(editor.etag).toBe('"old"');
-  setProfileId("other");
-  await expect(deleteAdminUser(editor)).rejects.toThrow();
-  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("discards an impersonation response when the acting profile changes in flight", async () => {

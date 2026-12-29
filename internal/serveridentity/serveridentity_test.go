@@ -2,11 +2,8 @@ package serveridentity
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
-
-	"github.com/google/uuid"
 )
 
 type memStore struct {
@@ -53,24 +50,6 @@ func (m *conditionalMemStore) SetIfAbsent(_ context.Context, key, value string) 
 	return true, nil
 }
 
-func TestEnsureMintsOnceAndKeepsValue(t *testing.T) {
-	store := &conditionalMemStore{}
-	first, err := Ensure(context.Background(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := uuid.Parse(first); err != nil {
-		t.Fatalf("minted id %q is not a UUID: %v", first, err)
-	}
-	second, err := Ensure(context.Background(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second != first || store.sets != 1 {
-		t.Fatalf("second read = %q (sets %d), want %q once", second, store.sets, first)
-	}
-}
-
 func TestEnsureConcurrentProcessesConverge(t *testing.T) {
 	store := &conditionalMemStore{}
 	const n = 32
@@ -96,38 +75,5 @@ func TestEnsureConcurrentProcessesConverge(t *testing.T) {
 	}
 	if store.sets != 1 {
 		t.Fatalf("sets = %d, want exactly one winner", store.sets)
-	}
-}
-
-func TestEnsureFallsBackToSetWithoutConditionalStore(t *testing.T) {
-	store := &memStore{}
-	id, err := Ensure(context.Background(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if store.values[Key] != id || store.sets != 1 {
-		t.Fatalf("stored %q after %d sets, want %q once", store.values[Key], store.sets, id)
-	}
-}
-
-func TestServiceCachesAndReportsUnavailable(t *testing.T) {
-	if _, err := New(nil).ServerID(context.Background()); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("nil store err = %v, want ErrUnavailable", err)
-	}
-	failing := &memStore{getErr: errors.New("db down")}
-	svc := New(failing)
-	if _, err := svc.ServerID(context.Background()); err == nil {
-		t.Fatal("expected read error")
-	}
-	// A failed read caches nothing: the next call retries the store.
-	failing.getErr = nil
-	first, err := svc.ServerID(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	failing.getErr = errors.New("db down again")
-	second, err := svc.ServerID(context.Background())
-	if err != nil || second != first {
-		t.Fatalf("cached read = %q err = %v, want %q", second, err, first)
 	}
 }

@@ -58,6 +58,14 @@ func keyedRow(t *testing.T, id int, nodeURL string) (nodeCredentialRow, string) 
 	return row, key
 }
 
+// keyedProxyRow is keyedRow for a proxy.
+func keyedProxyRow(t *testing.T, id int, nodeURL string) (nodeCredentialRow, string) {
+	t.Helper()
+	row, key := keyedRow(t, id, nodeURL)
+	row.Type = NodeTypeProxy
+	return row, key
+}
+
 // manualClock lets a test move the registry's clock without sleeping.
 type manualClock struct {
 	mu  sync.Mutex
@@ -105,7 +113,7 @@ func TestKeyRegistryTracksKeysRotationAndDeletion(t *testing.T) {
 	}{
 		{1, key, nil},
 		{2, "", ErrNoNodeKey},
-		{3, "", ErrNodeKeyNotIssuable},
+		{3, "", ErrNoNodeKey},
 		{4, "", ErrNoNodeKey},
 		{99, "", ErrNodeNotFound},
 	} {
@@ -165,147 +173,22 @@ func TestKeyRegistryNeverAnswersATranscodeLookupWithAStaleProxy(t *testing.T) {
 	if cred := registry.transcodeByURL("http://reused:8080"); cred == nil || cred.key != key {
 		t.Fatalf("transcodeByURL after the reload = %+v; want node 2", cred)
 	}
-	if registry.proxyByURL("http://reused:8080") {
+	if registry.proxyByURL("http://reused:8080") != nil {
 		t.Fatal("the URL still answers as a proxy")
 	}
 }
 
-func TestKeyRegistryReloadsOnAMissAtMostOncePerSecond(t *testing.T) {
-	rows := &fakeCredentialRows{}
-	registry, clock := newTestKeyRegistry(t, rows)
-	loadsAfterStart := rows.loads.Load()
-
-	// Within a second of the last load, misses do not query.
-	for range 5 {
-		if _, err := registry.NodeKey(4); !errors.Is(err, ErrNodeNotFound) {
-			t.Fatalf("NodeKey = %v", err)
-		}
-	}
-	if got := rows.loads.Load(); got != loadsAfterStart {
-		t.Fatalf("misses inside the interval loaded %d times", got-loadsAfterStart)
-	}
-
-	// A keyless node is a miss too: its key may have just been issued.
-	issued, key := keyedRow(t, 4, "http://gpu-4")
-	rows.set(issued)
-	clock.Advance(keyRegistryMissInterval)
-	if got, err := registry.NodeKey(4); err != nil || got != key {
-		t.Fatalf("NodeKey after the interval = %q, %v", got, err)
-	}
-	// A hit never reloads.
-	clock.Advance(time.Hour)
-	if _, err := registry.NodeKey(4); err != nil {
-		t.Fatal(err)
-	}
-	if got := rows.loads.Load() - loadsAfterStart; got != 1 {
-		t.Fatalf("loads = %d, want 1", got)
-	}
-}
-
-// gatedLoader reads the rows and then holds the load until the test releases
-// it, so a test can keep a reload in flight that has already read. started
-// receives once per load.
-type gatedLoader struct {
-	rows    *fakeCredentialRows
-	started chan struct{}
-	release chan struct{}
-}
-
-func newGatedLoader(rows *fakeCredentialRows) *gatedLoader {
-	return &gatedLoader{rows: rows, started: make(chan struct{}, 64), release: make(chan struct{}, 64)}
-}
-
-func (g *gatedLoader) load(ctx context.Context) ([]nodeCredentialRow, error) {
-	rows, err := g.rows.load(ctx)
-	g.started <- struct{}{}
-	<-g.release
-	return rows, err
-}
-
-// Concurrent misses share one reload, and the cooldown runs from when that
-// reload finishes: a load slower than the cooldown must not let each waiting
-// miss start another.
-func TestKeyRegistryCoalescesMissReloadsAndCoolsDownAfterThem(t *testing.T) {
-	rows := &fakeCredentialRows{}
-	registry, clock := newTestKeyRegistry(t, rows)
-	gate := newGatedLoader(rows)
-	registry.load = gate.load
-	created, key := keyedRow(t, 4, "http://new-node")
-	rows.set(created)
-	clock.Advance(keyRegistryMissInterval)
-	before := rows.loads.Load()
-
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		if got, err := registry.NodeKey(4); err != nil || got != key {
-			t.Errorf("first miss = %q, %v", got, err)
-		}
-	})
-	<-gate.started
-	for range 7 {
-		wg.Go(func() {
-			if _, err := registry.NodeKey(99); !errors.Is(err, ErrNodeNotFound) {
-				t.Errorf("concurrent miss = %v", err)
-			}
-		})
-	}
-	// The load takes longer than the cooldown.
-	clock.Advance(3 * keyRegistryMissInterval / 2)
-	// One release per miss, so a registry that let the waiting misses reload
-	// one after another fails the count below instead of hanging.
-	for range 8 {
-		gate.release <- struct{}{}
-	}
-	wg.Wait()
-	if got := rows.loads.Load() - before; got != 1 {
-		t.Fatalf("8 concurrent misses loaded %d times, want 1", got)
-	}
-
-	// Inside the cooldown a miss neither loads nor waits.
-	registry.load = func(context.Context) ([]nodeCredentialRow, error) {
-		t.Error("a miss inside the cooldown reloaded")
-		return nil, errors.New("unexpected load")
-	}
-	if _, err := registry.NodeKey(99); !errors.Is(err, ErrNodeNotFound) {
-		t.Fatalf("NodeKey miss inside the cooldown = %v", err)
-	}
-}
-
-// node_pool_changed reaches the registry through Invalidate, which reloads in
-// the Start loop without the caller waiting.
-func TestKeyRegistryInvalidateReloadsInTheBackground(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		rows := &fakeCredentialRows{}
-		registry, _ := newTestKeyRegistry(t, rows)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		registry.Start(ctx)
-
-		row, key := keyedRow(t, 8, "http://gpu-8")
-		rows.set(row)
-		registry.Invalidate()
-		synctest.Wait()
-		if cred := registry.lookupID(8); cred == nil || cred.key != key {
-			t.Fatal("Invalidate did not reload the registry")
-		}
-		if got := rows.loads.Load(); got != 2 {
-			t.Fatalf("loads = %d, want the initial load and one reload", got)
-		}
-	})
-}
-
-// The keyring never hands the shared secret to a transcode target or a node
-// key to a proxy target, and an unknown or keyless node is an error rather
-// than a reason to fall back to the shared secret.
-func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
-	const shared = "shared-jwt-secret"
+// The keyring hands a target only the key of the node of its kind at the
+// URL: a transcode node's key never signs for a proxy target, and an unknown
+// or keyless node of either kind is an error.
+func TestKeyringSignsOnlyWithTheNodesOwnKey(t *testing.T) {
 	keyed, key := keyedRow(t, 1, "http://gpu-1")
 	rows := &fakeCredentialRows{}
 	rows.set(keyed,
 		credentialRow(2, NodeTypeTranscode, "http://gpu-2"),
 		credentialRow(3, NodeTypeProxy, "http://proxy-3"))
 	registry, _ := newTestKeyRegistry(t, rows)
-	keys := registry.Keyring(func() string { return shared })
+	keys := registry.Keyring()
 
 	for _, tc := range []struct {
 		target nodeauth.Target
@@ -317,7 +200,7 @@ func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
 		{nodeauth.TargetTranscode, "http://gpu-2", "", nodeauth.ErrNoNodeKey},
 		{nodeauth.TargetTranscode, "http://proxy-3", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetTranscode, "http://nowhere", "", nodeauth.ErrUnknownNode},
-		{nodeauth.TargetProxy, "http://proxy-3", shared, nil},
+		{nodeauth.TargetProxy, "http://proxy-3", "", nodeauth.ErrNoNodeKey},
 		{nodeauth.TargetProxy, "http://gpu-1", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetProxy, "http://gpu-2", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetProxy, "http://nowhere", "", nodeauth.ErrUnknownNode},
@@ -334,6 +217,62 @@ func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
 	}
 }
 
+// A proxy is signed for with its own key and nothing else: one whose stored
+// key cannot be read, which the registry reports so health can say so, and
+// one never issued a key are both refused. A rotated key signs after one
+// reload, and a proxy's key never answers a transcode lookup at its URL.
+func TestKeyringSignsForAProxyWithItsOwnKey(t *testing.T) {
+	keyed, key := keyedProxyRow(t, 1, "http://proxy-1")
+	unreadable, _ := keyedProxyRow(t, 2, "http://proxy-2")
+	unreadable.ID = 3 // node 2's ciphertext on node 3's row
+	unreadable.URL = "http://proxy-3"
+	rows := &fakeCredentialRows{}
+	transcode, _ := keyedRow(t, 5, "http://gpu-5")
+	rows.set(keyed, unreadable, credentialRow(4, NodeTypeProxy, "http://proxy-4"), transcode)
+	registry, _ := newTestKeyRegistry(t, rows)
+	keys := registry.Keyring()
+
+	for _, tc := range []struct {
+		target nodeauth.Target
+		url    string
+		want   string
+		err    error
+	}{
+		{nodeauth.TargetProxy, "http://proxy-1/", key, nil},
+		{nodeauth.TargetProxy, "http://proxy-3", "", nodeauth.ErrNoNodeKey},
+		{nodeauth.TargetProxy, "http://proxy-4", "", nodeauth.ErrNoNodeKey},
+		{nodeauth.TargetTranscode, "http://proxy-1", "", nodeauth.ErrUnknownNode},
+	} {
+		got, err := keys.KeyFor(tc.target, tc.url)
+		if got != tc.want || !errors.Is(err, tc.err) {
+			t.Errorf("KeyFor(%v, %q) = %q, %v; want %q, %v", tc.target, tc.url, got, err, tc.want, tc.err)
+		}
+	}
+	if got, err := registry.NodeKey(1); err != nil || got != key {
+		t.Fatalf("NodeKey of the keyed proxy = %q, %v; want its key", got, err)
+	}
+	if registry.HasKey(1) {
+		t.Fatal("HasKey answered for a proxy; placement asks it only about transcode nodes")
+	}
+	for id, want := range map[int]bool{1: false, 3: true, 4: false} {
+		if got := registry.KeyUnreadable(id); got != want {
+			t.Errorf("KeyUnreadable(%d) = %v, want %v", id, got, want)
+		}
+	}
+
+	rotated, rotatedKey := keyedProxyRow(t, 1, "http://proxy-1")
+	rows.set(rotated)
+	if got, _ := keys.KeyFor(nodeauth.TargetProxy, "http://proxy-1"); got != key {
+		t.Fatal("the registry changed keys without a reload")
+	}
+	if err := registry.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := keys.KeyFor(nodeauth.TargetProxy, "http://proxy-1"); err != nil || got != rotatedKey {
+		t.Fatalf("KeyFor after the rotation reloaded = %q, %v; want the new key", got, err)
+	}
+}
+
 // A relay whose signature a transcode node refused asks the keyring to
 // reload: the registry picks up a key rotated on another server at once,
 // without the relay waiting, and a stream of refusals reloads at most once a
@@ -344,7 +283,7 @@ func TestKeyringReloadsAfterANodeRefusesItsSignature(t *testing.T) {
 		rows := &fakeCredentialRows{}
 		rows.set(old)
 		registry, clock := newTestKeyRegistry(t, rows)
-		keys := registry.Keyring(func() string { return "shared" })
+		keys := registry.Keyring()
 		before := rows.loads.Load()
 
 		rotated, key := keyedRow(t, 8, "http://gpu-8")
@@ -368,4 +307,39 @@ func TestKeyringReloadsAfterANodeRefusesItsSignature(t *testing.T) {
 			t.Fatalf("refusals inside the interval loaded %d more times", got-1)
 		}
 	})
+}
+
+// ProxyKey is the key a stream token's media path is sealed with for one
+// proxy. It answers only for a proxy's own key: a transcode node's key, which
+// every API server and proxy signs with, must never seal a path.
+func TestKeyRegistryProxyKeyIsAProxysOwnKeyOnly(t *testing.T) {
+	rows := &fakeCredentialRows{}
+	transcode, _ := keyedRow(t, 1, "http://node:8090")
+	keyed, proxyKey := keyedProxyRow(t, 2, "http://proxy-a:8090")
+	rows.set(transcode, keyed, credentialRow(3, NodeTypeProxy, "http://proxy-b:8090"))
+	registry, clock := newTestKeyRegistry(t, rows)
+	if err := registry.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := registry.ProxyKey(2); err != nil || got != proxyKey {
+		t.Fatalf("ProxyKey(keyed proxy) = %q, %v", got, err)
+	}
+	loads := rows.loads.Load()
+	for id, want := range map[int]error{1: ErrNoNodeKey, 3: ErrNoNodeKey, 9: ErrNodeNotFound} {
+		clock.Advance(2 * keyRegistryMissInterval)
+		if got, err := registry.ProxyKey(id); !errors.Is(err, want) || got != "" {
+			t.Errorf("ProxyKey(%d) = %q, %v, want %v", id, got, err, want)
+		}
+	}
+	if rows.loads.Load() == loads {
+		t.Fatal("a miss did not reload: a key issued since the last load would stay unseen")
+	}
+
+	// A proxy issued its first key is seen on the next lookup.
+	second, secondKey := keyedProxyRow(t, 3, "http://proxy-b:8090")
+	rows.set(transcode, keyed, second)
+	clock.Advance(2 * keyRegistryMissInterval)
+	if got, err := registry.ProxyKey(3); err != nil || got != secondKey {
+		t.Fatalf("ProxyKey after the key was issued = %q, %v", got, err)
+	}
 }

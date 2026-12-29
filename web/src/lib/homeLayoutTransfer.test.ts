@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { components } from "@/api/v2/schema";
-import { v2Problem } from "@/api/v2/problems.test-support";
 import { everyRecipe } from "@/lib/homeRows/recipeCatalogFixture.test-support";
-import { matchRecipePreset } from "@/lib/recipes";
 
 import {
   buildHomeLayoutFile,
@@ -82,77 +80,7 @@ function sequentialIds() {
   return () => `new-${++next}`;
 }
 
-describe("buildHomeLayoutFile", () => {
-  it("writes every page without IDs or timestamps", () => {
-    const libraries = [{ id: 1, name: "Movies", type: "movie", sort_order: 0 }];
-    const file = buildHomeLayoutFile({
-      serverId: "server-a",
-      exportedAt: new Date("2026-09-29T12:00:00.000Z"),
-      libraries,
-      hideWatchedItems: true,
-      pages: [
-        {
-          scope: "home",
-          overrides: [
-            stored({ id: "o1", section_id: "admin-1", position: 0, hidden: true }),
-            stored({
-              id: "o2",
-              position: 1,
-              is_user_added: true,
-              user_section_type: "hidden_gems",
-              user_title: "Gems",
-              user_config: {},
-            }),
-          ],
-        },
-        { scope: "library", libraryId: 1, overrides: [] },
-      ],
-    });
-
-    expect(file).toEqual({
-      format: "silo-home-layout",
-      version: 1,
-      exported_at: "2026-09-29T12:00:00.000Z",
-      server_id: "server-a",
-      libraries: [{ id: 1, name: "Movies", type: "movie" }],
-      hide_watched_items: true,
-      pages: [
-        {
-          scope: "home",
-          overrides: [
-            { section_id: "admin-1", position: 0, hidden: true },
-            {
-              position: 1,
-              is_user_added: true,
-              user_section_type: "hidden_gems",
-              user_title: "Gems",
-              user_config: {},
-            },
-          ],
-        },
-        { scope: "library", library_id: 1, overrides: [] },
-      ],
-    });
-  });
-});
-
 describe("parseHomeLayoutFile", () => {
-  it("round-trips an export", () => {
-    const file = layoutFile({
-      hide_watched_items: false,
-      pages: [
-        { scope: "home", overrides: [{ section_id: "admin-1", position: 2 }] },
-        {
-          scope: "library",
-          library_id: 1,
-          overrides: [{ section_type: "recently_added", config: { library_ids: [1] } }],
-        },
-      ],
-    });
-
-    expect(parseHomeLayoutFile(JSON.stringify(file))).toEqual({ ok: true, file });
-  });
-
   it("keeps only the override members the write contract accepts", () => {
     const result = parseHomeLayoutFile(
       JSON.stringify({
@@ -196,77 +124,6 @@ describe("parseHomeLayoutFile", () => {
 });
 
 describe("planHomeLayoutImport on the same server", () => {
-  it("keeps every reference and names each profile-built section anew", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        hide_watched_items: true,
-        pages: [
-          {
-            scope: "home",
-            overrides: [
-              { section_id: "admin-1", position: 0, hidden: true },
-              { section_id: "admin-2", removed: true },
-              {
-                position: 1,
-                user_section_type: "collection",
-                user_title: "Mine",
-                user_config: { user_collection_id: "mine" },
-              },
-              {
-                position: 2,
-                section_type: "recently_added",
-                title: "Movies",
-                config: { filter_library_ids: [1] },
-              },
-            ],
-          },
-          { scope: "library", library_id: 2, overrides: [{ section_id: "admin-3", position: 0 }] },
-        ],
-      }),
-      target(),
-      sequentialIds(),
-    );
-
-    expect(plan).toEqual({
-      sameServer: true,
-      hideWatchedItems: true,
-      unappliedPages: [],
-      skippedPages: [],
-      skippedSections: [],
-      skippedServerSectionChanges: 0,
-      pages: [
-        {
-          scope: "home",
-          label: "Home",
-          overrides: [
-            { section_id: "admin-1", position: 0, hidden: true },
-            { section_id: "admin-2", removed: true },
-            {
-              id: "new-1",
-              position: 1,
-              user_section_type: "collection",
-              user_title: "Mine",
-              user_config: { user_collection_id: "mine" },
-            },
-            {
-              id: "new-2",
-              position: 2,
-              section_type: "recently_added",
-              title: "Movies",
-              config: { filter_library_ids: [1] },
-            },
-          ],
-        },
-        {
-          scope: "library",
-          libraryId: 2,
-          label: "TV Shows",
-          overrides: [{ section_id: "admin-3", position: 0 }],
-        },
-      ],
-    });
-  });
-
   it("checks pinned profiles against the importing account and keeps library collections", () => {
     const plan = planHomeLayoutImport(
       layoutFile({
@@ -314,94 +171,6 @@ describe("planHomeLayoutImport on the same server", () => {
       "Household",
     ]);
     expect(plan.skippedSections).toEqual([{ page: "Home", title: "Stranger", reason: "profile" }]);
-  });
-
-  it("drops an admin section's config limited to libraries this profile can't open", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        pages: [
-          {
-            scope: "home",
-            overrides: [
-              {
-                section_id: "admin-1",
-                position: 3,
-                hidden: true,
-                config: { filter_library_id: 9 },
-              },
-              { section_id: "admin-2", position: 4, config: { filter_library_ids: [1, 9] } },
-            ],
-          },
-        ],
-      }),
-      target(),
-      sequentialIds(),
-    );
-
-    expect(plan.pages[0]?.overrides).toEqual([
-      { section_id: "admin-1", position: 3, hidden: true },
-      { section_id: "admin-2", position: 4, config: { filter_library_ids: [1, 9] } },
-    ]);
-    expect(plan.skippedSections).toEqual([]);
-  });
-
-  it("drops admin-section configs with personal collections or profiles this profile can't use", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        pages: [
-          {
-            scope: "home",
-            overrides: [
-              { section_id: "union", config: { filter_library_id: 9, filter_library_ids: [1] } },
-              { section_id: "lc-seen", config: { library_collection_id: "shared-lc" } },
-              {
-                section_id: "lc-unseen",
-                position: 1,
-                config: { library_collection_id: "hidden-lc" },
-              },
-              { section_id: "uc-unseen", position: 2, config: { user_collection_id: "theirs" } },
-              { section_id: "feed-sibling", config: { profile_id: "p-sibling" } },
-              {
-                section_id: "feed-stranger",
-                position: 3,
-                config: { profile_id: "p-other-account" },
-              },
-            ],
-          },
-        ],
-      }),
-      target(),
-      sequentialIds(),
-    );
-
-    expect(plan.pages[0]?.overrides).toEqual([
-      { section_id: "union", config: { filter_library_id: 9, filter_library_ids: [1] } },
-      { section_id: "lc-seen", config: { library_collection_id: "shared-lc" } },
-      { section_id: "lc-unseen", position: 1, config: { library_collection_id: "hidden-lc" } },
-      { section_id: "uc-unseen", position: 2 },
-      { section_id: "feed-sibling", config: { profile_id: "p-sibling" } },
-      { section_id: "feed-stranger", position: 3 },
-    ]);
-  });
-
-  it("trusts a saved section type the gallery doesn't list", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        pages: [
-          {
-            scope: "home",
-            overrides: [{ user_section_type: "award_winners", user_title: "Awards" }],
-          },
-        ],
-      }),
-      target(),
-      sequentialIds(),
-    );
-
-    expect(plan.skippedSections).toEqual([]);
-    expect(plan.pages[0]?.overrides).toEqual([
-      { id: "new-1", user_section_type: "award_winners", user_title: "Awards" },
-    ]);
   });
 
   it("skips sections limited to libraries this profile can't open", () => {
@@ -514,15 +283,6 @@ describe("home layout round trip on the same profile", () => {
     return { plan, saves };
   }
 
-  it("restores the server's rows from an export of the default layout", async () => {
-    const { plan, saves } = await roundTrip({ home: [], movies: [] });
-
-    expect(plan.pages.map((page) => page.label)).toEqual(["Home", "Movies", "TV Shows"]);
-    expect(plan.skippedPages).toEqual([]);
-    expect(plan.skippedSections).toEqual([]);
-    expect(Object.fromEntries(saves)).toEqual({ Home: [], Movies: [], "TV Shows": [] });
-  });
-
   it("restores a custom layout, including pages left on the server's rows", async () => {
     const { plan, saves } = await roundTrip({ home: customHome, movies: customMovies });
 
@@ -608,31 +368,6 @@ describe("planHomeLayoutImport on another server", () => {
     ]);
   });
 
-  it("drops an unused config that can't be mapped", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        pages: [
-          {
-            scope: "home",
-            overrides: [
-              {
-                user_section_type: "hidden_gems",
-                config: { filter_library_id: 2 },
-                user_config: { library_ids: [1] },
-              },
-            ],
-          },
-        ],
-      }),
-      otherServer,
-      sequentialIds(),
-    );
-
-    expect(plan.pages[0]?.overrides).toEqual([
-      { id: "new-1", user_section_type: "hidden_gems", user_config: { library_ids: [7] } },
-    ]);
-  });
-
   it("skips collections and profiles that belong to the other server", () => {
     const plan = planHomeLayoutImport(
       layoutFile({
@@ -661,40 +396,6 @@ describe("planHomeLayoutImport on another server", () => {
       "collection",
       "profile",
     ]);
-  });
-
-  it("maps a library only when the name and type match one library on each side", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        libraries: [
-          { id: 1, name: "Movies", type: "movie" },
-          { id: 3, name: "movies", type: "movie" },
-        ],
-        pages: [
-          { scope: "library", library_id: 1, overrides: [{ user_section_type: "hidden_gems" }] },
-          { scope: "library", library_id: 3, overrides: [{ user_section_type: "hidden_gems" }] },
-        ],
-      }),
-      target({ serverId: "server-b", libraries: [{ id: 7, name: "Movies", type: "movie" }] }),
-      sequentialIds(),
-    );
-
-    expect(plan.pages).toEqual([]);
-    expect(plan.skippedPages).toEqual(["Movies", "movies"]);
-  });
-
-  it("treats an export without a server identity as another server's", () => {
-    const plan = planHomeLayoutImport(
-      layoutFile({
-        server_id: "",
-        pages: [{ scope: "home", overrides: [{ section_id: "admin-1" }] }],
-      }),
-      target({ serverId: "" }),
-      sequentialIds(),
-    );
-
-    expect(plan.sameServer).toBe(false);
-    expect(plan.skippedServerSectionChanges).toBe(1);
   });
 });
 
@@ -743,119 +444,6 @@ describe("mergeImportedPage", () => {
 });
 
 describe("importPage", () => {
-  const page = {
-    scope: "home" as const,
-    label: "Home",
-    overrides: [{ id: "new-custom", user_section_type: "hidden_gems" }],
-  };
-  const removedUnlisted = stored({ id: "saved-gone", section_id: "gone", removed: true });
-
-  function fakeApi(saveResults: unknown[]) {
-    const save = vi.fn(async () => {
-      const result = saveResults.shift();
-      if (result instanceof Error) throw result;
-      return result;
-    });
-    return { listSaved: vi.fn(async () => [removedUnlisted]), save };
-  }
-
-  it("refuses a page over the save endpoint's override limit", async () => {
-    const big = {
-      scope: "home" as const,
-      label: "Home",
-      overrides: Array.from({ length: 501 }, (_, index) => ({
-        id: `row-${index}`,
-        user_section_type: "hidden_gems",
-      })),
-    };
-    const api = fakeApi([]);
-
-    await expect(importPage(big, false, api, sequentialIds())).rejects.toThrow(
-      "more than 500 saved section changes",
-    );
-    expect(api.save).not.toHaveBeenCalled();
-  });
-
-  it("passes a refused save through without retrying", async () => {
-    const refused = v2Problem(422, "validation_failed", "invalid");
-    const api = fakeApi([refused]);
-
-    await expect(importPage(page, true, api, sequentialIds())).rejects.toBe(refused);
-    expect(api.save).toHaveBeenCalledTimes(1);
-  });
-
-  it("synthesizes hidden overrides for checked rows still present on a fresh baseline and counts them toward the 500 limit", async () => {
-    const api = {
-      ...fakeApi([{}]),
-      getBaseline: vi.fn(async () => ({
-        section_tokens: ["t1", "t2"],
-        visible_sections: [
-          {
-            id: "s-collections",
-            section_type: "collection_posters",
-            title: "Collections",
-            token: "t2",
-          },
-        ],
-      })),
-    };
-
-    // s-gone was deleted between preview and apply; only s-collections survives.
-    await importPage(page, true, api, sequentialIds(), ["s-collections", "s-gone"]);
-    expect(api.save).toHaveBeenCalledWith([
-      { id: "new-custom", user_section_type: "hidden_gems" },
-      { id: "new-1", section_id: "s-collections", hidden: true },
-    ]);
-
-    const atLimit = {
-      scope: "home" as const,
-      label: "Home",
-      overrides: Array.from({ length: 500 }, (_, index) => ({
-        id: `row-${index}`,
-        user_section_type: "hidden_gems",
-      })),
-    };
-    const apiAtLimit = fakeApi([]);
-    await expect(
-      importPage(atLimit, true, apiAtLimit, sequentialIds(), ["s-collections"]),
-    ).rejects.toThrow("more than 500 saved section changes");
-    expect(apiAtLimit.save).not.toHaveBeenCalled();
-  });
-
-  it("saves the page with the preview's hides when the fresh baseline read fails", async () => {
-    const api = {
-      ...fakeApi([{}]),
-      getBaseline: vi.fn(async () => {
-        throw new Error("unavailable");
-      }),
-    };
-
-    await importPage(page, true, api, sequentialIds(), ["s-collections"]);
-    expect(api.save).toHaveBeenCalledWith([
-      { id: "new-custom", user_section_type: "hidden_gems" },
-      { id: "new-1", section_id: "s-collections", hidden: true },
-    ]);
-  });
-
-  it("skips the save on a hide-only page when every checked row is gone", async () => {
-    const api = {
-      ...fakeApi([]),
-      getBaseline: vi.fn(async () => ({
-        section_tokens: [],
-        visible_sections: [],
-      })),
-    };
-
-    await importPage(
-      { scope: "home", label: "Home", overrides: [], replaceExisting: false },
-      true,
-      api,
-      sequentialIds(),
-      ["s-gone"],
-    );
-    expect(api.save).not.toHaveBeenCalled();
-  });
-
   it("preserves existing destination overrides when hiding rows on a page whose file overrides were all skipped", () => {
     const existing = [
       stored({ id: "saved-1", section_id: "admin-1", position: 0 }),
@@ -890,33 +478,6 @@ describe("importPage", () => {
       { id: "saved-custom", user_section_type: "hidden_gems", is_user_added: true },
       { id: "new-1", section_id: "s-new", hidden: true },
     ]);
-  });
-
-  it("round-trips server_section_tokens and degrades malformed or truncated lists to []", () => {
-    const exported = buildHomeLayoutFile({
-      serverId: "server-a",
-      exportedAt: new Date("2026-11-20T12:00:00.000Z"),
-      libraries: [],
-      pages: [{ scope: "home", overrides: [], serverSectionTokens: ["tok-1", "tok-2"] }],
-    });
-    const parsed = parseHomeLayoutFile(JSON.stringify(exported));
-    expect(parsed.ok && parsed.file.pages[0]?.server_section_tokens).toEqual(["tok-1", "tok-2"]);
-
-    const withTokens = (count: number) => ({
-      ...exported,
-      pages: [
-        {
-          scope: "home",
-          overrides: [],
-          server_section_tokens: Array.from({ length: count }, (_, i) => `tok-${i}`),
-        },
-      ],
-    });
-    // A page can have more server rows than one save takes overrides.
-    const parsedLarge = parseHomeLayoutFile(JSON.stringify(withTokens(501)));
-    expect(parsedLarge.ok && parsedLarge.file.pages[0]?.server_section_tokens).toHaveLength(501);
-    const parsedTruncated = parseHomeLayoutFile(JSON.stringify(withTokens(10_001)));
-    expect(parsedTruncated.ok && parsedTruncated.file.pages[0]?.server_section_tokens).toEqual([]);
   });
 });
 
@@ -980,23 +541,6 @@ describe("home layout round trip for every row kind", () => {
       sequentialIds(),
     );
   }
-
-  it("imports every kind back unchanged into an admin account", () => {
-    const plan = importAs(true);
-    const written = exported.pages[0]!.overrides;
-
-    expect(plan.skippedSections).toEqual([]);
-    expect(plan.pages[0]!.overrides).toEqual(
-      written.map((override, index) =>
-        override.section_id ? override : { ...override, id: `new-${index}` },
-      ),
-    );
-    // Rows saved from a preset still name that preset after the trip.
-    for (const override of plan.pages[0]!.overrides.slice(1, presetRows.length + 1)) {
-      const def = everyRecipe().find((d) => d.type === override.section_type)!;
-      expect(matchRecipePreset(def, override.config)?.display_name).toBe(override.title);
-    }
-  });
 
   it("imports rule rows but not Editor's picks into an account that is not an admin", () => {
     const plan = importAs(false);

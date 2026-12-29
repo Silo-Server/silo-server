@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,12 @@ type confirmedScrobbleTarget struct {
 
 type mediaMatcher interface {
 	Match(ctx context.Context, record historyimport.Record) (*historyimport.Match, string, error)
+}
+
+// batchMediaMatcher is implemented by a matcher that matches many records in a
+// few catalog reads.
+type batchMediaMatcher interface {
+	MatchAll(ctx context.Context, records []historyimport.Record) ([]*historyimport.Match, []string, error)
 }
 
 type watchedLeafMatcher interface {
@@ -621,16 +628,6 @@ func (s *Service) PollDeviceAuth(
 	return conn, nil
 }
 
-func (s *Service) ConnectAPIKey(
-	ctx context.Context,
-	userID int,
-	profileID string,
-	providerKey string,
-	apiKey string,
-) (Connection, error) {
-	return s.ConnectAPIKeyWithConfig(ctx, userID, profileID, providerKey, apiKey, nil)
-}
-
 func (s *Service) ConnectAPIKeyWithConfig(
 	ctx context.Context,
 	userID int,
@@ -1200,11 +1197,6 @@ type ImportWatchedResult struct {
 	Warnings        []string
 }
 
-type matchedWatchedLeaf struct {
-	match     historyimport.Match
-	watchedAt time.Time
-}
-
 func (s *Service) ImportWatched(
 	ctx context.Context,
 	conn Connection,
@@ -1229,11 +1221,11 @@ func (s *Service) ImportWatched(
 			return result, fmt.Errorf("resolve the profile's access: %w", err)
 		}
 	}
-	matchedLeaves := make(map[string]matchedWatchedLeaf)
+	// lastWatched holds each matched item's latest watch.
+	lastWatched := make(map[string]time.Time)
 	addLeaf := func(match historyimport.Match, watchedAt time.Time) {
-		existing, ok := matchedLeaves[match.MediaItemID]
-		if !ok || watchedAt.After(existing.watchedAt) {
-			matchedLeaves[match.MediaItemID] = matchedWatchedLeaf{match: match, watchedAt: watchedAt}
+		if existing, ok := lastWatched[match.MediaItemID]; !ok || watchedAt.After(existing) {
+			lastWatched[match.MediaItemID] = watchedAt
 		}
 	}
 	// fresh holds what the provider returned this sync: its current state,
@@ -1244,12 +1236,13 @@ func (s *Service) ImportWatched(
 	// leaves the store.
 	var keep []PendingWatch
 	var applied []RemoteWatch
-	for _, row := range rows {
+	matched, reasons, err := s.matchWatchedRows(ctx, rows, profile)
+	if err != nil {
+		return result, err
+	}
+	for i, row := range rows {
 		fresh[pendingKeyOf(row)] = true
-		matches, reason, err := s.matchWatchedLeaves(ctx, row, profile)
-		if err != nil {
-			return result, err
-		}
+		matches, reason := matched[i], reasons[i]
 		if len(matches) == 0 {
 			result.Unmatched++
 			if reason != "" {
@@ -1283,56 +1276,8 @@ func (s *Service) ImportWatched(
 		applied = append(applied, retried...)
 		keep = append(keep, changed...)
 	}
-	mediaItemIDs := make([]string, 0, len(matchedLeaves))
-	for mediaItemID := range matchedLeaves {
-		mediaItemIDs = append(mediaItemIDs, mediaItemID)
-	}
-	sort.Strings(mediaItemIDs)
-	var store userstore.UserStore
-	var scrobbleStops map[string][]time.Time
-	if s.storeProvider != nil && len(mediaItemIDs) > 0 {
-		store, err = s.storeProvider.ForUser(ctx, conn.UserID)
-		if err != nil {
-			return result, fmt.Errorf("open user store: %w", err)
-		}
-		if scrobbleStops, err = s.repo.ListScrobbleStops(ctx, conn.ID, mediaItemIDs); err != nil {
-			return result, err
-		}
-	}
-	for _, mediaItemID := range mediaItemIDs {
-		leaf := matchedLeaves[mediaItemID]
-		watchedAt := leaf.watchedAt
-		duration, _ := s.mediaDuration(ctx, leaf.match.MediaItemID)
-		if playNear(scrobbleStops[mediaItemID], watchedAt, importedWatchSamePlayWindow) {
-			// The provider's copy of a play this connection scrobbled: Silo
-			// recorded the play, but a later completion still counts.
-			wrote, err := store.SetProgressIfNewer(ctx, conn.ProfileID, mediaItemID, 0, duration, true, watchedAt)
-			if err != nil {
-				return result, err
-			}
-			if wrote {
-				result.ProgressUpdated++
-			}
-			continue
-		}
-		created, err := s.watchState.RecordImportedWatchIfNewerWithSource(
-			ctx,
-			conn.UserID,
-			conn.ProfileID,
-			leaf.match.MediaItemID,
-			duration,
-			0,
-			true,
-			watchedAt,
-			&watchedAt,
-			historySourceForProvider(importer),
-		)
-		if err != nil {
-			return result, err
-		}
-		if created {
-			result.Imported++
-		}
+	if err := s.recordImportedWatches(ctx, conn, lastWatched, historySourceForProvider(importer), &result); err != nil {
+		return result, err
 	}
 	// The kept watches are settled before the cursor moves past them, so a
 	// failure here leaves the provider's rows to be read again. Imported ones
@@ -1353,6 +1298,79 @@ func (s *Service) ImportWatched(
 		return result, err
 	}
 	return result, nil
+}
+
+// recordImportedWatches records each matched item's latest watch and counts
+// what it wrote in result. A provider returns the same history on every sync, so the watches
+// Silo already holds are found in one read and skipped; only the rest are
+// written, one at a time, by the same guarded writes.
+func (s *Service) recordImportedWatches(
+	ctx context.Context,
+	conn Connection,
+	lastWatched map[string]time.Time,
+	source userstore.WatchHistorySource,
+	result *ImportWatchedResult,
+) error {
+	if len(lastWatched) == 0 {
+		return nil
+	}
+	mediaItemIDs := slices.Sorted(maps.Keys(lastWatched))
+	var store userstore.UserStore
+	var scrobbleStops map[string][]time.Time
+	if s.storeProvider != nil {
+		var err error
+		if store, err = s.storeProvider.ForUser(ctx, conn.UserID); err != nil {
+			return fmt.Errorf("open user store: %w", err)
+		}
+		if scrobbleStops, err = s.repo.ListScrobbleStops(ctx, conn.ID, mediaItemIDs); err != nil {
+			return err
+		}
+	}
+	// scrobbled reports the provider's copy of a play this connection
+	// scrobbled: Silo recorded the play, but a later completion still counts.
+	scrobbled := func(mediaItemID string) bool {
+		return playNear(scrobbleStops[mediaItemID], lastWatched[mediaItemID], importedWatchSamePlayWindow)
+	}
+	watches := make([]userstore.ImportedWatch, len(mediaItemIDs))
+	for i, mediaItemID := range mediaItemIDs {
+		watches[i] = userstore.ImportedWatch{MediaItemID: mediaItemID, WatchedAt: lastWatched[mediaItemID]}
+	}
+	states, err := userstore.CheckImportedWatches(ctx, store, conn.ProfileID, watches)
+	if err != nil {
+		return err
+	}
+	changed := make([]string, 0, len(mediaItemIDs))
+	for i, mediaItemID := range mediaItemIDs {
+		if !states[i].ProgressSettled || (!states[i].HistorySettled && !scrobbled(mediaItemID)) {
+			changed = append(changed, mediaItemID)
+		}
+	}
+	durations, err := s.mediaDurations(ctx, changed)
+	if err != nil {
+		return err
+	}
+	for _, mediaItemID := range changed {
+		watchedAt, duration := lastWatched[mediaItemID], durations[mediaItemID]
+		if scrobbled(mediaItemID) {
+			wrote, err := store.SetProgressIfNewer(ctx, conn.ProfileID, mediaItemID, 0, duration, true, watchedAt)
+			if err != nil {
+				return err
+			}
+			if wrote {
+				result.ProgressUpdated++
+			}
+			continue
+		}
+		created, err := s.watchState.RecordImportedWatchIfNewerWithSource(
+			ctx, conn.UserID, conn.ProfileID, mediaItemID, duration, 0, true, watchedAt, &watchedAt, source)
+		if err != nil {
+			return err
+		}
+		if created {
+			result.Imported++
+		}
+	}
+	return nil
 }
 
 // retryPendingWatches matches the watches kept from earlier syncs again and
@@ -1464,6 +1482,40 @@ func (s *Service) retryPendingWatches(
 	return retried, changed, nil
 }
 
+// matchWatchedRows matches each provider watch as matchWatchedLeaves does, by
+// index, reading the catalog in batches for the movies and episodes.
+func (s *Service) matchWatchedRows(ctx context.Context, rows []RemoteWatch, profile ProfileAccess) ([][]historyimport.Match, []string, error) {
+	matches, reasons := make([][]historyimport.Match, len(rows)), make([]string, len(rows))
+	batcher, batches := s.matcher.(batchMediaMatcher)
+	var batched []int
+	var records []historyimport.Record
+	for i, row := range rows {
+		if batches && !aggregateMarker(row) {
+			batched = append(batched, i)
+			records = append(records, row.HistoryRecord())
+			continue
+		}
+		var err error
+		if matches[i], reasons[i], err = s.matchWatchedLeaves(ctx, row, profile); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(records) == 0 {
+		return matches, reasons, nil
+	}
+	found, unmatched, err := batcher.MatchAll(ctx, records)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, row := range batched {
+		if found[i] != nil {
+			matches[row] = []historyimport.Match{*found[i]}
+		}
+		reasons[row] = unmatched[i]
+	}
+	return matches, reasons, nil
+}
+
 // matchWatchedLeaves matches a provider watch to library items. An aggregate
 // marker expands only to episodes the profile may open.
 func (s *Service) matchWatchedLeaves(ctx context.Context, row RemoteWatch, profile ProfileAccess) ([]historyimport.Match, string, error) {
@@ -1513,6 +1565,21 @@ func (s *Service) mediaDuration(ctx context.Context, mediaItemID string) (float6
 		return 0, nil
 	}
 	return resolver.GetMediaDuration(ctx, mediaItemID)
+}
+
+// mediaDurations returns the items' durations, reading them together when the
+// repository can. An item with no known duration is absent or zero.
+func (s *Service) mediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error) {
+	if len(mediaItemIDs) == 0 {
+		return nil, nil
+	}
+	resolver, ok := s.repo.(interface {
+		GetMediaDurations(ctx context.Context, mediaItemIDs []string) (map[string]float64, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return resolver.GetMediaDurations(ctx, mediaItemIDs)
 }
 
 type ImportProgressResult struct {
@@ -2352,11 +2419,6 @@ func intValue(value *int) int {
 	return *value
 }
 
-func parseInt(value string) int {
-	parsed, _ := strconv.Atoi(value)
-	return parsed
-}
-
 const (
 	scrobbleActionStart = "start"
 	scrobbleActionPause = "pause"
@@ -2458,7 +2520,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 		if connAction == scrobbleActionStart {
 			writeErr = s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction)
 		} else if !confirm {
-			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, "", nil)
+			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.Completed, event.HistoryID, "", nil)
 		}
 		if errors.Is(writeErr, errScrobbleSuperseded) {
 			continue
@@ -2559,7 +2621,7 @@ func (s *Service) dispatchScrobbleAsync(provider Provider, scrobbler Scrobbler, 
 		if err != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, err.Error(), nil)
 			return
 		}
 		if refreshed.ProviderAccountID != conn.ProviderAccountID {
@@ -2697,7 +2759,7 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 				event.PositionSeconds, event.HistoryID, *confirmedClaim, err.Error(),
 			)
 		} else {
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, err.Error(), nil)
 		}
 		return errors.Join(err, persistErr)
 	}
@@ -2710,7 +2772,7 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 			); err != nil {
 				return err
 			}
-		} else if err := s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, "", &stopSentAt); err != nil {
+		} else if err := s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, "", &stopSentAt); err != nil {
 			return err
 		}
 		if event.Completed && event.HistoryID != "" {
@@ -2734,75 +2796,6 @@ func (s *Service) handleScrobbleError(ctx context.Context, conn Connection, err 
 		return err, s.persistConnectionError(ctx, conn, err.Error())
 	}
 	return err, nil
-}
-
-func (s *Service) SweepOpenScrobbles(ctx context.Context) error {
-	var reconciliationErr error
-	pending, err := s.repo.ListPendingScrobbleReconciliations(ctx)
-	if err != nil {
-		reconciliationErr = err
-	} else {
-		for _, session := range pending {
-			if err := s.reconcileScrobbleHistory(ctx, session); err != nil {
-				reconciliationErr = errors.Join(reconciliationErr, err)
-			}
-		}
-	}
-	sessions, err := s.repo.ListOpenScrobbleSessions(ctx)
-	if err != nil {
-		return errors.Join(reconciliationErr, err)
-	}
-	// One title lookup covers every open session, so a slow catalog costs the
-	// sweep one timeout, not one per session.
-	mediaItemIDs := make([]string, 0, len(sessions))
-	for _, session := range sessions {
-		if session.MediaItemID != "" {
-			mediaItemIDs = append(mediaItemIDs, session.MediaItemID)
-		}
-	}
-	titles := s.mediaTitles(ctx, mediaItemIDs)
-	for _, session := range sessions {
-		conn, ok, err := s.repo.GetConnectionByID(ctx, session.ConnectionID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		provider, ok := s.registry.Get(conn.Provider)
-		if !ok || !provider.Capabilities().ScrobblePlayback {
-			continue
-		}
-		scrobbler, ok := provider.(Scrobbler)
-		if !ok {
-			continue
-		}
-		if session.PartyProviderAccountID != nil {
-			// Share the party stop lease with terminal playback and recovery.
-			// A reconnect during setup must not redirect this session.
-			event := scrobbleEventFromSession(session, conn, s.now())
-			call, cancel := context.WithTimeout(ctx, ConfirmedStopDispatchTimeout)
-			err := s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent {
-				return scrobbleWithTitles(event, titles)
-			})
-			cancel()
-			reconciliationErr = errors.Join(reconciliationErr, err)
-			continue
-		}
-		cfg, err := s.serverConfig(ctx, conn.Provider)
-		if err != nil {
-			_ = s.repo.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, "stop", session.LastProgress, session.HistoryID, err.Error(), nil)
-			continue
-		}
-		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
-		if err != nil {
-			_ = s.repo.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, "stop", session.LastProgress, session.HistoryID, err.Error(), nil)
-			continue
-		}
-		event := scrobbleWithTitles(scrobbleEventFromSession(session, conn, s.now()), titles)
-		_ = s.dispatchScrobble(ctx, scrobbler, cfg, conn, event, "stop", nil)
-	}
-	return reconciliationErr
 }
 
 func (s *Service) reconcileScrobbleHistory(ctx context.Context, session ScrobbleSession) error {

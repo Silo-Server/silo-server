@@ -280,7 +280,7 @@ func (e *Enricher) refreshMatched(ctx context.Context, item enrichmentItemRow) e
 	if err := e.persist(ctx, item, match.ids, match.metadata); err != nil {
 		return fmt.Errorf("persisting refreshed audiobook %s: %w", item.ContentID, err)
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, match.metadata)
+	audiobookKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, match.metadata)
 	slog.InfoContext(ctx, "audiobook enrichment: refreshed matched record", "component", "audiobooks",
 		"content_id", item.ContentID)
 	return nil
@@ -322,7 +322,7 @@ func (e *Enricher) ResetMatchTx(ctx context.Context, tx pgx.Tx, contentID, token
 	if _, err := tx.Exec(ctx, `
 		UPDATE media_items SET
 			sort_title = '', original_title = '',
-			year = 0, overview = '', tagline = '', release_date = NULL,
+			year = 0, overview = '', overview_language = '', tagline = '', tagline_language = '', release_date = NULL,
 			genres = '{}', studios = '{}', content_rating = '',
 			tmdb_id = '', tvdb_id = '', imdb_id = '',
 			poster_path          = CASE WHEN poster_source_path LIKE 'http%' THEN '' ELSE poster_path END,

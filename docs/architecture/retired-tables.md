@@ -59,3 +59,21 @@ recover those IDs or the discarded legacy rows.
 No native API fields, routes, capabilities, or Jellyfin behavior change. Apple
 and Android need no companion changes. Active webhook state and all current
 catalog reference guards remain in use.
+
+## Tables no longer used, not yet dropped
+
+`scanned_media_roots` and `media_root_overrides` have no reader or writer.
+Scans wrote a summary of each content root to the first, and nothing read it.
+No version in this repository's history writes the second: the admin root
+override action stores its rows in `media_group_overrides`.
+
+Both tables stay in the schema because servers on an earlier version still use
+them during a rolling upgrade. A later release can drop them, together with
+their entries in `internal/backup/tables.go`.
+
+Migration `20261226045006_clear_retired_scanned_media_roots` empties
+`scanned_media_roots` once on upgrade. Cleanup is best effort: if another
+session is using the table, the cleanup skips, Goose still records the
+migration as applied, and it is never retried. An older scanner still running
+can also refill the table. Rows left either way stay until the release that
+drops the table.

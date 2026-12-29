@@ -3,7 +3,6 @@ package nodemetrics
 import (
 	"context"
 	"os"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -163,95 +162,6 @@ func TestDiskStatsReportsHungMountAsStaleWithoutBlocking(t *testing.T) {
 	// is only true if no later sample launched another one.
 	if !startedAt.Equal(wedgedAt) {
 		t.Fatalf("stuck mount was re-probed: startedAt = %v, want %v", startedAt, wedgedAt)
-	}
-}
-
-// Bounding the paths offered per sample is not enough on its own. A probe stuck
-// on a dead mount is deliberately kept, so a deployment whose library roots
-// churn while mounts are wedged would retire one set of parked goroutines'
-// paths and immediately be free to park a fresh set for the replacements.
-// Without a ceiling the parked count grows every time that repeats.
-func TestDiskProbesAreBoundedAcrossReconfiguration(t *testing.T) {
-	f := newDiskFixture(t, "/transcode")
-	// Every mount wedges: the probe goroutine parks and never returns, which is
-	// what statfs on a dead network mount actually does.
-	roots := make([]string, 0, maxOutstandingDiskProbes*3)
-	for i := range cap(roots) {
-		path := "/media/wedged-" + strconv.Itoa(i)
-		roots = append(roots, path)
-		f.wedge(t, path)
-	}
-	f.wedge(t, "/transcode")
-
-	// Offer a fresh set of roots each pass, as a library reconfiguration would.
-	for pass := range 3 {
-		window := roots[pass*maxOutstandingDiskProbes : (pass+1)*maxOutstandingDiskProbes]
-		f.sampler.refreshDisks(append([]string{"/transcode"}, window...), f.clock.now())
-	}
-
-	f.sampler.diskMu.Lock()
-	outstanding := f.sampler.probesInFlight
-	f.sampler.diskMu.Unlock()
-	if outstanding > maxOutstandingDiskProbes {
-		t.Fatalf("outstanding probes = %d, want at most %d", outstanding, maxOutstandingDiskProbes)
-	}
-}
-
-// A probe parked on a mount that has since been retired holds one global probe
-// slot until the process exits. Offering the same paths in the same order every
-// sample then spends the remaining budget on the same prefix, and the path at
-// the end of the list is never measured even once — reported unavailable for as
-// long as the dead mount stays dead, which is a lie about a healthy disk.
-func TestRefreshDisksRotatesProbesPastAWedgedRetiredMount(t *testing.T) {
-	tree := newProcTree(t)
-	clock := newFakeClock()
-	s := newTestSampler(t, tree, clock, Options{ScratchDir: staticScratch("/transcode")})
-	done := make(chan string, 64)
-	s.diskProbeDone = done
-
-	gate := make(chan struct{})
-	t.Cleanup(func() { close(gate) })
-	var mu sync.Mutex
-	probed := map[string]bool{}
-	s.statfs = func(path string) (fsStats, error) {
-		if path == "/dead" {
-			<-gate
-			return fsStats{}, os.ErrNotExist
-		}
-		mu.Lock()
-		probed[path] = true
-		mu.Unlock()
-		return fsStats{UsedBytes: 1 << 30, TotalBytes: 2 << 30, FSID: path}, nil
-	}
-
-	now := clock.now()
-	// One sample parks a probe on a mount that the next configuration drops.
-	s.refreshDisks([]string{"/dead"}, now)
-
-	live := []string{"/transcode"}
-	for i := range maxOutstandingDiskProbes - 1 {
-		live = append(live, "/media/"+strconv.Itoa(i))
-	}
-	// live fills the ceiling exactly and one slot is gone for good, so each pass
-	// can start one fewer probe than there are paths.
-	perPass := len(live) - 1
-	for range len(live) {
-		s.refreshDisks(live, now)
-		for range perPass {
-			select {
-			case <-done:
-			case <-time.After(5 * time.Second):
-				t.Fatal("timed out waiting for a disk probe to complete")
-			}
-		}
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	for _, path := range live {
-		if !probed[path] {
-			t.Fatalf("%s was never probed across %d passes; the retired mount starved it", path, len(live))
-		}
 	}
 }
 

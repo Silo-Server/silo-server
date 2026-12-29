@@ -24,11 +24,6 @@ func (f *fakeEbookAnnotations) ReaderAnnotationPage(_ context.Context, scope han
 }
 func (f *fakeEbookAnnotations) CreateReaderAnnotation(_ context.Context, scope handlers.EbookAnnotationScope, id string, req handlers.EbookAnnotationCreate) (*handlers.EbookReaderAnnotation, bool, error) {
 	f.scope = scope
-	for _, row := range f.rows {
-		if row.ID == id {
-			return &row, false, nil
-		}
-	}
 	row := handlers.EbookReaderAnnotation{ID: id, ContentID: scope.ContentID, Kind: req.Kind, Location: req.Location, Note: req.Note, Metadata: json.RawMessage(`{}`), CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	f.rows = append(f.rows, row)
 	return &row, true, nil
@@ -41,9 +36,6 @@ func (f *fakeEbookAnnotations) UpdateReaderAnnotation(_ context.Context, scope h
 				return nil, err
 			}
 			f.patch = req
-			if req.Note != nil {
-				f.rows[i].Note = *req.Note
-			}
 			f.rows[i].UpdatedAt = f.rows[i].UpdatedAt.Add(time.Second)
 			return &f.rows[i], nil
 		}

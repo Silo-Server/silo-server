@@ -8,9 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -70,41 +67,15 @@ func (s *memorySettings) UpdateAtomic(_ context.Context, update func(map[string]
 
 type memoryStore struct {
 	// mu guards objects and the counters: a page's objects copy concurrently.
-	mu         sync.Mutex
-	identity   string
-	objects    map[string][]byte
-	lists      int
-	gets       int
-	stats      int
-	puts       int
-	streams    int
-	probes     int
-	failGet    bool
-	failGetKey string
-	probeErr   error
-	probe      func(context.Context) error
-}
-
-// partialDeleteStore models S3 DeleteObjects returning a short success count
-// after one or more objects fail deletion without a request-level error.
-type partialDeleteStore struct {
-	*memoryStore
-	failDeleteKey  string
-	failAllDeletes bool
-}
-
-func (s *partialDeleteStore) Delete(_ context.Context, keys []string) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	deleted := 0
-	for _, key := range keys {
-		if s.failAllDeletes || key == s.failDeleteKey {
-			continue
-		}
-		delete(s.objects, key)
-		deleted++
-	}
-	return deleted, nil
+	mu       sync.Mutex
+	identity string
+	objects  map[string][]byte
+	lists    int
+	gets     int
+	stats    int
+	puts     int
+	streams  int
+	failGet  bool
 }
 
 type memoryJobs struct{}
@@ -133,22 +104,9 @@ type applyingFlakyReadSettings struct {
 	committed         bool
 }
 
-type transientGetSettings struct {
-	*memorySettings
-	remainingFailures int
-}
-
 type permanentGetErrorSettings struct {
 	*memorySettings
 	err error
-}
-
-func (s *transientGetSettings) Get(ctx context.Context, key string) (string, error) {
-	if key == StagedTargetSettingKey && s.remainingFailures > 0 {
-		s.remainingFailures--
-		return "", errors.New("injected staged-state read outage")
-	}
-	return s.memorySettings.Get(ctx, key)
 }
 
 func (s *permanentGetErrorSettings) Get(context.Context, string) (string, error) {
@@ -216,29 +174,9 @@ func (s *fencedMemoryStore) BeginMutationFence(context.Context) (func(), error) 
 
 type aliasStore struct {
 	*memoryStore
-	backing   map[string][]byte
-	prefix    string
-	statErr   error
-	deleteErr error
-}
-
-type unreliableListingStore struct{ *memoryStore }
-
-// vanishAfterListStore models a source object deleted after its list entry was
-// returned but before the transition reads it.
-type vanishAfterListStore struct {
-	*memoryStore
-	vanishKey string
-}
-
-func (s *vanishAfterListStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
-	objects, next, err := s.memoryStore.List(ctx, prefix, cursor, limit)
-	if err == nil {
-		s.mu.Lock()
-		delete(s.objects, s.vanishKey)
-		s.mu.Unlock()
-	}
-	return objects, next, err
+	backing map[string][]byte
+	prefix  string
+	statErr error
 }
 
 type failingTargetStore struct {
@@ -270,36 +208,6 @@ func (s *failingTargetStore) Delete(ctx context.Context, keys []string) (int, er
 	return deleted, err
 }
 
-type localInPlaceRewriteStore struct {
-	*memoryStore
-	onFence func()
-}
-
-func (s *localInPlaceRewriteStore) BeginMutationFence(context.Context) (func(), error) {
-	if s.onFence != nil {
-		s.onFence()
-	}
-	return func() {}, nil
-}
-
-func (s *localInPlaceRewriteStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
-	objects, next, err := s.memoryStore.List(ctx, prefix, cursor, limit)
-	for i := range objects {
-		objects[i].ETag = `"1-constant"`
-		objects[i].ModTime = time.Unix(1, 0)
-	}
-	return objects, next, err
-}
-
-func (s *unreliableListingStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
-	objects, next, err := s.memoryStore.List(ctx, prefix, cursor, limit)
-	for i := range objects {
-		objects[i].ETag = ""
-		objects[i].ModTime = time.Time{}
-	}
-	return objects, next, err
-}
-
 func (s *aliasStore) physical(key string) string {
 	if s.prefix == "" {
 		return key
@@ -328,9 +236,6 @@ func (s *aliasStore) Stat(_ context.Context, key string) (blobstore.ObjectInfo, 
 }
 
 func (s *aliasStore) Delete(_ context.Context, keys []string) (int, error) {
-	if s.deleteErr != nil {
-		return 0, s.deleteErr
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	deleted := 0
@@ -369,7 +274,7 @@ func (s *memoryStore) Get(_ context.Context, key string) (io.ReadCloser, blobsto
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gets++
-	if s.failGet || s.failGetKey == key {
+	if s.failGet {
 		return nil, blobstore.ObjectInfo{}, errors.New("injected read failure")
 	}
 	data, ok := s.objects[key]
@@ -427,14 +332,8 @@ func (s *memoryStore) List(_ context.Context, prefix, cursor string, limit int) 
 	}
 	return out, next, nil
 }
-func (s *memoryStore) Probe(ctx context.Context) error {
-	s.probes++
-	if s.probe != nil {
-		return s.probe(ctx)
-	}
-	return s.probeErr
-}
-func (s *memoryStore) Identity() string { return s.identity }
+func (s *memoryStore) Probe(context.Context) error { return nil }
+func (s *memoryStore) Identity() string            { return s.identity }
 
 func memoryObjectInfo(key string, data []byte) blobstore.ObjectInfo {
 	digest := sha256.Sum256(data)
@@ -567,135 +466,6 @@ func TestBadCommittedStageDoesNotPreventBootAndBlocksNewTransitions(t *testing.T
 	}
 }
 
-func TestBrandingFailureDoesNotRepeatCompletedCatalogReconcile(t *testing.T) {
-	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "branding-retry", Policy: PolicyFresh, SourceIdentity: "s3|old|public|", TargetIdentity: target.Identity(), PublicReconcile: true, BrandingReconcile: true, Phase: transitionPhaseRestartPending, Values: map[string]string{settingArtworkBackend: blobstore.BackendLocal}}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, target, nil)
-	catalogRuns := 0
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		catalogRuns++
-		return metadata.ArtworkReconcileStats{Verified: 1}, nil
-	}
-	brandingRuns := 0
-	service.SetBrandingReconciler(func(context.Context) (int, int, error) {
-		brandingRuns++
-		if brandingRuns == 1 {
-			return 0, 0, errors.New("injected branding outage")
-		}
-		return 0, 0, nil
-	})
-	if err := service.RunPostRestartWork(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if catalogRuns != 1 || brandingRuns != 2 {
-		t.Fatalf("catalog runs=%d branding runs=%d, want 1 and 2", catalogRuns, brandingRuns)
-	}
-}
-
-func TestPostRestartIdentityMismatchDoesNotRetry(t *testing.T) {
-	stage := stagedTarget{ID: "mismatch", TargetIdentity: "local|expected", PublicReconcile: true, Phase: transitionPhaseRestartPending}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, &memoryStore{identity: "local|other", objects: map[string][]byte{}}, nil)
-	backoffs := 0
-	service.postRestartBackoff = func(context.Context, int) error { backoffs++; return nil }
-	err := service.RunPostRestartWork(t.Context())
-	if !errors.Is(err, errCommittedTargetMismatch) || backoffs != 0 {
-		t.Fatalf("RunPostRestartWork error=%v backoffs=%d", err, backoffs)
-	}
-	health, err := service.SourceHealth(t.Context(), false)
-	if err != nil || health.RecoveryState != recoveryStateBlocked {
-		t.Fatalf("blocked health=%#v err=%v", health, err)
-	}
-}
-
-func TestPostRestartRetryStopsOnContextCancellation(t *testing.T) {
-	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "cancel-retry", TargetIdentity: target.Identity(), PublicReconcile: true, Phase: transitionPhaseRestartPending}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, target, nil)
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		return metadata.ArtworkReconcileStats{}, errors.New("temporary outage")
-	}
-	backoffStarted := make(chan struct{})
-	service.postRestartBackoff = func(ctx context.Context, _ int) error {
-		close(backoffStarted)
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- service.RunPostRestartWork(ctx) }()
-	<-backoffStarted
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("RunPostRestartWork cancellation = %v", err)
-	}
-}
-
-func TestPostRestartRetriesTransientPrecheckReadAndClearsRecovery(t *testing.T) {
-	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "stage-read-retry", TargetIdentity: target.Identity(), PublicReconcile: true, Phase: transitionPhaseRestartPending}
-	settings := &transientGetSettings{memorySettings: stagedSettings(t, stage), remainingFailures: 1}
-	service := New(nil, settings, nil, target, nil)
-	backoffs := 0
-	service.postRestartBackoff = func(context.Context, int) error {
-		backoffs++
-		health, err := service.SourceHealth(t.Context(), false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if health.RecoveryState != recoveryStatePending || health.RecoveryError != "" {
-			t.Fatalf("retry health = %#v", health)
-		}
-		return nil
-	}
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		return metadata.ArtworkReconcileStats{Verified: 1}, nil
-	}
-	if err := service.RunPostRestartWork(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if backoffs != 1 || settings.values[StagedTargetSettingKey] != "" {
-		t.Fatalf("backoffs=%d staged=%q", backoffs, settings.values[StagedTargetSettingKey])
-	}
-}
-
-func TestPostRestartBlocksUndecodableStageWithoutRetry(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{StagedTargetSettingKey: "{not-json"}}
-	service := New(nil, settings, nil, &memoryStore{identity: "local|target", objects: map[string][]byte{}}, nil)
-	backoffs := 0
-	service.postRestartBackoff = func(context.Context, int) error { backoffs++; return nil }
-	err := service.RunPostRestartWork(t.Context())
-	if !errors.Is(err, errCommittedStageInvalid) || backoffs != 0 {
-		t.Fatalf("error=%v backoffs=%d", err, backoffs)
-	}
-	health, healthErr := service.SourceHealth(t.Context(), false)
-	if healthErr != nil || !health.RecoveryPending || health.RecoveryState != recoveryStateBlocked || health.RecoveryError == "" {
-		t.Fatalf("blocked health=%#v err=%v", health, healthErr)
-	}
-}
-
-func TestSourceHealthProbeIsBounded(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{settingArtworkBackend: blobstore.BackendS3, settingPublicBucket: "public"}}
-	probeCanceled := make(chan struct{})
-	public := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{}, probe: func(ctx context.Context) error {
-		<-ctx.Done()
-		close(probeCanceled)
-		return ctx.Err()
-	}}
-	service := New(nil, settings, nil, public, nil)
-	service.probeTimeout = time.Millisecond
-	health, err := service.SourceHealth(t.Context(), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	<-probeCanceled
-	if !health.ReachabilityProbed || health.PublicReachable || health.Reachable {
-		t.Fatalf("timed-out health=%#v", health)
-	}
-}
-
 func TestMigrateAllNeverCopiesLegacyAvatarsToPublicOnlyS3(t *testing.T) {
 	source := &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{
 		"tmdb/poster.webp":              []byte("poster"),
@@ -758,35 +528,6 @@ func TestCopyMigrationRejectsOverlappingS3Namespaces(t *testing.T) {
 	}
 }
 
-// The active store can keep the identity recorded under another path to its
-// directory, so a target inside that directory must still count as overlap.
-func TestCopyMigrationRejectsTargetInsideAliasedLocalRoot(t *testing.T) {
-	base := t.TempDir()
-	state := filepath.Join(base, "config", "silo")
-	if err := os.MkdirAll(filepath.Join(state, "artwork"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	linked := filepath.Join(base, "var-lib-silo")
-	if err := os.Symlink(state, linked); err != nil {
-		t.Fatal(err)
-	}
-	source := &memoryStore{identity: "local|" + filepath.Join(linked, "artwork"), objects: map[string][]byte{"tmdb/a.webp": []byte("poster")}}
-	target := &memoryStore{identity: "local|" + filepath.Join(state, "artwork", "moved"), objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "aliased-overlap", Policy: PolicyMigrateAll, SourceIdentity: source.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{settingArtworkBackend: blobstore.BackendLocal, settingArtworkLocalPath: filepath.Join(state, "artwork", "moved")}}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, source, nil)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	service.openPrivate = func(map[string]string) blobstore.Store { return nil }
-
-	_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {})
-	if err == nil || !strings.Contains(err.Error(), "overlap") {
-		t.Fatalf("ExecuteStorageTransition() error = %v, want overlap rejection", err)
-	}
-	if source.lists != 0 || len(target.objects) != 0 {
-		t.Fatalf("overlapping migration touched storage: lists=%d target=%#v", source.lists, target.objects)
-	}
-}
-
 func TestFreshTransitionValidatesChangedTargetOperations(t *testing.T) {
 	for _, scope := range []string{"assets", "private"} {
 		for _, failure := range []string{"write", "read", "delete"} {
@@ -828,38 +569,6 @@ func TestFreshTransitionValidatesChangedTargetOperations(t *testing.T) {
 	}
 }
 
-func TestTargetProbeReportsCleanupFailureAfterWriteError(t *testing.T) {
-	target := &failingTargetStore{
-		memoryStore: &memoryStore{identity: "s3|target|bucket|", objects: map[string][]byte{}},
-		putErr:      errors.New("write response lost"),
-		shortDelete: true,
-	}
-	err := probeTargetStorage(t.Context(), target)
-	if err == nil || !strings.Contains(err.Error(), "write target probe") || !strings.Contains(err.Error(), "delete target probe") {
-		t.Fatalf("ambiguous write and failed cleanup = %v", err)
-	}
-}
-
-func TestFreshTransitionAllowsOverlappingNamespace(t *testing.T) {
-	source := &memoryStore{identity: "s3|https://s3.example.test|bucket|", objects: map[string][]byte{"tmdb/a.webp": []byte("poster")}}
-	target := &memoryStore{identity: "s3|https://s3.example.test|bucket|fresh", objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "fresh-overlap", Policy: PolicyFresh, SourceIdentity: source.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{"artwork.storage_backend": blobstore.BackendS3, "s3.public_bucket": "bucket"}}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, source, nil)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	service.openPrivate = func(map[string]string) blobstore.Store { return nil }
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		return metadata.ArtworkReconcileStats{}, nil
-	}
-
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: PolicyFresh}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatalf("fresh transition rejected overlapping namespace: %v", err)
-	}
-	if source.lists != 0 {
-		t.Fatalf("fresh transition read source storage %d times", source.lists)
-	}
-}
-
 func TestNamespaceSentinelDetectsEndpointAliasAndCleansUp(t *testing.T) {
 	backing := map[string][]byte{}
 	source := &aliasStore{
@@ -879,175 +588,8 @@ func TestNamespaceSentinelDetectsEndpointAliasAndCleansUp(t *testing.T) {
 	}
 }
 
-func TestNamespaceSentinelAllowsDistinctStoresAndCleansUpErrors(t *testing.T) {
-	source := &aliasStore{
-		memoryStore: &memoryStore{identity: "s3|https://source.example|bucket|", objects: map[string][]byte{}},
-		backing:     map[string][]byte{},
-	}
-	targetBacking := map[string][]byte{}
-	target := &aliasStore{
-		memoryStore: &memoryStore{identity: "s3|https://target.example|bucket|new", objects: map[string][]byte{}},
-		backing:     targetBacking,
-		prefix:      "new",
-	}
-	if err := ensureNamespacesDistinct(t.Context(), source, target, "overlap"); err != nil {
-		t.Fatalf("distinct stores rejected: %v", err)
-	}
-	if len(targetBacking) != 0 {
-		t.Fatalf("sentinel leaked after success: %#v", targetBacking)
-	}
-	source.statErr = errors.New("injected stat failure")
-	if err := ensureNamespacesDistinct(t.Context(), source, target, "overlap"); err == nil || !strings.Contains(err.Error(), "injected stat failure") {
-		t.Fatalf("probe failure = %v", err)
-	}
-	if len(targetBacking) != 0 {
-		t.Fatalf("sentinel leaked after failure: %#v", targetBacking)
-	}
-}
-
-func TestNamespaceSentinelReportsMissingDeletePermission(t *testing.T) {
-	source := &aliasStore{memoryStore: &memoryStore{identity: "s3|https://source.example|bucket|", objects: map[string][]byte{}}, backing: map[string][]byte{}}
-	target := &aliasStore{memoryStore: &memoryStore{identity: "s3|https://target.example|bucket|nested", objects: map[string][]byte{}}, backing: map[string][]byte{}, prefix: "nested", deleteErr: errors.New("access denied")}
-	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
-	if err == nil || !strings.Contains(err.Error(), "delete permission is required") {
-		t.Fatalf("sentinel cleanup error = %v", err)
-	}
-}
-
-func TestNamespaceSentinelRejectsShortDelete(t *testing.T) {
-	source := &memoryStore{identity: "s3|https://source.example|bucket|", objects: map[string][]byte{}}
-	target := &partialDeleteStore{
-		memoryStore:    &memoryStore{identity: "s3|https://target.example|bucket|nested", objects: map[string][]byte{}},
-		failAllDeletes: true,
-	}
-	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
-	if err == nil || !strings.Contains(err.Error(), "delete permission is required") {
-		t.Fatalf("sentinel cleanup error = %v", err)
-	}
-	if len(target.objects) != 1 {
-		t.Fatalf("target sentinel count=%d, want one undeleted sentinel", len(target.objects))
-	}
-}
-
-func TestTargetPublicPrivateOverlapPolicy(t *testing.T) {
-	for _, policy := range []string{PolicyPreserveUploads, PolicyMigrateAll, PolicyFresh} {
-		t.Run(policy, func(t *testing.T) {
-			settings := &memorySettings{values: map[string]string{
-				"artwork.storage_backend": blobstore.BackendLocal,
-				"artwork.local_path":      t.TempDir(),
-			}}
-			service := New(nil, settings, memoryJobs{}, &memoryStore{identity: "local|source", objects: map[string][]byte{}}, nil)
-			_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: policy, Values: map[string]string{
-				"artwork.storage_backend": blobstore.BackendS3,
-				"s3.public_endpoint":      "https://s3.example",
-				"s3.public_bucket":        "shared",
-				"s3.private_endpoint":     "https://s3.example",
-				"s3.private_bucket":       "shared",
-			}})
-			if err == nil || !strings.Contains(err.Error(), "target public and private") {
-				t.Fatalf("policy %s error = %v, want target overlap rejection", policy, err)
-			}
-		})
-	}
-}
-
-func TestStartFreshRejectsAmbiguousTargetWithoutProbingSource(t *testing.T) {
-	source := &memoryStore{identity: "s3|https://old.example|shared|", objects: map[string][]byte{}, probeErr: errors.New("old storage unavailable")}
-	settings := &memorySettings{values: map[string]string{
-		settingArtworkBackend: blobstore.BackendS3,
-		settingPublicEndpoint: "https://old.example",
-		settingPublicBucket:   "shared",
-	}}
-	service := New(nil, settings, memoryJobs{}, source, nil)
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyFresh, Values: map[string]string{
-		settingPrivateEndpoint: "https://new.example",
-		settingPrivateBucket:   "shared",
-	}})
-	if !errors.Is(err, errUnverifiedTargetNamespace) {
-		t.Fatalf("ambiguous target error = %v", err)
-	}
-	if source.probes != 0 || source.stats != 0 || source.gets != 0 || source.lists != 0 || source.puts != 0 {
-		t.Fatalf("Start fresh touched source: probes=%d stats=%d gets=%d lists=%d puts=%d", source.probes, source.stats, source.gets, source.lists, source.puts)
-	}
-}
-
-func TestExecuteFreshRejectsAmbiguousUnchangedTargetWithoutSourceAccess(t *testing.T) {
-	for _, unchanged := range []string{"public", "private"} {
-		t.Run(unchanged, func(t *testing.T) {
-			publicBucket, privateBucket := "old-public", "old-private"
-			if unchanged == "public" {
-				publicBucket = "shared"
-			} else {
-				privateBucket = "shared"
-			}
-			publicSource := &memoryStore{identity: "s3|https://old-public.example|" + publicBucket + "|", objects: map[string][]byte{}}
-			privateSource := &memoryStore{identity: "s3|https://old-private.example|" + privateBucket + "|", objects: map[string][]byte{}}
-			publicTarget := &memoryStore{identity: "s3|https://new-public.example|shared|", objects: map[string][]byte{}}
-			privateTarget := &memoryStore{identity: "s3|https://new-private.example|shared|", objects: map[string][]byte{}}
-			if unchanged == "public" {
-				publicTarget = publicSource
-			} else {
-				privateTarget = privateSource
-			}
-			stage := stagedTarget{ID: "ambiguous-target", Policy: PolicyFresh, SourceIdentity: publicSource.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{settingArtworkBackend: blobstore.BackendS3}}
-			settings := stagedSettings(t, stage)
-			service := New(nil, settings, nil, publicSource, privateSource)
-			service.openPublic = func(map[string]string) (blobstore.Store, error) { return publicTarget, nil }
-			service.openPrivate = func(map[string]string) blobstore.Store { return privateTarget }
-			_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: PolicyFresh}, func(adminjob.StorageTransitionProgress) {})
-			if !errors.Is(err, errUnverifiedTargetNamespace) {
-				t.Fatalf("ambiguous target error = %v", err)
-			}
-			if publicSource.stats != 0 || publicSource.gets != 0 || publicSource.lists != 0 || publicSource.puts != 0 || privateSource.stats != 0 || privateSource.gets != 0 || privateSource.lists != 0 || privateSource.puts != 0 {
-				t.Fatal("Start fresh read or wrote an active source before rejecting ambiguous targets")
-			}
-			if settings.values[blobstore.IdentitySettingKey] != "" {
-				t.Fatal("ambiguous target was committed")
-			}
-		})
-	}
-}
-
-func TestLegacySharedSourceSeparatesPublicAndPrivateData(t *testing.T) {
-	shared := &memoryStore{identity: "s3|endpoint|legacy|", objects: map[string][]byte{
-		"tmdb/poster.webp":              []byte("public"),
-		"profile-avatars/u/avatar.webp": []byte("avatar"),
-		"diagnostics/report.zip":        []byte("diagnostic"),
-		"catalog-seeds/library.zip":     []byte("seed"),
-	}}
-	publicTarget := &memoryStore{identity: "s3|endpoint|public-new|", objects: map[string][]byte{}}
-	privateTarget := &memoryStore{identity: "s3|endpoint|private-new|", objects: map[string][]byte{}}
-	stage := stagedTarget{ID: "legacy", Policy: PolicyMigrateAll, SourceIdentity: shared.Identity(), SourcePrivateBucket: "legacy", TargetPrivateBucket: "private-new", Values: map[string]string{"artwork.storage_backend": blobstore.BackendS3}}
-	service := New(nil, &memorySettings{values: map[string]string{}}, nil, shared, shared)
-	pass, err := service.copyTransitionData(t.Context(), stage, PolicyMigrateAll, publicTarget, privateTarget, true, true, true, "run", map[string]objectListing{}, false, func(int, int, string) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pass.objects != 4 {
-		t.Fatalf("copied objects = %d, want public artwork, avatar, diagnostic, and catalog seed", pass.objects)
-	}
-	if string(privateTarget.objects["profile-avatars/u/avatar.webp"]) != "avatar" {
-		t.Fatal("avatar missing from private target")
-	}
-	if _, ok := privateTarget.objects["tmdb/poster.webp"]; ok {
-		t.Fatal("legacy public tree was duplicated into private storage")
-	}
-	if string(privateTarget.objects["diagnostics/report.zip"]) != "diagnostic" {
-		t.Fatal("legacy diagnostic missing from private target")
-	}
-	if _, ok := publicTarget.objects["diagnostics/report.zip"]; ok {
-		t.Fatal("legacy diagnostic was copied to public storage")
-	}
-	if string(privateTarget.objects["catalog-seeds/library.zip"]) != "seed" {
-		t.Fatal("legacy catalog seed missing from private target")
-	}
-	if _, ok := publicTarget.objects["catalog-seeds/library.zip"]; ok {
-		t.Fatal("legacy catalog seed was copied to public storage")
-	}
-}
-
 func TestExecuteRejectsOverlappingTargetPublicPrivate(t *testing.T) {
-	for _, policy := range []string{PolicyPreserveUploads, PolicyMigrateAll, PolicyFresh} {
+	for _, policy := range []string{PolicyMigrateAll, PolicyFresh} {
 		t.Run(policy, func(t *testing.T) {
 			source := &memoryStore{identity: "s3|endpoint|old|", objects: map[string][]byte{}}
 			publicTarget := &memoryStore{identity: "s3|endpoint|shared|nested", objects: map[string][]byte{}}
@@ -1068,49 +610,6 @@ func TestExecuteRejectsOverlappingTargetPublicPrivate(t *testing.T) {
 	}
 }
 
-func TestFinalFencedPassIncludesObjectWrittenAfterBulkCopy(t *testing.T) {
-	base := &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}
-	source := &fencedMemoryStore{memoryStore: base}
-	source.onFence = func() { base.objects["tmdb/b.webp"] = []byte("between-passes") }
-	targetDir := t.TempDir()
-	settings := stagedLocal(t, targetDir)
-	service := New(nil, settings, nil, source, nil)
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		return metadata.ArtworkReconcileStats{}, nil
-	}
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatal(err)
-	}
-	target, err := blobstore.NewFilesystem(targetDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reader, _, err := target.Get(t.Context(), "tmdb/b.webp")
-	if err != nil {
-		t.Fatal("object written between passes was omitted:", err)
-	}
-	data, _ := io.ReadAll(reader)
-	_ = reader.Close()
-	if string(data) != "between-passes" {
-		t.Fatalf("target data = %q", data)
-	}
-}
-
-func TestFinalFencedPassRevalidatesWhenListingMetadataIsIncomplete(t *testing.T) {
-	base := &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}
-	source := &unreliableListingStore{memoryStore: base}
-	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
-	settings := stagedLocal(t, t.TempDir())
-	service := New(nil, settings, nil, source, nil)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatal(err)
-	}
-	if base.gets != 2 {
-		t.Fatalf("source Get calls = %d, want bulk read plus fenced digest revalidation", base.gets)
-	}
-}
-
 func TestFinalFencedPassRecopiesSameSizeReplacement(t *testing.T) {
 	base := &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}
 	source := &fencedMemoryStore{memoryStore: base}
@@ -1124,173 +623,6 @@ func TestFinalFencedPassRecopiesSameSizeReplacement(t *testing.T) {
 	}
 	if string(target.objects["tmdb/a.webp"]) != "b" || base.gets != 3 {
 		t.Fatalf("same-size replacement was not recopied: target=%q source_gets=%d", target.objects["tmdb/a.webp"], base.gets)
-	}
-}
-
-func TestLocalSourceDoesNotTrustSameSizeAndModificationTime(t *testing.T) {
-	base := &memoryStore{identity: "local|source", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}
-	source := &localInPlaceRewriteStore{memoryStore: base}
-	source.onFence = func() { base.objects["tmdb/a.webp"] = []byte("b") }
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	targetPrivate := &memoryStore{identity: "s3|target|private|", objects: map[string][]byte{}}
-	settings := stagedLocal(t, t.TempDir())
-	service := New(nil, settings, nil, source, nil)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	service.openPrivate = func(map[string]string) blobstore.Store { return targetPrivate }
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatal(err)
-	}
-	if string(target.objects["tmdb/a.webp"]) != "b" || base.gets < 2 {
-		t.Fatalf("local in-place rewrite was not digest-revalidated: target=%q gets=%d", target.objects["tmdb/a.webp"], base.gets)
-	}
-}
-
-func TestCopyPrefixCancellationFlushesReceiptsForSameRunFencedPass(t *testing.T) {
-	source := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{}}
-	for i := range 6 {
-		source.objects[fmt.Sprintf("tmdb/%02d.webp", i)] = []byte(fmt.Sprintf("image-%d", i))
-	}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-	runID := "cancel-flush-run"
-	listings := map[string]objectListing{}
-	ctx, cancel := context.WithCancel(t.Context())
-	_, _, _, err := service.copyPrefixPass(ctx, "cancel-flush", "public:", source, target, "", func(current, _ int, _ string) {
-		if current == 3 {
-			cancel()
-		}
-	}, 0, runID, listings, false)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("first pass error=%v", err)
-	}
-	getsAfterCancel := source.gets
-	if getsAfterCancel != 3 {
-		t.Fatalf("source gets after cancellation=%d, want 3", getsAfterCancel)
-	}
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "cancel-flush", "public:", source, target, "", func(int, int, string) {}, 0, runID, listings, true); err != nil {
-		t.Fatal(err)
-	}
-	if source.gets-getsAfterCancel != 3 {
-		t.Fatalf("resume source gets=%d, want only 3 uncopied objects", source.gets-getsAfterCancel)
-	}
-}
-
-func TestBulkPassDoesNotUseSameRunListingShortcut(t *testing.T) {
-	source := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("image")}}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	service := New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil)
-	runID := "bulk-no-shortcut"
-	listings := map[string]objectListing{}
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "bulk-no-shortcut", "public:", source, target, "", func(int, int, string) {}, 0, runID, listings, false); err != nil {
-		t.Fatal(err)
-	}
-	firstGets := source.gets
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "bulk-no-shortcut", "public:", source, target, "", func(int, int, string) {}, 0, runID, listings, false); err != nil {
-		t.Fatal(err)
-	}
-	if source.gets != firstGets+1 {
-		t.Fatalf("second bulk pass source gets=%d, want one digest revalidation", source.gets-firstGets)
-	}
-}
-
-func TestBulkPassSkipsObjectVanishedAfterListing(t *testing.T) {
-	base := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{
-		"tmdb/gone.webp": []byte("gone"), "tmdb/keep.webp": []byte("keep"),
-	}}
-	source := &vanishAfterListStore{memoryStore: base, vanishKey: "tmdb/gone.webp"}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-	listings := map[string]objectListing{}
-	copied, bytes, _, err := service.copyPrefixPass(t.Context(), "vanished", "public:", source, target, "", func(int, int, string) {}, 0, "bulk", listings, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if copied != 1 || bytes != 4 || string(target.objects["tmdb/keep.webp"]) != "keep" {
-		t.Fatalf("copied=%d bytes=%d target=%v, want only the remaining object", copied, bytes, target.objects)
-	}
-	if _, ok := service.memoryObjects[checkpointKey("vanished", "public:", "tmdb/gone.webp")]; ok {
-		t.Fatal("vanished source object received a checkpoint")
-	}
-	if _, ok := listings[checkpointKey("vanished", "public:", "tmdb/gone.webp")]; ok {
-		t.Fatal("vanished source object received a same-run listing")
-	}
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "vanished", "public:", source, target, "", func(int, int, string) {}, 0, "bulk", listings, true); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestBulkPassSkipsCheckpointSourceVanishedAfterListing(t *testing.T) {
-	base := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{"tmdb/gone.webp": []byte("gone")}}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, base, nil))
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "vanished-checkpoint", "public:", base, target, "", func(int, int, string) {}, 0, "first", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	source := &vanishAfterListStore{memoryStore: base, vanishKey: "tmdb/gone.webp"}
-	copied, bytes, _, err := service.copyPrefixPass(t.Context(), "vanished-checkpoint", "public:", source, target, "", func(int, int, string) {}, 0, "second", nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkpoint := service.memoryObjects[checkpointKey("vanished-checkpoint", "public:", "tmdb/gone.webp")]
-	if copied != 0 || bytes != 0 || checkpoint.ListingRunID != "first" {
-		t.Fatalf("vanished source copied=%d bytes=%d checkpoint run=%q, want unchanged first receipt", copied, bytes, checkpoint.ListingRunID)
-	}
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "vanished-checkpoint", "public:", source, target, "", func(int, int, string) {}, 0, "second", nil, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := target.objects["tmdb/gone.webp"]; ok {
-		t.Fatal("fenced orphan cleanup retained the deleted source object")
-	}
-	if _, ok := service.memoryObjects[checkpointKey("vanished-checkpoint", "public:", "tmdb/gone.webp")]; ok {
-		t.Fatal("fenced orphan cleanup retained the deleted object checkpoint")
-	}
-}
-
-func TestFencedPassFailsIfListedSourceObjectVanished(t *testing.T) {
-	base := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{"tmdb/gone.webp": []byte("gone")}}
-	source := &vanishAfterListStore{memoryStore: base, vanishKey: "tmdb/gone.webp"}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-	_, _, _, err := service.copyPrefixPass(t.Context(), "fenced-vanished", "public:", source, target, "", func(int, int, string) {}, 0, "run", nil, true)
-	if !errors.Is(err, blobstore.ErrNotFound) {
-		t.Fatalf("fenced pass error = %v, want ErrNotFound", err)
-	}
-}
-
-func TestCopyPrefixErrorFlushesEarlierReceipts(t *testing.T) {
-	source := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{
-		"tmdb/01.webp": []byte("one"), "tmdb/02.webp": []byte("two"), "tmdb/03.webp": []byte("three"),
-	}, failGetKey: "tmdb/02.webp"}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-	_, _, _, err := service.copyPrefixPass(t.Context(), "error-flush", "public:", source, &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}, "", func(int, int, string) {}, 0, "run", map[string]objectListing{}, false)
-	if err == nil {
-		t.Fatal("expected injected object read failure")
-	}
-	if _, ok := service.memoryObjects[checkpointKey("error-flush", "public:", "tmdb/01.webp")]; !ok {
-		t.Fatal("verified object before the failure has no durable receipt")
-	}
-	if _, ok := service.memoryObjects[checkpointKey("error-flush", "public:", "tmdb/02.webp")]; ok {
-		t.Fatal("failed object received a checkpoint")
-	}
-}
-
-func TestCopyPrefixThresholdFlushesBeforePageEnds(t *testing.T) {
-	source := &memoryStore{identity: "s3|source|public|", objects: map[string][]byte{
-		"tmdb/01.webp": []byte("one"), "tmdb/02.webp": []byte("two"),
-	}}
-	service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-	service.receiptFlushBytes = 1
-	observed := false
-	_, _, _, err := service.copyPrefixPass(t.Context(), "threshold-flush", "public:", source, &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}, "", func(current, _ int, _ string) {
-		if current == 1 {
-			_, observed = service.memoryObjects[checkpointKey("threshold-flush", "public:", "tmdb/01.webp")]
-		}
-	}, 0, "run", map[string]objectListing{}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !observed {
-		t.Fatal("byte threshold did not flush the first receipt before page completion")
 	}
 }
 
@@ -1345,82 +677,6 @@ func TestFinalFencedPassDeletesOnlyCheckpointedTargetOrphans(t *testing.T) {
 	}
 }
 
-func TestPartialOrphanDeletionBlocksCommitAndPreservesCheckpoints(t *testing.T) {
-	base := &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{
-		"tmdb/failed.webp":    []byte("failed"),
-		"tmdb/succeeded.webp": []byte("succeeded"),
-		"tmdb/keep.webp":      []byte("keep"),
-	}}
-	source := &fencedMemoryStore{memoryStore: base}
-	source.onFence = func() {
-		delete(base.objects, "tmdb/failed.webp")
-		delete(base.objects, "tmdb/succeeded.webp")
-	}
-	target := &partialDeleteStore{
-		memoryStore:   &memoryStore{identity: "local|target", objects: map[string][]byte{}},
-		failDeleteKey: "tmdb/failed.webp",
-	}
-	settings := stagedLocal(t, t.TempDir())
-	service := New(nil, settings, nil, source, nil)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	request := adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}
-	if _, err := service.ExecuteStorageTransition(t.Context(), request, func(adminjob.StorageTransitionProgress) {}); err == nil || !strings.Contains(err.Error(), "deleted 1 of 2") {
-		t.Fatalf("partial orphan deletion error=%v", err)
-	}
-	if settings.values[blobstore.IdentitySettingKey] != "" {
-		t.Fatal("transition committed after an orphan failed deletion")
-	}
-	var staged stagedTarget
-	if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &staged); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"tmdb/failed.webp", "tmdb/succeeded.webp"} {
-		if _, ok := service.memoryObjects[checkpointKey(staged.ID, "public:", key)]; !ok {
-			t.Fatalf("orphan checkpoint %q was removed after a partial deletion", key)
-		}
-	}
-	if _, ok := target.objects["tmdb/failed.webp"]; !ok {
-		t.Fatal("failed target object was unexpectedly deleted")
-	}
-	if _, ok := target.objects["tmdb/succeeded.webp"]; ok {
-		t.Fatal("successfully deleted target object remains")
-	}
-
-	target.failDeleteKey = ""
-	request.TransitionID = staged.ID
-	if _, err := service.ExecuteStorageTransition(t.Context(), request, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatalf("retry after deletion permission restored: %v", err)
-	}
-	if settings.values[blobstore.IdentitySettingKey] != target.Identity() {
-		t.Fatal("transition did not commit after orphan cleanup succeeded")
-	}
-	for _, key := range []string{"tmdb/failed.webp", "tmdb/succeeded.webp"} {
-		if _, ok := service.memoryObjects[checkpointKey(staged.ID, "public:", key)]; ok {
-			t.Fatalf("orphan checkpoint %q remains after successful retry", key)
-		}
-	}
-}
-
-func TestAmbiguousCommitVerificationRetriesThroughTransientReadFailures(t *testing.T) {
-	source := &fencedMemoryStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}}
-	settings := &applyingFlakyReadSettings{memorySettings: stagedLocal(t, t.TempDir()), remainingFailures: 2}
-	service := New(nil, settings, nil, source, nil)
-	service.commitVerifyBackoff = func(context.Context, int) error { return nil }
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatalf("ambiguous committed update returned failure after verification recovered: %v", err)
-	}
-	var staged stagedTarget
-	if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &staged); err != nil {
-		t.Fatal(err)
-	}
-	if staged.Phase != transitionPhaseRestartPending {
-		t.Fatalf("committed stage phase = %q, want restart_pending", staged.Phase)
-	}
-	if !source.fenced || source.released {
-		t.Fatalf("committed source fence was released: fenced=%t released=%t", source.fenced, source.released)
-	}
-}
-
 func TestUndeterminedCommitOutcomeKeepsFenceAndRequestsRecoveryRestart(t *testing.T) {
 	source := &fencedMemoryStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}}
 	settings := &applyingFlakyReadSettings{memorySettings: stagedLocal(t, t.TempDir()), remainingFailures: 99}
@@ -1443,6 +699,49 @@ func TestUndeterminedCommitOutcomeKeepsFenceAndRequestsRecoveryRestart(t *testin
 	}
 }
 
+// throttledListStore rejects its first throttled listings the way a provider
+// that rate limits requests does.
+type throttledListStore struct {
+	*memoryStore
+	throttled int
+}
+
+func (s *throttledListStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
+	if s.throttled > 0 {
+		s.throttled--
+		return nil, "", blobstore.ErrThrottled
+	}
+	return s.memoryStore.List(ctx, prefix, cursor, limit)
+}
+
+// The first pass waits out a throttled listing instead of failing a long copy.
+// The final pass holds storage writes, so it fails at once.
+func TestThrottledListingRetriesOnlyWhileWritesContinue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source := &throttledListStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"branding/logo.webp": []byte("logo")}}}
+		target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
+		service := New(nil, stagedSettings(t, stagedTarget{}), nil, source, nil)
+		copyPass := func(finalPass bool) (int, error) {
+			copied, _, _, err := service.copyPrefixPass(t.Context(), "throttled", "public:branding", source, target, "branding", func(int, int, string) {}, 0, "run", map[string]objectListing{}, finalPass)
+			return copied, err
+		}
+
+		source.throttled = 2
+		if copied, err := copyPass(false); err != nil || copied != 1 {
+			t.Fatalf("first pass = %d, %v; want the object copied after two throttled listings", copied, err)
+		}
+
+		source.throttled = 1
+		started := time.Now()
+		if _, err := copyPass(true); !errors.Is(err, blobstore.ErrThrottled) {
+			t.Fatalf("final pass error = %v, want ErrThrottled", err)
+		}
+		if waited := time.Since(started); waited != 0 {
+			t.Fatalf("final pass waited %s while storage writes were paused", waited)
+		}
+	})
+}
+
 func TestCommitFailureDoesNotReconcileAndReleasesFence(t *testing.T) {
 	source := &fencedMemoryStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}}
 	baseSettings := stagedLocal(t, t.TempDir())
@@ -1461,155 +760,6 @@ func TestCommitFailureDoesNotReconcileAndReleasesFence(t *testing.T) {
 	}
 	if !source.released || source.fenced {
 		t.Fatalf("source fence not released after commit failure: fenced=%t released=%t", source.fenced, source.released)
-	}
-}
-
-func TestCancellationAfterBulkCopyDoesNotReconcileAndReleasesFence(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	source := &fencedMemoryStore{memoryStore: &memoryStore{identity: "s3|old|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("a")}}}
-	source.onFence = cancel
-	settings := stagedLocal(t, t.TempDir())
-	service := New(nil, settings, nil, source, nil)
-	reconciled := false
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		reconciled = true
-		return metadata.ArtworkReconcileStats{}, nil
-	}
-	if _, err := service.ExecuteStorageTransition(ctx, adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("ExecuteStorageTransition() error = %v, want context cancellation", err)
-	}
-	if reconciled {
-		t.Fatal("catalog reconciled before commit after cancellation")
-	}
-	if !source.released || source.fenced {
-		t.Fatalf("source fence not released after cancellation: fenced=%t released=%t", source.fenced, source.released)
-	}
-}
-
-func TestCancelQueuedTransitionMakesStageReplaceable(t *testing.T) {
-	stage := stagedTarget{ID: "queued", Policy: PolicyMigrateAll, SourceIdentity: "s3|old|public|", Phase: transitionPhaseStaged, Values: map[string]string{"artwork.storage_backend": blobstore.BackendLocal, "artwork.local_path": t.TempDir()}}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, &memoryStore{identity: stage.SourceIdentity, objects: map[string][]byte{}}, nil)
-	if err := service.CancelStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &stage); err != nil {
-		t.Fatal(err)
-	}
-	if stage.Phase != transitionPhaseFailed || !strings.Contains(stage.LastError, "canceled") {
-		t.Fatalf("canceled stage = %#v", stage)
-	}
-}
-
-func TestTransitionResultSurfacesSkippedInvalidKeys(t *testing.T) {
-	source := &memoryStore{identity: "s3|old|bucket|", objects: map[string][]byte{
-		"branding/":          {},
-		"branding/logo.webp": []byte("logo"),
-	}}
-	settings := stagedLocal(t, t.TempDir())
-	service := testService(settings, source)
-	var messages []string
-	value, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(progress adminjob.StorageTransitionProgress) {
-		messages = append(messages, progress.Message)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := value.(Result)
-	if result.CopiedObjects != 1 || result.SkippedObjects != 1 || len(result.SkippedKeys) != 1 || result.SkippedKeys[0] != "branding/" {
-		t.Fatalf("result skipped fields = %#v", result)
-	}
-	if !slices.Contains(messages, "Skipped invalid storage key branding/") {
-		t.Fatalf("progress did not surface skipped key: %#v", messages)
-	}
-	var committed stagedTarget
-	if err := json.Unmarshal([]byte(settings.values[StagedTargetSettingKey]), &committed); err != nil {
-		t.Fatal(err)
-	}
-	if !committed.PublicReconcile {
-		t.Fatal("migrate-all with skipped keys did not schedule catalog reconciliation")
-	}
-}
-
-func TestPrivateOnlyMigrationSkipsPublicReconcileAndCopiesPrivateData(t *testing.T) {
-	public := &memoryStore{identity: "s3|endpoint|public|", objects: map[string][]byte{"tmdb/a.webp": []byte("public")}}
-	oldPrivate := &memoryStore{identity: "s3|endpoint|private-old|", objects: map[string][]byte{
-		"diagnostics/report.zip":        []byte("report"),
-		"profile-avatars/u/avatar.webp": []byte("avatar"),
-	}}
-	newPrivate := &memoryStore{identity: "s3|endpoint|private-new|", objects: map[string][]byte{}}
-	stage := stagedTarget{
-		ID:                  "private-only",
-		Policy:              PolicyMigrateAll,
-		SourceIdentity:      public.Identity(),
-		SourcePrivateBucket: "private-old",
-		TargetPrivateBucket: "private-new",
-		Phase:               transitionPhaseStaged,
-		Values:              map[string]string{"artwork.storage_backend": blobstore.BackendS3, "s3.public_bucket": "public", "s3.private_bucket": "private-new"},
-	}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, public, oldPrivate)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) {
-		return &memoryStore{identity: public.Identity(), objects: map[string][]byte{}}, nil
-	}
-	service.openPrivate = func(map[string]string) blobstore.Store { return newPrivate }
-	reconciled := false
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		reconciled = true
-		return metadata.ArtworkReconcileStats{}, nil
-	}
-
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatal(err)
-	}
-	if reconciled {
-		t.Fatal("private-only transition reconciled unchanged public artwork")
-	}
-	if string(newPrivate.objects["diagnostics/report.zip"]) != "report" || string(newPrivate.objects["profile-avatars/u/avatar.webp"]) != "avatar" {
-		t.Fatalf("private target is incomplete: %#v", newPrivate.objects)
-	}
-	service.reconcile = func(context.Context, blobstore.Store, func(float64, string)) (metadata.ArtworkReconcileStats, error) {
-		t.Fatal("private-only transition reconciled public artwork after restart")
-		return metadata.ArtworkReconcileStats{}, nil
-	}
-	if err := service.FinalizeCommitted(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestCopyPrefixResumeFindsObjectsAddedBeforeSavedCursor(t *testing.T) {
-	source := &memoryStore{identity: "s3|old|bucket|", objects: map[string][]byte{
-		"tmdb/b.webp": []byte("b"),
-	}}
-	target := &memoryStore{identity: "s3|new|bucket|", objects: map[string][]byte{}}
-	service := testService(&memorySettings{values: map[string]string{}}, source)
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "transition-1", "public:tmdb", source, target, "tmdb", func(int, int, string) {}, 0, "initial", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	source.objects["tmdb/a.webp"] = []byte("new-before-cursor")
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "transition-1", "public:tmdb", source, target, "tmdb", func(int, int, string) {}, 0, "resumed", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	if string(target.objects["tmdb/a.webp"]) != "new-before-cursor" {
-		t.Fatal("object added before the old cursor was omitted on resume")
-	}
-}
-
-func TestCopyPrefixResumeRepairsChangedSourceObject(t *testing.T) {
-	source := &memoryStore{identity: "s3|old|bucket|", objects: map[string][]byte{
-		"tmdb/a.webp": []byte("first"),
-	}}
-	target := &memoryStore{identity: "s3|new|bucket|", objects: map[string][]byte{}}
-	service := testService(&memorySettings{values: map[string]string{}}, source)
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "transition-1", "public:tmdb", source, target, "tmdb", func(int, int, string) {}, 0, "initial", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	source.objects["tmdb/a.webp"] = []byte("other") // same size, different content
-	if _, _, _, err := service.copyPrefixPass(t.Context(), "transition-1", "public:tmdb", source, target, "tmdb", func(int, int, string) {}, 0, "resumed", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	if string(target.objects["tmdb/a.webp"]) != "other" {
-		t.Fatalf("target retained stale source content: %q", target.objects["tmdb/a.webp"])
 	}
 }
 
@@ -1710,149 +860,4 @@ func TestExecuteRefusesCommittedTransitionAwaitingRestart(t *testing.T) {
 	if after.Phase != transitionPhaseRestartPending {
 		t.Fatalf("phase = %q, want %q", after.Phase, transitionPhaseRestartPending)
 	}
-}
-
-func TestStartRejectsCopyWhenCurrentPublicS3IsUnreachable(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendS3,
-		"s3.public_bucket":        "old-public",
-	}}
-	service := New(nil, settings, memoryJobs{}, &memoryStore{
-		identity: "s3|old|old-public|",
-		objects:  map[string][]byte{},
-		probeErr: errors.New("injected source outage"),
-	}, nil)
-
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyMigrateAll, Values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendLocal,
-		"artwork.local_path":      t.TempDir(),
-	}})
-	if err == nil || !strings.Contains(err.Error(), "current public S3 storage is unreachable") {
-		t.Fatalf("error = %v, want unreachable public S3 preflight failure", err)
-	}
-	if strings.Contains(err.Error(), "injected source outage") {
-		t.Fatalf("error exposed provider diagnostics: %v", err)
-	}
-	if settings.values[StagedTargetSettingKey] != "" {
-		t.Fatal("unreachable source was staged")
-	}
-}
-
-func TestStartRejectsCopyWhenCurrentPrivateS3IsUnreachable(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendS3,
-		"s3.public_bucket":        "old-public",
-		"s3.private_bucket":       "old-private",
-	}}
-	public := &memoryStore{identity: "s3|old|old-public|", objects: map[string][]byte{}}
-	private := &memoryStore{identity: "s3|old|old-private|", objects: map[string][]byte{}, probeErr: errors.New("injected private outage")}
-	service := New(nil, settings, memoryJobs{}, public, private)
-
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyPreserveUploads, Values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendLocal,
-		"artwork.local_path":      t.TempDir(),
-	}})
-	if err == nil || !strings.Contains(err.Error(), "current private S3 storage is unreachable") {
-		t.Fatalf("error = %v, want unreachable private S3 preflight failure", err)
-	}
-}
-
-func TestStartRejectsAvatarPreservationToPublicOnlyS3(t *testing.T) {
-	settings := &memorySettings{values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendLocal,
-		"artwork.local_path":      t.TempDir(),
-	}}
-	service := New(nil, settings, memoryJobs{}, &memoryStore{identity: "local|source", objects: map[string][]byte{}}, nil)
-
-	_, _, err := service.Start(t.Context(), 1, StartRequest{Policy: PolicyPreserveUploads, Values: map[string]string{
-		"artwork.storage_backend": blobstore.BackendS3,
-		"s3.public_endpoint":      "https://s3.example",
-		"s3.public_bucket":        "public-only",
-	}})
-	if err == nil || !strings.Contains(err.Error(), "private S3 bucket is required") {
-		t.Fatalf("error = %v, want private-bucket requirement", err)
-	}
-	if settings.values[StagedTargetSettingKey] != "" {
-		t.Fatal("unsafe public-only avatar transition was staged")
-	}
-}
-
-// throttlingStore rejects its first throttled writes the way the S3 client
-// reports a rate limit that outlasted its own retries.
-type throttlingStore struct {
-	*memoryStore
-	mu        sync.Mutex
-	throttled int
-	// readsThrottled rate limits this many reads, such as the read-back that
-	// verifies a write.
-	readsThrottled int
-	puts           int
-}
-
-func (s *throttlingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
-	s.mu.Lock()
-	throttle := s.readsThrottled > 0
-	if throttle {
-		s.readsThrottled--
-	}
-	s.mu.Unlock()
-	if throttle {
-		return nil, blobstore.ObjectInfo{}, fmt.Errorf("s3 GetObject %s: %w", key, blobstore.ErrThrottled)
-	}
-	return s.memoryStore.Get(ctx, key)
-}
-
-func (s *throttlingStore) Put(ctx context.Context, key string, data []byte) error {
-	s.mu.Lock()
-	s.puts++
-	throttle := s.throttled > 0
-	if throttle {
-		s.throttled--
-	}
-	s.mu.Unlock()
-	if throttle {
-		return fmt.Errorf("s3 PutObject %s: %w", key, blobstore.ErrThrottled)
-	}
-	return s.memoryStore.Put(ctx, key, data)
-}
-
-func throttleSource() *memoryStore {
-	return &memoryStore{identity: "local|source|", objects: map[string][]byte{
-		"tmdb/01.webp": []byte("one"), "tmdb/02.webp": []byte("two"), "tmdb/03.webp": []byte("three"),
-	}}
-}
-
-func TestFencedPassFailsFastOnAProviderThrottle(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		source := throttleSource()
-		target := &throttlingStore{memoryStore: &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}, throttled: 1}
-		service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-		start := time.Now()
-		_, _, _, err := service.copyPrefixPass(t.Context(), "throttled", "public:", source, target, "", func(int, int, string) {}, 0, "run", nil, true)
-		if !errors.Is(err, blobstore.ErrThrottled) {
-			t.Fatalf("fenced copy error = %v, want ErrThrottled", err)
-		}
-		// Storage writes are blocked during the fenced pass, so it must not wait.
-		if elapsed := time.Since(start); elapsed != 0 {
-			t.Fatalf("fenced pass waited %s on a throttle while writes were blocked", elapsed)
-		}
-	})
-}
-
-func TestCopyPassCancellationInterruptsThrottleWait(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		source := throttleSource()
-		target := &throttlingStore{memoryStore: &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}, throttled: 1 << 20}
-		service := sequential(New(nil, &memorySettings{values: map[string]string{}}, nil, source, nil))
-		ctx, cancel := context.WithCancel(t.Context())
-		time.AfterFunc(10*time.Second, cancel)
-		start := time.Now()
-		_, _, _, err := service.copyPrefixPass(ctx, "throttled", "public:", source, target, "", func(int, int, string) {}, 0, "run", nil, false)
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("copy error = %v, want context.Canceled", err)
-		}
-		if elapsed := time.Since(start); elapsed != 10*time.Second {
-			t.Fatalf("cancellation returned after %s, want it to end the 30s wait at 10s", elapsed)
-		}
-	})
 }

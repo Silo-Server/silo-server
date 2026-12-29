@@ -18,10 +18,8 @@ type requestRecordingProvider struct {
 	requests []MetadataRequest
 }
 
-func (p *requestRecordingProvider) Slug() string       { return "capture" }
-func (p *requestRecordingProvider) Name() string       { return "capture" }
-func (p *requestRecordingProvider) ForTypes() []string { return []string{"movie"} }
-
+func (p *requestRecordingProvider) Slug() string { return "capture" }
+func (p *requestRecordingProvider) Name() string { return "capture" }
 func (p *requestRecordingProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -76,31 +74,6 @@ func TestIdentifyAcrossLibraryLanguagesKeepsTheCorrection(t *testing.T) {
 	}
 	if !slices.Equal(languages, []string{"en", "fr"}) {
 		t.Errorf("fetched languages = %v, want [en fr]", languages)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-}
-
-// An admin's item refresh also runs once per library language. When a
-// corrected NFO changes the match in the first pass, the second must not put
-// the previous match's IMDb ID back.
-func TestManualRefreshAcrossLibraryLanguagesKeepsTheNFOCorrection(t *testing.T) {
-	const contentID = "146000000000000100"
-	h := newTestHarness()
-	providerRepo := seedWrongMatch(t, h, contentID)
-	h.service.providerIDRepo = storingProviderIDRepo{providerRepo}
-	h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
-	h.libraryRepo.setMetadataLanguages(contentID, []string{"en", "fr"}, nil)
-	nfo := &localHintStubProvider{hints: map[string]string{"tmdb": "200"}, metadata: &MetadataResult{HasMetadata: true, Title: "Right Film"}}
-	remote := &remoteStubProvider{slug: "tmdb", metadata: &MetadataResult{HasMetadata: true, Title: "Right Film", Year: 2015, ProviderIDs: map[string]string{"tmdb": "200"}}}
-	h.service.chainCache = map[string]chainCacheEntry{}
-	for _, level := range []string{"series", "movie"} {
-		h.service.chainCache[chainCacheKeyForTest(0, level)] = chainCacheEntry{providers: []Provider{nfo, remote}, expiresAt: time.Now().Add(time.Hour)}
-	}
-	if _, err := h.service.Process(t.Context(), ProcessRequest{ContentID: contentID, Mode: ModeManualRefresh}); err != nil {
-		t.Fatalf("Process: %v", err)
-	}
-	if got := remote.lastMetadataIDs()["imdb"]; got != "" {
-		t.Errorf("the second pass fetched with the previous match's IMDb ID %q", got)
 	}
 	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
 }

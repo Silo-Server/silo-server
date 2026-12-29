@@ -64,16 +64,6 @@ func Load() (*Manifest, error) {
 	return loaded, loadedErr
 }
 
-// MustLoad returns the embedded manifest or panics. For use in server startup
-// where a broken embedded contract cannot be recovered from.
-func MustLoad() *Manifest {
-	m, err := Load()
-	if err != nil {
-		panic(fmt.Sprintf("settingscontract: embedded manifest is invalid: %v", err))
-	}
-	return m
-}
-
 // RawBytes returns the embedded manifest file exactly as checked in.
 func RawBytes() ([]byte, error) {
 	if _, err := Load(); err != nil {
@@ -94,15 +84,6 @@ func SchemaBytes() (map[string][]byte, error) {
 		out[name] = append([]byte(nil), body...)
 	}
 	return out, nil
-}
-
-// ObjectSchema returns the compiled JSON Schema for an object-typed value.
-func ObjectSchema(ref string) (*jsonschema.Schema, bool) {
-	if _, err := Load(); err != nil {
-		return nil, false
-	}
-	schema, ok := objSchemas[ref]
-	return schema, ok
 }
 
 // ObjectSchemas returns every compiled object schema, keyed by schema_ref.
@@ -205,7 +186,7 @@ func compileObjectSchemas(fsys fs.FS) (map[string][]byte, map[string]*jsonschema
 		name := entry.Name()
 		// schema_ref can only name a .json file, so anything else here is not a
 		// value schema. Parsing it anyway would turn a stray file — an editor
-		// backup, a .DS_Store — into a panic at startup via MustLoad.
+		// backup, a .DS_Store — into a load failure at startup.
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}

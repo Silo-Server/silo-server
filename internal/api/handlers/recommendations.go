@@ -22,7 +22,7 @@ type recommendationsEngine interface {
 	SimilarItems(ctx context.Context, userID int, profileID, itemID string, limit int, filter catalog.AccessFilter) ([]recommendations.ScoredItem, error)
 	SimilarItemsWithReasons(ctx context.Context, userID int, profileID, itemID string, limit int, filter catalog.AccessFilter) ([]recommendations.ScoredItem, error)
 	BecauseYouWatched(ctx context.Context, userID int, profileID string, sourceItemID string, limit int, filter catalog.AccessFilter) ([]recommendations.ScoredItem, error)
-	GetTasteProfileSummary(ctx context.Context, userID int, profileID string) (*recommendations.TasteProfileSummary, error)
+	GetTasteProfileSummary(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) (*recommendations.TasteProfileSummary, error)
 }
 
 // accessibleItemIDFilter keeps the item IDs an access filter admits.
@@ -76,7 +76,7 @@ type TasteSeedRefresher interface {
 
 type discoverFetcher interface {
 	FetchItemsByContentIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, error)
-	FetchEpisodesByContentIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]sections.SectionItemMeta, error)
+	FetchPresentEpisodesByContentIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]sections.SectionItemMeta, error)
 	ListOverlaySummaries(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]*models.OverlaySummary, error)
 }
 
@@ -192,7 +192,7 @@ func (h *RecommendationsHandler) watchedItemIDSet(ctx context.Context, userID in
 
 // skippedItemIDSet is the titles a live recommendation list leaves out for the
 // profile: its watched set and the titles it marked Not interested. The
-// watched set may be shared (see recommendations.WithWatchedSetMemo), so a
+// watched set may be shared (see recommendations.WithSignalMemo), so a
 // profile with marks gets a copy. Marks that cannot be read are logged and
 // left out, so a failed read never also undoes the watched filter.
 func (h *RecommendationsHandler) skippedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {

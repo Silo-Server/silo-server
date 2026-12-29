@@ -2,10 +2,20 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getAccessToken, setAccessToken } from "../api/client";
 import { restoreUserSession } from "../api/v2/account";
 import {
-  clearStoredImpersonationAdminSession,
+  AdminSessionReplacedError,
   loadStoredImpersonationAdminSession,
-  saveStoredImpersonationAdminSession,
+  preserveImpersonationAdminSession,
 } from "./impersonationSession";
+
+/** The unverified part of a token the server signs: who it is for, and who is viewing as them. */
+function token(name: string, userId: number, impersonatorUserId?: number): string {
+  const claims = {
+    user_id: userId,
+    session_id: `session-${userId}`,
+    impersonator_user_id: impersonatorUserId,
+  };
+  return `${name}.${btoa(JSON.stringify(claims))}.sig`;
+}
 
 describe("impersonationSession", () => {
   beforeEach(() => {
@@ -55,39 +65,22 @@ describe("impersonationSession", () => {
     localStorage.clear();
   });
 
-  it("round-trips preserved admin tokens and return path", () => {
-    saveStoredImpersonationAdminSession({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
+  it("keeps the administrator's own refresh token, or refuses when it is gone", () => {
+    const access = token("access", 9);
+    const own = { accessToken: access, refreshToken: token("refresh", 9) };
+    preserveImpersonationAdminSession(access, own.refreshToken, "/admin/users/2");
 
-    expect(loadStoredImpersonationAdminSession()).toEqual({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
-  });
+    // Another tab is viewing as user 2, so the stored token is that session's.
+    preserveImpersonationAdminSession(access, token("refresh", 2, 9), "/admin/users/3");
+    const preserved = { ...own, returnPath: "/admin/users/3" };
+    expect(loadStoredImpersonationAdminSession()).toEqual(preserved);
 
-  it("stores and clears the preserved admin session in localStorage to match auth scope", () => {
-    saveStoredImpersonationAdminSession({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      returnPath: "/admin/users/42",
-    });
-
-    expect(localStorage.getItem("impersonation_admin_session")).toBe(
-      JSON.stringify({
-        accessToken: "admin-access",
-        refreshToken: "admin-refresh",
-        returnPath: "/admin/users/42",
-      }),
-    );
-    expect(sessionStorage.getItem("impersonation_admin_session")).toBeNull();
-
-    clearStoredImpersonationAdminSession();
-
-    expect(localStorage.getItem("impersonation_admin_session")).toBeNull();
+    // Another account signed in instead: its token must not become the administrator's.
+    localStorage.clear();
+    expect(() =>
+      preserveImpersonationAdminSession(access, token("refresh", 1), "/admin/users/3"),
+    ).toThrow(AdminSessionReplacedError);
+    expect(loadStoredImpersonationAdminSession()).toBeNull();
   });
 
   it("validates a stored admin session without mutating global auth state", async () => {

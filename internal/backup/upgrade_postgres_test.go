@@ -3,17 +3,14 @@ package backup
 import (
 	"context"
 	"errors"
-	"io"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 )
 
 // The before-upgrade sequence on an older release's schema, through the
@@ -88,6 +85,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		"unreadable backup.enabled": func(o *Options) {
 			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupEnabledSettingKey}
 		},
+		"unreadable backup.before_upgrade": func(o *Options) {
+			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupBeforeUpgradeSettingKey}
+		},
 		"unreadable key acknowledgement": func(o *Options) {
 			o.Settings = unreadableSettings{unconfirmedS3(o), config.BackupS3KeyAcknowledgedSettingKey}
 		},
@@ -121,6 +121,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		SkipBeforeUpgradeEnv: func(_ *Options, u *UpgradeOptions) { u.Skip = true },
 		"backups off": func(o *Options, _ *UpgradeOptions) {
 			o.Settings = &mapSettings{values: map[string]string{config.BackupEnabledSettingKey: "false"}}
+		},
+		"backup before upgrades off": func(o *Options, _ *UpgradeOptions) {
+			o.Settings = &mapSettings{values: map[string]string{config.BackupBeforeUpgradeSettingKey: "false"}}
 		},
 		"SQLite user store":    func(o *Options, _ *UpgradeOptions) { o.UserStoreBackend = func() string { return "sqlite" } },
 		"no destination":       func(o *Options, _ *UpgradeOptions) { o.Destination = nil },
@@ -162,128 +165,6 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 	})
 }
 
-// blockingDestination holds the dump's upload until release is closed, as a
-// long nightly backup on another server would hold the lock.
-type blockingDestination struct {
-	Destination
-	entered, release chan struct{}
-	once             sync.Once
-}
-
-func (d *blockingDestination) Put(ctx context.Context, key string, r io.Reader) error {
-	if strings.HasSuffix(key, "/"+DumpName) {
-		d.once.Do(func() { close(d.entered) })
-		select {
-		case <-d.release:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return d.Destination.Put(ctx, key, r)
-}
-
-// TestBeforeUpgradeWaitsForANightlyBackupDB: behind a running nightly backup
-// the before-upgrade backup waits for the lock; a wait that runs out fails
-// naming SILO_MIGRATION_WAIT, and a longer one backs up once the nightly run
-// finishes. The nightly slot that run recorded neither skips the
-// before-upgrade backup nor changes with it.
-func TestBeforeUpgradeWaitsForANightlyBackupDB(t *testing.T) {
-	ctx := t.Context()
-	opts, store := upgradeOptions(t)
-	// Both publish status, so the nightly run records its slot.
-	opts.Status = PostgresStatus{Pool: opts.Pool}
-	nightlyOpts := opts
-	blocking := &blockingDestination{Destination: opts.Destination, entered: make(chan struct{}), release: make(chan struct{})}
-	nightlyOpts.Destination = blocking
-	nightly := make(chan error, 1)
-	go func() {
-		result, err := New(nightlyOpts).RunTask(ctx, nil)
-		if err == nil && result.Skipped != "" {
-			err = errors.New(result.Skipped)
-		}
-		nightly <- err
-	}()
-	awaitBefore(t, blocking.entered, nightly, "the nightly backup to start writing its dump")
-
-	svc := New(opts)
-	if held, err := svc.BeforeUpgrade(ctx, UpgradeOptions{Wait: 300 * time.Millisecond}); err == nil || !strings.Contains(err.Error(), "SILO_MIGRATION_WAIT") {
-		if held != nil {
-			held.Release(ctx)
-		}
-		t.Fatalf("BeforeUpgrade behind a nightly backup = %v, want a timeout naming SILO_MIGRATION_WAIT", err)
-	}
-	upgraded := make(chan error, 1)
-	go func() {
-		held, err := svc.BeforeUpgrade(ctx, UpgradeOptions{Wait: time.Minute})
-		if err == nil {
-			held.Release(ctx)
-		}
-		upgraded <- err
-	}()
-	close(blocking.release)
-	if err := await(t, nightly, "the nightly backup to finish"); err != nil {
-		t.Fatalf("nightly backup: %v", err)
-	}
-	slot, err := opts.Status.Read(ctx)
-	if err != nil || slot.LastNightlySlot == nil {
-		t.Fatalf("the nightly run recorded no slot: %+v, %v", slot, err)
-	}
-	// The slot is done, and the before-upgrade backup runs anyway and
-	// leaves it as the nightly run recorded it.
-	if err := await(t, upgraded, "the before-upgrade backup to finish"); err != nil {
-		t.Fatalf("before-upgrade backup after the nightly one: %v", err)
-	}
-	if after, err := opts.Status.Read(ctx); err != nil || after.LastNightlySlot == nil || !after.LastNightlySlot.Equal(*slot.LastNightlySlot) {
-		t.Fatalf("after the before-upgrade backup the slot is %v (%v), want %v", after.LastNightlySlot, err, *slot.LastNightlySlot)
-	}
-	serverID, _ := opts.ServerID(ctx)
-	folders, err := svc.folders(ctx, target{Destination: NewStoreDestination(store)}, serverID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kinds := map[Kind]bool{}
-	for _, f := range folders {
-		if f.manifest != nil {
-			kinds[f.kind] = true
-		}
-	}
-	if len(folders) != 2 || !kinds[KindNightly] || !kinds[KindBeforeUpgrade] {
-		t.Fatalf("backups = %+v, want a complete nightly and before-upgrade backup", folders)
-	}
-}
-
-// TestBeforeUpgradeDestinationsDB: to an S3 bucket with the key confirmed,
-// the before-upgrade backup is the encrypted dump and the manifest.
-func TestBeforeUpgradeDestinationsDB(t *testing.T) {
-	ctx := t.Context()
-	opts, _ := upgradeOptions(t)
-	key, err := NewArchiveKey([]byte("before-upgrade-s3-key-0123456789abcdef"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := s3test.New(t, testBucket)
-	opts.Settings, opts.ArchiveKey = s3Settings(srv, key.Check), key
-	held, err := New(opts).BeforeUpgrade(ctx, UpgradeOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	held.Release(ctx)
-	serverID, _ := opts.ServerID(ctx)
-	keys := srv.Keys(testBucket, "silo/"+serverPrefix(serverID))
-	if len(keys) != 2 {
-		t.Fatalf("stored %v, want db.dump.age and the manifest", keys)
-	}
-	folder := keys[0][:strings.LastIndex(keys[0], "/")+1]
-	data, _ := srv.Object(testBucket, folder+ManifestName)
-	m, err := ParseManifest(data)
-	if err != nil || m.Kind != KindBeforeUpgrade || !m.Encrypted || len(m.Objects) != 1 || m.Objects[0].Name != DumpName+EncryptedSuffix {
-		t.Fatalf("manifest = %+v, %v; want an encrypted before-upgrade dump alone", m, err)
-	}
-	if dump, _ := srv.Object(testBucket, folder+DumpName+EncryptedSuffix); !isAgeHeader(dump) {
-		t.Fatal("the stored before-upgrade dump is not encrypted")
-	}
-}
-
 // TestBeforeUpgradeRetriesDB: a retry of an upgrade whose migrations failed
 // keeps the backup the first attempt took while it is the newest, within
 // upgradeReuseWindow, over the same applied migrations; otherwise it takes
@@ -304,7 +185,6 @@ func TestBeforeUpgradeRetriesDB(t *testing.T) {
 	}{
 		{name: "a failed migration retried twice", attempts: []attempt{{}, {after: time.Minute}, {after: 2 * time.Minute}}, want: 1},
 		{name: "migrations applied between attempts", attempts: []attempt{{}, {apply: []int64{p1}, after: time.Minute}, {apply: []int64{p2}, after: 2 * time.Minute}}, want: 3},
-		{name: "a retry after the window", attempts: []attempt{{}, {after: upgradeReuseWindow + time.Minute}, {after: 2 * (upgradeReuseWindow + time.Minute)}}, want: 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

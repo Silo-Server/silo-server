@@ -1,0 +1,33 @@
+package api
+
+import (
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/noderecipe"
+	"github.com/Silo-Server/silo-server/internal/proxyauth"
+)
+
+// proxyGrantAuthority is the authority of POST self/proxy/authorize: the
+// decision on a header-authenticated media request a proxy received. It is
+// proxyauth.Decide over the proxy grant store, the login sessions and the
+// deny markers. Without Postgres or Redis this server cannot decide, and the
+// route answers 501.
+func (d Dependencies) proxyGrantAuthority() nodecontrol.ProxyGrantAuthority {
+	if d.DB == nil || d.RedisClient == nil || d.Config == nil {
+		return nil
+	}
+	secret := func() string { return d.CurrentConfig().Auth.JWTSecret }
+	authority := proxyauth.Authority{
+		Secret: secret,
+		Grants: noderecipe.NewProxyGrantStore(d.RedisClient, 0),
+		Logins: auth.NewSessionRepository(d.DB),
+	}
+	// Never a nil pointer inside the interface.
+	if deny := d.streamDeny(); deny != nil {
+		authority.Deny = deny
+	}
+	return &proxyauth.Core{
+		Authority:   authority,
+		RelayProofs: proxyauth.NewRelayProofs(secret),
+	}
+}

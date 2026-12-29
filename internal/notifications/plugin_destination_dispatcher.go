@@ -3,6 +3,8 @@ package notifications
 import (
 	"context"
 	"log/slog"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 // PluginDestinationDispatcher sends a delivery's plugin destination
@@ -21,9 +23,10 @@ func newPluginDestinationDispatcher(sender *pluginDestinationSender) *PluginDest
 		process:      sender.processAttempt,
 		// Plugins may not be wired yet at startup; sweeping then would only
 		// claim attempts to leave them for the next lease.
-		enabled:    func(context.Context) bool { return sender.host() != nil },
-		claimDue:   sender.repo.ClaimDue,
-		claimLimit: pluginDestinationClaimLimit,
+		enabled:       func(context.Context) bool { return sender.host() != nil },
+		attemptsTable: "plugin_destination_delivery_attempts",
+		claimDue:      sender.repo.ClaimDue,
+		claimLimit:    pluginDestinationClaimLimit,
 	}}
 }
 
@@ -40,6 +43,6 @@ func (d *PluginDestinationDispatcher) Dispatch(_ context.Context, delivery Deliv
 }
 
 // Run sends queued deliveries and sweeps retries until ctx is canceled.
-func (d *PluginDestinationDispatcher) Run(ctx context.Context) {
-	d.core.run(ctx)
+func (d *PluginDestinationDispatcher) Run(ctx context.Context, queues *workpoll.Poller) {
+	d.core.run(ctx, queues)
 }

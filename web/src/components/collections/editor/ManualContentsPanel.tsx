@@ -30,6 +30,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
 import { Check, GripVertical, Loader2, Plus, Search, Undo2, X } from "lucide-react";
 
+import { fetchAdminTitles } from "@/api/adminCollections";
 import type { BrowseItem } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,6 +68,7 @@ import { cn } from "@/lib/utils";
 
 import { OrderBlock } from "../fields/OrderBlock";
 import { numberText, useT, type Translate } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { useMotionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { isImeComposing } from "@/lib/imeComposition";
 
@@ -89,9 +91,15 @@ interface TitleInfo {
 /** The title types `manual.typeLabel` names; any other shows as the server sent it. */
 const TYPE_LABELS: ReadonlySet<string> = new Set(["movie", "series", "season", "episode"]);
 
-function infoOf(item: BrowseItem): TitleInfo {
+function infoOf(
+  t: Translate,
+  item: Pick<BrowseItem, "title" | "type" | "episode_number"> & {
+    year?: number;
+    poster_url?: string;
+  },
+): TitleInfo {
   return {
-    title: item.title,
+    title: episodeName(t, item.episode_number, item.title),
     year: item.year || undefined,
     type: item.type,
     posterUrl: item.poster_url || undefined,
@@ -302,9 +310,11 @@ function TitleSearch({
             >
               <Poster url={item.poster_url} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.875rem] font-semibold">{item.title}</span>
+                <span className="block truncate text-[0.875rem] font-semibold">
+                  {infoOf(t, item).title}
+                </span>
                 <span className="text-muted-foreground block truncate text-[0.78125rem]">
-                  {metaOf(t, infoOf(item))}
+                  {metaOf(t, infoOf(t, item))}
                 </span>
               </span>
               <span
@@ -329,8 +339,14 @@ function TitleSearch({
 }
 
 function Poster({ url }: { url?: string }) {
-  return url ? (
-    <img src={url} alt="" className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover" />
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return url && url !== failedUrl ? (
+    <img
+      src={url}
+      alt=""
+      onError={() => setFailedUrl(url)}
+      className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover"
+    />
   ) : (
     <span aria-hidden className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md" />
   );
@@ -465,6 +481,8 @@ export interface ManualContentsPanelProps {
   scope: CollectionScope;
   /** Unset until the collection exists: titles are staged instead. */
   collectionId?: string;
+  /** Saved to hide watched titles, which the catalog then leaves out for this profile. */
+  hidesWatched?: boolean;
   /** The libraries the search covers: a server collection's own; none means all the viewer's. */
   searchLibraries: Array<{ id: number; name: string }>;
   /** The Libraries line, server only. */
@@ -496,6 +514,7 @@ export interface TitleWrites {
 export function ManualContentsPanel({
   scope,
   collectionId,
+  hidesWatched = false,
   searchLibraries,
   librariesLine,
   staged,
@@ -554,10 +573,26 @@ export function ManualContentsPanel({
     enabled: created,
     staleTime: 60 * 1000,
   });
+  const shownIds = new Set(catalogTitles.data?.map((item) => item.content_id));
+  const hiddenIds =
+    hidesWatched && catalogTitles.data
+      ? loaded.map((item) => item.media_item_id).filter((id) => !shownIds.has(id))
+      : [];
+  const hiddenTitles = useQuery({
+    queryKey: [...catalogKeys.all, "collectionHiddenTitles", collectionId, "page", hiddenIds],
+    queryFn: ({ signal }) => fetchAdminTitles(hiddenIds, signal),
+    enabled: hiddenIds.length > 0,
+    staleTime: 60 * 1000,
+  });
   const catalogInfo = useMemo(
     () =>
-      Object.fromEntries((catalogTitles.data ?? []).map((item) => [item.content_id, infoOf(item)])),
-    [catalogTitles.data],
+      Object.fromEntries(
+        [...(catalogTitles.data ?? []), ...(hiddenTitles.data ?? [])].map((item) => [
+          item.content_id,
+          infoOf(t, item),
+        ]),
+      ),
+    [catalogTitles.data, hiddenTitles.data, t],
   );
   const infoFor = useCallback(
     (id: string, title?: string): TitleInfo | undefined => {
@@ -619,7 +654,7 @@ export function ManualContentsPanel({
   }
 
   async function add(item: BrowseItem) {
-    setKnown((current) => ({ ...current, [item.content_id]: infoOf(item) }));
+    setKnown((current) => ({ ...current, [item.content_id]: infoOf(t, item) }));
     setProblem(null);
     if (!collectionId) {
       if (!staged.includes(item.content_id)) onStagedChange([...staged, item.content_id]);
@@ -637,7 +672,7 @@ export function ManualContentsPanel({
         failedWrite();
         setProblem(
           t("web.collections.manual.addFailed", {
-            title: item.title,
+            title: infoOf(t, item).title,
             detail:
               error instanceof Error ? error.message : t("web.collections.manual.tryAgainSentence"),
           }),

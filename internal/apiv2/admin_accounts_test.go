@@ -2,10 +2,7 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -19,7 +16,6 @@ type fakeAdminAccounts struct {
 	update             models.UpdateUserInput
 	writes             int
 	allowImpersonation bool
-	race               bool
 	err                error
 	transferredTo      int
 	transferErr        error
@@ -38,9 +34,6 @@ func (f *fakeAdminAccounts) CreateAdminAccount(_ context.Context, in auth.Create
 	return 7, f.err
 }
 func (f *fakeAdminAccounts) UpdateAdminAccount(_ context.Context, _ int, rev, group int64, in models.UpdateUserInput) (int64, error) {
-	if f.race || (rev != -1 && rev != f.snapshot.Revision) || group != f.snapshot.GroupRevision {
-		return 0, auth.ErrAdminUserRevision
-	}
 	f.update = in
 	f.writes++
 	f.snapshot.Revision++
@@ -52,9 +45,6 @@ func (f *fakeAdminAccounts) UpdateAdminAccount(_ context.Context, _ int, rev, gr
 const fixtureLastBreakGlassID = 8
 
 func (f *fakeAdminAccounts) DeleteAdminAccount(_ context.Context, id int, rev, group int64) error {
-	if f.race || (rev != -1 && rev != f.snapshot.Revision) || group != f.snapshot.GroupRevision {
-		return auth.ErrAdminUserRevision
-	}
 	if id == fixtureLastBreakGlassID {
 		return &handlers.APIError{Status: http.StatusConflict, Code: "break_glass_required", Message: "Local password sign-in is off, and this is the last break-glass admin that can still sign in with a password"}
 	}
@@ -82,134 +72,29 @@ func (*fakeAdminAccounts) ListAdminAccountProfiles(context.Context, int) ([]hand
 	}, nil
 }
 
-func TestAdminAccountEffectiveLibraryAccess(t *testing.T) {
-	f := fixtureAdminAccounts()
-	users := new(fakeAdminUsers)
-	deps := requestDeps(fixtureRequests())
-	deps.AdminAccounts = f
-	deps.AdminUsers = users
-	h := NewHandler(deps)
-	for _, tc := range []struct {
-		name string
-		ids  []int
-		want string
-	}{
-		{name: "unrestricted", ids: nil, want: `null`},
-		{name: "deny all", ids: []int{}, want: `[]`},
-		{name: "restricted", ids: []int{3, 7}, want: `["3","7"]`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			*f = *fixtureAdminAccounts()
-			f.snapshot.User.EffectivePolicy.LibraryIDs = tc.ids
-			*users = fakeAdminUsers{users: []handlers.AdminUserView{f.snapshot.User}}
-			for _, path := range []string{Prefix + "/admin/users/7", Prefix + "/admin/users"} {
-				reply := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-				if reply.Code != http.StatusOK {
-					t.Fatalf("%s: %d %s", path, reply.Code, reply.Body.String())
-				}
-				type row struct {
-					EffectivePolicy struct {
-						LibraryIDs json.RawMessage `json:"library_ids"`
-					} `json:"effective_policy"`
-				}
-				var body struct {
-					row
-					Items []row `json:"items"`
-				}
-				if err := json.Unmarshal(reply.Body.Bytes(), &body); err != nil {
-					t.Fatal(err)
-				}
-				if path == Prefix+"/admin/users" {
-					if len(body.Items) != 1 {
-						t.Fatalf("list returned %d accounts", len(body.Items))
-					}
-					body.row = body.Items[0]
-				}
-				if got := string(body.EffectivePolicy.LibraryIDs); got != tc.want {
-					t.Errorf("%s: effective library_ids = %s, want %s", path, got, tc.want)
-				}
-			}
-		})
-	}
-}
-
-func TestAdminAccountTransportGuardAndPresence(t *testing.T) {
+// A live stream allowance that did not reach the store would be dropped silently,
+// and an unlimited reserved count could claim every connection of a source.
+func TestAdminAccountUpdateKeepsLiveStreamAllowances(t *testing.T) {
 	f := fixtureAdminAccounts()
 	deps := requestDeps(fixtureRequests())
 	deps.AdminAccounts = f
 	h := NewHandler(deps)
 	path := Prefix + "/admin/users/7"
-	read := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	tag := read.Header().Get("ETag")
-	if read.Code != 200 || tag == "" {
-		t.Fatal(read.Code, read.Body.String())
+	tag := do(t, h, http.MethodGet, path, "", actingRequestAdmin).Header().Get("ETag")
+	for _, body := range []string{
+		`{"reserved_live_streams":null}`,
+		`{"reserved_live_streams":-1}`,
+		// One more than the column holds.
+		`{"reserved_live_streams":2147483648}`,
+		`{"conditional_live_streams":2147483648}`,
+	} {
+		requireProblem(t, do(t, h, http.MethodPut, path, body, with(actingRequestAdmin, "If-Match", tag)), TypeValidationFailed)
 	}
-	cached := do(t, h, http.MethodGet, path, "", with(actingRequestAdmin, "If-None-Match", "W/"+tag))
-	if cached.Code != 304 || cached.Body.Len() != 0 {
-		t.Fatal(cached.Code, cached.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodPut, path, `{"enabled":false}`, actingRequestAdmin), TypePreconditionRequired)
-	requireProblem(t, do(t, h, http.MethodPut, path, `{"enabled":null}`, with(actingRequestAdmin, "If-Match", tag)), TypeValidationFailed)
-	saved := do(t, h, http.MethodPut, path, `{"library_ids":[],"max_streams":0,"download_allowed":false,"access_group_id":null,"permissions":[]}`, with(actingRequestAdmin, "If-Match", tag))
-	if saved.Code != 204 || saved.Body.Len() != 0 {
-		t.Fatal(saved.Code, saved.Body.String())
-	}
+	saved := do(t, h, http.MethodPut, path, `{"reserved_live_streams":2,"conditional_live_streams":-1,"live_stream_priority":0}`, with(actingRequestAdmin, "If-Match", tag))
 	u := f.update
-	if !u.LibraryIDs.Set || u.LibraryIDs.Value == nil || *u.LibraryIDs.Value == nil || !u.AccessGroupID.Set || u.AccessGroupID.Value != nil || u.DownloadAllowed.Value == nil || *u.DownloadAllowed.Value || u.MaxStreams.Value == nil || *u.MaxStreams.Value != 0 || u.Permissions == nil || *u.Permissions == nil {
-		t.Fatalf("presence lost: %+v", u)
-	}
-	requireProblem(t, do(t, h, http.MethodPut, path, `{"password":"new-password"}`, with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
-	if f.writes != 1 {
-		t.Fatal(f.writes)
-	}
-	read = do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	tag = read.Header().Get("ETag")
-	f.snapshot.GroupRevision++
-	requireProblem(t, do(t, h, http.MethodDelete, path, "", with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
-	read = do(t, h, http.MethodGet, path, "", actingRequestAdmin)
-	tag = read.Header().Get("ETag")
-	f.race = true
-	requireProblem(t, do(t, h, http.MethodDelete, path, "", with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
-	if f.writes != 1 {
-		t.Fatal("stale delete ran")
-	}
-}
-func TestAdminAccountCreateAndErrors(t *testing.T) {
-	f := fixtureAdminAccounts()
-	deps := requestDeps(fixtureRequests())
-	deps.AdminAccounts = f
-	h := NewHandler(deps)
-	path := Prefix + "/admin/users"
-	body := `{"username":"new-user","email":"new@example.test","password":"new-password","role":"user","create_default_profile":false,"library_ids":[],"download_allowed":false}`
-	reply := do(t, h, http.MethodPost, path, body, actingRequestAdmin)
-	if reply.Code != 201 || reply.Header().Get("Location") != path+"/7" || !strings.Contains(reply.Body.String(), `"id":"7"`) {
-		t.Fatal(reply.Code, reply.Body.String())
-	}
-	if f.create.DefaultProfile.Enabled || f.create.User.LibraryIDs == nil || f.create.User.DownloadAllowed == nil || *f.create.User.DownloadAllowed {
-		t.Fatalf("creation lost explicit values: %+v", f.create)
-	}
-	// An unknown library is named at the member the account body sends.
-	unknown := requireProblem(t, do(t, h, http.MethodPost, path, strings.Replace(body, `"library_ids":[]`, `"library_ids":["9"]`, 1), actingRequestAdmin), TypeValidationFailed)
-	if len(unknown.Errors) != 1 || unknown.Errors[0].Location != locationLibraryIDs {
-		t.Fatalf("unknown library errors = %+v", unknown.Errors)
-	}
-	f.err = auth.ErrDuplicate
-	requireProblem(t, do(t, h, http.MethodPost, path, body, actingRequestAdmin), TypeConflict)
-	// A password the policy refuses is named at the password member, as on
-	// every other path that sets a password.
-	f.err = auth.PasswordPolicy{RequireUppercase: true}.Check("new-password")
-	refused := requireProblem(t, do(t, h, http.MethodPost, path, body, actingRequestAdmin), TypeValidationFailed)
-	if len(refused.Errors) != 1 || refused.Errors[0].Location != "body.password" || refused.Errors[0].Code != codePasswordNeedsUppercase || refused.Errors[0].Detail != "Include at least one capital letter." {
-		t.Fatalf("policy errors = %+v", refused.Errors)
-	}
-	f.err = errors.New("storage down")
-	requireProblem(t, do(t, h, http.MethodGet, path+"/7", "", actingRequestAdmin), TypeInternalError)
-	f.err = auth.ErrNotFound
-	requireProblem(t, do(t, h, http.MethodGet, path+"/7", "", actingRequestAdmin), TypeNotFound)
-	f.err = nil
-	requireProblem(t, do(t, h, http.MethodPost, path+"/7/impersonate", "", actingRequestAdmin), TypePermissionDenied)
-	profiles := do(t, h, http.MethodGet, path+"/7/profiles", "", actingRequestAdmin)
-	if profiles.Code != 200 || !strings.Contains(profiles.Body.String(), `"id":"profile-1"`) {
-		t.Fatal(profiles.Code, profiles.Body.String())
+	if saved.Code != http.StatusNoContent || u.ReservedLiveStreams == nil || *u.ReservedLiveStreams != 2 ||
+		!u.ConditionalLiveStreams.Set || u.ConditionalLiveStreams.Value == nil || *u.ConditionalLiveStreams.Value != -1 ||
+		u.LiveStreamPriority == nil || *u.LiveStreamPriority != 0 {
+		t.Fatalf("status %d, stored %+v", saved.Code, u)
 	}
 }

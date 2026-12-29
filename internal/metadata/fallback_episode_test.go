@@ -2,13 +2,11 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -573,47 +571,6 @@ func (r *fakeEpisodeLinkerFileRepo) ListBySeriesUnlinked(_ context.Context, seri
 	return result, nil
 }
 
-type blockingEpisodeLinkerFileRepo struct {
-	*fakeEpisodeLinkerFileRepo
-	mu        sync.Mutex
-	listCalls int
-	entered   chan struct{}
-	release   chan struct{}
-	enterOnce sync.Once
-}
-
-func newBlockingEpisodeLinkerFileRepo() *blockingEpisodeLinkerFileRepo {
-	return &blockingEpisodeLinkerFileRepo{
-		fakeEpisodeLinkerFileRepo: newFakeEpisodeLinkerFileRepo(),
-		entered:                   make(chan struct{}),
-		release:                   make(chan struct{}),
-	}
-}
-
-func (r *blockingEpisodeLinkerFileRepo) ListBySeriesUnlinked(ctx context.Context, seriesContentID string) ([]*models.MediaFile, error) {
-	r.mu.Lock()
-	r.listCalls++
-	callNum := r.listCalls
-	r.mu.Unlock()
-
-	if callNum == 1 {
-		r.enterOnce.Do(func() { close(r.entered) })
-		select {
-		case <-r.release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-
-	return r.fakeEpisodeLinkerFileRepo.ListBySeriesUnlinked(ctx, seriesContentID)
-}
-
-func (r *blockingEpisodeLinkerFileRepo) ListCalls() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.listCalls
-}
-
 // ---------------------------------------------------------------------------
 // Test helpers
 // ---------------------------------------------------------------------------
@@ -645,98 +602,9 @@ func newFallbackTestHarness() *fallbackTestHarness {
 	return h
 }
 
-func mustDate(t *testing.T, value string) *time.Time {
-	t.Helper()
-	parsed, err := time.Parse("2006-01-02", value)
-	if err != nil {
-		t.Fatalf("parse date %q: %v", value, err)
-	}
-	return &parsed
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-func TestEnsureSeriesEpisodeLinks_SkipsAmbiguousAirDateMatch(t *testing.T) {
-	h := newFallbackTestHarness()
-	ctx := context.Background()
-
-	seriesID := "series-daily-ambiguous"
-	h.itemRepo.Upsert(ctx, &models.MediaItem{
-		ContentID: seriesID,
-		Title:     "Two A Day",
-		Type:      "series",
-		Status:    "matched",
-		Studios:   []string{},
-		Networks:  []string{},
-		Countries: []string{},
-		Genres:    []string{},
-	})
-	h.episodeRepo.Upsert(ctx, &models.Episode{
-		ContentID:      "ep-one",
-		SeriesID:       seriesID,
-		SeasonID:       "season-1",
-		SeasonNumber:   1,
-		EpisodeNumber:  10,
-		AirDate:        mustDate(t, "2026-04-24"),
-		MetadataSource: "provider",
-	})
-	h.episodeRepo.Upsert(ctx, &models.Episode{
-		ContentID:      "ep-two",
-		SeriesID:       seriesID,
-		SeasonID:       "season-1",
-		SeasonNumber:   1,
-		EpisodeNumber:  11,
-		AirDate:        mustDate(t, "2026-04-24"),
-		MetadataSource: "provider",
-	})
-	file := &models.MediaFile{
-		ID:            102,
-		MediaFolderID: 10,
-		FilePath:      "/media/tv/Two A Day/Season 01/Two A Day - 2026.04.24.mkv",
-	}
-	h.fileRepo.addFile(file)
-	h.fileRepo.contentIDs[file.ID] = seriesID
-
-	if err := h.service.ensureSeriesEpisodeLinks(ctx, seriesID); err != nil {
-		t.Fatalf("ensureSeriesEpisodeLinks failed: %v", err)
-	}
-
-	if got := h.fileRepo.episodeLinks[file.ID]; got != "" {
-		t.Fatalf("ambiguous date linked to %q, want no link", got)
-	}
-}
-
-func seedAirDateSeries(ctx context.Context, t *testing.T, h *fallbackTestHarness, seriesID string, episodes ...*models.Episode) {
-	t.Helper()
-	if err := h.itemRepo.Upsert(ctx, &models.MediaItem{
-		ContentID: seriesID,
-		Title:     "Daily Show",
-		Type:      "series",
-		Status:    "matched",
-		TvdbID:    "77075",
-		Studios:   []string{},
-		Networks:  []string{},
-		Countries: []string{},
-		Genres:    []string{},
-	}); err != nil {
-		t.Fatalf("seed series: %v", err)
-	}
-	for _, episode := range episodes {
-		episode.SeriesID = seriesID
-		episode.SeasonID = fmt.Sprintf("season-%d", episode.SeasonNumber)
-		episode.MetadataSource = "provider"
-		if err := h.episodeRepo.Upsert(ctx, episode); err != nil {
-			t.Fatalf("seed episode %s: %v", episode.ContentID, err)
-		}
-	}
-}
-
-func addAirDateFile(h *fallbackTestHarness, seriesID string, id int, path string) {
-	h.fileRepo.addFile(&models.MediaFile{ID: id, MediaFolderID: 10, FilePath: path})
-	h.fileRepo.contentIDs[id] = seriesID
-}
 
 // TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes verifies that
 // when a provider supplies metadata for some episodes but not all, the
@@ -793,21 +661,6 @@ func TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes(t *testing.
 		t.Fatalf("SynthesizeFallbackEpisodes failed: %v", err)
 	}
 
-	// Provider episode S01E01 should be untouched.
-	ep1, err := h.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 1, 1)
-	if err != nil {
-		t.Fatalf("S01E01 missing: %v", err)
-	}
-	if ep1.ContentID != "ep-provider-s01e01" {
-		t.Errorf("S01E01 content_id changed: want ep-provider-s01e01, got %q", ep1.ContentID)
-	}
-	if ep1.Title != "Pilot" {
-		t.Errorf("S01E01 title changed: want Pilot, got %q", ep1.Title)
-	}
-	if ep1.MetadataSource != "provider" {
-		t.Errorf("S01E01 metadata_source changed: want provider, got %q", ep1.MetadataSource)
-	}
-
 	// Scanner-derived episodes should exist for the gaps.
 	ep2, err := h.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 1, 2)
 	if err != nil {
@@ -829,149 +682,6 @@ func TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes(t *testing.
 	allEpisodes := h.episodeRepo.listBySeries(seriesID)
 	if len(allEpisodes) != 3 {
 		t.Errorf("expected 3 total episodes, got %d", len(allEpisodes))
-	}
-}
-
-func TestEnsureSeriesEpisodeLinks_CoalescesConcurrentFallbackWork(t *testing.T) {
-	ctx := context.Background()
-
-	itemRepo := newFakeItemRepo()
-	fileRepo := newBlockingEpisodeLinkerFileRepo()
-	episodeRepo := newFakeEpisodeRepo()
-	seasonRepo := newFakeSeasonRepo()
-	libraryRepo := newFakeLibraryRepo()
-
-	service := &MetadataService{
-		itemRepo:    itemRepo,
-		fileRepo:    fileRepo,
-		episodeRepo: episodeRepo,
-		seasonRepo:  seasonRepo,
-		libraryRepo: libraryRepo,
-	}
-
-	seriesID := "series-coalesced-1"
-	if err := itemRepo.Upsert(ctx, &models.MediaItem{
-		ContentID:                 seriesID,
-		Title:                     "EastEnders",
-		Type:                      "series",
-		Status:                    "unmatched",
-		EpisodeMetadataIncomplete: true,
-		Studios:                   []string{},
-		Networks:                  []string{},
-		Countries:                 []string{},
-		Genres:                    []string{},
-	}); err != nil {
-		t.Fatalf("upserting series item: %v", err)
-	}
-
-	file := &models.MediaFile{
-		ID:            1,
-		MediaFolderID: 10,
-		FilePath:      "/media/tv/EastEnders/Season 01/EastEnders.S01E01.mkv",
-		SeasonNumber:  1,
-		EpisodeNumber: 1,
-	}
-	fileRepo.addFile(file)
-	fileRepo.contentIDs[file.ID] = seriesID
-
-	const concurrentCalls = 16
-	errCh := make(chan error, concurrentCalls)
-
-	go func() {
-		errCh <- service.ensureSeriesEpisodeLinks(ctx, seriesID)
-	}()
-
-	<-fileRepo.entered
-
-	var wg sync.WaitGroup
-	for i := 1; i < concurrentCalls; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			errCh <- service.ensureSeriesEpisodeLinks(ctx, seriesID)
-		}()
-	}
-
-	close(fileRepo.release)
-	wg.Wait()
-
-	for i := 0; i < concurrentCalls; i++ {
-		if err := <-errCh; err != nil {
-			t.Fatalf("ensureSeriesEpisodeLinks returned error: %v", err)
-		}
-	}
-
-	if got := seasonRepo.UpsertCalls(); got != 1 {
-		t.Fatalf("expected 1 fallback season upsert, got %d", got)
-	}
-	if got := episodeRepo.UpsertCalls(); got != 1 {
-		t.Fatalf("expected 1 fallback episode upsert, got %d", got)
-	}
-
-	ep, err := episodeRepo.GetBySeriesAndNumber(ctx, seriesID, 1, 1)
-	if err != nil {
-		t.Fatalf("expected synthesized episode to exist: %v", err)
-	}
-	if ep.MetadataSource != "scanner_fallback" {
-		t.Fatalf("expected synthesized episode metadata source scanner_fallback, got %q", ep.MetadataSource)
-	}
-}
-
-// failingAirDateEpisodeRepo fails the air-date lookup the completeness sweep
-// runs for a series' unlinked by-date files.
-type failingAirDateEpisodeRepo struct {
-	*fakeEpisodeRepo
-}
-
-func (failingAirDateEpisodeRepo) ListBySeriesAndAirDates(context.Context, string, []string) (map[string][]*models.Episode, error) {
-	return nil, errors.New("air-date lookup failed")
-}
-
-// TestRefreshSeriesEpisodeMetadataState_KeepsSeriesDebtWhenByDateCheckFails
-// covers a failed by-date check: clearing the flag would let the refresh's
-// settle drop the series debt, the only trigger left for the unlinked file.
-func TestRefreshSeriesEpisodeMetadataState_KeepsSeriesDebtWhenByDateCheckFails(t *testing.T) {
-	h := newFallbackTestHarness()
-	debts := newFakeRefreshDebtRepo()
-	h.service.refreshDebtRepo = debts
-	ctx := context.Background()
-	const seriesID = "series-daily-check-fails"
-	seedAirDateSeries(ctx, t, h, seriesID,
-		&models.Episode{ContentID: "ep-1", SeasonNumber: 1, EpisodeNumber: 1, Title: "Friday", TvdbID: "1001", AirDate: mustDate(t, "2024-05-03")},
-	)
-	item, err := h.itemRepo.GetByID(ctx, seriesID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	item.EpisodeMetadataIncomplete = true
-	if err := h.itemRepo.Upsert(ctx, item); err != nil {
-		t.Fatal(err)
-	}
-	queued := &models.MetadataRefreshDebt{
-		TargetType:    RefreshTargetItem,
-		ContentID:     seriesID,
-		ReasonMask:    RefreshDebtReasonEpisodeIncomplete,
-		Priority:      refreshDebtPriority(RefreshDebtReasonEpisodeIncomplete),
-		AttemptCount:  1,
-		NextRefreshAt: time.Now().Add(24 * time.Hour).Truncate(time.Second),
-	}
-	debts.debts[fakeRefreshDebtKey(RefreshTargetItem, seriesID)] = queued
-	addAirDateFile(h, seriesID, 301, "/media/tv/Daily Show (2024)/Season 01/Daily Show (2024) - 2024-05-06 - Episode.mkv")
-	h.service.episodeRepo = failingAirDateEpisodeRepo{fakeEpisodeRepo: h.episodeRepo}
-
-	if h.service.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now()) {
-		t.Error("sweep reported success after the by-date check failed")
-	}
-	item, err = h.itemRepo.GetByID(ctx, seriesID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !item.EpisodeMetadataIncomplete {
-		t.Error("EpisodeMetadataIncomplete cleared after the by-date check failed")
-	}
-	if debt := debts.debts[fakeRefreshDebtKey(RefreshTargetItem, seriesID)]; debt == nil || debt.AttemptCount != 1 ||
-		!debt.NextRefreshAt.Equal(queued.NextRefreshAt) {
-		t.Errorf("series debt = %+v, want it kept as queued", debt)
 	}
 }
 

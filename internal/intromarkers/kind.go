@@ -148,6 +148,17 @@ func (c Candidate) ownsMarker(kind markerKind) bool {
 	return !c.marker(kind).present() || c.effectiveSource(kind) == models.MarkerSourceScanner
 }
 
+// ownsEveryMarker reports whether local analysis can place this kind on every
+// file, none of which carries a recap hint.
+func ownsEveryMarker(files []Candidate, kind markerKind) bool {
+	for i := range files {
+		if files[i].recap.prefix > 0 || !files[i].ownsMarker(kind) {
+			return false
+		}
+	}
+	return true
+}
+
 // ownCandidates returns the candidates whose marker of kind local analysis
 // may write. Each kind is judged on its own, so a file whose intro came from
 // a higher-priority source can still get a local credits marker.

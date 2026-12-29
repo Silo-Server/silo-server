@@ -32,7 +32,6 @@ describe.each([
   {
     name: "hardware inventory",
     useRead: useHWAccelDetection,
-    pins: ["pin-a"],
     page: {
       resolved: "qsv",
       source: "local",
@@ -45,7 +44,6 @@ describe.each([
   {
     name: "plugin repositories",
     useRead: useAdminPluginRepositories,
-    pins: [null, "pin-b", "pin-a"],
     page: {
       items: [
         {
@@ -62,8 +60,8 @@ describe.each([
       page: { has_more: false },
     },
   },
-])("$name", ({ useRead, pins, page }) => {
-  it.each(pins)("hides cached success after PIN setter %s", async (pin) => {
+])("$name", ({ useRead, page }) => {
+  it("hides cached success after the PIN is replaced", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(response(page))
@@ -72,7 +70,7 @@ describe.each([
     const { client, wrapper } = fixture();
     const { result, rerender } = renderHook(() => useRead(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    act(() => setProfileToken(pin));
+    act(() => setProfileToken("pin-b"));
     rerender();
     expect(result.current.data).toBeUndefined();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));

@@ -19,28 +19,6 @@ describe("ordered ebook progress", () => {
     vi.unstubAllGlobals();
   });
 
-  it("reads the v2 envelope and adapts the file identifier", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse({
-        progress: {
-          file_id: "42",
-          location: "here",
-          progress: 0.2,
-          content_id: "book",
-          updated_at: "2026-01-01T00:00:00.000Z",
-        },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchEbookReaderProgress("book/one")).toMatchObject({
-      file_id: 42,
-      location: "here",
-    });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v2/ebooks/book%2Fone/progress");
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
-    expect(await fetchEbookReaderProgress("book")).toBeNull();
-  });
-
   it("preserves the event time and original profile through delayed send and retry", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));

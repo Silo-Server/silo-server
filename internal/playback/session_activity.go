@@ -186,7 +186,7 @@ func (m *SessionManager) claimCompatExpiryLocked(now time.Time, activeIdle, paus
 		// A stalled copy whose contact is fresh can be one whose play another
 		// replica is progressing. Judged by contact alone, it could retire that
 		// play; the play's shared progress refuses it. A copy whose contact
-		// stopped is judged by contact, as ever.
+		// stopped also checks for newer progress on another server.
 		candidate := SessionExpiryCandidate{
 			Session: *s, InactiveBefore: now.Add(-max(grace, 0)),
 			ByProgress: !idle,

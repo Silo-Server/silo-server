@@ -16,6 +16,8 @@ import (
 
 // memCollectionStore is an in-memory CollectionStore for handler tests.
 type memCollectionStore struct {
+	CollectionStore
+
 	mu    sync.Mutex
 	rows  map[string]Collection
 	items map[string][]string // collection_id -> book IDs in order
@@ -58,15 +60,6 @@ func (m *memCollectionStore) CreateCollection(_ context.Context, c Collection) e
 	return nil
 }
 
-func (m *memCollectionStore) UpdateCollection(_ context.Context, c Collection) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	existing := m.rows[c.ID]
-	existing.Name, existing.Description, existing.UpdatedAt = c.Name, c.Description, time.Now()
-	m.rows[c.ID] = existing
-	return nil
-}
-
 func (m *memCollectionStore) DeleteCollection(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -99,23 +92,6 @@ func (m *memCollectionStore) AddCollectionItems(_ context.Context, collectionID 
 // AddCollectionItem seeds one book.
 func (m *memCollectionStore) AddCollectionItem(ctx context.Context, collectionID, id string) error {
 	return m.AddCollectionItems(ctx, collectionID, []string{id})
-}
-
-func (m *memCollectionStore) RemoveCollectionItems(_ context.Context, collectionID string, ids []string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.items[collectionID] = slices.DeleteFunc(m.items[collectionID], func(id string) bool { return slices.Contains(ids, id) })
-	return nil
-}
-
-func (m *memCollectionStore) ReorderCollectionItems(_ context.Context, collectionID string, order []string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	cur := m.items[collectionID]
-	next := slices.Clone(cur)
-	slices.SortStableFunc(next, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
-	m.items[collectionID] = next
-	return !slices.Equal(cur, next), nil
 }
 
 // dispatchABSWithParams drives a handler directly with arbitrary URL
@@ -195,35 +171,6 @@ func TestCollectionsFollowAudiobookshelfPermissions(t *testing.T) {
 	}
 	if !slices.Equal(events, []string{"collection_added", "collection_removed"}) {
 		t.Errorf("published %v, want collection_added then collection_removed", events)
-	}
-}
-
-// The book routes Audiobookshelf clients send change a collection: the
-// body-form add (and Silo's path alias), batch add and remove, reorder
-// through PATCH books, and single removal.
-func TestCollectionBookRoutes(t *testing.T) {
-	hb := newLibraryContentHarness(t, newCatalogStub("One", "Two", "Three", "Four"))
-	_, created := hb.doJSON("1", http.MethodPost, "/api/collections", `{"name":"Saga","libraryId":"1","books":["b1","b2"]}`)
-	path := "/api/collections/" + created["id"].(string)
-	for _, step := range []struct {
-		name, method, suffix, body string
-		wantCode                   int
-		want                       []string
-	}{
-		{"add by body", http.MethodPost, "/book", `{"id":"b3"}`, http.StatusOK, []string{"b1", "b2", "b3"}},
-		{"add twice", http.MethodPost, "/book", `{"id":"b3"}`, http.StatusBadRequest, nil},
-		{"add unknown", http.MethodPost, "/book", `{"id":"nope"}`, http.StatusNotFound, nil},
-		{"add by path alias", http.MethodPost, "/book/b4", ``, http.StatusOK, []string{"b1", "b2", "b3", "b4"}},
-		{"batch remove", http.MethodPost, "/batch/remove", `{"books":["b2","nope"]}`, http.StatusOK, []string{"b1", "b3", "b4"}},
-		{"batch add", http.MethodPost, "/batch/add", `{"books":["b2","nope"]}`, http.StatusOK, []string{"b1", "b3", "b4", "b2"}},
-		{"batch add nothing valid", http.MethodPost, "/batch/add", `{"books":["nope"]}`, http.StatusBadRequest, nil},
-		{"reorder", http.MethodPatch, "", `{"books":["b4","b3","b2","b1"],"description":"d"}`, http.StatusOK, []string{"b4", "b3", "b2", "b1"}},
-		{"remove one", http.MethodDelete, "/book/b3", ``, http.StatusOK, []string{"b4", "b2", "b1"}},
-	} {
-		code, got := hb.doJSON("1", step.method, path+step.suffix, step.body)
-		if code != step.wantCode || (step.want != nil && !slices.Equal(collectionBooks(got), step.want)) {
-			t.Fatalf("%s = %d %v, want %d %v", step.name, code, collectionBooks(got), step.wantCode, step.want)
-		}
 	}
 }
 

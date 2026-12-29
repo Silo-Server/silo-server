@@ -268,7 +268,7 @@ func (h *Handler) userPermissions(ctx context.Context, a ctxAuth, acct Account, 
 		CreateEreader:             acct.ActingAdmin,
 		AccessAllLibraries:        scope.allLibraries(),
 		AccessAllTags:             true,
-		AccessExplicitContent:     scope.known && !scope.access.Active(),
+		AccessExplicitContent:     scope.known && !scope.access.RatingActive(),
 		SelectedTagsNotAccessible: false,
 	}
 }

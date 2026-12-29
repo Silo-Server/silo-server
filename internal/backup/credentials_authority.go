@@ -38,7 +38,7 @@ type accountAuthority struct {
 
 // profileLimits are a profile's protections and restrictions: its PIN,
 // whether it manages the household (the primary profile), a child
-// profile, its rating and advisory-age ceilings, its block from requests, its library restriction,
+// profile, its rating and advisory-age ceilings, its block from requests, its excluded tags, its library restriction,
 // its playback-quality ceiling, and the titles allowed above its ceilings.
 type profileLimits struct {
 	pin                bool
@@ -48,9 +48,11 @@ type profileLimits struct {
 	advisoryAge        *int
 	requireAdvisoryAge bool
 	requestsBlocked    bool
-	restricted         bool
-	libraries          []int
-	quality            string
+	// excludedTags are the custom tags the profile may not see.
+	excludedTags []string
+	restricted   bool
+	libraries    []int
+	quality      string
 	// allowedTitles are the titles the profile may watch above its
 	// ceilings: its title allowances and the titles of its live-allowed
 	// collections, resolved as the access scope resolves them.
@@ -80,6 +82,17 @@ type profileLimits struct {
 	// number of live-collection entries, so a member past that bound would be
 	// invisible to the comparison yet could become effective later.
 	collectionTitles []string
+	// tvCollections are the TV channel collections granted to it, and
+	// tvChannels the channels of those collections. A child profile sees no
+	// channel without a grant, so a grant revoked here since the backup, or
+	// a channel taken out of a granted collection, would come back.
+	tvCollections []string
+	tvChannels    []string
+	// tvReach is what it may reach of Live (access rule 3): the targets
+	// of its access group's, its account's and its own allowances, or
+	// tvReachAll when the access mode is everyone or the account is an
+	// administrator, or when an allowance names every channel.
+	tvReach tvReach
 	// evaluatedSmartTitles pair each allowed smart server collection ID with
 	// every title its query matches in this snapshot (collectionID + ":" +
 	// titleID), kept separate from collectionTitles so a dormant or hidden
@@ -97,6 +110,9 @@ type smartEvalResult struct {
 	failed  bool
 }
 
+// tvReachAll is the reach of a profile no allowance limits.
+const tvReachAll = "all"
+
 // readAuthority reads the authority of the accounts ids in tx's database;
 // an account that is not there is left out.
 func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAuthority, error) {
@@ -112,6 +128,10 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 	if err != nil {
 		return nil, err
 	}
+	allowSQL.tvCollections, allowSQL.tvChannels, allowSQL.tvReach, allowSQL.tvMembers, err = tvGrantSQL(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	// A backup taken before profiles could be blocked from requests has no
 	// block, so its profiles read as unblocked.
 	requestsBlocked := "FALSE"
@@ -120,10 +140,19 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 	} else if has {
 		requestsBlocked = "p.requests_blocked"
 	}
+	// Likewise a backup taken before custom tags excludes none.
+	excludedTags := "'{}'::text[]"
+	if has, err := columnExists(ctx, tx, tableUserProfiles, "excluded_tags"); err != nil {
+		return nil, err
+	} else if has {
+		excludedTags = "p.excluded_tags"
+	}
 	// Reuse smart-collection query evaluations across all accounts read from
 	// this snapshot so a shared smart rule runs once per snapshot, not once
 	// per credential-owning account.
 	evaluatedSmart := make(map[string]smartEvalResult)
+	// So with the channels of each Live target.
+	allowSQL.tvTargets = make(map[string][]string)
 	for _, id := range ids {
 		user, err := auth.UserInTransaction(ctx, tx, id)
 		if auth.IsNotFound(err) {
@@ -147,7 +176,7 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 		if a.requests, err = requestPolicy(ctx, tx, user, a.policy.RequestsAllowed); err != nil {
 			return nil, fmt.Errorf("reading account %d's request policy: %w", id, err)
 		}
-		if a.profiles, err = readProfileLimits(ctx, tx, id, allowSQL, requestsBlocked, evaluatedSmart); err != nil {
+		if a.profiles, err = readProfileLimits(ctx, tx, id, allowSQL, requestsBlocked, excludedTags, evaluatedSmart); err != nil {
 			return nil, err
 		}
 		out[id] = a
@@ -165,13 +194,14 @@ func roleRank(user *models.User) int {
 	return 0
 }
 
-func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQLExprs, requestsBlocked string, evaluatedSmart map[string]smartEvalResult) (map[string]profileLimits, error) {
+func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQLExprs, requestsBlocked, excludedTags string, evaluatedSmart map[string]smartEvalResult) (map[string]profileLimits, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT p.id, coalesce(p.pin_hash, '') <> '', p.is_primary, p.is_child, coalesce(p.max_content_rating, ''), p.max_advisory_age::int,
-			p.require_advisory_age, `+requestsBlocked+`, p.library_restrictions_enabled,
+			p.require_advisory_age, `+requestsBlocked+`, `+excludedTags+`, p.library_restrictions_enabled,
 			coalesce((SELECT array_agg(a.library_id ORDER BY a.library_id) FROM user_profile_allowed_libraries a WHERE a.user_id = p.user_id AND a.profile_id = p.id), '{}'),
 			coalesce(p.max_playback_quality, ''),
-			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.serverDefs+`, `+a.members+`
+			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.serverDefs+`, `+a.members+`,
+			`+a.tvCollections+`, `+a.tvChannels+`, `+a.tvReach+`
 		FROM user_profiles p WHERE p.user_id = $1`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("reading account %d's profiles: %w", userID, err)
@@ -181,8 +211,9 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQ
 	for rows.Next() {
 		var id string
 		var p profileLimits
-		if err := rows.Scan(&id, &p.pin, &p.primary, &p.child, &p.ceiling, &p.advisoryAge, &p.requireAdvisoryAge, &p.requestsBlocked, &p.restricted, &p.libraries,
-			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedServerDefs, &p.collectionTitles); err != nil {
+		if err := rows.Scan(&id, &p.pin, &p.primary, &p.child, &p.ceiling, &p.advisoryAge, &p.requireAdvisoryAge, &p.requestsBlocked, &p.excludedTags, &p.restricted, &p.libraries,
+			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedServerDefs, &p.collectionTitles,
+			&p.tvCollections, &p.tvChannels, &p.tvReach.targets); err != nil {
 			return nil, err
 		}
 		if p.primary {
@@ -194,6 +225,12 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQ
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	for id, p := range out {
+		if p.tvReach, err = readTVReach(ctx, tx, a.tvMembers, p.tvReach.targets, a.tvTargets); err != nil {
+			return nil, err
+		}
+		out[id] = p
 	}
 	if a.hasServer {
 		if err := appendEvaluatedSmartMembers(ctx, tx, userID, out, evaluatedSmart); err != nil {
@@ -306,6 +343,13 @@ type allowanceSQLExprs struct {
 	liveServerCollections string
 	serverDefs            string
 	members               string
+	tvCollections         string
+	tvChannels            string
+	tvReach               string
+	// tvMembers is tvTables.members, and tvTargets the channels of the Silo
+	// Live targets read so far (tvReach.channels).
+	tvMembers string
+	tvTargets map[string][]string
 }
 
 // allowanceSQL is the select expressions for a profile row p's resolved
@@ -468,13 +512,182 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 			}
 		}
 	}
+	// A tag live excludes and the restored profile does not shows the
+	// titles carrying it.
+	if hasOther(live.excludedTags, p.excludedTags) {
+		return true
+	}
 	return hasOther(p.allowedTitles, live.allowedTitles) || hasOther(p.directTitles, live.directTitles) ||
 		hasOther(p.allowedCollections, live.allowedCollections) ||
 		hasOther(p.allowedServerCollections, live.allowedServerCollections) ||
 		hasOther(p.allowedLiveServerCollections, live.allowedLiveServerCollections) ||
 		hasOther(p.allowedServerDefs, live.allowedServerDefs) ||
 		hasOther(p.collectionTitles, live.collectionTitles) ||
-		hasOther(p.evaluatedSmartTitles, live.evaluatedSmartTitles)
+		hasOther(p.evaluatedSmartTitles, live.evaluatedSmartTitles) ||
+		hasOther(p.tvCollections, live.tvCollections) || hasOther(p.tvChannels, live.tvChannels) ||
+		p.tvReach.widerThan(live.tvReach)
+}
+
+// tvGrantSQL is the select expressions for a profile row p's granted TV
+// collections, the channels of those collections, and the targets of its Silo
+// Live reach (profileLimits.tvReach), with tvTables.members. Grants are the profiles' own collection
+// allowances (tv_access_allowances); a backup from before allowances holds
+// them in tv_profile_collection_grants, and reaches every channel, as
+// every profile did then. A backup taken before TV channels existed has
+// neither table, and its profiles hold no grant. The channels are read as
+// access decides them: from tv_collection_members, which adds a
+// collection's followed source group to its stored channels, where the
+// database has it, and from the stored channels in one from before it.
+func tvGrantSQL(ctx context.Context, q queryer) (collections, channels, reach, members string, err error) {
+	const none = "'{}'::text[]"
+	tables, err := readTVTables(ctx, q)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	grants := ""
+	switch {
+	case tables.allowances:
+		grants = "(SELECT user_id, profile_id, collection_id FROM tv_access_allowances WHERE profile_id IS NOT NULL AND target = 'collection')"
+	case tables.grants:
+		grants = tableTVGrants
+	}
+	if grants == "" || tables.members == "" {
+		return none, none, tvReachAllSQL, "", nil
+	}
+	collections = "ARRAY(SELECT g.collection_id FROM " + grants + " g WHERE g.user_id = p.user_id AND g.profile_id = p.id ORDER BY 1)"
+	channels = `ARRAY(SELECT DISTINCT cc.channel_id FROM ` + grants + ` g
+			JOIN ` + tables.members + ` cc ON cc.collection_id = g.collection_id
+			WHERE g.user_id = p.user_id AND g.profile_id = p.id ORDER BY 1)`
+	reach = tvReachAllSQL
+	if tables.allowances {
+		// As loadViewer reads it (internal/tv/access.go): restricted unless
+		// the mode is stored as everyone or not stored, and an
+		// administrator's profiles reach everything.
+		reach = `CASE WHEN ` + tvRestrictedSQL + `
+				AND (SELECT u.role FROM users u WHERE u.id = p.user_id) IS DISTINCT FROM 'admin'
+			THEN ` + tvTargetsSQL(`(a.access_group_id = (SELECT u.access_group_id FROM users u WHERE u.id = p.user_id)
+				OR (a.user_id = p.user_id AND (a.profile_id IS NULL OR a.profile_id = p.id)))`) + `
+			ELSE ` + tvReachAllSQL + ` END`
+	}
+	return collections, channels, reach, tables.members, nil
+}
+
+// tableTVGrants is the collection grants table of the build before Live
+// allowances, kept equal to the profiles' collection allowances while a
+// server of that build may run.
+const tableTVGrants = "tv_profile_collection_grants"
+
+// tvReachAllSQL is tvReachAll as a text array.
+const tvReachAllSQL = "ARRAY['" + tvReachAll + "']"
+
+// tvRestrictedSQL is true when the access mode is restricted, as
+// internal/tv reads it: any stored value but everyone.
+const tvRestrictedSQL = `COALESCE((SELECT s.value <> 'everyone' FROM server_settings s WHERE s.key = 'tv.access_mode'), false)`
+
+// tvTables is which of the Live access tables a database has, and the
+// table that lists a collection's channels as access decides them
+// (tv_collection_members where it exists, else the stored channels; ""
+// in a database from before TV channels).
+type tvTables struct {
+	allowances, grants bool
+	members            string
+}
+
+func readTVTables(ctx context.Context, q queryer) (tvTables, error) {
+	var t tvTables
+	present := map[string]bool{}
+	for _, table := range []string{"tv_access_allowances", tableTVGrants, "tv_collection_channels", "tv_collection_members"} {
+		var err error
+		if present[table], err = tableExists(ctx, q, table); err != nil {
+			return tvTables{}, err
+		}
+	}
+	t.allowances, t.grants = present["tv_access_allowances"], present[tableTVGrants]
+	switch {
+	case present["tv_collection_members"]:
+		t.members = "tv_collection_members"
+	case present["tv_collection_channels"]:
+		t.members = "tv_collection_channels"
+	}
+	return t, nil
+}
+
+// tvTargetsSQL is the targets of the allowances where selects, each once, as
+// an array.
+func tvTargetsSQL(where string) string {
+	return `ARRAY(SELECT DISTINCT k FROM (` + tvTargetKeysSQL(where) + `) targets ORDER BY 1)`
+}
+
+// tvTargetKeysSQL selects each allowance a of tv_access_allowances that
+// where selects as its reach key: tvReachAll for every channel, else the
+// target as a JSON array.
+func tvTargetKeysSQL(where string) string {
+	return `SELECT CASE a.target WHEN 'all' THEN '` + tvReachAll + `'
+				ELSE json_build_array(a.target, a.source_id, a.source_group, a.collection_id)::text END AS k
+			FROM tv_access_allowances a WHERE ` + where
+}
+
+// A selective restore compares targets without copying their names into
+// the account document. Escaped group names could exceed both the string
+// and account limits. Hash the same target key on both sides of the restore.
+func tvRestoreTargetsSQL(where string) string {
+	return `SELECT CASE WHEN ` + tvRestrictedSQL + ` THEN ARRAY(
+			SELECT DISTINCT CASE WHEN k = '` + tvReachAll + `' THEN k
+				ELSE encode(sha256(convert_to(k, 'UTF8')), 'hex') END
+			FROM (` + tvTargetKeysSQL(where) + `) targets ORDER BY 1)
+		ELSE ` + tvReachAllSQL + ` END`
+}
+
+// Project the targets in the account read itself. The default mode and
+// administrator accounts need no allowance lookup.
+func tvAccountTargetsSQL(allowances bool) string {
+	if !allowances {
+		return tvReachAllSQL
+	}
+	return `CASE WHEN u.role = 'admin' THEN ` + tvReachAllSQL + ` ELSE (` +
+		tvRestoreTargetsSQL(`a.access_group_id = u.access_group_id OR (a.user_id = u.id AND a.profile_id IS NULL)`) +
+		`) END`
+}
+
+// tvGroupTargets is what an account in group (nil for none) would reach of
+// Live here through it, as target keys: its allowances in restricted
+// mode, tvReachAll in everyone mode, for an administrator, or in a
+// database from before allowances.
+func tvGroupTargets(ctx context.Context, q queryer, group *int64, role string) ([]string, error) {
+	tables, err := readTVTables(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if !tables.allowances || role == models.RoleAdmin {
+		return []string{tvReachAll}, nil
+	}
+	reach := []string{}
+	err = q.QueryRow(ctx, tvRestoreTargetsSQL(`a.access_group_id = $1::bigint`), group).Scan(&reach)
+	if err != nil {
+		return nil, fmt.Errorf("reading the Live targets of an access group: %w", err)
+	}
+	return reach, nil
+}
+
+// tvInviteeReach is the Live reach an account created now as user would
+// have in q's database: its access group's allowances in restricted mode
+// (a new account holds none of its own), everything in everyone mode, for
+// an administrator, or in a database from before allowances.
+func tvInviteeReach(ctx context.Context, q queryer, user *models.User) (tvReach, error) {
+	tables, err := readTVTables(ctx, q)
+	if err != nil {
+		return tvReach{}, err
+	}
+	if !tables.allowances || tables.members == "" || user.Role == models.RoleAdmin {
+		return tvReach{targets: []string{tvReachAll}}, nil
+	}
+	var targets []string
+	err = q.QueryRow(ctx, `SELECT CASE WHEN `+tvRestrictedSQL+` THEN `+tvTargetsSQL("a.access_group_id = $1::bigint")+`
+		ELSE `+tvReachAllSQL+` END`, user.AccessGroupID).Scan(&targets)
+	if err != nil {
+		return tvReach{}, fmt.Errorf("reading the Live reach of a new account: %w", err)
+	}
+	return readTVReach(ctx, q, tables.members, targets, map[string][]string{})
 }
 
 // hasOther reports whether restored holds an ID live does not. The lists can
@@ -562,27 +775,34 @@ func grantOf(table string, row map[string]any) (inviteeGrant, bool) {
 }
 
 // grantPolicy is what an account created from a grant would get: its
-// effective access policy and its request policy.
+// effective access policy, its request policy, and its Live reach
+// (tvInviteeReach).
 type grantPolicy struct {
 	access   access.EffectiveUserPolicy
 	requests requests.EffectivePolicy
+	tvReach  tvReach
 }
 
 // widerThan reports whether the policy grants anything live does not.
 func (p grantPolicy) widerThan(live grantPolicy) bool {
-	return len(access.WiderThan(p.access, live.access)) > 0 || requestsWider(p.requests, live.requests)
+	return len(access.WiderThan(p.access, live.access)) > 0 || requestsWider(p.requests, live.requests) ||
+		p.tvReach.widerThan(live.tvReach)
 }
 
 // inviteePolicy is the policy an account created now from g would get in
-// tx's database, as account creation resolves it, its request policy
-// included.
+// tx's database, as account creation resolves it, its request policy and
+// Live reach included.
 func inviteePolicy(ctx context.Context, tx pgx.Tx, g inviteeGrant) (grantPolicy, error) {
 	user, policy, err := inviteeAccess(ctx, tx, g)
 	if err != nil {
 		return grantPolicy{}, err
 	}
 	reqs, err := requestPolicy(ctx, tx, user, policy.RequestsAllowed)
-	return grantPolicy{access: policy, requests: reqs}, err
+	if err != nil {
+		return grantPolicy{}, err
+	}
+	reach, err := tvInviteeReach(ctx, tx, user)
+	return grantPolicy{access: policy, requests: reqs, tvReach: reach}, err
 }
 
 // inviteeAccess is the account an account created now from g would be,

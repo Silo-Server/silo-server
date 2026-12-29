@@ -1,5 +1,7 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
+import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
 import { v2, type V2Result } from "@/api/v2/request";
 import { catalogKeys, progressKeys } from "./keys";
 import { fetchCatalogItemDetail } from "./catalogRead";
@@ -79,16 +81,24 @@ interface ReportMediaProgressVars {
   forceOverwrite?: boolean;
 }
 
+// The mutation cache keeps a report's variables after it settles. The captured
+// session holds tokens that must not stay there, so it is kept beside them.
+const reportContexts = new WeakMap<ReportMediaProgressVars, ProfileRequestContextSnapshot>();
+
+/**
+ * Returns a function that saves a position for the profile that listened,
+ * captured with the position. Null, when no session can carry it, refuses the
+ * write: it must not go out as whoever is active when it is sent.
+ */
 export function useReportMediaProgress() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      contentId,
-      positionSeconds,
-      durationSeconds,
-      forceOverwrite = true,
-    }: ReportMediaProgressVars) => {
+  const { mutate } = useMutation({
+    mutationFn: async (report: ReportMediaProgressVars) => {
+      const { contentId, positionSeconds, durationSeconds, forceOverwrite = true } = report;
+      const profileContext = reportContexts.get(report);
+      if (!profileContext) throw new StaleApiRequestContextError();
       const result = await v2("POST /api/v2/sync/progress", {
+        profileContext,
         body: {
           items: [
             {
@@ -117,4 +127,11 @@ export function useReportMediaProgress() {
       });
     },
   });
+  return useCallback(
+    (report: ReportMediaProgressVars, profileContext: ProfileRequestContextSnapshot | null) => {
+      if (profileContext) reportContexts.set(report, profileContext);
+      mutate(report);
+    },
+    [mutate],
+  );
 }

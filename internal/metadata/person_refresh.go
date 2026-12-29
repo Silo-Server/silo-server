@@ -203,23 +203,6 @@ func (s *PersonRefreshService) ClaimCandidates(ctx context.Context, limit int) (
 	return s.repo.ClaimRefreshCandidates(ctx, limit)
 }
 
-func (s *PersonRefreshService) refreshPersonWithProviders(
-	ctx context.Context,
-	id int64,
-	providers []Provider,
-) (*models.Person, error) {
-	return s.refreshPersonSince(ctx, id, providers, time.Time{})
-}
-
-func (s *PersonRefreshService) refreshPersonSince(
-	ctx context.Context,
-	id int64,
-	providers []Provider,
-	since time.Time,
-) (*models.Person, error) {
-	return s.refreshPerson(ctx, id, func(context.Context) ([]Provider, error) { return providers, nil }, since)
-}
-
 // refreshPerson looks the person up, unless since is set and another lookup
 // started after it. resolve supplies the providers once the attempt is
 // recorded, so a failure to resolve them is a failed lookup that backs off
@@ -455,6 +438,9 @@ func (s *PersonRefreshService) enqueuePersonPhoto(ctx context.Context, person mo
 		ProviderContentID: contentID,
 		ContentType:       "people",
 		ImageType:         ImageCacheImageProfile,
+		// Reconciliation can reset a missing photo to its original URL
+		// while the job for that source still reads succeeded.
+		RequeueSucceeded: !isCachedImagePath(person.PhotoPath),
 	}); err != nil {
 		slog.WarnContext(ctx, "person refresh: failed to enqueue photo cache job", "component", "metadata",
 			"person_id", person.ID,
@@ -462,56 +448,6 @@ func (s *PersonRefreshService) enqueuePersonPhoto(ctx context.Context, person mo
 			"error", err,
 		)
 	}
-}
-
-func (s *PersonRefreshService) cachePersonPhoto(
-	ctx context.Context,
-	person models.Person,
-	detail PersonDetailResult,
-	photoProviderID string,
-) (string, string, error) {
-	if s.imageCacher == nil {
-		return detail.PhotoPath, detail.PhotoThumbhash, nil
-	}
-	if strings.TrimSpace(detail.PhotoPath) == "" || detail.PhotoPath == "-" {
-		return detail.PhotoPath, detail.PhotoThumbhash, nil
-	}
-	if !strings.Contains(detail.PhotoPath, "://") {
-		return detail.PhotoPath, detail.PhotoThumbhash, nil
-	}
-
-	downloadURL := detail.PhotoPath
-	if !strings.HasPrefix(downloadURL, "http://") && !strings.HasPrefix(downloadURL, "https://") {
-		if s.imageResolver == nil {
-			return "", "", fmt.Errorf("plugin image resolver is not configured")
-		}
-		downloadURL = s.imageResolver.ResolveImageURL(ctx, detail.PhotoPath, "original")
-		if downloadURL == "" {
-			return "", "", fmt.Errorf("resolved empty URL for %q", detail.PhotoPath)
-		}
-	}
-
-	providerID := photoProviderID
-	if providerID == "" {
-		providerID = primaryPersonProviderID(detail.ProviderIDs)
-	}
-	if providerID == "" {
-		providerID = "unknown"
-	}
-
-	contentID := personCacheContentID(person, detail.ProviderIDs, providerID)
-	result, err := s.imageCacher.CacheImage(ctx, CacheImageRequest{
-		SourceURL:   downloadURL,
-		ProviderID:  providerID,
-		ContentType: "people",
-		ContentID:   contentID,
-		ImageType:   ImagePoster,
-	})
-	if err != nil {
-		return "", "", err
-	}
-
-	return CachedImageOriginalPath(result), result.Thumbhash, nil
 }
 
 func personProviderIDs(person models.Person) map[string]string {

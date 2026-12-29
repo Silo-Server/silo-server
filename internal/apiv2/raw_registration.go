@@ -27,6 +27,11 @@ type RawOperation struct {
 	// connection's protocol from Resource Timing, so it does not send parallel
 	// ranges over HTTP/2 or HTTP/3. CORS itself covers every route (cors.go).
 	TimingAllowOrigin bool
+	// QuietLog writes the request's access line at debug level unless the
+	// answer is a refusal for the rate limit (429) or a server fault (5xx
+	// other than 503). For images a page asks for by the dozen, which the
+	// request metrics still count.
+	QuietLog bool
 }
 
 // exposeTiming runs outside the authorization gate, so a refusal carries the
@@ -168,6 +173,10 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
 	op.Metadata[metaRetrySafety] = string(op.RetrySafety)
+	op.Metadata[metaQuietLog] = raw.QuietLog
+	// A WebSocket lasts as long as the client stays connected. A HEAD sends no
+	// body, so its duration is the server's own.
+	op.Metadata[metaUntimed] = raw.Protocol == eventsRawProtocol || (op.Untimed && op.Method != http.MethodHead)
 	if op.Extensions == nil {
 		op.Extensions = map[string]any{}
 	}
@@ -207,8 +216,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 		}
 	}
 	reg.api.OpenAPI().AddOperation(&op.Operation)
+	// The route's own copy needs what its middlewares read, the metadata, and
+	// none of the documentation.
 	routeOp := op.Operation
 	routeOp.Path = rawRouterPath(op.Path, raw.WildcardParam)
+	routeOp.Parameters, routeOp.RequestBody, routeOp.Responses = nil, nil, nil
 	reg.recordDeclared(Declared{Method: op.Method, Path: routeOp.Path, OperationID: op.OperationID, Class: op.Class, RetrySafety: op.RetrySafety})
 	serve := func(ctx huma.Context) {
 		r, w := humachi.Unwrap(ctx)

@@ -124,25 +124,6 @@ func isTerminalMoveError(err error) bool {
 		errors.Is(err, errPlaybackSessionEnded)
 }
 
-// moveDeniedV3 reports whether the deny marker ended the playback session or
-// the transport a move rebuilds. The relay checked both before it found the
-// node dead, but a move can run for many seconds, and the relays, not the
-// nodes, are where the marker is enforced.
-func (h *PlaybackHandler) moveDeniedV3(ctx context.Context, sessionID, transportID string) bool {
-	return h.StreamDeny.Denied(ctx, sessionID) || (transportID != sessionID && h.StreamDeny.Denied(ctx, transportID))
-}
-
-// writeMoveDenied answers a move the deny marker stopped: as a denied session
-// when the playback session's own marker is set, and with transportDenied's
-// 410 when only the transport it rebuilds is denied.
-func (h *PlaybackHandler) writeMoveDenied(w http.ResponseWriter, r *http.Request, sessionID string) {
-	if h.StreamDeny.Denied(r.Context(), sessionID) {
-		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
-		return
-	}
-	writePlaybackSessionEnded(w)
-}
-
 // remoteTransportDenied answers 410 when the deny marker revokes the remote
 // transport a relay is about to sign a node request for. The serve lookup
 // already checked the playback session id; a plan-scoped transport has an id
@@ -285,7 +266,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
+		card, _ = h.verifiedStreamCard(streamTokenFromRequest(r), session.ID)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
@@ -351,7 +332,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 		return nil
 	}
 	transportID := remoteTransportID(session)
-	card, fromStore := h.rehomeRecipeCardV3(ctx, session, transportID, tokenCard)
+	card := h.rehomeRecipeCardV3(ctx, session, transportID, tokenCard)
 	if card == nil {
 		return errRehomeRecipeUnavailable
 	}
@@ -434,7 +415,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			return errors.New("transcode move attempt limit reached with an untried executor")
 		}
 		if decision.Shape.Execution == noderouting.ExecutionAPI {
-			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, fromStore, requestedSegment)
+			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, requestedSegment)
 			if moveErr == nil {
 				return nil
 			}
@@ -446,7 +427,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			continue
 		}
 		node := decision.Plan.TranscodeNode
-		moveErr := h.moveTranscodeToNodeV3(ctx, mover, session, dead, *card, plan, fromStore, node, decision.Plan.Reservation, requestedSegment)
+		moveErr := h.moveTranscodeToNodeV3(ctx, mover, session, dead, *card, plan, node, decision.Plan.Reservation, requestedSegment)
 		if moveErr == nil {
 			return nil
 		}
@@ -490,27 +471,26 @@ func (h *PlaybackHandler) rehomePlanV3(ctx context.Context, session *playback.Se
 
 // rehomeRecipeCardV3 finds the recipe of the transport being moved: the one the
 // client carries in its stream token, or, for a session whose URLs carry no
-// token, the one stored for the node to rebuild from. The second result is true
-// when the card came from the store, which then has to follow the move.
+// token, the one stored for the node to rebuild from.
 func (h *PlaybackHandler) rehomeRecipeCardV3(
 	ctx context.Context,
 	session *playback.Session,
 	transportID string,
 	tokenCard *playback.RecipeCard,
-) (*playback.RecipeCard, bool) {
+) *playback.RecipeCard {
 	if tokenCard != nil && rehomeRecipeServesV3(*tokenCard, session, transportID) {
 		card := *tokenCard
 		h.withRecordedRenditionTracksV3(ctx, &card)
 		h.withStoredKeyframePlanV3(ctx, &card, session, transportID)
-		return &card, false
+		return &card
 	}
 	if h.NodeRecipeStore != nil && h.NodeRecipeStore.Enabled() {
 		if stored, ok := h.NodeRecipeStore.Get(ctx, transportID); ok && stored != nil && rehomeRecipeServesV3(*stored, session, transportID) {
 			card := *stored
-			return &card, true
+			return &card
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // withRecordedRenditionTracksV3 gives the on-demand renditions of a card
@@ -555,7 +535,6 @@ func (h *PlaybackHandler) moveTranscodeToLocalV3(
 	dead playback.TranscodeRoute,
 	card playback.RecipeCard,
 	plan playback.PlannerResultV3,
-	fromStore bool,
 	requestedSegment int,
 ) error {
 	if capabilityErr := h.validateLocalTransportCapabilitiesV3(ctx, plan); capabilityErr != nil {
@@ -592,9 +571,7 @@ func (h *PlaybackHandler) moveTranscodeToLocalV3(
 	// the node the transport left would let that node rebuild it. A session
 	// moved before carries a card even when its URLs carry a token.
 	h.deleteNodeRecipeV3(ctx, remoteTransportID(session))
-	if fromStore {
-		h.followSessionRecipeMoveV3(ctx, session.ID, local)
-	}
+	h.followSessionRecipeMoveV3(ctx, session.ID, local)
 	h.retireUnreachableTransportV3(ctx, dead.NodeURL, remoteTransportID(session))
 	slog.WarnContext(ctx, "moved a transcode off an unreachable node", "component", "api",
 		"from_node", logredact.SanitizeURL(dead.NodeURL), "executor", "api",
@@ -611,7 +588,6 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	dead playback.TranscodeRoute,
 	card playback.RecipeCard,
 	plan playback.PlannerResultV3,
-	fromStore bool,
 	node *nodepool.Node,
 	reservation nodepool.Reservation,
 	requestedSegment int,
@@ -631,7 +607,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	hwAccel := node.EffectiveHWAccel(h.playbackConfig().HWAccel)
 	toneMapFilter := ""
 	if card.ToneMapMode != "" {
-		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false)
+		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, card.ToneMapMode, card.ToneMapSourceKind)
 		if err != nil {
 			return err
 		}
@@ -753,9 +729,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	// the move has committed whether or not the client is still there.
 	h.putNodeRecipeIfRouteV3(context.WithoutCancel(ctx), session.ID, playback.TranscodeRoute{NodeURL: node.URL, TransportID: transportID}, next)
 	h.retireUnreachableTransportV3(ctx, dead.NodeURL, transportID)
-	if fromStore {
-		h.followSessionRecipeMoveV3(ctx, session.ID, next)
-	}
+	h.followSessionRecipeMoveV3(ctx, session.ID, next)
 	slog.WarnContext(ctx, "moved a transcode off an unreachable node", "component", "api",
 		"from_node", logredact.SanitizeURL(dead.NodeURL), "executor", "transcode_node",
 		"to_node", logredact.SanitizeURL(node.URL), "playback_session_id", session.ID,
@@ -836,6 +810,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		KeyframePlaylist:           card.KeyframePlaylist && (!resume || plannedResume),
 		KeyframePlanResume:         plannedResume,
 		KeyframePlanTimeline:       card.KeyframePlanTimeline,
+		HLSVariableSubstitution:    card.HLSVariableSubstitution,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,
 		CopySeekAnchorResolved:     card.CopySeekAnchorResolved,
@@ -904,7 +879,9 @@ func (h *PlaybackHandler) releaseMovedTransportV3(ctx context.Context, transport
 // replica writes the shared deny marker before it deletes the recipe, so the
 // marker is read before the write and again after it: either that stop's
 // delete lands after the write, or the second read sees the marker and the
-// write is undone.
+// write is undone. While Redis stalls, a stop can delete the recipe before its
+// marker lands (streamDenyWriteWait). A recipe left that way serves nothing,
+// because the marker denies the session once it lands.
 // route.TransportID is the resolved transport id, the store key, never the
 // empty route field of a legacy session.
 func (h *PlaybackHandler) putNodeRecipeIfRouteV3(ctx context.Context, sessionID string, route playback.TranscodeRoute, card playback.RecipeCard) {

@@ -32,3 +32,11 @@ func adminDeviceFixtureCases() []fixtureCase {
 }
 
 func (f *fakeAdminDevices) AdminDevicesAvailable() bool { return true }
+
+// adminDeviceAccountFixtureCases is apart from adminDeviceFixtureCases because
+// a case added before others renumbers their request IDs.
+func adminDeviceAccountFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "admin_device_accounts", operationID: "listAdminDeviceAccounts", method: "GET", path: Prefix + "/admin/devices/accounts?summary=true", headers: bearer(adminToken), status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminDeviceAccountPage", scenario: "Two accounts share a username and a device ID and stay separate; each totals its own devices."},
+	}
+}

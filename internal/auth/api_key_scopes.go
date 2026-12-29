@@ -42,6 +42,14 @@ const (
 	// ScopeAdminSessionsControl covers the administrator playback commands:
 	// pause, resume, stop, message and terminate a live session.
 	ScopeAdminSessionsControl = "admin:sessions:control"
+	// ScopeAdminTVRefresh covers asking for a refresh of a live TV source or
+	// a guide source and reading the job it started, for a scheduler outside
+	// the server. It reads no source, no address and no channel.
+	ScopeAdminTVRefresh = "admin:tv:refresh"
+
+	// ScopeAdminOverlays covers managing custom card overlays, their explicit
+	// item assignments, and the card overlay image library.
+	ScopeAdminOverlays = "admin:overlays"
 
 	// The user scopes act as one household profile, or as the account when an
 	// account key names none, and reach nothing an administrator role is
@@ -140,6 +148,16 @@ func APIKeyScopeCatalog() []APIKeyScope {
 			Name:        ScopeAdminSessionsControl,
 			Audience:    APIKeyScopeAudienceAdmin,
 			Description: "Pause, resume, stop, message and terminate live playback sessions.",
+		},
+		{
+			Name:        ScopeAdminTVRefresh,
+			Audience:    APIKeyScopeAudienceAdmin,
+			Description: "Start a refresh of a live TV source or a guide source and read that job's progress. Nothing else.",
+		},
+		{
+			Name:        ScopeAdminOverlays,
+			Audience:    APIKeyScopeAudienceAdmin,
+			Description: "Manage server-defined custom card overlays, explicit item badges, and uploaded card overlay images.",
 		},
 	}
 }

@@ -32,6 +32,9 @@ type ContainerProbeResult struct {
 	Whole        bool
 	VerifiedFrom float64
 	VerifiedEnd  float64
+	// PacketSeek is an indexed seek for FFprobe when the tail exceeds
+	// the native read budget. It does not establish reachability.
+	PacketSeek float64
 }
 
 // ProbeContainer parses container headers and verifies tail reachability for

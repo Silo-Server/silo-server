@@ -34,13 +34,3 @@ func TestCollectionCursorFence(t *testing.T) {
 		t.Fatalf("accepted another collection: %v", err)
 	}
 }
-
-func TestCollectionCursorRecheckPreservesFailure(t *testing.T) {
-	for _, failure := range []error{context.Canceled, context.DeadlineExceeded, errors.New("database unavailable")} {
-		read := func(context.Context, string) (int64, error) { return 0, failure }
-		_, err := finishCollectionCursor(t.Context(), CatalogRequest{CollectionID: "selected"}, 7, read, &CatalogResult{}, nil)
-		if !errors.Is(err, failure) {
-			t.Fatalf("replaced authoritative-read error %v with %v", failure, err)
-		}
-	}
-}

@@ -31,13 +31,14 @@ func (h *RecommendationsHandler) resolveTasteSeedUserStates(ctx context.Context,
 // fields — the picker doesn't need overlays, ratings, or progress.
 func tasteSeedSectionItem(mi *models.MediaItem, stateMap map[string]*itemUserStateResponse, posterURL string) sectionItemResponse {
 	item := sectionItemResponse{
-		ContentID:       mi.ContentID,
-		Type:            mi.Type,
-		Title:           mi.Title,
-		Year:            mi.Year,
-		Genres:          mi.Genres,
-		Status:          mi.Status,
-		PosterThumbhash: mi.PosterThumbhash,
+		ContentID:        mi.ContentID,
+		Type:             mi.Type,
+		Title:            mi.Title,
+		Year:             mi.Year,
+		Genres:           mi.Genres,
+		OriginalLanguage: mi.OriginalLanguage,
+		Status:           mi.Status,
+		PosterThumbhash:  mi.PosterThumbhash,
 	}
 	if item.Genres == nil {
 		item.Genres = []string{}

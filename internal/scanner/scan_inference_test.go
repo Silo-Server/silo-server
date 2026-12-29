@@ -10,17 +10,16 @@ import (
 )
 
 // batchedInference runs paths through the batch-at-a-time inference a full
-// scan uses and returns its snapshots with every batch's assignments.
+// scan uses and returns its results with every batch's assignments.
 func batchedInference(
 	paths []string,
 	batchSize int,
 	libraryType string,
 	folderID int,
-	rootOverrides map[string]models.MediaRootOverride,
 	identityOverrides *identityOverrideSet,
 	libraryRoots ...string,
-) (rootInferenceResult, groupInferenceResult) {
-	roots := newScanRootInference(libraryType, folderID, rootOverrides, libraryRoots...)
+) ([]RootObservation, map[string]fileRootAssignment, groupInferenceResult) {
+	roots := newScanRootInference(libraryType, libraryRoots...)
 	groups := newScanGroupInference(libraryType, folderID, identityOverrides)
 	rootAssignments := map[string]fileRootAssignment{}
 	groupAssignments := map[string]fileGroupAssignment{}
@@ -29,11 +28,9 @@ func batchedInference(
 		maps.Copy(rootAssignments, batchRoots)
 		maps.Copy(groupAssignments, groups.add(batch, batchRoots))
 	}
-	rootResult := roots.result()
-	rootResult.Assignments = rootAssignments
 	groupResult := groups.result()
 	groupResult.Assignments = groupAssignments
-	return rootResult, groupResult
+	return roots.observations(), rootAssignments, groupResult
 }
 
 // A full scan infers roots and groups a batch of files at a time. Groups,
@@ -109,16 +106,15 @@ func TestBatchedInferenceMatchesSinglePass(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			rootOverrides := map[string]models.MediaRootOverride{
-				"/lib/Beta": {RootPath: "/lib/Beta", ForcedTitle: "Beta Forced", ForcedYear: 2001, ForcedTvdbID: "7"},
-			}
 			identityOverrides := newIdentityOverrideSet([]models.MediaIdentityOverride{
 				{Scope: models.IdentityOverrideScopeFile, FilePath: "/lib/Mixed Bag/Aliens (1986).mkv", ForcedTitle: "Aliens Special", ForcedYear: 1990},
 				{Scope: models.IdentityOverrideScopeRoot, RootPath: "/lib/Zeta", ForcedTitle: "Zeta Forced", ForcedTvdbID: "9"},
 			})
 
-			wantRoots := inferRootAssignments(tc.paths, tc.libraryType, 3, rootOverrides, libraryRoot)
-			wantGroups := inferGroupAssignments(tc.paths, tc.libraryType, 3, wantRoots.Assignments, identityOverrides)
+			singlePass := newScanRootInference(tc.libraryType, libraryRoot)
+			wantAssignments := singlePass.add(tc.paths)
+			wantRoots := singlePass.observations()
+			wantGroups := inferGroupAssignments(tc.paths, tc.libraryType, 3, wantAssignments, identityOverrides)
 			spanning := false
 			for _, group := range wantGroups.ScannedGroups {
 				spanning = spanning || group.ObservedFileCount > 1
@@ -128,8 +124,8 @@ func TestBatchedInferenceMatchesSinglePass(t *testing.T) {
 			}
 
 			for batchSize := 1; batchSize <= len(tc.paths); batchSize++ {
-				gotRoots, gotGroups := batchedInference(tc.paths, batchSize, tc.libraryType, 3, rootOverrides, identityOverrides, libraryRoot)
-				if !reflect.DeepEqual(gotRoots, wantRoots) {
+				gotRoots, gotAssignments, gotGroups := batchedInference(tc.paths, batchSize, tc.libraryType, 3, identityOverrides, libraryRoot)
+				if !reflect.DeepEqual(gotRoots, wantRoots) || !reflect.DeepEqual(gotAssignments, wantAssignments) {
 					t.Errorf("batch size %d: root inference differs\n got %+v\nwant %+v", batchSize, gotRoots, wantRoots)
 				}
 				if !reflect.DeepEqual(gotGroups, wantGroups) {

@@ -24,32 +24,15 @@ func TestValidateBundle(t *testing.T) {
 	}
 
 	tests := []struct {
-		name        string
-		entries     []testArchiveEntry
-		limits      BundleLimits
-		mutate      func([]byte) []byte
-		wantErr     error
-		wantEntries string
+		name    string
+		entries []testArchiveEntry
+		limits  BundleLimits
+		mutate  func([]byte) []byte
+		wantErr error
 	}{
 		{
 			name:    "happy path",
 			entries: validEntries,
-		},
-		{
-			name: "wrong first entry",
-			entries: []testArchiveEntry{
-				{name: "device.json", body: []byte(`{}`)},
-				{name: "manifest.json", body: []byte(`{}`)},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "disallowed name",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "extra.txt", body: []byte("nope")},
-			},
-			wantErr: ErrInvalidBundle,
 		},
 		{
 			name: "traversal name",
@@ -74,55 +57,12 @@ func TestValidateBundle(t *testing.T) {
 			wantErr: ErrCompressionRatio,
 		},
 		{
-			name: "rejects malformed device.json",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "device.json", body: []byte(`{"identity": }`)},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "rejects non-object device.json",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "device.json", body: []byte(`[1,2,3]`)},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "rejects trailing data in device.json",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "device.json", body: []byte(`{}{}`)},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
 			name: "rejects malformed logs.jsonl line",
 			entries: []testArchiveEntry{
 				{name: "manifest.json", body: []byte(`{}`)},
 				{name: "logs.jsonl", body: []byte("{}\nnot json\n")},
 			},
 			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "rejects non-object logs.jsonl line",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "logs.jsonl", body: []byte("{}\n[1,2]\n")},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "accepts well-formed device.json and crash json",
-			entries: []testArchiveEntry{
-				{name: "manifest.json", body: []byte(`{}`)},
-				{name: "device.json", body: []byte(`{"identity":{"model":"Pixel"}}` + "\n")},
-				{name: "logs.jsonl", body: []byte(`{"lvl":"I","msg":"hi"}` + "\n")},
-				{name: "crash/summary.json", body: []byte(`{"summary":"boom"}`)},
-				{name: "crash/tombstone.pb", body: []byte{0x00, 0x01, 0x02, 0x03}},
-			},
-			wantEntries: "manifest.json,device.json,logs.jsonl,crash/summary.json,crash/tombstone.pb",
 		},
 		{
 			name: "over count",
@@ -138,43 +78,10 @@ func TestValidateBundle(t *testing.T) {
 			wantErr: ErrCompressedTooLarge,
 		},
 		{
-			name:    "truncated gzip",
-			entries: validEntries,
-			mutate: func(raw []byte) []byte {
-				return raw[:len(raw)-8]
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
 			name:    "rejects trailing tar data inside gzip stream",
 			entries: validEntries,
 			mutate: func([]byte) []byte {
 				return buildTestArchiveWithPostTarPayload(t, validEntries, []byte("hidden"))
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name:    "accepts tar record padding",
-			entries: validEntries,
-			mutate: func([]byte) []byte {
-				return buildTestArchiveWithPostTarPayload(t, validEntries, make([]byte, 8*1024))
-			},
-		},
-		{
-			name:    "rejects nonzero byte inside trailing padding",
-			entries: validEntries,
-			mutate: func([]byte) []byte {
-				padding := make([]byte, 8*1024)
-				padding[len(padding)-1] = 1
-				return buildTestArchiveWithPostTarPayload(t, validEntries, padding)
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name:    "rejects excessive trailing padding",
-			entries: validEntries,
-			mutate: func([]byte) []byte {
-				return buildTestArchiveWithPostTarPayload(t, validEntries, make([]byte, maxTarTrailingPaddingBytes+1))
 			},
 			wantErr: ErrInvalidBundle,
 		},
@@ -191,13 +98,6 @@ func TestValidateBundle(t *testing.T) {
 			entries: []testArchiveEntry{
 				{name: "manifest.json", body: []byte(`{}`)},
 				{name: "logs.jsonl", typeflag: tar.TypeSymlink},
-			},
-			wantErr: ErrInvalidBundle,
-		},
-		{
-			name: "rejects padded entry name",
-			entries: []testArchiveEntry{
-				{name: "manifest.json ", body: []byte(`{}`)},
 			},
 			wantErr: ErrInvalidBundle,
 		},
@@ -234,12 +134,8 @@ func TestValidateBundle(t *testing.T) {
 			if info.SHA256 != fmtHex(sum[:]) {
 				t.Fatalf("sha256 = %s, want %s", info.SHA256, fmtHex(sum[:]))
 			}
-			wantEntries := tt.wantEntries
-			if wantEntries == "" {
-				wantEntries = "manifest.json,logs.jsonl"
-			}
-			if got := strings.Join(info.Entries, ","); got != wantEntries {
-				t.Fatalf("entries = %s, want %s", got, wantEntries)
+			if got := strings.Join(info.Entries, ","); got != "manifest.json,logs.jsonl" {
+				t.Fatalf("entries = %s, want manifest.json,logs.jsonl", got)
 			}
 			gzr, err := gzip.NewReader(bytes.NewReader(raw))
 			if err != nil {

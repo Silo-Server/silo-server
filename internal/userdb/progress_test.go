@@ -1,54 +1,107 @@
 package userdb
 
 import (
+	"context"
+	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// ClearResumePosition must only move a row's timestamps forward. The Jellyfin
-// path stores fractional seconds, which a whole-second clear in the same second
-// sorts after as text although it is earlier (issue #2134 review).
-func TestClearResumePositionNeverMovesTimestampsBack(t *testing.T) {
-	const updatedAt, eventAt = "2026-10-14T23:48:50.220Z", "2026-10-14T23:48:50.220123456Z"
-	for _, tc := range []struct {
-		name                       string
-		at                         time.Time
-		wantUpdatedAt, wantEventAt string
-	}{
-		{"same second as a fractional write", time.Date(2026, 10, 14, 23, 48, 50, 900_000_000, time.UTC), updatedAt, eventAt},
-		{"a later second", time.Date(2026, 10, 14, 23, 48, 51, 0, time.UTC), "2026-10-14T23:48:51Z", "2026-10-14T23:48:51Z"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			db := newSchemaDB(t)
-			if _, err := db.Exec(`
-				INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-				VALUES ('p1', 'm1', 600, 5400, 0, ?, ?)`, updatedAt, eventAt); err != nil {
-				t.Fatalf("seed progress: %v", err)
-			}
-			var seqBefore int64
-			if err := db.QueryRow(`SELECT synced_seq FROM watch_progress WHERE profile_id = 'p1' AND media_item_id = 'm1'`).Scan(&seqBefore); err != nil {
-				t.Fatalf("read seq: %v", err)
-			}
+func TestClearResumePositionFencesEarlierSamples(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLiteUserStore(newSchemaDB(t))
+	// The API clock trails the attempt store. A clear must still win over
+	// the sample it just removed, even when the client retries that sample.
+	accepted := time.Now().Add(time.Minute)
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: accepted}
+	write := func() {
+		t.Helper()
+		if _, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	if cleared, err := store.ClearResumePosition(ctx, "p", "movie", accepted.Add(-time.Second)); err != nil || !cleared {
+		t.Fatalf("clear = %t, %v", cleared, err)
+	}
+	write()
+	if got, err := store.GetProgress(ctx, "p", "movie"); err != nil || got == nil || got.PositionSeconds != 0 {
+		t.Fatalf("replay restored cleared position: %+v, %v", got, err)
+	}
+}
 
-			cleared, err := ClearResumePosition(db, "p1", "m1", tc.at)
-			if err != nil || !cleared {
-				t.Fatalf("ClearResumePosition = %v, %v; want cleared", cleared, err)
+func TestPlaybackClockAllowsInterveningHeartbeat(t *testing.T) {
+	for _, action := range []string{"sync", "stop"} {
+		t.Run(action, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "progress.db")+"?_journal_mode=WAL&_busy_timeout=0")
+			if err != nil {
+				t.Fatal(err)
 			}
-
-			var position float64
-			var gotUpdatedAt, gotEventAt string
-			var seqAfter int64
-			if err := db.QueryRow(`
-				SELECT position_seconds, updated_at, event_at, synced_seq
-				FROM watch_progress WHERE profile_id = 'p1' AND media_item_id = 'm1'`).Scan(&position, &gotUpdatedAt, &gotEventAt, &seqAfter); err != nil {
-				t.Fatalf("read progress: %v", err)
+			t.Cleanup(func() { _ = db.Close() })
+			if err := InitSchema(db); err != nil {
+				t.Fatal(err)
 			}
-			if position != 0 || gotUpdatedAt != tc.wantUpdatedAt || gotEventAt != tc.wantEventAt {
-				t.Fatalf("after clear: position %v, updated_at %q, event_at %q; want 0, %q, %q", position, gotUpdatedAt, gotEventAt, tc.wantUpdatedAt, tc.wantEventAt)
+			store := NewSQLiteUserStore(db)
+			at := time.Now()
+			sample := userstore.PlaybackSample{SessionID: "other", Sequence: 1, AcceptedAt: at}
+			heartbeat := func() (bool, error) {
+				written, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 900, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+				return written, err
 			}
-			if seqAfter <= seqBefore {
-				t.Fatalf("synced_seq = %d, want past %d so delta sync carries the clear", seqAfter, seqBefore)
+			// The clock response stalls after sampling. Another connection must
+			// be able to commit a newer heartbeat before that response arrives.
+			first := true
+			store.playbackClock = func(context.Context) (time.Time, error) {
+				if first {
+					first = false
+					if written, err := heartbeat(); err != nil || !written {
+						t.Fatalf("heartbeat during clock lookup = %t, %v", written, err)
+					}
+					return at.Add(-time.Second), nil
+				}
+				return at.Add(time.Second), nil
+			}
+			if action == "sync" {
+				err = store.UpdateProgress(ctx, "p", "movie", 300, 1800, userstore.ProgressThresholds{})
+			} else {
+				_, _, err = store.CommitPlaybackStop(ctx, userstore.PlaybackStopWrite{
+					Entry:       userstore.WatchHistoryEntry{ID: "stop", ProfileID: "p", MediaItemID: "movie", DurationSeconds: 1800},
+					ReplayUntil: at.Add(time.Hour), PositionSeconds: 300,
+				})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if written, err := heartbeat(); err != nil || written {
+				t.Fatalf("replayed heartbeat replaced %s = %t, %v", action, written, err)
+			}
+			got, err := store.GetProgress(ctx, "p", "movie")
+			if err != nil || got == nil || got.PositionSeconds != 300 {
+				t.Fatalf("after %s and replay: got %+v, %v, want 300", action, got, err)
 			}
 		})
+	}
+}
+
+func TestExpiryAfterLegacyFractionalWrite(t *testing.T) {
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
+	ctx := t.Context()
+	at := time.Now().UTC().Truncate(time.Second)
+	for _, ms := range []int{0, 200, 600} {
+		item := time.Duration(ms).String()
+		_, err := db.Exec("INSERT INTO watch_progress (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at) VALUES ('p',?,800,1800,0,?)", item, at.Add(time.Duration(ms)*time.Millisecond).Format(time.RFC3339Nano))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: at.Add(500 * time.Millisecond)}
+		written, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", item, 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+		if err != nil || written != (ms == 200) {
+			t.Errorf("old row at %d ms, seek at 500 ms: written=%t, %v", ms, written, err)
+		}
 	}
 }

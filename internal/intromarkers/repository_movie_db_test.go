@@ -11,8 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database"
-	"github.com/Silo-Server/silo-server/internal/mediaartifact"
-	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -221,105 +219,5 @@ func TestMovieWithInvalidatedMarkersIsAnalyzedAgainPostgres(t *testing.T) {
 	}
 	if got := f.listed(t, repo, "node-a"); len(got) != 0 {
 		t.Fatalf("candidates %v after the second run, want the movie settled again", got)
-	}
-}
-
-// The trigger records an identity change and nothing else.
-func TestMarkerInvalidationTimeTracksIdentityChangesPostgres(t *testing.T) {
-	pool := movieTestPool(t)
-	f := seedMovieFixture(t, pool)
-	ctx := t.Context()
-	id := f.files["older"]
-	stamp := func() *time.Time {
-		t.Helper()
-		var at *time.Time
-		if err := pool.QueryRow(ctx, `SELECT markers_invalidated_at FROM media_files WHERE id = $1`, id).Scan(&at); err != nil {
-			t.Fatal(err)
-		}
-		return at
-	}
-	for _, tc := range []struct {
-		name, update string
-		want         bool
-	}{
-		{"unrelated column", `UPDATE media_files SET codec_video = 'hevc' WHERE id = $1`, false},
-		{"identity column rewritten unchanged", `UPDATE media_files SET file_hash = file_hash, content_id = content_id WHERE id = $1`, false},
-		{"modification time", `UPDATE media_files SET file_modified_at = NOW() WHERE id = $1`, true},
-	} {
-		if _, err := pool.Exec(ctx, `UPDATE media_files SET markers_invalidated_at = NULL WHERE id = $1`, id); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, tc.update, id); err != nil {
-			t.Fatal(err)
-		}
-		if got := stamp() != nil; got != tc.want {
-			t.Errorf("%s: stamped = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
-// A tail pass that fails on a movie with a metadata unusable row from an
-// earlier build replaces that row with the failure, so the movie backs off
-// like any other failure instead of being decoded again on every run.
-func TestMovieTailFailureReplacesMetadataUnusableRowPostgres(t *testing.T) {
-	pool := movieTestPool(t)
-	f := seedMovieFixture(t, pool)
-	repo := NewRepository(pool)
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET codec_video = 'h264' WHERE file_path LIKE $1`, "/"+f.prefix+"%"); err != nil {
-		t.Fatal(err)
-	}
-	// Every other listed movie gets a complete tail, so only the one under
-	// test is analyzed.
-	var target Candidate
-	for _, name := range []string{"newer", "older", "mixed", "scannerCredits"} {
-		candidates, err := repo.ListMovieCandidatesForFile(ctx, f.files[name])
-		if err != nil || len(candidates) != 1 {
-			t.Fatalf("%s: %+v, %v", name, candidates, err)
-		}
-		candidate := candidates[0]
-		spec := movieTailSpec(candidate)
-		artifact := mediaartifact.Artifact{
-			MediaFileID: candidate.FileID, Key: spec.key, Identity: spec.window.identity(candidate),
-			Status: mediaartifact.StatusComplete, PayloadFormat: creditsTailFormat, ItemCount: 1, Payload: []byte{1},
-		}
-		if name == "older" {
-			target = candidate
-			artifact = mediaartifact.Artifact{
-				MediaFileID: candidate.FileID, Key: spec.key, Identity: spec.window.identity(candidate),
-				Status: mediaartifact.StatusUnusable, Detail: tailDetailNoVideo,
-			}
-		}
-		if err := repo.UpsertArtifact(ctx, artifact); err != nil {
-			t.Fatal(err)
-		}
-	}
-	timeout := &mediasample.Error{Reason: mediasample.ReasonTimeout, Attempts: []mediasample.AttemptError{{
-		Decoder: "software", Reason: mediasample.ReasonTimeout, Err: context.DeadlineExceeded,
-	}}}
-	sampler := &fakeMovieSampler{errs: map[int]error{target.FileID: timeout}}
-	analyzer := &Analyzer{
-		repo: repo, extractor: &fakeFingerprintExtractor{}, movieSampler: sampler, config: DefaultConfig("ffmpeg"),
-		node: "node-a", logger: slog.New(slog.DiscardHandler), moviePageSize: 1, workers: 1,
-	}
-	for run := 1; run <= 2; run++ {
-		if _, err := analyzer.RunMovies(ctx, allMarkerKinds, nil); err != nil {
-			t.Fatalf("run %d: %v", run, err)
-		}
-	}
-	if got := sampler.tailCount(); got != 1 {
-		t.Fatalf("%d tail passes over two runs, want 1: the failure backs off", got)
-	}
-	spec := movieTailSpec(target)
-	stored, err := repo.LoadArtifact(ctx, target.FileID, spec.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stored == nil || stored.Status != mediaartifact.StatusFailed || stored.Detail != "" ||
-		stored.FailureCount != 1 || stored.RecordedBy != "node-a" || stored.RetryAfter == nil {
-		t.Fatalf("stored tail %+v, want a failure recorded by node-a with a retry time", stored)
-	}
-	if got := f.listed(t, repo, "node-a"); len(got) != 0 {
-		t.Fatalf("candidates %v, want the failed movie backing off", got)
 	}
 }

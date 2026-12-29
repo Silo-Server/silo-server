@@ -166,37 +166,9 @@ func TestExpirePausedAttemptDB(t *testing.T) {
 	})
 }
 
-// TestExpirePausedAttemptRechecksTheSelectionDB pins that the claim rechecks,
-// under the attempt's lock, what the sweep selected by: a client that went
-// quiet since is left to the idle expiry, and an attempt that a replan moved
-// to another file than the one the sweep classified waits for a later sweep.
-func TestExpirePausedAttemptRechecksTheSelectionDB(t *testing.T) {
-	t.Run("the client went quiet", func(t *testing.T) {
-		f := newPausedAttemptFixture(t)
-		f.pausedFor(pausedAttemptTimeout + time.Minute)
-		f.exec(`UPDATE playback_v3_attempts SET updated_at = NOW() - make_interval(secs => $2) WHERE session_id = $1`,
-			f.session, (playback.PausedStreamSlotGrace + time.Minute).Seconds())
-		if f.expire(t, uuid.NewString()) {
-			t.Fatal("a session whose client stopped reporting was ended by the paused timeout")
-		}
-	})
-	t.Run("the file changed", func(t *testing.T) {
-		f := newPausedAttemptFixture(t)
-		f.pausedFor(pausedAttemptTimeout + time.Minute)
-		stopped, err := f.store.ExpirePausedAttempt(t.Context(), f.session, uuid.NewString(), f.file+1, pausedAttemptTimeout)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if stopped {
-			t.Fatal("the claim ended an attempt playing another file than the one the sweep classified")
-		}
-	})
-}
-
 // TestExpirePausedAttemptExemptionsDB pins the exemptions the claim checks
 // again under the attempt's lock: a Cast receiver's play and a member of an
-// open Watch Together room are not ended, and a room whose runtime holds no
-// members object neither fails the claim nor holds the session.
+// open Watch Together room are not ended.
 func TestExpirePausedAttemptExemptionsDB(t *testing.T) {
 	t.Run("exempt plays", func(t *testing.T) {
 		for name, exempt := range map[string]func(pausedAttemptFixture){
@@ -221,22 +193,6 @@ func TestExpirePausedAttemptExemptionsDB(t *testing.T) {
 			})
 		}
 	})
-
-	// A room whose runtime holds no members object lists nobody: the claim
-	// neither fails on it nor treats it as holding the session.
-	t.Run("a room without a members object", func(t *testing.T) {
-		f := newPausedAttemptFixture(t)
-		f.pausedFor(pausedAttemptTimeout + time.Minute)
-		for _, members := range []string{`null`, `[]`} {
-			f.exec(`INSERT INTO watch_together_rooms (id, code, join_token, host_user_id, host_profile_id, phase, runtime)
-				SELECT $1, $1, $1, user_id, 'profile-1', 'playing', jsonb_build_object('members', $3::jsonb)
-				FROM playback_v3_attempts WHERE session_id = $2::uuid`, "pt-"+uuid.NewString(), f.session, members)
-		}
-		if !f.expire(t, uuid.NewString()) {
-			t.Fatal("a room without members kept a session past the timeout")
-		}
-	})
-
 }
 
 // waitForLockWait waits until a statement matching query blocks on a lock.

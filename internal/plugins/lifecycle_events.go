@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
@@ -98,7 +99,7 @@ func (s *Service) FollowLifecycleChanges(ctx context.Context, bus cache.EventBus
 	}
 	follower.enqueue(PluginsChangedEvent{})
 	go func() {
-		ticker := time.NewTicker(poll)
+		ticker := pace.NewTicker(poll)
 		defer ticker.Stop()
 		for {
 			select {
@@ -173,8 +174,7 @@ func runtimeOf(installation *Installation) installationRuntime {
 func (s *Service) reconcileLifecycle(ctx context.Context, force bool) {
 	changed := s.reconcileInstallations(ctx)
 	if !changed && !force {
-		// The proxy host gate and identity can change independently of plugin
-		// rows. Reconcile also retries a resident whose manifest was unavailable.
+		// Reconcile retries a resident whose manifest was unavailable.
 		s.resident.Reconcile(ctx)
 	}
 	s.runLifecycleHooks(ctx, changed || force)

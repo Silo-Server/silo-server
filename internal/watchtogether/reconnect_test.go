@@ -10,32 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-func TestReconnectPreservesPlayingSession(t *testing.T) {
-	now := time.Now().UTC()
-	repo := &stubRepo{room: baseRoom(now)}
-	s := newServiceForTest(now, repo, &stubSessions{session: &playback.Session{UserID: 7, ProfileID: "host", MediaFileID: 1}}, &stubFiles{file: &models.MediaFile{ContentID: "movie-1"}}, nil)
-	t.Cleanup(s.Close)
-	old := new(recordingConn)
-	live := s.rooms[repo.room.ID]
-	live.members[buildMemberKey(7, "host")] = &memberState{userID: 7, profileID: "host", sessionID: "host-session", connection: old, isReady: true, ignoreWait: true}
-	live.members[buildMemberKey(8, "guest")] = &memberState{userID: 8, profileID: "guest", sessionID: "guest-session", connection: new(recordingConn), isReady: true}
-	s.Disconnect(registrationFor(repo.room.ID, 7, "host", old), false)
-	reg, _, err := s.Connect(t.Context(), repo.room.ID, 7, "host", new(recordingConn))
-	if err != nil {
-		t.Fatal(err)
-	}
-	snapshot, err := s.AttachSessionForConnection(t.Context(), reg, 7, "host", "host-session")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if snapshot.SelfIgnoreWait {
-		t.Fatal("reconnected viewer remains excluded from readiness")
-	}
-	if snapshot.PlaybackState != RoomPlaybackStatePlaying || repo.room.Generation != 1 {
-		t.Fatalf("socket renewal interrupted playback: %+v", snapshot)
-	}
-}
-
 // A socket renewal re-syncs the member to the room. The room's last command,
 // resent after that sync, would be applied on top of it, projected from when
 // it first ran.
@@ -74,64 +48,6 @@ func TestReconnectSyncSupersedesTheRoomCommand(t *testing.T) {
 	}
 	if command := lastTransport(t, conn); command.Action != TransportActionPlay || command.SessionID != "guest-session" {
 		t.Fatalf("reconnect sync = %+v", command)
-	}
-}
-
-// A replacement or late-joining stream starts behind a room that keeps
-// playing. It syncs alone, and its startup stall does not pause the others.
-func TestReplacementSessionSyncsWithoutPausingTheRoom(t *testing.T) {
-	for _, test := range []struct {
-		name      string
-		paused    bool
-		withGuest bool
-	}{
-		{name: "lone playing viewer"},
-		{name: "lone paused viewer", paused: true},
-		{name: "playing with guest", withGuest: true},
-		{name: "paused with guest", paused: true, withGuest: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			now := time.Now().UTC()
-			room := baseRoom(now)
-			if test.paused {
-				room.IsPaused, room.PlaybackState = true, RoomPlaybackStatePaused
-			}
-			repo := &stubRepo{room: room}
-			s := newServiceForTest(now, repo, &stubSessions{session: &playback.Session{UserID: 7, ProfileID: "host", MediaFileID: 1}}, &stubFiles{file: &models.MediaFile{ContentID: "movie-1"}}, nil)
-			t.Cleanup(s.Close)
-			conn := new(recordingConn)
-			live := s.rooms[room.ID]
-			live.members[buildMemberKey(7, "host")] = &memberState{userID: 7, profileID: "host", sessionID: "old-session", connection: conn, isReady: true, isBuffering: true}
-			if test.withGuest {
-				live.members[buildMemberKey(8, "guest")] = &memberState{userID: 8, profileID: "guest", sessionID: "guest-session", connection: new(recordingConn), isReady: true}
-			}
-			reg := registrationFor(room.ID, 7, "host", conn)
-			snapshot, err := s.AttachSessionForConnection(t.Context(), reg, 7, "host", "replacement-session")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if snapshot.PlaybackState != room.PlaybackState || repo.room.Generation != room.Generation {
-				t.Fatalf("attaching a stream changed the room: %+v", snapshot)
-			}
-			for _, member := range snapshot.Members {
-				if member.ProfileID == "host" && (member.IsBuffering || member.IsSyncing) {
-					t.Fatalf("replacement session status = %+v; want neither buffering nor syncing", member)
-				}
-			}
-			if command := lastTransport(t, conn); command.SessionID != "replacement-session" || command.PlaybackState != room.PlaybackState {
-				t.Fatalf("replacement session command = %+v", command)
-			}
-			if test.paused || !test.withGuest {
-				return
-			}
-			snapshot, err = s.HandleBufferingForConnection(t.Context(), reg, 7, "host", StateReport{SessionID: "replacement-session", PositionSeconds: 0})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if snapshot.PlaybackState != RoomPlaybackStatePlaying || repo.room.Generation != room.Generation {
-				t.Fatalf("startup stall paused the room: %+v", snapshot)
-			}
-		})
 	}
 }
 

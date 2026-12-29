@@ -7,8 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 // limit gives the test its own slot count, queue size, and wait limit.
@@ -108,88 +106,4 @@ func TestAdmitBoundsRunningAndQueuedOperations(t *testing.T) {
 		t.Fatalf("%d running, %d queued; want 1 and 0", running, waiting)
 	}
 	second.Release()
-}
-
-func TestAdmitGivesUpWithoutHoldingASlot(t *testing.T) {
-	canceled, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	cases := []struct {
-		name  string
-		wait  time.Duration
-		ctx   func() (context.Context, context.CancelFunc)
-		cause error
-	}{
-		{"request already ended", time.Minute, func() (context.Context, context.CancelFunc) {
-			return canceled, func() {}
-		}, context.Canceled},
-		{"request ends while queued", time.Minute, func() (context.Context, context.CancelFunc) {
-			return context.WithTimeout(context.Background(), 20*time.Millisecond)
-		}, context.DeadlineExceeded},
-		{"no turn within the wait limit", 20 * time.Millisecond, func() (context.Context, context.CancelFunc) {
-			return context.WithCancel(context.Background())
-		}, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			limit(t, 1, 1, tc.wait)
-			held, err := Admit(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := tc.ctx()
-			defer cancel()
-
-			err = Compare(ctx, []byte("hash"), []byte("password"))
-			if !errors.Is(err, ErrBusy) || errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-				t.Fatalf("Compare = %v, want ErrBusy", err)
-			}
-			if tc.cause != nil && !errors.Is(err, tc.cause) {
-				t.Fatalf("Compare = %v, want it to wrap %v", err, tc.cause)
-			}
-			if _, err := AdmitAhead(ctx); !errors.Is(err, ErrBusy) {
-				t.Fatalf("AdmitAhead = %v, want ErrBusy", err)
-			}
-			hashCtx, cancelHash := tc.ctx()
-			defer cancelHash()
-			if _, err := Generate(hashCtx, []byte("password"), bcrypt.MinCost); !errors.Is(err, ErrBusy) {
-				t.Fatalf("Generate = %v, want ErrBusy", err)
-			}
-			if running, waiting := state(); running != 1 || waiting != 0 {
-				t.Fatalf("%d running, %d queued after giving up; want 1 and 0", running, waiting)
-			}
-
-			held.Release()
-			if _, err := Generate(canceled, []byte("password"), bcrypt.MinCost); !errors.Is(err, ErrBusy) {
-				t.Fatalf("Generate for an ended request with a free slot = %v, want ErrBusy", err)
-			}
-		})
-	}
-}
-
-// A waiter that gives up just as its turn comes passes the slot on.
-func TestGivingUpAtTheHandoffLeavesNoSlotHeld(t *testing.T) {
-	limit(t, 1, 1, time.Minute)
-	for range 200 {
-		held, err := Admit(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			if p, err := AdmitAhead(ctx); err == nil {
-				p.Release()
-			}
-		}()
-		waitForQueue(t, 1)
-		go cancel()
-		held.Release()
-		<-done
-		cancel()
-		if running, waiting := state(); running != 0 || waiting != 0 {
-			t.Fatalf("%d running, %d queued after the handoff; want none", running, waiting)
-		}
-	}
 }

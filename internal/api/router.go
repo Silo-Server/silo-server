@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,8 +44,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
+	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -58,6 +63,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
+	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -78,9 +84,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/passwordreset"
+	"github.com/Silo-Server/silo-server/internal/pgstext"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -103,7 +111,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/signinlinks"
 	"github.com/Silo-Server/silo-server/internal/storagetransition"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
+	"github.com/Silo-Server/silo-server/internal/subtitlefont"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
 	"github.com/Silo-Server/silo-server/internal/subtitles/opensubtitles"
@@ -114,7 +122,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 	"github.com/Silo-Server/silo-server/internal/themedelivery"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
+	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -140,6 +150,9 @@ type ArtworkDelivery struct {
 }
 
 type Dependencies struct {
+	// WorkQueues tells this process's background workers when their durable
+	// queues hold work; nil leaves each to poll its own.
+	WorkQueues        *workpoll.Poller
 	DirectConnections apiv2.DirectConnectionsService
 	// DirectCoordination enrolls devices for direct connections and describes
 	// them to clients; DirectRevoker withdraws their enrollments on sign-out and
@@ -181,6 +194,11 @@ type Dependencies struct {
 	ArtworkBackend  string           // resolved blob storage backend name
 	ArtworkDelivery ArtworkDelivery
 	ArtworkSigner   *artworkurl.Signer
+	// liveCore is set by newChiRouter and filled in once the router has built
+	// its live TV core (adoptLiveHop).
+	liveCore *atomic.Pointer[liveTV]
+	// presetAvatars is built from FrontendFS by newChiRouter.
+	presetAvatars   *profileavatar.PresetImages
 	ArtworkResolver artworkurl.Resolver
 	ArtworkRepair   interface {
 		EnqueueArtworkRepair(context.Context, []string, int) (int, error)
@@ -188,6 +206,7 @@ type Dependencies struct {
 	S3Private         *s3client.Client              // private internal bucket client (may be nil)
 	BrandingService   *branding.Service             // white-label branding (nil when DB unavailable)
 	OverlayImages     *overlays.ImageLibrary        // card overlay image library (nil when DB unavailable)
+	CustomOverlays    *overlays.CustomStore         // custom card overlays (nil when DB unavailable)
 	EmailBrand        *mail.BrandLoader             // server branding for outgoing email (nil sends Silo's default)
 	FolderRepo        *catalog.FolderRepository     // media folder repository (may be nil)
 	FileRepo          *scanner.FileRepository       // media file repository (may be nil)
@@ -212,9 +231,12 @@ type Dependencies struct {
 	NodePlanner              *nodepool.Planner               // group/cap-aware node selection (may be nil)
 	NodeHealthChecker        *nodepool.HealthChecker         // periodic node health/capability sweep (may be nil)
 	NodeKeyRegistry          *nodepool.KeyRegistry           // every stream node's credential, enabled or not (may be nil)
-	// NodeKeys signs every call to a stream node: a transcode node's own key,
-	// and the shared secret for a URL registered as a proxy. Nil leaves calls
-	// to nodes unsigned-for, so they fail rather than fall back.
+	// StreamTokens mints and verifies stream tokens in both formats (see
+	// stream_tokens.go). Nil keeps every token HS256 under auth.jwt_secret.
+	StreamTokens *auth.StreamTokens
+	// NodeKeys signs every call to a stream node with that node's own key.
+	// Nil leaves calls to nodes unsigned-for, so they fail rather than fall
+	// back.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants mints the source grant every piece of transcode-node work
 	// carries, and verifies and renews it at sources/open (may be nil: work
@@ -287,6 +309,7 @@ type Dependencies struct {
 	TrickplayAdmin    *trickplay.Admin               // seek preview status and regeneration for administrators (nil when not configured)
 	KeptSubtitles     *keptsub.Store                 // embedded subtitle tracks kept in the assets store, read before demuxing a source (nil without a database or blob storage)
 	SubtitlePrefetch  *keptsub.Prefetcher            // reads the subtitle tracks a playback will likely want, at playback start (nil without KeptSubtitles)
+	DialogueIndex     *keptsub.IndexReader           // reads embedded subtitle tracks for dialogue transcripts without a kept-track store (set on every API server)
 	LibraryMonitoring apiv2.LibraryMonitoringService // real-time monitoring status for the v2 admin read (may be nil)
 	ActivityLogWriter activitylog.Writer
 	// ProfileEditsWaker tells an account's apps that a profile from its
@@ -296,6 +319,7 @@ type Dependencies struct {
 	APIUsage                  *apiusage.Store // per-session API request summaries (nil without a database)
 	OpsLogRepo                *opslog.Repo
 	FFmpegLogSink             playback.FFmpegLogSink
+	AutoscanSuppressor        *autoscan.RedisSuppressor
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
@@ -349,6 +373,11 @@ type Dependencies struct {
 	// account out of its other login sessions; keptSessionID is the session
 	// that made the change and stays signed in.
 	OnUserOtherSessionsRevoked func(ctx context.Context, userID int, keptSessionID string)
+	// OnLoginSessionEnded runs after one or more login sessions of an account
+	// ended while the account stays signed in elsewhere: a sign-out, an
+	// administrator ending one session. It announces the end, so every
+	// server ends the media responses those sessions are still being sent.
+	OnLoginSessionEnded func(ctx context.Context, userID int)
 	// OnDownloadService receives the configured download service when the
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
@@ -442,12 +471,48 @@ type Dependencies struct {
 	// that orders a list by a rating asks it, so a sort by a hidden rating is
 	// skipped everywhere. NewRouter builds one when it is nil.
 	RatingSources *ratingsources.Policy
+	// StreamDeny is this process's stream deny marker store, already
+	// rechecking its open responses, shared by every serve path. Nil builds
+	// one from RedisClient that rechecks nothing.
+	StreamDeny *playback.StreamDeny
+	// OpenStreams is this process's registry of media responses in flight,
+	// which a deny or a revoked login session ends. Nil ends none.
+	OpenStreams *playback.OpenStreams
 }
 
 // absHandler is the narrow interface the router needs from the ABS handler.
 // Using an interface avoids a direct import of the abs sub-package from router.go.
 type absHandler interface {
 	Mount(r chi.Router)
+}
+
+// newDialogueService builds this node's dialogue transcripts: the builder that
+// reads subtitle sources into transcripts, its queue of at most 512 files and
+// the service that reads them. The queue's workers live as long as the server.
+// A source the server has no reader for (no kept-track store, no subtitle
+// manager) is left out and counts as a failed source when a file needs it.
+func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
+	store := dialogue.NewStore(deps.DB)
+	pictures := pgstext.NewReader()
+	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store}
+	cfg := dialogue.BuilderConfig{
+		Node:       deps.NodeID,
+		Store:      store,
+		Lister:     lister,
+		FFmpegPath: func() string { return deps.CurrentConfig().Playback.FFmpegPath },
+	}
+	if deps.KeptSubtitles != nil {
+		cfg.Kept = deps.KeptSubtitles
+	}
+	if deps.DialogueIndex != nil {
+		cfg.Index = deps.DialogueIndex
+		cfg.Pictures, cfg.PictureText = deps.DialogueIndex, pictures
+	}
+	if manager != nil {
+		cfg.Downloads = manager
+	}
+	queue := dialogue.NewNodeQueue(deps.AppContext, dialogue.NewBuilder(cfg))
+	return dialogue.NewService(store, lister, queue), store, lister
 }
 
 // CurrentConfig returns the live config when hot reload is wired, falling
@@ -461,12 +526,35 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 	return d.Config
 }
 
+// understoryEnabled reads the live understory.enabled setting.
+func (d *Dependencies) understoryEnabled() bool {
+	cfg := d.CurrentConfig()
+	return cfg != nil && cfg.Understory.Enabled
+}
+
+// storedUnderstoryEnabled reads understory.enabled from the database.
+// The live config trails a save until it reloads, up to a minute on a node that
+// missed the event, and nothing may be sent once the admin has turned it off.
+// No environment variable sets the key, so the row alone decides.
+func storedUnderstoryEnabled(settings interface {
+	Get(ctx context.Context, key string) (string, error)
+}) func(ctx context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		value, err := settings.Get(ctx, config.UnderstoryEnabledSettingKey)
+		if err != nil || value == "" {
+			return false, err
+		}
+		return strconv.ParseBool(value)
+	}
+}
+
 // themeRouter routes theme audio with the same planner, token secret, recipe
 // store and routing policy as video playback. The local AAC recipe is read
 // from the playback handler's cached FFmpeg registry.
 func (deps Dependencies) themeRouter(playbackHandler *handlers.PlaybackHandler) *themedelivery.Router {
 	router := &themedelivery.Router{
 		Secret:  func() string { return deps.CurrentConfig().Auth.JWTSecret },
+		Tokens:  deps.StreamTokens,
 		Recipes: noderecipe.NewStore(deps.RedisClient, 0),
 		Policy:  func() config.PlaybackRoutingPolicy { return deps.CurrentConfig().Playback.Routing },
 		LocalConversion: func(ctx context.Context) bool {
@@ -528,6 +616,16 @@ type sealedHandler struct {
 
 func (s sealedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.h.ServeHTTP(w, r) }
 
+// streamDeny returns the process's deny marker store, or one built from
+// RedisClient for a caller that supplied none. That one follows no notices,
+// so it acts on another server's deny at its next uncached lookup.
+func (deps Dependencies) streamDeny() *playback.StreamDeny {
+	if deps.StreamDeny != nil {
+		return deps.StreamDeny
+	}
+	return playback.NewStreamDeny(deps.RedisClient)
+}
+
 // NewRouter builds the API listener's handler: the base middleware stack, every
 // route under /api/v1/, and the version-neutral paths registered beside it.
 //
@@ -548,6 +646,11 @@ func NewRouter(deps Dependencies) http.Handler {
 func newChiRouter(deps Dependencies) chi.Router {
 	declareNativeMediaRoutes()
 	r := chi.NewRouter()
+	// Every place that ends a login session or a profile calls the revoker;
+	// live TV sessions end with it (tv_live.go).
+	liveEnder := &liveSessionEnder{inner: deps.DirectRevoker}
+	deps.DirectRevoker = liveEnder
+	deps.liveCore = &liveEnder.live
 
 	if deps.TMDB == nil {
 		tmdbAPIKey := ""
@@ -555,6 +658,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			tmdbAPIKey = deps.Config.TMDBAPIKey
 		}
 		deps.TMDB = tmdb.NewClient(tmdbAPIKey, tmdb.RequestsPerSecond)
+	}
+
+	if deps.Config != nil {
+		cfg := deps.CurrentConfig()
+		deps.presetAvatars = profileavatar.NewPresetImages(deps.FrontendFS,
+			artworkurl.NewPresetAvatarSigner(cfg.Auth.JWTSecret, cfg.S3.MetadataPresignExpiry))
 	}
 
 	useBaseMiddleware(r, deps)
@@ -822,6 +931,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.DirectRevoker != nil {
 			authHandler.SetDirectRevoker(deps.DirectRevoker)
 		}
+		authHandler.SetLoginSessionEnded(deps.OnLoginSessionEnded)
 		if accessGroupStore != nil {
 			authHandler.SetAccessGroupProvider(accessGroupStore)
 		}
@@ -889,6 +999,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if effective, ok := access.GetResolvedUserPolicy(ctx, userID); ok {
 				return playback.SessionLimits{
 					MaxStreams:               effective.MaxStreams,
+					ReservedLiveStreams:      effective.ReservedLiveStreams,
+					ConditionalLiveStreams:   effective.ConditionalLiveStreams,
+					LiveStreamPriority:       effective.LiveStreamPriority,
 					MaxTranscodes:            effective.MaxTranscodes,
 					TranscodingDisabled:      !effective.TranscodeAllowed,
 					AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
@@ -904,6 +1017,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			}
 			return playback.SessionLimits{
 				MaxStreams:               effective.MaxStreams,
+				ReservedLiveStreams:      effective.ReservedLiveStreams,
+				ConditionalLiveStreams:   effective.ConditionalLiveStreams,
+				LiveStreamPriority:       effective.LiveStreamPriority,
 				MaxTranscodes:            effective.MaxTranscodes,
 				TranscodingDisabled:      !effective.TranscodeAllowed,
 				AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
@@ -921,7 +1037,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
-		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
@@ -935,7 +1050,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryHandler.SeriesMatchQueueRepo = deps.SeriesRootMatchQueueRepo
 		libraryHandler.RawMatchBacklogRepo = deps.FileRepo
 		if deps.Config != nil {
-			libraryHandler.TVSeriesRootQueue = deps.Config.Matcher.TVSeriesRootQueueEnabled()
+			libraryHandler.TVSeriesRootQueue = deps.Config.Matcher.EnableTVSeriesRootQueue
 		}
 		if deps.DB != nil {
 			libraryHandler.JobRepo = adminjob.NewRepository(deps.DB)
@@ -1280,7 +1395,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				requestsRepo,
 				deps.FolderRepo,
 				deps.LibraryScanQueue,
-				deps.RedisClient,
+				deps.AutoscanSuppressor,
 			)
 			autoscanHandler = handlers.NewAutoscanHandler(autoscanRepo, autoscanSvc)
 			if deps.OnConfigChange != nil {
@@ -1419,6 +1534,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			DB:        deps.DB,
 			Users:     deps.UserStoreProvider,
 			Resolver:  avatarResolver,
+			Presets:   deps.presetAvatars,
 			LegacyTTL: 15 * time.Minute,
 		})
 		profileHandler.ArtworkStore = deps.Blobs.Assets
@@ -1599,6 +1715,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Build playback handler if session manager is available.
 	var playbackHandler *handlers.PlaybackHandler
+	var remotePlayback apiv2.RemotePlaybackService
 	var adminPlaybackControlHandler *handlers.AdminPlaybackControlHandler
 	var playbackCommandDispatcher *playback.CommandDispatcher
 	var streamHandler *handlers.StreamHandler
@@ -1647,7 +1764,21 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// The stream deny marker revokes a stopped session's tokens on every
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
-		playbackHandler.StreamDeny = playback.NewStreamDeny(deps.RedisClient)
+		playbackHandler.StreamDeny = deps.streamDeny()
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil {
+			playbackHandler.RemoteHistoryEnabled = true
+			devices := remote.New(deps.DB, deps.SessionMgr)
+			if deps.EventBus != nil {
+				busCtx := deps.AppContext
+				if busCtx == nil {
+					busCtx = context.Background()
+				}
+				if err := devices.UseEventBus(busCtx, deps.EventBus); err != nil {
+					slog.Warn("remote playback devices on other nodes will notice changes more slowly", "component", "api", "error", err)
+				}
+			}
+			remotePlayback = devices
+		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -1678,11 +1809,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// after a restart (same manager, same SessionManager).
 			streamHandler.TM = playbackHandler.TranscodeManager()
 			streamHandler.StreamDeny = playbackHandler.StreamDeny
+			streamHandler.OpenStreams = deps.OpenStreams
 			streamHandler.PlanStoreV3 = playbackHandler.PlanStoreV3
 			streamHandler.FinishOtherEnd = playbackHandler.FinishOtherEnd
+			streamHandler.TeardownSession = playbackHandler.TeardownSession
 			if deps.Config != nil {
 				streamHandler.JWTSecret = deps.Config.Auth.JWTSecret
 			}
+			streamHandler.StreamTokens = deps.StreamTokens
 			streamHandler.AdminStore = playbackAdminStore
 			streamHandler.EventsHub = deps.EventsHub
 			streamHandler.SessionSyncer = deps.SessionSyncer
@@ -1695,7 +1829,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.NodePlanner != nil {
 			playbackHandler.NodePlanner = deps.NodePlanner
 		}
-		playbackHandler.NodeKeys = deps.NodeKeys
+		deps.wirePlaybackNodeAuth(playbackHandler)
 		if deps.SourceGrants != nil {
 			playbackHandler.SourceGrants = deps.SourceGrants
 		}
@@ -1703,9 +1837,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.JWTSecret = deps.Config.Auth.JWTSecret
 			if authMiddleware != nil && playbackHandler.PlanStoreV3 != nil {
 				secret, attempts := deps.Config.Auth.JWTSecret, playbackHandler.PlanStoreV3
-				authMiddleware.SetStreamReferenceVerifier(func(reference string) (*streamtoken.Claims, error) {
-					return streamtoken.Verify(reference, secret)
-				}, func(ctx context.Context, sessionID string) (apimw.StreamReferenceAttempt, error) {
+				authMiddleware.SetStreamReferenceVerifier(deps.streamReferenceVerifier(secret), func(ctx context.Context, sessionID string) (apimw.StreamReferenceAttempt, error) {
 					identity, err := attempts.GetAttemptIdentity(ctx, sessionID)
 					if errors.Is(err, playback.ErrSessionNotFound) {
 						return apimw.StreamReferenceAttempt{}, nil
@@ -1726,11 +1858,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// transcodes from after a restart. Same nil-safety: without Redis such a
 		// session replans instead of recovering, as it did before.
 		playbackHandler.NodeRecipeStore = noderecipe.NewStore(deps.RedisClient, 0)
-		// Keep the recipe of a header-authenticated session server-side, the only
-		// place it exists, so a restarted or different API process can rebuild the
-		// playback session. Same nil-safety: without Redis such a session answers
-		// 404 after a restart and the client starts a new attempt.
-		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(deps.RedisClient, 0)
+		// Keep every native session's recipe server-side, so a restarted or
+		// different API process can rebuild the playback session from a request
+		// that carries no stream token. Same nil-safety: without Redis a
+		// header-authenticated session answers 404 after a restart and the client
+		// starts a new attempt. Every start waits for this write, so it uses the
+		// client whose sockets honor the write's deadline.
+		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(cmp.Or(deps.PlaybackControlRedisClient, deps.RedisClient), 0)
 		if streamHandler != nil {
 			streamHandler.SessionRecipeStore = playbackHandler.SessionRecipeStore
 		}
@@ -1874,6 +2008,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				relayCtx = context.Background()
 			}
 			adminPlaybackControlHandler.UseControlRelay(relay)
+			if playbackSessionsLoader != nil {
+				playbackSessionsLoader.ConnectedPlayers = relay.ConnectedPlayers
+			}
 			if err := relay.Start(relayCtx, publish, subscribe); err != nil {
 				slog.Warn("playback control relay unavailable; retrying subscription; administrator commands reach only sessions on this replica", "component", "api", "error", err)
 			}
@@ -1901,6 +2038,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if err := watchTogetherService.SetClusterEventBus(deps.EventBus); err != nil {
 				slog.Warn("watch together cluster synchronization unavailable", "error", err)
 			}
+			watchTogetherService.StartHostExpirySweep(deps.WorkQueues)
 			watchTogetherHandler = handlers.NewWatchTogetherHandler(
 				watchTogetherService,
 				viewerResolver,
@@ -1909,7 +2047,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			watchTogetherHandler.Playback = playbackHandler
 			playbackHandler.WatchPartyRooms = watchTogetherService
 			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
-			playbackHandler.StartPartyPreparationSweep(deps.AppContext)
+			playbackHandler.StartPartyPreparationSweep(deps.AppContext, deps.WorkQueues)
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,
@@ -2007,6 +2145,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminHandler.Config = deps.Config
 		adminHandler.ArtworkBackend = deps.ArtworkBackend
 		adminHandler.ArtworkStore = deps.Blobs.Assets
+		adminHandler.OnLoginSessionEnded = deps.OnLoginSessionEnded
 		if deps.OnUserSessionsRevoked != nil {
 			adminHandler.OnUserSessionsRevoked = deps.OnUserSessionsRevoked
 		}
@@ -2251,6 +2390,21 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminSubtitleHandler.SetDownloadedSubtitleDeps(deps.DB, subtitleManager)
 	}
 
+	// Dialogue transcripts are built, stored and read only when a viewer asks,
+	// and the v2 operations answer 409 while understory.enabled is off. The
+	// services exist either way, so the setting takes effect without a restart.
+	dialogueWired := false
+	var (
+		dialogueService *dialogue.Service
+		dialogueStore   *dialogue.Store
+		dialogueLister  *dialogue.Lister
+	)
+	if catalogResourceHandler != nil && subtitleRepo != nil && deps.DB != nil && deps.AppContext != nil {
+		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager)
+		catalogResourceHandler.SetWatchCompanion(companion.NewLines(dialogueService, dialogueLister))
+		dialogueWired = true
+	}
+
 	// Build the AI subtitle handler (on-demand translation). Generated tracks are
 	// stored as ordinary downloaded subtitles, so they reach every client through
 	// the existing subtitle pipeline with no client changes.
@@ -2297,6 +2451,38 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 	}
 
+	// The Watch Companion's recaps write through the shared AI client and
+	// semaphore, so they are wired once both exist, and only where there is a
+	// playback attempt store to bind a request to.
+	var watchCompanionHandler *handlers.WatchCompanionHandler
+	if dialogueWired && aiClient != nil && aiSem != nil && playbackHandler != nil && playbackHandler.PlanStoreV3 != nil &&
+		deps.FolderRepo != nil && deps.FileRepo != nil {
+		var recapLimiter ratelimit.RateLimiter = ratelimit.NewMemoryLimiter()
+		if deps.RedisClient != nil {
+			recapLimiter = ratelimit.NewRedisLimiter(deps.RedisClient)
+		}
+		recaps := companion.NewService(companion.Config{
+			Node:        deps.NodeID,
+			Stop:        deps.AppContext.Done(),
+			Store:       companion.NewStore(deps.DB),
+			Status:      dialogueStore,
+			Sources:     dialogueLister,
+			Transcripts: dialogueService,
+			Chat:        newCompanionChat(aiClient, chatGPT),
+			Consent:     companion.Consent{Enabled: storedUnderstoryEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Slots:       companion.NewSlots(deps.AppContext, aiSem),
+			Payloads:    dialogueStore,
+			Freshness:   dialogueLister,
+		})
+		watchCompanionHandler = &handlers.WatchCompanionHandler{
+			CatalogResourceHandler: catalogResourceHandler,
+			Recaps:                 recaps,
+			Lister:                 dialogueLister,
+			Attempts:               playbackHandler.PlanStoreV3,
+			Limiter:                recapLimiter,
+		}
+	}
+
 	var subtitleAIHandler *handlers.SubtitleAIHandler
 	var subtitleJobs *subtitleai.PgJobRepository
 	var aiService *subtitleai.Service
@@ -2328,7 +2514,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if streamHandler != nil && streamHandler.SubtitleCache != nil {
 			aiService.SetSubtitleCache(streamHandler.SubtitleCache)
 		}
-		aiService.Recover()
+		aiService.Recover(deps.WorkQueues)
 		if deps.OnConfigChange != nil {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				newCfg := effectiveSubtitleAIConfig(updated)
@@ -2378,7 +2564,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			aiSem,
 			slog.Default(),
 		)
-		mtService.Recover()
+		mtService.Recover(deps.WorkQueues)
 		if deps.OnConfigChange != nil {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				mtService.UpdateConfig(mtConfig(updated))
@@ -2753,6 +2939,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				}
 				return cfg.Auth.JWTSecret
 			})
+			downloadHandler.SetStreamTokens(deps.StreamTokens)
 		}
 		if profileHandler != nil {
 			// Profiles may live outside Postgres (sqlite userdb backend), so
@@ -2800,11 +2987,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			historyImportSvc.SetSignalsChangedNotifier(deps.RecWorker)
 		}
-		historyImportSvc.StartBackgroundWork()
+		historyImportSvc.StartBackgroundWork(deps.WorkQueues)
 		historyImportHandler = handlers.NewHistoryImportHandler(historyImportSvc)
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
+			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
 			if deps.RecWorker != nil {
 				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
@@ -2912,6 +3100,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 	}
 	v2deps := v2Dependencies(deps, authMiddleware, viewerAccessMiddleware, actingAdmin, metadataCurationAccess, metadataCurationLibraries, markerEditAccess, settingsRepo)
+	if settingValuesHandler != nil {
+		v2deps.TVLiveBufferDefault = settingValuesHandler.TVLiveBufferDefault
+	}
 	v2deps.CompatConnectInfo = compatConnectInfoHandler
 	// Server identity is public discovery data, so it reads through the raw
 	// settings repo: a SECRET_KEY rotation must not change who the server is.
@@ -3020,12 +3211,17 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.ObserveBandwidthProbe = func(handler http.Handler) http.Handler {
 		return observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/bandwidth-probe", handler.ServeHTTP)
 	}
+	v2deps.ObserveTVLiveSegment = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveSegmentPattern))
+	v2deps.ObserveTVLiveStream = deps.StreamTelemetry.Observe(nativeMediaRoute(http.MethodGet, liveStreamPattern))
 
 	if deps.BrandingService != nil {
 		v2deps.Branding = deps.BrandingService
 	}
 	if deps.OverlayImages != nil {
 		v2deps.OverlayImages = deps.OverlayImages
+	}
+	if deps.CustomOverlays != nil {
+		v2deps.CustomOverlays = deps.CustomOverlays
 	}
 
 	if inviteCodeRepo != nil {
@@ -3084,6 +3280,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.Sessions = authHandler
 		v2deps.PluginLaunch = authHandler
 	}
+	v2deps.SubtitleFonts = subtitlefont.NewCJK(subtitlefont.DefaultCJKPath)
 	if oauthHandler != nil {
 		v2deps.OAuth = oauthHandler
 	}
@@ -3097,6 +3294,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
+		v2deps.PlaybackRemote = remotePlayback
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}
@@ -3132,12 +3330,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 		bootstrap := progresssync.NewService(deps.DB, deps.UserStoreProvider, settingsRepo, snapshotResolver)
 		v2deps.ProgressBootstrap = bootstrap
 		if deps.AppContext != nil {
-			go bootstrap.RunCleanup(deps.AppContext, func(error) { slog.Warn("progress bootstrap cleanup unavailable", "component", "progresssync") })
+			go bootstrap.RunCleanup(deps.AppContext, deps.WorkQueues, func(error) { slog.Warn("progress bootstrap cleanup unavailable", "component", "progresssync") })
 		}
 	}
 
 	if personalDataHandler != nil {
 		v2deps.History = personalDataHandler
+		v2deps.Wrapped = &handlers.WrappedService{
+			Pool: deps.DB, Stores: deps.UserStoreProvider, Details: detailSvc,
+		}
 	}
 	if itemsHandler != nil {
 		v2deps.Watch = itemsHandler
@@ -3178,6 +3379,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// is enabled.
 		if deps.StreamTelemetry.Enabled() && deps.StreamTelemetryViewCache != nil {
 			v2deps.AdminSessionEgress = deps.StreamTelemetryViewCache
+			if deps.DB != nil {
+				v2deps.AdminMediaTransfers = transferlog.NewStore(deps.DB)
+			}
 		}
 		if playbackHandler != nil && deps.DB != nil {
 			playbackHandler.LifecycleViews = adminHandler
@@ -3196,6 +3400,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeSessions = &handlers.AdminNodeSessionsService{Redis: deps.RedisClient, Nodes: deps.NodeRepo}
 		}
 		v2deps.AdminSettingRead = adminHandler
+		if deps.DB != nil {
+			v2deps.ProfileMetadataLanguages = func(ctx context.Context) ([]string, error) {
+				return pgstore.ListMetadataLanguages(ctx, deps.DB)
+			}
+		}
 
 		v2deps.AdminJellyfinCompatStatus = adminHandler
 		v2deps.AdminJellyfinCompatSettings = adminHandler
@@ -3238,9 +3447,18 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.WatchTogetherAvailable = true
 		}
 	}
+	// Viewer pages, tunes and subscribed sockets share one lineup cache.
+	// Tunes and sockets verify it against the writer pool on every read.
+	var tvProjector *tv.Projector
+	if deps.DB != nil {
+		tvProjector = tv.NewProjector(tv.NewRepository(deps.DB))
+	}
 	if deps.EventsHub != nil {
 		events := handlers.NewEventsHandler(deps.EventsHub, adminJobsHandler, deps.TaskManager, deps.ScanRegistry, deps.LibraryScanQueue, historyImportSvc)
 		events.SetNotificationsSystem(deps.Notifications)
+		if tvProjector != nil {
+			events.SetTVLineups(tvProjector)
+		}
 		v2deps.EventsCapability = events
 		if sessionRepo != nil && userRepo != nil {
 			var socketKeys handlers.SocketAPIKeys
@@ -3268,6 +3486,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.NotificationDestinationCreate = inbox
 		v2deps.OrderedAndroidPush = inbox
 		v2deps.AndroidPushRetirement = deps.Notifications.PushDevices
+		v2deps.AndroidPushReset = deps.Notifications.PushDevices
 		v2deps.OrderedApplePush = handlers.NewOrderedApplePushV2(deps.Notifications.PushDevices, jwtService, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		v2deps.ApplePushRetirement = deps.Notifications.PushDevices
 		v2deps.ApplePushReset = deps.Notifications.PushDevices
@@ -3391,11 +3610,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminNodeCommands = nodeHandler
 		v2deps.AdminNodeDrain = nodeHandler
 		v2deps.AdminNodeReload = nodeHandler
-		// Network access admin operations fan out to every enabled proxy node
-		// over its bearer routes, the same way force-reload does.
-		if deps.PluginService != nil {
-			deps.PluginService.SetNetworkAccessNodes(nodeHandler)
-		}
 		if deps.DB != nil {
 			nodeHandler.SetConfigurationStore(nodepool.NewAdminConfigurationStore(deps.DB))
 			v2deps.AdminNodeConfiguration = nodeHandler
@@ -3425,7 +3639,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		})
 		v2deps.NodePairings = nodePairings
 		if deps.AppContext != nil {
-			nodePairings.StartSweep(deps.AppContext)
+			nodePairings.StartSweep(deps.AppContext, deps.WorkQueues)
 		}
 	}
 	var rateLimitHandler *handlers.RateLimitHandler
@@ -3433,6 +3647,144 @@ func newChiRouter(deps Dependencies) chi.Router {
 		rateLimitHandler = handlers.NewRateLimitHandler(settingsRepo, deps.RateLimitMW, deps.EventBus, restartStatus, deps.RedisBootstrapAvailable)
 		v2deps.AdminRateLimits = rateLimitHandler
 		v2deps.AdminRateLimitsWrite = rateLimitHandler
+		if tvSettings, ok := settingsRepo.(handlers.TVSettingsStore); ok {
+			tvSettingsHandler := handlers.NewTVSettingsHandler(tvSettings)
+			var liveEvents *tv.Events
+			var tvViewerHandler *handlers.TVViewerHandler
+			if tvProjector != nil {
+				tvSettingsHandler.SetProjector(tvProjector)
+				// A typed nil handler must not become a non-nil source.
+				var tvTimezones handlers.TVTimezoneSource
+				if settingValuesHandler != nil {
+					tvTimezones = settingValuesHandler
+				}
+				// Every TV change is published as a cue through the realtime
+				// hub, which relays it to the other servers' connections.
+				tvSettingsReader := tv.NewSettingsReader(tvSettings)
+				var tvEvents *tv.Events
+				if deps.EventsHub != nil {
+					tvEvents = tv.NewEvents(deps.EventsHub, tvSettingsReader)
+					// The pages of a viewer's lineup are served from a short
+					// cache, dropped by every cue: those this server
+					// publishes at once, and those of every server through
+					// the hub. A router with no application context to end
+					// the watch keeps the cache off.
+					if deps.AppContext != nil && deps.AppContext.Done() != nil {
+						tvEvents.OnPublish(tvProjector.Drop)
+						tvEvents.OnSourceUpdated(tvProjector.AdminChannels().Drop)
+						tv.WatchLineupCues(deps.AppContext, deps.EventsHub, tvProjector)
+						// The cache's budget is tv.lineup_cache_mib, which
+						// each server reads every 30 seconds.
+						tv.WatchLineupCacheBudget(deps.AppContext, tvSettingsReader, tvProjector, 30*time.Second)
+					}
+				}
+				liveEvents = tvEvents
+				tvViewerHandler = handlers.NewTVViewerHandler(tvProjector, tvTimezones)
+				tvViewerHandler.SetEvents(tvEvents)
+				tvViewerHandler.SetGroupsShown(func(ctx context.Context) (bool, error) {
+					settings, err := tvSettingsReader.Settings(ctx)
+					return settings.ShowSourceGroups, err
+				})
+				tvViewerHandler.SetCatalog(detailSvc, episodeRepo)
+				tvViewerHandler.SetArtwork(deps.ArtworkResolver)
+				if profileHandler != nil {
+					profileHandler.SetTVEvents(tvEvents)
+				}
+				v2deps.TVViewer = tvViewerHandler
+				// The On Now rows on Home: their channels as the profile's TV
+				// sees them, their places among its Home sections.
+				tvHomeRows := &handlers.TVHomeRowsHandler{Store: tv.NewRepository(deps.DB),
+					Sources: handlers.TVOnNowSources{Settings: tvSettingsHandler, Projector: tvProjector}}
+				if sectionHandler != nil {
+					tvHomeRows.Sections = sectionHandler
+				}
+				if viewerResolver != nil {
+					tvHomeRows.Scopes = viewerResolver
+				}
+				v2deps.TVHomeRows = tvHomeRows
+				tv.SetHomeRowsAccess(tvHomeRows.HomeRowsAccess)
+				tvMaterializer := tv.NewMaterializer(tv.NewRepository(deps.DB),
+					tv.NewCatalogCandidates(catalog.NewBrowseRepository(deps.DB), deps.DB), slog.Default())
+				// One starter for every reason a background build is asked
+				// for, so the requests fold into one run.
+				tvStarter := tvScheduleStarter(deps.AppContext, deps.TaskManager, tvMaterializer, tvSettingsReader, tvEvents)
+				tvAdminHandler := handlers.NewTVAdminHandler(deps.DB, tvMaterializer)
+				tvAdminHandler.SetEvents(tvEvents)
+				tvAdminHandler.SetAdminChannels(tvProjector.AdminChannels())
+				tvAdminHandler.SetArtwork(deps.Blobs.Assets, deps.ArtworkResolver)
+				tvAdminHandler.SetScheduleStarter(tvStarter.Start)
+				v2deps.AdminTV = tvAdminHandler
+				// Live TV access: allowances, the explanation (which resolves
+				// a profile's scope as its own request would), the counts
+				// the settings warn with, and the account and group writes
+				// that change who holds which allowances.
+				v2deps.AdminTVAccess = tvAdminHandler
+				if viewerResolver != nil {
+					tvAdminHandler.SetAccessExplainer(tvProjector, func(ctx context.Context, userID int, profileID string) (access.Scope, error) {
+						return viewerResolver.Resolve(ctx, access.ResolveInput{UserID: userID, ProfileID: profileID, SkipPINVerification: true})
+					})
+				}
+				tvSettingsHandler.SetAccessRepository(tv.NewRepository(deps.DB))
+				if adminHandler != nil {
+					adminHandler.TVAccess = tvAdminHandler
+				}
+				if accessGroupHandler != nil {
+					accessGroupHandler.TVAccess = tvAdminHandler
+				}
+				tvSettingsHandler.SetEvents(tvEvents)
+				tvSettingsHandler.SetScheduleStarter(tvStarter.Start)
+				tvAppCtx := deps.AppContext
+				if tvAppCtx == nil {
+					tvAppCtx = context.Background()
+				}
+				// A channel that plays a synced collection follows its syncs.
+				go tv.WatchCollectionSyncs(tvAppCtx, tvMaterializer, tvSettingsReader, tvEvents, tv.CollectionSyncPoll)
+				// A scan that changed a library publishes scan_complete with
+				// its id. Observing the publish acts on each scan once, on the
+				// node that ran it, with or without Redis.
+				if observed, ok := deps.EventBus.(interface {
+					ObservePublishes(cache.PublishObserver)
+				}); ok {
+					tvRefresher := tv.NewScheduleRefresher(tvMaterializer, tvSettingsReader, tvEvents, tv.ScheduleRefreshDelay)
+					observed.ObservePublishes(func(channel string, event cache.Event) {
+						if channel != cache.ChannelCatalog || event.Type != cache.EventScanComplete {
+							return
+						}
+						if libraryID, err := strconv.Atoi(event.Payload); err == nil {
+							tvRefresher.LibraryChanged(libraryID)
+						}
+					})
+					go tvRefresher.Run(tvAppCtx)
+				}
+			}
+			v2deps.TV = tvSettingsHandler
+			v2deps.AdminTVSettings = tvSettingsHandler
+			live := liveTVFor(deps, tv.NewSettingsReader(tvSettings), liveEvents, viewerResolver)
+			live.install(&v2deps)
+			if live.coordinator != nil {
+				r.With(live.coordinator.requireTVPeer).Post("/api/internal/tv/control", live.coordinator.serveControl)
+			}
+			tvAdmin, _ := v2deps.AdminTV.(*handlers.TVAdminHandler)
+			installChannelLogos(live, &v2deps, tvViewerHandler, tvAdmin)
+			installProgramImages(live, &v2deps, tvViewerHandler)
+			tvSettingsHandler.SetLiveReady(live.ready)
+			tvSettingsHandler.SetLiveTurnedOn(live.liveTurnedOn)
+			if tvAdmin != nil {
+				tvAdmin.SetLiveChannelsTurnedOn(live.editTurnedOn)
+				if sources := v2deps.AdminTVSources; sources != nil {
+					tvAdmin.SetLiveChannelSwitch(func(ctx context.Context, sourceID string, all bool, channelIDs []string, enabled bool) (int, error) {
+						change := livetv.ChannelSwitch{Enabled: enabled, All: all}
+						if !all {
+							change.ChannelIDs = channelIDs
+						}
+						switched, err := sources.SwitchSourceChannels(ctx, sourceID, change)
+						return switched.Changed, err
+					})
+				}
+			}
+			tvSettingsHandler.SetSettingsWritten(live.settingsWritten)
+			liveEnder.live.Store(live)
+		}
 	}
 	var emailHandler *handlers.EmailHandler
 	if settingsRepo != nil {
@@ -3445,6 +3797,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
+	if itemRepo != nil {
+		v2deps.CatalogCustomTags = itemRepo
+	}
 	if orders, ok := deps.MetadataService.(apiv2.AdminEpisodeOrderService); ok {
 		v2deps.AdminEpisodeOrders = orders
 	}
@@ -3585,6 +3940,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if catalogResourceHandler != nil {
 		v2deps.CatalogItems = catalogResourceHandler
+	}
+	v2deps.UnderstoryEnabled = deps.understoryEnabled
+	if dialogueWired {
+		v2deps.WatchCompanion = catalogResourceHandler
+		if watchCompanionHandler != nil {
+			v2deps.WatchCompanion = watchCompanionHandler
+			v2deps.WatchRecaps = watchCompanionHandler
+		}
 	}
 	if shuffleService != nil {
 		v2deps.Shuffles = shuffleService
@@ -3770,7 +4133,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Redis:      deps.RedisClient,
 			Telemetry:  streamtelemetry.NodeSnapshotStore(deps.StreamTelemetry),
 			Events:     deps.EventBus,
-			Deny:       playback.NewStreamDeny(deps.RedisClient),
+			Deny:       deps.streamDeny(),
 			StreamEnds: deps.StreamEnds,
 			// Main cancels the app context before it shuts the listener
 			// down, which cuts source byte streams instead of waiting on them.
@@ -3782,6 +4145,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				return ""
 			},
 		}
+		deps.wireNodeStreamTokens(&nodeControlOptions)
 		if deps.DB != nil {
 			nodeControlOptions.Logs = opslog.NewConsumer(deps.DB, deps.LogStreamHub)
 		}
@@ -3793,6 +4157,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Transcodes = deps.SessionMgr
 		}
 		deps.wireNodeSources(&nodeControlOptions)
+		nodeControlOptions.Proxy = deps.proxyControlOptions()
+		if downloadSvc != nil {
+			nodeControlOptions.Proxy.Transfers = &proxyDownloadTransfers{tokens: deps.downloadTokenVerifier(), transfers: downloadSvc}
+		}
 		if nodePairings != nil {
 			nodeControlOptions.Pairing = nodePairings
 		}
@@ -3803,33 +4171,80 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Registrar = nodeHandler
 		}
 		nodeControl := nodecontrol.NewServer(nodeControlOptions)
+		// RequireNode says which node is calling, not which kind: a proxy that
+		// has been issued a key passes it like a transcode node. So every
+		// route under self/ sits in one of the groups below and never beside
+		// them: both kinds, transcode nodes only, or proxies only.
 		r.Route("/api/internal/nodes/self", func(r chi.Router) {
 			r.Use(nodecontrol.RequireNode(deps.NodeKeyRegistry))
-			// Resolve is on a viewer's request path (a rebuild after a node
-			// restart, or each progressive remux request), and open and
-			// renewal sit on a job's start path, so they have their own
-			// budget: a burst of rebuilds must not be throttled with the
-			// background routes, nor starve them.
+			// Both kinds: a node's declaration, its configuration, its
+			// reports and its logs.
 			r.Group(func(r chi.Router) {
-				r.Use(nodeControl.LimitNodePlayback)
-				r.Post("/resolve", nodeControl.HandleResolve)
-				r.Post("/sources/open", nodeControl.HandleSourceOpen)
+				// A changed registration makes every API server reload its node
+				// pools, so it has a much smaller budget of its own.
+				r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Get("/config", nodeControl.HandleConfig)
+					r.Post("/report", nodeControl.HandleReport)
+					r.Post("/logs", nodeControl.HandleLogs)
+				})
 			})
-			// A changed registration makes every API server reload its node
-			// pools, so it has a much smaller budget of its own.
-			r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
-			// An address report can start a check that dials the node and
-			// probes its capabilities, so it shares the small registration
-			// budget rather than the background one.
-			r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
+			// Transcode nodes only: everything that hands out a recipe, a
+			// source or a pairing, or acts on a transcode node's drain. The
+			// guard runs before the budgets, so a refused proxy spends none.
 			r.Group(func(r chi.Router) {
-				r.Use(nodeControl.LimitNode)
-				r.Get("/config", nodeControl.HandleConfig)
-				r.Get("/pairing", nodeControl.HandlePairing)
-				r.Post("/report", nodeControl.HandleReport)
-				r.Post("/logs", nodeControl.HandleLogs)
-				r.Post("/health-changed", nodeControl.HandleHealthChanged)
-				r.Post("/revoke-recipes", nodeControl.HandleRevokeRecipes)
+				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode))
+				// Resolve is on a viewer's request path (a rebuild after a node
+				// restart, or each progressive remux request), and open and
+				// renewal sit on a job's start path, so they have their own
+				// budget: a burst of rebuilds must not be throttled with the
+				// background routes, nor starve them.
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNodePlayback)
+					r.Post("/resolve", nodeControl.HandleResolve)
+					r.Post("/sources/open", nodeControl.HandleSourceOpen)
+				})
+				// An address report can start a check that dials the node and
+				// probes its capabilities, so it shares the small registration
+				// budget rather than the background one.
+				r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Get("/pairing", nodeControl.HandlePairing)
+					r.Post("/health-changed", nodeControl.HandleHealthChanged)
+					r.Post("/revoke-recipes", nodeControl.HandleRevokeRecipes)
+				})
+			})
+			// Proxies only: what a proxy that holds its key and nothing else
+			// asks the core. The guard runs before the budgets, so a refused
+			// transcode node spends none. A route whose authority this server
+			// was not given (proxy_control.go) answers 501.
+			r.Group(func(r chi.Router) {
+				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy))
+				// A header-authenticated media request the proxy holds no
+				// decision for costs one authorize call, and such a request
+				// needs no credential, so anyone who can reach a proxy can
+				// spend this budget. It is its own: a flood of junk bearers
+				// refuses other header-authenticated requests on that proxy
+				// and nothing else.
+				r.With(nodeControl.LimitProxyAuthorize).Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
+				// The revocation sync. Its own budget too: nothing a viewer sends,
+				// and neither the proxy's reports and logs, may refuse the
+				// call that ends authority.
+				r.With(nodeControl.LimitProxySync).Post("/proxy/sync", nodeControl.HandleProxySync)
+				// On a viewer's request path behind a credential the proxy
+				// has already checked: a relay to a transcode node shares
+				// the budget of resolve and sources/open. A capped
+				// download's next bytes have a budget of their own, so many
+				// capped downloads never refuse the relays.
+				r.With(nodeControl.LimitNodePlayback).Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
+				r.With(nodeControl.LimitProxyDownloadBudget).Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
+				r.With(nodeControl.LimitProxyDownloadBudget).Post("/proxy/download-transfers", nodeControl.HandleProxyDownloadTransfers)
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Post("/proxy/artifact-missing", nodeControl.HandleProxyArtifactMissing)
+				})
 			})
 		})
 		// Source bytes for core-access nodes. Each request streams for as
@@ -3837,17 +4252,17 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// sit outside both per-node request budgets; the signature, the grant
 		// and the grant's whole life bound them instead. Like every node
 		// route they are outside the request and activity logs and response
-		// compression (skipNativeMediaCompression).
-		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry)).Get("/api/internal/nodes/sources", nodeControl.HandleSource)
-		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry)).Head("/api/internal/nodes/sources", nodeControl.HandleSource)
+		// compression (skipNativeMediaCompression). Transcode nodes only.
+		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry), nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)).Get("/api/internal/nodes/sources", nodeControl.HandleSource)
+		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry), nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)).Head("/api/internal/nodes/sources", nodeControl.HandleSource)
 	}
 
 	if nodeHandler != nil {
-		nodeHandler.StartConfigurationReconciliation(deps.AppContext)
+		nodeHandler.StartConfigurationReconciliation(deps.AppContext, deps.WorkQueues)
 	}
 	// The sweep ends sessions through the handler's fields, so it starts
 	// once every route above has finished wiring them.
-	playbackHandler.StartLifecycleSweep(deps.AppContext, deps.DB)
+	playbackHandler.StartLifecycleSweep(deps.AppContext, deps.DB, deps.WorkQueues)
 	return r
 }
 
@@ -3892,6 +4307,12 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 		r.Use(clientip.Middleware(deps.ClientIPResolver))
 	}
 
+	// A live TV request forwarded by another API server is recorded under the
+	// client and request it is there.
+	if deps.liveCore != nil {
+		r.Use(adoptLiveHop(deps.liveCore))
+	}
+
 	// Ingress token from network access provider plugins: validated and
 	// stripped before anything can log or forward it; an unknown token is
 	// refused outright. Requests without it stay on the default access path.
@@ -3919,7 +4340,8 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 
 	// A handler's panic becomes its 500 here, inside the request metrics and
 	// the activity log, so both record it like any other server error
-	// (#3735), an upgrade request included.
+	// (#3735), an upgrade request included, unless the response has started and
+	// can only be broken.
 	r.Use(apimw.Recoverer)
 }
 
@@ -3934,6 +4356,10 @@ func nodeConfigSettings(settings serversettings.SettingsStore) func(context.Cont
 			return nil, err
 		}
 		delete(all, config.StorageTransitionTargetKey)
+		// A document carries the public stream token keys, from the token
+		// service; the stored set, private halves included, never reaches
+		// the code that builds one.
+		delete(all, config.StreamSigningKeysSettingKey)
 		return all, nil
 	}
 }
@@ -3970,6 +4396,11 @@ func skipNativeMediaCompression(r *http.Request) bool {
 	case len(p) == 4 && p[2] == "stream" && p[3] != "":
 		return true
 	case len(p) == 6 && p[2] == "stream" && p[3] != "" && p[4] == "subtitles" && strings.HasSuffix(strings.ToLower(p[5]), ".sup"):
+		return true
+	case len(p) >= 6 && p[2] == "tv" && p[3] == "live" && p[4] == "s":
+		// Live TV delivery: segments are already compressed video and are
+		// sent from disk, which a compressing writer would undo, and a
+		// playlist keeps its Content-Length.
 		return true
 	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
 		return !strings.HasSuffix(strings.ToLower(p[6]), ".vtt")
@@ -4291,6 +4722,28 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 	}
 }
 
+// companionChat is the shared AI client asked with Understory's own
+// text model, when an administrator has set one. A call pinned with
+// llm.WithTextConfig keeps the settings it was pinned to.
+type companionChat struct {
+	*llm.Client
+	textConfig func(context.Context) (llm.Config, error)
+}
+
+func newCompanionChat(client *llm.Client, settings *chatgpt.Service) companion.Chat {
+	if settings == nil {
+		return client
+	}
+	return companionChat{Client: client, textConfig: settings.UnderstoryTextConfig}
+}
+
+// TextConfig bounds the settings read as the shared client does.
+func (c companionChat) TextConfig(ctx context.Context) (llm.Config, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.textConfig(ctx)
+}
+
 // effectiveSubtitleAIConfig derives the subtitle AI service config from the server config.
 func effectiveSubtitleAIConfig(cfg *config.Config) subtitleai.Config {
 	return subtitleai.Config{
@@ -4372,6 +4825,7 @@ func v2Dependencies(
 		ArtworkBackend:         deps.ArtworkBackend,
 		ArtworkSigner:          deps.ArtworkSigner,
 		ArtworkRepair:          deps.ArtworkRepair,
+		PresetAvatars:          deps.presetAvatars,
 	}
 	if viewer != nil && deps.UserStoreProvider != nil {
 		// The same household rule v1 mounts on its profile-optional viewer
@@ -4453,6 +4907,34 @@ func newDiscordNotificationsHandler(deps Dependencies) *handlers.DiscordNotifica
 	h := handlers.NewDiscordNotificationsHandler(deps.Notifications, deps.PublicURL)
 	h.Stores = deps.UserStoreProvider
 	return h
+}
+
+// tvScheduleStarter is what starts a background build of every scheduled TV
+// channel's timeline: when TV channels are turned on, so the guide is not
+// empty until the hourly run, and when an admin write left a timeline
+// unbuilt. It runs the schedule task, which records the run; a process
+// without the task builds the timelines itself. Each channel is built under
+// its own lock, so a build that another server starts at the same time does
+// no harm. Builds stop with appCtx, the server's lifetime. events, which may
+// be nil, is told which channels' guides a build made here changed; the task
+// tells of its own.
+func tvScheduleStarter(appCtx context.Context, taskManager *taskmanager.TaskManager, materializer *tv.Materializer, settings *tv.SettingsReader, events *tv.Events) *tv.ScheduleStarter {
+	if appCtx == nil {
+		appCtx = context.Background()
+	}
+	var startTask func() error
+	if taskManager != nil {
+		startTask = func() error {
+			_, err := taskManager.StartTask(tv.ScheduleTaskKey)
+			return err
+		}
+	}
+	return tv.NewScheduleStarter(appCtx, settings.Enabled, startTask, func(ctx context.Context) error {
+		changed, err := materializer.MaterializeAllWhile(ctx, settings.Enabled)
+		// The channels in changed were written, whatever failed after them.
+		events.ScheduleChanged(ctx, changed)
+		return err
+	})
 }
 
 // boxSetSyncStarter starts the box set sync task when a library turns box

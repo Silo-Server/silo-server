@@ -2,12 +2,21 @@ package directconn
 
 import "context"
 
-// DirectState answers playback questions about one device under the planner's
-// read rule: one store read per request, map lookups afterwards.
+// DirectState answers playback questions about one device. Planning uses
+// one snapshot taken after any path wait.
 type DirectState interface {
 	// Device returns the device's enrollment and the API host's live path for
 	// it. A device without a live enrollment returns ok=false.
 	Device(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error)
+	// AwaitDevice is Device for a request that asks for the direct transport.
+	// It can wait briefly for the host's own confirmation when a peer
+	// confirms this host or a Direct-only peer has published endpoints
+	// but no confirmation yet. It reloads the enrollment after the wait.
+	AwaitDevice(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error)
+	// PreparePathWait reads the enrollment once for concurrent replans.
+	// Each caller can run the returned wait with its own context. A nil
+	// result means no wait. This supplies no authority to choose a route.
+	PreparePathWait(ctx context.Context, userID int, deviceID string) func(context.Context)
 	// PathGeneration reports the API host's current path generation for the
 	// device, or 0 when no live path exists.
 	PathGeneration(userID int, deviceID string) uint64

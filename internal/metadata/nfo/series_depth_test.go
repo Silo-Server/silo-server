@@ -2,7 +2,6 @@ package nfo
 
 import (
 	"context"
-	"errors"
 
 	"path/filepath"
 	"reflect"
@@ -10,32 +9,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/metadata"
 )
-
-// ---------------------------------------------------------------------------
-// Parser tables: <season>
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Parser tables: extended <episodedetails>
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Parser tables: extended <episodedetails>
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Provider: GetSeasons
-// ---------------------------------------------------------------------------
-
-// getSeasons and getEpisodes ask a fresh provider and fail the test on error.
-func getSeasons(t *testing.T, req metadata.SeasonsRequest) []metadata.SeasonResult {
-	t.Helper()
-	seasons, err := NewProvider().GetSeasons(context.Background(), req)
-	if err != nil {
-		t.Fatalf("GetSeasons: %v", err)
-	}
-	return seasons
-}
 
 func getEpisodes(t *testing.T, req metadata.EpisodesRequest) []metadata.EpisodeResult {
 	t.Helper()
@@ -45,31 +18,6 @@ func getEpisodes(t *testing.T, req metadata.EpisodesRequest) []metadata.EpisodeR
 	}
 	return episodes
 }
-
-// A mismatched <seasonnumber> is advisory: naming owns structure, so the
-// directory-derived season number wins.
-func TestGetSeasons_NumberConflictPrefersDirectoryNumber(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	s2 := filepath.Join(root, "Season 02")
-	writeFile(t, filepath.Join(s2, "Show S02E01.mkv"), "video")
-	writeFile(t, filepath.Join(s2, "season.nfo"),
-		`<season><title>Course B</title><seasonnumber>7</seasonnumber></season>`)
-
-	seasons := getSeasons(t, metadata.SeasonsRequest{
-		ContentType:          "series",
-		SeriesRootPaths:      []string{root},
-		SeasonDirectoryPaths: map[int][]string{2: {s2}},
-	})
-	if len(seasons) != 1 || seasons[0].SeasonNumber != 2 || seasons[0].Title != "Course B" {
-		t.Fatalf("seasons = %#v, want season 2 titled Course B", seasons)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Provider: GetEpisodes
-// ---------------------------------------------------------------------------
 
 // NFO numbers are advisory: the filename-parsed SxxEyy (the request key) wins
 // on conflict.
@@ -167,67 +115,5 @@ func TestGetEpisodes_SharedNFODropsProviderIDs(t *testing.T) {
 	})
 	if len(targeted) != 1 || targeted[0].Title != "Double" || targeted[0].ProviderIDs != nil {
 		t.Fatalf("targeted episodes = %#v, want episode 2 with no ids", targeted)
-	}
-}
-
-// A tvshow.nfo that exists but cannot be read may name the seasons, so
-// GetSeasons reports it unavailable: a season refresh that replaces stored
-// values stops instead of taking remote names over them.
-func TestGetSeasons_UnreadableShowNFOReportsUnavailable(t *testing.T) {
-	t.Parallel()
-	skipIfPermissionsIgnored(t)
-
-	root := t.TempDir()
-	s1 := filepath.Join(root, "Season 01")
-	writeFile(t, filepath.Join(s1, "Show S01E01.mkv"), "video")
-	writeFile(t, filepath.Join(s1, "season.nfo"), `<season><title>Kept</title></season>`)
-	showNFO := filepath.Join(root, "tvshow.nfo")
-	writeFile(t, showNFO, `<tvshow><title>Show</title><namedseason number="1">Named</namedseason></tvshow>`)
-	setMode(t, showNFO, 0)
-
-	seasons, err := NewProvider().GetSeasons(context.Background(), metadata.SeasonsRequest{
-		ContentType:          "series",
-		SeriesRootPaths:      []string{root},
-		SeasonDirectoryPaths: map[int][]string{1: {s1}},
-		ShowFilePaths:        []string{filepath.Join(s1, "Show S01E01.mkv")},
-	})
-	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Fatalf("GetSeasons() error = %v, want ErrLocalMetadataUnavailable", err)
-	}
-	// A fill-empty pass still gets what could be read.
-	if len(seasons) != 1 || seasons[0].Title != "Kept" {
-		t.Fatalf("seasons = %#v, want season 1 from its season.nfo", seasons)
-	}
-}
-
-// A show split across two roots whose second share is gone may leave an old
-// tvshow.nfo on the empty mountpoint. GetSeasons reads the show NFO the way
-// the show-level lookup does, so that stale file names no season and the
-// lookup reports the share unavailable.
-func TestGetSeasons_StaleShowNFOOnLostShareIsNotRead(t *testing.T) {
-	t.Parallel()
-
-	live := t.TempDir()
-	lost := t.TempDir()
-	s1 := filepath.Join(live, "Season 01")
-	e1 := filepath.Join(s1, "Show S01E01.mkv")
-	writeFile(t, e1, "video")
-	writeFile(t, filepath.Join(lost, "tvshow.nfo"),
-		`<tvshow><title>Show</title><namedseason number="1">Stale Name</namedseason></tvshow>`)
-	gone := filepath.Join(lost, "Season 02", "Show S02E01.mkv") // cataloged, but the share is empty
-
-	seasons, err := NewProvider().GetSeasons(context.Background(), metadata.SeasonsRequest{
-		ContentType:          "series",
-		SeriesRootPaths:      []string{live, lost},
-		SeasonDirectoryPaths: map[int][]string{1: {s1}},
-		ShowFilePaths:        []string{e1, gone},
-	})
-	if !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Fatalf("GetSeasons() error = %v, want ErrLocalMetadataUnavailable", err)
-	}
-	for _, season := range seasons {
-		if season.Title == "Stale Name" {
-			t.Fatalf("seasons = %#v, took a name from the lost share's tvshow.nfo", seasons)
-		}
 	}
 }

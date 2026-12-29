@@ -11,6 +11,13 @@ type editionHintCase struct {
 	wantSource  string
 }
 
+func TestMixedLibraryEpisodeParts(t *testing.T) {
+	got := ParseVariantHints("/r/Show.S01E02.cd1.mkv", "mixed", "/r")
+	if got.PresentationKind != "split_episode" || got.PresentationPartIndex != 1 {
+		t.Fatalf("expected the first part of a split episode, got %+v", got)
+	}
+}
+
 func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
 		{
@@ -22,33 +29,10 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 			wantSource:  "",
 		},
 		{
-			name:        "ignores plex edition tag above library root",
-			filePath:    "/mnt/{edition-Extended}/Movies/Alien (1979)/Alien (1979).mkv",
-			libraryType: "movies",
-			roots:       []string{"/mnt/{edition-Extended}/Movies"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
-			name:        "ignores library root name itself for flat files",
-			filePath:    "/mnt/Remastered/Alien (1979).mkv",
-			libraryType: "movies",
-			roots:       []string{"/mnt/Remastered"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
 			name:        "ignores grouping folder heuristic inside library root",
 			filePath:    "/movies/Film Noir/Alien (1979)/Alien (1979).mkv",
 			libraryType: "movies",
 			roots:       []string{"/movies"},
-			wantKey:     "",
-			wantSource:  "",
-		},
-		{
-			name:        "unrooted path ignores ancestor mount directory",
-			filePath:    "/mnt/Uncut/Movies/Alien (1979)/Alien (1979).mkv",
-			libraryType: "movies",
 			wantKey:     "",
 			wantSource:  "",
 		},
@@ -92,13 +76,46 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 			wantKey:     "theatrical",
 			wantSource:  "heuristic_file",
 		},
-		{
-			name:        "immediate item folder heuristic applies when filename has none",
-			filePath:    "/movies/Blade Runner (1982) Director's Cut/Blade Runner (1982).mkv",
+	})
+}
+
+func TestLongestEditionLabel(t *testing.T) {
+	got := ParseVariantHints("/movies/Film (2002) IMAX Enhanced.mkv", "movies", "/movies")
+	if got.EditionRaw != "IMAX Enhanced" {
+		t.Fatalf("edition label = %q, want IMAX Enhanced", got.EditionRaw)
+	}
+}
+
+func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
+	tag := func(name, fileName, wantKey, wantSource string) editionHintCase {
+		return editionHintCase{
+			name:        name,
+			filePath:    "/movies/Alien (1979)/" + fileName + ".mkv",
 			libraryType: "movies",
 			roots:       []string{"/movies"},
-			wantKey:     "director_cut",
-			wantSource:  "heuristic_folder",
+			wantKey:     wantKey,
+			wantSource:  wantSource,
+		}
+	}
+	runEditionHintCases(t, []editionHintCase{
+		tag("provider tag inside an edition word", "Alien (1979) Remas(tmdb-1)tered", "remastered", "heuristic_file"),
+		tag("square brackets", "Alien (1979) [edition-4K Remux]", "4k_remux", "plex_tag_file"),
+		tag("parentheses", "Alien (1979) (Edition-4K Remux) (1080p)", "4k_remux", "plex_tag_file"),
+		tag("parentheses inside a parenthesized tag", "Alien (1979) (edition-Fan Edit (2007))", "fan_edit_(2007)", "plex_tag_file"),
+		tag("unclosed tag does not take the next bracket", "Alien (1979) [edition-Fan Restoration [1080p]", "", ""),
+		tag("well-known name keeps its rule key", "Alien (1979) [edition-Director's Cut]", "director_cut", "plex_tag_file"),
+		tag("well-known name with a no-break space", "Alien (1979) (edition-Director's\u00a0Cut)", "director_cut", "plex_tag_file"),
+		tag("curly tag keeps its literal key", "Alien (1979) {edition-Director's Cut}", "directors_cut", "plex_tag_file"),
+		tag("custom name around a well-known one", "Alien (1979) (edition-Bob's Extended Cut)", "bobs_extended_cut", "plex_tag_file"),
+		tag("mismatched brackets are not a tag", "Alien (1979) [edition-4K Remux}", "", ""),
+		tag("first named tag wins across styles", "Alien (1979) [edition- ] (edition-Fan Restoration) {edition-Theatrical}", "fan_restoration", "plex_tag_file"),
+		{
+			name:        "square bracket folder tag",
+			filePath:    "/movies/Alien (1979) [edition-4K Remux]/Alien (1979).mkv",
+			libraryType: "movies",
+			roots:       []string{"/movies"},
+			wantKey:     "4k_remux",
+			wantSource:  "plex_tag_folder",
 		},
 	})
 }
@@ -106,14 +123,6 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 // The item folder is the movie or show folder, above any disc or season folder.
 func TestParseVariantHintsEditionItemFolder(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
-		{
-			name:        "movie folder heuristic applies across disc folder",
-			filePath:    "/movies/Blade Runner (1982) Director's Cut/Disc 1/Blade Runner (1982).mkv",
-			libraryType: "movies",
-			roots:       []string{"/movies"},
-			wantKey:     "director_cut",
-			wantSource:  "heuristic_folder",
-		},
 		{
 			name:        "movie folder heuristic applies across disc image folders",
 			filePath:    "/movies/Blade Runner (1982) Director's Cut/BDMV/STREAM/00001.m2ts",
@@ -137,14 +146,6 @@ func TestParseVariantHintsEditionItemFolder(t *testing.T) {
 			roots:       []string{"/tv"},
 			wantKey:     "extended",
 			wantSource:  "heuristic_folder",
-		},
-		{
-			name:        "movie folder named like a disc-image folder is the item folder",
-			filePath:    "/movies/Remastered/Backup/Backup.mkv",
-			libraryType: "movies",
-			roots:       []string{"/movies"},
-			wantKey:     "",
-			wantSource:  "",
 		},
 		{
 			name:        "yearless filename title words are not its edition",

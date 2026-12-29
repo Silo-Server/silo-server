@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 const (
@@ -72,7 +74,7 @@ func (l *Lease) Stop() {
 
 func (l *Lease) run(ctx context.Context, g *generator) {
 	defer close(l.done)
-	ticker := time.NewTicker(renewInterval)
+	ticker := pace.NewTicker(renewInterval)
 	defer ticker.Stop()
 	for {
 		select {

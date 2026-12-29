@@ -3,6 +3,7 @@ import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import type { WatchTogetherRoomMember } from "@/lib/watchTogether";
 import { useSeasonEpisodes } from "@/hooks/queries/episodes";
 import { useT } from "@/i18n";
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { MovieDetailPanel } from "../picker/MovieDetailPanel";
 import { SeriesDrilldown, spoilerRisk, type EpisodePick } from "../picker/SeriesDrilldown";
 import { useMemberState } from "../picker/usePickerData";
@@ -12,7 +13,9 @@ import type { BrowseSelection } from "./BrowseShelf";
 export interface CandidateChoice {
   content_id: string;
   content_type: "movie" | "episode";
+  /** As stored; the suggestion sends it. */
   title: string;
+  episode_number?: number | null;
   subtitle: string;
   poster_url: string;
   library_id?: number;
@@ -93,13 +96,14 @@ function CandidateBody({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (pick) setPick(null);
-        else onDismiss();
-      }
+      if (!isRemoteBack(event)) return;
+      // Claimed, so the page-level Back key does not also leave the room.
+      event.preventDefault();
+      if (pick) setPick(null);
+      else onDismiss();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onDismiss, pick]);
 
   const confirmEpisode = (choice: EpisodePick) => {
@@ -107,6 +111,7 @@ function CandidateBody({
       content_id: choice.episode.content_id,
       content_type: "episode",
       title: choice.episode.title,
+      episode_number: choice.episode.episode_number,
       subtitle: `${choice.series.title} · ${episodeSubtitle(
         choice.series.episode_labels,
         choice.episode.air_date,

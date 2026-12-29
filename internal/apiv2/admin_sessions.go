@@ -68,6 +68,7 @@ type AdminPlaybackSession struct {
 	ClientUserAgent          string                                  `json:"client_user_agent,omitempty"`
 	DeviceID                 string                                  `json:"device_id,omitempty" doc:"Device the client declared in X-Silo-Device-Id when playback started, the profile device registry's identity; a Jellyfin play carries the DeviceId of its MediaBrowser authorization. Absent when none was declared."`
 	DevicePlatform           string                                  `json:"device_platform,omitempty" doc:"Platform the client declared in X-Silo-Device-Platform when playback started; never derived from the user agent. Absent when none was declared, and always for a Jellyfin play."`
+	Origin                   string                                  `json:"origin" enum:"library,tv" doc:"What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every Jellyfin-protocol and Audiobookshelf session. A label the client declares, not something the server checked."`
 	AudioTrackIndex          int                                     `json:"audio_track_index"`
 	TranscodeAudio           bool                                    `json:"transcode_audio"`
 	StreamBitrateKbps        *int                                    `json:"stream_bitrate_kbps"`
@@ -98,6 +99,7 @@ type AdminPlaybackSession struct {
 	AdaptationReasons        []string                                `json:"adaptation_reasons,omitempty" doc:"Why the route changes the file instead of playing it as it is, video causes first, from the vocabulary in the capabilities' adaptation_reason_values. Absent for direct play, for a session planned before the server recorded reasons, and for Jellyfin-protocol sessions. Clients ignore values they do not know."`
 	IsJellyfinClient         bool                                    `json:"is_jellyfin_client,omitzero"`
 	RoutingNetworkProvider   *string                                 `json:"routing_network_provider,omitempty" doc:"Access network selected for playback: empty means default; absent means unknown; otherwise the validated provider identifier."`
+	MediaTransport           string                                  `json:"media_transport,omitempty" enum:"regular,direct" doc:"Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions."`
 	RoutingWorkload          string                                  `json:"routing_workload,omitempty"`
 	RoutingExecution         string                                  `json:"routing_execution,omitempty"`
 	RoutingExecutionNodeID   *ID                                     `json:"routing_execution_node_id,omitempty"`
@@ -172,6 +174,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		ClientUserAgent:          v.ClientUserAgent,
 		DeviceID:                 v.DeviceID,
 		DevicePlatform:           v.DevicePlatform,
+		Origin:                   string(playback.NormalizePlayOrigin(v.Origin)),
 		AudioTrackIndex:          v.AudioTrackIndex,
 		TranscodeAudio:           v.TranscodeAudio,
 		StreamBitrateKbps:        v.StreamBitrateKbps,
@@ -202,6 +205,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		AdaptationReasons:        v.AdaptationReasons,
 		IsJellyfinClient:         v.IsJellyfinClient,
 		RoutingNetworkProvider:   v.RoutingNetworkProvider,
+		MediaTransport:           v.MediaTransport,
 		RoutingWorkload:          v.RoutingWorkload,
 		RoutingExecution:         v.RoutingExecution,
 		RoutingExecutionNodeID:   adminSessionNodeID(v.RoutingExecutionNodeID),
@@ -247,6 +251,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	TargetAudioChannels       bool     `json:"target_audio_channels"`
 	NetworkAccessRoute        bool     `json:"network_access_route"`
 	StreamLocation            bool     `json:"stream_location"`
+	MediaTransport            bool     `json:"media_transport,omitempty" doc:"Rows may carry media_transport"`
 	NodeRouting               bool     `json:"node_routing"`
 	OutputFormat              bool     `json:"output_format" doc:"Rows may carry output_container and output_protocol"`
 	SourceVideoHeight         bool     `json:"source_video_height" doc:"Rows may carry source_video_height"`
@@ -256,6 +261,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	AdaptationReasons         bool     `json:"adaptation_reasons" doc:"Rows may carry adaptation_reasons"`
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
 	Egress                    bool     `json:"egress" doc:"Stream telemetry is enabled: the list accepts include_egress and rows may then carry egress"`
+	MediaTransfers            bool     `json:"media_transfers,omitempty" doc:"This server records media sent outside a playback session, and GET /admin/media-transfers lists it"`
 	AdaptationReasonValues    []string `json:"adaptation_reason_values" doc:"Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values."`
 }
 
@@ -288,6 +294,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.NodeRouting = f.NodeRouting
 		out.Body.NetworkAccessRoute = true
 		out.Body.StreamLocation = true
+		out.Body.MediaTransport = true
 		out.Body.OutputFormat = true
 		out.Body.SourceVideoHeight = true
 		out.Body.DeviceIdentity = true
@@ -297,6 +304,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.AdaptationReasonValues = slices.Clone(playback.AdaptationReasons)
 		out.Body.LifecycleEvents = out.Body.Available && reg.deps.PlaybackLifecycleEvents
 		out.Body.Egress = out.Body.Available && reg.deps.AdminSessionEgress != nil
+		out.Body.MediaTransfers = reg.deps.AdminMediaTransfers != nil
 		return out, nil
 	})
 	Register(reg, op("", opListAdminPlaybackSessions, "Read live playback observations; these do not confer control authority. Pagination bounds the SQL source and response using session identity."), func(ctx context.Context, in *AdminPlaybackSessionsInput) (*AdminPlaybackSessionsOutput, error) {

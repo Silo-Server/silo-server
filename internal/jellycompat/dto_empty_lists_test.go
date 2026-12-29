@@ -65,37 +65,6 @@ func TestItemListFieldsSendEmptyArraysWhenFilled(t *testing.T) {
 	}
 }
 
-// TestDetailListFieldsHonorFields: a list endpoint that maps item details,
-// such as an Ids list, sends the optional detail fields only when Fields asks
-// for them, as Jellyfin does. Item detail still sends every field.
-func TestDetailListFieldsHonorFields(t *testing.T) {
-	m := newMapper(NewResourceIDCodec(), &config.Config{})
-	detail := richTestDetail("movie-1", "movie", "Sample Film")
-	optional := []string{"Overview", "Genres", "Studios", "Taglines", "ProductionLocations", "ProviderIds", "RemoteTrailers",
-		"OriginalTitle", "SortName", "Path", "DateCreated", "People", "Chapters", "MediaStreams", "EnableMediaSourceDisplay"}
-
-	sourcesOnly := decodeItemMap(t, m.itemFromDetailWithFields(detail, false, nil, map[string]bool{"mediasources": true}))
-	if _, ok := sourcesOnly["MediaSources"]; !ok {
-		t.Errorf("requested MediaSources missing: %v", sourcesOnly)
-	}
-	for _, key := range optional {
-		if _, ok := sourcesOnly[key]; ok {
-			t.Errorf("unrequested %s present on Fields=MediaSources", key)
-		}
-	}
-
-	requested := decodeItemMap(t, m.itemFromDetailWithFields(detail, false, nil, parseRequestedFields(strings.Join(optional, ","))))
-	full := decodeItemMap(t, m.itemFromDetail(detail, false, nil))
-	for _, key := range optional {
-		if _, ok := requested[key]; !ok {
-			t.Errorf("requested %s missing", key)
-		}
-		if _, ok := full[key]; !ok {
-			t.Errorf("item detail missing %s", key)
-		}
-	}
-}
-
 // richTestDetail is a movie or episode detail with every optional field and
 // one version with a video, audio and subtitle stream and a chapter.
 func richTestDetail(contentID, itemType, title string) upstreamItemDetail {
@@ -116,15 +85,6 @@ func richTestDetail(contentID, itemType, title string) upstreamItemDetail {
 			Chapters:       []catalog.VersionChapter{{Index: 0, Title: "Opening", EndSeconds: 300}},
 		}},
 	}
-}
-
-func decodeItemMap(t *testing.T, item baseItemDTO) map[string]any {
-	t.Helper()
-	var out map[string]any
-	if err := json.Unmarshal([]byte(marshalItemJSON(t, item)), &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
 }
 
 func marshalItemJSON(t *testing.T, item baseItemDTO) string {

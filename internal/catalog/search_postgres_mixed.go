@@ -27,21 +27,15 @@ func buildSearchItemsByIDsWithAccessSQL(
 	args := []any{contentIDs}
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
-	appendListedLibraryAccessConditions("hydrated_mi.content_id", filter, &mediaConditions, &args, &argIdx)
+	ApplyListedLibraryAccessFilter("hydrated_mi.content_id", filter, &mediaConditions, &args, &argIdx)
 	applyAccessFilter("hydrated_mi", AccessFilter{
 		MaturityLimits:     filter.MaturityLimits,
 		ExcludedMediaTypes: filter.ExcludedMediaTypes,
 	}, &mediaConditions, &args, &argIdx)
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
-	appendEpisodeLibrarySearchAccess(
-		"mi.content_id",
-		episodeParentSeriesIDExpr("mi.content_id"),
-		filter,
-		&episodeConditions,
-		&args,
-		&argIdx,
-	)
+	ApplyEpisodeLibraryAccessFilter("mi.content_id", filter, &episodeConditions, &args, &argIdx)
+	appendEpisodeParentLibraryAccessByEpisodeID("mi.content_id", filter, &episodeConditions, &args, &argIdx)
 	applyEpisodeRelationAccessFilter("mi", AccessFilter{
 		MaturityLimits:     filter.MaturityLimits,
 		ExcludedMediaTypes: filter.ExcludedMediaTypes,
@@ -152,7 +146,7 @@ func mixedSearchOrder(prefix string) string {
 // media title vector, which concatenates title, original title, and sort title.
 const titleRankNormalization = 2
 
-// titlePrefixQuery is the word-prefix title query bound to $2.
+// titlePrefixQuery is the title query bound to $2 (buildTitlePrefixTsQuery).
 const titlePrefixQuery = `to_tsquery('simple', $2)`
 
 // titleRankSQL ranks a simple title vector against a tsquery expression.
@@ -196,8 +190,12 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	argIdx := 3
 	var titleBranches []string
 	var overviewBranches []string
-	lookup := searchTitleLookup{exactShort: useExactShortTitleSearch(parsed), leadingShort: useLeadingShortTitleSearch(parsed)}
-	narrowTitleLookup := lookup.exactShort || lookup.leadingShort
+	lookup := searchTitleLookup{
+		exactShort:   useExactShortTitleSearch(parsed),
+		leadingShort: useLeadingShortTitleSearch(parsed),
+		wholeWord:    matchesShortWord(parsed.NormalizedText),
+	}
+	narrowTitleLookup := lookup.exactShort || lookup.leadingShort || lookup.wholeWord
 
 	mediaConditions := []string{}
 	if includeMediaItems {
@@ -207,7 +205,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			argIdx++
 		}
 		var libraryConditions []string
-		appendListedLibraryAccessConditions("mi.content_id", filter, &libraryConditions, &args, &argIdx)
+		ApplyListedLibraryAccessFilter("mi.content_id", filter, &libraryConditions, &args, &argIdx)
 		if len(libraryConditions) > 0 {
 			// Keep membership checks on the indexed title/alias identities. A
 			// hoisted semi-join can hash an entire allowed library for a rare hit.
@@ -266,7 +264,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	if includeMediaItems {
 		titleMatch := lookup.condition("title_mi.title_normalized", "title_mi.search_title_vector")
 		if lookup.exactShort {
-			// A short word admits only whole titles, so also admit the title
+			// This lookup admits only whole titles, so also admit the title
 			// followed by its year. A positive year's text starts with a digit,
 			// so the arm reads only the byte range "<word> 0" to "<word> :" (':'
 			// follows '9') of the text_pattern_ops title_normalized index. A
@@ -316,7 +314,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			mediaSearchTitleVector, mediaSearchOverviewVector,
 			[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
 			"media_items mi LEFT JOIN alias_scores search_alias ON search_alias.content_id = mi.content_id",
-			mediaTitleConditions, exactIdx, yearIdx, phraseIdx,
+			mediaTitleConditions, lookup, yearIdx, phraseIdx,
 			&mediaAliasArms, false, false,
 		))
 		if !narrowTitleLookup {
@@ -324,16 +322,16 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 				"mi.content_id", "mi.type", "mi.title", "mi.year",
 				mediaSearchTitleVector, mediaSearchOverviewVector,
 				[]string{`mi.title_normalized`, `mi.original_title_normalized`, `mi.sort_title_normalized`}, `mi.title_normalized`,
-				"media_items mi", mediaOverviewConditions, exactIdx, yearIdx, phraseIdx,
+				"media_items mi", mediaOverviewConditions, lookup, yearIdx, phraseIdx,
 				nil, true, false,
 			))
 		}
 	}
 	if episodeTitle != nil {
-		titleBranches = append(titleBranches, episodeTitle.branch(exactIdx, yearIdx, phraseIdx))
+		titleBranches = append(titleBranches, episodeTitle.branch(lookup, yearIdx, phraseIdx))
 	}
 	if episodeOverview != nil {
-		overviewBranches = append(overviewBranches, episodeOverview.branch(exactIdx, yearIdx, phraseIdx))
+		overviewBranches = append(overviewBranches, episodeOverview.branch(lookup, yearIdx, phraseIdx))
 	}
 
 	innerCTEs := make([]string, 0, 2)
@@ -365,9 +363,31 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		scoredBody = "WITH " + strings.Join(innerCTEs, ",\n") + "\n" + scoredBody
 	}
 	scoredCTE := "WITH scored AS (\n" + scoredBody + "\n)"
-	if cursor != nil && cursor.request.GroupByWork {
+	// The alphabetical jump narrows the ranked rows only. Applying it while
+	// matching would let a letter with no title hits fall back to overview
+	// matches the unfiltered search never returns.
+	grouped := cursor != nil && cursor.request.GroupByWork
+	prefixCondition := ""
+	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
+		relation := "scored"
+		if grouped {
+			relation = "source_scored"
+		}
+		var arg any
+		prefixCondition, arg = searchNamePrefixCondition(relation, prefix, argIdx)
+		args = append(args, arg)
+		argIdx++
+	}
+	if grouped {
+		if prefixCondition != "" || cursor.request.Definition.Limit != nil {
+			// Like the combined path: prefix, then cap, then work representative.
+			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored"
+			if prefixCondition != "" {
+				scoredBody += " WHERE " + prefixCondition
+			}
+		}
 		if cap := cursor.request.Definition.Limit; cap != nil {
-			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored" + fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
+			scoredBody += fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
 			args = append(args, *cap)
 			argIdx++
 		}
@@ -383,6 +403,14 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		// (empty input returned above), types $1 explicitly, and is planned as a
 		// one-time filter without widening either indexed title lookup.
 		postFilter += ` WHERE $1::text IS NOT NULL`
+	}
+	if prefixCondition != "" && !grouped {
+		// Grouped rows already passed the prefix in source_scored.
+		if narrowTitleLookup {
+			postFilter += " AND " + prefixCondition
+		} else {
+			postFilter += " WHERE " + prefixCondition
+		}
 	}
 
 	if cursor != nil {
@@ -449,11 +477,11 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		JOIN %s ON true
 		ORDER BY %s`, qualifiedItemColumns("hydrated"), finalTotalColumn, hydratedRelation, mixedSearchOrder("page."))
 	countSQL = scoredCTE + fmt.Sprintf("\nSELECT COUNT(*)\n%s", countPostFilter)
-	if cursor == nil || !cursor.request.GroupByWork {
+	if !grouped && prefixCondition == "" {
 		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviewConditions, includeMediaItems,
 			episodeTitle, episodeOverview, lookup, yearIdx, phraseIdx)
 	}
-	if cursor != nil && episodeTitle != nil && !includeMediaItems {
+	if cursor != nil && episodeTitle != nil && !includeMediaItems && prefixCondition == "" {
 		cursor.exactSQL, cursor.exactArgs = buildEpisodeExactTierSQL(parsed, filter, cursor, episodeTitle, lookup, yearIdx, phraseIdx, limit)
 	}
 	return dataSQL, countSQL, args
@@ -495,11 +523,11 @@ func searchOverviewMatchCondition(overviewVector string) string {
 }
 
 // searchTitleLookup selects title admission for every search source: equality
-// for one short word, a leading-title lookup while the final word is short, and
-// word-prefix FTS otherwise. titleLookupIdx equals exactIdx unless leadingShort.
+// for one very short or common word, a leading-title lookup while the final word
+// is short, and FTS on $2 otherwise. titleLookupIdx equals exactIdx unless leadingShort.
 type searchTitleLookup struct {
-	exactShort, leadingShort bool
-	exactIdx, titleLookupIdx int
+	exactShort, leadingShort, wholeWord bool
+	exactIdx, titleLookupIdx            int
 }
 
 func (l searchTitleLookup) condition(normalizedTitle, titleVector string) string {
@@ -563,12 +591,12 @@ func (s *episodeSearchSource) conditions() []string {
 	return append([]string{"ece.search_series_parent_id IS NOT NULL"}, s.policy...)
 }
 
-func (s *episodeSearchSource) branch(exactIdx, yearIdx, phraseIdx int) string {
+func (s *episodeSearchSource) branch(lookup searchTitleLookup, yearIdx, phraseIdx int) string {
 	return buildMixedSearchCandidateBranch(
 		"ece.episode_id", "'episode'::text", episodeSearchTitleExpr, "ece.year",
 		episodeSearchTitleVector, episodeSearchOverviewVector,
 		[]string{"ece.search_title_normalized"}, "",
-		s.relation(), s.conditions(), exactIdx, yearIdx, phraseIdx,
+		s.relation(), s.conditions(), lookup, yearIdx, phraseIdx,
 		nil, s.overview, s.distinct,
 	)
 }
@@ -636,6 +664,7 @@ func mixedSearchAliasMatchCondition(lookup searchTitleLookup) string {
 func buildMixedSearchAliasScoresCTE(lookup searchTitleLookup) string {
 	weightedAliasVector := `setweight(to_tsvector('simple', mia.normalized_title), 'A')`
 	matchCondition := mixedSearchAliasMatchCondition(lookup)
+	position, words := lookup.titleScoresSQL([]string{"mia.normalized_title"})
 	return fmt.Sprintf(`alias_scores AS MATERIALIZED (
 		SELECT
 			mia.content_id,
@@ -648,42 +677,39 @@ func buildMixedSearchAliasScoresCTE(lookup searchTitleLookup) string {
 		GROUP BY mia.content_id
 	)`,
 		lookup.exactIdx,
-		titlePositionSQL([]string{"mia.normalized_title"}, lookup.exactIdx),
+		position,
 		titleRankSQL(weightedAliasVector, titlePrefixQuery),
-		titleWordsSQL([]string{"mia.normalized_title"}, lookup.exactIdx),
+		words,
 		matchCondition,
 	)
 }
 
-// titlePositionSQL scores where the normalized query ($exactIdx) appears in the
-// best of titles: 2 at the start, 1 elsewhere, 0 when absent. A title that
-// starts with the query is what a viewer typing it is most likely looking for:
-// "The Godfather Part II" for "the godfather" before "Paul Mooney: The
-// Godfather of Comedy". Normalized titles hold only letters, digits, and
-// spaces, so the query cannot carry a LIKE wildcard.
-func titlePositionSQL(titles []string, exactIdx int) string {
+// titleScoresSQL scores the best position (2 at the start, 1 elsewhere) and
+// counts the words in the shortest matching title. A match in one variant
+// must not give another a score for a partial word ("BTSX" for "BTS").
+// Normalized titles contain only letters, digits and single spaces.
+func (l searchTitleLookup) titleScoresSQL(titles []string) (position, words string) {
 	leading := make([]string, len(titles))
 	contiguous := make([]string, len(titles))
-	for i, title := range titles {
-		leading[i] = fmt.Sprintf("%s LIKE $%d || '%%'", title, exactIdx)
-		contiguous[i] = fmt.Sprintf("%s LIKE '%%' || $%d || '%%'", title, exactIdx)
-	}
-	return fmt.Sprintf("CASE WHEN %s THEN 2 WHEN %s THEN 1 ELSE 0 END",
-		strings.Join(leading, " OR "), strings.Join(contiguous, " OR "))
-}
-
-// titleWordsSQL counts the words of the shortest of titles containing the
-// normalized query ($exactIdx); it is NULL when none does.
-func titleWordsSQL(titles []string, exactIdx int) string {
 	counts := make([]string, len(titles))
 	for i, title := range titles {
-		counts[i] = fmt.Sprintf("CASE WHEN %[1]s LIKE '%%' || $%[2]d || '%%' THEN array_length(string_to_array(%[1]s, ' '), 1) END", title, exactIdx)
+		if l.wholeWord {
+			leading[i] = fmt.Sprintf("(%s || ' ') LIKE $%d || ' %%'", title, l.exactIdx)
+			contiguous[i] = fmt.Sprintf("(' ' || %s || ' ') LIKE '%% ' || $%d || ' %%'", title, l.exactIdx)
+		} else {
+			leading[i] = fmt.Sprintf("%s LIKE $%d || '%%'", title, l.exactIdx)
+			contiguous[i] = fmt.Sprintf("%s LIKE '%%' || $%d || '%%'", title, l.exactIdx)
+		}
+		counts[i] = fmt.Sprintf("CASE WHEN %s THEN array_length(string_to_array(%s, ' '), 1) END", contiguous[i], title)
 	}
-	return fmt.Sprintf("CASE WHEN $%d <> '' THEN LEAST(%s) END", exactIdx, strings.Join(counts, ", "))
+	position = fmt.Sprintf("CASE WHEN %s THEN 2 WHEN %s THEN 1 ELSE 0 END",
+		strings.Join(leading, " OR "), strings.Join(contiguous, " OR "))
+	words = fmt.Sprintf("CASE WHEN $%d <> '' THEN LEAST(%s) END", l.exactIdx, strings.Join(counts, ", "))
+	return position, words
 }
 
-// titlePrefixRankSQL is title_prefix_rank: 0 without a prefix query ($2), so
-// short single words rank by the other keys. Otherwise it orders titles
+// titlePrefixRankSQL is title_prefix_rank: 0 without a title query ($2), so
+// whole-title lookups rank by the other keys. Otherwise it orders titles
 // containing the query by length alone: the shortest title containing it ranks
 // first. Cover density adds a cover for each repeat of a query word, so even
 // length-normalized it ranked the alias "The Godfather & the Lady" above "The
@@ -712,11 +738,12 @@ func buildMixedSearchCandidateBranch(
 	yearSuffixedTitle string, // normalized title that may also match as yearSuffixedTitleSQL; "" for none
 	fromClause string,
 	conditions []string,
-	exactIdx, yearIdx, phraseIdx int,
+	lookup searchTitleLookup, yearIdx, phraseIdx int,
 	aliasArms *mixedSearchAliasArms,
 	rankOverview bool,
 	distinctRows bool,
 ) string {
+	exactIdx := lookup.exactIdx
 	exactArms := make([]string, 0, len(exactTitleExprs)+1)
 	for _, expr := range exactTitleExprs {
 		exactArms = append(exactArms, fmt.Sprintf("%s = $%d", expr, exactIdx))
@@ -724,8 +751,7 @@ func buildMixedSearchCandidateBranch(
 	if yearSuffixedTitle != "" {
 		exactArms = append(exactArms, yearSuffixedTitleSQL(yearSuffixedTitle, yearExpr, exactIdx))
 	}
-	positionExpr := titlePositionSQL(exactTitleExprs, exactIdx)
-	wordsExpr := titleWordsSQL(exactTitleExprs, exactIdx)
+	positionExpr, wordsExpr := lookup.titleScoresSQL(exactTitleExprs)
 	rankExpr := titleRankSQL(titleVector, titlePrefixQuery)
 	if aliasArms != nil {
 		// The shared alias_scores join supplies exact/position scores, word
@@ -770,6 +796,22 @@ func buildMixedSearchCandidateBranch(
 		fromClause, strings.Join(conditions, " AND "))
 }
 
+// searchNamePrefixCondition matches a scored search row against the key title
+// sorting orders by: the sort title (or title) for media items, and
+// episodeSortKeySQL for episodes. It returns the condition with its bind
+// argument for $argIdx.
+// Each key is read by a scalar subquery, which runs per matched row on the
+// primary key. PostgreSQL may turn an EXISTS here into a hashed subplan, which
+// reads all of episodes and media_items however few rows matched.
+func searchNamePrefixCondition(alias, prefix string, argIdx int) (string, any) {
+	episode, arg := namePrefixCondition(episodeSortKeySQL, prefix, argIdx)
+	media, _ := sortTitlePrefixCondition(prefix, argIdx)
+	return fmt.Sprintf(`COALESCE(CASE WHEN %[1]s.type = 'episode'
+		THEN (SELECT %[2]s FROM episodes e WHERE e.content_id = %[1]s.content_id)
+		ELSE (SELECT %[3]s FROM media_items mi WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
+		alias, episode, media), arg
+}
+
 // appendEpisodeCatalogSearchAccess applies episode-library policy directly to
 // the maintained episode_catalog_entries relation. Each row is already proof
 // that an episode is available in one library, so the common unrestricted path
@@ -799,31 +841,4 @@ func appendEpisodeCatalogSearchAccess(
 	// The parent series can be library-restricted independently of its episode
 	// files, so retain that policy check even though availability is denormalized.
 	appendEpisodeParentLibraryAccess(alias+".series_id", filter, policy, args, argIdx)
-}
-
-func appendEpisodeLibrarySearchAccess(
-	episodeIDExpr string,
-	seriesIDExpr string,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) {
-	if filter.AllowedLibraryIDs != nil {
-		*conditions = append(*conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM episode_libraries allowed_el WHERE allowed_el.episode_id = %s AND allowed_el.media_folder_id = ANY($%d))",
-			episodeIDExpr, *argIdx))
-		*args = append(*args, filter.AllowedLibraryIDs)
-		*argIdx++
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		*conditions = append(*conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM episode_libraries disabled_el WHERE disabled_el.episode_id = %s AND disabled_el.media_folder_id = ANY($%d))",
-			episodeIDExpr, *argIdx))
-		*args = append(*args, filter.DisabledLibraryIDs)
-		*argIdx++
-	}
-	// File membership is not enough: a series linked to a disabled library is
-	// hidden at detail/play, so search must hide those episodes too.
-	appendEpisodeParentLibraryAccess(seriesIDExpr, filter, conditions, args, argIdx)
 }

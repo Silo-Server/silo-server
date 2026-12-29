@@ -12,8 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
 // ---------------------------------------------------------------------------
@@ -33,8 +35,9 @@ const (
 	// events.
 	ChannelPlayback = "silo:playback"
 
-	// ChannelTranscodeMove carries only transcode move requests from proxy
-	// nodes to the API server that owns the session. It is separate from
+	// ChannelTranscodeMove carries only transcode move requests, published by
+	// the API server that relays for a proxy, to the API server that owns the
+	// session. It is separate from
 	// ChannelPlayback so plugin event dispatch and admin stats invalidation,
 	// which react to every ChannelPlayback message, never see them.
 	ChannelTranscodeMove = "silo:transcode-move"
@@ -51,6 +54,12 @@ const (
 	// ChannelPlayback so plugin event consumers and cache invalidators never
 	// see administrator commands.
 	ChannelPlaybackControl = "silo:playback:control"
+
+	// ChannelRemotePlayback tells the other API nodes that a viewer's Remote
+	// devices changed. It names the viewer only, so a node that holds none of
+	// their devices ignores it. Only a server that coordinates them subscribes,
+	// and a refusal only slows delivery, so eventBusChannels leaves it out.
+	ChannelRemotePlayback = "silo:playback:remote"
 )
 
 // ---------------------------------------------------------------------------
@@ -82,9 +91,9 @@ const (
 	EventItemUpdated = "item:updated"
 	// EventPluginsChanged is published on ChannelAdmin by the API server after
 	// every plugin lifecycle change (install, enable, disable, config save,
-	// auto-update, uninstall) so proxy nodes running resident plugins from the
-	// same installations reconcile at once instead of on their next poll, and
-	// every API replica's plugin event dispatcher rebuilds its subscriber index.
+	// auto-update, uninstall) so every API replica reconciles its resident
+	// plugins at once instead of on its next poll, and its plugin event
+	// dispatcher rebuilds its subscriber index.
 	EventPluginsChanged = "plugins_changed"
 	// EventPluginTasksChanged is published on ChannelAdmin by the API server
 	// after a plugin task binding write, so every API replica re-syncs its
@@ -114,9 +123,18 @@ const EventAuthProvidersChanged = "auth_providers_changed"
 // in-memory Jellyfin-compatible sessions.
 const EventUserSessionsRevoked = "user_sessions_revoked"
 
-// EventTranscodeMoveRequested is published on ChannelTranscodeMove by a proxy
-// node that cannot reach the transcode node serving a transport whose recipe
-// lives in the shared node recipe store. The API server that owns the session moves
+// EventLoginSessionsEnded is published on ChannelAdmin with a user ID, one or
+// more of whose login sessions ended while the account stays signed in
+// elsewhere: a sign-out, an administrator ending one session. Every API
+// server checks the login sessions behind that account's open media
+// responses again and ends the responses of those that are gone. It is not
+// EventUserSessionsRevoked, which also empties the account's cached
+// Jellyfin-compatible sessions and the cached Insights tabs.
+const EventLoginSessionsEnded = "login_sessions_ended"
+
+// EventTranscodeMoveRequested is published on ChannelTranscodeMove by the API
+// server relaying for a proxy that cannot reach the transcode node serving a
+// transport whose recipe lives in the shared node recipe store. The API server that owns the session moves
 // the transcode to another node; the payload is a noderecipe.MoveRequest.
 const EventTranscodeMoveRequested = "transcode_move_requested"
 
@@ -126,6 +144,11 @@ const EventTranscodeMoveRequested = "transcode_move_requested"
 // server rechecks that node instead of waiting for its next health sweep.
 // Draining means the node takes no new work; see nodepool.DrainState.
 const EventNodeDrainChanged = "node_drain_changed"
+
+// EventRemotePlaybackChanged is the only event on ChannelRemotePlayback. The
+// payload is the publishing node, the user ID and the profile ID, separated
+// by spaces. Nodes still poll, so a lost event only delays a device.
+const EventRemotePlaybackChanged = "remote_playback_changed"
 
 // ---------------------------------------------------------------------------
 // Event
@@ -304,7 +327,7 @@ type RedisEventBus struct {
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
-	client, sentinel, err := newRedisClient(cfg, false)
+	client, sentinel, err := newRedisClient(cfg, "events", false)
 	if err != nil {
 		client = redis.NewClient(unparsedRedisOptions(cfg, err))
 	}
@@ -732,13 +755,6 @@ func (r *RedisEventBus) Close() error {
 // Redis client factory
 // ---------------------------------------------------------------------------
 
-// NewRedisClient creates a Redis client based on the config.
-// Returns nil and no error if no Redis URL is provided.
-// Returns an error if configuration is present but invalid.
-func NewRedisClient(cfg config.RedisConfig) (*redis.Client, error) {
-	return NewRedisClientForRole(cfg, "application")
-}
-
 // NewRedisClientForRole associates all standalone or Sentinel operations and
 // pool pressure with a bounded operational role.
 func NewRedisClientForRole(cfg config.RedisConfig, role string) (*redis.Client, error) {
@@ -758,7 +774,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 	if cfg.URL == "" {
 		return nil, nil
 	}
-	client, _, err := newRedisClient(cfg, honorContextDeadlines)
+	client, _, err := newRedisClient(cfg, role, honorContextDeadlines)
 	if err != nil {
 		return nil, err
 	}
@@ -769,7 +785,7 @@ func newRedisClientForRole(cfg config.RedisConfig, role string, honorContextDead
 // a Sentinel URL. A Sentinel client asks Sentinel for the master each time it
 // opens a connection, and closes its pooled connections when Sentinel
 // announces a new master.
-func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.Client, bool, error) {
+func newRedisClient(cfg config.RedisConfig, role string, honorContextDeadlines bool) (*redis.Client, bool, error) {
 	options, failover, err := cfg.Options()
 	if err != nil {
 		return nil, false, err
@@ -778,6 +794,16 @@ func newRedisClient(cfg config.RedisConfig, honorContextDeadlines bool) (*redis.
 		if honorContextDeadlines {
 			failover.ContextTimeoutEnabled = true
 			keepSocketDeadlines(&failover.ReadTimeout, &failover.WriteTimeout)
+		}
+		// An unsaved connection check must not reserve ports on this node.
+		if role != "checks" {
+			// go-redis passes the selected master to this dialer on the first
+			// connection and after failover. Keep its usual TLS and timeout settings.
+			dial := redis.NewDialer(&redis.Options{DialTimeout: failover.DialTimeout, TLSConfig: failover.TLSConfig})
+			failover.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				netguard.ReserveLocalAddress(ctx, addr)
+				return dial(ctx, network, addr)
+			}
 		}
 		return redis.NewFailoverClient(failover), true, nil
 	}

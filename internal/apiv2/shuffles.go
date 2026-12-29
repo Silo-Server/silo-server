@@ -272,6 +272,10 @@ func (reg *Registry) shuffleOf(ctx context.Context, viewer handlers.ItemViewer, 
 		if next, p = reg.shuffleCard(ctx, viewer, s.NextContentID); p != nil {
 			return Shuffle{}, p
 		}
+		reg.attachCustomOverlays(ctx, viewer.Access, &current, &next)
+	} else {
+		reg.attachCustomOverlays(ctx, viewer.Access, &current)
+		next = current
 	}
 	return Shuffle{
 		ID:        ID(s.ID),
@@ -297,7 +301,8 @@ func (reg *Registry) shuffleCard(ctx context.Context, viewer handlers.ItemViewer
 		card.PositionSeconds = &progress.PositionSeconds
 		card.DurationSeconds = &progress.DurationSeconds
 	}
-	return withShownRatings(card, reg.ratingSelection(ctx)), nil
+	card = withShownRatings(card, reg.ratingSelection(ctx))
+	return card, nil
 }
 
 func shuffleProblem(err error) *Problem {

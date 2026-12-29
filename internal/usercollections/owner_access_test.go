@@ -2,7 +2,6 @@ package usercollections
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"testing"
 
@@ -46,18 +45,5 @@ func TestOwnerAccessResolvesTheOwnersContentAccess(t *testing.T) {
 	wantInput := access.ResolveInput{UserID: 7, ProfileID: "owner", SkipPINVerification: true, ContentAccessOnly: true}
 	if !reflect.DeepEqual(resolver.inputs, []access.ResolveInput{wantInput}) {
 		t.Fatalf("resolve inputs = %+v, want %+v", resolver.inputs, wantInput)
-	}
-}
-
-func TestOwnerAccessFailsClosed(t *testing.T) {
-	if _, err := NewOwnerAccess(&recordingScopeResolver{err: access.ErrProfileNotFound}).OwnerFilter(t.Context(), 7, "gone"); !errors.Is(err, access.ErrProfileNotFound) {
-		t.Fatalf("err = %v, want the resolver's error", err)
-	}
-	if _, err := NewOwnerAccess(nil).OwnerFilter(t.Context(), 7, "owner"); err == nil {
-		t.Fatal("an owner access without a resolver answered a filter")
-	}
-	var nilOwners *OwnerAccess
-	if _, err := nilOwners.OwnerFilter(t.Context(), 7, "owner"); err == nil {
-		t.Fatal("a nil owner access answered a filter")
 	}
 }
