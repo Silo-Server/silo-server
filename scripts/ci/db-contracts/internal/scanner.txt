@@ -27,6 +27,9 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# A failed probe repair does not let an older full scan hide a file that is there.
+./internal/scanner TestFailedRepairKeepsFileFromOlderFullScanDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 

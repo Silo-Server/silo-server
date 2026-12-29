@@ -3802,6 +3802,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
+				s.confirmAfterFailedRepair(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -314,6 +315,30 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 		return true
 	}
 	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
+}
+
+// confirmAfterFailedRepair records that a scoped scan saw a file whose row it
+// leaves as it is, because FFprobe failed to repair it. Without the sighting,
+// a full scan that missed the file earlier would mark it missing. FFprobe can
+// run for a while, so look at the file again first: a sighting from before it
+// would hide a deletion.
+func (s *Scanner) confirmAfterFailedRepair(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || s.fileRepo == nil {
+		return
+	}
+	observedAt, err := s.scanInventoryTime(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: recording a file after a failed probe repair failed", "component", "scanner", "path", path, "error", err)
+		return
+	}
+	info, err := fspath.StatContext(ctx, path)
+	if err != nil || info.Size() != size || !normalizeFileModifiedAt(info.ModTime()).Equal(modifiedAt) {
+		return
+	}
+	s.confirmUnchangedFilesAt(ctx, folderID, []string{path}, &observedAt)
 }
 
 // confirmSightings writes the scoped sighting when record is set and

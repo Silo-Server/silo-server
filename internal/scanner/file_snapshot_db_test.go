@@ -562,3 +562,66 @@ func (h *queryOnceHook) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data p
 }
 
 func (*queryOnceHook) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A full scan that missed a file must not hide it after a scoped scan found
+// it again, even when that scan only read it to repair its probe and failed.
+// A file that disappears while FFprobe runs must still be marked missing.
+func TestFailedRepairKeepsFileFromOlderFullScanDB(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		single, gone bool
+	}{
+		{"one file", true, false},
+		{"folder", false, false},
+		{"one file deleted during the probe", true, true},
+		{"folder with the file deleted during the probe", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			root, away := t.TempDir(), t.TempDir()
+			path, moved := filepath.Join(root, "A (2025).mkv"), filepath.Join(away, "A.mkv")
+			writeRelinkTestMedia(t, path, 1)
+			writeRelinkTestMedia(t, filepath.Join(root, "B (2024).mkv"), 2)
+			// Without FFprobe, the first scan leaves every row in need of a repair.
+			_, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			snapshotReconcileScan(t, scan, folder)
+
+			ffprobe, remove := filepath.Join(away, "ffprobe"), ""
+			if tc.gone {
+				remove = "rm -f '" + path + "'\n"
+			}
+			writeFakeTool(t, ffprobe, "#!/bin/sh\n"+remove+"echo 'Input/output error' >&2\nexit 1\n")
+			repair := NewScanner(scan.fileRepo, ffprobe, nil, 2, false, time.Hour)
+			if err := os.Rename(path, moved); err != nil {
+				t.Fatal(err)
+			}
+			ran := false
+			full := newHookedScanner(t, "", "SET missing_since = $", func() {
+				ran = true
+				if err := os.Rename(moved, path); err != nil {
+					t.Error(err)
+					return
+				}
+				var err error
+				if tc.single {
+					err = repair.ScanFile(ctx, path, folder)
+				} else {
+					_, err = repair.ScanSubtree(ctx, folder, root)
+				}
+				if err != nil {
+					t.Error(err)
+				}
+			})
+			if _, err := full.ScanFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			row, err := scan.fileRepo.GetByPath(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ran || (row.MissingSince != nil) != tc.gone {
+				t.Fatalf("scoped scan ran = %v, file marked missing = %v, want %v", ran, row.MissingSince != nil, tc.gone)
+			}
+		})
+	}
+}
