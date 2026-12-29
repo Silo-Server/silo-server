@@ -59,7 +59,7 @@ func (p *staleTestProfile) now() time.Time {
 // upsert stores the taste profile as a refresh that started at started would.
 func (p *staleTestProfile) upsert(started time.Time) {
 	p.t.Helper()
-	if err := p.repo.UpsertTasteProfile(context.Background(), p.userID, p.profile, make([]float32, p.dims), map[string]int{}, "", started); err != nil {
+	if err := p.repo.UpsertTasteProfile(context.Background(), p.userID, p.profile, make([]float32, p.dims), tasteTerms{}, map[string]int{}, "", started); err != nil {
 		p.t.Fatalf("store taste profile: %v", err)
 	}
 }
