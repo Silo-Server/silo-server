@@ -195631,6 +195631,44 @@
       "value": "Fonctionnalités d’IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "S’exécute à 04:00 dans le fuseau horaire du serveur, conserve 7 copies et effectue une sauvegarde avant les mises à jour."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sauvegarde la base de données ainsi que les illustrations, avatars et sous-titres importés, mais pas vos fichiers multimédias. Modifiez la planification plus tard dans Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les paramètres de sauvegarde du serveur."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Utilise le bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Gardez votre serveur sauvegardé"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -195683,6 +195721,12 @@
       "value": "Impossible de charger les paramètres du serveur."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Saisissez une adresse complète, comme http://192.168.1.20:8080, sans chemin."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -195710,7 +195754,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Pour joindre les applications iOS et Android, Silo envoie une demande via le relais push du projet Silo, puis via Apple ou Google. Le relais ne reçoit jamais de titres, de texte de message ni de noms. L’application récupère le contenu depuis votre propre serveur."
+      "value": "Utilise le service Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -195722,7 +195766,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Autoriser les notifications sur téléphone et tablette ?"
+      "value": "Activer les notifications push"
     }
   ],
   "web.setup.choices.reload": [
@@ -196173,10 +196217,40 @@
       "value": "Vos bibliothèques"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titres et illustrations"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Les fournisseurs que Silo interroge, dans quel ordre, et s’il faut lire les fichiers enregistrés à côté de vos médias."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nouvelle bibliothèque"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Impossible de surveiller les modifications"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Aperçus et détection des passages à ignorer"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatures des chapitres, aperçus de la barre de lecture et recherche des passages à ignorer. Ces tâches s’exécutent en arrière-plan sur le processeur."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196255,6 +196329,12 @@
     {
       "type": 0,
       "value": "Ajoutez vos médias"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Surveillance des modifications active"
     }
   ],
   "web.setup.media.addFailed": [
@@ -196361,6 +196441,18 @@
     {
       "type": 0,
       "value": "Aucun dossier de médias trouvé"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Autres langues"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Langue de repli lorsqu’un titre manque, et langues supplémentaires à enregistrer lors de la première analyse."
     }
   ],
   "web.setup.media.overlaps": [
@@ -196911,6 +197003,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sauvegardes"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -197103,6 +197201,24 @@
     {
       "type": 0,
       "value": "Recherche de vos titres…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurer Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permettez à Sonarr, Radarr et d’autres applications de prévenir Silo de l’arrivée de nouveaux fichiers"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmer votre clé de sauvegarde"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -197935,6 +198051,168 @@
     {
       "type": 0,
       "value": "Laissez vide pour conserver le nom d’utilisateur enregistré."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Silo vérifie s’il peut surveiller ces dossiers…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo met à jour cette bibliothèque en quelques secondes quand des fichiers sont ajoutés, renommés ou supprimés."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ne peut pas surveiller "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "L’analyse nocturne trouvera tout de même les nouveaux fichiers. Pour les détecter plus tôt, configurez Autoscan une fois la configuration terminée : Sonarr, Radarr et d’autres applications préviendront Silo de l’arrivée des fichiers."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ce serveur a atteint sa limite de dossiers surveillés : Silo ne peut donc pas surveiller "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se trouve sur un lecteur réseau ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") qui ne signale pas les modifications à Silo : Silo ne peut donc pas le surveiller."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Une minute s’est écoulée sans que Silo détecte de modification dans "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Seuls l’analyse nocturne, Autoscan ou « Analyser maintenant » trouveront les nouveaux fichiers."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ce serveur permet à Silo de surveiller ces dossiers. Testez la surveillance pour vous assurer que les modifications sont bien détectées."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Surveiller les modifications"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Tester la surveillance"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Tester à nouveau"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Toute modification faite directement dans ce dossier compte. Silo attendra une minute et mettra cette page à jour dès qu’il en détectera une."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de lancer le test."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Créez un dossier dans "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se trouve sur un disque mutualisé ou partagé ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Les modifications faites en dehors de ce point de montage peuvent ne pas parvenir à Silo : testez la surveillance pour vous en assurer."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo a détecté la modification dans "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " : la surveillance fonctionne. Si vous avez créé un dossier de test, vous pouvez le supprimer maintenant."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

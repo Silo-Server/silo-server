@@ -526,7 +526,9 @@ and cloud metadata addresses. It rejects this server's own addresses too,
 except that a manual tuner, or a URL playlist or guide with `allow_private`,
 may use its configured host and explicit port across all fetches, excluding
 Silo listeners and local database or cache ports. File sources have no such
-exception. See `internal/livetv/address.go`.
+exception. Only a playlist's channels (`livetv.StreamClient`) follow a redirect
+from HTTPS to HTTP, after which they reach public addresses only. See
+`internal/livetv/address.go`.
 
 - **Tuner.** The adapter reads `discover.json` and `lineup.json` without
   opening a stream. A manual base URL keeps its optional path prefix, such as
