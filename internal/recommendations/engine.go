@@ -43,11 +43,12 @@ type Engine struct {
 	embClient     embedder
 	// embKeys swaps the embedding client's provider and key on a config reload; nil when
 	// the client cannot change keys (test fakes).
-	embKeys interface{ SetCredential(providerID, key string) }
-	cfg     config.RecommendationsConfig
-	pool    *pgxpool.Pool
-	unrated access.UnratedContentPolicy
-	scopes  ScopeResolver
+	embKeys     interface{ SetCredential(providerID, key string) }
+	savedConfig SavedConfig
+	cfg         config.RecommendationsConfig
+	pool        *pgxpool.Pool
+	unrated     access.UnratedContentPolicy
+	scopes      ScopeResolver
 	// refusedEmbeds are the inputs the embedding provider refused; see
 	// refusedEmbedInputs.
 	refusedEmbeds *refusedEmbedInputs
@@ -105,27 +106,29 @@ func NewEngine(
 ) *Engine {
 	repo := NewRepo(pool)
 
-	embCfg := embeddings.ClientConfig{
-		ProviderID: cfg.EmbeddingProviderID,
-		BaseURL:    cfg.EmbeddingBaseURL,
-		Model:      cfg.EmbeddingModel,
-		APIKey:     cfg.EmbeddingAuthToken,
-	}
-
-	embClient := embeddings.NewClient(embCfg)
-	return &Engine{
+	engine := &Engine{
 		repo:          repo,
 		ratingsRepo:   ratingsRepo,
 		itemRepo:      itemRepo,
 		personRepo:    personRepo,
 		storeProvider: storeProvider,
 		signals:       NewSignalReader(repo, storeProvider),
-		embClient:     embClient,
-		embKeys:       embClient,
 		cfg:           cfg,
 		pool:          pool,
 		refusedEmbeds: newRefusedEmbedInputs(),
 	}
+	embCfg := embeddings.ClientConfig{
+		BeforeRequest: engine.CheckEmbeddingSettingsActive,
+		ProviderID:    cfg.EmbeddingProviderID,
+		BaseURL:       cfg.EmbeddingBaseURL,
+		Model:         cfg.EmbeddingModel,
+		APIKey:        cfg.EmbeddingAuthToken,
+	}
+
+	embClient := embeddings.NewClient(embCfg)
+	engine.embClient = embClient
+	engine.embKeys = embClient
+	return engine
 }
 
 // ApplyEmbeddingCredential installs the provider and key a reloaded

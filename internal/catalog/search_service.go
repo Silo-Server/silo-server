@@ -2,10 +2,13 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sort"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
 type CatalogSearchService struct {
@@ -299,7 +302,34 @@ func (s *CatalogSearchService) Status(ctx context.Context) CatalogSearchRuntimeS
 			}
 		}
 	}
+	if s != nil && settings.SemanticEnabled && s.meili != nil {
+		if reason := embeddingSettingsProblem(ctx, s.meili.config.Vectorizer); reason != "" {
+			status.Semantic.Ready = false
+			status.Semantic.DisabledReason = reason
+		}
+	}
 	return status
+}
+
+const semanticRestartReason = "semantic search waiting for server restart"
+
+// A running engine can have usable vectors but be unable to embed new queries.
+func embeddingSettingsProblem(ctx context.Context, v CatalogSearchQueryVectorizer) string {
+	checker, ok := v.(interface {
+		CheckEmbeddingSettingsActive(context.Context) error
+	})
+	if !ok {
+		return ""
+	}
+	err := checker.CheckEmbeddingSettingsActive(ctx)
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, embeddings.ErrSettingsPendingRestart):
+		return semanticRestartReason
+	default:
+		return "embedding settings unavailable"
+	}
 }
 
 // buildSemanticStatus projects the in-memory coverage snapshot and the gate's

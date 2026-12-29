@@ -630,6 +630,9 @@ func (p *MeilisearchSearchProvider) buildMeilisearchSearchRequest(ctx context.Co
 		// The reason reaches every searching user, so it never carries the
 		// provider error: that can quote endpoint URLs and response bodies.
 		// The failure that started a cooldown was logged already.
+		if errors.Is(err, embeddings.ErrSettingsPendingRestart) {
+			return searchReq, semanticRestartReason
+		}
 		if !errors.Is(err, errQueryVectorCoolingDown) {
 			slog.WarnContext(ctx, "catalog search: semantic query embedding failed", "component", "catalog", "err", err)
 		}
@@ -1371,7 +1374,7 @@ func (p *MeilisearchSearchProvider) cachedQueryVector(ctx context.Context, query
 		// A caller that gave up, and a query the provider refused (such as
 		// an overlong search, including a local model's context-length
 		// 5xx), say nothing about the provider.
-		if ctx.Err() == nil && !embeddings.InputRefused(err) {
+		if ctx.Err() == nil && !embeddings.InputRefused(err) && !errors.Is(err, embeddings.ErrSettingsPendingRestart) {
 			p.vecMu.Lock()
 			p.vectorFailedUntil = p.vectorNow().Add(meilisearchQueryVectorFailureCooldown)
 			p.vecMu.Unlock()

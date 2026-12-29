@@ -89,7 +89,7 @@ type EmbedCounts struct {
 // A run that attempted items and stored none of them returns an error, unless
 // the provider only refused their inputs.
 func (e *Engine) EmbedAll(ctx context.Context) (EmbedCounts, error) {
-	return e.embed(ctx, nil, nil, true)
+	return e.embed(ctx, nil, true)
 }
 
 // EmbedMissing runs Pass 1 of EmbedAll only: it embeds items that have no
@@ -98,7 +98,7 @@ func (e *Engine) EmbedAll(ctx context.Context) (EmbedCounts, error) {
 // It skips items whose unchanged text the provider refused since this
 // server's last EmbedAll.
 func (e *Engine) EmbedMissing(ctx context.Context) (EmbedCounts, error) {
-	return e.embed(ctx, nil, nil, false)
+	return e.embed(ctx, nil, false)
 }
 
 // ErrNoEmbeddingProvider ends an embedding run on a server whose
@@ -108,20 +108,16 @@ var ErrNoEmbeddingProvider = errors.New("no embedding provider is chosen; choose
 // embed runs EmbedAll, or EmbedMissing without includeTextStale. With held,
 // the embeddings job's cluster lock, the run stops with errJobLockLost before
 // storing vectors once held's session has closed: another server's run or an
-// embeddings reset may hold the lock by then. settingsActive, unless nil, is
-// asked before the run and before each batch, and its error ends the run.
-func (e *Engine) embed(ctx context.Context, held clusterLock, settingsActive func(context.Context) error, includeTextStale bool) (EmbedCounts, error) {
-	if settingsActive != nil {
-		if err := settingsActive(ctx); err != nil {
-			return EmbedCounts{}, err
-		}
+// embeddings reset may hold the lock by then.
+func (e *Engine) embed(ctx context.Context, held clusterLock, includeTextStale bool) (EmbedCounts, error) {
+	if err := e.CheckEmbeddingSettingsActive(ctx); err != nil {
+		return EmbedCounts{}, err
 	}
 	if !e.embeddingConfigured() {
 		return EmbedCounts{}, ErrNoEmbeddingProvider
 	}
 	b := e.newBackfill()
 	b.held = held
-	b.settingsActive = settingsActive
 	err := b.run(ctx, includeTextStale)
 	return b.counts, err
 }
@@ -303,11 +299,6 @@ type embedBackfill struct {
 	// held is the embeddings job's cluster lock, or nil for a run outside the
 	// job.
 	held clusterLock
-	// settingsActive returns an error once saved embedding settings differ
-	// from the ones this run uses; nil for a run outside the job. A first
-	// backfill can take hours, and a model saved meanwhile must not keep
-	// paying for the old one.
-	settingsActive func(context.Context) error
 
 	counts EmbedCounts
 	// lock is the embedding lock once this run has read or written it.
@@ -479,11 +470,6 @@ func (b *embedBackfill) embedBatch(ctx context.Context, items []*models.MediaIte
 	for start := 0; start < len(items); start += embeddingBackfillBatchSize {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if b.settingsActive != nil {
-			if err := b.settingsActive(ctx); err != nil {
-				return err
-			}
 		}
 		// Marking every profile each batch would keep them all stale, and
 		// rebuilt by the sweep, for the whole run, so that mark waits for
@@ -842,6 +828,9 @@ func checkEmbeddingLockConfig(ctx context.Context, store embeddingLockReader, mo
 func runStopError(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
+	}
+	if errors.Is(err, ErrEmbeddingSettingsPendingRestart) || errors.Is(err, errLoadEmbeddingSettings) {
+		return err
 	}
 	// A provider limit will not improve by splitting the batch.
 	if isQuotaError(err) {

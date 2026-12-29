@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
 // EmbeddingLockSettingKey is the server setting that stores the embedding
@@ -39,34 +40,32 @@ const EmbeddingWritersLock int64 = 0x53494C4F52525354 // "SILORRST"
 // embedding runs while the saved embedding model or base URL is not the one
 // this server runs with: it would embed the library with the old model, and
 // lock it again after a reset, before the restart applies the new one.
-var ErrEmbeddingSettingsPendingRestart = errors.New("saved embedding settings take effect after a restart")
+var ErrEmbeddingSettingsPendingRestart = embeddings.ErrSettingsPendingRestart
+
+var errLoadEmbeddingSettings = errors.New("load saved embedding settings")
 
 // SavedConfig loads the recommendation settings as they are saved now, which
 // the server runs with after its next restart.
 type SavedConfig func(context.Context) (config.RecommendationsConfig, error)
 
-// WithSavedConfig makes embedding runs and ResetEmbeddings refuse while saved
-// embedding settings wait for a restart, and returns the worker.
-func (w *Worker) WithSavedConfig(load SavedConfig) *Worker {
-	if w != nil {
-		w.savedConfig = load
-	}
-	return w
+// WithSavedConfig installs the settings reader before the engine starts serving requests.
+func (e *Engine) WithSavedConfig(load SavedConfig) *Engine {
+	e.savedConfig = load
+	return e
 }
 
-// checkEmbeddingSettingsActive returns ErrEmbeddingSettingsPendingRestart
+// CheckEmbeddingSettingsActive returns ErrEmbeddingSettingsPendingRestart
 // when the saved embedding model or base URL differs from the running one.
-// Another provider with the same base URL applies without a restart (see
-// Engine.ApplyEmbeddingCredential).
-func (w *Worker) checkEmbeddingSettingsActive(ctx context.Context) error {
-	if w.savedConfig == nil || w.engine == nil {
+// A provider or key change at the same address applies live.
+func (e *Engine) CheckEmbeddingSettingsActive(ctx context.Context) error {
+	if e == nil || e.savedConfig == nil {
 		return nil
 	}
-	saved, err := w.savedConfig(ctx)
+	saved, err := e.savedConfig(ctx)
 	if err != nil {
-		return fmt.Errorf("load saved embedding settings: %w", err)
+		return fmt.Errorf("%w: %w", errLoadEmbeddingSettings, err)
 	}
-	running := w.engine.cfg
+	running := e.cfg
 	if saved.EmbeddingModel != running.EmbeddingModel || saved.EmbeddingBaseURL != running.EmbeddingBaseURL {
 		return ErrEmbeddingSettingsPendingRestart
 	}
@@ -105,7 +104,7 @@ type EmbeddingsReset struct {
 // Every item that lost its embedding gets a search index upsert, so its
 // search document drops the old vector on the next index sync.
 func (w *Worker) ResetEmbeddings(ctx context.Context) (EmbeddingsReset, error) {
-	if err := w.checkEmbeddingSettingsActive(ctx); err != nil {
+	if err := w.engine.CheckEmbeddingSettingsActive(ctx); err != nil {
 		return EmbeddingsReset{}, err
 	}
 	// One connection holds every claim's cluster lock and the sweep's.
