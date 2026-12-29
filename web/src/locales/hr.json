@@ -85629,12 +85629,6 @@
       "value": "URL releja"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Primjenjuje se kada registrirate ili rotirate vjerodajnicu u nastavku."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

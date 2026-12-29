@@ -93205,12 +93205,6 @@
       "value": "URL posrednika"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Uveljavi se, ko se spodaj registrirate ali zamenjate poverilnico."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

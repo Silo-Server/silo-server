@@ -93986,12 +93986,6 @@
       "value": "URL przekaźnika"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Stosowany po zarejestrowaniu lub wymianie danych uwierzytelniających poniżej."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

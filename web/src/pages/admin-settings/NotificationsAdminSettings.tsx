@@ -140,10 +140,22 @@ const KEYS = [
 ];
 
 const DEFAULT_PUSH_RELAY_URL = "https://push.siloserver.org";
+/** Server environment variable naming the only other relay the server accepts. */
+const PUSH_RELAY_URL_VARIABLE = "SILO_PUSH_RELAY_DEVELOPMENT_URL";
 
 /** The relay origin as the server compares it: trimmed, and the default when empty. */
 function pushRelayOrigin(url: string): string {
   return url.trim().replace(/\/+$/, "") || DEFAULT_PUSH_RELAY_URL;
+}
+
+/**
+ * Whether the URL has the shape the server requires: an HTTPS origin and nothing
+ * after it. The page can't read PUSH_RELAY_URL_VARIABLE, so the server can still
+ * refuse a URL that passes.
+ */
+function isPushRelayOrigin(url: string): boolean {
+  const origin = pushRelayOrigin(url);
+  return /^https:\/\/[^\s/?#@\\]+$/.test(origin) && URL.canParse(origin);
 }
 
 /** Product and service names; they read the same in every language. */
@@ -323,6 +335,7 @@ function RegisterRelayRow({
 
   const configured = deploymentID.trim() !== "";
   const originChanged = pushRelayOrigin(relayURL) !== pushRelayOrigin(savedRelayURL);
+  const invalidURL = originChanged && !isPushRelayOrigin(relayURL);
   // The server refuses to move an active credential to another relay. A legacy
   // key, which has no prefix, is replaced by registering and can move directly.
   const mustClearFirst = originChanged && keyPrefix !== "" && !reregistrationRequired;
@@ -421,7 +434,7 @@ function RegisterRelayRow({
           <Button
             variant="outline"
             size="sm"
-            disabled={pending}
+            disabled={pending || invalidURL}
             onClick={() => void registerRelay()}
           >
             {pending ? (
@@ -456,11 +469,17 @@ function RegisterRelayRow({
       </div>
       {originChanged && (
         <div className="text-muted-foreground text-xs">
-          {mustClearFirst
-            ? t("web.admin.settings.notifications.relay.clearToSwitch", {
-                url: pushRelayOrigin(savedRelayURL),
+          {invalidURL
+            ? t("web.admin.settings.notifications.relay.urlInvalid", {
+                url: DEFAULT_PUSH_RELAY_URL,
               })
-            : t("web.admin.settings.notifications.relay.applyUrl")}
+            : mustClearFirst
+              ? t("web.admin.settings.notifications.relay.clearToSwitch", {
+                  url: pushRelayOrigin(savedRelayURL),
+                  official_url: DEFAULT_PUSH_RELAY_URL,
+                  variable: PUSH_RELAY_URL_VARIABLE,
+                })
+              : t("web.admin.settings.notifications.relay.applyUrl")}
         </div>
       )}
       {result && <div className="text-xs text-emerald-500">{relayReadyLabel(t, result)}</div>}
@@ -1035,7 +1054,9 @@ export default function NotificationsAdminSettings() {
                 />
                 <SettingField
                   label={t("web.admin.settings.notifications.relay.url")}
-                  description={t("web.admin.settings.notifications.relay.urlDescription")}
+                  description={t("web.admin.settings.notifications.relay.urlDescription", {
+                    url: DEFAULT_PUSH_RELAY_URL,
+                  })}
                   type="text"
                   dir="ltr"
                   value={pushRelayURL}

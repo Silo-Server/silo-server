@@ -81917,7 +81917,23 @@
     },
     {
       "type": 0,
-      "value": "\u202E. To use the new URL, clear the credential, then re-register. Mobile push stops until you re-register.\u202C"
+      "value": "\u202E. Keep it unless the new URL is \u202C"
+    },
+    {
+      "type": 1,
+      "value": "official_url"
+    },
+    {
+      "type": 0,
+      "value": "\u202E or the one set in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "variable"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on this server. To switch, clear the credential, then re-register. Mobile push stops until you re-register.\u202C"
     }
   ],
   "web.admin.settings.notifications.relay.cleared": [
@@ -82131,7 +82147,29 @@
   "web.admin.settings.notifications.relay.urlDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EApplied when you register the relay below.\u202C"
+      "value": "\u200F\u202EThe server accepts only \u202C"
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": "\u202E or the relay set in its environment. Applied when you register the relay below.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.relay.urlInvalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter an HTTPS address with nothing after the host name, such as \u202C"
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
     }
   ],
   "web.admin.settings.notifications.reload": [

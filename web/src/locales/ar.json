@@ -106066,12 +106066,6 @@
       "value": "عنوان URL للمُرحِّل"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "يُطبَّق عند تسجيل بيانات الاعتماد أدناه أو تدويرها."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

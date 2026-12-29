@@ -86756,12 +86756,6 @@
       "value": "Retranslatora URL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Tiek piemērots, kad tālāk reģistrējat vai nomaināt akreditācijas datus."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

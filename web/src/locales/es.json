@@ -85507,12 +85507,6 @@
       "value": "URL del retransmisor"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Se aplica cuando registras o rotas la credencial abajo."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

@@ -70526,12 +70526,6 @@
       "value": "URL geganti"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Diterapkan apabila anda mendaftar atau menggilirkan bukti kelayakan di bawah."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

@@ -70682,12 +70682,6 @@
       "value": "リレーURL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "下で認証情報を登録またはローテーションすると適用されます。"
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

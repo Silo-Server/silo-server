@@ -77758,12 +77758,6 @@
       "value": "Továbbító URL-je"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Az alábbi hitelesítő adat regisztrálásakor vagy lecserélésekor lép érvénybe."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

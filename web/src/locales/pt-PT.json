@@ -85803,12 +85803,6 @@
       "value": "URL do relay"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Aplicado ao registar ou rodar a credencial abaixo."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

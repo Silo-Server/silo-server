@@ -85343,12 +85343,6 @@
       "value": "URL del relay"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Viene applicato quando registri o ruoti la credenziale qui sotto."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

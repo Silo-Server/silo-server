@@ -77982,12 +77982,6 @@
       "value": "Relé-URL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Tas i bruk når du registrerer eller roterer legitimasjonen nedenfor."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

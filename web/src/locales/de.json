@@ -77770,12 +77770,6 @@
       "value": "Relay-URL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Wird übernommen, wenn du unten die Zugangsdaten registrierst oder rotierst."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

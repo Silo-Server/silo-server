@@ -77870,12 +77870,6 @@
       "value": "Relä-URL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Tillämpas när du registrerar eller roterar autentiseringsuppgiften nedan."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

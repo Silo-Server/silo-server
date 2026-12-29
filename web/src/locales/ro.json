@@ -85615,12 +85615,6 @@
       "value": "Adresa URL a releului"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Se aplică atunci când înregistrați sau reînnoiți datele de autentificare mai jos."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

@@ -78578,12 +78578,6 @@
       "value": "Relee URL"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Rakendatakse, kui registreerite alloleva mandaadi või vahetate selle välja."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

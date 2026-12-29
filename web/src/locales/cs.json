@@ -93400,12 +93400,6 @@
       "value": "URL relay"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Použije se při registraci nebo obměně pověření níže."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

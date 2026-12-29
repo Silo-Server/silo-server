@@ -8155,6 +8155,7 @@ export type MessageKey =
   | "web.admin.settings.notifications.relay.rotate"
   | "web.admin.settings.notifications.relay.url"
   | "web.admin.settings.notifications.relay.urlDescription"
+  | "web.admin.settings.notifications.relay.urlInvalid"
   | "web.admin.settings.notifications.reload"
   | "web.admin.settings.notifications.serverChannels.add"
   | "web.admin.settings.notifications.serverChannels.addTitle"

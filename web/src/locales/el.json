@@ -78262,12 +78262,6 @@
       "value": "URL αναμεταδότη"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Εφαρμόζεται όταν κάνετε εγγραφή ή εναλλαγή του διαπιστευτηρίου παρακάτω."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

@@ -94335,12 +94335,6 @@
       "value": "URL ретранслятора"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
-    {
-      "type": 0,
-      "value": "Применяется при регистрации или смене учётных данных ниже."
-    }
-  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,
