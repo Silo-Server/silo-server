@@ -61,6 +61,9 @@ type TrickplaySidecarChecker interface {
 // FolderRepository provides scan bookkeeping for library ingest.
 type FolderRepository interface {
 	UpdateLastScanned(ctx context.Context, id int, scannedAt time.Time) error
+	// LastItemChange returns a number that grows with every title, episode or
+	// file that a library gains or loses.
+	LastItemChange(ctx context.Context) (int64, error)
 }
 
 type folderReadCacheWarmer interface {
@@ -83,7 +86,7 @@ type skippedRootReconciler interface {
 type Result struct {
 	ScanResult             *scanner.ScanResult
 	MatchedFiles           int
-	RetriedItems           int
+	RetriedItems           int // unmatched items that the retry changed
 	StillUnmatchedWarnings int
 	// LocalMetadataReapplied counts the items whose changed local sidecar
 	// metadata (their own, or their seasons' and episodes') the scan applied
@@ -259,6 +262,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		CurrentScope: claim.path,
 	})
 	runStartedAt := time.Now().UTC()
+	changeBefore := e.lastItemChange(scanCtx, folder.ID)
 	// Prime the ingest folder-read cache before concurrent drainers and the
 	// scanner race on the first GetByID lookup.
 	if warmer, ok := e.folders.(folderReadCacheWarmer); ok {
@@ -508,7 +512,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	if shouldPublish(result) {
+	if e.shouldPublish(scanCtx, folder.ID, changeBefore, result) {
 		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
 			return result, err
 		}

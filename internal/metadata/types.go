@@ -152,6 +152,9 @@ type ProcessResult struct {
 	// unmatched on purpose, by ignoring it or by splitting it off unmatched.
 	// It is a completed outcome, not a failure.
 	Pinned bool
+	// newLocalArtwork reports that an item without a match took artwork from
+	// beside its files.
+	newLocalArtwork bool
 }
 
 // MatchDecision is a bounded, persistence-safe explanation of an automatic
