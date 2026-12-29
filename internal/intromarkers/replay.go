@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"math"
 	"slices"
@@ -38,9 +39,14 @@ type ReplayPlacement struct {
 	// Segment holds the marker when Placed is set.
 	Segment Segment
 	Placed  bool
-	// HeldOut reports a file whose stored marker outranks local analysis,
-	// which leaves it alone and compares nothing with it.
+	// HeldOut reports a file whose marker of the kind comes from another source
+	// that outranks the result, or was cleared by a person. The server keeps
+	// that marker, so nothing is placed.
 	HeldOut bool
+	// Kept reports that Segment is the stored marker itself: a correction the
+	// analyzer keeps although this comparison does not repeat it, or a copy
+	// from another version, which a replay does not make.
+	Kept bool
 	// Episodes is how many episodes the file's season group has, and Partners
 	// how many of the others had a usable fingerprint.
 	Episodes int
@@ -83,33 +89,91 @@ const (
 // artifact is checked against its file.
 const replayIdentityTolerance = 0.01
 
+// ReplayGroup is a season group: the files detection compares with each other,
+// as indexes into the season's.
+type ReplayGroup struct {
+	Files []int
+	// OpeningNamed reports that a file of the group has an opening song
+	// chapter, which makes an Intro chapter a cold open (chaptersNameOpening).
+	OpeningNamed bool
+}
+
+// ReplayGroups splits the files of a season the way ReplaySeason compares them.
+func ReplayGroups(season []Candidate) []ReplayGroup {
+	candidates := slices.Clone(season)
+	groupUntaggedAudio(candidates, candidates)
+	index := fileIndex(candidates)
+	named := openingNamedGroups(candidates)
+	var groups []ReplayGroup
+	for _, files := range seasonGroupFiles(candidates) {
+		group := ReplayGroup{OpeningNamed: named[seasonGroupKey(files[0])]}
+		for _, candidate := range files {
+			group.Files = append(group.Files, index[candidate.FileID])
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+func fileIndex(candidates []Candidate) map[int]int {
+	index := make(map[int]int, len(candidates))
+	for i := range candidates {
+		index[candidates[i].FileID] = i
+	}
+	return index
+}
+
 // ReplaySeason places the intros and credits of one season of one library. The
 // files must be all of the season's, as for groupUntaggedAudio. Placements
 // come back in the order of files.
 func ReplaySeason(files []ReplayFile) (intros, credits []ReplayPlacement) {
 	candidates := make([]Candidate, len(files))
-	index := make(map[int]int, len(files))
 	for i, file := range files {
 		candidates[i] = file.Candidate
-		index[file.Candidate.FileID] = i
 	}
 	groupUntaggedAudio(candidates, candidates)
 	r := replay{
-		files: files, index: index,
+		files: files, index: fileIndex(candidates),
 		analyzer: &Analyzer{config: DefaultConfig("").normalized(), logger: slog.New(slog.DiscardHandler)},
 	}
 	intros, credits = make([]ReplayPlacement, len(files)), make([]ReplayPlacement, len(files))
+	chapterIntros, withdrawn := r.chapterPass(candidates)
 	for _, group := range seasonGroupFiles(candidates) {
 		episodes := distinctEpisodeCount(group)
 		for _, candidate := range group {
-			i := index[candidate.FileID]
-			base := ReplayPlacement{FileID: candidate.FileID, HeldOut: true, Episodes: episodes}
-			intros[i], credits[i] = base, base
+			i := r.index[candidate.FileID]
+			intros[i] = ReplayPlacement{FileID: candidate.FileID, Episodes: episodes, HeldOut: true}
+			credits[i] = intros[i]
+			// A chapter that replaced another source's marker is placed, but
+			// the file joins the comparison only on the next analysis.
+			if patch, ok := chapterIntros[candidate.FileID]; ok {
+				intros[i].place(patchSegment(patch))
+			}
+			r.chapterCredits(candidate, &credits[i])
 		}
-		r.intros(newCandidateGroup(group, kindIntro), intros)
+		job := groupJob{group: newCandidateGroup(group, kindIntro), chapterIntros: chapterIntros, unsettledFileIDs: withdrawn}
+		job.applyChapterPass()
+		r.intros(job.group, intros)
 		r.credits(newCandidateGroup(group, kindCredits), credits)
 	}
 	return intros, credits
+}
+
+func (p *ReplayPlacement) place(segment Segment) {
+	p.Segment, p.Placed, p.HeldOut = segment, true, false
+}
+
+// keep reports the candidate's stored marker of kind as what the server holds.
+func (p *ReplayPlacement) keep(m candidateMarker) {
+	p.place(Segment{Start: *m.Start, End: *m.End, Algorithm: *m.Algorithm})
+	if m.Confidence != nil {
+		p.Segment.Confidence = *m.Confidence
+	}
+	p.Kept = true
+}
+
+func patchSegment(patch MarkerPatch) Segment {
+	return Segment{Start: patch.Start, End: patch.End, Confidence: patch.Confidence, Algorithm: patch.Algorithm}
 }
 
 type replay struct {
@@ -118,10 +182,34 @@ type replay struct {
 	analyzer *Analyzer
 }
 
+// chapterPass is processChapterCandidates without its writes, the silences it
+// reads and the copies between versions: the chapter intros it would place, and
+// the files whose stored intro it would withdraw.
+func (r replay) chapterPass(candidates []Candidate) (map[int]MarkerPatch, map[int]struct{}) {
+	placed, withdrawn := map[int]MarkerPatch{}, map[int]struct{}{}
+	opts := chapterProcessingOptions{openingNamed: openingNamedGroups(candidates)}
+	detected, found, sources := detectChapterIntros(candidates, opts.openingNamed)
+	for i, candidate := range candidates {
+		segment, ok := detected[i], found[i]
+		if staleChapterIntro(candidate, segment, ok, sources[candidate.EpisodeID]) {
+			withdrawn[candidate.FileID] = struct{}{}
+			candidate.clearIntro()
+		}
+		// Without withdrawStale this only decides.
+		if !r.analyzer.chapterMayPlaceIntro(context.Background(), candidate, segment, ok, nil, opts, nil, nil) || !ok {
+			continue
+		}
+		if candidate.holdsDisplacedCorrection() || candidate.writerTakes(kindIntro, segment) {
+			placed[candidate.FileID] = introPatch(candidate, segment)
+		}
+	}
+	return placed, withdrawn
+}
+
 // intros fills in the placements of an intro group's candidates.
 func (r replay) intros(group candidateGroup, placements []ReplayPlacement) {
 	cfg := r.analyzer.config
-	complete := !group.HeldOut
+	fingerprintsComplete := true
 	var inputs, manual []fingerprintInput
 	// load appends the candidate's fingerprint to inputs and returns it, or nil
 	// when it has none to compare.
@@ -129,7 +217,7 @@ func (r replay) intros(group candidateGroup, placements []ReplayPlacement) {
 		stored := r.files[r.index[candidate.FileID]].Intro
 		fp := introFingerprint(replayArtifact(stored, introFingerprintIdentity(candidate, cfg)), candidate, cfg)
 		if fp == nil {
-			complete = complete && !candidate.hasAudio()
+			fingerprintsComplete = fingerprintsComplete && !candidate.hasAudio()
 			return nil
 		}
 		*inputs = append(*inputs, fingerprintInput{Candidate: candidate, Points: fp.Points, WindowStart: fp.WindowStartSeconds, Silences: fp.Silences})
@@ -138,7 +226,7 @@ func (r replay) intros(group candidateGroup, placements []ReplayPlacement) {
 	for _, candidate := range group.Candidates {
 		p := &placements[r.index[candidate.FileID]]
 		window := headWindow(candidate, cfg)
-		p.HeldOut, p.SampleStart, p.SampleEnd = false, window.Start, window.End
+		p.SampleStart, p.SampleEnd = window.Start, window.End
 		if fp := load(candidate, &inputs); fp != nil {
 			p.Fingerprint, p.Silences = true, fp.FingerprintFormat == chromaprintSilenceFormat
 		}
@@ -150,32 +238,69 @@ func (r replay) intros(group candidateGroup, placements []ReplayPlacement) {
 	sortInputsByFile(manual)
 
 	all := slices.Concat(inputs, manual)
+	compared := distinctFingerprintEpisodeCount(all) >= 2
+	complete := fingerprintsComplete && !group.HeldOut
 	var segments map[int]Segment
-	if distinctFingerprintEpisodeCount(all) >= 2 {
+	if compared {
 		segments = group.seasonIntros(inputs, manual, cfg, complete)
 	}
 	for _, candidate := range group.Candidates {
 		p := &placements[r.index[candidate.FileID]]
 		p.Partners = partnerEpisodes(all, candidate)
-		p.Segment, p.Placed = segments[candidate.FileID]
+		p.HeldOut = false
+		segment, found := segments[candidate.FileID]
+		stored := candidate.marker(kindIntro)
+		switch {
+		case found && !candidate.keepsCorrection(segment, complete) &&
+			(markers.IsDisplacedIntro(segment.Algorithm) || candidate.writerTakes(kindIntro, segment) || stored.matches(segment)):
+			p.place(segment)
+			continue
+		case !found && compared && p.Fingerprint && group.mayWithdraw(candidate, fingerprintsComplete):
+			switch outcome, chapter := candidate.unmatchedIntro(group.OpeningNamed, cfg); outcome {
+			case unmatchedRestored:
+				p.place(chapter)
+				continue
+			case unmatchedWithdrawn:
+				continue
+			case unmatchedKept:
+			}
+		}
+		// The file keeps what it has. Its own chapter is given as authored.
 		chapter, ok := DetectChapterIntro(candidate.Chapters, group.OpeningNamed)
-		if ok && (!p.Placed || !replacesChapterIntro(chapter, p.Segment, candidate.Chapters)) {
-			p.Segment, p.Placed = chapter, true
+		_, current := currentChapterIntro(candidate, chapter, ok)
+		switch {
+		case current:
+			p.place(chapter)
+		case candidate.effectiveSource(kindIntro) == models.MarkerSourceScanner &&
+			(candidate.holdsDisplacedCorrection() || candidate.holdsRecapCorrection() || copiedMarker(stored)):
+			p.keep(stored)
+		case candidate.effectiveSource(kindIntro) != "" && candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner:
+			p.HeldOut = true
 		}
 	}
 }
 
-// replacesChapterIntro reports whether the marker writer lets the season's
-// result replace the file's own chapter intro.
-func replacesChapterIntro(chapter, season Segment, chapters []models.MediaChapter) bool {
-	payload := func(s Segment) markers.SegmentPayload {
-		return markers.SegmentPayload{
-			Start: &s.Start, End: &s.End, Source: models.MarkerSourceScanner,
-			Confidence: &s.Confidence, Algorithm: s.Algorithm,
-		}
+// copiedMarker reports a marker copied from another version of the episode.
+func copiedMarker(m candidateMarker) bool {
+	return m.present() && m.Algorithm != nil && (*m.Algorithm == EpisodeVersionCopyAlgorithm || *m.Algorithm == CreditsVersionCopyAlgorithm)
+}
+
+// locallyWritable reports whether a local credits result reaches the file: its
+// stored credits are local, or the writer takes the result over another
+// source's. A result a stored local one outranks still counts, so that a
+// comparison with the stored marker shows the difference.
+func locallyWritable(c Candidate, segment Segment) bool {
+	return c.effectiveSource(kindCredits) == models.MarkerSourceScanner || c.writerTakes(kindCredits, segment)
+}
+
+// chapterCredits places a file's own credits chapter, as processCreditsChapters
+// does.
+func (r replay) chapterCredits(candidate Candidate, p *ReplayPlacement) {
+	chapter, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false)
+	if ok && (candidate.ownsMarker(kindCredits) || candidate.yieldsToChapter(kindCredits, chapter)) && locallyWritable(candidate, chapter) {
+		p.place(chapter)
+		p.StartFrom = ReplayStartChapter
 	}
-	return markers.IsDisplacedIntro(season.Algorithm) ||
-		markers.CanWriteMarkerUpdate(payload(chapter), payload(season), chapters)
 }
 
 // credits fills in the placements of a credits group's candidates.
@@ -184,16 +309,13 @@ func (r replay) credits(group candidateGroup, placements []ReplayPlacement) {
 	for _, candidate := range group.Candidates {
 		p := &placements[r.index[candidate.FileID]]
 		window := tailWindow(candidate)
-		p.HeldOut, p.SampleStart, p.SampleEnd = false, window.Start, window.End
+		p.SampleStart, p.SampleEnd = window.Start, window.End
 		if artifact := replayArtifact(r.files[r.index[candidate.FileID]].Credits, window.identity(candidate)); artifact != nil {
 			if fp, _ := r.analyzer.creditsFingerprint(artifact, candidate); fp != nil {
 				p.Fingerprint = true
 				inputs.fingerprints = append(inputs.fingerprints,
 					fingerprintInput{Candidate: candidate, Points: fp.Points, WindowStart: fp.WindowStartSeconds})
 			}
-		}
-		if chapter, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false); ok {
-			p.Segment, p.Placed, p.StartFrom = chapter, true, ReplayStartChapter
 		}
 	}
 	sortInputsByFile(inputs.fingerprints)
@@ -210,9 +332,18 @@ func (r replay) credits(group candidateGroup, placements []ReplayPlacement) {
 	for _, candidate := range targets {
 		p := &placements[r.index[candidate.FileID]]
 		placed := placeSeasonCredits(candidate, matches, inputs)
-		p.Segment, p.Placed = placed.Segment, placed.Placed
 		p.describe(candidate, placed.Evidence, true, inputs.tails[candidate.FileID] != nil)
-		if placed.Placed {
+		stored := candidate.marker(kindCredits)
+		if source := candidate.effectiveSource(kindCredits); source != "" && source != models.MarkerSourceScanner {
+			// Only a cleared marker leaves a target with another source.
+			continue
+		}
+		p.HeldOut = false
+		switch {
+		case copiedMarker(stored):
+			p.keep(stored)
+		case placed.Placed:
+			p.place(placed.Segment)
 			p.StartFrom = creditsStartFrom(placed.UnsnappedStart, placed.Evidence)
 			if placed.Segment.Start != placed.UnsnappedStart {
 				p.StartFrom = ReplayStartChapterEdge
@@ -226,12 +357,16 @@ func ReplayMovie(file ReplayFile) ReplayPlacement {
 	candidate := file.Candidate
 	window := movieTailWindow(candidate)
 	p := ReplayPlacement{FileID: candidate.FileID, SampleStart: window.Start, SampleEnd: window.End}
-	if !candidate.ownsMarker(kindCredits) {
+	chapter, chaptered := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, true)
+	if !candidate.ownsMarker(kindCredits) && (!chaptered || !candidate.yieldsToChapter(kindCredits, chapter)) {
 		p.HeldOut = true
 		return p
 	}
-	if p.Segment, p.Placed = DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, true); p.Placed {
-		p.StartFrom = ReplayStartChapter
+	if chaptered {
+		if p.HeldOut = !locallyWritable(candidate, chapter); !p.HeldOut {
+			p.place(chapter)
+			p.StartFrom = ReplayStartChapter
+		}
 		return p
 	}
 	a := &Analyzer{logger: slog.New(slog.DiscardHandler)}
@@ -250,8 +385,11 @@ func ReplayMovie(file ReplayFile) ReplayPlacement {
 	}
 	// The only error placeMovieCredits returns is the reader's, and this one
 	// has none.
-	p.Segment, p.Placed, _ = placeMovieCredits(candidate, evidence.Keyframes, silences)
-	if p.Placed {
+	segment, ok, _ := placeMovieCredits(candidate, evidence.Keyframes, silences)
+	if ok && !locallyWritable(candidate, segment) {
+		p.HeldOut = true
+	} else if ok {
+		p.place(segment)
 		p.StartFrom = creditsStartFrom(p.Segment.Start, evidence)
 	}
 	return p
