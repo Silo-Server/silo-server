@@ -111,6 +111,12 @@ func TestLiveTVImageDirs(t *testing.T) {
 					wantDir:      filepath.Join(filepath.Dir(tempRoot), cache.name),
 					wantFallback: "",
 				},
+				{
+					name:         "transcode dir inside fallback cache dir rejects fallback",
+					transcodeDir: filepath.Join(wantFallback, "transcode"),
+					wantDir:      filepath.Join(wantFallback, cache.name),
+					wantFallback: "",
+				},
 			}
 
 			for _, tc := range cases {
@@ -569,6 +575,78 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		}
 		if _, err := os.Stat(missingTmp); !os.IsNotExist(err) {
 			t.Errorf("missing TMPDIR target %q was created through fallback", missingTmp)
+		}
+	})
+
+	t.Run("fallback containing transcode dir is rejected and preserves transcode segments for both caches", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			env   string
+			build func(Dependencies, *liveTV) error
+			start func(context.Context, *liveTV) error
+			close func(context.Context, *liveTV) error
+			got   func(*liveTV) bool
+		}{
+			{
+				name:  "tv-channel-logos",
+				env:   ChannelLogoDirEnv,
+				build: buildLiveTVLogos,
+				start: startLiveTVLogos,
+				close: closeLiveTVLogos,
+				got:   func(c *liveTV) bool { return c.logos != nil },
+			},
+			{
+				name:  "tv-program-images",
+				env:   ProgramImageDirEnv,
+				build: buildLiveTVProgramImages,
+				start: startLiveTVProgramImages,
+				close: closeLiveTVProgramImages,
+				got:   func(c *liveTV) bool { return c.programImages != nil },
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tmpRoot := t.TempDir()
+				fallbackDir := filepath.Join(tmpRoot, tc.name)
+				transcodeDir := filepath.Join(fallbackDir, "transcode")
+				segmentPath := filepath.Join(transcodeDir, "session-1", "seg_000001.ts")
+				if err := os.MkdirAll(filepath.Dir(segmentPath), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(segmentPath, []byte("disposable-segment"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				// Place a regular file at the primary sibling path so opening the
+				// primary cache directory fails and forces fallback evaluation.
+				primaryBlocker := filepath.Join(fallbackDir, tc.name)
+				if err := os.WriteFile(primaryBlocker, []byte("blocker"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+
+				t.Setenv("TMPDIR", tmpRoot)
+				t.Setenv(ChannelLogoDirEnv, "")
+				t.Setenv(ProgramImageDirEnv, "")
+
+				core := &liveTV{}
+				deps := newDeps(t, transcodeDir)
+				if err := tc.build(deps, core); err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.start(t.Context(), core); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = tc.close(context.Background(), core) })
+
+				if tc.got(core) {
+					t.Fatalf("%s: fallback containing transcode dir must be rejected", tc.name)
+				}
+				data, err := os.ReadFile(segmentPath)
+				if err != nil {
+					t.Fatalf("%s: disposable transcode segment was deleted or unreadable: %v", tc.name, err)
+				}
+				if string(data) != "disposable-segment" {
+					t.Fatalf("%s: segment content = %q, want %q", tc.name, string(data), "disposable-segment")
+				}
+			})
 		}
 	})
 }

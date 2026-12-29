@@ -104,9 +104,12 @@ func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallback 
 }
 
 // liveTVImageFallbackDir returns os.TempDir()/name if and only if its actual
-// resolved location is distinct from dir and outside transcodeDir (accounting
-// for relative paths, symlink aliases, and not-yet-created leaf directories).
-// If either path cannot be resolved, it fails closed and returns "".
+// resolved location is distinct from dir and disjoint from transcodeDir in both
+// directions (accounting for relative paths, symlink aliases, and not-yet-created
+// leaf directories): neither inside transcodeDir (where orphaned-transcode
+// cleanup would reap the cache) nor containing transcodeDir (where cache load's
+// stray-entry sweep would delete transcode files). If either path cannot be
+// resolved, it fails closed and returns "".
 func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 	candidate := filepath.Join(filepath.Clean(os.TempDir()), name)
 	if candidate == dir {
@@ -120,7 +123,7 @@ func liveTVImageFallbackDir(dir, name, transcodeDir string) string {
 	if err != nil {
 		return ""
 	}
-	if pathWithin(resolvedTranscode, resolvedCandidate) {
+	if pathWithin(resolvedTranscode, resolvedCandidate) || pathWithin(resolvedCandidate, resolvedTranscode) {
 		return ""
 	}
 	if resolvedDir, err := resolveActualPath(dir); err == nil && resolvedCandidate == resolvedDir {
