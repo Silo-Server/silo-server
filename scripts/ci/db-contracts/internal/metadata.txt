@@ -12,6 +12,9 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# A claim under way when a scan is canceled still tells the worker which titles
+# it took, or they stay claimed for two hours.
+./internal/metadata TestCanceledScanLearnsWhatItClaimedDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
 # Two passes matching one new show at once leave an empty copy that holds its

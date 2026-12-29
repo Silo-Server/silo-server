@@ -243,6 +243,11 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 	if limit <= 0 {
 		limit = 500
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx, done := claimContext(ctx)
+	defer done()
 	leaseToken := uuid.NewString()
 	n := len(scopeArgs)
 

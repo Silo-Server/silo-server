@@ -214,6 +214,20 @@ func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, e
 	`, leaseToken)
 }
 
+// claimContext returns the context for a claim made under ctx. It ends a few
+// seconds after ctx does, so that a claim under way when a scan is canceled
+// still tells the worker which rows to give back. PostgreSQL ignores a cancel
+// while it writes a commit to disk: a claim cut off then would leave its rows
+// leased with nobody knowing.
+func claimContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	claimCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(matchQueueClaimGrace, cancel) })
+	return claimCtx, func() {
+		stop()
+		cancel()
+	}
+}
+
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.
 func (q matchQueue) releaseClaimAfterError(ctx context.Context, leaseToken string, claimErr error) error {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

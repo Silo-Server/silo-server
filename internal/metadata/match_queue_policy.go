@@ -27,6 +27,9 @@ const (
 	// Workers explicitly release unfinished leases on healthy cancellation.
 	matchQueueClaimLease = 2 * time.Hour
 
+	// How long a claim may take to finish once its scan is canceled.
+	matchQueueClaimGrace = 5 * time.Second
+
 	// Transient provider failures use capped exponential backoff. Deterministic
 	// outcomes use the fixed one-hour/24-hour/park schedule.
 	matchQueueRetryMaxDelay      = 24 * time.Hour

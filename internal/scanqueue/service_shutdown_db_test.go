@@ -212,6 +212,9 @@ func TestStoppedServiceIsDoneOnceItsScanHasEndedDB(t *testing.T) {
 	}
 	svc.Start(nil)
 	waitProcessed(t, ingester.started)
+	if got, err := repo.GetByID(ctx, run.ID); err != nil || got.Status != StatusRunning {
+		t.Fatalf("run the service started = %#v, %v; want this one", got, err)
+	}
 
 	shutdown()
 	select {

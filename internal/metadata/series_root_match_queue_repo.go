@@ -211,6 +211,11 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 	if limit <= 0 {
 		limit = 500
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx, done := claimContext(ctx)
+	defer done()
 	leaseToken := uuid.NewString()
 	n := len(scopeArgs)
 
