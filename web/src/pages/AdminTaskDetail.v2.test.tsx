@@ -81,11 +81,11 @@ it("keeps the original schedule guard and draft after412 until explicit revision
   );
   fireEvent.click(await screen.findByRole("button", { name: "Edit Schedule" }));
   const input = (await screen.findAllByRole("spinbutton"))[0]!;
-  const warning = /more than once a minute/;
+  const warning = /this often can slow down/;
   expect(screen.getByText(warning)).toBeTruthy();
-  fireEvent.change(input, { target: { value: "60" } });
+  fireEvent.change(input, { target: { value: "15" } });
   expect(screen.queryByText(warning)).toBeNull();
-  fireEvent.change(input, { target: { value: "59.999" } });
+  fireEvent.change(input, { target: { value: "14.999" } });
   expect(screen.getByText(warning)).toBeTruthy();
   fireEvent.change(input, { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

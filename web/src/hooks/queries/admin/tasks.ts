@@ -130,11 +130,7 @@ export function useUpdateTriggers() {
     onSuccess: (_, { key }) => {
       void client.invalidateQueries({ queryKey: adminKeys.task(key) });
       void client.invalidateQueries({ queryKey: adminKeys.tasks() });
-      toast.success(
-        key.startsWith("plugin:")
-          ? t("web.admin.tasks.hooks.tasks.pluginScheduleSaved")
-          : t("web.admin.tasks.hooks.tasks.scheduleSaved"),
-      );
+      toast.success(t("web.admin.tasks.hooks.tasks.scheduleSaved"));
     },
     onError: (error) => toast.error(taskMutationMessage(error)),
   });

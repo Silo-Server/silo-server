@@ -367,12 +367,6 @@ function TaskSchedulePanel({
           {error}
         </p>
       )}
-      {/* Every server follows plugin schedules and the backup.time setting without a restart. */}
-      {!manualOnly && !taskKey.startsWith("plugin:") && taskKey !== "backup" && (
-        <p className="text-muted-foreground text-sm wrap-anywhere">
-          {t("web.admin.tasks.detail.serverSchedule")}
-        </p>
-      )}
       {manualOnly ? (
         <p className="text-muted-foreground text-sm">{t("web.admin.tasks.detail.manualOnly")}</p>
       ) : !snapshot ? (

@@ -46,6 +46,25 @@ func (r *PgTriggerRepository) GetTriggers(ctx context.Context, taskKey string) (
 	return snapshot.Triggers, nil
 }
 
+// ScheduleRevisions returns the revision of every saved schedule.
+func (r *PgTriggerRepository) ScheduleRevisions(ctx context.Context) (map[string]int64, error) {
+	rows, err := r.pool.Query(ctx, `SELECT task_key, revision FROM task_schedules`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	revisions := make(map[string]int64)
+	for rows.Next() {
+		var key string
+		var revision int64
+		if err := rows.Scan(&key, &revision); err != nil {
+			return nil, err
+		}
+		revisions[key] = revision
+	}
+	return revisions, rows.Err()
+}
+
 func (r *PgTriggerRepository) GetSchedule(ctx context.Context, taskKey string) (taskmanager.Schedule, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
