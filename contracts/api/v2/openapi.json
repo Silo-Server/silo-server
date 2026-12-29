@@ -61436,6 +61436,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "link_available": {
+            "description": "Discord only: whether beginNotificationDiscordLink can start a link. When absent, use available",
+            "type": "boolean"
+          },
+          "manage_available": {
+            "description": "Discord only: whether a linked account can still change its mode or unlink, also while available is false because credentials are missing. modes and digest_hour are filled whenever this is true. When absent, use available",
+            "type": "boolean"
+          },
           "modes": {
             "items": {
               "type": "string"

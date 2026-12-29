@@ -26,6 +26,7 @@ const beginNotificationDiscordLinkOperation = "beginNotificationDiscordLink"
 const completeNotificationDiscordLinkOperation = "completeNotificationDiscordLink"
 
 type NotificationDiscordLinkService interface {
+	NotificationDiscordLinkAvailable(context.Context) bool
 	BeginNotificationDiscordLink(context.Context, int) (string, error)
 	HandleNotificationDiscordCallback(http.ResponseWriter, *http.Request)
 }

@@ -60,14 +60,29 @@ func (h *DiscordLinkHandler) SetPublicURL(publicURL string) {
 	normalized := strings.TrimRight(strings.TrimSpace(publicURL), "/")
 	h.publicOrigin.Store(&normalized)
 }
-func (h *DiscordLinkHandler) beginLink(ctx context.Context, userID int, callbackPath string) (string, error) {
+
+// NotificationDiscordLinkAvailable reports whether BeginNotificationDiscordLink
+// can start a link: Discord is fully configured and on, and the public URL
+// Discord redirects back to is set.
+func (h *DiscordLinkHandler) NotificationDiscordLinkAvailable(ctx context.Context) bool {
+	return h.linkRefusal(ctx) == nil
+}
+
+func (h *DiscordLinkHandler) linkRefusal(ctx context.Context) error {
 	if h.backend == nil || !h.backend.DiscordAvailable(ctx) {
-		return "", apiError(409, "not_configured", "Discord integration is not enabled by the administrator")
+		return apiError(409, "not_configured", "Discord integration is not enabled by the administrator")
+	}
+	if h.currentPublicURL() == "" {
+		return apiError(409, "no_public_url", "Linking requires the Silo public URL to be configured")
+	}
+	return nil
+}
+
+func (h *DiscordLinkHandler) beginLink(ctx context.Context, userID int, callbackPath string) (string, error) {
+	if err := h.linkRefusal(ctx); err != nil {
+		return "", err
 	}
 	publicURL := h.currentPublicURL()
-	if publicURL == "" {
-		return "", apiError(409, "no_public_url", "Linking requires the Silo public URL to be configured")
-	}
 	stateBytes := make([]byte, 32)
 	if _, err := rand.Read(stateBytes); err != nil {
 		return "", apiError(500, "internal_error", "Failed to start Discord link")

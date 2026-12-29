@@ -12,6 +12,9 @@ func (f *fakeNotificationDiscordLinks) BeginNotificationDiscordLink(_ context.Co
 	f.userID = userID
 	return "https://discord.example.test/oauth2/authorize?state=synthetic", nil
 }
+func (*fakeNotificationDiscordLinks) NotificationDiscordLinkAvailable(context.Context) bool {
+	return false
+}
 func (*fakeNotificationDiscordLinks) HandleNotificationDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	panic("unused")
 }

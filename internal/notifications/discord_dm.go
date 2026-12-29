@@ -182,10 +182,18 @@ func (s *System) DiscordConfigured(ctx context.Context) bool {
 		s.Settings.DiscordBotToken(ctx) != ""
 }
 
-// DiscordAvailable reports whether the Discord DM channel can deliver right
-// now: fully configured and the kill switch is on.
+// DiscordAvailable reports whether Discord is fully configured and the kill
+// switch is on. Delivery to accounts already linked needs only the switch and
+// the bot token, so it can continue while this is false.
 func (s *System) DiscordAvailable(ctx context.Context) bool {
 	return s.DiscordConfigured(ctx) && s.Settings.DiscordEnabled(ctx)
+}
+
+// DiscordManageable reports whether a linked account may still see and change
+// its Discord delivery. It ignores missing credentials, so nobody is stuck
+// with messages they can't turn off.
+func (s *System) DiscordManageable(ctx context.Context) bool {
+	return s != nil && s.DiscordPrefs != nil && s.Settings.DiscordEnabled(ctx)
 }
 
 // DiscordPrefsFor returns the account's Discord link + mode state.
